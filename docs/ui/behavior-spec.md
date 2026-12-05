@@ -326,6 +326,7 @@ from Roku/tvOS where Left/Right skip with hidden controls)
 | Rule | Ours | Theirs | Owner |
 |---|---|---|---|
 | PM-Cal-* | day view: the strip selects one day, the grid shows only its releases; focus enters on the selected day | a week of day rows; the strip scrolls to a day; tvOS focus geometric | 12-02, 12-05 |
+| Calendar card art | a hidden (spoiler) episode still is replaced by the series' wide art | the still is shown blurred (24 px) | 12-05 |
 | PM-Cal-2, PM-Cal-5 | sliding day strip, selected day in the middle; month requests | Monday–Sunday week pages with previous/next week | 12-05 |
 | PM-Cal-6 | month/year picker from the month button, with Today | none (week arrows only) | 12-05 |
 | ui-spec §2.2 | per-profile accent override in Settings | server accent only | 12-05 |

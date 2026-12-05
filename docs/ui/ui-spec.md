@@ -394,9 +394,12 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      item 3's bottom-level-with-the-button placement leaves no room for three rows under the top bar here.
    - **Day grid** (owner 12-05, render g-grid): only the selected day's releases, as a grid of the standard wide
      card (slots `wide`: 4 per row, 201×113 on Xbox, as Home's wide rows); title + caption ("S03E05 · 9:00 PM", episode code as everywhere, `EpisodeCode.Format`; a movie's
-     caption is its release kind). Card art (owner 12-05): the title's wide art, as on Home (an episode shows its
-     series' backdrop, fetched per title and cached, since calendar events carry only the poster); the poster only when
-     a title has no backdrop (better fallback still open). The time follows the official apps (silo-android `CalendarTimeFormatter.kt`):
+     caption is its release kind). Card art (owner 12-05), first that exists: an episode's own still → the
+     series' (a movie's own) wide art → the poster, cropped. Calendar events carry only the poster, so the still and
+     the wide art are fetched per title and cached. Spoilers: when the profile's Silo setting
+     `catalog.hide_unwatched_episode_images` is on and the episode is unwatched (not played, not started; unknown
+     counts as unwatched), the still is skipped, not blurred, and the card shows the series' wide art (deviation,
+     behavior-spec §13). The time follows the official apps (silo-android `CalendarTimeFormatter.kt`):
      `air_at` converted to the viewer's zone when the server sends it; otherwise `air_time` shown as the wall-clock
      time it is, unconverted (it can't be converted safely); "00:00" or none = no time shown. Format: CLDR `jmm`
      for the viewer's language (9:00 PM, 21:00). Measured on the owner's server (Oct–Nov 2026, 610 titles): 14 had
