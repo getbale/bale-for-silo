@@ -46,7 +46,7 @@ public interface ISettingsMemory
     void Write(string key, string value);
 }
 
-public sealed class PlaybackSettingsFeed(SiloApiClient api)
+public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
 {
     public const string AutoPlayNextKey = "playback.auto_play_next";
     public const string NextUpPromptSecondsKey = "playback.next_up_prompt_seconds";
@@ -125,11 +125,11 @@ public sealed class PlaybackSettingsFeed(SiloApiClient api)
     }
 
     /// <summary>A local-settings key for this server and profile: a hash, so no address or id is stored in clear.</summary>
-    private string? MemoryKey()
+    private string? MemoryKey(string setting = "buffering_mode")
     {
         if (_scope?.Invoke() is not { Length: > 0 } scope) return null;
         var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(scope));
-        return "buffering_mode." + Convert.ToHexString(hash, 0, 12).ToLowerInvariant();
+        return setting + "." + Convert.ToHexString(hash, 0, 12).ToLowerInvariant();
     }
 
     private void Remember(BufferingQualitySetting setting)
@@ -151,6 +151,7 @@ public sealed class PlaybackSettingsFeed(SiloApiClient api)
             _autoSkipCredits = new(false);
             _bufferingQuality = new();
             _bufferingRead = false;
+            _episodeImages = EpisodeImagePreference.Unknown;
         }
     }
 
