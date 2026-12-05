@@ -39,6 +39,7 @@ public sealed partial class SiloClient : IDisposable
         _connection = new SiloConnection(server, identity, CurrentCredentialsAsync, transport, RefreshRejectedCredentialsAsync);
         DeviceLogin = new DeviceLoginFlow(_connection.Api, time);
         Browse = new BrowseFeed(_connection.Api, server) { ActiveProfileId = () => ProfileId };
+        CalendarArtwork = CreateCalendarArtwork();
         LibraryBrowse = new LibraryBrowseFeed(_connection.Api, Browse);
         Detail = new DetailFeed(_connection.Api, Browse, detailBackdropWidth);
         People = new People.PersonFeed(_connection.Api, Browse);
@@ -65,6 +66,10 @@ public sealed partial class SiloClient : IDisposable
     public BrowseFeed Browse { get; }
 
     public LibraryBrowseFeed LibraryBrowse { get; }
+
+    public CalendarArtwork CalendarArtwork { get; private set; }
+
+    private CalendarArtwork CreateCalendarArtwork() => new(Api, Browse, _time);
 
     public DetailFeed Detail { get; }
 
@@ -119,6 +124,7 @@ public sealed partial class SiloClient : IDisposable
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
         SubtitleSettings.Reset();
+        CalendarArtwork = CreateCalendarArtwork();
         RefreshToken = refreshToken;
         AccessToken = accessToken;
         _accessTokenExpiresAt = accessTokenExpiresAt ?? _time.GetUtcNow();
@@ -137,6 +143,7 @@ public sealed partial class SiloClient : IDisposable
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
         SubtitleSettings.Reset();
+        CalendarArtwork = CreateCalendarArtwork();
         AccessToken = tokens.AccessToken;
         RefreshToken = tokens.RefreshToken;
         _accessTokenExpiresAt = ExpiresAt(tokens.ExpiresIn);
@@ -219,6 +226,7 @@ public sealed partial class SiloClient : IDisposable
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
         SubtitleSettings.Reset();
+        CalendarArtwork = CreateCalendarArtwork();
         ProfileId = profileId;
         ProfileToken = proof;
     }
@@ -334,6 +342,7 @@ public sealed partial class SiloClient : IDisposable
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
         SubtitleSettings.Reset();
+        CalendarArtwork = CreateCalendarArtwork();
         AccessToken = null;
         RefreshToken = null;
         _accessTokenExpiresAt = null;

@@ -76,7 +76,21 @@ public sealed partial class CalendarPage
         try
         {
             var selected = await requests[0];
-            if (Current()) ShowReleases(selected.Releases(day));
+            if (Current())
+            {
+                var items = selected.Releases(day);
+                var client = _client!;
+                var artwork = client.CalendarArtwork;
+                ShowReleases(items, artwork);
+                _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop,
+                    () => Current() && ReferenceEquals(artwork, client.CalendarArtwork),
+                    (index, backdrop) =>
+                    {
+                        var view = _cards[index];
+                        if (view.Card.BackdropUrl?.OriginalString != backdrop.OriginalString)
+                            view.UpdateCard(view.Card with { ImageUrl = backdrop, BackdropUrl = backdrop });
+                    });
+            }
         }
         catch (Exception ex)
         {

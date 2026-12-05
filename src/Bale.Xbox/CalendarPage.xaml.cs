@@ -295,7 +295,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         EmptyDay.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ShowReleases(IReadOnlyList<CalendarItem> items)
+    private void ShowReleases(IReadOnlyList<CalendarItem> items, CalendarArtwork artwork)
     {
         if (_renderedDay != _selectedDay || !_cards.Select(card => card.Key).SequenceEqual(items.Select(item => item.ContentId))
             || _refreshCards)
@@ -304,8 +304,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             foreach (var item in items)
             {
                 string? caption = item.IsEpisode ? EpisodeCaption(item) : CalendarLocale.Movie(item, UiCulture);
-                var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, item.PosterUrl,
-                    null, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
+                var backdrop = artwork.CachedBackdrop(item, LayoutV2.LandingArtwork.Backdrop);
+                var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, backdrop ?? item.PosterUrl,
+                    backdrop, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
                 _cards.Add(_grid.Card(card, string.Empty));
             }
             _renderedDay = _selectedDay;
