@@ -1,70 +1,116 @@
 using System.Globalization;
 using System.Web;
 using Bale.Core.Api;
+using Bale.Core.Settings;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Browse;
 
-/// <summary>Backdrop URLs for one server and viewer session. Store URLs only, never image data or detail payloads.</summary>
+/// <summary>Artwork for one server and viewer session. Retain URLs and watch flags only.</summary>
 public sealed class CalendarArtwork
 {
-    private readonly Func<string, int, Task<Uri?>> _request;
+    internal readonly record struct Lookup(string Id, int Width, bool Episode = false);
+    internal readonly record struct Result(Uri? Image, bool? Started = null, Uri? SeriesBackdrop = null);
+
+    private readonly Func<Lookup, Task<Result>> _request;
     private readonly TimeProvider _time;
     private readonly int _capacity;
     private readonly object _gate = new();
-    private readonly OrderedDictionary<(string Id, int Width), Uri?> _cache = new();
-    private readonly Dictionary<(string Id, int Width), Task<Uri?>> _pending = new();
+    private readonly OrderedDictionary<Lookup, Result> _cache = new();
+    private readonly Dictionary<Lookup, Task<Result>> _pending = new();
 
     internal CalendarArtwork(SiloApiClient api, BrowseFeed browse, TimeProvider time)
-        : this(async (id, width) =>
+        : this(async key =>
         {
-            var detail = await api.Api.V2.Catalog.Items[id].GetAsync(
-                config => config.QueryParameters.BackdropWidth = width).ConfigureAwait(false)
+            var detail = await api.Api.V2.Catalog.Items[key.Id].GetAsync(config =>
+            {
+                config.QueryParameters.BackdropWidth = key.Width;
+                if (key.Episode) config.QueryParameters.PosterWidth = key.Width;
+            }).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("The server returned an empty catalog response.");
-            return browse.Resolve(detail.BackdropUrl);
+
+            if (!key.Episode) return new(browse.Resolve(detail.BackdropUrl));
+            if (detail.Type != "episode") return default;
+
+            // Silo catalogItemCardOf puts an episode detail's still in the poster slot.
+            // Older episode details used that slot before explicit provenance was added.
+            var still = (detail.BackdropIsEpisodeStill == true ? browse.Resolve(detail.BackdropUrl) : null)
+                ?? (detail.PosterIsEpisodeStill != false ? browse.Resolve(detail.PosterUrl) : null);
+            var seriesBackdrop = browse.Resolve(detail.SeriesBackdropUrl);
+            var played = detail.UserData?.Played ?? detail.UserState?.Played;
+            var position = detail.UserData?.PositionSeconds ?? detail.PositionSeconds;
+            var started = Started(played, detail.UserData?.IsInProgress, position);
+            return new(still, started, seriesBackdrop);
         }, time)
     {
     }
 
-    internal CalendarArtwork(Func<string, int, Task<Uri?>> request, TimeProvider time, int capacity = 256)
+    internal CalendarArtwork(Func<Lookup, Task<Result>> request, TimeProvider time, int capacity = 256)
     {
         _request = request;
         _time = time;
         _capacity = capacity;
     }
 
-    public Uri? CachedBackdrop(CalendarItem item, int width)
+    // Android EpisodeSpoilers.isUnwatched treats positive position or an explicit in-progress flag as started.
+    // Preserve an omitted detail state so callers can fall back to the Calendar event's watched flag.
+    internal static bool? Started(bool? played, bool? inProgress, double? position) =>
+        played == true || inProgress == true || position > 0 ? true
+        : played is null && inProgress is null && position is null ? null : false;
+
+    /// <summary>Best cached wide image. A pending setting read leaves the card on its safe fallback.</summary>
+    public Uri? CachedWideImage(CalendarItem item, int width, EpisodeImagePreference? preference)
     {
         lock (_gate)
         {
-            return TitleId(item) is { } id && TryGetCached((id, width), out var backdrop) ? backdrop : null;
+            if (preference is { } resolved && StillLookup(item, width, resolved) is { } episode
+                && TryGetCached(episode, out var detail)
+                && ChooseEpisodeImage(detail, resolved) is { } image)
+                return image;
+
+            return TitleLookup(item, width) is { } title && TryGetCached(title, out var backdrop) ? backdrop.Image : null;
         }
     }
 
-    /// <summary>Resolve only this day's titles. Use the caller's context to check selection and update its cards.</summary>
-    public Task LoadDayAsync(IReadOnlyList<CalendarItem> items, int width, Func<bool> isCurrent, Action<int, Uri> apply) =>
-        Task.WhenAll(items.Select((item, index) => (Id: TitleId(item), Index: index))
-            .Where(entry => entry.Id is not null)
-            .GroupBy(entry => entry.Id!, StringComparer.Ordinal)
-            .Select(async title =>
+    /// <summary>Resolve only this day's titles, applying the result in the caller's context.</summary>
+    public Task LoadDayAsync(IReadOnlyList<CalendarItem> items, int width, Task<EpisodeImagePreference> preference,
+        Func<bool> isCurrent, Action<int, Uri> apply) =>
+        Task.WhenAll(items.Select(async (item, index) =>
+        {
+            if (!isCurrent()) return;
+            Uri? image = null;
+            if (item.IsEpisode)
             {
+                var resolved = await preference;
                 if (!isCurrent()) return;
-                var backdrop = await GetAsync((title.Key, width));
-                if (backdrop is null || !isCurrent()) return;
+                if (StillLookup(item, width, resolved) is { } episode)
+                    image = ChooseEpisodeImage(await GetAsync(episode), resolved);
+            }
 
-                foreach (var entry in title) apply(entry.Index, backdrop);
-            }));
+            if (image is null && isCurrent() && TitleLookup(item, width) is { } title)
+                image = (await GetAsync(title)).Image;
 
-    private static string? TitleId(CalendarItem item) => item.Type switch
+            if (image is not null && isCurrent()) apply(index, image);
+        }));
+
+    private static Lookup? StillLookup(CalendarItem item, int width, EpisodeImagePreference preference) =>
+        item.IsEpisode && (preference != EpisodeImagePreference.HideUnwatched || item.Watched)
+            ? new Lookup(item.ContentId, width, Episode: true) : null;
+
+    private static Uri? ChooseEpisodeImage(Result detail, EpisodeImagePreference preference) =>
+        (preference == EpisodeImagePreference.HideUnwatched && detail.Started == false ? null : detail.Image)
+            ?? detail.SeriesBackdrop;
+
+    private static Lookup? TitleLookup(CalendarItem item, int width) => item.Type switch
     {
-        "episode" => item.SeriesId?.Trim() is { Length: > 0 } series ? series : null,
-        "movie" => item.ContentId,
+        "episode" => item.SeriesId?.Trim() is { Length: > 0 } series ? new Lookup(series, width) : null,
+        "movie" => new Lookup(item.ContentId, width),
         _ => null,
     };
 
-    private async Task<Uri?> GetAsync((string Id, int Width) key)
+    private async Task<Result> GetAsync(Lookup key)
     {
-        Task<Uri?> load;
+        Task<Result> load;
         lock (_gate)
         {
             if (TryGetCached(key, out var cached)) return cached;
@@ -73,17 +119,17 @@ public sealed class CalendarArtwork
 
         try
         {
-            var backdrop = await load.ConfigureAwait(false);
+            var result = await load.ConfigureAwait(false);
             lock (_gate)
             {
                 if (_pending.TryGetValue(key, out var pending) && pending == load)
                 {
                     if (_cache.Count == _capacity) _cache.RemoveAt(0);
-                    _cache.Add(key, backdrop);
+                    _cache.Add(key, result);
                     _pending.Remove(key);
                 }
             }
-            return backdrop;
+            return result;
         }
         catch (Exception ex) when (ex is ApiException or HttpRequestException or OperationCanceledException
             or InvalidOperationException or FormatException or System.Text.Json.JsonException)
@@ -92,28 +138,28 @@ public sealed class CalendarArtwork
             {
                 if (_pending.TryGetValue(key, out var pending) && pending == load) _pending.Remove(key);
             }
-            // Artwork is optional. Leave the poster in place and retry transient failures on another visit.
-            return null;
+            // Artwork is optional. Leave the fallback in place and retry transient failures on another visit.
+            return default;
         }
     }
 
-    private async Task<Uri?> RequestAsync((string Id, int Width) key)
+    private async Task<Result> RequestAsync(Lookup key)
     {
         try
         {
-            return await _request(key.Id, key.Width).ConfigureAwait(false);
+            return await _request(key).ConfigureAwait(false);
         }
         catch (ApiException ex) when (ex.ResponseStatusCode == 404)
         {
             // A Calendar release may have no catalog item in the viewer's libraries.
-            return null;
+            return default;
         }
     }
 
-    private bool TryGetCached((string Id, int Width) key, out Uri? backdrop)
+    private bool TryGetCached(Lookup key, out Result result)
     {
-        if (!_cache.Remove(key, out backdrop) || IsExpired(backdrop)) return false;
-        _cache.Add(key, backdrop);
+        if (!_cache.Remove(key, out result) || IsExpired(result.Image) || IsExpired(result.SeriesBackdrop)) return false;
+        _cache.Add(key, result);
         return true;
     }
 
