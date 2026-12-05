@@ -52,13 +52,16 @@ public class CalendarArtworkTests
         selection = 2;
         var current = new List<(int, Uri)>();
         var newDay = artwork.LoadDayAsync([Episode("e2", "series"), Episode("e3", "series")], 400, HideUnwatched,
-            () => selection == 2, (index, uri) => current.Add((index, uri)));
+            () => selection == 2, (index, uri) =>
+            {
+                lock (current) current.Add((index, uri));
+            });
 
         Assert.Equal(["series"], calls);
         Assert.Empty(current);
         shared.SetResult(new(Backdrop));
         await Task.WhenAll(oldDay, newDay);
-        Assert.Equal(new[] { (0, Backdrop), (1, Backdrop) }, current);
+        Assert.Equal(new[] { (0, Backdrop), (1, Backdrop) }, current.OrderBy(entry => entry.Item1));
     }
 
     [Fact]
@@ -152,9 +155,9 @@ public class CalendarArtworkTests
 
     [Theory]
     [InlineData(null, null, null, null)]
-    [InlineData(false, false, 0, false)]
+    [InlineData(false, false, 0.0, false)]
     [InlineData(false, false, 0.5, true)]
-    [InlineData(false, true, 0, true)]
+    [InlineData(false, true, 0.0, true)]
     [InlineData(true, null, null, true)]
     public void UsesPlayedInProgressAndPosition(bool? played, bool? inProgress, double? position, bool? expected) =>
         Assert.Equal(expected, CalendarArtwork.Started(played, inProgress, position));
