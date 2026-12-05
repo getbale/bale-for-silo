@@ -1,6 +1,7 @@
 using System.Globalization;
 using Bale.Core;
 using Bale.Core.Browse;
+using Bale.Core.Settings;
 using Bale.Xbox.Services;
 
 namespace Bale.Xbox;
@@ -13,6 +14,7 @@ public sealed partial class CalendarPage
     private CalendarFeed? _feed;
     private CancellationTokenSource? _monthLifetime;
     private int _loadVersion;
+    private Task<EpisodeImagePreference>? _episodeImages;
 
     private void ResetMonths()
     {
@@ -21,6 +23,7 @@ public sealed partial class CalendarPage
         _monthLifetime?.Dispose();
         _monthLifetime = null;
         _months.Clear();
+        _episodeImages = null;
     }
 
     private bool PrepareMonths()
@@ -81,15 +84,13 @@ public sealed partial class CalendarPage
                 var items = selected.Releases(day);
                 var client = _client!;
                 var artwork = client.CalendarArtwork;
-                ShowReleases(items, artwork);
-                _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop,
+                var episodeImages = items.Any(item => item.IsEpisode)
+                    ? _episodeImages ??= client.Settings.RefreshEpisodeImagesAsync()
+                    : Task.FromResult(EpisodeImagePreference.Unknown);
+                ShowReleases(items, artwork, episodeImages.IsCompletedSuccessfully ? episodeImages.Result : null);
+                _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop, episodeImages,
                     () => Current() && ReferenceEquals(artwork, client.CalendarArtwork),
-                    (index, backdrop) =>
-                    {
-                        var view = _cards[index];
-                        if (view.Card.BackdropUrl?.OriginalString != backdrop.OriginalString)
-                            view.UpdateCard(view.Card with { ImageUrl = backdrop, BackdropUrl = backdrop });
-                    });
+                    (index, image) => UpdateReleaseImage(index, items[index], image));
             }
         }
         catch (Exception ex)

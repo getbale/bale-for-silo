@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Bale.Core.Browse;
+using Bale.Core.Settings;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
@@ -295,7 +296,8 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         EmptyDay.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ShowReleases(IReadOnlyList<CalendarItem> items, CalendarArtwork artwork)
+    private void ShowReleases(IReadOnlyList<CalendarItem> items, CalendarArtwork artwork,
+        EpisodeImagePreference? episodeImages)
     {
         if (_renderedDay != _selectedDay || !_cards.Select(card => card.Key).SequenceEqual(items.Select(item => item.ContentId))
             || _refreshCards)
@@ -304,7 +306,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             foreach (var item in items)
             {
                 string? caption = item.IsEpisode ? EpisodeCaption(item) : CalendarLocale.Movie(item, UiCulture);
-                var backdrop = artwork.CachedBackdrop(item, LayoutV2.LandingArtwork.Backdrop);
+                var backdrop = artwork.CachedWideImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages);
                 var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, backdrop ?? item.PosterUrl,
                     backdrop, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
                 _cards.Add(_grid.Card(card, string.Empty));
@@ -312,11 +314,29 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             _renderedDay = _selectedDay;
             _refreshCards = false;
         }
+        else
+        {
+            // A cached day can still hold a still from an earlier settings read.
+            for (int index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+                UpdateReleaseImage(index, item, artwork.CachedWideImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages));
+            }
+        }
 
         UpdateStrip();
         if (_cards.Count == 0) SetEmptyCopy();
         SetState(empty: _cards.Count == 0);
         RestoreRelease();
+    }
+
+    private void UpdateReleaseImage(int index, CalendarItem item, Uri? wideImage)
+    {
+        var view = _cards[index];
+        var image = wideImage ?? item.PosterUrl;
+        if (view.Card.ImageUrl?.OriginalString != image?.OriginalString
+            || view.Card.BackdropUrl?.OriginalString != wideImage?.OriginalString)
+            view.UpdateCard(view.Card with { ImageUrl = image, BackdropUrl = wideImage });
     }
 
     private bool _refreshCards = true;
