@@ -13,6 +13,7 @@ namespace Bale.Xbox.Services;
 /// <summary>B.4 selector pills. The template draws the inside cursor independently of selection.</summary>
 internal sealed class LayoutV2Pill
 {
+    private const double SeasonUnwatchedOpacity = 0.45; // B.4 season tabs
     private static readonly ConditionalWeakTable<ButtonBase, LayoutV2Pill> Pills = new();
     private static readonly SolidColorBrush RestFill = Brush(LayoutColors.FillOnDark, LayoutColors.PillFillOpacity);
     private static readonly SolidColorBrush SelectedFill = Brush(LayoutColors.FillOnDark, LayoutColors.PillSelectedOpacity);
@@ -86,8 +87,8 @@ internal sealed class LayoutV2Pill
         // Compose black over the translucent pill before drawing the gradient. The existing
         // rounded Border clips both fills and leaves its cursor on top.
         double fill = _active ? LayoutColors.PillSelectedOpacity : LayoutColors.PillFillOpacity;
-        double white = fill * (1 - LayoutColors.SeasonUnwatchedOpacity);
-        double alpha = white + LayoutColors.SeasonUnwatchedOpacity;
+        double white = fill * (1 - SeasonUnwatchedOpacity);
+        double alpha = white + SeasonUnwatchedOpacity;
         byte channel = (byte)Math.Round(255 * white / alpha);
         var normal = Color.FromArgb((byte)Math.Round(255 * fill), 255, 255, 255);
         var shade = Color.FromArgb((byte)Math.Round(255 * alpha), channel, channel, channel);

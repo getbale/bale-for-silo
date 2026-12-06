@@ -5,16 +5,16 @@ namespace Bale.Core.Tests;
 public sealed class SeasonTabPresentationTests
 {
     [Theory]
-    [InlineData(8, 2, 6, false, "6 left", "6 episodes left", .25)]
-    [InlineData(4, 3, 1, false, "1 left", "1 episode left", .75)]
-    [InlineData(1, 0, 1, false, "1 episode", "1 episode", 0)]
-    [InlineData(8, 0, 8, false, "8 episodes", "8 episodes", 0)]
-    [InlineData(8, 8, 0, true, "8 episodes", "8 episodes", 0)]
-    [InlineData(8, 8, 0, false, "8 episodes", "8 episodes", 0)]
-    [InlineData(8, null, null, false, "8 episodes", "8 episodes", 0)]
-    [InlineData(8, 2, null, false, "6 left", "6 episodes left", .25)]
-    [InlineData(0, 2, 1, false, "1 left", "1 episode left", 0)]
-    [InlineData(0, null, null, false, "0 episodes", "0 episodes", 0)]
+    [InlineData(8L, 2L, 6L, false, "6 left", "6 episodes left", .25)]
+    [InlineData(4L, 3L, 1L, false, "1 left", "1 episode left", .75)]
+    [InlineData(1L, 0L, 1L, false, "1 episode", "1 episode", 0)]
+    [InlineData(8L, 0L, 8L, false, "8 episodes", "8 episodes", 0)]
+    [InlineData(8L, 8L, 0L, true, "8 episodes", "8 episodes", 0)]
+    [InlineData(8L, 8L, 0L, false, "8 episodes", "8 episodes", 0)]
+    [InlineData(8L, null, null, false, "8 episodes", "8 episodes", 0)]
+    [InlineData(8L, 2L, null, false, "6 left", "6 episodes left", .25)]
+    [InlineData(0L, 2L, 1L, false, "1 left", "1 episode left", 0)]
+    [InlineData(0L, null, null, false, "0 episodes", "0 episodes", 0)]
     public void UsesTheSeasonRollup(long total, long? watched, long? unplayed, bool played,
         string label, string accessibleCount, double fraction)
     {

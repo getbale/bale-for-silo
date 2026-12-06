@@ -30,7 +30,6 @@ public static class LayoutColors
     public const double RestFillOpacity = 0.06;
     public const double PillFillOpacity = 0.10;
     public const double PillSelectedOpacity = 0.20;
-    public const double SeasonUnwatchedOpacity = 0.45;
     public const double PillLabelOpacity = 0.60;
     public const double SelectedTabFillOpacity = 0.14;
 
