@@ -152,7 +152,7 @@ internal class TopBarChrome
         return motion;
     }
 
-    private static void AddMotion(Storyboard motion, DependencyObject target,
+    internal static void AddMotion(Storyboard motion, DependencyObject target,
         string property, double from, double to, int milliseconds, bool dependent = false)
     {
         if (from == to) return;
