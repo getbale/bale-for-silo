@@ -134,6 +134,10 @@ generator outputs (not in Git). Newest decisions are added under their area.
   poster over its own edge colours (variant D), then the empty card. Compared first: the cropped poster (cut titles
   off), the whole poster over a blurred copy, blur strengths A–D, the logo on the art (rows of uneven text), the
   logo on a plain fill vs over its poster (hybrid chosen).
+- **Wide card art elsewhere** (owner 12-06): the Calendar order replaces the cropped portrait poster on Home's
+  progress rows (the crop kept a zoomed middle strip and lost the title). For episodes without a still the series'
+  wide art alone was rejected: it repeats the page's own backdrop and reads like a real still; the series' logo
+  over that art, blurred and dimmed, reads as "no picture" and matches the Calendar's logo cards.
 - **Accent override** (owner 12-05): after the Calendar numbers and the accent bar, a study of server accents that
   read badly (grey, white, navy, purple, pastels, muted; sheets acc-sheet2, acc3/new-s). Explored and not chosen:
   a chroma fallback to the default blue (per colour mixed two accents on one screen; whole-accent broke "match the

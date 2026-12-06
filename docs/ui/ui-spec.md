@@ -32,6 +32,7 @@ approved. Pending = waiting on an owner decision. Open questions, known gaps and
 | B.4 Top bar (icon bar), B.4 Icons | Approved (12-05, renders); generators updated (12-05); replaces the 12-04 text bar, which is what is built |
 | B.4 Back bar | Approved (12-05, renders); generators updated (12-05); not built |
 | B.1 Detail action row (Play labelled, other actions expand on focus), B.4 Season tabs (scroll, expanding count, progress shade) | Approved (12-06, renders); generators updated (12-06); not built |
+| B.4 Wide card art (Home/library progress rows, History, episode rail) | Approved (12-06, renders); not built |
 | B.7 Information architecture | Draft |
 
 ## 0. How to change the UI (owner rule 2026-12-02)
@@ -504,6 +505,15 @@ MediaRail (`Controls/MediaRail.xaml`), MediaGrid (`Services/MediaGrid*.cs`), Sky
 SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; player chrome in
 `docs/player-controls.md`.
 
+- **Wide card art** (owner 12-06; renders: Continue Watching before/after, a series' episode rail with three
+  still-less episodes, today vs the series' wide art vs its logo over that art). Every wide card that shows a title
+  (Home's and the libraries' progress rows such as Continue Watching and Next Up, History, See all grids of those
+  rows) picks its art in the Calendar card's order (B.2 item 6, steps 1–6, the same logo box, blur, dim and
+  `ui.title_art` rule) instead of cropping the portrait poster. The episode rail on Detail: (1) the episode's still;
+  (2) the series' logo centred over the series' wide art, filling the card blurred 16 px and dimmed to 40 %; (3) the
+  logo over the series' blurred poster (Calendar step 3); (4) the logo on the card's rest fill; (5) the empty card.
+  A still hidden by the profile's spoiler setting counts as no still. With `ui.title_art` off the rail skips 2–4.
+  Trailer and extras rows keep their own stills.
 - **Card loading state:** before its image arrives a card is its final shape and size, from the row's card
   shape (wide rows wide, poster rows poster), at its corner radius, filled flat with the panel surface (#1C1E23);
   rows keep their final height from the first frame, and nothing changes size or position when the image arrives.
