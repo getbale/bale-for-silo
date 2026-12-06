@@ -364,7 +364,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 
     public BitmapImage? Image { get; private set; }
 
-    public bool HasCalendarPoster => Kind == MediaCardKind.CalendarWide && _calendarArtwork?.Kind == CalendarArtwork.ArtKind.Poster;
+    private bool HasCalendarPoster => Kind == MediaCardKind.CalendarWide && _calendarArtwork?.Kind == CalendarArtwork.ArtKind.Poster;
     public Uri? CalendarPosterUrl => HasCalendarPoster ? _calendarArtwork?.Url : null;
 
     internal void UpdateCalendarArtwork(CalendarArtwork.CardArt? artwork)

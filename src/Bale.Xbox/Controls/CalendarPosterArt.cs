@@ -12,14 +12,32 @@ namespace Bale.Xbox.Controls;
 /// <summary>Calendar's portrait fallback, realized only for cards displaying a poster.</summary>
 public sealed partial class CalendarPosterArt : UserControl
 {
-    public static readonly DependencyProperty PosterUrlProperty = DependencyProperty.Register(
-        nameof(PosterUrl), typeof(Uri), typeof(CalendarPosterArt),
-        new PropertyMetadata(null, static (sender, _) => ((CalendarPosterArt)sender).Refresh()));
+    public static readonly DependencyProperty PosterUrlProperty = DependencyProperty.RegisterAttached(
+        "PosterUrl", typeof(Uri), typeof(CalendarPosterArt), new PropertyMetadata(null, OnPosterUrlChanged));
 
-    public Uri? PosterUrl
+    public static Uri? GetPosterUrl(Grid surface) => (Uri?)surface.GetValue(PosterUrlProperty);
+    public static void SetPosterUrl(Grid surface, Uri? value) => surface.SetValue(PosterUrlProperty, value);
+
+    private static void OnPosterUrlChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
-        get => (Uri?)GetValue(PosterUrlProperty);
-        set => SetValue(PosterUrlProperty, value);
+        if (sender is not Grid surface) return;
+        var view = surface.Children.OfType<CalendarPosterArt>().FirstOrDefault();
+        if (args.NewValue is not Uri url)
+        {
+            if (view is not null) surface.Children.Remove(view);
+            return;
+        }
+
+        if (view is null)
+        {
+            // Draw below the existing card overlays. The shared template's bitmap is empty for a poster.
+            surface.Children.Insert(0, new CalendarPosterArt { _url = url });
+        }
+        else
+        {
+            view._url = url;
+            view.Refresh();
+        }
     }
 
     // Limit concurrent decodes on Xbox's four shared cores. Only realized cards hold decoded images.
@@ -28,6 +46,7 @@ public sealed partial class CalendarPosterArt : UserControl
     private readonly Image _left = new() { Stretch = Stretch.Fill };
     private readonly Image _poster = new() { Stretch = Stretch.Uniform };
     private readonly Image _right = new() { Stretch = Stretch.Fill };
+    private Uri? _url;
     private CancellationTokenSource? _request;
     private bool _loaded;
 
@@ -36,6 +55,7 @@ public sealed partial class CalendarPosterArt : UserControl
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         IsHitTestVisible = false;
+        IsTabStop = false;
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(_center);
@@ -67,7 +87,7 @@ public sealed partial class CalendarPosterArt : UserControl
         ClearSource(_left);
         ClearSource(_poster);
         ClearSource(_right);
-        if (!_loaded || PosterUrl is not { } url || ActualWidth <= 0 || ActualHeight <= 0) return;
+        if (!_loaded || _url is not { } url || ActualWidth <= 0 || ActualHeight <= 0) return;
 
         var request = new CancellationTokenSource();
         _request = request;
