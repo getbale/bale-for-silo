@@ -49,14 +49,26 @@ public sealed class CalendarFeed
             throw new InvalidOperationException("The server returned an incomplete calendar response.");
         }
 
-        // Keep the server's local-day buckets and item order; never regroup by the source air_date.
+        // Keep the server's local-day buckets and item order; never regroup by the source air_date. The one change:
+        // a "00:00" wall clock shows no time, so it joins the untimed entries at the end (owner 12-05).
         return Enumerable.Range(0, end.DayNumber - start.DayNumber + 1).Select(offset =>
         {
             var day = start.AddDays(offset);
             var bucket = events.FirstOrDefault(value => value.Date is { } valueDate
                 && valueDate.Year == day.Year && valueDate.Month == day.Month && valueDate.Day == day.Day);
-            return new CalendarDay(day, bucket?.Items?.Select(item => ToItem(item, timezone, culture)).ToArray() ?? []);
+            return new CalendarDay(day, UntimedLast(bucket?.Items?.Select(item => ToItem(item, timezone, culture)) ?? []));
         }).ToArray();
+    }
+
+    /// <summary>
+    /// The server sorts a legacy "00:00" as midnight, but it is shown as date-only (CalendarTimeFormatter), so it moves
+    /// to the untimed entries, ordered by title like the server's date-only entries (ordinal, stable).
+    /// </summary>
+    internal static CalendarItem[] UntimedLast(IEnumerable<CalendarItem> items)
+    {
+        var list = items.ToArray();
+        return [.. list.Where(item => item.AirTime is not null),
+            .. list.Where(item => item.AirTime is null).OrderBy(item => item.Title, StringComparer.Ordinal)];
     }
 
     /// <summary>The API takes IANA zones; Windows/Xbox reports Windows timezone identifiers.</summary>

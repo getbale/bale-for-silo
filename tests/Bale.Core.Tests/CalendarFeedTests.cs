@@ -79,6 +79,29 @@ public class CalendarFeedTests
         Assert.Equal(3, month.Days.Sum(day => day.Items.Count));
     }
 
+    [Fact]
+    public async Task MovesMidnightWallClockEntriesToTheUntimedEnd()
+    {
+        var handler = new StubHandler().Enqueue("""
+            {"events": [
+              {"date": "2026-10-31", "items": [
+                {"content_id": "midnight", "type": "episode", "title": "M show", "air_time": "00:00"},
+                {"content_id": "real-midnight", "type": "episode", "title": "Z show", "air_at": "2026-10-31T00:00:00Z"},
+                {"content_id": "evening", "type": "episode", "title": "B show", "air_time": "21:00"},
+                {"content_id": "untimed-a", "type": "movie", "title": "A movie"},
+                {"content_id": "untimed-z", "type": "movie", "title": "Z movie"}
+              ]}
+            ]}
+            """);
+        var (connection, feed) = Create(handler);
+        using var _ = connection;
+
+        var month = await feed.LoadMonthAsync(Today, CalendarFilter.All, TimeZoneInfo.Utc, English);
+
+        Assert.Equal(["real-midnight", "evening", "untimed-a", "midnight", "untimed-z"],
+            month.Releases(Today).Select(item => item.ContentId));
+    }
+
     [Theory]
     [InlineData("digital", "DIGITAL")]
     [InlineData("physical", "PHYSICAL")]
