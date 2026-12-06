@@ -319,7 +319,9 @@ button height (the rest fill, its icon centred) and expands into a labelled pill
 circle's own inset, S gap, the label (`detail_startOver`, `catalog_extra_trailer`, `detail_watchlist`), the Play
 button's side padding, growing away from Play (mirrored in RTL); the buttons after it slide along, Play never moves.
 "…" stays a circle (it has no label). At most one secondary action is expanded, so the row's width is Play plus one
-label in any language (Ukrainian, the widest measured, ends left of the screen's centre). Watchlist shows its state
+label in any language. Worst case measured 12-06 over all 44 upstream languages (browser font fallback, "Resume
+S12:E24", "154 min left", each secondary label in turn): Bulgarian with Start Over focused, 640 of the 852 epx content
+width (ends at about three-quarters of the screen); English with Start Over is about 485. Watchlist shows its state
 by its icon (`plus` / `check`), not by a label. Accessible name of every button = its label, also when collapsed.
 
 Row headings on Detail show a count after the title when the row holds more items than its visible slots and its
