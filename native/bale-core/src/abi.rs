@@ -88,7 +88,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     };
     use crate::{
         audio_selection, buffering, display, dolby_vision7, evidence, formatting, hardware,
-        language, reanchor, route, software_decode, subtitles, tone_map, version_notice,
+        language, reanchor, route, software_decode, subtitles, tone_map, track_preferences,
+        version_notice,
     };
     use serde::Deserialize;
 
@@ -414,8 +415,115 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "hardware.from_accepted_sizes" => with_json(name, input, |a: Sizes| {
             hardware::from_accepted_sizes(&a.sizes)
         }),
+        "tracks.detail_owner_id" => with_json(name, input, |a: DetailOwnerArgs| {
+            track_preferences::detail_owner_id(a.series_id.as_deref(), &a.content_id)
+        }),
+        "tracks.player_owner_id" => with_json(name, input, |a: PlayerOwnerArgs| {
+            track_preferences::player_owner_id(
+                a.item_type.as_deref(),
+                a.series_id.as_deref(),
+                &a.content_id,
+            )
+        }),
+        "tracks.audio_choice" => with_json(name, input, |a: AudioChoiceArgs| {
+            track_preferences::audio_choice(&a.version, a.ordinal)
+        }),
+        "tracks.subtitle_choice" => with_json(name, input, |a: SubtitleChoiceArgs| {
+            track_preferences::subtitle_choice(&a.version, a.selection_index)
+        }),
+        "tracks.subtitle_off" => with_json(name, input, |_: serde_json::Value| {
+            track_preferences::subtitle_off()
+        }),
+        "tracks.resolve_audio_ordinal" => with_json(name, input, |a: ResolveAudioArgs| {
+            track_preferences::resolve_audio_ordinal(&a.choice, &a.tracks)
+        }),
+        "tracks.player_plays" => with_json(name, input, |a: PlayerPlaysArgs| {
+            track_preferences::player_plays(&a.pick, &a.plan, a.requested_file_id.as_deref())
+        }),
+        "tracks.player_write_for" => with_json(name, input, |a: PlayerWriteArgs| {
+            track_preferences::player_write_for(
+                &a.detail,
+                &a.plan,
+                &a.pick,
+                a.requested_file_id.as_deref(),
+            )
+        }),
+        "tracks.player_settle" => with_json(name, input, |a: PlayerSettleArgs| {
+            track_preferences::player_settle(
+                a.audio.as_ref(),
+                a.subtitle.as_ref(),
+                &a.detail,
+                &a.plan,
+                a.requested_file_id.as_deref(),
+            )
+        }),
+        "tracks.choice_return_with" => with_json(name, input, |a: ChoiceReturnWithArgs| {
+            track_preferences::choice_return_with(a.pending.as_ref(), &a.owner_id, a.kind)
+        }),
         _ => Err(format!("unknown function {name}")),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct DetailOwnerArgs {
+    series_id: Option<String>,
+    content_id: String,
+}
+
+#[derive(serde::Deserialize)]
+struct PlayerOwnerArgs {
+    item_type: Option<String>,
+    series_id: Option<String>,
+    content_id: String,
+}
+
+#[derive(serde::Deserialize)]
+struct AudioChoiceArgs {
+    version: crate::models::FileVersion,
+    ordinal: i32,
+}
+
+#[derive(serde::Deserialize)]
+struct SubtitleChoiceArgs {
+    version: crate::models::FileVersion,
+    selection_index: i32,
+}
+
+#[derive(serde::Deserialize)]
+struct ResolveAudioArgs {
+    choice: crate::models::AudioPreferenceUpdate,
+    tracks: Vec<crate::models::AudioTrack>,
+}
+
+#[derive(serde::Deserialize)]
+struct PlayerPlaysArgs {
+    pick: crate::track_preferences::PlayerTrackPick,
+    plan: crate::models::PlaybackPlan,
+    requested_file_id: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct PlayerWriteArgs {
+    detail: crate::track_preferences::ItemDetailInput,
+    plan: crate::models::PlaybackPlan,
+    pick: crate::track_preferences::PlayerTrackPick,
+    requested_file_id: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct PlayerSettleArgs {
+    audio: Option<crate::track_preferences::PlayerTrackPick>,
+    subtitle: Option<crate::track_preferences::PlayerTrackPick>,
+    detail: crate::track_preferences::ItemDetailInput,
+    plan: crate::models::PlaybackPlan,
+    requested_file_id: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct ChoiceReturnWithArgs {
+    pending: Option<crate::track_preferences::PlayerTrackChoiceReturn>,
+    owner_id: String,
+    kind: crate::track_preferences::PlayerTrackKind,
 }
 
 fn with_json<I: DeserializeOwned, O: Serialize>(

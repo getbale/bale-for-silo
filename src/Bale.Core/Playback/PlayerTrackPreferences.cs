@@ -1,5 +1,6 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
@@ -90,15 +91,11 @@ public sealed class PlayerTrackPreferences
     {
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(plan);
-        var played = new List<PlayerTrackPlayed>(2);
-        foreach (var pick in new[] { _audio, _subtitle })
-        {
-            if (pick is null || !Plays(pick, plan, requestedFileId)) continue;
-            if (pick.Kind == PlayerTrackKind.Audio) _audio = null;
-            else _subtitle = null;
-            played.Add(new(pick.Kind, WriteFor(detail, plan, pick, requestedFileId)));
-        }
-        return played;
+        if (_audio is null && _subtitle is null) return [];
+        var result = BaleCoreTracks.PlayerSettle(_audio, _subtitle, detail, plan, requestedFileId);
+        if (result.ClearAudio) _audio = null;
+        if (result.ClearSubtitle) _subtitle = null;
+        return BaleCoreTracks.ToPlayedList(result.Played);
     }
 
     /// <summary>
@@ -109,12 +106,7 @@ public sealed class PlayerTrackPreferences
     {
         ArgumentNullException.ThrowIfNull(pick);
         ArgumentNullException.ThrowIfNull(plan);
-        if (pick.IsOff) return !Names(plan.SelectedTracks?.Subtitle);
-        // The same ordinal of another file is another track.
-        if (PlayingFileId(plan, requestedFileId) != pick.FileId) return false;
-        var selected = pick.Kind == PlayerTrackKind.Audio ? plan.SelectedTracks?.Audio : plan.SelectedTracks?.Subtitle;
-        if (selected is null || !Names(selected)) return false;
-        return string.IsNullOrEmpty(selected.Id) ? selected.Index == pick.Index : selected.Id == pick.TrackId;
+        return BaleCoreTracks.PlayerPlays(pick, plan, requestedFileId);
     }
 
     /// <summary>
@@ -128,21 +120,7 @@ public sealed class PlayerTrackPreferences
         ArgumentNullException.ThrowIfNull(detail);
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(pick);
-        if (OwnerId(detail) is not { } owner) return null;
-        if (pick.IsOff) return new(owner, Subtitle: PlaybackTrackChoices.SubtitleOff());
-        var fileId = PlayingFileId(plan, requestedFileId);
-        if (detail.Versions.FirstOrDefault(version => version.FileId == fileId) is not { } version) return null;
-        if (pick.Kind == PlayerTrackKind.Audio)
-        {
-            // trackPrefs.bs audioAt: a slot without a track saves nothing.
-            return pick.Index >= 0 && pick.Index < (version.AudioTracks?.Count ?? 0)
-                ? new(owner, Audio: PlaybackTrackChoices.Audio(version, pick.Index)) : null;
-        }
-
-        var tracks = version.SubtitleTracks ?? [];
-        var ordinal = PlayingSubtitleOrdinal(plan, tracks);
-        return ordinal < 0 ? null : new(owner,
-            Subtitle: PlaybackTrackChoices.Subtitle(version, PlaybackFormatting.CombinedSubtitleSelectionIndexes(tracks)[ordinal]));
+        return BaleCoreTracks.PlayerWriteFor(detail, plan, pick, requestedFileId);
     }
 
     /// <summary>
@@ -153,69 +131,8 @@ public sealed class PlayerTrackPreferences
     public static string? OwnerId(ItemDetail detail)
     {
         ArgumentNullException.ThrowIfNull(detail);
-        if (detail.Type == "episode") return string.IsNullOrWhiteSpace(detail.SeriesId) ? null : detail.SeriesId;
-        if (detail.Type != "movie") return null;
-        var owner = PlaybackTrackChoices.OwnerId(detail);
-        return string.IsNullOrWhiteSpace(owner) ? null : owner;
+        return BaleCoreTracks.PlayerOwnerId(detail);
     }
-
-    /// <summary>
-    /// The playing version's subtitle track (its place in subtitle_tracks) that the plan's selected subtitle is, matched
-    /// by identity through the plan's inventory entry, never by place in the list (trackPrefs.bs watchSubtitle): an
-    /// embedded track by its container stream index, an external one by its place among the version's external tracks,
-    /// which the server numbers first, when its language and codec agree. -1 for anything else, such as a downloaded
-    /// track, which the version does not list.
-    /// </summary>
-    private static int PlayingSubtitleOrdinal(PlaybackPlan plan, IReadOnlyList<VersionSubtitleTrack> tracks)
-    {
-        if (InventoryEntry(plan) is not { } entry) return -1;
-        var source = entry.Source?.Trim().ToLowerInvariant();
-        if (source == "embedded")
-        {
-            if (entry.StreamIndex is not { } stream) return -1;
-            for (var i = 0; i < tracks.Count; i++)
-            {
-                // catalog/detail.go buildVersionSubtitleTracks omits index 0 (omitempty).
-                if (tracks[i].External != true && (tracks[i].Index ?? 0) == stream) return i;
-            }
-
-            return -1;
-        }
-
-        if (source != "external" || entry.CombinedIndex is not { } position || position < 0) return -1;
-        var externals = Enumerable.Range(0, tracks.Count).Where(i => tracks[i].External == true).ToList();
-        if (position >= externals.Count) return -1;
-        var ordinal = externals[(int)position];
-        var track = tracks[ordinal];
-        return PlaybackFormatting.SubtitleLanguageKey(track.Language) == PlaybackFormatting.SubtitleLanguageKey(entry.Language)
-            && string.Equals(track.Codec?.Trim(), entry.Codec?.Trim(), StringComparison.OrdinalIgnoreCase) ? ordinal : -1;
-    }
-
-    /// <summary>The plan's inventory row for its selected subtitle: by track id when both name one, else by combined index.</summary>
-    private static SubtitleInventoryItemV3? InventoryEntry(PlaybackPlan plan)
-    {
-        if (plan.SelectedTracks?.Subtitle is not { } selected || plan.Subtitle?.Inventory is not { } inventory) return null;
-        foreach (var entry in inventory)
-        {
-            if (entry is null) continue;
-            if (!string.IsNullOrEmpty(selected.Id) && !string.IsNullOrEmpty(entry.TrackId))
-            {
-                if (selected.Id == entry.TrackId) return entry;
-            }
-            else if (selected.Index is { } index && entry.CombinedIndex == index) return entry;
-        }
-
-        return null;
-    }
-
-    /// <summary>Whether a selected_tracks member names a track (the server leaves the member out for none).</summary>
-    private static bool Names(TrackIdentityV3? track) => track is not null && (!string.IsNullOrEmpty(track.Id) || track.Index is >= 0);
-
-    /// <summary>The file the plan plays: its source's, else its effective file, else the one the start asked for.</summary>
-    private static string? PlayingFileId(PlaybackPlan plan, string? requestedFileId) =>
-        NonBlank(plan.Source?.MediaFileId) ?? NonBlank(plan.EffectiveMediaFileId) ?? NonBlank(requestedFileId);
-
-    private static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }
 
 /// <summary>
@@ -228,9 +145,6 @@ public sealed record PlayerTrackChoiceReturn(string OwnerId, bool Audio, bool Su
     public static PlayerTrackChoiceReturn With(PlayerTrackChoiceReturn? pending, PlayerTrackPreferenceWrite write)
     {
         ArgumentNullException.ThrowIfNull(write);
-        var audio = write.Kind == PlayerTrackKind.Audio;
-        return pending is not null && pending.OwnerId == write.OwnerId
-            ? pending with { Audio = pending.Audio || audio, Subtitle = pending.Subtitle || !audio }
-            : new(write.OwnerId, audio, !audio);
+        return BaleCoreTracks.ChoiceReturnWith(pending, write);
     }
 }

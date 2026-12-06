@@ -145,6 +145,11 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(FilteredStart))]
 [JsonSerializable(typeof(DisplayHdr))]
 [JsonSerializable(typeof(Detail.EditionIndexes[]))]
+[JsonSerializable(typeof(AudioPreferenceUpdateDto))]
+[JsonSerializable(typeof(SubtitlePreferenceUpdateDto))]
+[JsonSerializable(typeof(PlayerTrackPreferenceWriteDto))]
+[JsonSerializable(typeof(PlayerTrackSettleResultDto))]
+[JsonSerializable(typeof(PlayerTrackChoiceReturnDto))]
 internal sealed partial class BaleCoreJson : JsonSerializerContext;
 
 internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] FfmpegVideoCodecs, string[] PackagedVideoCodecs,

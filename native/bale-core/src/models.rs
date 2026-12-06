@@ -26,6 +26,18 @@ pub struct PlaybackPlan {
 pub struct SubtitleDecision {
     pub mode: Option<String>,
     pub embedded: Option<EmbeddedSubtitle>,
+    pub inventory: Option<Vec<Option<SubtitleInventoryItem>>>,
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct SubtitleInventoryItem {
+    pub source: Option<String>,
+    pub stream_index: Option<i64>,
+    pub combined_index: Option<i64>,
+    pub track_id: Option<String>,
+    pub language: Option<String>,
+    pub codec: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -79,11 +91,13 @@ pub struct StreamInfo {
 #[serde(default)]
 pub struct SelectedTracks {
     pub audio: Option<TrackIdentity>,
+    pub subtitle: Option<TrackIdentity>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
 pub struct TrackIdentity {
+    pub id: Option<String>,
     pub index: Option<i64>,
 }
 
@@ -126,6 +140,70 @@ pub struct FileVersion {
     pub presentation_group_key: Option<String>,
     pub presentation_part_index: Option<i64>,
     pub video_tracks: Option<Vec<VideoTrack>>,
+    pub audio_tracks: Option<Vec<AudioTrack>>,
+    pub subtitle_tracks: Option<Vec<VersionSubtitleTrack>>,
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct AudioTrack {
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub embedded_title: Option<String>,
+    pub codec: Option<String>,
+    pub layout: Option<String>,
+    pub channels: Option<i64>,
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct VersionSubtitleTrack {
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub codec: Option<String>,
+    pub external: Option<bool>,
+    pub forced: Option<bool>,
+    pub hearing_impaired: Option<bool>,
+    pub index: Option<i64>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AudioTrackSignature {
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub embedded_title: Option<String>,
+    pub codec: Option<String>,
+    pub layout: Option<String>,
+    pub channels: Option<i64>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AudioPreferenceUpdate {
+    pub audio_track_index: Option<i64>,
+    pub audio_language: Option<String>,
+    pub track_signature: Option<AudioTrackSignature>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct SubtitleTrackSignature {
+    pub source: Option<String>,
+    pub language: Option<String>,
+    pub codec: Option<String>,
+    pub label: Option<String>,
+    pub forced: Option<bool>,
+    pub hearing_impaired: Option<bool>,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct SubtitlePreferenceUpdate {
+    pub subtitle_language: Option<String>,
+    pub subtitle_track_index: Option<i64>,
+    pub subtitle_mode: Option<String>,
+    pub track_signature: Option<SubtitleTrackSignature>,
 }
 
 /// The server's edition/part group (`PlaybackVariant`): only what edition grouping reads.
