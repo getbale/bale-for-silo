@@ -395,7 +395,10 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    - **Day grid** (owner 12-05, render g-grid): only the selected day's releases, as a grid of the standard wide
      card (slots `wide`: 4 per row, 201×113 on Xbox, as Home's wide rows); title + caption ("S03E05 · 9:00 PM", episode code as everywhere, `EpisodeCode.Format`; a movie's
      caption is its release kind). Card art (owner 12-05), first that exists: an episode's own still → the
-     series' (a movie's own) wide art → the poster, cropped. Calendar events carry only the poster, so the still and
+     series' (a movie's own) wide art → the whole poster, centred at the card's height over its own edges (owner
+     12-05, render variant D): each side is filled with the poster's outermost pixel column on that side stretched
+     across, blurred 12 px and dimmed to 55 %, so a black poster sits on black and a bright one on its own edge
+     colours; never cropped. Calendar events carry only the poster, so the still and
      the wide art are fetched per title and cached. Spoilers: when the profile's Silo setting
      `catalog.hide_unwatched_episode_images` is on and the episode is unwatched (not played, not started; unknown
      counts as unwatched), the still is skipped, not blurred, and the card shows the series' wide art (deviation,

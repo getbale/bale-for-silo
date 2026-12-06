@@ -92,8 +92,9 @@ Pages react to abstract inputs. Each platform maps its keys to them (§12).
 
 ## 4. Top bar and menus (landing pages)
 
-- **TB-1** The bar shows on landing pages only (Home, libraries, For You, Calendar); Detail, Search, grids and
-  the player have none.
+- **TB-1** The bar shows on landing pages (Home, libraries, For You, Calendar) and on Search, its first tab (owner
+  12-05); Detail, full-screen grids (See all, a collection, Favorites, History) and the player have none (grids:
+  open, renders shown 12-05).
 - **TB-2 Up from the first content zone goes to the selected tab,** not the tab above the focused card. (tvOS l.181)
 - **TB-3 Down from a tab** returns to the page's remembered zone and item (§7), or opens the tab's menu where it
   has one (TB-4).
