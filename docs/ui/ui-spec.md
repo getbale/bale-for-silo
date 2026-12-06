@@ -153,7 +153,7 @@ destructive red and card badges never take the accent.
   since Silo settings revision 12) when it is `#rgb` or `#rrggbb`, else #2BB3E8. Read with the branding Bale already
   fetches, cached per server so nothing changes colour after launch (tvOS does the same).
 - **Override** (owner 12-05): Settings → Accent colour (B.2 item 8) lets the viewer replace the server's accent with
-  one from a fixed palette. Per profile, stored locally by Bale (Silo profiles carry no accent); "Server" is the
+  one from the palette below. Per profile, stored locally by Bale (Silo profiles carry no accent); "Server" is the
   default and follows the server. The chosen colour is the stored accent for everything below, so the derived
   colours and their checks apply unchanged. This is the remedy for an accent that reads badly (grey, navy, pale);
   Bale does not correct the server's colour on its own (rejected 12-05: decisions.md). Xbox's system colour filters
@@ -404,7 +404,8 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      time it is, unconverted (it can't be converted safely); "00:00" or none = no time shown. Format: CLDR `jmm`
      for the viewer's language (9:00 PM, 21:00). Measured on the owner's server (Oct–Nov 2026, 610 titles): 14 had
      no time, 479 had only a wall-clock time. In the server's order:
-     by air time, titles without a time last, so the grid reads in time order without headings. Top-anchored one L
+     by air time, titles without a time last (a "00:00" wall clock counts as no time here too: the server sorts it as
+     midnight, Bale moves it to the untimed entries by title, owner 12-05, behavior-spec §13), so the grid reads in time order without headings. Top-anchored one L
      gap under the strip, like the grid pages (Xbox: first row at 167, the second ends at 489); the third row's top
      shows in the bottom margin, and the grid scrolls by rows (grid pages' rules). A quiet day is a short grid; the
      rest of the page stays empty. The Calendar's own card size (`calendar_wide`, 72u) is no longer used.
@@ -441,8 +442,11 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
 8. **Settings.** Categories in the first quarter, rows (label, value, ›) in the rest, a help line under the rows.
    Appearance → **Accent colour** (owner 12-05, §2.2 Override): a picker (B.3 item 3) with "Server" (default)
    first, then a fixed palette shown as swatch + name, then "Custom" (owner 12-05: list plus custom); per profile,
-   stored locally. Palette: the default blue #2BB3E8 plus the Okabe-Ito colour-blind-safe set (proposal; names
-   need translations, §1 principle 8). Custom: a colour picker (owner 12-05), not a hex entry: a hue
+   stored locally. Palette (owner 12-05: match the server): the eight presets of Silo's admin accent setting
+   (silo-server `web/src/pages/admin-settings/AppearanceSettings.tsx` `ACCENT_PRESETS`, 43beecd9a), in its order:
+   #4F46E5, #0EA5E9, #10B981, #F59E0B, #EF4444, #EC4899, #8B5CF6, #64748B. Silo shows them unnamed; Bale's
+   names need translations (§1 principle 8). Bale's own default #2BB3E8 is what "Server" shows when the server
+   has none, not a palette entry. Custom: a colour picker (owner 12-05), not a hex entry: a hue
    control and a brightness control moved with the directions, the swatch previewed live (layout needs a render
    before it is built); the contrast derivation applies to it like
    any accent.

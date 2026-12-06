@@ -163,8 +163,9 @@ rule into the spec).
   found the tabs unreadable over posters (21c7a6925) and removed it on 07-13 to match tvOS "without a heavy
   top-edge shadow" (f8003f2ed). Over bright art their unfocused tabs fade into the image; Bale's pills are the
   answer to that QA finding without a band.
-- Accent override (ui-spec B.2 item 8): list plus Custom decided (owner 12-05); palette (proposal: default blue +
-  Okabe-Ito) still to confirm; Custom = a colour picker (owner 12-05, not hex entry), layout to render.
+- Accent override (ui-spec B.2 item 8): list plus Custom decided (owner 12-05); palette = Silo's eight admin
+  presets (owner 12-05, replacing the default-blue + Okabe-Ito proposal; found late: the admin picker should have
+  been checked before the accent study); Custom = a colour picker (owner 12-05, not hex entry), layout to render.
 - Concerns 2, 3, 5, 6, 14 (table below).
 
 **Known gaps** (spec decided, not done or not checked)
