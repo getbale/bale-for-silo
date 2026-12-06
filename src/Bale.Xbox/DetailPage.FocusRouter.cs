@@ -62,7 +62,9 @@ public sealed partial class DetailPage
         var route = XamlFocusRouter.Apply(map, bindings, source, input, overlay,
             closeOverlay: () => { if (!CardMenuHost.CloseActive()) OnBack(); },
             onDirection: () => _focusGeneration++,
-            closeForRestore: SynopsisReader.Hide);
+            closeForRestore: SynopsisReader.Hide,
+            // The shared hero can host the synopsis outside the page's visual tree.
+            backBarOwner: this);
         if (route is { Kind: FocusRouteKind.Stop } && fromEpisode is not null && input.Horizontal)
             RetryEpisodeNeighbour(input.Key == FocusInput.Left ? -1 : 1);
         return route;

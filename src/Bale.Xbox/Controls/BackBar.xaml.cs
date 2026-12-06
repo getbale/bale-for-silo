@@ -54,17 +54,23 @@ public sealed partial class BackBar : UserControl
 
     internal static bool FocusFrom(DependencyObject source)
     {
-        var current = FocusManager.GetFocusedElement() as Control;
         for (var node = source; node is not null; node = VisualTreeHelper.GetParent(node))
-        {
-            if (node is not Page page || !Installed.TryGetValue(page, out var bar)) continue;
-            if (current is not null) bar._departure = new(current);
-            // Exclude Back from the page's automatic initial focus and normal spatial traversal.
-            bar.BackButton.IsTabStop = true;
-            if (bar.BackButton.Focus(FocusState.Keyboard)) return true;
-            bar.BackButton.IsTabStop = false;
-            return false;
-        }
+            if (node is Page page && Installed.TryGetValue(page, out var bar))
+                return bar.FocusBack();
+        return false;
+    }
+
+    internal static bool FocusFor(Page page) =>
+        Installed.TryGetValue(page, out var bar) && bar.FocusBack();
+
+    private bool FocusBack()
+    {
+        if (FocusManager.GetFocusedElement() is Control current)
+            _departure = new(current);
+        // Exclude Back from the page's automatic initial focus and normal spatial traversal.
+        BackButton.IsTabStop = true;
+        if (BackButton.Focus(FocusState.Keyboard)) return true;
+        BackButton.IsTabStop = false;
         return false;
     }
 
