@@ -127,6 +127,7 @@
     <StackPanel Width="{x:Bind CardWidth}" Style="{StaticResource SkylineDetailEpisodeCardStyle}">
       <Grid x:Name="Art" Width="{x:Bind CardWidth}" Height="{x:Bind CardHeight}">
         <Grid x:Name="CardSurface" CornerRadius="{StaticResource SkylineDetailCardRadius}" Background="{StaticResource SkylineCardPlaceholder}"
+              controls:WideCardArt.LogoOnly="True"
               controls:WideCardArt.PosterUrl="{x:Bind ArtPosterUrl, Mode=OneWay}"
               controls:WideCardArt.LogoUrl="{x:Bind ArtLogoUrl, Mode=OneWay}"
               controls:WideCardArt.WideUrl="{x:Bind ArtWideUrl, Mode=OneWay}">
