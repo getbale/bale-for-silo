@@ -672,7 +672,7 @@ slice follows the usual pattern: the C# wrapper keeps its API and the existing C
 
 | Order | Slice | C# moved | Main files | Notes |
 |---|---|---|---|---|
-| 1 | Intro/recap/credits skip | ~570 | Playback/IntroSkipPrompt.cs, PlaybackSkipMarkers.cs, PlaybackMarkers.cs | Handle with create/reset/update/select/dismiss/destroy, explicit clock, fixed-layout tick result; IntroSkipPromptTests and PlaybackSkipMarkersTests unchanged as parity |
+| 1 | Intro/recap/credits skip (done) | ~570 | Playback/IntroSkipPrompt.cs, PlaybackSkipMarkers.cs, PlaybackMarkers.cs | Ported to `skip_markers.rs` / `abi_skip_markers.rs` (`SafeHandle`, explicit clock, fixed-layout tick results); `IntroSkipPromptTests`, `PlaybackSkipMarkersTests`, `MarkerTimelineTests` pass unchanged, plus `RustPortSkipMarkersDifferentialTests` |
 | 2 | Focus decisions | ~410 | Browse/FocusRouter.cs, FocusMap.cs | Next to the Rust focus-memory store; don't serialise the whole map per key |
 | 3 | Track preference matching | ~455 | Playback/PlayerTrackPreferences.cs, Detail/PlaybackTrackChoices*.cs | One policy for Detail and the player; duplicate tracks, ordinal vs stream index |
 | 4 | Remote/hold-key input state | ~310 | Playback/PlaybackControls.cs, PlaybackRemoteKeys.cs | Fixed-size events; tap/hold thresholds |
