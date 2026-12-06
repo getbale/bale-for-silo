@@ -11,6 +11,7 @@ mod counting_allocator;
 
 pub mod abi;
 pub mod abi_buffering;
+pub mod abi_focus_router;
 pub mod abi_home_events;
 pub mod abi_meters;
 pub mod abi_progressive;
@@ -28,6 +29,7 @@ pub mod dolby_vision7;
 pub mod dotnet;
 pub mod engine_output;
 pub mod evidence;
+pub mod focus_router;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod frames;
