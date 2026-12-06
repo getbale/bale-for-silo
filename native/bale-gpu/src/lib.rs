@@ -18,6 +18,7 @@ pub mod audio_out;
 pub mod audio_probe;
 #[cfg(all(windows, feature = "debug-probes"))]
 mod d3d12;
+pub mod decode_probe;
 #[cfg(windows)]
 mod engine;
 pub mod engine_events;

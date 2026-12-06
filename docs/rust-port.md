@@ -677,7 +677,7 @@ slice follows the usual pattern: the C# wrapper keeps its API and the existing C
 | 3 | Track preference matching | ~455 | Playback/PlayerTrackPreferences.cs, Detail/PlaybackTrackChoices*.cs | One policy for Detail and the player; duplicate tracks, ordinal vs stream index |
 | 4 | Remote/hold-key input state | ~310 | Playback/PlaybackControls.cs, PlaybackRemoteKeys.cs | Fixed-size events; tap/hold thresholds |
 | 5 | Seek maths and decisions | ~350 | Playback/PlaybackTimeline.cs, PlaybackSeek.cs, PlaybackReplanSeek.cs, branches of Xbox PlayerPage.Seek.cs | HLS origins, unknown duration, near-end rounding |
-| 6 | Production D3D11 decoder probe | ~200 | Xbox Services/HardwareDecodeProbe.cs | Hand-indexed vtable slots 11–14 and manual Release today; typed windows-rs in bale-gpu, versioned report + release |
+| 6 | Production D3D11 decoder probe | ~200 | Xbox Services/HardwareDecodeProbe.cs | Done (`native/bale-gpu/src/decode_probe.rs`): typed `windows-rs` D3D11 video-device walk, versioned report struct + `bale_gpu_decode_probe_release`, thin C# wrapper |
 | 7 | Progress/stop receipt rules | ~340 | Playback/PlaybackProgressReporter.cs, PlaybackJournal.cs | Pure transitions only; C# keeps the writer, save-before-send order, HTTP. Highest risk |
 | later | Throughput evidence, PGS scheduling, layout formulas, subtitle/font staging, gradient staging | | | Subtitle staging is mainly a memory win (font bundles up to 46 MiB on the wire); gradients only if profiling says so |
 

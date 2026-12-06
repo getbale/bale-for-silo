@@ -364,12 +364,14 @@ public class HardwareDecodeClaimsTests
     public void TheProductionProbeIsSharedGuardedAndLogsNothingSensitive()
     {
         var probe = Read("HardwareDecodeProbe.cs.txt");
-        // Production code: outside the debug guard, D3D11 only, one cached run on a pool thread.
+        // Production code: outside the debug guard, D3D11 only via bale_gpu.dll, one cached run on a pool thread.
         Assert.DoesNotContain("#if", probe);
         Assert.DoesNotContain("D3D12", probe.Replace("the D3D12 video query removed the", "", StringComparison.Ordinal));
         Assert.DoesNotContain("d3d12.dll", probe);
-        Assert.Contains("[DllImport(\"d3d11.dll\", ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]", probe);
-        Assert.Contains("IntPtr* device, int* featureLevel, IntPtr* immediateContext", probe);
+        Assert.DoesNotContain("d3d11.dll", probe);
+        Assert.Contains("[DllImport(\"bale_gpu.dll\", ExactSpelling = true)]", probe);
+        Assert.Contains("bale_gpu_decode_probe_abi_version()", probe);
+        Assert.Contains("bale_gpu_decode_probe(", probe);
         Assert.Contains("private static readonly Lazy<Task<HardwareDecodeLimits?>> Probe = new(() => Task.Run(Detect));", probe);
         Assert.Contains("HardwareDecodeLimits.FromAcceptedSizes(", probe);
         // A failure logs one fixed line or the HRESULT, never exception text, and gives the baseline.
@@ -379,13 +381,11 @@ public class HardwareDecodeClaimsTests
         Assert.Equal(2, probe.Split("using the 1080p baseline claims").Length - 1);
         Assert.Equal(2, probe.Split("return null;").Length - 1);
         // One failing profile is skipped; the walk and the measured profiles carry on.
-        Assert.Contains("profileErrors.Add((index, profile == Guid.Empty ? null : profile, ex.HResult));", probe);
+        Assert.Contains("profileErrors.Add((item.Index, item.HasProfile != 0 ? item.Profile : null, item.HResult));", probe);
         Assert.Contains("with { Partial = partial }", probe);
-        // The device and its interfaces are released on every path.
+        // Native report allocations are released on every path.
         var cleanup = probe[probe.IndexOf("finally", StringComparison.Ordinal)..];
-        Assert.Contains("Release(videoDevice, trace);", cleanup);
-        Assert.Contains("Release(context, trace);", cleanup);
-        Assert.Contains("Release(device, trace);", cleanup);
+        Assert.Contains("bale_gpu_decode_probe_release(&nativeReport);", cleanup);
 
         var claims = Read("PlaybackClaims.cs.txt");
         Assert.Contains("var hardware = await HardwareDecodeProbe.Limits;", claims);

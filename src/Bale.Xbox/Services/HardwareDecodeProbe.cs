@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Bale.Core.Playback;
 
@@ -11,6 +12,14 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal static class HardwareDecodeProbe
 {
+    private const uint ExpectedAbi = 1;
+    private const byte Size1080p = 1 << 0;
+    private const byte Size4K = 1 << 1;
+    private const byte Size8K = 1 << 2;
+    private const uint TraceBeforeDeviceCreation = 1;
+    private const uint TraceBeforeProfileLoop = 2;
+    private const uint TraceBeforeComRelease = 3;
+
     internal sealed record FormatSizes(string Name, int Format, IReadOnlyList<(string Name, int Width, int Height)> Sizes);
 
     internal sealed record ProfileFormats(Guid Profile, IReadOnlyList<FormatSizes> Formats);
@@ -83,97 +92,131 @@ internal static class HardwareDecodeProbe
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct D3D11VideoDecoderDesc
+    private struct DecodeProbeProfile
     {
-        public Guid Guid;
-        public uint SampleWidth;
-        public uint SampleHeight;
-        public int OutputFormat;
+        public Guid Profile;
+        public byte Nv12Supported;
+        public byte Nv12Sizes;
+        public byte P010Supported;
+        public byte P010Sizes;
     }
 
-    // Pointer outputs avoid by-ref marshalling, which DisableRuntimeMarshalling disallows.
-    [DllImport("d3d11.dll", ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
-    private static extern unsafe int D3D11CreateDevice(IntPtr adapter, int driverType, IntPtr software,
-        uint flags, IntPtr featureLevels, uint featureLevelCount, uint sdkVersion,
-        IntPtr* device, int* featureLevel, IntPtr* immediateContext);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DecodeProbeProfileError
+    {
+        public uint Index;
+        public uint HasProfile;
+        public Guid Profile;
+        public int HResult;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private unsafe struct DecodeProbeReport
+    {
+        public uint AbiVersion;
+        public uint HasFeatureLevel;
+        public int FeatureLevel;
+        public uint HasProfileCount;
+        public uint ProfileCount;
+        public uint HasError;
+        public int Error;
+        public uint Pad;
+        public DecodeProbeProfile* Profiles;
+        public uint ProfilesLen;
+        public uint ProfileErrorsLen;
+        public DecodeProbeProfileError* ProfileErrors;
+    }
+
+    [DllImport("bale_gpu.dll", ExactSpelling = true)]
+    private static extern uint bale_gpu_decode_probe_abi_version();
+
+    [DllImport("bale_gpu.dll", ExactSpelling = true)]
+    private static extern unsafe int bale_gpu_decode_probe(
+        delegate* unmanaged[Cdecl]<uint, uint, nint, void> trace,
+        nint traceContext,
+        DecodeProbeReport* outReport);
+
+    [DllImport("bale_gpu.dll", ExactSpelling = true)]
+    private static extern unsafe void bale_gpu_decode_probe_release(DecodeProbeReport* report);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnTrace(uint stage, uint value, nint context)
+    {
+        if (context == 0) return;
+        try
+        {
+            if (GCHandle.FromIntPtr(context).Target is not Action<string> trace) return;
+            var step = stage switch
+            {
+                TraceBeforeDeviceCreation => "before device creation",
+                TraceBeforeProfileLoop => $"before profile loop ({value} profiles)",
+                TraceBeforeComRelease => "before COM release",
+                _ => null,
+            };
+            if (step is not null) trace(step);
+        }
+        catch
+        {
+            // Never unwind across the native C ABI boundary.
+        }
+    }
 
     /// <summary>
     /// Walks every decoder profile, its NV12/P010 output support and which of 1080p, 4K and 8K has
-    /// a decoder configuration. Creates its own hardware device and releases it before returning;
-    /// never throws. <paramref name="trace"/> gets a fixed step name before each native stage
-    /// (debug crash breadcrumbs).
-    /// GUIDs, descriptor layout and ID3D11VideoDevice slots match the Windows SDK's d3d11.h
-    /// (microsoft/win32metadata, generation/WinSDK/RecompiledIdlHeaders/um/d3d11.h).
+    /// a decoder configuration, via typed Rust (<c>bale_gpu.dll</c>). Creates its own hardware
+    /// device, trims it, and releases it before returning; never throws. <paramref name="trace"/>
+    /// gets a fixed step name before each native stage (debug crash breadcrumbs).
     /// </summary>
     internal static unsafe Report Enumerate(Action<string>? trace = null)
     {
-        var device = IntPtr.Zero;
-        var context = IntPtr.Zero;
-        var videoDevice = IntPtr.Zero;
         int? level = null;
         uint? profileCount = null;
         var profiles = new List<ProfileFormats>();
         var profileErrors = new List<(uint Index, Guid? Profile, int HResult)>();
         int? error = null;
+        DecodeProbeReport nativeReport = default;
+        GCHandle traceHandle = default;
         try
         {
-            trace?.Invoke("before device creation");
-            // HARDWARE=1, VIDEO_SUPPORT=0x800, SDK_VERSION=7; never fall back to software.
-            var featureLevel = 0;
-            Marshal.ThrowExceptionForHR(D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x800,
-                IntPtr.Zero, 0, 7, &device, &featureLevel, &context));
-            level = featureLevel;
-            var videoDeviceId = new Guid("10ec4d5b-975a-4689-b9e4-d0aac30fe333");
-            var deviceVtable = *(void***)device;
-            var queryInterface = (delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr*, int>)deviceVtable[0];
-            Marshal.ThrowExceptionForHR(queryInterface(device, &videoDeviceId, &videoDevice));
+            if (bale_gpu_decode_probe_abi_version() != ExpectedAbi)
+                return new(null, null, profiles, unchecked((int)0x80004002), profileErrors);
 
-            var videoVtable = *(void***)videoDevice;
-            // ID3D11VideoDevice derives directly from IUnknown: profile queries occupy slots 11–14.
-            var getProfileCount = (delegate* unmanaged[Stdcall]<IntPtr, uint>)videoVtable[11];
-            var getProfile = (delegate* unmanaged[Stdcall]<IntPtr, uint, Guid*, int>)videoVtable[12];
-            var checkFormat = (delegate* unmanaged[Stdcall]<IntPtr, Guid*, int, int*, int>)videoVtable[13];
-            var getConfigCount = (delegate* unmanaged[Stdcall]<IntPtr, D3D11VideoDecoderDesc*, uint*, int>)videoVtable[14];
-            var count = getProfileCount(videoDevice);
-            profileCount = count;
-            trace?.Invoke($"before profile loop ({count} profiles)");
-            for (uint index = 0; index < count; index++)
+            delegate* unmanaged[Cdecl]<uint, uint, nint, void> traceFn = null;
+            nint traceContext = 0;
+            if (trace is not null)
             {
-                var profile = Guid.Empty;
-                var formats = new List<FormatSizes>();
-                try
+                traceHandle = GCHandle.Alloc(trace);
+                traceFn = &OnTrace;
+                traceContext = GCHandle.ToIntPtr(traceHandle);
+            }
+
+            var hr = bale_gpu_decode_probe(traceFn, traceContext, &nativeReport);
+            if (nativeReport.HasFeatureLevel != 0) level = nativeReport.FeatureLevel;
+            if (nativeReport.HasProfileCount != 0) profileCount = nativeReport.ProfileCount;
+            if (nativeReport.HasError != 0) error = nativeReport.Error;
+            else if (hr < 0) error = hr;
+
+            if (nativeReport.Profiles != null)
+            {
+                for (uint i = 0; i < nativeReport.ProfilesLen; i++)
                 {
-                    Marshal.ThrowExceptionForHR(getProfile(videoDevice, index, &profile));
-                    foreach (var (formatName, format) in OutputFormats)
-                    {
-                        var supported = 0;
-                        Marshal.ThrowExceptionForHR(checkFormat(videoDevice, &profile, format, &supported));
-                        if (supported == 0) continue;
-                        var sizes = new List<(string Name, int Width, int Height)>();
-                        foreach (var (sizeName, width, height) in Sizes)
-                        {
-                            var desc = new D3D11VideoDecoderDesc
-                            {
-                                Guid = profile,
-                                SampleWidth = width,
-                                SampleHeight = height,
-                                OutputFormat = format,
-                            };
-                            uint configs = 0;
-                            // A format can be supported while a particular size has no valid configuration.
-                            if (getConfigCount(videoDevice, &desc, &configs) >= 0 && configs > 0)
-                                sizes.Add((sizeName, (int)width, (int)height));
-                        }
-                        formats.Add(new(formatName, format, sizes));
-                    }
+                    var item = nativeReport.Profiles[i];
+                    var formats = new List<FormatSizes>(2);
+                    if (item.Nv12Supported != 0)
+                        formats.Add(new("NV12", HardwareDecodeLimits.Nv12, DecodeSizes(item.Nv12Sizes)));
+                    if (item.P010Supported != 0)
+                        formats.Add(new("P010", HardwareDecodeLimits.P010, DecodeSizes(item.P010Sizes)));
+                    profiles.Add(new(item.Profile, formats));
                 }
-                catch (Exception ex)
+            }
+
+            if (nativeReport.ProfileErrors != null)
+            {
+                for (uint i = 0; i < nativeReport.ProfileErrorsLen; i++)
                 {
-                    // One failing profile must not cost the others their measured limits.
-                    profileErrors.Add((index, profile == Guid.Empty ? null : profile, ex.HResult));
-                    continue;
+                    var item = nativeReport.ProfileErrors[i];
+                    profileErrors.Add((item.Index, item.HasProfile != 0 ? item.Profile : null, item.HResult));
                 }
-                profiles.Add(new(profile, formats));
             }
         }
         catch (Exception ex)
@@ -182,19 +225,20 @@ internal static class HardwareDecodeProbe
         }
         finally
         {
-            Release(videoDevice, trace);
-            Release(context, trace);
-            PlaybackResources.TrimDevice(device);
-            Release(device, trace);
+            if (nativeReport.Profiles != null || nativeReport.ProfileErrors != null)
+                bale_gpu_decode_probe_release(&nativeReport);
+            if (traceHandle.IsAllocated)
+                traceHandle.Free();
         }
         return new(level, profileCount, profiles, error, profileErrors);
     }
 
-    private static unsafe void Release(IntPtr instance, Action<string>? trace)
+    private static List<(string Name, int Width, int Height)> DecodeSizes(byte mask)
     {
-        if (instance == IntPtr.Zero) return;
-        trace?.Invoke("before COM release");
-        var release = (delegate* unmanaged[Stdcall]<IntPtr, uint>)(*(void***)instance)[2];
-        release(instance);
+        var sizes = new List<(string Name, int Width, int Height)>(3);
+        if ((mask & Size1080p) != 0) sizes.Add(("1080p", 1920, 1080));
+        if ((mask & Size4K) != 0) sizes.Add(("4K", 3840, 2160));
+        if ((mask & Size8K) != 0) sizes.Add(("8K", 7680, 4320));
+        return sizes;
     }
 }

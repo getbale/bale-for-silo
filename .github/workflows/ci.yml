@@ -593,6 +593,7 @@ jobs:
             $common = @('bale_tonemap_abi_version', 'bale_tonemap_create', 'bale_tonemap_apply', 'bale_tonemap_destroy', 'bale_tonemap_output_formats',
               'bale_grain_abi_version', 'bale_grain_validate', 'bale_grain_gpu_create', 'bale_grain_gpu_apply', 'bale_grain_gpu_destroy',
               'bale_gpu_abi_version',
+              'bale_gpu_decode_probe_abi_version', 'bale_gpu_decode_probe', 'bale_gpu_decode_probe_release',
               'bale_ui_gradient_render',
               'bale_audio_out_abi_version', 'bale_audio_out_create', 'bale_audio_out_write', 'bale_audio_out_start',
               'bale_audio_out_pause', 'bale_audio_out_flush', 'bale_audio_out_sync', 'bale_audio_out_stats',
