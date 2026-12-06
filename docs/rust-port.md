@@ -673,7 +673,7 @@ slice follows the usual pattern: the C# wrapper keeps its API and the existing C
 | Order | Slice | C# moved | Main files | Notes |
 |---|---|---|---|---|
 | 1 | Intro/recap/credits skip (done) | ~570 | Playback/IntroSkipPrompt.cs, PlaybackSkipMarkers.cs, PlaybackMarkers.cs | Ported to `skip_markers.rs` / `abi_skip_markers.rs` (`SafeHandle`, explicit clock, fixed-layout tick results); `IntroSkipPromptTests`, `PlaybackSkipMarkersTests`, `MarkerTimelineTests` pass unchanged, plus `RustPortSkipMarkersDifferentialTests` |
-| 2 | Focus decisions | ~410 | Browse/FocusRouter.cs, FocusMap.cs | Next to the Rust focus-memory store; don't serialise the whole map per key |
+| 2 | Focus decisions (done) | ~410 | Browse/FocusRouter.cs, FocusMap.cs | Ported to `focus_router.rs` / `abi_focus_router.rs` (immutable `SafeHandle` cached per `FocusMap`, fixed-layout per-move args/results with no per-move string allocations); `FocusRouterTests`, `GridFocusRouterTests`, `CalendarFocusMapTests`, `SearchFocusMapTests` pass unchanged, plus `RustPortFocusRouterDifferentialTests` |
 | 3 | Track preference matching | ~455 | Playback/PlayerTrackPreferences.cs, Detail/PlaybackTrackChoices*.cs | One policy for Detail and the player; duplicate tracks, ordinal vs stream index |
 | 4 | Remote/hold-key input state | ~310 | Playback/PlaybackControls.cs, PlaybackRemoteKeys.cs | Fixed-size events; tap/hold thresholds |
 | 5 | Seek maths and decisions | ~350 | Playback/PlaybackTimeline.cs, PlaybackSeek.cs, PlaybackReplanSeek.cs, branches of Xbox PlayerPage.Seek.cs | HLS origins, unknown duration, near-end rounding |
