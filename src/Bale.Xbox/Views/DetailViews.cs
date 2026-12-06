@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Bale.Core.Browse;
+using Bale.Core.Settings;
 using Bale.Core.Detail;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
@@ -29,8 +31,13 @@ public sealed partial class EpisodeView : INotifyPropertyChanged
     private readonly bool _layoutV2;
     private readonly UiResourceOwner? _owner;
     private BitmapImage? _still;
+    private CalendarArtwork.CardArt? _art;
+    private readonly ItemDetail? _series;
+    private readonly bool _showTitleArt;
+    private readonly EpisodeImagePreference _episodeImages;
 
-    internal EpisodeView(EpisodeCard episode, bool isCurrent, UiResourceOwner? owner, double width, double height, bool layoutV2 = false)
+    internal EpisodeView(EpisodeCard episode, bool isCurrent, UiResourceOwner? owner, double width, double height, bool layoutV2 = false,
+        ItemDetail? series = null, bool showTitleArt = true, EpisodeImagePreference episodeImages = EpisodeImagePreference.Unknown)
     {
         _layoutV2 = layoutV2;
         _owner = owner;
@@ -40,6 +47,10 @@ public sealed partial class EpisodeView : INotifyPropertyChanged
         CardWidth = width;
         CardHeight = height;
         Episode = episode;
+        _series = series;
+        _showTitleArt = showTitleArt;
+        _episodeImages = episodeImages;
+        _art = episode.RailArtwork(series, showTitleArt, episodeImages);
         CurrentVisibility = isCurrent && !_layoutV2 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -50,7 +61,10 @@ public sealed partial class EpisodeView : INotifyPropertyChanged
 
     public void Update(EpisodeCard episode)
     {
+        var previousStill = StillUrl;
         Episode = episode;
+        _art = episode.RailArtwork(_series, _showTitleArt, _episodeImages);
+        if (!ArtworkIdentity.SameSource(previousStill, StillUrl)) ReleaseStill();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 
@@ -74,7 +88,14 @@ public sealed partial class EpisodeView : INotifyPropertyChanged
         }
     }
 
-    public BitmapImage? Still => Episode.StillUrl is { } url
+    private Uri? StillUrl => _art?.Kind == CalendarArtwork.ArtKind.Still ? _art.Value.Url : null;
+
+    public Uri? ArtLogoUrl => _art?.Kind == CalendarArtwork.ArtKind.Logo ? _art.Value.Url : null;
+    public Uri? ArtPosterUrl => _art?.PosterUrl;
+    public Uri? ArtWideUrl => _art?.WideBackgroundUrl;
+    public Visibility WatchedStillVisibility => StillUrl is not null ? WatchedVisibility : Visibility.Collapsed;
+
+    public BitmapImage? Still => StillUrl is { } url
         ? _still ??= Services.Artwork.Load(url, width: (int)CardWidth, owner: _owner, kind: "wide")
         : null;
 

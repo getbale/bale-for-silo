@@ -248,7 +248,9 @@ public sealed partial class DetailPage
         DetailHeroAction? HeroAction,
         ItemCollectionsRow? Collections,
         PlaybackTreeReturn? TreeReturn,
-        DetailTreeView TreeView);
+        DetailTreeView TreeView,
+        bool EpisodeTitleArt,
+        Bale.Core.Settings.EpisodeImagePreference EpisodeImages);
 
     private void NavigateWithReturn(Type page, object parameter)
     {
@@ -263,7 +265,7 @@ public sealed partial class DetailPage
             _seasonsLoading || _episodesLoading, _playEpisode?.ContentId, _playbackSelections,
             _similarCards, _similarLoaded, _returnPlaybackFocus, _openedFromRelated,
             _heroAction, _collections, _playbackTreeReturn,
-            CaptureDetailTreeView());
+            CaptureDetailTreeView(), _episodeTitleArt, _episodeImages);
         var frame = Frame;
         if (frame.Navigate(page, parameter) && frame.BackStack.Count > 0)
         {
@@ -277,6 +279,8 @@ public sealed partial class DetailPage
         _artworkOwner.PreparingFromDisk = rebuilt;
         _pendingDetailReturn = saved.TreeView;
         _detail = saved.Detail;
+        _episodeTitleArt = saved.EpisodeTitleArt;
+        _episodeImages = saved.EpisodeImages;
         _contentId = saved.Detail.ContentId;
         _openedFromRelated = saved.OpenedFromRelated;
         _returnPlaybackFocus = saved.PlaybackFocus;

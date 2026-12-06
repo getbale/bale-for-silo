@@ -200,6 +200,8 @@ public sealed partial class DetailFeed
                 item.UserState?.Played == true),
             Ratings(item))
         {
+            SeriesPosterUrl = _browse.Resolve(isSeries ? item.PosterUrl : item.SeriesPosterUrl),
+            EpisodeRailBackdropUrl = _browse.Resolve(isSeries ? item.BackdropUrl : item.SeriesBackdropUrl),
             MarqueeLine = MarqueeLine(item),
             DurationSeconds = item.DurationSeconds ?? item.UserData?.DurationSeconds,
             Genres = (item.Genres ?? []).Where(genre => !string.IsNullOrWhiteSpace(genre)).ToList(),
@@ -360,6 +362,7 @@ public sealed partial class DetailFeed
             DurationSeconds = data?.DurationSeconds,
             ResumeSeconds = PlayLabel.ResumePosition(data?.PositionSeconds, data?.DurationSeconds),
             IsInProgress = data?.IsInProgress == true,
+            PositionSeconds = data?.PositionSeconds,
         };
     }
 }

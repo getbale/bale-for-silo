@@ -21,6 +21,11 @@ public sealed partial class WideCardArt : UserControl
     public static readonly DependencyProperty LogoUrlProperty = DependencyProperty.RegisterAttached(
         "LogoUrl", typeof(Uri), typeof(WideCardArt), new PropertyMetadata(null, OnArtworkChanged));
 
+    public static readonly DependencyProperty WideUrlProperty = DependencyProperty.RegisterAttached(
+        "WideUrl", typeof(Uri), typeof(WideCardArt), new PropertyMetadata(null, OnArtworkChanged));
+
+    public static Uri? GetWideUrl(Grid surface) => (Uri?)surface.GetValue(WideUrlProperty);
+    public static void SetWideUrl(Grid surface, Uri? value) => surface.SetValue(WideUrlProperty, value);
     public static Uri? GetPosterUrl(Grid surface) => (Uri?)surface.GetValue(PosterUrlProperty);
     public static void SetPosterUrl(Grid surface, Uri? value) => surface.SetValue(PosterUrlProperty, value);
     public static Uri? GetLogoUrl(Grid surface) => (Uri?)surface.GetValue(LogoUrlProperty);
@@ -32,6 +37,7 @@ public sealed partial class WideCardArt : UserControl
         var view = surface.Children.OfType<WideCardArt>().FirstOrDefault();
         var poster = GetPosterUrl(surface);
         var logo = GetLogoUrl(surface);
+        var wide = GetWideUrl(surface);
         if (poster is null && logo is null)
         {
             if (view is not null) surface.Children.Remove(view);
@@ -41,12 +47,13 @@ public sealed partial class WideCardArt : UserControl
         if (view is null)
         {
             // Draw below the existing card overlays. The shared template's bitmap is empty.
-            surface.Children.Insert(0, new WideCardArt { _url = poster, _logoUrl = logo });
+            surface.Children.Insert(0, new WideCardArt { _url = poster, _logoUrl = logo, _wideUrl = wide });
         }
         else
         {
             view._url = poster;
             view._logoUrl = logo;
+            view._wideUrl = wide;
             view.Refresh();
         }
     }
@@ -69,6 +76,7 @@ public sealed partial class WideCardArt : UserControl
     private DropShadow? _shadow;
     private Uri? _url;
     private Uri? _logoUrl;
+    private Uri? _wideUrl;
     private CancellationTokenSource? _request;
     private bool _loaded;
 
@@ -122,7 +130,7 @@ public sealed partial class WideCardArt : UserControl
 
         var request = new CancellationTokenSource();
         _request = request;
-        _ = LoadAsync(_url, _logoUrl, ActualWidth, ActualHeight, XamlRoot?.RasterizationScale ?? 1, request);
+        _ = LoadAsync(_url, _logoUrl, _wideUrl, ActualWidth, ActualHeight, XamlRoot?.RasterizationScale ?? 1, request);
     }
 
     private void AttachShadow()
@@ -159,7 +167,7 @@ public sealed partial class WideCardArt : UserControl
         source?.Dispose();
     }
 
-    private async Task LoadAsync(Uri? url, Uri? logo, double width, double height, double scale, CancellationTokenSource request)
+    private async Task LoadAsync(Uri? url, Uri? logo, Uri? wide, double width, double height, double scale, CancellationTokenSource request)
     {
         var cancellation = request.Token;
         SoftwareBitmapSource? posterSource = null;
@@ -169,8 +177,8 @@ public sealed partial class WideCardArt : UserControl
         {
             if (logo is not null && await LoadLogoAsync(logo, width, height, scale, cancellation))
             {
-                if (url is not null)
-                    await LoadImageAsync(_cover, url, width, height, scale, cover: true, cancellation);
+                if (wide is not null && await LoadCoverAsync(wide, width, height, scale, cancellation)) return;
+                if (url is not null) await LoadCoverAsync(url, width, height, scale, cancellation);
                 return;
             }
 
@@ -262,6 +270,19 @@ public sealed partial class WideCardArt : UserControl
         cancellation.ThrowIfCancellationRequested();
         AttachShadow();
         return true;
+    }
+
+    private async Task<bool> LoadCoverAsync(Uri url, double width, double height, double scale, CancellationToken cancellation)
+    {
+        try
+        {
+            return await LoadImageAsync(_cover, url, width, height, scale, cover: true, cancellation);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Info($"Wide card background decode hr=0x{unchecked((uint)ex.HResult):X8}");
+            return false;
+        }
     }
 
     private static async Task<bool> LoadImageAsync(Image image, Uri url, double width, double height, double scale,

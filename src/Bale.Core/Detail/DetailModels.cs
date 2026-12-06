@@ -1,4 +1,6 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Browse;
+using Bale.Core.Settings;
 
 namespace Bale.Core.Detail;
 
@@ -41,6 +43,10 @@ public sealed record ItemDetail(
     internal IReadOnlyList<string>? CompactEpisodeFacts { get; init; }
 
     internal IReadOnlyList<string> Genres { get; init; } = [];
+
+    public Uri? SeriesPosterUrl { get; init; }
+
+    public Uri? EpisodeRailBackdropUrl { get; init; }
 
     public bool IsSeries => Type == "series";
 
@@ -168,6 +174,19 @@ public sealed record EpisodeCard(
 
     public bool IsInProgress { get; init; }
 
+    internal double? PositionSeconds { get; init; }
+
+    public CalendarArtwork.CardArt? RailArtwork(ItemDetail? series, bool showTitleArt, EpisodeImagePreference preference)
+    {
+        bool started = CalendarArtwork.Started(Played, IsInProgress, PositionSeconds ?? Progress) == true;
+        if (StillUrl is { } still && (preference != EpisodeImagePreference.HideUnwatched || started))
+            return new(still, CalendarArtwork.ArtKind.Still);
+
+        return showTitleArt && series?.LogoUrl is { } logo
+            ? new(logo, CalendarArtwork.ArtKind.Logo, series.SeriesPosterUrl, series.EpisodeRailBackdropUrl)
+            : null;
+    }
+
     /// <summary>CatalogModels.withWatched clears resume state for either watched direction.</summary>
     public EpisodeCard WithPlayed(bool played) => this with
     {
@@ -175,6 +194,7 @@ public sealed record EpisodeCard(
         Progress = null,
         ResumeSeconds = null,
         IsInProgress = false,
+        PositionSeconds = null,
     };
 
     /// <summary>"S01E02 · Pilot", or the code alone (EpisodeCardCaption.title).</summary>

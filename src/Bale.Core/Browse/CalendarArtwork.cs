@@ -12,7 +12,7 @@ public sealed class CalendarArtwork
 {
     public enum ArtKind { Still, Wide, Poster, Logo }
 
-    public readonly record struct CardArt(Uri Url, ArtKind Kind, Uri? PosterUrl = null);
+    public readonly record struct CardArt(Uri Url, ArtKind Kind, Uri? PosterUrl = null, Uri? WideBackgroundUrl = null);
 
     internal readonly record struct Lookup(string Id, int Width, bool Episode = false, int LogoWidth = 0);
     internal readonly record struct Result(Uri? Image, bool? Started = null, Uri? SeriesBackdrop = null, Uri? Logo = null);

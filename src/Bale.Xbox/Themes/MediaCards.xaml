@@ -126,10 +126,13 @@
   <DataTemplate x:Key="SkylineEpisodeCardTemplate" x:DataType="views:EpisodeView">
     <StackPanel Width="{x:Bind CardWidth}" Style="{StaticResource SkylineDetailEpisodeCardStyle}">
       <Grid x:Name="Art" Width="{x:Bind CardWidth}" Height="{x:Bind CardHeight}">
-        <Grid x:Name="CardSurface" CornerRadius="{StaticResource SkylineDetailCardRadius}" Background="{StaticResource SkylineCardPlaceholder}">
-          <Image Source="{x:Bind Still}" Stretch="UniformToFill" />
+        <Grid x:Name="CardSurface" CornerRadius="{StaticResource SkylineDetailCardRadius}" Background="{StaticResource SkylineCardPlaceholder}"
+              controls:WideCardArt.PosterUrl="{x:Bind ArtPosterUrl, Mode=OneWay}"
+              controls:WideCardArt.LogoUrl="{x:Bind ArtLogoUrl, Mode=OneWay}"
+              controls:WideCardArt.WideUrl="{x:Bind ArtWideUrl, Mode=OneWay}">
+          <Image Source="{x:Bind Still, Mode=OneWay}" Stretch="UniformToFill" />
           <!-- TvDetailEpisodeRail.kt dims only the watched still, not its badge or caption. -->
-          <Border Background="#59000000" Visibility="{x:Bind WatchedVisibility, Mode=OneWay}" />
+          <Border Background="#59000000" Visibility="{x:Bind WatchedStillVisibility, Mode=OneWay}" />
           <Border x:Name="EpisodeWatched" Visibility="{x:Bind WatchedVisibility, Mode=OneWay}" Width="20" Height="20" CornerRadius="10" Background="#FF00BC7D"
                   BorderBrush="#59FFFFFF" BorderThickness="1" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
             <FontIcon Glyph="&#xE73E;" FontSize="9" Foreground="#FFFFFFFF" />

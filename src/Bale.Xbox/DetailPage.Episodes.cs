@@ -1,5 +1,6 @@
 using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
@@ -18,6 +19,8 @@ public sealed partial class DetailPage
     private readonly HashSet<int> _failedNeighbours = [];
     private EpisodeSeasonWindow _episodeWindow;
     private int[] _displayedSeasonCounts = [];
+    private bool _episodeTitleArt = true;
+    private EpisodeImagePreference _episodeImages;
     private int _episodeStart;
     private int _episodeCount;
     private bool _prefetchScheduled;
@@ -33,7 +36,7 @@ public sealed partial class DetailPage
 
     private List<EpisodeView> MakeEpisodeViews(IEnumerable<EpisodeCard> episodes) =>
         episodes.Select(episode => new EpisodeView(episode, episode.ContentId == _playEpisode?.ContentId, _artworkOwner,
-            _episodesRail.Layout.CardWidth, _episodesRail.Layout.CardHeight, UsesLayoutV2)).ToList();
+            _episodesRail.Layout.CardWidth, _episodesRail.Layout.CardHeight, UsesLayoutV2, _detail, _episodeTitleArt, _episodeImages)).ToList();
 
     private void PublishEpisodeWindow(int shown, EpisodeView? anchor)
     {

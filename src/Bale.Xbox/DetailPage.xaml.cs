@@ -627,7 +627,16 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         {
             if (seriesId is not null)
             {
-                var seasons = await feed.SeasonsAsync(seriesId, _pageCancellation);
+                var seasonRead = feed.SeasonsAsync(seriesId, _pageCancellation);
+                if (Session.Client?.Settings is { } settings)
+                {
+                    var titleArt = settings.RefreshTitleArtAsync();
+                    var episodeImages = settings.RefreshEpisodeImagesAsync();
+                    await Task.WhenAll(seasonRead, titleArt, episodeImages).WaitAsync(_pageCancellation);
+                    _episodeTitleArt = await titleArt;
+                    _episodeImages = await episodeImages;
+                }
+                var seasons = await seasonRead;
                 if (!_active) return;
                 _tabs.AddRange(seasons.Select(season => new SeasonView(season)));
             }
