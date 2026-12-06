@@ -9,6 +9,10 @@ namespace Bale.Core.Browse;
 /// <summary>Artwork for one server and viewer session. Retain URLs and watch flags only.</summary>
 public sealed class CalendarArtwork
 {
+    public enum ArtKind { Still, Wide, Poster }
+
+    public readonly record struct CardArt(Uri Url, ArtKind Kind);
+
     internal readonly record struct Lookup(string Id, int Width, bool Episode = false);
     internal readonly record struct Result(Uri? Image, bool? Started = null, Uri? SeriesBackdrop = null);
 
@@ -58,8 +62,8 @@ public sealed class CalendarArtwork
         played == true || inProgress == true || position > 0 ? true
         : played is null && inProgress is null && position is null ? null : false;
 
-    /// <summary>Best cached wide image. A pending setting read leaves the card on its safe fallback.</summary>
-    public Uri? CachedWideImage(CalendarItem item, int width, EpisodeImagePreference? preference)
+    /// <summary>Best available art using cached catalog details. A pending setting read leaves the card on its safe fallback.</summary>
+    public CardArt? CachedImage(CalendarItem item, int width, EpisodeImagePreference? preference)
     {
         lock (_gate)
         {
@@ -68,17 +72,18 @@ public sealed class CalendarArtwork
                 && ChooseEpisodeImage(detail, resolved) is { } image)
                 return image;
 
-            return TitleLookup(item, width) is { } title && TryGetCached(title, out var backdrop) ? backdrop.Image : null;
+            return TitleLookup(item, width) is { } title && TryGetCached(title, out var backdrop) && backdrop.Image is { } wide
+                ? new CardArt(wide, ArtKind.Wide) : Poster(item);
         }
     }
 
     /// <summary>Resolve only this day's titles, applying the result in the caller's context.</summary>
     public Task LoadDayAsync(IReadOnlyList<CalendarItem> items, int width, Task<EpisodeImagePreference> preference,
-        Func<bool> isCurrent, Action<int, Uri> apply) =>
+        Func<bool> isCurrent, Action<int, CardArt> apply) =>
         Task.WhenAll(items.Select(async (item, index) =>
         {
             if (!isCurrent()) return;
-            Uri? image = null;
+            CardArt? image = null;
             if (item.IsEpisode)
             {
                 var resolved = await preference;
@@ -87,19 +92,24 @@ public sealed class CalendarArtwork
                     image = ChooseEpisodeImage(await GetAsync(episode), resolved);
             }
 
-            if (image is null && isCurrent() && TitleLookup(item, width) is { } title)
-                image = (await GetAsync(title)).Image;
+            if (image is null && isCurrent() && TitleLookup(item, width) is { } title
+                && (await GetAsync(title)).Image is { } wide)
+                image = new CardArt(wide, ArtKind.Wide);
 
-            if (image is not null && isCurrent()) apply(index, image);
+            if (isCurrent() && (image ?? Poster(item)) is { } selected) apply(index, selected);
         }));
 
     private static Lookup? StillLookup(CalendarItem item, int width, EpisodeImagePreference preference) =>
         item.IsEpisode && (preference != EpisodeImagePreference.HideUnwatched || item.Watched)
             ? new Lookup(item.ContentId, width, Episode: true) : null;
 
-    private static Uri? ChooseEpisodeImage(Result detail, EpisodeImagePreference preference) =>
-        (preference == EpisodeImagePreference.HideUnwatched && detail.Started == false ? null : detail.Image)
-            ?? detail.SeriesBackdrop;
+    private static CardArt? ChooseEpisodeImage(Result detail, EpisodeImagePreference preference) =>
+        (preference == EpisodeImagePreference.HideUnwatched && detail.Started == false ? null : detail.Image) is { } still
+            ? new CardArt(still, ArtKind.Still)
+            : detail.SeriesBackdrop is { } wide ? new CardArt(wide, ArtKind.Wide) : null;
+
+    private static CardArt? Poster(CalendarItem item) =>
+        item.PosterUrl is { } poster ? new CardArt(poster, ArtKind.Poster) : null;
 
     private static Lookup? TitleLookup(CalendarItem item, int width) => item.Type switch
     {

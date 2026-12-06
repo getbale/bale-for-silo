@@ -234,6 +234,7 @@ public enum MediaCardKind
 
 public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 {
+    private CalendarArtwork.CardArt? _calendarArtwork;
     private readonly Services.UiResourceOwner? _artworkOwner;
     private readonly bool _deferArtwork;
     private readonly string? _artworkRow;
@@ -266,7 +267,10 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
     public void Update(MediaCard card, string rowTitle, double width, double height, bool landscape)
         => Update(card, rowTitle, width, height, landscape ? MediaCardKind.HomeLandscape : MediaCardKind.HomePoster);
 
-    public void Update(MediaCard card, string rowTitle, double width, double height, MediaCardKind kind)
+    public void Update(MediaCard card, string rowTitle, double width, double height, MediaCardKind kind) =>
+        Update(card, rowTitle, width, height, kind, reloadArtwork: false);
+
+    private void Update(MediaCard card, string rowTitle, double width, double height, MediaCardKind kind, bool reloadArtwork)
     {
         var landscape = kind is MediaCardKind.HomeLandscape or MediaCardKind.CalendarWide;
         Kind = kind;
@@ -281,7 +285,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
         // "art-reuse=off" brings back the full signed-URL comparison for a console A/B (docs/ui-memory.md).
         if (!Services.DebugReentry.Switches.Enabled("art-reuse")) sameImage = Card?.ImageUrl == card.ImageUrl;
 #endif
-        var imageChanged = !sameImage || Width != width;
+        var imageChanged = reloadArtwork || !sameImage || Width != width;
         Card = card;
         RowTitle = rowTitle;
         Width = width;
@@ -360,14 +364,29 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 
     public BitmapImage? Image { get; private set; }
 
-    private BitmapImage? LoadArtwork() => Card.ImageUrl is { } image
+    public bool HasCalendarPoster => Kind == MediaCardKind.CalendarWide && _calendarArtwork?.Kind == CalendarArtwork.ArtKind.Poster;
+    public Uri? CalendarPosterUrl => HasCalendarPoster ? _calendarArtwork?.Url : null;
+
+    internal void UpdateCalendarArtwork(CalendarArtwork.CardArt? artwork)
+    {
+        if (_calendarArtwork?.Kind == artwork?.Kind
+            && _calendarArtwork?.Url.OriginalString == artwork?.Url.OriginalString) return;
+
+        var wasPoster = HasCalendarPoster;
+        _calendarArtwork = artwork;
+        var url = artwork?.Url;
+        Update(Card with { ImageUrl = url, BackdropUrl = HasCalendarPoster ? null : url },
+            RowTitle, Width, Height, Kind, reloadArtwork: wasPoster != HasCalendarPoster);
+    }
+
+    private BitmapImage? LoadArtwork() => !HasCalendarPoster && Card.ImageUrl is { } image
         ? Services.Artwork.Load(image, width: (int)Math.Ceiling(Width), owner: _artworkOwner,
             kind: Kind is MediaCardKind.HomeLandscape or MediaCardKind.CalendarWide ? "wide" : "poster", row: _artworkRow)
         : null;
 
     internal void EnsureArtwork(double scale, bool diskOnly)
     {
-        if (Image is not null || Card.ImageUrl is not { } uri) return;
+        if (Image is not null || HasCalendarPoster || Card.ImageUrl is not { } uri) return;
         Image = Services.Artwork.LoadMenuCard(uri, (int)Math.Ceiling(Width), (int)Math.Ceiling(Height), scale,
             Kind is MediaCardKind.HomeLandscape or MediaCardKind.CalendarWide ? "wide" : "poster", _artworkRow, diskOnly);
         if (Image is not null) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Image)));

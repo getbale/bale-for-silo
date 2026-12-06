@@ -306,10 +306,12 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             foreach (var item in items)
             {
                 string? caption = item.IsEpisode ? EpisodeCaption(item) : CalendarLocale.Movie(item, UiCulture);
-                var backdrop = artwork.CachedWideImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages);
-                var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, backdrop ?? item.PosterUrl,
-                    backdrop, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
-                _cards.Add(_grid.Card(card, string.Empty));
+                var art = artwork.CachedImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages);
+                var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, null,
+                    null, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
+                var view = _grid.Card(card, string.Empty);
+                view.UpdateCalendarArtwork(art);
+                _cards.Add(view);
             }
             _renderedDay = _selectedDay;
             _refreshCards = false;
@@ -320,7 +322,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             for (int index = 0; index < items.Count; index++)
             {
                 var item = items[index];
-                UpdateReleaseImage(index, item, artwork.CachedWideImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages));
+                _cards[index].UpdateCalendarArtwork(artwork.CachedImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages));
             }
         }
 
@@ -328,15 +330,6 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         if (_cards.Count == 0) SetEmptyCopy();
         SetState(empty: _cards.Count == 0);
         RestoreRelease();
-    }
-
-    private void UpdateReleaseImage(int index, CalendarItem item, Uri? wideImage)
-    {
-        var view = _cards[index];
-        var image = wideImage ?? item.PosterUrl;
-        if (view.Card.ImageUrl?.OriginalString != image?.OriginalString
-            || view.Card.BackdropUrl?.OriginalString != wideImage?.OriginalString)
-            view.UpdateCard(view.Card with { ImageUrl = image, BackdropUrl = wideImage });
     }
 
     private bool _refreshCards = true;

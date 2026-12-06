@@ -27,6 +27,8 @@
             <Path Style="{StaticResource SkylineCollectionFallbackGlyphStyle}" Data="M4,6 H2 V20 C2,21.1 2.9,22 4,22 H18 V20 H4 Z M20,2 H8 C6.9,2 6,2.9 6,4 V16 C6,17.1 6.9,18 8,18 H20 C21.1,18 22,17.1 22,16 V4 C22,2.9 21.1,2 20,2 Z M12,14.5 V5.5 L18,10 Z" />
           </Viewbox>
           <Image Source="{x:Bind Image, Mode=OneWay}" Stretch="UniformToFill" />
+          <controls:CalendarPosterArt x:Name="CalendarPoster" x:Load="{x:Bind HasCalendarPoster, Mode=OneWay}"
+                                      PosterUrl="{x:Bind CalendarPosterUrl, Mode=OneWay}" />
           <!-- Silo card overlays (CardOverlayLayer; ui-spec §2.3 rule 5). -->
           <controls:CardOverlayLayer />
           <Border Visibility="{x:Bind WatchedVisibility, Mode=OneWay}" Width="{x:Bind WatchedSize, Mode=OneWay}" Height="{x:Bind WatchedSize, Mode=OneWay}"

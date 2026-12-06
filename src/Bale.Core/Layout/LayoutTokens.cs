@@ -187,6 +187,8 @@ public sealed class LayoutTokens
     public double CalendarTriangleWidth => 3.6 * Unit;
     public double CalendarTriangleHeight => Scale(2);
     public double CalendarTriangleOffset => Unit / 3;
+    public const double CalendarPosterEdgeBlur = 12;
+    public const double CalendarPosterEdgeBrightness = 0.55;
     public const double CalendarWeekdayOpacity = 0.75;
     public const double CalendarEmptyIconOpacity = 0.50;
     public const double CalendarPickerOriginOpacity = 0.07;

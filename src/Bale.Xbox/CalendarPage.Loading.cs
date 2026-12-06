@@ -90,7 +90,7 @@ public sealed partial class CalendarPage
                 ShowReleases(items, artwork, episodeImages.IsCompletedSuccessfully ? episodeImages.Result : null);
                 _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop, episodeImages,
                     () => Current() && ReferenceEquals(artwork, client.CalendarArtwork),
-                    (index, image) => UpdateReleaseImage(index, items[index], image));
+                    (index, image) => _cards[index].UpdateCalendarArtwork(image));
             }
         }
         catch (Exception ex)
