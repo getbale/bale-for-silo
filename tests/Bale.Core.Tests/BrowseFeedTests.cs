@@ -1,6 +1,7 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Connection;
 using Bale.Core.Browse;
+using Bale.Core.Settings;
 
 namespace Bale.Core.Tests;
 
@@ -41,6 +42,61 @@ public class BrowseFeedTests
         Assert.Equal(0.25, card.Progress);
         Assert.Equal("https://silo.example.com/api/v2/artwork/still.jpg?sig=x", card.ImageUrl!.ToString());
         Assert.Equal("https://silo.example.com/api/v2/artwork/series.jpg", card.BackdropUrl!.ToString());
+    }
+
+    [Theory]
+    [InlineData(true, true, true, CalendarArtwork.ArtKind.Wide, "/wide", null)]
+    [InlineData(true, false, true, CalendarArtwork.ArtKind.Logo, "/logo", "/poster")]
+    [InlineData(true, false, false, CalendarArtwork.ArtKind.Logo, "/logo", null)]
+    [InlineData(false, false, true, CalendarArtwork.ArtKind.Poster, "/poster", null)]
+    [InlineData(false, false, false, null, null, null)]
+    public void ProgressMovieArtworkUsesTheFirstAvailableFallback(bool showTitleArt, bool hasWide, bool hasPoster,
+        CalendarArtwork.ArtKind? kind, string? url, string? background)
+    {
+        var feed = Feed();
+        var card = feed.ToCard(new CatalogItem
+        {
+            Type = "movie",
+            BackdropUrl = hasWide ? "/wide" : null,
+            PosterUrl = hasPoster ? "/poster" : null,
+            LogoUrl = "/logo",
+        }, CardShape.Landscape, showTitleArt);
+
+        Assert.Equal(kind, card.LandscapeArt?.Kind);
+        Assert.Equal(feed.Resolve(url), card.LandscapeArt?.Url);
+        Assert.Equal(feed.Resolve(background), card.LandscapeArt?.PosterUrl);
+        Assert.Equal(hasWide ? feed.Resolve("/wide") : null, card.ImageUrl);
+    }
+
+    [Fact]
+    public void HiddenProgressEpisodeStillFallsBackToSeriesWideArtThenSeriesPoster()
+    {
+        var feed = Feed();
+        var episode = new CatalogItem
+        {
+            Type = "episode",
+            BackdropUrl = "/still",
+            BackdropIsEpisodeStill = true,
+            PosterUrl = "/still",
+            PosterIsEpisodeStill = true,
+            SeriesBackdropUrl = "/wide",
+            SeriesPosterUrl = "/poster",
+        };
+
+        var visible = feed.ToCard(episode, CardShape.Landscape);
+        Assert.Equal(CalendarArtwork.ArtKind.Still, visible.LandscapeArt?.Kind);
+
+        var hidden = feed.ToCard(episode, CardShape.Landscape, episodeImages: EpisodeImagePreference.HideUnwatched);
+        Assert.Equal(feed.Resolve("/wide"), hidden.ImageUrl);
+
+        episode.SeriesBackdropUrl = null;
+        var poster = feed.ToCard(episode, CardShape.Landscape, episodeImages: EpisodeImagePreference.HideUnwatched);
+        Assert.Equal(new CalendarArtwork.CardArt(feed.Resolve("/poster")!, CalendarArtwork.ArtKind.Poster), poster.LandscapeArt);
+        Assert.Null(poster.ImageUrl);
+
+        episode.SeriesPosterUrl = null;
+        Assert.Null(feed.ToCard(episode, CardShape.Landscape,
+            episodeImages: EpisodeImagePreference.HideUnwatched).LandscapeArt);
     }
 
     [Fact]

@@ -312,7 +312,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
         ProgressPercent = (card.Progress ?? 0) * 100;
         ProgressVisibility = card.Progress is > 0 ? Visibility.Visible : Visibility.Collapsed;
         // TvCollectionCard.kt: a collection without a poster shows the VideoLibrary glyph, not its title.
-        FallbackVisibility = card.ImageUrl is null && !card.IsCollection ? Visibility.Visible : Visibility.Collapsed;
+        FallbackVisibility = kind != MediaCardKind.HomeLandscape && card.ImageUrl is null && !card.IsCollection ? Visibility.Visible : Visibility.Collapsed;
         CollectionFallbackVisibility = card.ImageUrl is null && card.IsCollection ? Visibility.Visible : Visibility.Collapsed;
         OverlayCode = landscape ? card.EpisodeCode?.Replace(" ", " · ") ?? string.Empty : string.Empty;
         OverlayVisibility = OverlayCode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -367,15 +367,21 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
     private bool HasCalendarLayer => Kind == MediaCardKind.CalendarWide
         && _calendarArtwork?.Kind is CalendarArtwork.ArtKind.Poster or CalendarArtwork.ArtKind.Logo;
 
-    public Uri? CalendarPosterUrl => Kind == MediaCardKind.CalendarWide ? _calendarArtwork?.Kind switch
+    private CalendarArtwork.CardArt? WideArt => Kind switch
     {
-        CalendarArtwork.ArtKind.Poster => _calendarArtwork.Value.Url,
-        CalendarArtwork.ArtKind.Logo => _calendarArtwork.Value.PosterUrl,
+        MediaCardKind.CalendarWide => _calendarArtwork,
+        MediaCardKind.HomeLandscape => Card.LandscapeArt,
         _ => null,
-    } : null;
+    };
 
-    public Uri? CalendarLogoUrl => Kind == MediaCardKind.CalendarWide && _calendarArtwork?.Kind == CalendarArtwork.ArtKind.Logo
-        ? _calendarArtwork.Value.Url : null;
+    public Uri? ArtPosterUrl => WideArt switch
+    {
+        { Kind: CalendarArtwork.ArtKind.Poster } art => art.Url,
+        { Kind: CalendarArtwork.ArtKind.Logo } art => art.PosterUrl,
+        _ => null,
+    };
+
+    public Uri? ArtLogoUrl => WideArt is { Kind: CalendarArtwork.ArtKind.Logo } art ? art.Url : null;
 
     internal void UpdateCalendarArtwork(CalendarArtwork.CardArt? artwork)
     {

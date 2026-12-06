@@ -79,6 +79,21 @@ public sealed class CalendarArtwork
         }
     }
 
+    internal Uri? CachedLogo(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        lock (_gate)
+        {
+            for (int index = _cache.Count - 1; index >= 0; index--)
+            {
+                var (key, result) = _cache.GetAt(index);
+                if (!key.Episode && key.Id == id && result.Logo is { } logo && !IsExpired(logo))
+                    return logo;
+            }
+            return null;
+        }
+    }
+
     /// <summary>Resolve only this day's titles, applying the result in the caller's context.</summary>
     public Task LoadDayAsync(IReadOnlyList<CalendarItem> items, int width, Task<EpisodeImagePreference> preference,
         Func<bool> isCurrent, Action<int, CardArt> apply, Task<bool>? showTitleArt = null, int? logoWidth = null) =>

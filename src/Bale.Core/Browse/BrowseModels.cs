@@ -41,6 +41,8 @@ public sealed record MediaCard(
     string? EpisodeTitle,
     string? RuntimeText)
 {
+    public CalendarArtwork.CardArt? LandscapeArt { get; init; }
+
     public Detail.ItemFlags Flags { get; init; } = new(false, false, false);
 
     /// <summary>A card of a row of collections: what it opens. Its content id names no title; never send it to the server.</summary>

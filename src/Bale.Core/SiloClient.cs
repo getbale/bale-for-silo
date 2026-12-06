@@ -38,13 +38,18 @@ public sealed partial class SiloClient : IDisposable
         _onSessionExpired = onSessionExpired;
         _connection = new SiloConnection(server, identity, CurrentCredentialsAsync, transport, RefreshRejectedCredentialsAsync);
         DeviceLogin = new DeviceLoginFlow(_connection.Api, time);
-        Browse = new BrowseFeed(_connection.Api, server) { ActiveProfileId = () => ProfileId };
+        Settings = new Settings.PlaybackSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
+        Browse = new BrowseFeed(_connection.Api, server)
+        {
+            ActiveProfileId = () => ProfileId,
+            Settings = Settings,
+            CalendarArtworkCache = () => CalendarArtwork,
+        };
         CalendarArtwork = CreateCalendarArtwork();
         LibraryBrowse = new LibraryBrowseFeed(_connection.Api, Browse);
         Detail = new DetailFeed(_connection.Api, Browse, detailBackdropWidth);
         People = new People.PersonFeed(_connection.Api, Browse);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
-        Settings = new Settings.PlaybackSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Playback = new Playback.PlaybackClient(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope,
             CaptureHeadersAsync)
