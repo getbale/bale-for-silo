@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `ecd342310d9a` | 2026-12-05 |
-| silo-apple | `d06d51e58b2a` | 2026-12-05 |
-| silo-server | `cdf344f9d238` | 2026-12-05 |
-| silo-roku | `cbdaf130ac9a` | 2026-12-05 |
+| silo-android | `c568e0df7620` | 2026-12-06 |
+| silo-apple | `e7a40904c3b0` | 2026-12-06 |
+| silo-server | `835131fe1305` | 2026-12-06 |
+| silo-roku | `be84365bd9e0` | 2026-12-06 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -254,7 +254,9 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `0a631fb9c` and regenerate; check the catalog card/detail schemas (`episode_labels`, `air_date`, server
   `08af5257d`) and the markers schema (`video_frames`, `10d3734c6`). Nothing on generated paths changed
   between `0ad67a01e` and `0a631fb9c`; the rest of the diff is admin Insights and metrics. For
-  `Section.library_id` (server `9756c9cdd`, 2026-12-03) the target is at least `e3047ba46`.
+  `Section.library_id` (server `9756c9cdd`, 2026-12-03) the target is at least `e3047ba46`. For the multi-episode
+  rows (server `ff0effd07`, 2026-12-06) it is at least `ff0effd07`: `episode_number_end` and `spanned_episodes`
+  (`SpannedEpisode`) on the season and item episode lists.
 - **Skip pills timed (2026-11-27):** Skip Recap and Skip Credits become timed one-press pills on the intro
   pill's `ask` rules, whatever the intro mode: focus on appear, A on the pill or at the root skips, Back
   dismisses only the timed pill, a run-out timer hides it undecided; they wait behind the intro pill and Up
@@ -293,7 +295,87 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   carry (server `9756c9cdd`, Android `801955b20`, Apple `5afe0e71`/`7bb5181b`, Roku `1c47941`/`bc1f5b9`). Bale's
   `DetailFeed.LoadAsync` never sends `library_id`. Needs the contract bump (`Section.library_id`).
 
+- **Multi-episode files as one episode (2026-12-06):** the server folds a file such as S12E15-E16 into its first
+  episode's row in `listSeasonEpisodes` / `listCatalogItemEpisodes`, adding `episode_number_end` and
+  `spanned_episodes` (content id, number, title, overview, `machine_translated_fields`); marking the row watched or
+  unwatched marks the folded episodes too, and the folded episodes no longer have rows of their own (server
+  `ff0effd07`). All three TV apps show the range code (S12E15–E16), the first episode's own title (not a joined
+  one) and an "N episodes" tag on episode cards; the hero gets a tab per episode under the description when the
+  descriptions differ (focus selects a tab on TV; spoiler rules apply to later tabs); Play and Resume name the whole
+  range; opening a folded episode (search, Continue Watching, Up Next) lands on and rings the row that plays it, and
+  Up Next after E16 of E15–E16 advances to E17 (Android `ad1e17c33`, Apple `45978a13`, Roku `4a3b767`). Bale reads
+  neither field (`EpisodeCode.Format` prints one number), so on an updated server the folded episode simply vanishes
+  from Bale's rail and a route to it finds no row. Needs the contract bump.
+
 ## Reviews
+### 2026-12-06
+
+One act item: multi-episode files. The server now folds a file holding several episodes into its first episode's row
+(`episode_number_end`, `spanned_episodes`), and Android TV, tvOS and Roku show the range code, an episode count,
+per-episode description tabs and range-wide Play labels, and route a folded episode to its row. The rest is startup
+latency work on every client and the server, server-side intro-marker, calendar and collection-paging fixes, and
+admin paths Bale doesn't generate. The contract adds the multi-episode fields, admin per-profile catalog, collection
+and avatar routes, named allowance refusals and declared 409s on collection item and sync operations.
+
+#### silo-android (`ecd342310d9a..c568e0df7620`, 2 commits)
+
+- `ad1e17c33` act: multi-episode rows on the TV season rail and hero (range code, first episode's title, "N episodes"
+  tag, description tabs below the synopsis that focus selects, Play/Resume naming the range, a folded entry episode
+  resolved to its row on every next-up refresh and kept through a stale season list) (server `ff0effd07`).
+- `c568e0df7` later (check): player startup. Capabilities and the account are cached 10 min on a monotonic clock
+  and dropped on any refused start; the active profile (track preferences) is read fresh beside `/watch` at every
+  start, the cached copy only on failure; a settings scope not yet refreshed in this process is awaited before the
+  start; media origins are prewarmed per origin; On Deck loads after the first frame. Check that Bale's start reads
+  preferences and settings fresh, so a change on another client applies to the next start.
+- `c568e0df7` consider: a server transcode starts on a 1.5 s buffer cushion (direct play and remux keep 500 ms),
+  since a fresh transcode runs only a little ahead of real time (Media3 load control).
+
+#### silo-apple (`d06d51e58b2a..e7a40904c3b0`, 3 commits)
+
+- `45978a13` act (with Android `ad1e17c33`): tvOS's port. The hero's episode tabs scroll sideways and keep the
+  selected tab in view, focus returning to them lands on the selected tab, an untitled later tab reads "Episode 5";
+  Up Next and the return from the player find the row that plays a folded episode, so playback started on E16
+  advances to E17; the More menu and player Up Next card name the range.
+- `e7a40904` later (with Android `c568e0df7`): settings are reused at start only after a complete refresh of the
+  same scope within 5 minutes (stamp retired when a refresh starts; overlapping refreshes share one answer);
+  seek-bar previews and catalog detail deferred to the first frame. AetherEngine pinned to its main `db3125af`.
+- `e7a40904` consider: a 4 MiB / 2 s demux probe for network Matroska and MP4 sources taken from a v3 plan (MPEG-TS
+  and M2TS keep the engine default, since their stream parameters are only in packets); compare with Bale's FFmpeg
+  probe settings if start time matters.
+- `af40a03d` consider: smoother Detail navigation on older Apple TVs (one scroll choreography for movie and series
+  pages, focus bookkeeping kept out of page bodies, hero laid out in fixed slots). Performance and motion on tvOS;
+  Bale's spec decides its Detail layout.
+
+#### silo-server (`cdf344f9d238..835131fe1305`, 21 commits, 20 none)
+
+- `ff0effd07` act (with Android `ad1e17c33`): `listSeasonEpisodes` and `listCatalogItemEpisodes` fold a
+  multi-episode file's episodes into the first one's row (`episode_number_end`, `spanned_episodes` with
+  `SpannedEpisode`), counting only files the viewer may play; marking the row marks the folded episodes. Regenerate
+  and check with the pending bump.
+
+None for Bale: 20 commits. Server-side only, reaching Bale without client work: stream startup latency for direct
+play, remux and transcode (`835131fe1`; fast-start encoder threading, a one-segment lead for hardware encodes, two
+for CPU encodes, gzip playlists by the shared rules), a direct-play ETag that survives inode churn and chmod
+(`697c1333f`; Bale's range reads send no `If-Range`, so nothing changes for it), a default-order series' episodes
+under one numbering in the Calendar (`97f88b6b3`), collection pages that continue from the last title the viewer
+was shown (`4ad553ada`), and intro markers from chapters named for the intro or a numbered Opening (`538bd5295`,
+`e37508b21`, `af473c2ef`, `037b843fe`). Paths Bale doesn't use: admin management of another account's profiles,
+catalog, collections, avatars, allowances and home cards (`d55d6ea3b`, `5a595f686`, `36dc76dfc`, `30470148e`),
+named allowance refusals (`b6516b89f`), declared 409s on collection item and sync operations (`b21744ba9`; Bale
+doesn't edit collections), plugin secrets and sign-in group membership (`0bd936292`, `580cc9005`) and the admin
+issue UI (`5f8e7576c`).
+
+#### silo-roku (`cbdaf130ac9a..be84365bd9e0`, 5 commits, 3 none)
+
+- `4a3b767` act (with Android `ad1e17c33`): Roku's port; More on a folded episode opened directly marks that
+  episode, not its row, and later tabs carry the machine-translation flag.
+- `be84365` later (with Android `c568e0df7`): profile preferences cached 5 min by wall clock and dropped after a
+  Settings change, kept when a refresh fails; preview and next-episode reads deferred past startup.
+
+None for Bale: 3 commits: Roku's own audio track list (selecting the plan's track on an original by language,
+ISO 639-2 aliases, Dolby Digital format names; `d683b00`, `f865f45`, `88d675f`). Bale plays the planned track by
+stream index.
+
 ### 2026-12-05
 
 One act item: the server is now the authority for the default edition and version order, and all four clients
