@@ -339,7 +339,7 @@ from Roku/tvOS where Left/Right skip with hidden controls)
 | PM-Cal-* | day view: the strip selects one day, the grid shows only its releases; focus enters on the selected day | a week of day rows; the strip scrolls to a day; tvOS focus geometric | 12-02, 12-05 |
 | Detail action row | only Play/Resume is always labelled; Restart, Trailer, Watchlist show their label only while focused | every action labelled | 12-06 |
 | Season tabs | the focused tab expands with "N left" or "N episodes"; a started season's unwatched share is shaded; new Bale string `detail_episodesLeft` | plain season tabs; Android TV shows "N episodes" at the right of the Episodes header | 12-06 |
-| Wide card art | missing wide art falls back to logo over blurred poster, logo, or the whole poster over its edge colours; still-less episodes show the series logo over blurred series art | cropped portrait poster; still-less episodes plain | 12-06 |
+| Wide card art | missing wide art falls back to logo over blurred poster, logo, or the whole poster over its edge colours; still-less episodes show the series logo over blurred series art | not checked in the official apps (Bale before: cropped portrait poster; still-less episodes empty) | 12-06 |
 | Calendar order | a "00:00" wall-clock entry sorts with the untimed entries at the end of the day, by title | kept in the server's order (first, as midnight), shown without a time | 12-05 |
 | Calendar card art | a hidden (spoiler) episode still is replaced by the series' wide art | the still is shown blurred (24 px) | 12-05 |
 | PM-Cal-2, PM-Cal-5 | sliding day strip, selected day in the middle; month requests | Monday–Sunday week pages with previous/next week | 12-05 |
