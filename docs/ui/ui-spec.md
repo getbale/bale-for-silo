@@ -397,7 +397,8 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      card (slots `wide`: 4 per row, 201×113 on Xbox, as Home's wide rows); title + caption ("S03E05 · 9:00 PM", episode code as everywhere, `EpisodeCode.Format`; a movie's
      caption is its release kind). Card art (owner 12-05), first that exists: (1) an episode's own still; (2) the
      series' (a movie's own) wide art; (3) the title's logo (the series' for an episode) centred over its
-     portrait poster, the poster filling the card blurred 16 px and dimmed to 40 % (render B, 12-05); (4) a logo
+     portrait poster, the poster filling the card blurred 16 px and dimmed to 40 % (render B; full-day render with
+     real art approved by the owner 12-05); (4) a logo
      but no poster: the logo centred on the card's rest fill (render A); (5) the whole poster, centred at the
      card's height over its own edges (render variant D): each side is filled with the poster's outermost pixel
      column on that side stretched across, blurred 12 px and dimmed to 55 %, so a black poster sits on black and

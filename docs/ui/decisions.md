@@ -122,6 +122,11 @@ generator outputs (not in Git). Newest decisions are added under their area.
   compared: arrow-left, chevron-left, undo-2, corner-up-left, corner-down-left (reads as Enter), reply,
   circle-arrow-left, arrow-left-to-line → `undo-2`; then undo-2 at stroke 1.5 / 2 / 2.5 and sizes 16 / 18 / 20 →
   the top bar's own 8u and stroke 2, for consistency (stroke 2.5 looked heavier than the label).
+- **Calendar card fallbacks** (owner 12-05): after the still and the wide art, a title's logo over its own blurred
+  poster (owner: "works SO well", the direction to take), then the logo alone on the card fill, then the whole
+  poster over its own edge colours (variant D), then the empty card. Compared first: the cropped poster (cut titles
+  off), the whole poster over a blurred copy, blur strengths A–D, the logo on the art (rows of uneven text), the
+  logo on a plain fill vs over its poster (hybrid chosen).
 - **Accent override** (owner 12-05): after the Calendar numbers and the accent bar, a study of server accents that
   read badly (grey, white, navy, purple, pastels, muted; sheets acc-sheet2, acc3/new-s). Explored and not chosen:
   a chroma fallback to the default blue (per colour mixed two accents on one screen; whole-accent broke "match the
