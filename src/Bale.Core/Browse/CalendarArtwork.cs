@@ -115,12 +115,10 @@ public sealed class CalendarArtwork
             : detail.SeriesBackdrop is { } wide ? new CardArt(wide, ArtKind.Wide) : null;
 
     private static CardArt? ChooseTitleImage(CalendarItem item, Result detail, bool showLogo) =>
-        detail.Image is { } wide ? new CardArt(wide, ArtKind.Wide)
-        : showLogo && detail.Logo is { } logo ? new CardArt(logo, ArtKind.Logo, item.PosterUrl)
-        : Poster(item);
+        WideCardArtwork.Title(null, detail.Image, detail.Logo, item.PosterUrl, showLogo);
 
     private static CardArt? Poster(CalendarItem item) =>
-        item.PosterUrl is { } poster ? new CardArt(poster, ArtKind.Poster) : null;
+        WideCardArtwork.Title(null, null, null, item.PosterUrl, showLogo: false);
 
     private static Lookup? TitleLookup(CalendarItem item, int width, int? logoWidth)
     {

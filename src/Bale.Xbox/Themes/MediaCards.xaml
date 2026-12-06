@@ -20,8 +20,8 @@
     <StackPanel Width="{x:Bind Width, Mode=OneWay}" Spacing="{x:Bind CaptionSpacing, Mode=OneWay}" Margin="{x:Bind CardMargin, Mode=OneWay}">
       <Grid x:Name="Art" Width="{x:Bind Width, Mode=OneWay}" Height="{x:Bind Height, Mode=OneWay}">
         <Grid x:Name="CardSurface" CornerRadius="{StaticResource SkylineCardRadius}" Background="{StaticResource SkylineCardPlaceholder}"
-              controls:CalendarPosterArt.PosterUrl="{x:Bind CalendarPosterUrl, Mode=OneWay}"
-              controls:CalendarPosterArt.LogoUrl="{x:Bind CalendarLogoUrl, Mode=OneWay}">
+              controls:WideCardArt.PosterUrl="{x:Bind CalendarPosterUrl, Mode=OneWay}"
+              controls:WideCardArt.LogoUrl="{x:Bind CalendarLogoUrl, Mode=OneWay}">
           <TextBlock Text="{x:Bind Title, Mode=OneWay}" Visibility="{x:Bind FallbackVisibility, Mode=OneWay}"
                      Style="{StaticResource SkylineMediaCardFallbackStyle}" />
           <!-- TvCollectionCard.kt: VideoLibrary glyph at white 80% on a poster-less collection. -->

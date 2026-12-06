@@ -13,13 +13,13 @@ using Windows.UI.Xaml.Media.Imaging;
 
 namespace Bale.Xbox.Controls;
 
-/// <summary>Calendar's logo and portrait fallbacks, realized only for cards that use them.</summary>
-public sealed partial class CalendarPosterArt : UserControl
+/// <summary>Logo and portrait artwork fallbacks, realized only for cards that use them.</summary>
+public sealed partial class WideCardArt : UserControl
 {
     public static readonly DependencyProperty PosterUrlProperty = DependencyProperty.RegisterAttached(
-        "PosterUrl", typeof(Uri), typeof(CalendarPosterArt), new PropertyMetadata(null, OnArtworkChanged));
+        "PosterUrl", typeof(Uri), typeof(WideCardArt), new PropertyMetadata(null, OnArtworkChanged));
     public static readonly DependencyProperty LogoUrlProperty = DependencyProperty.RegisterAttached(
-        "LogoUrl", typeof(Uri), typeof(CalendarPosterArt), new PropertyMetadata(null, OnArtworkChanged));
+        "LogoUrl", typeof(Uri), typeof(WideCardArt), new PropertyMetadata(null, OnArtworkChanged));
 
     public static Uri? GetPosterUrl(Grid surface) => (Uri?)surface.GetValue(PosterUrlProperty);
     public static void SetPosterUrl(Grid surface, Uri? value) => surface.SetValue(PosterUrlProperty, value);
@@ -29,7 +29,7 @@ public sealed partial class CalendarPosterArt : UserControl
     private static void OnArtworkChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         if (sender is not Grid surface) return;
-        var view = surface.Children.OfType<CalendarPosterArt>().FirstOrDefault();
+        var view = surface.Children.OfType<WideCardArt>().FirstOrDefault();
         var poster = GetPosterUrl(surface);
         var logo = GetLogoUrl(surface);
         if (poster is null && logo is null)
@@ -41,7 +41,7 @@ public sealed partial class CalendarPosterArt : UserControl
         if (view is null)
         {
             // Draw below the existing card overlays. The shared template's bitmap is empty.
-            surface.Children.Insert(0, new CalendarPosterArt { _url = poster, _logoUrl = logo });
+            surface.Children.Insert(0, new WideCardArt { _url = poster, _logoUrl = logo });
         }
         else
         {
@@ -72,7 +72,7 @@ public sealed partial class CalendarPosterArt : UserControl
     private CancellationTokenSource? _request;
     private bool _loaded;
 
-    public CalendarPosterArt()
+    public WideCardArt()
     {
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
@@ -198,7 +198,7 @@ public sealed partial class CalendarPosterArt : UserControl
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Log.Info($"Calendar artwork decode hr=0x{unchecked((uint)ex.HResult):X8}");
+            Log.Info($"Wide card artwork decode hr=0x{unchecked((uint)ex.HResult):X8}");
         }
         finally
         {
@@ -255,7 +255,7 @@ public sealed partial class CalendarPosterArt : UserControl
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.Info($"Calendar logo decode hr=0x{unchecked((uint)ex.HResult):X8}");
+            Log.Info($"Wide card logo decode hr=0x{unchecked((uint)ex.HResult):X8}");
             return false;
         }
 
