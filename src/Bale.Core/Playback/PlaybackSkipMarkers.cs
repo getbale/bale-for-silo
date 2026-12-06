@@ -1,3 +1,4 @@
+using Bale.Core.Native;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Playback;
@@ -87,55 +88,59 @@ public sealed class PlaybackSkipMarkers(long promptMs = IntroSkipPrompt.PromptMs
     /// press; the player takes its end-of-media path at once instead.
     /// </summary>
     public static bool EndsPlayback(double target, double? duration) =>
-        duration is > 0 and var end && double.IsFinite(end) && !double.IsNaN(target) && target >= end - EndSlackSeconds;
+        BaleCoreSkipMarkers.bale_core_skip_markers_ends_playback(target, duration.HasValue ? (byte)1 : (byte)0, duration ?? 0) != 0;
 
-    private readonly IntroSkipPrompt _intro = new(promptMs, pauseGraceMs);
-    private readonly HashSet<string> _creditsSkipped = new(StringComparer.Ordinal);
+    private readonly SkipMarkersHandle _handle = BaleCoreSkipMarkers.bale_core_skip_markers_create(promptMs, pauseGraceMs);
 
     /// <summary>The pill to show, or null. The page still hides it while a menu, Up Next or the error screen covers it.</summary>
     public SkipPill? Pill { get; private set; }
 
     /// <summary>Re-evaluates the pills; returns an automatic skip the caller must seek to (always's intro, or credits).</summary>
-    public SkipMarkerSeek? Update(SkipMarkerFacts facts)
+    public unsafe SkipMarkerSeek? Update(SkipMarkerFacts facts)
     {
-        var markers = facts.Markers ?? MarkerTimeline.Empty;
-        // A mount still coming up is a stall for the timer: a running pill freezes after the grace window, nothing starts.
-        var activity = facts.Presented ? facts.Activity : PromptActivity.Stalled;
-        var skip = _intro.Update(facts.Position, markers.OccurrenceAt(MarkerKind.Intro, facts.Position), facts.FileKey,
-            facts.Mode, activity, facts.NowMs);
-        if (_intro.Pill is { } intro)
+        var timeline = (facts.Markers ?? MarkerTimeline.Empty).Handle;
+        var flags = (facts.AutoSkipCredits ? BaleCoreSkipMarkers.FlagAutoSkipCredits : 0u)
+            | (facts.Presented ? BaleCoreSkipMarkers.FlagPresented : 0u)
+            | (facts.Loading ? BaleCoreSkipMarkers.FlagLoading : 0u);
+        fixed (char* keyPtr = facts.FileKey)
         {
-            Pill = IntroPill(intro);
-            return skip is { } introEnd ? new SkipMarkerSeek(introEnd, SkipPillKind.SkipIntro, true) : null;
+            BaleCoreSkipMarkers.bale_core_skip_markers_update(
+                _handle,
+                timeline,
+                facts.Position,
+                keyPtr,
+                facts.FileKey is not null ? (nuint)facts.FileKey.Length : 0,
+                facts.FileKey is not null ? (byte)1 : (byte)0,
+                (byte)facts.Mode,
+                (byte)facts.Activity,
+                flags,
+                facts.NowMs,
+                out var result);
+            Pill = DecodePill(result);
+            return DecodeSeek(result);
         }
-        var eligible = facts.Presented && !facts.Loading && facts.FileKey is not null;
-        if (eligible && facts.AutoSkipCredits && facts.Activity == PromptActivity.Playing
-            && markers.Active(MarkerKind.Credits, facts.Position) is { } credits && _creditsSkipped.Add(CreditsKey(facts.FileKey!, credits)))
-        {
-            Pill = null;
-            return new SkipMarkerSeek(credits.End, SkipPillKind.SkipCredits, true);
-        }
-        Pill = eligible && Target(markers, facts.Position) is { } target ? MarkerPill(target.Kind) : null;
-        return null;
     }
 
     /// <summary>
     /// The pill's action: the intro prompt's (its end, or its start for the undo), else the marker pill's, re-read at the
     /// press (TvPlayerScreen.kt handleManualMarkerSelect). Null when no pill shows.
     /// </summary>
-    public SkipMarkerSeek? Select(SkipMarkerFacts facts)
+    public unsafe SkipMarkerSeek? Select(SkipMarkerFacts facts)
     {
-        var kind = Pill?.Kind;
-        if (_intro.Select() is { } intro)
+        var timeline = (facts.Markers ?? MarkerTimeline.Empty).Handle;
+        fixed (char* keyPtr = facts.FileKey)
         {
-            Pill = null;
-            return new SkipMarkerSeek(intro, kind ?? SkipPillKind.SkipIntro, false);
+            BaleCoreSkipMarkers.bale_core_skip_markers_select(
+                _handle,
+                timeline,
+                facts.Position,
+                keyPtr,
+                facts.FileKey is not null ? (nuint)facts.FileKey.Length : 0,
+                facts.FileKey is not null ? (byte)1 : (byte)0,
+                out var result);
+            Pill = DecodePill(result);
+            return DecodeSeek(result);
         }
-        if (kind is not (SkipPillKind.SkipRecap or SkipPillKind.SkipCredits) || facts.FileKey is not { } file
-            || Target(facts.Markers ?? MarkerTimeline.Empty, facts.Position) is not { } target) return null;
-        if (target.Kind == SkipPillKind.SkipCredits) _creditsSkipped.Add(CreditsKey(file, target.Range));
-        Pill = null;
-        return new SkipMarkerSeek(target.Range.End, target.Kind, false);
     }
 
     /// <summary>
@@ -144,7 +149,7 @@ public sealed class PlaybackSkipMarkers(long promptMs = IntroSkipPrompt.PromptMs
     /// </summary>
     public bool Back()
     {
-        if (!_intro.Dismiss()) return false;
+        if (BaleCoreSkipMarkers.bale_core_skip_markers_dismiss(_handle) == 0) return false;
         Pill = null;
         return true;
     }
@@ -152,24 +157,24 @@ public sealed class PlaybackSkipMarkers(long promptMs = IntroSkipPrompt.PromptMs
     /// <summary>A new attempt: every intro and credits decision starts over.</summary>
     public void Reset()
     {
-        _intro.Reset();
-        _creditsSkipped.Clear();
+        BaleCoreSkipMarkers.bale_core_skip_markers_reset(_handle);
         Pill = null;
     }
 
-    /// <summary>MarkerSkipTarget.kt markerSkipTarget: the recap or credits occurrence playing, recap first.</summary>
-    private static (SkipPillKind Kind, MarkerRange Range)? Target(MarkerTimeline markers, double position) =>
-        markers.Active(MarkerKind.Recap, position) is { } recap ? (SkipPillKind.SkipRecap, recap)
-        : markers.Active(MarkerKind.Credits, position) is { } credits ? (SkipPillKind.SkipCredits, credits)
-        : null;
+    private static SkipPill? DecodePill(in SkipMarkersTickResult result)
+    {
+        if (result.HasPill == 0) return null;
+        var kind = (SkipPillKind)result.PillKind;
+        var (label, caption) = kind switch
+        {
+            SkipPillKind.SkipIntro => (SkipIntroLabel, (string?)null),
+            SkipPillKind.WatchIntro => (WatchIntroLabel, IntroSkippedCaption),
+            SkipPillKind.SkipRecap => (SkipRecapLabel, null),
+            _ => (SkipCreditsLabel, null),
+        };
+        return new SkipPill(kind, label, caption, result.PillProgress, result.PillTimed != 0, result.PillTakesFocus != 0, result.PillRun);
+    }
 
-    /// <summary>Names the occurrence, not the session (tvOS currentCreditsSkipKey), within this attempt's file.</summary>
-    private static string CreditsKey(string file, MarkerRange range) => $"{file}:credits@{range.Start:R}-{range.End:R}";
-
-    private static SkipPill IntroPill(IntroPromptPill pill) => pill.Kind == IntroPromptKind.Undo
-        ? new SkipPill(SkipPillKind.WatchIntro, WatchIntroLabel, IntroSkippedCaption, pill.Progress, true, true, pill.Run)
-        : new SkipPill(SkipPillKind.SkipIntro, SkipIntroLabel, null, pill.Progress, true, true, pill.Run);
-
-    private static SkipPill MarkerPill(SkipPillKind kind) =>
-        new(kind, kind == SkipPillKind.SkipRecap ? SkipRecapLabel : SkipCreditsLabel, null, 0, false, false, 0);
+    private static SkipMarkerSeek? DecodeSeek(in SkipMarkersTickResult result) =>
+        result.HasSeek != 0 ? new SkipMarkerSeek(result.SeekTarget, (SkipPillKind)result.SeekKind, result.SeekAutomatic != 0) : null;
 }

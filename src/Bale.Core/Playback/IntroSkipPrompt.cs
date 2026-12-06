@@ -1,3 +1,4 @@
+using Bale.Core.Native;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Playback;
@@ -55,18 +56,7 @@ public sealed class IntroSkipPrompt(long promptMs = IntroSkipPrompt.PromptMs, lo
     /// <summary>The spec's <c>PLAYBACK_PAUSE_GRACE_MS</c> (TvPlayerViewModel.kt): a shorter stall is a rebuffer.</summary>
     public const long PauseGraceMs = 1_500;
 
-    private readonly HashSet<string> _resolved = new(StringComparer.Ordinal);
-    // The intro whose ask offer timed out while the playhead is still inside it: not resolved (scrubbing back in
-    // re-offers), but not re-offered on the spot either.
-    private string? _expiredKey;
-    private string? _activeKey;
-    private MarkerRange _activeRange;
-    private IntroPromptKind _activeKind;
-    private IntroSkipMode? _lastMode;
-    private long _remainingMs;
-    private long? _runningSince;
-    private long? _stallSince;
-    private int _run;
+    private readonly IntroPromptHandle _handle = BaleCoreSkipMarkers.bale_core_intro_prompt_create(promptMs, pauseGraceMs);
 
     /// <summary>The pill to show, or null.</summary>
     public IntroPromptPill? Pill { get; private set; }
@@ -77,68 +67,28 @@ public sealed class IntroSkipPrompt(long promptMs = IntroSkipPrompt.PromptMs, lo
     /// <param name="position">The playhead in source seconds (a seek in flight: its target).</param>
     /// <param name="intro">The intro occurrence for the playhead (<see cref="MarkerTimeline.OccurrenceAt"/>), or null.</param>
     /// <param name="keyPrefix">Names the playback the intros belong to (attempt and file); null disables the pill.</param>
-    public double? Update(double position, MarkerRange? intro, string? keyPrefix, IntroSkipMode mode, PromptActivity activity, long nowMs)
+    public unsafe double? Update(double position, MarkerRange? intro, string? keyPrefix, IntroSkipMode mode, PromptActivity activity, long nowMs)
     {
-        var (active, until) = Settle(activity, nowMs);
-        // Each intro is keyed by its range, not only by the caller's prefix: an episode may have several.
-        var key = keyPrefix is not null && intro is { } range ? $"{keyPrefix}@{range.Start:R}-{range.End:R}" : null;
-
-        // A mode change re-evaluates from scratch: ask -> never takes the offer down, never -> always skips the intro the
-        // viewer is sitting in.
-        if (mode != _lastMode)
+        fixed (char* keyPtr = keyPrefix)
         {
-            _lastMode = mode;
-            _expiredKey = null;
-            ClearPrompt();
+            BaleCoreSkipMarkers.bale_core_intro_prompt_update(
+                _handle,
+                position,
+                intro.HasValue ? (byte)1 : (byte)0,
+                intro?.Start ?? 0,
+                intro?.End ?? 0,
+                keyPtr,
+                keyPrefix is not null ? (nuint)keyPrefix.Length : 0,
+                keyPrefix is not null ? (byte)1 : (byte)0,
+                (byte)mode,
+                (byte)activity,
+                nowMs,
+                out var result);
+            Pill = result.HasPill != 0
+                ? new IntroPromptPill((IntroPromptKind)result.PillKind, result.PillRun, result.PillRemainingMs, result.PillRunning != 0, result.PillTotalMs)
+                : null;
+            return result.HasSeek != 0 ? result.SeekTarget : null;
         }
-
-        // The undo pill is pinned to the intro it skipped, not to the playhead: the skip itself moved playback out of
-        // the range. Only its timer, Select, Back, a different intro, a reset or a mode change take it down.
-        if (_activeKey is not null && _activeKind == IntroPromptKind.Undo && key == _activeKey)
-        {
-            Gate(active, until, nowMs);
-            return null;
-        }
-
-        if (key is null || intro is not { } inside || !double.IsFinite(position) || !inside.Contains(position))
-        {
-            // Leaving the range clears the timed-out marker, so seeking back in re-offers with a full timer. It does not
-            // clear the resolved intros.
-            _expiredKey = null;
-            ClearPrompt();
-            return null;
-        }
-
-        if (_activeKey is not null && _activeKey != key)
-        {
-            _expiredKey = null;
-            ClearPrompt();
-        }
-
-        if (mode == IntroSkipMode.Never || _resolved.Contains(key) || key == _expiredKey)
-        {
-            ClearPrompt();
-            return null;
-        }
-
-        if (_activeKey is null)
-        {
-            // Held until playback actually runs, so the pill and its fill start together (the spec's Timing; a seek or a
-            // reload is no start, so an always skip never lands on a mount that is still coming up).
-            if (activity != PromptActivity.Playing) return null;
-            _activeKey = key;
-            _activeRange = inside;
-            _activeKind = mode == IntroSkipMode.Always ? IntroPromptKind.Undo : IntroPromptKind.Skip;
-            _remainingMs = promptMs;
-            _runningSince = nowMs;
-            _run++;
-            Publish();
-            return _activeKind == IntroPromptKind.Undo ? inside.End : null;
-        }
-
-        // The offer is already up for this intro; only the pause gate and the timer can move.
-        Gate(active, until, nowMs);
-        return null;
     }
 
     /// <summary>
@@ -148,11 +98,8 @@ public sealed class IntroSkipPrompt(long promptMs = IntroSkipPrompt.PromptMs, lo
     /// </summary>
     public double? Select()
     {
-        if (_activeKey is not { } key) return null;
-        var target = _activeKind == IntroPromptKind.Skip ? _activeRange.End : _activeRange.Start;
-        _resolved.Add(key);
-        _expiredKey = null;
-        ClearPrompt();
+        if (BaleCoreSkipMarkers.bale_core_intro_prompt_select(_handle, out var target) == 0) return null;
+        Pill = null;
         return target;
     }
 
@@ -162,89 +109,15 @@ public sealed class IntroSkipPrompt(long promptMs = IntroSkipPrompt.PromptMs, lo
     /// </summary>
     public bool Dismiss()
     {
-        if (_activeKey is not { } key) return false;
-        _resolved.Add(key);
-        _expiredKey = null;
-        ClearPrompt();
+        if (BaleCoreSkipMarkers.bale_core_intro_prompt_dismiss(_handle) == 0) return false;
+        Pill = null;
         return true;
     }
 
     /// <summary>Forgets every decision, for when playback moves to other content (a new attempt).</summary>
     public void Reset()
     {
-        _resolved.Clear();
-        _expiredKey = null;
-        _lastMode = null;
-        _stallSince = null;
-        ClearPrompt();
-    }
-
-    /// <summary>
-    /// Whether the timer runs, and until when it ran: a pause stops it at once, a stall at the end of the grace window
-    /// (TvPlayerViewModel.kt: <c>isPlaying &amp;&amp; !isLoading</c> through settlingFalseEdges, with <c>isPaused</c> as
-    /// the deliberate edge). A pill only exists once playback ran, so a stall always follows a start here.
-    /// </summary>
-    private (bool Active, long Until) Settle(PromptActivity activity, long nowMs)
-    {
-        switch (activity)
-        {
-            case PromptActivity.Playing:
-                _stallSince = null;
-                return (true, nowMs);
-            case PromptActivity.Paused:
-                _stallSince = null;
-                return (false, nowMs);
-            default:
-                _stallSince ??= nowMs;
-                var frozenAt = _stallSince.Value + pauseGraceMs;
-                return nowMs < frozenAt ? (true, nowMs) : (false, frozenAt);
-        }
-    }
-
-    /// <summary>
-    /// Runs the timer down to <paramref name="until"/>, then keeps it running while active and frozen otherwise; the
-    /// timer running out expires the pill.
-    /// </summary>
-    private void Gate(bool active, long until, long nowMs)
-    {
-        if (_activeKey is null) return;
-        if (_runningSince is { } since)
-        {
-            _remainingMs -= Math.Max(0, until - since);
-            _runningSince = active ? nowMs : null;
-        }
-        else if (active) _runningSince = nowMs;
-        if (_remainingMs <= 0)
-        {
-            Expire();
-            return;
-        }
-        Publish();
-    }
-
-    /// <summary>
-    /// The timer ran out. The two pills differ here and only here: the ask offer withdraws without deciding anything,
-    /// while the always undo resolves the intro (the viewer was told it was skipped and let it go).
-    /// </summary>
-    private void Expire()
-    {
-        if (_activeKey is { } key)
-        {
-            if (_activeKind == IntroPromptKind.Undo) _resolved.Add(key);
-            else _expiredKey = key;
-        }
-        ClearPrompt();
-    }
-
-    private void Publish() =>
-        Pill = new IntroPromptPill(_activeKind, _run, Math.Max(0, _remainingMs), _runningSince is not null, promptMs);
-
-    /// <summary>Takes the pill down and drops its anchor, deciding nothing.</summary>
-    private void ClearPrompt()
-    {
-        _activeKey = null;
-        _runningSince = null;
-        _remainingMs = 0;
+        BaleCoreSkipMarkers.bale_core_intro_prompt_reset(_handle);
         Pill = null;
     }
 }
