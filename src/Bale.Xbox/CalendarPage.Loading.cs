@@ -1,6 +1,7 @@
 using System.Globalization;
 using Bale.Core;
 using Bale.Core.Browse;
+using Bale.Core.Layout;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
 
@@ -15,6 +16,7 @@ public sealed partial class CalendarPage
     private CancellationTokenSource? _monthLifetime;
     private int _loadVersion;
     private Task<EpisodeImagePreference>? _episodeImages;
+    private Task<bool>? _showTitleArt;
 
     private void ResetMonths()
     {
@@ -24,6 +26,7 @@ public sealed partial class CalendarPage
         _monthLifetime = null;
         _months.Clear();
         _episodeImages = null;
+        _showTitleArt = null;
     }
 
     private bool PrepareMonths()
@@ -87,10 +90,14 @@ public sealed partial class CalendarPage
                 var episodeImages = items.Any(item => item.IsEpisode)
                     ? _episodeImages ??= client.Settings.RefreshEpisodeImagesAsync()
                     : Task.FromResult(EpisodeImagePreference.Unknown);
-                ShowReleases(items, artwork, episodeImages.IsCompletedSuccessfully ? episodeImages.Result : null);
+                var showTitleArt = items.Count > 0 ? _showTitleArt ??= client.Settings.RefreshTitleArtAsync() : null;
+                var logoWidth = (int)Math.Ceiling(LayoutV2.Wide.CardWidth * LayoutTokens.CalendarLogoWidth
+                    * (XamlRoot?.RasterizationScale ?? 2));
+                ShowReleases(items, artwork, episodeImages.IsCompletedSuccessfully ? episodeImages.Result : null,
+                    showTitleArt is { IsCompletedSuccessfully: true } ? showTitleArt.Result : null, logoWidth);
                 _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop, episodeImages,
                     () => Current() && ReferenceEquals(artwork, client.CalendarArtwork),
-                    (index, image) => _cards[index].UpdateCalendarArtwork(image));
+                    (index, image) => _cards[index].UpdateCalendarArtwork(image), showTitleArt, logoWidth);
             }
         }
         catch (Exception ex)

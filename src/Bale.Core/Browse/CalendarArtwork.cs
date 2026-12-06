@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Web;
 using Bale.Core.Api;
 using Bale.Core.Settings;
+using Bale.Core.Layout;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Browse;
@@ -9,12 +10,12 @@ namespace Bale.Core.Browse;
 /// <summary>Artwork for one server and viewer session. Retain URLs and watch flags only.</summary>
 public sealed class CalendarArtwork
 {
-    public enum ArtKind { Still, Wide, Poster }
+    public enum ArtKind { Still, Wide, Poster, Logo }
 
-    public readonly record struct CardArt(Uri Url, ArtKind Kind);
+    public readonly record struct CardArt(Uri Url, ArtKind Kind, Uri? PosterUrl = null);
 
-    internal readonly record struct Lookup(string Id, int Width, bool Episode = false);
-    internal readonly record struct Result(Uri? Image, bool? Started = null, Uri? SeriesBackdrop = null);
+    internal readonly record struct Lookup(string Id, int Width, bool Episode = false, int LogoWidth = 0);
+    internal readonly record struct Result(Uri? Image, bool? Started = null, Uri? SeriesBackdrop = null, Uri? Logo = null);
 
     private readonly Func<Lookup, Task<Result>> _request;
     private readonly TimeProvider _time;
@@ -30,10 +31,11 @@ public sealed class CalendarArtwork
             {
                 config.QueryParameters.BackdropWidth = key.Width;
                 if (key.Episode) config.QueryParameters.PosterWidth = key.Width;
+                else config.QueryParameters.LogoWidth = key.LogoWidth;
             }).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("The server returned an empty catalog response.");
 
-            if (!key.Episode) return new(browse.Resolve(detail.BackdropUrl));
+            if (!key.Episode) return new(browse.Resolve(detail.BackdropUrl), Logo: browse.Resolve(detail.LogoUrl));
             if (detail.Type != "episode") return default;
 
             // Silo catalogItemCardOf puts an episode detail's still in the poster slot.
@@ -63,7 +65,7 @@ public sealed class CalendarArtwork
         : played is null && inProgress is null && position is null ? null : false;
 
     /// <summary>Best available art using cached catalog details. A pending setting read leaves the card on its safe fallback.</summary>
-    public CardArt? CachedImage(CalendarItem item, int width, EpisodeImagePreference? preference)
+    public CardArt? CachedImage(CalendarItem item, int width, EpisodeImagePreference? preference, bool? showTitleArt = null, int? logoWidth = null)
     {
         lock (_gate)
         {
@@ -72,14 +74,14 @@ public sealed class CalendarArtwork
                 && ChooseEpisodeImage(detail, resolved) is { } image)
                 return image;
 
-            return TitleLookup(item, width) is { } title && TryGetCached(title, out var backdrop) && backdrop.Image is { } wide
-                ? new CardArt(wide, ArtKind.Wide) : Poster(item);
+            return TitleLookup(item, width, logoWidth) is { } title && TryGetCached(title, out var detailArt)
+                ? ChooseTitleImage(item, detailArt, showTitleArt == true) : Poster(item);
         }
     }
 
     /// <summary>Resolve only this day's titles, applying the result in the caller's context.</summary>
     public Task LoadDayAsync(IReadOnlyList<CalendarItem> items, int width, Task<EpisodeImagePreference> preference,
-        Func<bool> isCurrent, Action<int, CardArt> apply) =>
+        Func<bool> isCurrent, Action<int, CardArt> apply, Task<bool>? showTitleArt = null, int? logoWidth = null) =>
         Task.WhenAll(items.Select(async (item, index) =>
         {
             if (!isCurrent()) return;
@@ -92,9 +94,13 @@ public sealed class CalendarArtwork
                     image = ChooseEpisodeImage(await GetAsync(episode), resolved);
             }
 
-            if (image is null && isCurrent() && TitleLookup(item, width) is { } title
-                && (await GetAsync(title)).Image is { } wide)
-                image = new CardArt(wide, ArtKind.Wide);
+            if (image is null && isCurrent() && TitleLookup(item, width, logoWidth) is { } title)
+            {
+                var detail = await GetAsync(title);
+                bool showLogo = detail.Image is null && detail.Logo is not null && isCurrent()
+                    && showTitleArt is not null && await showTitleArt;
+                image = ChooseTitleImage(item, detail, showLogo);
+            }
 
             if (isCurrent() && (image ?? Poster(item)) is { } selected) apply(index, selected);
         }));
@@ -108,15 +114,26 @@ public sealed class CalendarArtwork
             ? new CardArt(still, ArtKind.Still)
             : detail.SeriesBackdrop is { } wide ? new CardArt(wide, ArtKind.Wide) : null;
 
+    private static CardArt? ChooseTitleImage(CalendarItem item, Result detail, bool showLogo) =>
+        detail.Image is { } wide ? new CardArt(wide, ArtKind.Wide)
+        : showLogo && detail.Logo is { } logo ? new CardArt(logo, ArtKind.Logo, item.PosterUrl)
+        : Poster(item);
+
     private static CardArt? Poster(CalendarItem item) =>
         item.PosterUrl is { } poster ? new CardArt(poster, ArtKind.Poster) : null;
 
-    private static Lookup? TitleLookup(CalendarItem item, int width) => item.Type switch
+    private static Lookup? TitleLookup(CalendarItem item, int width, int? logoWidth)
     {
-        "episode" => item.SeriesId?.Trim() is { Length: > 0 } series ? new Lookup(series, width) : null,
-        "movie" => new Lookup(item.ContentId, width),
-        _ => null,
-    };
+        var id = item.Type switch
+        {
+            "episode" => item.SeriesId?.Trim(),
+            "movie" => item.ContentId,
+            _ => null,
+        };
+        return id is { Length: > 0 }
+            ? new Lookup(id, width, LogoWidth: logoWidth ?? (int)Math.Ceiling(width * LayoutTokens.CalendarLogoWidth))
+            : null;
+    }
 
     private async Task<Result> GetAsync(Lookup key)
     {
@@ -168,7 +185,8 @@ public sealed class CalendarArtwork
 
     private bool TryGetCached(Lookup key, out Result result)
     {
-        if (!_cache.Remove(key, out result) || IsExpired(result.Image) || IsExpired(result.SeriesBackdrop)) return false;
+        if (!_cache.Remove(key, out result) || IsExpired(result.Image) || IsExpired(result.SeriesBackdrop)
+            || IsExpired(result.Logo)) return false;
         _cache.Add(key, result);
         return true;
     }

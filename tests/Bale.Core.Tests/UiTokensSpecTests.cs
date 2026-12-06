@@ -203,7 +203,8 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.CalendarPickerOriginOpacity), "colors.calendar.picker_origin_alpha", LayoutTokens.CalendarPickerOriginOpacity);
 
         // The Calendar's poster treatment is specified in prose in B.2.6.
-        var poster = Regex.Match(File.ReadAllText(FindUiSpecFile("ui-spec.md")),
+        var specText = File.ReadAllText(FindUiSpecFile("ui-spec.md"));
+        var poster = Regex.Match(specText,
             @"whole poster,[\s\S]*?blurred ([0-9]+) px and dimmed to ([0-9]+) %");
         Assert.True(poster.Success, "Could not read the Calendar poster treatment from the UI spec.");
         Assert.Equal(LayoutTokens.CalendarPosterEdgeBlur, double.Parse(poster.Groups[1].Value, CultureInfo.InvariantCulture));
@@ -211,6 +212,19 @@ public sealed class UiTokensSpecTests
             double.Parse(poster.Groups[2].Value, CultureInfo.InvariantCulture) / 100);
         tokens.Add(nameof(LayoutTokens.CalendarPosterEdgeBlur));
         tokens.Add(nameof(LayoutTokens.CalendarPosterEdgeBrightness));
+        var logo = Regex.Match(specText,
+            @"portrait poster, the poster filling the card blurred (\d+) px and dimmed to (\d+) %[\s\S]*?The logo box \(3, 4\) is\s+(\d+) % of the card's width and (\d+) % of its height[\s\S]*?shadow \(black (\d+) %, ([\d.]+)u blur\)");
+        Assert.True(logo.Success, "Could not read the Calendar logo treatment from the UI spec.");
+        double LogoValue(int group) => double.Parse(logo.Groups[group].Value, CultureInfo.InvariantCulture);
+        Assert.Equal(LayoutTokens.CalendarLogoPosterBlur, LogoValue(1));
+        Assert.Equal(LayoutTokens.CalendarLogoPosterBrightness, LogoValue(2) / 100);
+        Assert.Equal(LayoutTokens.CalendarLogoWidth, LogoValue(3) / 100);
+        Assert.Equal(LayoutTokens.CalendarLogoHeight, LogoValue(4) / 100);
+        Assert.Equal(LayoutTokens.CalendarLogoShadowOpacity, LogoValue(5) / 100);
+        Assert.Equal(LogoValue(6) * t.Unit, t.CalendarLogoShadowBlur);
+        tokens.UnionWith([nameof(LayoutTokens.CalendarLogoPosterBlur), nameof(LayoutTokens.CalendarLogoPosterBrightness),
+            nameof(LayoutTokens.CalendarLogoWidth), nameof(LayoutTokens.CalendarLogoHeight),
+            nameof(LayoutTokens.CalendarLogoShadowOpacity), nameof(t.CalendarLogoShadowBlur)]);
         Token(nameof(t.CalendarHeaderTop), "pages.calendar.header_top", t.CalendarHeaderTop);
         Token(nameof(t.CalendarStripTop), "pages.calendar.strip_top", t.CalendarStripTop);
         Token(nameof(t.CalendarGridTop), "pages.calendar.grid_top", t.CalendarGridTop);

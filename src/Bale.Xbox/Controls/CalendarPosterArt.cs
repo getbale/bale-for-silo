@@ -1,28 +1,38 @@
+using System.Numerics;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Windows.Graphics.Imaging;
+using Windows.UI;
+using Windows.UI.Composition;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
 
 namespace Bale.Xbox.Controls;
 
-/// <summary>Calendar's portrait fallback, realized only for cards displaying a poster.</summary>
+/// <summary>Calendar's logo and portrait fallbacks, realized only for cards that use them.</summary>
 public sealed partial class CalendarPosterArt : UserControl
 {
     public static readonly DependencyProperty PosterUrlProperty = DependencyProperty.RegisterAttached(
-        "PosterUrl", typeof(Uri), typeof(CalendarPosterArt), new PropertyMetadata(null, OnPosterUrlChanged));
+        "PosterUrl", typeof(Uri), typeof(CalendarPosterArt), new PropertyMetadata(null, OnArtworkChanged));
+    public static readonly DependencyProperty LogoUrlProperty = DependencyProperty.RegisterAttached(
+        "LogoUrl", typeof(Uri), typeof(CalendarPosterArt), new PropertyMetadata(null, OnArtworkChanged));
 
     public static Uri? GetPosterUrl(Grid surface) => (Uri?)surface.GetValue(PosterUrlProperty);
     public static void SetPosterUrl(Grid surface, Uri? value) => surface.SetValue(PosterUrlProperty, value);
+    public static Uri? GetLogoUrl(Grid surface) => (Uri?)surface.GetValue(LogoUrlProperty);
+    public static void SetLogoUrl(Grid surface, Uri? value) => surface.SetValue(LogoUrlProperty, value);
 
-    private static void OnPosterUrlChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
+    private static void OnArtworkChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         if (sender is not Grid surface) return;
         var view = surface.Children.OfType<CalendarPosterArt>().FirstOrDefault();
-        if (args.NewValue is not Uri url)
+        var poster = GetPosterUrl(surface);
+        var logo = GetLogoUrl(surface);
+        if (poster is null && logo is null)
         {
             if (view is not null) surface.Children.Remove(view);
             return;
@@ -30,12 +40,13 @@ public sealed partial class CalendarPosterArt : UserControl
 
         if (view is null)
         {
-            // Draw below the existing card overlays. The shared template's bitmap is empty for a poster.
-            surface.Children.Insert(0, new CalendarPosterArt { _url = url });
+            // Draw below the existing card overlays. The shared template's bitmap is empty.
+            surface.Children.Insert(0, new CalendarPosterArt { _url = poster, _logoUrl = logo });
         }
         else
         {
-            view._url = url;
+            view._url = poster;
+            view._logoUrl = logo;
             view.Refresh();
         }
     }
@@ -46,7 +57,18 @@ public sealed partial class CalendarPosterArt : UserControl
     private readonly Image _left = new() { Stretch = Stretch.Fill };
     private readonly Image _poster = new() { Stretch = Stretch.Uniform };
     private readonly Image _right = new() { Stretch = Stretch.Fill };
+    private readonly Image _cover = new() { Stretch = Stretch.Fill };
+    private readonly Image _logo = new() { Stretch = Stretch.Uniform };
+    private readonly Grid _logoShadowHost = new();
+    private readonly Grid _logoBox = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+    private SpriteVisual? _shadowVisual;
+    private DropShadow? _shadow;
     private Uri? _url;
+    private Uri? _logoUrl;
     private CancellationTokenSource? _request;
     private bool _loaded;
 
@@ -65,7 +87,13 @@ public sealed partial class CalendarPosterArt : UserControl
         grid.Children.Add(_left);
         grid.Children.Add(_poster);
         grid.Children.Add(_right);
-        Content = grid;
+        _logoBox.Children.Add(_logoShadowHost);
+        _logoBox.Children.Add(_logo);
+        var surface = new Grid();
+        surface.Children.Add(grid);
+        surface.Children.Add(_cover);
+        surface.Children.Add(_logoBox);
+        Content = surface;
 
         Loaded += (_, _) =>
         {
@@ -84,14 +112,44 @@ public sealed partial class CalendarPosterArt : UserControl
     {
         _request?.Cancel();
         _request = null;
+        ClearShadow();
         ClearSource(_left);
         ClearSource(_poster);
         ClearSource(_right);
-        if (!_loaded || _url is not { } url || ActualWidth <= 0 || ActualHeight <= 0) return;
+        ClearSource(_cover);
+        ClearSource(_logo);
+        if (!_loaded || (_url is null && _logoUrl is null) || ActualWidth <= 0 || ActualHeight <= 0) return;
 
         var request = new CancellationTokenSource();
         _request = request;
-        _ = LoadAsync(url, ActualWidth, ActualHeight, XamlRoot?.RasterizationScale ?? 1, request);
+        _ = LoadAsync(_url, _logoUrl, ActualWidth, ActualHeight, XamlRoot?.RasterizationScale ?? 1, request);
+    }
+
+    private void AttachShadow()
+    {
+        var mask = _logo.GetAlphaMask();
+        if (mask is null) return;
+        var compositor = ElementCompositionPreview.GetElementVisual(_logoShadowHost).Compositor;
+        _shadow = compositor.CreateDropShadow();
+        _shadow.Color = Colors.Black;
+        _shadow.Opacity = (float)LayoutTokens.CalendarLogoShadowOpacity;
+        _shadow.BlurRadius = (float)LayoutV2.Tokens.CalendarLogoShadowBlur;
+        _shadow.Mask = mask;
+        _shadowVisual = compositor.CreateSpriteVisual();
+        _shadowVisual.RelativeSizeAdjustment = Vector2.One;
+        _shadowVisual.Shadow = _shadow;
+        ElementCompositionPreview.SetElementChildVisual(_logoShadowHost, _shadowVisual);
+    }
+
+    private void ClearShadow()
+    {
+        if (_shadowVisual is null || _shadow is null) return;
+        ElementCompositionPreview.SetElementChildVisual(_logoShadowHost, null);
+        _shadowVisual.Shadow = null;
+        _shadow.Mask = null;
+        _shadow.Dispose();
+        _shadow = null;
+        _shadowVisual = null;
     }
 
     private static void ClearSource(Image image)
@@ -101,7 +159,7 @@ public sealed partial class CalendarPosterArt : UserControl
         source?.Dispose();
     }
 
-    private async Task LoadAsync(Uri url, double width, double height, double scale, CancellationTokenSource request)
+    private async Task LoadAsync(Uri? url, Uri? logo, double width, double height, double scale, CancellationTokenSource request)
     {
         var cancellation = request.Token;
         SoftwareBitmapSource? posterSource = null;
@@ -109,6 +167,14 @@ public sealed partial class CalendarPosterArt : UserControl
         SoftwareBitmapSource? rightSource = null;
         try
         {
+            if (logo is not null && await LoadLogoAsync(logo, width, height, scale, cancellation))
+            {
+                if (url is not null)
+                    await LoadImageAsync(_cover, url, width, height, scale, cover: true, cancellation);
+                return;
+            }
+
+            if (url is null || cancellation.IsCancellationRequested) return;
             var art = await Task.Run(() => DecodeAsync(url, width, height, scale, cancellation), cancellation);
             if (art is null) return;
 
@@ -132,7 +198,7 @@ public sealed partial class CalendarPosterArt : UserControl
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Log.Info($"Calendar poster decode hr=0x{unchecked((uint)ex.HResult):X8}");
+            Log.Info($"Calendar artwork decode hr=0x{unchecked((uint)ex.HResult):X8}");
         }
         finally
         {
@@ -159,30 +225,13 @@ public sealed partial class CalendarPosterArt : UserControl
         SoftwareBitmap? right = null;
         try
         {
-            using var stream = bytes.AsBuffer().AsStream().AsRandomAccessStream();
-            var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(cancellation).ConfigureAwait(false);
-            var ratio = (double)decoder.OrientedPixelWidth / decoder.OrientedPixelHeight;
-            var fitHeight = Math.Min(height, width / ratio);
-            int pixelWidth = Math.Max(1, (int)Math.Round(fitHeight * ratio * scale));
-            int pixelHeight = Math.Max(1, (int)Math.Round(fitHeight * scale));
-            // BitmapTransform scales in source orientation, then applies the EXIF transform.
-            bool swapsAxes = decoder.PixelWidth != decoder.OrientedPixelWidth
-                || decoder.PixelHeight != decoder.OrientedPixelHeight;
-            var transform = new BitmapTransform
-            {
-                ScaledWidth = (uint)(swapsAxes ? pixelHeight : pixelWidth),
-                ScaledHeight = (uint)(swapsAxes ? pixelWidth : pixelHeight),
-                InterpolationMode = BitmapInterpolationMode.Linear,
-            };
-            var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
-                ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb)
-                .AsTask(cancellation).ConfigureAwait(false);
-            var pixels = data.DetachPixelData();
+            var (pixels, pixelWidth, pixelHeight, fitWidth, fitHeight) = await DecodePixelsAsync(bytes, width, height, scale,
+                cover: false, cancellation).ConfigureAwait(false);
             double sigma = LayoutTokens.CalendarPosterEdgeBlur * pixelHeight / fitHeight;
             poster = Bitmap(pixels, pixelWidth, pixelHeight);
             left = Edge(pixels, pixelWidth, pixelHeight, 0, sigma);
             right = Edge(pixels, pixelWidth, pixelHeight, pixelWidth - 1, sigma);
-            var result = new DecodedPoster(poster, left, right, Math.Min(width, height * ratio));
+            var result = new DecodedPoster(poster, left, right, fitWidth);
             poster = left = right = null;
             return result;
         }
@@ -192,6 +241,146 @@ public sealed partial class CalendarPosterArt : UserControl
             left?.Dispose();
             right?.Dispose();
             DecodeSlots.Release();
+        }
+    }
+
+    private async Task<bool> LoadLogoAsync(Uri url, double width, double height, double scale, CancellationToken cancellation)
+    {
+        _logoBox.Width = width * LayoutTokens.CalendarLogoWidth;
+        _logoBox.Height = height * LayoutTokens.CalendarLogoHeight;
+        try
+        {
+            if (!await LoadImageAsync(_logo, url, _logoBox.Width, _logoBox.Height, scale, cover: false, cancellation))
+                return false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Info($"Calendar logo decode hr=0x{unchecked((uint)ex.HResult):X8}");
+            return false;
+        }
+
+        cancellation.ThrowIfCancellationRequested();
+        AttachShadow();
+        return true;
+    }
+
+    private static async Task<bool> LoadImageAsync(Image image, Uri url, double width, double height, double scale,
+        bool cover, CancellationToken cancellation)
+    {
+        using var bitmap = await Task.Run(async () =>
+        {
+            if (await Artwork.ReadAsync(url).WaitAsync(cancellation).ConfigureAwait(false) is not { } bytes) return null;
+            await DecodeSlots.WaitAsync(cancellation).ConfigureAwait(false);
+            try
+            {
+                // The wide blur removes fine detail, so the cover needs only one sample per two effective pixels.
+                if (cover) scale = Math.Min(scale, 0.5);
+                var (pixels, pixelWidth, pixelHeight, _, _) = await DecodePixelsAsync(bytes, width, height, scale, cover,
+                    cancellation).ConfigureAwait(false);
+                if (cover) BlurCover(pixels, pixelWidth, pixelHeight, LayoutTokens.CalendarLogoPosterBlur * scale);
+                return Bitmap(pixels, pixelWidth, pixelHeight);
+            }
+            finally
+            {
+                DecodeSlots.Release();
+            }
+        }, cancellation);
+        if (bitmap is null) return false;
+        cancellation.ThrowIfCancellationRequested();
+
+        var source = new SoftwareBitmapSource();
+        try
+        {
+            await source.SetBitmapAsync(bitmap);
+            cancellation.ThrowIfCancellationRequested();
+            image.Source = source;
+            return true;
+        }
+        finally
+        {
+            if (image.Source != source) source.Dispose();
+        }
+    }
+
+    private static async Task<(byte[] Pixels, int Width, int Height, double FitWidth, double FitHeight)> DecodePixelsAsync(
+        byte[] bytes, double width, double height, double scale, bool cover, CancellationToken cancellation)
+    {
+        using var stream = bytes.AsBuffer().AsStream().AsRandomAccessStream();
+        var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(cancellation).ConfigureAwait(false);
+        var ratio = (double)decoder.OrientedPixelWidth / decoder.OrientedPixelHeight;
+        var fitHeight = cover ? Math.Max(height, width / ratio) : Math.Min(height, width / ratio);
+        int scaledWidth = Math.Max(1, (int)Math.Round(fitHeight * ratio * scale));
+        int scaledHeight = Math.Max(1, (int)Math.Round(fitHeight * scale));
+        bool swapsAxes = decoder.PixelWidth != decoder.OrientedPixelWidth
+            || decoder.PixelHeight != decoder.OrientedPixelHeight;
+        var transform = new BitmapTransform
+        {
+            ScaledWidth = (uint)(swapsAxes ? scaledHeight : scaledWidth),
+            ScaledHeight = (uint)(swapsAxes ? scaledWidth : scaledHeight),
+            InterpolationMode = BitmapInterpolationMode.Linear,
+        };
+        int pixelWidth = scaledWidth, pixelHeight = scaledHeight;
+        if (cover)
+        {
+            pixelWidth = Math.Max(1, (int)Math.Round(width * scale));
+            pixelHeight = Math.Max(1, (int)Math.Round(height * scale));
+            // BitmapTransform crops after scaling and EXIF orientation, in the output coordinate space.
+            transform.Bounds = new BitmapBounds
+            {
+                X = (uint)((scaledWidth - pixelWidth) / 2),
+                Y = (uint)((scaledHeight - pixelHeight) / 2),
+                Width = (uint)pixelWidth,
+                Height = (uint)pixelHeight,
+            };
+        }
+
+        var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
+            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb)
+            .AsTask(cancellation).ConfigureAwait(false);
+        return (data.DetachPixelData(), pixelWidth, pixelHeight, Math.Min(width, height * ratio), fitHeight);
+    }
+
+    private static void BlurCover(byte[] pixels, int width, int height, double sigma)
+    {
+        int radius = (int)Math.Ceiling(3 * sigma);
+        var weights = new double[2 * radius + 1];
+        for (int offset = -radius; offset <= radius; offset++)
+        {
+            double distance = offset / sigma;
+            weights[offset + radius] = Math.Exp(-0.5 * distance * distance);
+        }
+        double total = weights.Sum();
+        for (int index = 0; index < weights.Length; index++) weights[index] /= total;
+
+        var horizontal = new double[pixels.Length];
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            int target = (y * width + x) * 4;
+            for (int offset = -radius; offset <= radius; offset++)
+            {
+                int source = (y * width + Math.Clamp(x + offset, 0, width - 1)) * 4;
+                double weight = weights[offset + radius];
+                for (int channel = 0; channel < 3; channel++)
+                    horizontal[target + channel] += pixels[source + channel] * weight;
+            }
+        }
+
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            int target = (y * width + x) * 4;
+            for (int channel = 0; channel < 3; channel++)
+            {
+                double color = 0;
+                for (int offset = -radius; offset <= radius; offset++)
+                {
+                    int source = (Math.Clamp(y + offset, 0, height - 1) * width + x) * 4;
+                    color += horizontal[source + channel] * weights[offset + radius];
+                }
+                pixels[target + channel] = (byte)Math.Round(color * LayoutTokens.CalendarLogoPosterBrightness);
+            }
+            pixels[target + 3] = 255;
         }
     }
 

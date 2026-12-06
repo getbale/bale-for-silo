@@ -297,7 +297,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     }
 
     private void ShowReleases(IReadOnlyList<CalendarItem> items, CalendarArtwork artwork,
-        EpisodeImagePreference? episodeImages)
+        EpisodeImagePreference? episodeImages, bool? showTitleArt, int logoWidth)
     {
         if (_renderedDay != _selectedDay || !_cards.Select(card => card.Key).SequenceEqual(items.Select(item => item.ContentId))
             || _refreshCards)
@@ -306,7 +306,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             foreach (var item in items)
             {
                 string? caption = item.IsEpisode ? EpisodeCaption(item) : CalendarLocale.Movie(item, UiCulture);
-                var art = artwork.CachedImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages);
+                var art = artwork.CachedImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages, showTitleArt, logoWidth);
                 var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, null,
                     null, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
                 var view = _grid.Card(card, string.Empty);
@@ -322,7 +322,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             for (int index = 0; index < items.Count; index++)
             {
                 var item = items[index];
-                _cards[index].UpdateCalendarArtwork(artwork.CachedImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages));
+                _cards[index].UpdateCalendarArtwork(artwork.CachedImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages, showTitleArt, logoWidth));
             }
         }
 

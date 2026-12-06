@@ -119,7 +119,7 @@ public class CalendarArtworkTests
         Assert.Equal("https://example.com/silo/api/v2/artwork/wide.webp", result[0].Url.AbsoluteUri);
         var request = Assert.Single(handler.Requests).RequestUri!;
         Assert.Equal("/silo/api/v2/catalog/items/series", request.AbsolutePath);
-        Assert.Equal("?backdrop_width=400", request.Query);
+        Assert.Equal("?backdrop_width=400&logo_width=280", request.Query);
         Assert.Empty(await LoadAsync(artwork, Movie("unavailable")));
         Assert.Empty(await LoadAsync(artwork, Movie("unavailable")));
         Assert.Equal(2, handler.Requests.Count);
@@ -220,6 +220,98 @@ public class CalendarArtworkTests
         Assert.Equal(expected, (await LoadAsync(artwork, show, episode))[0]);
         Assert.Single(calls);
         Assert.Null(artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UsesTheSeriesLogoWithOrWithoutTheEventPoster(bool hasPoster)
+    {
+        var handler = new StubHandler().Enqueue("""{"logo_url":"/logo.webp"}""");
+        var server = new Uri("https://example.com/");
+        using var connection = new SiloConnection(server, new ClientIdentity("d", "x", "xbox", "Bale"), transport: handler);
+        var artwork = new CalendarArtwork(connection.Api, new BrowseFeed(connection.Api, server), TimeProvider.System);
+        var poster = hasPoster ? new Uri(server, "poster.webp") : null;
+        var episode = Episode("e1", "series") with { PosterUrl = poster };
+        var fallback = hasPoster ? new CalendarArtwork.CardArt(poster!, Poster) : (CalendarArtwork.CardArt?)null;
+        var expected = new CalendarArtwork.CardArt(new Uri(server, "logo.webp"), Logo, poster);
+
+        Assert.Equal(fallback, artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched));
+        var setting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var applied = new List<CalendarArtwork.CardArt>();
+        var load = artwork.LoadDayAsync([episode], 400, HideUnwatched, () => true,
+            (_, image) => applied.Add(image), setting.Task, logoWidth: 282);
+        Assert.False(load.IsCompleted);
+        Assert.Equal(fallback, artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched, logoWidth: 282));
+        setting.SetResult(true);
+        await load;
+        Assert.Equal(expected, Assert.Single(applied));
+
+        Assert.Equal(expected, artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched, showTitleArt: true, logoWidth: 282));
+        Assert.Equal(fallback, artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched, showTitleArt: false, logoWidth: 282));
+        var images = new List<CalendarArtwork.CardArt>();
+        await artwork.LoadDayAsync([episode], 400, HideUnwatched, () => true,
+            (_, image) => images.Add(image), Task.FromResult(false), logoWidth: 282);
+        if (hasPoster) Assert.Equal(fallback, Assert.Single(images));
+        else Assert.Empty(images);
+        Assert.Equal("/api/v2/catalog/items/series?backdrop_width=400&logo_width=282",
+            Assert.Single(handler.Requests).RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task WideArtWinsOverTheLogoWithoutWaitingForTheSetting()
+    {
+        var logo = new Uri("https://example.com/logo.webp");
+        var artwork = new CalendarArtwork(_ => Task.FromResult(new CalendarArtwork.Result(Backdrop, Logo: logo)),
+            TimeProvider.System);
+        var movie = Movie("movie");
+        var expected = new CalendarArtwork.CardArt(Backdrop, Wide);
+        var setting = new TaskCompletionSource<bool>();
+        var load = artwork.LoadDayAsync([movie], 400, HideUnwatched, () => true,
+            (_, image) => Assert.Equal(expected, image), setting.Task);
+        Assert.True(load.IsCompleted);
+        await load;
+        Assert.Equal(expected, artwork.CachedImage(movie, 400, null, showTitleArt: true));
+    }
+
+    [Fact]
+    public async Task RefreshesAnExpiredLogoUsingTheSameMovieLookup()
+    {
+        var time = new ArtworkTime();
+        var logo = new Uri("https://example.com/logo.webp");
+        var signed = new Uri(logo + "?exp=1767225660");
+        int calls = 0;
+        var artwork = new CalendarArtwork(_ => Task.FromResult(new CalendarArtwork.Result(null,
+            Logo: ++calls == 1 ? signed : logo)), time);
+        var movie = Movie("movie");
+
+        await artwork.LoadDayAsync([movie], 400, HideUnwatched, () => true,
+            (_, image) => Assert.Equal(signed.OriginalString, image.Url.OriginalString), Task.FromResult(true));
+        time.Now = time.Now.AddMinutes(1);
+        Assert.Null(artwork.CachedImage(movie, 400, null, showTitleArt: true));
+        await artwork.LoadDayAsync([movie], 400, HideUnwatched, () => true,
+            (_, image) => Assert.Equal(new CalendarArtwork.CardArt(logo, Logo), image), Task.FromResult(true));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task ReadsTitleArtAtRevision16AndRetainsTheEffectiveValueUntilProfileReset()
+    {
+        var handler = new StubHandler().Enqueue("""{"api_version":1,"manifest_revision":16,"supports_batched_effective":true}""")
+            .Enqueue("""{"items":[{"key":"ui.title_art","value":false,"source":"profile"}]}""")
+            .Enqueue(HttpStatusCode.Forbidden, "{}")
+            .Enqueue(HttpStatusCode.Forbidden, "{}")
+            .Enqueue("""{"api_version":1,"manifest_revision":15,"supports_batched_effective":true}""");
+        using var connection = new SiloConnection(new Uri("https://example.com/"),
+            new ClientIdentity("d", "x", "xbox", "Bale"), transport: handler);
+        var settings = new PlaybackSettingsFeed(connection.Api);
+        Assert.False(await settings.RefreshTitleArtAsync());
+        Assert.Equal("/api/v2/settings/values/effective?keys=ui.title_art", handler.Requests[1].RequestUri!.PathAndQuery);
+        Assert.False(await settings.RefreshTitleArtAsync());
+        settings.Reset();
+        Assert.True(await settings.RefreshTitleArtAsync());
+        Assert.True(await settings.RefreshTitleArtAsync());
+        Assert.Equal(5, handler.Requests.Count);
     }
 
     private static Task<SortedDictionary<int, CalendarArtwork.CardArt>> LoadAsync(CalendarArtwork artwork, params CalendarItem[] items) =>

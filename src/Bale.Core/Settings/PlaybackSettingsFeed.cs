@@ -152,6 +152,7 @@ public sealed partial class PlaybackSettingsFeed(SiloApiClient api)
             _bufferingQuality = new();
             _bufferingRead = false;
             _episodeImages = EpisodeImagePreference.Unknown;
+            _titleArt = null;
         }
     }
 

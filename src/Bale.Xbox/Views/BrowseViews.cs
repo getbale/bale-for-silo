@@ -364,29 +364,40 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 
     public BitmapImage? Image { get; private set; }
 
-    private bool HasCalendarPoster => Kind == MediaCardKind.CalendarWide && _calendarArtwork?.Kind == CalendarArtwork.ArtKind.Poster;
-    public Uri? CalendarPosterUrl => HasCalendarPoster ? _calendarArtwork?.Url : null;
+    private bool HasCalendarLayer => Kind == MediaCardKind.CalendarWide
+        && _calendarArtwork?.Kind is CalendarArtwork.ArtKind.Poster or CalendarArtwork.ArtKind.Logo;
+
+    public Uri? CalendarPosterUrl => Kind == MediaCardKind.CalendarWide ? _calendarArtwork?.Kind switch
+    {
+        CalendarArtwork.ArtKind.Poster => _calendarArtwork.Value.Url,
+        CalendarArtwork.ArtKind.Logo => _calendarArtwork.Value.PosterUrl,
+        _ => null,
+    } : null;
+
+    public Uri? CalendarLogoUrl => Kind == MediaCardKind.CalendarWide && _calendarArtwork?.Kind == CalendarArtwork.ArtKind.Logo
+        ? _calendarArtwork.Value.Url : null;
 
     internal void UpdateCalendarArtwork(CalendarArtwork.CardArt? artwork)
     {
         if (_calendarArtwork?.Kind == artwork?.Kind
-            && _calendarArtwork?.Url.OriginalString == artwork?.Url.OriginalString) return;
+            && _calendarArtwork?.Url.OriginalString == artwork?.Url.OriginalString
+            && _calendarArtwork?.PosterUrl?.OriginalString == artwork?.PosterUrl?.OriginalString) return;
 
-        var wasPoster = HasCalendarPoster;
+        var hadCalendarLayer = HasCalendarLayer;
         _calendarArtwork = artwork;
         var url = artwork?.Url;
-        Update(Card with { ImageUrl = url, BackdropUrl = HasCalendarPoster ? null : url },
-            RowTitle, Width, Height, Kind, reloadArtwork: wasPoster != HasCalendarPoster);
+        Update(Card with { ImageUrl = url, BackdropUrl = HasCalendarLayer ? null : url },
+            RowTitle, Width, Height, Kind, reloadArtwork: hadCalendarLayer != HasCalendarLayer);
     }
 
-    private BitmapImage? LoadArtwork() => !HasCalendarPoster && Card.ImageUrl is { } image
+    private BitmapImage? LoadArtwork() => !HasCalendarLayer && Card.ImageUrl is { } image
         ? Services.Artwork.Load(image, width: (int)Math.Ceiling(Width), owner: _artworkOwner,
             kind: Kind is MediaCardKind.HomeLandscape or MediaCardKind.CalendarWide ? "wide" : "poster", row: _artworkRow)
         : null;
 
     internal void EnsureArtwork(double scale, bool diskOnly)
     {
-        if (Image is not null || HasCalendarPoster || Card.ImageUrl is not { } uri) return;
+        if (Image is not null || HasCalendarLayer || Card.ImageUrl is not { } uri) return;
         Image = Services.Artwork.LoadMenuCard(uri, (int)Math.Ceiling(Width), (int)Math.Ceiling(Height), scale,
             Kind is MediaCardKind.HomeLandscape or MediaCardKind.CalendarWide ? "wide" : "poster", _artworkRow, diskOnly);
         if (Image is not null) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Image)));
