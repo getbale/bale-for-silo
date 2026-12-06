@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Bale.Core.Browse;
 using Bale.Core.Layout;
 
@@ -200,6 +201,16 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.CalendarWeekdayOpacity), "colors.calendar.weekday_alpha", LayoutTokens.CalendarWeekdayOpacity);
         Token(nameof(t.CalendarEmptyIconOpacity), "colors.calendar.empty_icon_alpha", LayoutTokens.CalendarEmptyIconOpacity);
         Token(nameof(t.CalendarPickerOriginOpacity), "colors.calendar.picker_origin_alpha", LayoutTokens.CalendarPickerOriginOpacity);
+
+        // The Calendar's poster treatment is specified in prose in B.2.6.
+        var poster = Regex.Match(File.ReadAllText(FindUiSpecFile("ui-spec.md")),
+            @"whole poster,[\s\S]*?blurred ([0-9]+) px and dimmed to ([0-9]+) %");
+        Assert.True(poster.Success, "Could not read the Calendar poster treatment from the UI spec.");
+        Assert.Equal(LayoutTokens.CalendarPosterEdgeBlur, double.Parse(poster.Groups[1].Value, CultureInfo.InvariantCulture));
+        Assert.Equal(LayoutTokens.CalendarPosterEdgeBrightness,
+            double.Parse(poster.Groups[2].Value, CultureInfo.InvariantCulture) / 100);
+        tokens.Add(nameof(LayoutTokens.CalendarPosterEdgeBlur));
+        tokens.Add(nameof(LayoutTokens.CalendarPosterEdgeBrightness));
         Token(nameof(t.CalendarHeaderTop), "pages.calendar.header_top", t.CalendarHeaderTop);
         Token(nameof(t.CalendarStripTop), "pages.calendar.strip_top", t.CalendarStripTop);
         Token(nameof(t.CalendarGridTop), "pages.calendar.grid_top", t.CalendarGridTop);
@@ -320,20 +331,22 @@ public sealed class UiTokensSpecTests
         }
     }
 
-    private static JsonDocument ReadSpec(string platform, [CallerFilePath] string source = "")
+    private static JsonDocument ReadSpec(string platform) =>
+        JsonDocument.Parse(File.ReadAllBytes(FindUiSpecFile(Path.Combine("tokens", $"ui-tokens.{platform}.json"))));
+
+    private static string FindUiSpecFile(string relativePath, [CallerFilePath] string source = "")
     {
         // An external dotnet artifacts directory may be outside the worktree.
         foreach (var start in new[] { AppContext.BaseDirectory, Path.GetDirectoryName(source) ?? AppContext.BaseDirectory })
         {
             for (var directory = new DirectoryInfo(start); directory != null; directory = directory.Parent)
             {
-                var path = Path.Combine(directory.FullName, "docs", "ui", "tokens", $"ui-tokens.{platform}.json");
-                if (File.Exists(path))
-                    return JsonDocument.Parse(File.ReadAllBytes(path));
+                var path = Path.Combine(directory.FullName, "docs", "ui", relativePath);
+                if (File.Exists(path)) return path;
             }
         }
 
-        throw new FileNotFoundException($"Could not locate the repository's ui-tokens.{platform}.json");
+        throw new FileNotFoundException($"Could not locate {relativePath} in the repository's UI spec directory.");
     }
 
     private static void AssertMembers(Type type, IEnumerable<string> accountedFor)
