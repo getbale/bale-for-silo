@@ -31,6 +31,8 @@ generator outputs (not in Git). Newest decisions are added under their area.
   button collapsed like the nav bar) hid Resume's time left and progress once focus moved; C keeps Play/Resume
   labelled and collapses the rest. An adaptive variant (labels when they fit) was offered and not taken: the page
   would look different per language. Checked on a series page in English and Ukrainian before approval.
+  Worst case over all 44 upstream languages (Bulgarian, Start Over focused: 640 of 852 epx, the row reaching about
+  three-quarters of the screen, collapsed circles over the backdrop) rendered and accepted by the owner 12-06.
 
 ## Pages (ui-spec B.2)
 
