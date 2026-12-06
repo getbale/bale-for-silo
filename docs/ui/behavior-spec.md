@@ -161,6 +161,7 @@ Zones top to bottom. Entry rule in brackets. Edges not listed are `stop` (Left/R
   → sections as PM-Movie-1. Page entry: an episode route focuses that episode; otherwise Play.
 - **PM-Series-2 [scaled] Season tabs:** resting on a tab for TM-10 selects its season and loads its episodes; passing over
   a tab faster loads nothing (owner 12-03: match tvOS). Specials come first; a series opens on a numbered season.
+  The focused tab's count (`ui-spec.md` B.4 Season tabs) shows at once, without waiting for the dwell.
 - **PM-Series-3 [variant] One continuous episode rail** (full form) holds the episodes of the loaded seasons back to back, in season
   order (Specials first). Left/Right move across a season boundary like any other card; the rail stops only at the
   series' first and last episode. (owner 12-03: match tvOS; Roku l.1613)
@@ -177,6 +178,11 @@ Zones top to bottom. Entry rule in brackets. Edges not listed are `stop` (Left/R
   `action previous season` (that season's last episode takes focus); Right on its last → `action next season` (its
   first episode); stop at the series' ends; repeats while a season loads are ignored. For a platform that cannot
   keep even one neighbouring season loaded (§16).
+- **PM-Series-7 Season tab row:** Left/Right move tab by tab and stop at the first and last season (never wrap,
+  never leave the row); the row scrolls only to keep the focused tab whole inside the content edges (owner 12-06).
+- **PM-Detail-Actions** (movie and series): Left/Right move along the action row and stop at its ends; a secondary
+  action expands when it takes focus and collapses when focus leaves, the row re-laid from Play (`ui-spec.md` B.1
+  Action row). The remembered action (PM-Movie-1) is restored expanded. (owner 12-06)
 - **PM-Series-5 After an episode finishes,** Back from the player focuses the next episode, crossing into the next
   season when it was the season's last; Specials never come next. A partly watched episode keeps focus.
   (owner 12-03; Roku l.1797)
@@ -331,6 +337,8 @@ from Roku/tvOS where Left/Right skip with hidden controls)
 | Rule | Ours | Theirs | Owner |
 |---|---|---|---|
 | PM-Cal-* | day view: the strip selects one day, the grid shows only its releases; focus enters on the selected day | a week of day rows; the strip scrolls to a day; tvOS focus geometric | 12-02, 12-05 |
+| Detail action row | only Play/Resume is always labelled; Restart, Trailer, Watchlist show their label only while focused | every action labelled | 12-06 |
+| Season tabs | the focused tab expands with "N left" or "N episodes"; a started season's unwatched share is shaded; new Bale string `detail_episodesLeft` | plain season tabs; Android TV shows "N episodes" at the right of the Episodes header | 12-06 |
 | Calendar order | a "00:00" wall-clock entry sorts with the untimed entries at the end of the day, by title | kept in the server's order (first, as midnight), shown without a time | 12-05 |
 | Calendar card art | a hidden (spoiler) episode still is replaced by the series' wide art | the still is shown blurred (24 px) | 12-05 |
 | PM-Cal-2, PM-Cal-5 | sliding day strip, selected day in the middle; month requests | Monday–Sunday week pages with previous/next week | 12-05 |

@@ -499,7 +499,7 @@ def library_scrolled(g):
     if g: guides(o)
     return o
 def movie(g):
-    o=[]; backdrop(o,MOVIE); backbar(o); info(o,MOVIE,[('p','Resume','play',MOVIE["remaining"],.46),('','Restart','restart',None,0),('','Trailer','trailer',None,0),('','Watchlist','plus',None,0),('','','more',None,0)],focus=0)
+    o=[]; backdrop(o,MOVIE); backbar(o); info(o,MOVIE,[('p','Resume','play',MOVIE["remaining"],.46),('','','restart',None,0),('','','trailer',None,0),('','','plus',None,0),('','','more',None,0)],focus=0)  # B.1 Action row: only the focused secondary action is labelled
     n,w,xs=fit('cast'); p=height('cast'); y=LINE
     o.append(f"<div class='a h' style='left:{L}px;top:{y}px'>Cast &amp; Crew<span style='margin-left:{G_S}px;font-size:{TXT['body'][0]}px;font-weight:500;color:{TERTIARY}'>24</span></div>"); y+=D["heading_to_art"]
     row=[]
@@ -511,9 +511,16 @@ def movie(g):
     if g: guides(o)
     return o
 def series(g):
-    o=[]; backdrop(o,SERIES); backbar(o); info(o,SERIES,[('p','Continue S3 · E2','play',None,.35),('','Trailer','trailer',None,0),('','Watchlist','plus',None,0),('','','more',None,0)])
-    tabs="".join(f"<div class=t style='height:{TAB_H}px;line-height:{TAB_H}px;padding:0 {G_M}px;border-radius:{TAB_H/2}px;{pill_style(i==2)}'>Season {i+1}</div>" for i in range(3))
-    o.append(f"<div class=row style='left:{L}px;top:{LINE}px'>{tabs}<div class=cap style='margin-left:{G_S}px;font-size:{TXT['body'][0]}px'>8 episodes</div></div>")
+    o=[]; backdrop(o,SERIES); backbar(o); info(o,SERIES,[('p','Resume S3:E2','play',None,.35),('','','trailer',None,0),('','','plus',None,0),('','','more',None,0)])
+    # B.4 Season tabs: a started season shades its unwatched share (black 45 % over the pill fill); the count shows only on the focused tab.
+    watched=[1,1,.4]
+    def shade(i):
+        w=watched[i]
+        if not 0<w<1: return ""
+        fill=PILL_SELECTED_FILL if i==2 else PILL_FILL
+        return f"background:linear-gradient(to right,transparent {w*100:g}%,rgba(0,0,0,.45) {w*100:g}%),{fill};"
+    tabs="".join(f"<div class=t style='height:{TAB_H}px;line-height:{TAB_H}px;padding:0 {G_M}px;border-radius:{TAB_H/2}px;{pill_style(i==2)}{shade(i)}'>Season {i+1}</div>" for i in range(3))
+    o.append(f"<div class=row style='left:{L}px;top:{LINE}px'>{tabs}</div>")
     cards(o,'land',None,EPISODES,LINE+TAB_H+G_M,focus=1,prog=[0,.35,0,0],checks=(0,),numbered=True)
     if g: guides(o)
     return o

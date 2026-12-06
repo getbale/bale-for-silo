@@ -31,6 +31,7 @@ approved. Pending = waiting on an owner decision. Open questions, known gaps and
 | B.4 Components, B.5 State and memory | Approved (12-03); B.4 Pills built, console-checked 12-05 (fade timing not checked) |
 | B.4 Top bar (icon bar), B.4 Icons | Approved (12-05, renders); generators updated (12-05); replaces the 12-04 text bar, which is what is built |
 | B.4 Back bar | Approved (12-05, renders); generators updated (12-05); not built |
+| B.1 Detail action row (Play labelled, other actions expand on focus), B.4 Season tabs (scroll, expanding count, progress shade) | Approved (12-06, renders); generators updated (12-06); not built |
 | B.7 Information architecture | Draft |
 
 ## 0. How to change the UI (owner rule 2026-12-02)
@@ -285,8 +286,10 @@ Notes:
    S, synopsis (2 lines, half the content width), S, metadata, M, logo slot. Logo slot = space down from the top
    bar's bottom + M, max 40u, identical on every page, so the hero never moves. Every band keeps its place when
    its text is empty or short (no synopsis: the details line stays on its own line, nothing moves up).
-2. One line of text under every card (cast: name + role). Labels on buttons; overflow (audio, subtitles,
-   quality, mark watched) in "…", opened as a panel on the right content edge, bottom level with the buttons.
+2. One line of text under every card (cast: name + role). Detail's action row (owner 12-06): Play/Resume always
+   carries its label (and its time left); every other action (Restart, Trailer, Watchlist, "…") is labelled only
+   while focused, see "Action row" below. Overflow (audio, subtitles, quality, mark watched) in "…", opened as a panel
+   on the right content edge, bottom level with the buttons.
 3. Backdrop (tied to the grid): with C = content width and CL = content left (§2.3 rule 1; not the L gap), it spans from x = CL + snap(C/4) (where the horizontal scrim stops
    being opaque, so no hidden pixels are decoded) to the right screen edge, and from the top edge to the first-row
    line + 4M (Xbox: x 267–960, 693 epx wide). Scrims: horizontal scrim opaque to CL + C/4, 60 % at CL + C/2,
@@ -307,6 +310,17 @@ like every other button. Its watched share is shown as a tint inside the button:
 (watched fraction × button width), the white button fill becomes the progress tint (#C9CCD2), clipped by the
 button's own rounded outline; the label, icon and text colours do not change. The row stays 20u tall and the gap
 below it stays L. No progress: plain white button.
+
+Action row (owner 12-06; renders: a movie and a series page in English and Ukrainian, focus on Play, Trailer and
+Watchlist; option C of three). The row starts on the content edge with Play/Resume: a white button of button height
+with its icon, its label (upstream `detail_playEpisodeCode` / `detail_resumeEpisodeCode` wording) and, when resuming,
+the time left in secondary ink, the progress tint above; always fully labelled. Every other action is a circle of
+button height (the rest fill, its icon centred) and expands into a labelled pill only while it has focus: icon at the
+circle's own inset, S gap, the label (`detail_startOver`, `catalog_extra_trailer`, `detail_watchlist`), the Play
+button's side padding, growing away from Play (mirrored in RTL); the buttons after it slide along, Play never moves.
+"…" stays a circle (it has no label). At most one secondary action is expanded, so the row's width is Play plus one
+label in any language (Ukrainian, the widest measured, ends left of the screen's centre). Watchlist shows its state
+by its icon (`plus` / `check`), not by a label. Accessible name of every button = its label, also when collapsed.
 
 Row headings on Detail show a count after the title when the row holds more items than its visible slots and its
 full list is already loaded (cast, trailers): body size, tertiary colour, one S gap. More Like This asks for twelve
@@ -509,6 +523,24 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
   - No fill, no bold, no accent: selection is the firmer pill and the brighter label, focus the outline (the same
     language as the top bar and the card focus ring). Marks inside a pill keep their own colour in every state.
     One named exception (owner 12-05): a Calendar release day's number is accent text in every state (§2.2).
+  - **Season tabs** (owner 12-06; renders: a series with Specials and 15 seasons and one with 3, in English and
+    Ukrainian, focus on a started, a finished and a new season, over five backdrops). Pills as above, starting on
+    the content edge in one row; nothing else shares the row.
+    - Overflow: when the pills are wider than the content, the row scrolls under the row edge fade (§2.3 rule 4)
+      only as far as keeps the focused pill, at its expanded width, whole inside the content edges; the pills before
+      it fade out on the left and the next one shows in the right margin. Left/Right stop at the first and last
+      season (behavior-spec PM-Series-7).
+    - Focused, the tab expands like a top-bar tab: "<season> · <count>", the count in tertiary ink after a middle
+      dot. Count: "N left" (Bale string `detail_episodesLeft`, a plural) for a started season (at least one episode
+      watched, not all), else "N episodes" (upstream `detail_episodeCount`) for a new or finished one. N comes from
+      the season list (`episode_count`, `user_data.unplayed_count`, `watched_count`, `played`), which counts only
+      available episodes (silo-server 835131fe1, `ListSeasons`, `episodeWatchCountsSQL`); never an extra request,
+      shown the moment focus lands (not after the season dwell). At rest a tab shows only its name.
+    - Progress shade: a started season's pill shows its unwatched share darker: from (watched_count / episode_count)
+      × pill width to its right end, black 45 % over the pill's own fill, clipped by its outline. New and finished
+      seasons look alike (no fill, no mark: the owner rejected a check mark and a full-width fill, 12-06). The shade
+      reads clearly on the selected pill and faintly at rest, by design.
+    - Accessible name: the full expanded text ("Season 11, 4 episodes left"), also at rest.
 - **Top bar** (icon bar, approved 12-05; renders: the Calendar at rest, focus on another tab, on the current tab and
   on Search, Home over bright art, Russian with all eight tabs; replaces the 12-04 text-pill bar). The wordmark on
   the content's left edge, the profile button on its right edge, and between them one group of tabs centred on the

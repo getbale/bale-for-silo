@@ -26,6 +26,11 @@ generator outputs (not in Git). Newest decisions are added under their area.
   synopsis opens in full) and the logo slot stays 66 tall (render v10-p8-pages). Labels stay in mixed case.
 - **Details line** (owner 12-02): one plain line replaces the VERSION/AUDIO/SUBTITLES strip and the TMDB pill.
 - **Resume progress** (owner 12-03, "Tint"): replaces the progress bar band under the button.
+- **Detail action row** (owner 12-06, option C): fully labelled buttons (A) overflowed in long languages (Ukrainian
+  labels ~74 % wider than English, Inter measured; the row ran into the art and pushed "…" off screen). B (every
+  button collapsed like the nav bar) hid Resume's time left and progress once focus moved; C keeps Play/Resume
+  labelled and collapses the rest. An adaptive variant (labels when they fit) was offered and not taken: the page
+  would look different per language. Checked on a series page in English and Ukrainian before approval.
 
 ## Pages (ui-spec B.2)
 
@@ -133,6 +138,15 @@ generator outputs (not in Git). Newest decisions are added under their area.
   server"), OKLCH lightening instead of mixing toward white (navy and purple still washed out), a saturation floor.
   Chosen: keep the server accent as is and add a per-profile override in Settings (owner: "the easiest way
   forward"). Xbox colour filters cover colour blindness; a games-style colour-blind preset was not needed.
+
+- **Season tabs** (owner 12-06): the "8 episodes" caption after the tabs existed only in the generator (never in
+  the app or the spec) and scrolled out of sight on long series. Compared: a counter pinned to the row's right end
+  ("10 episodes" / "2 / 10"), the count in the focused episode's caption, a position bar under the rail, and the
+  focused tab expanding with its count; the owner chose the expanding tab, with "left" for a started season and the
+  total otherwise. For progress the owner rejected a light fill on watched parts (finished seasons looked selected),
+  a line inside every pill (row of underlines) and a check mark on finished seasons; chose a darker shade on the
+  unwatched part of a started season only. Checked over five backdrops: the row sits under the backdrop's bottom
+  scrim, so art barely shows behind it.
 
 ## Open items and ideas
 
