@@ -8,7 +8,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "docs/ui/icons/lucide"
 OUTPUT = ROOT / "src/Bale.Xbox/Views/LucidePaths.g.cs"
-ICONS = ("search", "house", "film", "tv", "music", "book-headphones", "layers", "sparkles", "calendar", "calendar-days", "calendar-x")
+ICONS = ("search", "house", "film", "tv", "music", "book-headphones", "layers", "sparkles", "calendar", "calendar-days", "calendar-x",
+         "play", "rotate-ccw", "square-play", "plus", "check", "ellipsis")
 NUMBER = r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?"
 
 
@@ -33,9 +34,10 @@ def path_data(element):
         return f"M {x-r} {y} A {r} {r} 0 0 1 {x+r} {y} A {r} {r} 0 0 1 {x-r} {y} Z"
     if tag == "line":
         return "M {} {} L {} {}".format(*(element.attrib[key] for key in ("x1", "y1", "x2", "y2")))
-    if tag == "polyline":
+    if tag in ("polyline", "polygon"):
         points = re.findall(NUMBER, element.attrib["points"])
-        return "M " + " L ".join(" ".join(pair) for pair in zip(points[::2], points[1::2], strict=True))
+        path = "M " + " L ".join(" ".join(pair) for pair in zip(points[::2], points[1::2], strict=True))
+        return path + " Z" if tag == "polygon" else path
     if tag == "rect":
         x, y, w, h = (number(key) for key in ("x", "y", "width", "height"))
         right, bottom = x + w, y + h

@@ -2,6 +2,7 @@ using Bale.Core.Detail;
 using Bale.Core.Layout;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Xaml;
@@ -13,13 +14,14 @@ namespace Bale.Xbox;
 
 public sealed partial class DetailPage
 {
-    private static readonly SolidColorBrush V2ActionFill = new(Color.FromArgb(29, 255, 255, 255));
+    private static readonly SolidColorBrush V2ActionFill = new(Colors.White) { Opacity = LayoutColors.RestFillOpacity };
     private static readonly SolidColorBrush V2PlayText = new(Colors.Black);
     private TextBlock? _v2PlayLabel;
     private TextBlock? _v2Remaining;
     private Border? _v2PlayChrome;
     private Button? _v2Trailer;
-    private FontIcon? _v2WatchlistIcon;
+    private Viewbox? _v2WatchlistAdd;
+    private Viewbox? _v2WatchlistAdded;
 
     private bool TryConfigureLayoutV2()
     {
@@ -36,7 +38,7 @@ public sealed partial class DetailPage
             _v2PlayLabel = _v2Remaining = null;
             _v2PlayChrome = null;
             _v2Trailer = null;
-            _v2WatchlistIcon = null;
+            _v2WatchlistAdd = _v2WatchlistAdded = null;
             return false;
         }
     }
@@ -139,31 +141,27 @@ public sealed partial class DetailPage
         var tokens = LayoutV2.Tokens;
         var template = V2ButtonTemplateSource.Template
             ?? throw new InvalidOperationException("Detail layout v2 button template is missing");
-        _v2PlayLabel = Label(PlayLabel.Text);
-        var playContent = ActionContent("\uF5B0", _v2PlayLabel, V2PlayText);
-        _v2Remaining = new TextBlock { Foreground = new SolidColorBrush(Color.FromArgb(255, 85, 85, 85)) };
-        LayoutV2.CenterButtonLabel(_v2Remaining);
-        // CenterButtonLabel owns the optical lift (bottom margin); here only the gap to the previous element is added.
-        _v2Remaining.Margin = _v2Remaining.Margin with { Left = tokens.GapSmall };
-        playContent.Spacing = 0;
-        _v2PlayLabel.Margin = _v2PlayLabel.Margin with { Left = tokens.GapSmall };
+        _v2PlayLabel = Label(PlayLabel.Text, V2PlayText);
+        var playContent = ActionContent(LucideIcon.Create(LucidePaths.Play, tokens.ButtonIconSize, ink: "Black", filled: true));
+        _v2Remaining = Label(string.Empty, new SolidColorBrush(Color.FromArgb(255, 85, 85, 85)));
+        playContent.Children.Add(_v2PlayLabel);
         playContent.Children.Add(_v2Remaining);
-        _v2PlayChrome = Configure(PlayButton, playContent, primary: true);
-        Configure(StartOverButton, ActionContent("\uE892", Label("Restart")));
-        setup.Remember(StartOverButton, AutomationProperties.NameProperty);
-        AutomationProperties.SetName(StartOverButton, "Restart");
+        setup.Remember(PlayButton, AutomationProperties.NameProperty);
+        _v2PlayChrome = Configure(PlayButton, playContent, new Thickness(tokens.GapMedium, 0, tokens.GapMedium, 0), primary: true);
+        Secondary(StartOverButton, Icon(LucidePaths.RotateCcw), "Start Over");
 
-        _v2Trailer = new Button { Name = "TrailerButton", Visibility = Visibility.Collapsed };
-        _v2Trailer.Click += OnV2TrailerClick;
-        Configure(_v2Trailer, ActionContent("\uE8B2", Label("Trailer")));
-        AutomationProperties.SetName(_v2Trailer, "Trailer");
-        var trailer = _v2Trailer;
+        var trailer = new Button { Name = "TrailerButton", Visibility = Visibility.Collapsed };
+        _v2Trailer = trailer;
+        trailer.Click += OnV2TrailerClick;
+        Secondary(trailer, Icon(LucidePaths.SquarePlay), "Trailer");
         setup.OnRollback(() => Actions.Items.Remove(trailer));
         Actions.Items.Insert(2, trailer);
-        var watchlist = ActionContent("\uE710", Label("Watchlist"));
-        _v2WatchlistIcon = (FontIcon)watchlist.Children[0];
-        Configure(WatchlistButton, watchlist);
-        Configure(MoreButton, ActionContent("\uE712", null));
+
+        _v2WatchlistAdd = Icon(LucidePaths.Plus);
+        _v2WatchlistAdded = Icon(LucidePaths.Check);
+        _v2WatchlistAdded.Visibility = Visibility.Collapsed;
+        Secondary(WatchlistButton, new Grid { Children = { _v2WatchlistAdd, _v2WatchlistAdded } }, "Watchlist");
+        Configure(MoreButton, ActionContent(Icon(LucidePaths.Ellipsis)), new Thickness(0));
         MoreButton.Width = tokens.ButtonHeight;
 
         foreach (var selector in new[] { EditionSelector, VersionSelector, AudioSelector, SubtitleSelector })
@@ -176,22 +174,62 @@ public sealed partial class DetailPage
             Actions.Items.RemoveAt(index);
         }
 
-        Border Configure(Button button, UIElement content, bool primary = false)
+        Border Configure(Button button, UIElement content, Thickness padding, bool primary = false)
         {
             setup.Remember(button, HeightProperty, MarginProperty, WidthProperty, VerticalAlignmentProperty);
             button.Height = tokens.ButtonHeight;
-            button.Margin = ReferenceEquals(button, PlayButton) ? new Thickness(0) : new Thickness(tokens.ButtonGap, 0, 0, 0);
+            button.Margin = primary ? new Thickness(0) : new Thickness(tokens.ButtonGap, 0, 0, 0);
             button.Width = double.NaN;
             button.VerticalAlignment = VerticalAlignment.Top;
-            var inset = primary ? tokens.GapMedium : tokens.GapSmall;
             return LayoutV2.Button(button, template, content, tokens.ButtonRadius, primary ? LayoutV2.White : V2ActionFill,
-                new Thickness(inset, 0, inset, 0), setup);
+                padding, setup);
         }
 
-        static TextBlock Label(string text) => new() { Text = text };
+        void Secondary(Button button, UIElement icon, string title)
+        {
+            var label = Label(title, LayoutV2.White);
+            var content = ActionContent(icon);
+            content.Children.Add(label);
+            var circleInset = (tokens.ButtonHeight - tokens.ButtonIconSize) / 2;
+            var chrome = Configure(button, content, new Thickness(circleInset, 0, circleInset, 0));
+            setup.Remember(button, AutomationProperties.NameProperty);
+            AutomationProperties.SetName(button, title);
+            SetExpanded(false);
+            void Focused(object sender, RoutedEventArgs args) => SetExpanded(true);
+            void Blurred(object sender, RoutedEventArgs args) => SetExpanded(false);
+            button.GotFocus += Focused;
+            button.LostFocus += Blurred;
+            setup.OnRollback(() =>
+            {
+                button.GotFocus -= Focused;
+                button.LostFocus -= Blurred;
+            });
 
-        StackPanel ActionContent(string glyph, TextBlock? label, Brush? foreground = null) =>
-            LayoutV2.IconButtonContent(glyph, label, foreground ?? LayoutV2.White);
+            void SetExpanded(bool expanded)
+            {
+                label.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                chrome.Padding = new Thickness(circleInset, 0, expanded ? tokens.GapMedium : circleInset, 0);
+                button.Width = expanded ? double.NaN : tokens.ButtonHeight;
+            }
+        }
+
+        TextBlock Label(string title, Brush ink)
+        {
+            var label = new TextBlock { Text = title, Foreground = ink, FontWeight = Windows.UI.Text.FontWeights.SemiBold };
+            LayoutV2.CenterButtonLabel(label);
+            label.Margin = label.Margin with { Left = tokens.GapSmall };
+            return label;
+        }
+
+        Viewbox Icon(string path) => LucideIcon.Create(path, tokens.ButtonIconSize);
+
+        static StackPanel ActionContent(UIElement icon) => new()
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { icon },
+        };
     }
 
     private void OnActionPanelLoaded(object sender, RoutedEventArgs args)
@@ -214,6 +252,7 @@ public sealed partial class DetailPage
         var presentation = LayoutV2Editorial.Resume(resume, duration);
         _v2PlayLabel!.Text = detail.PlaysEpisodes ? Core.Detail.PlayLabel.For(detail, _playEpisode)
             : resume is > 0 ? "Resume" : "Play";
+        AutomationProperties.SetName(PlayButton, _v2PlayLabel.Text);
         if (_v2Remaining is { } remaining)
         {
             remaining.Text = presentation.Remaining ?? string.Empty;

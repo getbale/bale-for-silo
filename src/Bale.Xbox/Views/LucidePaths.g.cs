@@ -14,4 +14,10 @@ internal static class LucidePaths
     internal const string Calendar = "M 8 2 v 4 M 16 2 v 4 M 5 4 H 19 A 2 2 0 0 1 21 6 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 V 6 A 2 2 0 0 1 5 4 Z M 3 10 h 18";
     internal const string CalendarDays = "M 8 2 v 4 M 16 2 v 4 M 5 4 H 19 A 2 2 0 0 1 21 6 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 V 6 A 2 2 0 0 1 5 4 Z M 3 10 h 18 M 8 14 h .01 M 12 14 h .01 M 16 14 h .01 M 8 18 h .01 M 12 18 h .01 M 16 18 h .01";
     internal const string CalendarX = "M 8 2 v 4 M 16 2 v 4 M 5 4 H 19 A 2 2 0 0 1 21 6 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 V 6 A 2 2 0 0 1 5 4 Z M 3 10 h 18 M 14 14 l -4 4 M 10 14 l 4 4";
+    internal const string Play = "M 6 3 L 20 12 L 6 21 L 6 3 Z";
+    internal const string RotateCcw = "M 3 12 a 9 9 0 1 0 9 -9 9.75 9.75 0 0 0 -6.74 2.74 L 3 8 M 3 3 v 5 h 5";
+    internal const string SquarePlay = "M 5 3 H 19 A 2 2 0 0 1 21 5 V 19 A 2 2 0 0 1 19 21 H 5 A 2 2 0 0 1 3 19 V 5 A 2 2 0 0 1 5 3 Z M 9 8 l 6 4 -6 4 Z";
+    internal const string Plus = "M 5 12 h 14 M 12 5 v 14";
+    internal const string Check = "M 20 6 9 17 l -5 -5";
+    internal const string Ellipsis = "M 11 12 A 1 1 0 0 1 13 12 A 1 1 0 0 1 11 12 Z M 18 12 A 1 1 0 0 1 20 12 A 1 1 0 0 1 18 12 Z M 4 12 A 1 1 0 0 1 6 12 A 1 1 0 0 1 4 12 Z";
 }

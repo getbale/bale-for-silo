@@ -571,13 +571,19 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
 
     private void ShowFlags(ItemFlags flags)
     {
-        // Bookmark outline, filled once it's on the watchlist.
         if (UsesLayoutV2)
         {
-            if (_v2WatchlistIcon is { } icon) icon.Glyph = flags.InWatchlist ? "\uE73E" : "\uE710";
+            if (_v2WatchlistAdd is { } add && _v2WatchlistAdded is { } added)
+            {
+                add.Visibility = flags.InWatchlist ? Visibility.Collapsed : Visibility.Visible;
+                added.Visibility = flags.InWatchlist ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
-        else WatchlistIcon.Fill = flags.InWatchlist ? new SolidColorBrush(WatchlistButton.FocusState == FocusState.Unfocused ? Colors.White : Colors.Black) : null;
-        AutomationProperties.SetName(WatchlistButton, flags.InWatchlist ? "Remove from watchlist" : "Add to watchlist");
+        else
+        {
+            WatchlistIcon.Fill = flags.InWatchlist ? new SolidColorBrush(WatchlistButton.FocusState == FocusState.Unfocused ? Colors.White : Colors.Black) : null;
+            AutomationProperties.SetName(WatchlistButton, flags.InWatchlist ? "Remove from watchlist" : "Add to watchlist");
+        }
     }
 
     private Task TintFromAsync(Uri backdrop)

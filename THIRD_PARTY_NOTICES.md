@@ -311,7 +311,7 @@ versions and build options) under `Licenses/libass/` in the MSIX.
 
 ## Lucide icons
 
-The top-bar icon paths are derived from lucide-static 0.460.0.
+The app’s Lucide icon paths are derived from lucide-static 0.460.0.
 
 ISC License
 
