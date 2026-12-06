@@ -1,0 +1,21 @@
+<UserControl
+    x:Class="Bale.Xbox.Controls.BackBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False">
+      <Border x:Name="WordmarkShadow" />
+      <TextBlock x:Name="Wordmark" Text="BALE" />
+    </Grid>
+    <Button x:Name="BackButton" HorizontalAlignment="Right" VerticalAlignment="Center"
+            IsTabStop="False" UseSystemFocusVisuals="False" AutomationProperties.Name="Back"
+            Click="OnClick" GotFocus="OnFocus" LostFocus="OnBlur">
+      <Button.Template>
+        <ControlTemplate TargetType="Button">
+          <ContentPresenter Content="{TemplateBinding Content}" Background="Transparent"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </ControlTemplate>
+      </Button.Template>
+    </Button>
+  </Grid>
+</UserControl>

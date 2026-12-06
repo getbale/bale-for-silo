@@ -232,6 +232,12 @@ internal static class XamlFocusRouter
         }
 
         var route = FocusRouter.Route(map, current, input.Key);
+        if (route.Kind == FocusRouteKind.Stop && input.Key == FocusInput.Up && map.Overlay is null
+            && source is not null && current is { } address
+            && map.Zones.FirstOrDefault(zone => zone.Count > 0)?.Id == address.ZoneId
+            && BackBar.FocusFrom(source))
+            return new FocusRoute(FocusRouteKind.Move);
+
         switch (route.Kind)
         {
             case FocusRouteKind.Move when route.Target is { } target:

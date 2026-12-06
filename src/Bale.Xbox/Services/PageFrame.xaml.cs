@@ -166,6 +166,7 @@ public sealed partial class PageFrame : Frame
             _ => DebugUiObjectKind.Page,
         });
 #endif
+        if (ReferenceEquals(Window.Current?.Content, this)) Bale.Xbox.Controls.BackBar.Install(this, e.Content);
         UiResidency.NavigationChanged(this, e.Content);
         ApplyTemplate();
         PrepareCompactHero(e);

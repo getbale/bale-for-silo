@@ -1,3 +1,4 @@
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Core.Playback;
 using Bale.Core.Browse;
@@ -193,7 +194,7 @@ public sealed partial class App : Application
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
-        else if (sender is Frame frame && XamlFocusRouter.TryDirection(frame, e))
+        else if (sender is Frame frame && (BackBar.TryDirection(frame, e) || XamlFocusRouter.TryDirection(frame, e)))
             e.Handled = true;
 #if DEBUG_SERVER
         else if (sender is Frame { Content: PlayerPage player } && e.Key is VirtualKey.GamepadView or VirtualKey.I)
@@ -265,7 +266,7 @@ public sealed partial class App : Application
     }
 
     /// <summary>Offers Back to the page before navigating, without returning to sign-in.</summary>
-    private static bool GoBack(Frame frame)
+    internal static bool GoBack(Frame frame)
     {
         if (PageFrame.IsTransitioning)
         {

@@ -20,4 +20,5 @@ internal static class LucidePaths
     internal const string Plus = "M 5 12 h 14 M 12 5 v 14";
     internal const string Check = "M 20 6 9 17 l -5 -5";
     internal const string Ellipsis = "M 11 12 A 1 1 0 0 1 13 12 A 1 1 0 0 1 11 12 Z M 18 12 A 1 1 0 0 1 20 12 A 1 1 0 0 1 18 12 Z M 4 12 A 1 1 0 0 1 6 12 A 1 1 0 0 1 4 12 Z";
+    internal const string Undo2 = "M 9 14 4 9 l 5 -5 M 4 9 h 10.5 a 5.5 5.5 0 0 1 5.5 5.5 a 5.5 5.5 0 0 1 -5.5 5.5 H 11";
 }

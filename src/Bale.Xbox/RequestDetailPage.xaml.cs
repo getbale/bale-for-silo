@@ -1,3 +1,4 @@
+using Bale.Xbox.Controls;
 using System.Collections.ObjectModel;
 using Bale.Core;
 using Bale.Core.Detail;
@@ -377,6 +378,8 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
             }
             if (step == 0) return;
             args.Handled = true; // Every failed vertical move stays put, never sideways.
+            if (step < 0 && args.OriginalSource is DependencyObject source
+                && !Within(source, Recommendations) && BackBar.FocusFrom(source)) return;
             if (_state is null) return;
             if (Within(args.OriginalSource as DependencyObject, Recommendations))
             {

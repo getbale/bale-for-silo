@@ -8,7 +8,7 @@
     Background="{StaticResource SkylineBackground}">
   <!-- TvSettingsScreen.kt: this is an outer-frame route, not content beneath the top menu. -->
   <Grid x:Name="Root" PreviewKeyDown="OnPreviewKeyDown" PreviewKeyUp="OnPreviewKeyUp">
-    <Grid Style="{StaticResource SkylineSettingsLayoutStyle}">
+    <Grid x:Name="SettingsContent" Style="{StaticResource SkylineSettingsLayoutStyle}">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
       <Grid x:Name="CategoryRail" Style="{StaticResource SkylineSettingsRailStyle}">
         <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>

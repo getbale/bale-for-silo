@@ -1,5 +1,6 @@
 using Bale.Core;
 using Bale.Core.Settings;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.System;
@@ -50,6 +51,8 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     public SettingsPage()
     {
         InitializeComponent();
+        if (LayoutV2.Enabled)
+            SettingsContent.Padding = SettingsContent.Padding with { Top = LayoutV2.Tokens.CalendarHeaderTop };
         // A picker row's label is its sheet's title, from the same Bale.Core type that builds the sheet.
         HardwareDecodingButton.Label = HardwareDecoding.Title;
         HardwareDecodingDescription.Text = HardwareDecoding.Description;
@@ -406,6 +409,11 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             if (vertical != 0)
             {
                 var index = Array.FindIndex(rail, item => SettingsInput.IsWithin(focused, item));
+                if (vertical < 0 && index == 0 && focused is not null && BackBar.FocusFrom(focused))
+                {
+                    e.Handled = true;
+                    return;
+                }
                 FocusTarget(rail[Math.Clamp(index + vertical, 0, rail.Length - 1)]);
                 e.Handled = true;
             }
