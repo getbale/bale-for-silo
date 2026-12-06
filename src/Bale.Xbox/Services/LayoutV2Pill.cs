@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using Bale.Core.Layout;
+using Windows.Foundation;
+using Windows.UI;
 using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -21,6 +23,7 @@ internal sealed class LayoutV2Pill
     private readonly ButtonBase _button;
     private readonly TextBlock[] _labels;
     private bool _active;
+    private double _watchedFraction;
 
     internal static LayoutV2Pill Attach(ButtonBase button, ControlTemplate template, params TextBlock[] labels)
     {
@@ -69,9 +72,42 @@ internal sealed class LayoutV2Pill
         Update();
     }
 
+    internal void SetSeasonProgress(double watchedFraction)
+    {
+        if (_watchedFraction == watchedFraction) return;
+        _watchedFraction = watchedFraction;
+        Update();
+    }
+
+    private Brush Fill()
+    {
+        if (_watchedFraction <= 0) return _active ? SelectedFill : RestFill;
+
+        // Compose black over the translucent pill before drawing the gradient. The existing
+        // rounded Border clips both fills and leaves its cursor on top.
+        double fill = _active ? LayoutColors.PillSelectedOpacity : LayoutColors.PillFillOpacity;
+        double white = fill * (1 - LayoutColors.SeasonUnwatchedOpacity);
+        double alpha = white + LayoutColors.SeasonUnwatchedOpacity;
+        byte channel = (byte)Math.Round(255 * white / alpha);
+        var normal = Color.FromArgb((byte)Math.Round(255 * fill), 255, 255, 255);
+        var shade = Color.FromArgb((byte)Math.Round(255 * alpha), channel, channel, channel);
+        return new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 0),
+            GradientStops =
+            {
+                new GradientStop { Color = normal, Offset = 0 },
+                new GradientStop { Color = normal, Offset = _watchedFraction },
+                new GradientStop { Color = shade, Offset = _watchedFraction },
+                new GradientStop { Color = shade, Offset = 1 },
+            },
+        };
+    }
+
     private void Update()
     {
-        _button.Background = _active ? SelectedFill : RestFill;
+        _button.Background = Fill();
         UpdateLabel(_button.FocusState != FocusState.Unfocused);
     }
 

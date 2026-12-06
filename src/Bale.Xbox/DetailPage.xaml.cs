@@ -113,6 +113,11 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         var debugV2 = DebugDetailOpenTiming.Shared.Now();
 #endif
         UsesLayoutV2 = LayoutV2.Enabled && TryConfigureLayoutV2();
+        if (UsesLayoutV2)
+        {
+            _seasonsRail.Center = false;
+            Seasons.Loaded += OnV2SeasonsLoaded;
+        }
 #if DEBUG_SERVER
         DebugDetailOpenTiming.Shared.Span("v2setup", debugV2);
 #endif
@@ -723,9 +728,9 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
     /// <summary>Sets the realized season tab's label and selection.</summary>
     private void ApplySeasonTab(ToggleButton tab, SeasonView view)
     {
-        tab.Content = view.Title;
-        if (UsesLayoutV2) LayoutV2Pill.Attach(tab, V2PillTemplateSource.Template);
         tab.IsChecked = ReferenceEquals(view, _selectedTab);
+        if (UsesLayoutV2) ApplyV2SeasonTab(tab, view);
+        else tab.Content = view.Title;
     }
 
     private void ShowCast(ItemDetail detail)

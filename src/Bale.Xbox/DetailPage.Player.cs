@@ -215,5 +215,6 @@ public sealed partial class DetailPage
         {
             _tabs.FirstOrDefault(tab => tab.Season?.Number == season.Number)?.Refresh(season);
         }
+        if (UsesLayoutV2) UpdateTabs();
     }
 }

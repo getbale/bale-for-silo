@@ -105,6 +105,8 @@ public sealed partial class DetailFeed
             {
                 ContentId = season.ContentId ?? string.Empty,
                 Played = season.UserData?.Played == true,
+                WatchedCount = season.UserData?.WatchedCount,
+                UnplayedCount = season.UserData?.UnplayedCount,
                 IsSpecials = season.IsSpecials == true || season.SeasonNumber == 0,
             })
             .OrderByDescending(season => season.IsSpecials)
