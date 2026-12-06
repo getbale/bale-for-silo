@@ -92,9 +92,9 @@ Pages react to abstract inputs. Each platform maps its keys to them (§12).
 
 ## 4. Top bar and menus (landing pages)
 
-- **TB-1** The bar shows on landing pages (Home, libraries, For You, Calendar) and on Search, its first tab (owner
-  12-05); Detail, full-screen grids (See all, a collection, Favorites, History) and the player have none (grids:
-  open, renders shown 12-05).
+- **TB-1** The bar shows on root pages (Home, libraries, For You and its Watchlist and Favorites, Calendar, Search;
+  `ui-spec.md` B.7). Every pushed page (Detail, Person, History, a section's See all, a collection, Request Detail,
+  Settings) shows the back bar instead (TB-9, owner 12-05); the player and other overlays show neither.
 - **TB-2 Up from the first content zone goes to the selected tab,** not the tab above the focused card. (tvOS l.181)
 - **TB-3 Down from a tab** returns to the page's remembered zone and item (§7), or opens the tab's menu where it
   has one (TB-4).
@@ -113,6 +113,10 @@ Pages react to abstract inputs. Each platform maps its keys to them (§12).
   You, Calendar), then the profile button; only the focused tab shows its label (`ui-spec.md` B.4 Top bar). The
   expand and collapse use the focus change's TM-1, together with the group's re-centring. Search is a tab like the
   others: Select opens the Search page.
+- **TB-9 Back bar** (owner 12-05): the wordmark plus one Back button where the profile button sits (`ui-spec.md`
+  B.4 Back bar). Up from the page's first zone goes to Back (as TB-2); Down returns to the remembered zone and item;
+  Left and Right stay put. Select on Back does what the Back key does on that page (BK-*); the Back key itself is
+  unchanged and never needs the button. It has no menu and no preview.
 
 ## 5. Back
 

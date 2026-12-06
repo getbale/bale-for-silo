@@ -338,6 +338,33 @@ def topbar(o, sel, focus=TOPBAR_FOCUS, library_tabs=("Movies", "Series")):
              f"background:#c77d3a;font-size:{font_size}px;font-weight:700;text-align:center;line-height:{BAR_H}px'>B</div>")
 
 
+def backbar(o, focus=False):
+    """B.4 Back bar: the top bar of pushed pages: the wordmark, and a Back button built like a top-bar tab."""
+    tb = COLORS["top_bar"]
+    state = "focused" if focus else "rest"
+    font_size = TXT["body"][0]
+    icon_size = TOK["top_bar_icon_size"]
+    inset = (BAR_H - icon_size) / 2
+    ws = tb["wordmark_shadow"]
+    o.append(f"<div class=a style='left:{L}px;top:{T}px;height:{BAR_H}px;line-height:{BAR_H}px;font-size:{font_size}px;"
+             f"font-weight:700;letter-spacing:{2*u}px;color:{tb['wordmark']};text-shadow:0 0 "
+             f"{TOK['top_bar_wordmark_shadow_blur']}px {rgba(ws['color'], ws['alpha'])}'>BALE</div>")
+    pill = rgba(tb["pill"]["color"], tb["pill"][f"alpha_{state}"])
+    ink = tb["label"]["color"] if focus else rgba(tb["label"]["color"], tb["label"][f"other_alpha_{state}"])
+    icon = lucide("undo-2", icon_size, color=ink)
+    if focus:
+        layout = (f"gap:{TOK['top_bar_label_gap']}px;padding:0 {TOK['top_bar_label_end_padding']}px 0 {inset}px;"
+                  f"box-shadow:inset 0 0 0 {TOK['top_bar_cursor']}px {tb['cursor']};")
+        content = f"{icon}<span style='white-space:nowrap'>Back</span>"
+    else:
+        layout = f"width:{BAR_H}px;justify-content:center;"
+        content = icon
+    # The outer edge stays on the content edge; focused, the pill grows toward the centre.
+    o.append(f"<div role='button' aria-label='Back' class=a style='right:{W-R}px;top:{T}px;display:flex;"
+             f"align-items:center;height:{BAR_H}px;border-radius:{BAR_H/2}px;background:{pill};font-size:{font_size}px;"
+             f"color:{ink};{layout}'>{content}</div>")
+
+
 def info(o, item, buttons=None, focus=None):
     top, bottom = IB["logo"]
     max_width = float(P["info"]["logo_max_width"])
@@ -472,7 +499,7 @@ def library_scrolled(g):
     if g: guides(o)
     return o
 def movie(g):
-    o=[]; backdrop(o,MOVIE); info(o,MOVIE,[('p','Resume','play',MOVIE["remaining"],.46),('','Restart','restart',None,0),('','Trailer','trailer',None,0),('','Watchlist','plus',None,0),('','','more',None,0)],focus=0)
+    o=[]; backdrop(o,MOVIE); backbar(o); info(o,MOVIE,[('p','Resume','play',MOVIE["remaining"],.46),('','Restart','restart',None,0),('','Trailer','trailer',None,0),('','Watchlist','plus',None,0),('','','more',None,0)],focus=0)
     n,w,xs=fit('cast'); p=height('cast'); y=LINE
     o.append(f"<div class='a h' style='left:{L}px;top:{y}px'>Cast &amp; Crew<span style='margin-left:{G_S}px;font-size:{TXT['body'][0]}px;font-weight:500;color:{TERTIARY}'>24</span></div>"); y+=D["heading_to_art"]
     row=[]
@@ -484,7 +511,7 @@ def movie(g):
     if g: guides(o)
     return o
 def series(g):
-    o=[]; backdrop(o,SERIES); info(o,SERIES,[('p','Continue S3 · E2','play',None,.35),('','Trailer','trailer',None,0),('','Watchlist','plus',None,0),('','','more',None,0)])
+    o=[]; backdrop(o,SERIES); backbar(o); info(o,SERIES,[('p','Continue S3 · E2','play',None,.35),('','Trailer','trailer',None,0),('','Watchlist','plus',None,0),('','','more',None,0)])
     tabs="".join(f"<div class=t style='height:{TAB_H}px;line-height:{TAB_H}px;padding:0 {G_M}px;border-radius:{TAB_H/2}px;{pill_style(i==2)}'>Season {i+1}</div>" for i in range(3))
     o.append(f"<div class=row style='left:{L}px;top:{LINE}px'>{tabs}<div class=cap style='margin-left:{G_S}px;font-size:{TXT['body'][0]}px'>8 episodes</div></div>")
     cards(o,'land',None,EPISODES,LINE+TAB_H+G_M,focus=1,prog=[0,.35,0,0],checks=(0,),numbered=True)

@@ -30,6 +30,7 @@ approved. Pending = waiting on an owner decision. Open questions, known gaps and
 | B.3 Overlays | Approved (12-02/12-03); not on v2 yet |
 | B.4 Components, B.5 State and memory | Approved (12-03); B.4 Pills built, console-checked 12-05 (fade timing not checked) |
 | B.4 Top bar (icon bar), B.4 Icons | Approved (12-05, renders); generators updated (12-05); replaces the 12-04 text bar, which is what is built |
+| B.4 Back bar | Approved (12-05, renders); generators updated (12-05); not built |
 | B.7 Information architecture | Draft |
 
 ## 0. How to change the UI (owner rule 2026-12-02)
@@ -525,6 +526,13 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
   - Readability: with focus in the bar every icon sits on a 70 % pill and stays readable over white artwork. At
     rest the other tabs are deliberately quiet and may nearly vanish over bright art; the current page reads by its
     white icon and its accent bar.
+- **Back bar** (owner 12-05; renders: a collection grid at rest and with Back focused, a Detail page with the
+  wordmark): the top bar of every pushed page (behavior-spec TB-1, TB-9). The top bar's wordmark in its place, no tab
+  group, and in the profile button's place a Back button built exactly like a top-bar tab (circle of tab height,
+  Lucide `undo-2` at 8u with stroke 2, the tab's pill alphas and icon inks, cursor outline). Focused, it expands into
+  a labelled pill ("Back", upstream `common_back`) growing toward the screen's centre, its outer edge fixed on the
+  content edge; no accent bar (it is not a page). Mirrored in RTL: on the left edge, the glyph flipped, the wordmark
+  on the right. Nothing else on the page moves: content starts where it does under the top bar.
 - **Icons** (owner 12-05): Lucide (`lucide-static`, ISC licence; note it in THIRD_PARTY_NOTICES when built),
   replacing Segoe MDL2 glyphs app-wide as pages move. Drawn from their SVG paths (XAML `Path`, 24-unit grid scaled),
   stroke 2 at the 24 grid by default, round caps and joins; large icons (empty states) may use 1.5. Fill only for a
@@ -548,6 +556,7 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
 | E712 More | Detail "…" | `ellipsis` |
 | E946 Info | action popover | `info` |
 | E77B Contact | Search and Detail person placeholder | `user` |
+| (none) | back bar's Back button (B.4 Back bar) | `undo-2` |
 
 - **Top-bar menu** (tvOS dropdowns): no scrim, 120 ms fade and scale both ways,
   mono spaced uppercase header, leading icons; library menus show the library column and the section flyout at once
@@ -611,7 +620,8 @@ Once every page reads `LayoutTokens`, a build check fails on literal layout size
   Settings.
 - **Overlays**: the player, dialogs, pickers, popovers, top-bar menus.
 
-To fill in: the full map of what opens what, and which pages keep the top bar.
+Root pages show the top bar, pushed pages the back bar (B.4; behavior-spec TB-1, owner 12-05), overlays neither.
+To fill in: the full map of what opens what.
 
 ## Input, focus and motion
 

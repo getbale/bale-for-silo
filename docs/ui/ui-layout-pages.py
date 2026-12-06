@@ -25,6 +25,7 @@ PERSON = C.sample("person", {
 })
 TITLE = C.text("page_title")
 HDR_TOP = C.P["search"]["header_top"]
+BACK_FOCUS = bool(__import__("os").environ.get("BACK_FOCUS"))
 def page(body,name):
     open(name+'.html','w').write(f"<html><head><meta charset=utf-8><style>{C.css()}</style></head><body><div id=c style='background:{C.PAGE_BG}'>{body}</div></body></html>")
 def title(o,t,sub=None,y=HDR_TOP):
@@ -122,7 +123,7 @@ def favorites_empty():
     page("".join(o),'x-favorites-empty')
 # ---------- Collection ----------
 def collection():
-    o=[]; C.topbar(o,'Movies'); title(o,C.sample('collection_title', 'Collection 1'),'20 movies',y=GRID_HDR)
+    o=[]; C.backbar(o, focus=BACK_FOCUS); title(o,C.sample('collection_title', 'Collection 1'),'20 movies',y=GRID_HDR)
     pills(o,['Sort: Release date','Filter'],-1,GRID_HDR+(TITLE[1]-C.TAB_H)/2,right=True)
     grid(o,GRID[2:]+GRID[:2])
     page("".join(o),'x-collection')
@@ -138,7 +139,7 @@ def search():
     page("".join(o),'x-search')
 # ---------- Person ----------
 def person():
-    o=[]; C.backdrop(o,C.MOVIE)
+    o=[]; C.backdrop(o,C.MOVIE); C.backbar(o)
     ib=C.IB; lo=ib['logo']; ph=lo[1]-lo[0]
     o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center 20%", "a")}")
     o.append(f"<div class=a style='left:{C.L+ph+C.G_M}px;top:{lo[1]-TITLE[1]}px;height:{TITLE[1]}px;line-height:{TITLE[1]}px;font-size:{TITLE[0]}px;font-weight:700'>{C.E(PERSON['name'])}</div>")
@@ -263,7 +264,7 @@ def calendar_day(selected, *, top_focus="", focus="strip", locale=Locale("en")):
 
 # ---------- Settings ----------
 def settings():
-    o=[]; C.topbar(o,''); title(o,'Settings')
+    o=[]; C.backbar(o); title(o,'Settings')
     cats=['Account','Playback','Audio','Subtitles','Display','Network','About']
     cw=(C.R-C.L)/4; y0=HDR_TOP+TITLE[1]+C.G_L
     for i,c in enumerate(cats):
@@ -278,7 +279,7 @@ def settings():
     page("".join(o),'x-settings')
 # ---------- Polish: Person v2 (filmography fills the row; titles not in the library are text cards) ----------
 def person2():
-    o=[]; C.backdrop(o,C.MOVIE)
+    o=[]; C.backdrop(o,C.MOVIE); C.backbar(o)
     ib=C.IB; lo=ib['logo']; ph=lo[1]-lo[0]
     o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center 20%", "a")}")
     o.append(f"<div class=a style='left:{C.L+ph+C.G_M}px;top:{lo[1]-TITLE[1]}px;height:{TITLE[1]}px;line-height:{TITLE[1]}px;font-size:{TITLE[0]}px;font-weight:700'>{C.E(PERSON['name'])}</div>")
@@ -298,6 +299,7 @@ def person2():
 # ---------- Person options (library-only filmography, as Silo returns it) ----------
 def person_head(o,backdrop_on=True):
     if backdrop_on: C.backdrop(o,C.MOVIE)
+    C.backbar(o)
     ib=C.IB; lo=ib['logo']; ph=lo[1]-lo[0]
     o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center 20%", "a")}")
     o.append(f"<div class=a style='left:{C.L+ph+C.G_M}px;top:{lo[1]-TITLE[1]}px;height:{TITLE[1]}px;line-height:{TITLE[1]}px;font-size:{TITLE[0]}px;font-weight:700'>{C.E(PERSON['name'])}</div>")

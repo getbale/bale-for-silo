@@ -117,6 +117,11 @@ generator outputs (not in Git). Newest decisions are added under their area.
   fitted (Russian 51.5 spare) but crowded the bar once Search moved in. Current-page marks compared: accent bar,
   accent icon, accent dot; the bar chosen, under the icon and moving under the label on focus. This replaces the
   12-04 "no accent in the bar" rule. Icon set: Lucide (ISC), compared at stroke 1.5 / 2 / 2.5 → 2.
+- **Back bar** (owner 12-05): pushed pages had no bar, so Back was only the controller key. For consistency they
+  now keep the wordmark and get a Back button in the profile button's place, built like a top-bar tab. Icons
+  compared: arrow-left, chevron-left, undo-2, corner-up-left, corner-down-left (reads as Enter), reply,
+  circle-arrow-left, arrow-left-to-line → `undo-2`; then undo-2 at stroke 1.5 / 2 / 2.5 and sizes 16 / 18 / 20 →
+  the top bar's own 8u and stroke 2, for consistency (stroke 2.5 looked heavier than the label).
 - **Accent override** (owner 12-05): after the Calendar numbers and the accent bar, a study of server accents that
   read badly (grey, white, navy, purple, pastels, muted; sheets acc-sheet2, acc3/new-s). Explored and not chosen:
   a chroma fallback to the default blue (per colour mixed two accents on one screen; whole-accent broke "match the
