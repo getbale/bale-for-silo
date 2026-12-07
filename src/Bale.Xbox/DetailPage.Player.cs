@@ -1,3 +1,4 @@
+using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
@@ -73,11 +74,37 @@ public sealed partial class DetailPage
     }
 
     // PM-Series-5. PageFrame awaits this on Back before restoring focus or revealing Detail.
-    internal async Task PreparePlaybackReturnAsync(CancellationToken cancellation)
+    internal async Task PreparePlaybackReturnAsync(TimeSpan refreshBudget, CancellationToken cancellation)
     {
         if (_returnPlaybackFocus is not { } playback || _detail is not { } owner || Session.Client is not { } client) return;
+        var profile = client.ProfileId;
+        bool Current() => _active && _detail?.ContentId == owner.ContentId && ReferenceEquals(client, Session.Client)
+            && client.ProfileId == profile;
+
+        var previousSeason = _shownSeason;
         var seriesId = owner.IsSeries ? owner.ContentId : owner.SeriesId;
-        if (!owner.PlaysEpisodes || seriesId is null || SeriesReturn.Take(seriesId) is not { } landing) return;
+        if (!owner.PlaysEpisodes) seriesId = null;
+        if (seriesId is not null)
+            await PrepareSeriesPlaybackLandingAsync(playback, client.Detail, seriesId, cancellation);
+        if (!Current() || cancellation.IsCancellationRequested) return;
+
+        // The player has already awaited its stop. Refresh during Back preparation, so the restored
+        // snapshot does not stay on screen until the fade and a chain of catalog requests finish.
+        var refresh = RefreshAfterPlaybackAsync(playback, owner, client, Current);
+        if (seriesId is not null)
+        {
+            refresh = Task.WhenAll(refresh, RefreshEpisodesAfterPlaybackAsync(client.Detail, seriesId, previousSeason, Current));
+            _ = RefreshSeasonsAsync(client, seriesId, Current);
+        }
+        // As with a section read, a slow server may finish after the transition. Keep that wait bounded.
+        try { await refresh.WaitAsync(refreshBudget, cancellation); }
+        catch (TimeoutException) { }
+    }
+
+    private async Task PrepareSeriesPlaybackLandingAsync(PlaybackReturnFocus playback, DetailFeed feed, string seriesId,
+        CancellationToken cancellation)
+    {
+        if (SeriesReturn.Take(seriesId) is not { } landing) return;
         var generation = _focusGeneration;
         try
         {
@@ -87,13 +114,13 @@ public sealed partial class DetailPage
                 {
                     var index = SeasonIndex(number);
                     if (_episodeSeasons.TryGetValue(index, out var views)) return views.Select(view => view.Episode).ToArray();
-                    return await client.Detail.EpisodesAsync(seriesId, number, cancellation);
+                    return await feed.EpisodesAsync(seriesId, number, cancellation);
                 }
 
                 var next = await PlaybackUpNext.NextForReturnAsync(completedSeason, episode,
                     () => _tabs.Count > 0
                         ? Task.FromResult<IReadOnlyList<SeasonChoice>>(_tabs.Select(tab => tab.Season).OfType<SeasonChoice>().ToArray())
-                        : client.Detail.SeasonsAsync(seriesId, cancellation),
+                        : feed.SeasonsAsync(seriesId, cancellation),
                     Episodes);
                 if (next is not null) landing = new(seriesId, next.ContentId, next.SeasonNumber);
             }
@@ -113,14 +140,9 @@ public sealed partial class DetailPage
         catch (Exception ex) { Log.Error("Detail playback return", ex); }
     }
 
-    private async Task RefreshAfterPlaybackAsync(PlaybackReturnFocus playback)
+    private async Task RefreshAfterPlaybackAsync(PlaybackReturnFocus playback, ItemDetail owner, SiloClient client,
+        Func<bool> current)
     {
-        if (_detail is not { } owner || Session.Client is not { } client) return;
-        var profile = client.ProfileId;
-        var season = _shownSeason;
-        bool Current() => _active && _detail?.ContentId == owner.ContentId && ReferenceEquals(client, Session.Client)
-            && client.ProfileId == profile;
-        var seriesId = owner.IsSeries ? owner.ContentId : owner.SeriesId;
         // silo-roku 3ae62aa: a player that saved a track it played as this series' or movie's preference is newer than the
         // page's own picks of that kind. They go back to Auto, and the reads below bring the choices the server now holds.
         var tracks = TrackChoiceReturn.Take(PlaybackTrackChoices.OwnerId(owner));
@@ -132,14 +154,13 @@ public sealed partial class DetailPage
         }
         try
         {
-            if (Frame is PageFrame frame) await frame.WhenTransitionSettledAsync();
-            if (!Current()) return;
             // tvOS settlePendingWrites: the player's writes land before the page reads its choices again.
             if (tracks is not null) await client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout);
+            if (!current()) return;
             client.Detail.Forget(playback.ContentId);
             client.Detail.Forget(owner.ContentId);
             var refreshed = await client.Detail.GetAsync(owner.ContentId);
-            if (!Current() || _busy) return;
+            if (!current() || _busy) return;
             // Keep mounted selectors/rails and newer page picks. Only progress/flags and the Auto
             // last-file hint changed while the player owned this stack entry (TvItemDetailViewModel.kt).
             _detail = _detail! with
@@ -167,27 +188,7 @@ public sealed partial class DetailPage
             ShowFlags(_detail.Flags);
             _nextUpPlaybackTargetId = null;
             ShowPlayback();
-            if (ReferenceEquals(FocusManager.GetFocusedElement(), StartOverButton)
-                && StartOverButton.Visibility != Visibility.Visible) FocusAction(PlayButton);
-
-            if (owner.PlaysEpisodes && seriesId is not null) await RefreshSeasonsAsync(client, seriesId, Current);
-            if (!Current() || _busy) return;
-            if (!owner.PlaysEpisodes || seriesId is null || season is null) return;
-            var episodes = await client.Detail.EpisodesAsync(seriesId, season.Value, _pageCancellation);
-            if (!Current() || _busy) return;
-            if (_shownSeason is { } shown && shown != season)
-            {
-                var currentEpisodes = await client.Detail.EpisodesAsync(seriesId, shown, _pageCancellation);
-                if (!Current() || _busy) return;
-                episodes = episodes.Concat(currentEpisodes).ToArray();
-            }
-            var byId = episodes.ToDictionary(episode => episode.ContentId);
-            foreach (var view in EpisodeViews)
-            {
-                if (byId.TryGetValue(view.Episode.ContentId, out var episode)) view.Update(episode);
-            }
-            if (EpisodeViews.FirstOrDefault(view => view.Episode.ContentId == _playEpisode?.ContentId) is { } active)
-                SetPlayEpisode(active.Episode);
+            RestorePlayFocusIfStartOverHidden();
         }
         catch (Exception ex)
         {
@@ -196,25 +197,62 @@ public sealed partial class DetailPage
         }
     }
 
+    private async Task RefreshEpisodesAfterPlaybackAsync(DetailFeed feed, string seriesId, long? previousSeason,
+        Func<bool> current)
+    {
+        var shown = _shownSeason ?? previousSeason;
+        if (shown is null) return;
+        try
+        {
+            // The Play label belongs to the rail's episode. Refresh it independently of the
+            // owner detail and season rollup, including the old season when Up Next moved the rail.
+            var episodes = await feed.EpisodesAsync(seriesId, shown.Value, _pageCancellation);
+            if (!current() || _busy) return;
+            if (previousSeason is { } previous && shown != previous)
+                episodes = episodes.Concat(await feed.EpisodesAsync(seriesId, previous, _pageCancellation)).ToArray();
+            if (!current() || _busy) return;
+            var byId = episodes.ToDictionary(episode => episode.ContentId);
+            foreach (var view in EpisodeViews)
+            {
+                if (byId.TryGetValue(view.Episode.ContentId, out var episode)) view.Update(episode);
+            }
+            if (EpisodeViews.FirstOrDefault(view => view.Episode.ContentId == _playEpisode?.ContentId) is { } active)
+                SetPlayEpisode(active.Episode);
+            RestorePlayFocusIfStartOverHidden();
+        }
+        catch (OperationCanceledException) when (_pageCancellation.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Log.Info($"Detail episode refresh type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
+        }
+    }
+
+    private void RestorePlayFocusIfStartOverHidden()
+    {
+        if (ReferenceEquals(FocusManager.GetFocusedElement(), StartOverButton)
+            && StartOverButton.Visibility != Visibility.Visible) FocusAction(PlayButton);
+    }
+
     /// <summary>
     /// Android b7cc29ec8: after playback the series page reads its seasons again, not only the episodes, so a season
     /// the viewer just finished offers Mark Unwatched. Watched state only: tabs keep their order and focus.
     /// </summary>
-    private async Task RefreshSeasonsAsync(Bale.Core.SiloClient client, string seriesId, Func<bool> current)
+    private async Task RefreshSeasonsAsync(SiloClient client, string seriesId, Func<bool> current)
     {
-        IReadOnlyList<SeasonChoice> seasons;
-        try { seasons = await client.Detail.SeasonsAsync(seriesId); }
+        try
+        {
+            var seasons = await client.Detail.SeasonsAsync(seriesId, _pageCancellation);
+            if (!current()) return;
+            foreach (var season in seasons)
+            {
+                _tabs.FirstOrDefault(tab => tab.Season?.Number == season.Number)?.Refresh(season);
+            }
+            if (UsesLayoutV2) UpdateTabs();
+        }
+        catch (OperationCanceledException) when (_pageCancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            // A failed season read keeps the tabs as they were; the episode refresh still runs.
             Log.Info($"Detail season refresh type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
-            return;
         }
-        if (!current()) return;
-        foreach (var season in seasons)
-        {
-            _tabs.FirstOrDefault(tab => tab.Season?.Number == season.Number)?.Refresh(season);
-        }
-        if (UsesLayoutV2) UpdateTabs();
     }
 }

@@ -172,6 +172,20 @@ public sealed class PlaybackMenuTests
     }
 
     [Fact]
+    public void DetailStartsPlaybackProgressRefreshBeforeTheReturnFade()
+    {
+        static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
+        var detail = Source("DetailPage.Player.cs");
+        var frame = Source("Services/PageFrame.xaml.cs");
+        Assert.Contains("var refresh = RefreshAfterPlaybackAsync(playback, owner, client, Current);", detail);
+        Assert.Contains("refresh = Task.WhenAll(refresh, RefreshEpisodesAfterPlaybackAsync(", detail);
+        Assert.Contains("await refresh.WaitAsync(refreshBudget, cancellation);", detail);
+        Assert.DoesNotContain("WhenTransitionSettledAsync()", detail);
+        Assert.Contains("await returningDetail.PreparePlaybackReturnAsync(Fade, cancellation);", frame);
+        Assert.DoesNotContain("RefreshAfterPlaybackAsync(playback)", Source("DetailPage.Sections.cs"));
+    }
+
+    [Fact]
     public void ProductionWiringTearsDownAfterFadeBeforePlayerAllocationAndRebuildsOnReturn()
     {
         static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
@@ -201,8 +215,8 @@ public sealed class PlaybackMenuTests
         var detailSections = Source("DetailPage.Sections.cs");
         Assert.Contains("_pendingDetailReturn = saved.TreeView;", detailSections);
         Assert.Contains("RestoreDetailRailPositions(saved.TreeView.Cards);", detailSections);
-        Assert.True(frame.IndexOf("await returningDetail.PreparePlaybackReturnAsync(cancellation);", StringComparison.Ordinal)
-            < frame.IndexOf("restores.RestoreFocus();", StringComparison.Ordinal));
+        var preparePlaybackReturn = frame.IndexOf("await returningDetail.PreparePlaybackReturnAsync(Fade, cancellation);", StringComparison.Ordinal);
+        Assert.True(preparePlaybackReturn >= 0 && preparePlaybackReturn < frame.IndexOf("restores.RestoreFocus();", StringComparison.Ordinal));
         var switches = new DebugReentrySwitches();
         Assert.True(switches.Enabled("playback-teardown"));
         Assert.False(switches.Enabled("home-tree"));

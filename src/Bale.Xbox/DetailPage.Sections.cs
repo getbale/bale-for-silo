@@ -325,9 +325,6 @@ public sealed partial class DetailPage
 #endif
             Log.Info("Detail: tree rebuilt (playback return)");
         }
-        // PageFrame restores return focus after layout, before revealing this page.
-        if (saved.PlaybackFocus is { } playback) _ = RefreshAfterPlaybackAsync(playback);
-
         async Task ResumeSeasonsAsync()
         {
             if (rebuilt && Frame is PageFrame frame) await frame.WhenTransitionSettledAsync();

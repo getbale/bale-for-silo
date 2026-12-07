@@ -203,7 +203,7 @@ public sealed partial class PageFrame : Frame
         {
             await WhenLoadedAsync(page, cancellation);
             if (page is CatalogGridPage section) await section.WaitForSectionReadAsync(Fade, cancellation);
-            if (restoreFocus && page is DetailPage returningDetail) await returningDetail.PreparePlaybackReturnAsync(cancellation);
+            if (restoreFocus && page is DetailPage returningDetail) await returningDetail.PreparePlaybackReturnAsync(Fade, cancellation);
 #if DEBUG_SERVER
             // The Home return breakdown's phases (docs/ui-memory.md); no-ops unless a root Back to the shell is timed.
             var timing = restoreFocus && page is ShellPage ? DebugHomeReturnTiming.Shared : null;
