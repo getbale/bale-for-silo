@@ -25,6 +25,9 @@ public sealed class UiTokensSpecTests
         [nameof(LayoutTokens.LandingViewportHeight)] = "The app's pinned first-row viewport extends to the screen edge.",
         [nameof(LayoutTokens.PinnedRowMinimumHeight)] = "The XAML row uses this minimum to implement first-screen pinning.",
         [nameof(LayoutTokens.LandingRowInnerHeight)] = "The XAML row uses this function for short or deferred rails.",
+        [nameof(LayoutTokens.DialogInnerMaxHeight)] = "The app caps scrolling to the padded safe area; the static dialog render does not scroll.",
+        [nameof(LayoutTokens.MenuDividerLine)] = "The overlay renderer draws a one-pixel divider inside the S gap.",
+        [nameof(LayoutTokens.MenuHeaderTopInset)] = "The overlay renderer offsets its title by half the S gap.",
     };
 
     [Theory]
@@ -135,6 +138,7 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.PosterRadius), "tokens.radius.poster", t.PosterRadius);
         Token(nameof(t.DialogWidth), "pages.dialog.width", t.DialogWidth);
         Token(nameof(t.DialogPadding), "pages.dialog.padding", t.DialogPadding);
+        Token(nameof(t.DialogInnerWidth), "pages.dialog.inner_width", t.DialogInnerWidth);
         Token(nameof(t.DialogRadius), "tokens.radius.dialog", t.DialogRadius);
         Token(nameof(t.PanelRadius), "tokens.radius.panel", t.PanelRadius);
         Token(nameof(t.FloatingSurfaceShadowOffsetY), "tokens.shadow.offset_y", t.FloatingSurfaceShadowOffsetY);
@@ -146,6 +150,7 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.PosterRingRadius), "derived.poster_ring_radius", t.PosterRingRadius);
         Token(nameof(t.MenuPanelWidth), "pages.menu.width", t.MenuPanelWidth);
         Token(nameof(t.MenuPanelPadding), "pages.menu.padding", t.MenuPanelPadding);
+        Token(nameof(t.MenuPanelInnerWidth), "pages.menu.inner_width", t.MenuPanelInnerWidth);
         Token(nameof(t.MenuHeaderHeight), "pages.menu.header_height", t.MenuHeaderHeight);
         Token(nameof(t.MenuPanelLeft), "pages.menu.left", t.MenuPanelLeft);
         Token(nameof(t.MenuPanelBottom), "pages.menu.bottom", t.MenuPanelBottom);
