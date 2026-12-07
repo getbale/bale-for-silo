@@ -166,7 +166,7 @@ internal sealed unsafe partial class SubtitleOverlay : IDisposable
         catch (Exception ex) { return Failed("load", ex); }
         var native = style is null ? default : BaleSubTextStyle.From(style);
         var styled = style is not null;
-        return Call("load", overlay => text.Stage.WithText((data, length) =>
+        return Call("load", overlay => text.WithText((data, length) =>
         {
             var copy = native;
             fixed (byte* fontName = font)

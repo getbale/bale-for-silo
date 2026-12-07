@@ -119,11 +119,17 @@ public unsafe delegate TResult NativeFontCallback<out TResult>(byte* name, nuint
 /// <summary>Borrowed view of a <see cref="StagedSubtitle"/>'s normalized UTF-8 script text.</summary>
 public readonly struct StagedSubtitleText
 {
-    internal StagedSubtitle Stage { get; }
+    private readonly StagedSubtitle _stage;
 
-    internal StagedSubtitleText(StagedSubtitle stage) => Stage = stage;
+    internal StagedSubtitleText(StagedSubtitle stage) => _stage = stage;
 
-    public int Length => Stage.TextLength;
+    public int Length => _stage.TextLength;
+
+    /// <summary>
+    /// Invokes <paramref name="callback"/> with a borrowed pointer to the normalized UTF-8 script bytes
+    /// while holding the owning native handle alive.
+    /// </summary>
+    public unsafe TResult WithText<TResult>(NativeSliceCallback<TResult> callback) => _stage.WithText(callback);
 }
 
 /// <summary>
