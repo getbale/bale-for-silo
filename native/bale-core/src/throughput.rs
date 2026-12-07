@@ -18,6 +18,33 @@ pub const PLAN_MAX_WINDOW_MS: i64 = 3_000;
 pub const TICKS_PER_MICROSECOND: i64 = 10;
 
 /// Fixed-layout state for `PlanThroughput` (owned by the C# wrapper).
+///
+/// Design, kept from the C# it was ported from:
+///
+/// One plan's media throughput, the `plan_summary` `throughput_kbps` and a lowering's
+/// `observed_throughput_kbps` (silo-server buffering-quality design, "Playback samples"). The server keeps the highest
+/// sample per device and connection and takes one at or above the target as proof the link carries it, so this must
+/// never read high.
+///
+/// It follows silo-apple's `UpstreamReadMeter.swift`, which the spec names: the transports' cumulative body-byte count
+/// is taken in windows of about a second, and a window that saw any bytes counts as receiving for its whole length. The
+/// rate is therefore a lower bound: a reader that filled its buffer in part of a second and then parked reads low, never
+/// high. Bale's range transports fetch 1 MiB blocks, and each on a warm connection arrives at burst rate, which the spec
+/// warns reads up to twice the sustained link; timing only the reads themselves (the transports' `DownloadTime`,
+/// still used by the HUD) overstated it for exactly that reason.
+///
+/// The page calls `Observe` on every UI tick (100 ms) and on state changes, so calls are gathered into
+/// windows: one closes at the first call at least `WindowMs` after it opened and is charged its whole elapsed
+/// time, so a second's bytes are never charged to a fraction of one (Apple charges each tick at least its nominal
+/// interval). A window longer than `MaxWindowMs` (a held-up UI thread, a suspension) says nothing about how
+/// long its bytes took and stays out, as Apple's `maxTickIntervalMs`. A window still open does not count.
+///
+/// A new mount (seek remount, reconnect) brings a new stream whose counters start at zero: inside an open window its bytes
+/// from zero join that window, which keeps running, since the mount opened after the window's last call and its bytes
+/// arrived within the window's time. The first stream seen with no window open (the first call after
+/// `Reset`, which the page calls at adoption, before the plan's mount has read much) is only a baseline: its
+/// earlier bytes took an unknown time, and Apple likewise drops a new reader's first total. Counters that go back on the
+/// same stream (a reused stream object) become the new baseline; the open window keeps what it had.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub struct PlanThroughputState {
@@ -31,6 +58,26 @@ pub struct PlanThroughputState {
 }
 
 /// Fixed-layout state for `SegmentThroughput` (owned by the C# wrapper).
+///
+/// Design, kept from the C# it was ported from:
+///
+/// On HLS, the rate the playing plan's segments arrived at while they were arriving: the buffering controller's evidence
+/// of a slow link there, and the figure a lowering sends as `observed_throughput_kbps` (silo-server buffering-quality
+/// design, "Slow-link evidence"; silo-apple 3709c5fb `RelayPlanThroughput`, which takes the same share of
+/// AetherEngine's relay timing). Never a `plan_summary` `throughput_kbps` sample: Apple sends none on server
+/// HLS either, and the server keeps the highest sample as proof of what the link carries.
+///
+/// `PlanThroughput`'s one-second windows read HLS wrong: a Silo transcode answers a segment only once its
+/// encoder has written all of it, so a slow encoder looks like a slow link to any clock that runs while the request
+/// waits. The Rust reader instead times each segment body inside its reads (`MediaProgressiveStream.BodyTransfer`):
+/// a body's first read, which waited for the server, the time between bodies and a pause on its full buffer never count,
+/// and a body that received for under a second counts nothing. This takes the plan's share of those running totals. It
+/// holds no clock and performs no I/O.
+///
+/// Each mount brings its own stream, counting from zero (a seek remount, a reconnect, the replacement a replan mounts),
+/// and all of a new stream's totals are the plan's. The stream that was playing when `Reset` started a new
+/// plan is only a baseline: what it counted so far was the old plan's, as Apple ties the relay's totals to the load that
+/// counted them. Totals that go back on the same stream object become the new baseline.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub struct SegmentThroughputState {
