@@ -69,13 +69,14 @@ internal sealed class MediaGrid
         var tokens = LayoutV2.Tokens;
         UseTokenRows(LayoutV2.Poster, tokens.GridRowPitch);
         _view.Padding = new Thickness(Slot.SideInset, 0, Slot.TrailingInset, tokens.Platform.Height - tokens.SafeBottom);
+        EdgeFade.Attach(_view, vertical: true, topFade: tokens.InfoBoxTopFade);
     }
 
     private void AttachAlignedRows(RailSlotLayout slots, double pitch, LayoutBand fade, Func<double>? leadHeight)
     {
         _leadHeight = leadHeight ?? (() => 0);
         _view.Margin = LayoutV2.TopGap(fade.Top);
-        EdgeFade.Attach(_view, vertical: true, alignedGrid: !_calendarRows);
+        EdgeFade.Attach(_view, vertical: true, topFade: _calendarRows ? null : fade);
         UseTokenRows(slots, pitch);
         _items.CollectionChanged += (_, _) => UpdateAlignedPadding();
         UpdateAlignedPadding();

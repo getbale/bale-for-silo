@@ -54,9 +54,15 @@ public readonly record struct EdgeFadeMask(bool Vertical, double Extent, EdgeRam
         ArgumentNullException.ThrowIfNull(tokens);
         if (!alignedGrid) return Along(true, top, height, tokens.SafeTop, tokens.SafeBottom, tokens.Platform.Height);
 
+        return ForGrid(tokens, top, height, tokens.GridTopFade);
+    }
+
+    /// <summary>A vertical viewport with a fixed header's top fade and the standard bottom fade.</summary>
+    public static EdgeFadeMask ForGrid(LayoutTokens tokens, double top, double height, LayoutBand topFade)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
         var extent = Math.Max(0, height);
-        var fade = tokens.GridTopFade;
-        return new(true, extent, Ramp(fade.Bottom, fade.Top, top, extent),
+        return new(true, extent, Ramp(topFade.Bottom, topFade.Top, top, extent),
             Ramp(tokens.SafeBottom, tokens.Platform.Height, top, extent));
     }
 

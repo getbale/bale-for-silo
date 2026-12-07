@@ -11,9 +11,15 @@
     </Grid.OpacityTransition>
     <Rectangle x:Name="Wash" IsHitTestVisible="False" Fill="{StaticResource SkylineBackground}" />
     <Grid x:Name="ArtBox" IsHitTestVisible="False" Style="{StaticResource SkylineDetailArtBoxStyle}" />
-    <StackPanel x:Name="Info" VerticalAlignment="Top" HorizontalAlignment="Left">
-      <controls:TitleBlock x:Name="Editorial" HorizontalAlignment="Left" />
-      <controls:VideoDetailsStrip x:Name="VideoDetails" HorizontalAlignment="Left" />
-    </StackPanel>
+    <Grid x:Name="InfoViewport">
+      <Border>
+        <Grid>
+          <StackPanel x:Name="Info" VerticalAlignment="Top" HorizontalAlignment="Left">
+            <controls:TitleBlock x:Name="Editorial" HorizontalAlignment="Left" />
+            <controls:VideoDetailsStrip x:Name="VideoDetails" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
   </Grid>
 </UserControl>

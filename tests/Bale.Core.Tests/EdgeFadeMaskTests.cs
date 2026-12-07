@@ -22,6 +22,23 @@ public sealed class EdgeFadeMaskTests
         Assert.Equal(new EdgeRamp(374.5, 401.5, 374.5, 401.5), mask.End);
     }
 
+    [Fact]
+    public void InfoBoxFadeKeepsTheBackBarClearAndTheRestingLogoOpaque()
+    {
+        var tokens = LayoutTokens.Xbox;
+        var band = tokens.InfoBoxTopFade;
+        var mask = EdgeFadeMask.ForGrid(tokens, 0, tokens.Platform.Height, band);
+
+        Assert.Equal(tokens.TopBarBottom, band.Top);
+        Assert.Equal(tokens.InfoBox.Logo.Top, band.Bottom);
+        Assert.Equal(tokens.GapMedium, band.Height);
+        Assert.Equal(0, mask.Opacity(tokens.SafeTop));
+        Assert.Equal(0, mask.Opacity(band.Top));
+        Assert.Equal(0.5, mask.Opacity(band.Top + band.Height / 2));
+        Assert.Equal(1, mask.Opacity(band.Bottom));
+        Assert.Equal(EdgeFadeMask.ForGrid(tokens, 0, tokens.Platform.Height).End, mask.End);
+    }
+
     [Theory]
     [InlineData("xbox", 48, 912, 960, 27, 513, 540)]
     [InlineData("tvos", 80, 1840, 1920, 60, 1020, 1080)]

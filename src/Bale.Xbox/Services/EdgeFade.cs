@@ -5,7 +5,6 @@ using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Media;
 
@@ -19,15 +18,16 @@ namespace Bale.Xbox.Services;
 /// scroller (a CompositionVisualSurface the size of the band only) through a linear gradient: opacity 1 on the safe line, 0
 /// at the screen edge. The compositor renders the capture every frame it draws, so independent scroll animations fade
 /// continuously, and a capture that fails loses only the margin hint, never the row. Nothing here follows the scroll offset.
-/// Host: a ListView or GridView (template Border, then its ScrollViewer) or a ScrollViewer (template Border, then its Grid).
+/// The host can have a control template or explicit children. Its first child takes the clip, and that
+/// child's only child is the stationary capture source.
 /// </summary>
 internal sealed partial class EdgeFade : IUiResource, IDisposable
 {
-    private static readonly ConditionalWeakTable<Control, EdgeFade> Fades = new();
+    private static readonly ConditionalWeakTable<FrameworkElement, EdgeFade> Fades = new();
 
     private readonly Control _host;
     private readonly bool _vertical;
-    private readonly bool _alignedGrid;
+    private readonly LayoutBand? _topFade;
     private readonly List<CompositionVisualSurface> _surfaces = new();
     private ContainerVisual? _root;
     private Visual? _clipped;
@@ -35,22 +35,22 @@ internal sealed partial class EdgeFade : IUiResource, IDisposable
     private bool _loggedFailure;
     private bool _disposed;
 
-    private EdgeFade(Control host, bool vertical, bool alignedGrid)
+    private EdgeFade(FrameworkElement host, bool vertical, LayoutBand? topFade)
     {
         _host = host;
         _vertical = vertical;
-        _alignedGrid = alignedGrid;
+        _topFade = topFade;
         host.Loaded += OnLoaded;
         host.Unloaded += OnUnloaded;
         host.SizeChanged += OnSizeChanged;
     }
 
     /// <summary>Masks <paramref name="host"/>'s side margins (a row) or its top and bottom margins (a <paramref name="vertical"/> grid).</summary>
-    internal static EdgeFade Attach(Control host, bool vertical, bool alignedGrid = false)
+    internal static EdgeFade Attach(FrameworkElement host, bool vertical, LayoutBand? topFade = null)
     {
         if (Fades.TryGetValue(host, out var old)) old.Dispose();
         Fades.Remove(host);
-        var fade = new EdgeFade(host, vertical, alignedGrid);
+        var fade = new EdgeFade(host, vertical, topFade);
         Fades.Add(host, fade);
         UiResidency.Register(host, fade);
         fade.Restore();
@@ -182,13 +182,13 @@ internal sealed partial class EdgeFade : IUiResource, IDisposable
         if (!_host.IsLoaded || _host.ActualWidth <= 0 || _host.ActualHeight <= 0) return null;
         var origin = _host.TransformToVisual(null).TransformPoint(default);
         var tokens = LayoutV2.Tokens;
-        return _vertical
-            ? EdgeFadeMask.ForGrid(tokens, origin.Y, _host.ActualHeight, _alignedGrid)
-            : EdgeFadeMask.ForRow(tokens, origin.X, _host.ActualWidth);
+        if (!_vertical) return EdgeFadeMask.ForRow(tokens, origin.X, _host.ActualWidth);
+        return _topFade is { } topFade
+            ? EdgeFadeMask.ForGrid(tokens, origin.Y, _host.ActualHeight, topFade)
+            : EdgeFadeMask.ForGrid(tokens, origin.Y, _host.ActualHeight);
     }
 
-    // The template root takes the clip; its only child is the capture source, and the host's child visual (the bands) sits
-    // above the template root, outside its clip.
+    // The bands sit above the clipped child so their capture is rendered outside its clip.
     private (UIElement Clipped, UIElement Source)? Parts()
     {
         if (VisualTreeHelper.GetChildrenCount(_host) != 1 || VisualTreeHelper.GetChild(_host, 0) is not UIElement clipped

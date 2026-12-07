@@ -173,6 +173,7 @@ public sealed class LayoutTokens
     public double TopBarWordmarkShadowBlur => Scale(1.5);
     public const int TopBarFadeMilliseconds = 150;
     public double TopBarBottom => SafeTop + TopBarHeight;
+    public LayoutBand InfoBoxTopFade => new(TopBarBottom, InfoBox.Logo.Top);
     public double CalendarHeaderTop => TopBarBottom + GapMedium;
     public double CalendarStripTop => CalendarHeaderTop + TabHeight + GapSmall;
     public double CalendarGridTop => CalendarStripTop + CalendarDayHeight + GapLarge;

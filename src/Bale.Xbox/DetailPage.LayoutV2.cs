@@ -114,6 +114,8 @@ public sealed partial class DetailPage
         TrailersSection.UseLayoutV2(LayoutV2.Wide, setup: setup);
         SimilarSection.UseLayoutV2(LayoutV2.Poster, setup: setup);
         CollectionsSection.UseLayoutV2(LayoutV2.Poster, setup: setup);
+        var fade = EdgeFade.Attach(PageScroller, vertical: true, topFade: tokens.InfoBoxTopFade);
+        setup.OnRollback(fade.Dispose);
         PageScroller.ViewChanged += (_, _) => UpdateCompactHeroScroll();
     }
 

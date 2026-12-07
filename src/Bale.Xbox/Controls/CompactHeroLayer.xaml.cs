@@ -26,6 +26,7 @@ public sealed partial class CompactHeroLayer : UserControl
     private bool _loaded;
     private bool _detail;
     private LayoutTokens? _layoutV2;
+    private EdgeFade? _infoFade;
     private string? _detailCredit;
     private PlaybackSummaryValues? _playback;
 
@@ -112,12 +113,17 @@ public sealed partial class CompactHeroLayer : UserControl
     internal void ReturnToLanding()
     {
         SetScrollOffset(0);
+        _infoFade?.Dispose();
+        _infoFade = null;
         if (_landingCard is { } card) ShowLanding(card);
     }
 
     internal void ShowDetail(ItemDetail detail, EpisodeCard? episode, ItemDetail? routedEpisode, bool keepLandingArt)
     {
         _detail = true;
+        // Only the editorial block scrolls. The wash and backdrop sit outside this viewport.
+        if (_layoutV2 is { } tokens)
+            _infoFade ??= EdgeFade.Attach(InfoViewport, vertical: true, topFade: tokens.InfoBoxTopFade);
         if (!keepLandingArt)
             SetArtwork(detail.ContentId, detail.LogoUrl, detail.BackdropUrl);
         if (!keepLandingArt || detail.ContentId == ContentId)
@@ -240,6 +246,8 @@ public sealed partial class CompactHeroLayer : UserControl
         _logoOwner?.Close();
         Editorial.Logo.Source = null;
         _wash?.Dispose();
+        _infoFade?.Dispose();
+        _infoFade = null;
         UiResidency.RetirePage(this);
         _art = null;
         _wash = null;
