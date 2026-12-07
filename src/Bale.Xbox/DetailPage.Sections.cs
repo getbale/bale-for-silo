@@ -388,6 +388,7 @@ public sealed partial class DetailPage
         _pageWork.Cancel();
         StopSeasonDwell();
         StopSeasonScroll();
+        StopSeasonTabMotions();
         _logoGrace.Stop();
         HideSelectorMenu(restoreFocus: false);
         HideMorePopover(restoreFocus: false);
