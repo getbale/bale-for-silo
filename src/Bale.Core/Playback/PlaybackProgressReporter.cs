@@ -1,3 +1,4 @@
+using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Playback;
@@ -72,8 +73,7 @@ public sealed class PlaybackProgressReporter
             var entry = await ActiveEntryAsync(sessionId, cancellationToken).ConfigureAwait(false);
             var latest = new PlaybackPosition(position, isPaused);
             _positions[sessionId] = latest;
-            if (entry.LastPosition is not { } saved || saved.IsPaused != isPaused
-                || Math.Abs(position - saved.Position) >= PositionRecordIntervalSeconds)
+            if (BaleCorePlaybackProgress.ShouldRecordPosition(entry.LastPosition, position, isPaused))
                 await SaveAsync(entry with { LastPosition = latest }, cancellationToken).ConfigureAwait(false);
         }
         finally { _mutex.Release(); }
@@ -103,7 +103,7 @@ public sealed class PlaybackProgressReporter
             _scope.Request.CheckCurrent();
             if (!_live.Contains(sessionId)) return false;
             var now = _time.GetTimestamp();
-            if (_time.GetElapsedTime(_lastReports[sessionId], now) < ProgressReportInterval) return false;
+            if (!BaleCorePlaybackProgress.IsReportDue(_time.GetElapsedTime(_lastReports[sessionId], now))) return false;
             var entry = await ActiveEntryAsync(sessionId, cancellationToken).ConfigureAwait(false);
             _lastReports[sessionId] = now;
             await ProgressAsync(entry, _positions[sessionId], cancellationToken).ConfigureAwait(false);
@@ -142,7 +142,7 @@ public sealed class PlaybackProgressReporter
         try
         {
             var entry = await EntryAsync(sessionId, cancellationToken).ConfigureAwait(false);
-            await StopAsync(entry, new(finalPosition, isPaused), 3, cancellationToken).ConfigureAwait(false);
+            await StopAsync(entry, new(finalPosition, isPaused), BaleCorePlaybackProgress.StopAttempts(isReplay: false), cancellationToken).ConfigureAwait(false);
         }
         finally { _mutex.Release(); }
     }
@@ -158,15 +158,17 @@ public sealed class PlaybackProgressReporter
         {
             _scope.Request.CheckCurrent();
             var pending = (await LoadAsync(cancellationToken).ConfigureAwait(false))
-                .Where(entry => entry.Owner == _owner && !entry.Terminal && (!_live.Contains(entry.SessionId) || entry.Stop is not null)).ToArray();
+                .Where(entry => BaleCorePlaybackProgress.IsReplayableEntry(
+                    entry.Owner == _owner, entry.Terminal, _live.Contains(entry.SessionId), entry.Stop is not null)).ToArray();
             if (pending.Length == 0) return 0;
             // SequencedPlayback.kt checks the live installation before dispatching anything from an earlier process.
             var capabilities = await _client.GetCapabilitiesAsync(_scope, cancellationToken).ConfigureAwait(false);
             if (capabilities.InstallationId != _owner.InstallationId) return 0;
             var settled = 0;
+            var replayAttempts = BaleCorePlaybackProgress.StopAttempts(isReplay: true);
             foreach (var entry in pending)
             {
-                await StopAsync(entry, entry.LastPosition, 1, cancellationToken).ConfigureAwait(false);
+                await StopAsync(entry, entry.LastPosition, replayAttempts, cancellationToken).ConfigureAwait(false);
                 settled++;
             }
             return settled;
@@ -177,7 +179,7 @@ public sealed class PlaybackProgressReporter
     private async Task ProgressAsync(PlaybackJournalEntry entry, PlaybackPosition position, CancellationToken cancellationToken)
     {
         // Retain the latest crash position even if retrying an older pending progress request fails again.
-        if (entry.LastPosition != position)
+        if (BaleCorePlaybackProgress.ShouldSaveLastPosition(entry.LastPosition, position))
         {
             entry = entry with { LastPosition = position };
             await SaveAsync(entry, cancellationToken).ConfigureAwait(false);
@@ -195,12 +197,12 @@ public sealed class PlaybackProgressReporter
         var sent = entry.Progress!;
         var receipt = await _client.ProgressAsync(entry.SessionId, sent, _scope, cancellationToken).ConfigureAwait(false);
         var accepted = receipt.Accepted;
-        if (receipt.Outcome is not ("applied" or "replayed" or "stale_sample")
-            || accepted?.Sequence is not { } sequence || sequence < sent.Sequence
-            || accepted.Position is not { } position || !double.IsFinite(position) || position < 0 || accepted.IsPaused is null
-            || sequence == sent.Sequence && (position != sent.Position || accepted.IsPaused != sent.IsPaused))
+        if (!BaleCorePlaybackProgress.TryApplyProgressReceipt(
+            sent, entry.Sequence, receipt.Outcome,
+            accepted?.Sequence, accepted?.Position, accepted?.IsPaused,
+            out var nextSequence))
             throw new InvalidDataException("Playback returned an inconsistent progress receipt.");
-        entry = entry with { Sequence = Math.Max(entry.Sequence, sequence), Progress = null };
+        entry = entry with { Sequence = nextSequence, Progress = null };
         await SaveAsync(entry, cancellationToken).ConfigureAwait(false);
         return entry;
     }
@@ -208,14 +210,23 @@ public sealed class PlaybackProgressReporter
     private async Task StopAsync(PlaybackJournalEntry entry, PlaybackPosition? position, int attempts, CancellationToken cancellationToken)
     {
         _scope.Request.CheckCurrent();
-        if (entry.Terminal) return;
-        if (entry.Stop is null)
+        var plan = BaleCorePlaybackProgress.PlanStop(entry.Terminal, entry.Stop is not null, entry.Sequence, position);
+        switch ((NativeStopPlanStatus)plan.Status)
         {
-            if (position is not null) ValidatePosition(position.Position);
-            var sequence = position is null ? (long?)null : NextSequence(entry.Sequence);
-            var stop = new PlaybackStopV2(_owner.InstallationId, Guid.NewGuid().ToString(), sequence, position?.Position, position?.IsPaused);
-            entry = entry with { Stop = stop, Sequence = sequence ?? entry.Sequence, LastPosition = position };
-            await SaveAsync(entry, cancellationToken).ConfigureAwait(false);
+            case NativeStopPlanStatus.AlreadyTerminal:
+                return;
+            case NativeStopPlanStatus.InvalidPosition:
+                throw new ArgumentOutOfRangeException(nameof(position));
+            case NativeStopPlanStatus.SequenceExhausted:
+                throw new InvalidOperationException("Playback sample sequence exhausted.");
+            case NativeStopPlanStatus.CreateStop:
+                long? sequence = plan.HasStopSequence != 0 ? plan.StopSequence : null;
+                var stop = new PlaybackStopV2(_owner.InstallationId, Guid.NewGuid().ToString(), sequence, position?.Position, position?.IsPaused);
+                entry = entry with { Stop = stop, Sequence = plan.EntrySequence, LastPosition = position };
+                await SaveAsync(entry, cancellationToken).ConfigureAwait(false);
+                break;
+            case NativeStopPlanStatus.ReuseExistingStop:
+                break;
         }
         _live.Remove(entry.SessionId);
         _positions.Remove(entry.SessionId);
@@ -224,23 +235,22 @@ public sealed class PlaybackProgressReporter
         {
             try
             {
-                var receipt = await _client.StopAsync(entry.SessionId, entry.Stop, _scope, cancellationToken).ConfigureAwait(false);
+                var receipt = await _client.StopAsync(entry.SessionId, entry.Stop!, _scope, cancellationToken).ConfigureAwait(false);
                 // PlaybackV2Api.kt: replayed is the winning stop's receipt, possibly a different stop_id.
-                if (receipt.Outcome != "replayed" && !(receipt.Outcome == "stopped" && receipt.StopId == entry.Stop.StopId))
+                if (!BaleCorePlaybackProgress.ValidateStopReceipt(receipt.Outcome, receipt.StopId == entry.Stop!.StopId))
                     throw new InvalidDataException("The playback stop receipt did not match the request.");
                 await SaveAsync(entry with { Terminal = true, Progress = null }, cancellationToken).ConfigureAwait(false);
                 return;
             }
-            catch (ApiException error) when (error.ResponseStatusCode == 404)
+            catch (ApiException error) when ((NativeStopErrorAction)BaleCorePlaybackProgress.StopErrorDecision(error, attempt, attempts).Action == NativeStopErrorAction.SettleTerminal)
             {
                 await SaveAsync(entry with { Terminal = true, Progress = null }, cancellationToken).ConfigureAwait(false);
                 return;
             }
-            catch (Exception error) when (attempt + 1 < attempts
-                && (error is HttpRequestException || error is ApiException { ResponseStatusCode: 503 }))
+            catch (Exception error) when (TryGetStopRetryDelay(error, attempt, attempts, out var delayMs))
             {
                 // SequencedPlayback.kt: at most three sends, with 250/500ms backoff; recovery gets one.
-                await Task.Delay(TimeSpan.FromMilliseconds(250 * (attempt + 1)), _time, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(delayMs), _time, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -255,7 +265,7 @@ public sealed class PlaybackProgressReporter
     private async Task<PlaybackJournalEntry> ActiveEntryAsync(string sessionId, CancellationToken cancellationToken)
     {
         var entry = await EntryAsync(sessionId, cancellationToken).ConfigureAwait(false);
-        if (!_live.Contains(sessionId) || entry.Terminal || entry.Stop is not null)
+        if (!BaleCorePlaybackProgress.IsActiveEntry(_live.Contains(sessionId), entry.Terminal, entry.Stop is not null))
             throw new InvalidOperationException("Playback is stopping or no longer active.");
         return entry;
     }
@@ -266,21 +276,26 @@ public sealed class PlaybackProgressReporter
     private async Task SaveAsync(PlaybackJournalEntry entry, CancellationToken cancellationToken)
     {
         _scope.Request.CheckCurrent();
-        var next = (await LoadAsync(cancellationToken).ConfigureAwait(false))
-            .Where(old => old.Owner != entry.Owner || old.SessionId != entry.SessionId).Append(entry).ToArray();
-        // SequencedPlayback.kt bounds settled tombstones, never discarding a pending mutation.
-        var oldTombstones = next.Where(old => old.Owner == _owner && old.Terminal).Reverse().Skip(8).ToHashSet();
-        next = next.Where(old => !oldTombstones.Contains(old)).ToArray();
+        var next = BaleCorePlaybackProgress.PlanJournalSave(
+            await LoadAsync(cancellationToken).ConfigureAwait(false), _owner, entry);
         await _journal.WriteAsync(next, cancellationToken).ConfigureAwait(false);
         _entries = next;
         _scope.Request.CheckCurrent();
     }
 
-    private static long NextSequence(long sequence) => sequence is >= 0 and < long.MaxValue
-        ? sequence + 1 : throw new InvalidOperationException("Playback sample sequence exhausted.");
+    private static bool TryGetStopRetryDelay(Exception error, int attempt, int attempts, out int delayMs)
+    {
+        var decision = BaleCorePlaybackProgress.StopErrorDecision(error, attempt, attempts);
+        delayMs = decision.DelayMs;
+        return (NativeStopErrorAction)decision.Action == NativeStopErrorAction.RetryAfterDelay;
+    }
+
+    private static long NextSequence(long sequence) =>
+        BaleCorePlaybackProgress.TryNextSequence(sequence, out var next)
+            ? next : throw new InvalidOperationException("Playback sample sequence exhausted.");
 
     private static void ValidatePosition(double position)
     {
-        if (!double.IsFinite(position) || position < 0) throw new ArgumentOutOfRangeException(nameof(position));
+        if (!BaleCorePlaybackProgress.IsValidPosition(position)) throw new ArgumentOutOfRangeException(nameof(position));
     }
 }

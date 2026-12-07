@@ -1,5 +1,11 @@
 //! .NET semantics the C# originals relied on, so ports match exactly.
 
+/// .NET `EqualityComparer<double>.Default.Equals` semantics: `NaN == NaN`, `-0.0 == +0.0`.
+#[inline]
+pub(crate) fn dotnet_double_equals(a: f64, b: f64) -> bool {
+    a == b || (a.is_nan() && b.is_nan())
+}
+
 /// .NET `Math.Max(double, double)` semantics: NaN propagates, `+0.0` beats `-0.0`.
 #[inline]
 pub(crate) fn dotnet_max(a: f64, b: f64) -> f64 {
