@@ -124,10 +124,6 @@ impl Plan {
     }
 }
 
-pub(crate) fn needs_native_seek(position: f64, target: f64) -> bool {
-    (position - target).abs() > 0.000001
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,7 +169,5 @@ mod tests {
         assert!(!plan.can_seek(176.0, 1000.0, true, true));
         plan.progressive = true;
         assert!(!plan.can_seek(175.0, 1000.0, true, true));
-        assert!(!needs_native_seek(0.0, 0.000001));
-        assert!(needs_native_seek(0.0, 0.000002));
     }
 }

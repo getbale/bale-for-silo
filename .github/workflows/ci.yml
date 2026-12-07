@@ -696,8 +696,7 @@ jobs:
               'bale_core_seek_abi_version', 'bale_core_seek_finite', 'bale_core_seek_map',
               'bale_core_seek_starting_at', 'bale_core_seek_resolve_start', 'bale_core_seek_player_start',
               'bale_core_seek_source_start', 'bale_core_seek_skip_target', 'bale_core_seek_player_position',
-              'bale_core_seek_can_seek', 'bale_core_seek_starts_at', 'bale_core_seek_valid_request',
-              'bale_core_seek_needs_native_seek')
+              'bale_core_seek_can_seek', 'bale_core_seek_starts_at', 'bale_core_seek_valid_request')
             # Frame delivery/trace is debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',

@@ -9,7 +9,4 @@ internal static class PlaybackSeekPolicyReference
             || duration is > 0 && seconds > duration) return false;
         return true;
     }
-
-    public static bool NeedsNativeSeek(double position, double target) =>
-        Math.Abs(position - target) > 0.000001;
 }

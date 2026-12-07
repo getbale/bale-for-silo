@@ -75,7 +75,4 @@ internal static class BaleCorePlaybackSeek
 
     [DllImport(Library, ExactSpelling = true)]
     internal static extern byte bale_core_seek_valid_request(double seconds, NativeOptionalSeconds duration, double limit);
-
-    [DllImport(Library, ExactSpelling = true)]
-    internal static extern byte bale_core_seek_needs_native_seek(double position, double target);
 }

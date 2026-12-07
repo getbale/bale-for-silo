@@ -59,8 +59,8 @@ public sealed class RustPortSeekDifferentialTests
         foreach (var seconds in Edges)
         foreach (var duration in Edges)
         {
-            CompareSeek(seconds, duration, duration, 0);
-            CompareSeek(seconds, null, duration, duration);
+            CompareSeek(seconds, duration, duration);
+            CompareSeek(seconds, null, duration);
         }
 
         for (var i = 0; i < 10000; i++)
@@ -68,8 +68,7 @@ public sealed class RustPortSeekDifferentialTests
             var seconds = Number(random);
             var duration = Optional(random);
             var offset = Number(random);
-            var landing = i % 3 == 0 ? seconds + Edges[random.Next(Edges.Length)] : Number(random);
-            CompareSeek(seconds, duration, offset, landing);
+            CompareSeek(seconds, duration, offset);
             var isHls = Flag(random);
             var canSeek = Flag(random);
             var hlsProtocol = isHls ? (Flag(random) ? "hls" : "HLS") : "http";
@@ -126,14 +125,13 @@ public sealed class RustPortSeekDifferentialTests
             PlaybackStartPosition.Resolve(overridePosition, source, requested));
     }
 
-    private static void CompareSeek(double seconds, double? duration, double offset, double landing)
+    private static void CompareSeek(double seconds, double? duration, double offset)
     {
         SameBits(new PlaybackSeekReference(seconds).PlayerPosition(new(0, 0, offset), duration),
             new PlaybackSeek(seconds).PlayerPosition(new(0, 0, offset), duration));
         SameBits(PlaybackSeekReference.SkipTarget(seconds, duration, false), PlaybackSeek.SkipTarget(seconds, duration, false));
         SameBits(PlaybackSeekReference.SkipTarget(seconds, duration, true), PlaybackSeek.SkipTarget(seconds, duration, true));
         Assert.Equal(PlaybackSeekPolicyReference.IsValidRequest(seconds, duration), PlaybackSeekPolicy.IsValidRequest(seconds, duration));
-        Assert.Equal(PlaybackSeekPolicyReference.NeedsNativeSeek(landing, seconds), PlaybackSeekPolicy.NeedsNativeSeek(landing, seconds));
     }
 
     private static void SameBits(double? expected, double? actual) =>

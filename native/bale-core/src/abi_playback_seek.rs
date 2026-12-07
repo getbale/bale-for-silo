@@ -151,11 +151,6 @@ pub extern "C" fn bale_core_seek_valid_request(
     catch_unwind(|| seek::valid_request(seconds, duration.into(), limit) as u8).unwrap_or_default()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_seek_needs_native_seek(position: f64, target: f64) -> u8 {
-    catch_unwind(|| seek::needs_native_seek(position, target) as u8).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

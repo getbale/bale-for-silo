@@ -160,7 +160,7 @@ public sealed partial class PlayerPage
                 if (paused) player.Pause();
                 // The replacement already mounted at its player_start_seconds. A second native
                 // seek after opening would reintroduce EVENT/live-edge jumps as its clock advances.
-                if (local && PlaybackSeekPolicy.NeedsNativeSeek(session.Position.TotalSeconds, target))
+                if (local && Math.Abs(session.Position.TotalSeconds - target) > 0.000001)
                 {
                     // The seek watchdog (PlayerPage.SeekWatchdog.cs) follows this seek until it lands, past this wait
                     // too, and recovers a seek that never does. Only its debug hang keeps the seek from the source.

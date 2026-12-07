@@ -684,8 +684,9 @@ slice follows the usual pattern: the C# wrapper keeps its API and the existing C
 In slice 5, `PlayerPage.Seek.cs` still owns mount and player state reads, the forward-only HLS check
 that gates the `CanSeek` read, route composition (native, remount or reanchor), queue and replan
 coordination, remount/reanchor execution, lifecycle and watchdog handling, logging, feedback and
-progress reporting. The HLS wiring test checks the page's route expressions directly. Rust supplies
-mount eligibility, source request validity and the native position tolerance.
+progress reporting. The HLS and watchdog wiring tests check the page's route expressions and the
+position tolerance that gates the native seek and starts its watchdog. Rust supplies mount eligibility
+and source request validity.
 The page uses the ported timeline and skip policy for origin mapping and target clamping.
 
 1 and 6 touch different files and can run in parallel. Rejected: DebugServer and debug probes, Kiota feeds/auth,
