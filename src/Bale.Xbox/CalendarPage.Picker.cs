@@ -287,7 +287,7 @@ public sealed partial class CalendarPage
         if (_pickerRequest == CalendarDayViewState.Month(date).Start && _pickerLoad is { IsFaulted: false, IsCanceled: false })
             _months.TryAdd(_pickerRequest.Value, _pickerLoad);
         ClosePicker(restore: false);
-        SelectDay(date, focus: true);
+        SelectDay(date, dwell: false);
     }
 
     private void ClosePicker(bool restore)

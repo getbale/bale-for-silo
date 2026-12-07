@@ -77,6 +77,8 @@ public sealed partial class ShellPage
         }
         else if (calendar is not null)
         {
+            if (overlay is null && input.Key == FocusInput.Down && calendar.TryEnterPendingDay(source))
+                return new(FocusRouteKind.Stop);
             (map, bindings) = calendar.RouterMap(topBar, source);
             cancelPendingFocus = calendar.RouterCancelPendingFocus;
             if (input.Key == FocusInput.Back) cancelPendingFocus();

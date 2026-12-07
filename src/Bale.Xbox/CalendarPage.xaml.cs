@@ -64,6 +64,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         ConfigurePicker();
         UpdateStrip();
         ShowLoading();
+        _dayDwellTimer.Tick += OnDayDwell;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -147,7 +148,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         button.Click += (_, _) =>
         {
             if (index == CalendarDayViewState.StripCenter) EnterGrid();
-            else SelectDay(_selectedDay.AddDays(index - CalendarDayViewState.StripCenter), focus: true);
+            else SelectDay(_selectedDay.AddDays(index - CalendarDayViewState.StripCenter), dwell: true);
         };
         button.GotFocus += (_, _) => UpdateStrip();
         button.LostFocus += (_, _) => UpdateStrip();
@@ -212,6 +213,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _active = false;
+        StopDayDwell();
         ResetMonths();
         ClosePicker(restore: false);
         FilterMenu.Hide();
@@ -224,7 +226,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         }
     }
 
-    private void SelectDay(DateOnly day, bool focus)
+    private void SelectDay(DateOnly day, bool dwell)
     {
         if (!CalendarDayViewState.Contains(day)) return;
         if (day != _selectedDay)
@@ -232,12 +234,17 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             int distance = day.DayNumber - _selectedDay.DayNumber;
             _returnId = null;
             _selectedDay = day;
-            _grid.Scroller?.ChangeView(null, 0, null, disableAnimation: true);
+            _resetDayScroll = true;
             UpdateStrip();
             SlideStrip(distance);
+            if (dwell) BeginDayDwell();
+            else _ = LoadDayAsync();
+        }
+        else if (!dwell && _dayDwellUntil is not null)
+        {
             _ = LoadDayAsync();
         }
-        if (focus) FocusContent();
+        FocusContent();
     }
 
     private void SlideStrip(int distance)
@@ -264,6 +271,12 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         () => !_active || SelectedPill.Focus(FocusState.Programmatic));
 
     private void EnterGrid()
+    {
+        if (TryEnterPendingDay(SelectedPill)) return;
+        FocusDayGrid();
+    }
+
+    private void FocusDayGrid()
     {
         if (_grid.Count > 0) _grid.FocusAt(0);
         else if (LoadError.Visibility == Visibility.Visible && StateArea.Visibility == Visibility.Visible)

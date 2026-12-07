@@ -23,7 +23,7 @@ public sealed partial class CalendarPage
             (index, sameZone, _) =>
             {
                 if (sameZone)
-                    SelectDay(CalendarDayViewState.Move(_selectedDay, index - CalendarDayViewState.StripCenter), focus: true);
+                    SelectDay(CalendarDayViewState.Move(_selectedDay, index - CalendarDayViewState.StripCenter), dwell: true);
                 else
                     FocusContent();
             });
@@ -37,6 +37,14 @@ public sealed partial class CalendarPage
         return (map, new[] { topBar, header, strip, grid, retry });
     }
 
+    internal bool TryEnterPendingDay(DependencyObject? source)
+    {
+        if (_dayDwellUntil is null || !XamlFocusRouter.Within(source, DayStrip)) return false;
+        _grid.CancelFocus();
+        _ = LoadDayAsync(enterGrid: true);
+        return true;
+    }
+
     internal void RouterCancelPendingFocus() => _grid.CancelFocus();
 
     internal bool RouteShoulder(int direction)
@@ -48,7 +56,7 @@ public sealed partial class CalendarPage
         }
         if (FilterMenu.IsOpen || _cardMenu.IsOpen || !XamlFocusRouter.Within(
             FocusManager.GetFocusedElement() as DependencyObject, DayStrip)) return false;
-        SelectDay(CalendarDayViewState.Move(_selectedDay, direction, week: true), focus: true);
+        SelectDay(CalendarDayViewState.Move(_selectedDay, direction, week: true), dwell: true);
         return true;
     }
 }

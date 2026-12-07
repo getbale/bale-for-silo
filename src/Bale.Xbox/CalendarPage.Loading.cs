@@ -4,6 +4,8 @@ using Bale.Core.Browse;
 using Bale.Core.Layout;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
@@ -15,6 +17,9 @@ public sealed partial class CalendarPage
     private CalendarFeed? _feed;
     private CancellationTokenSource? _monthLifetime;
     private int _loadVersion;
+    private readonly DispatcherTimer _dayDwellTimer = new();
+    private long? _dayDwellUntil;
+    private bool _resetDayScroll;
     private Task<EpisodeImagePreference>? _episodeImages;
     private Task<bool>? _showTitleArt;
 
@@ -61,8 +66,43 @@ public sealed partial class CalendarPage
 
     private bool HasRelease(DateOnly date) => LoadedMonth(date)?.Releases(date).Count > 0;
 
-    private async Task LoadDayAsync(IEnumerable<DateOnly>? reload = null)
+    private void BeginDayDwell()
     {
+        _loadVersion++; // Invalidate work for the previous selection while keeping its grid on screen.
+        _dayDwellTimer.Stop();
+        _dayDwellUntil = Environment.TickCount64 + CalendarDayDwell.Milliseconds;
+        _dayDwellTimer.Interval = TimeSpan.FromMilliseconds(CalendarDayDwell.Milliseconds);
+        _dayDwellTimer.Start();
+    }
+
+    private void StopDayDwell()
+    {
+        _dayDwellTimer.Stop();
+        _dayDwellUntil = null;
+    }
+
+    private void OnDayDwell(object? sender, object args)
+    {
+        _dayDwellTimer.Stop();
+        if (!_active || _dayDwellUntil is not { } due) return;
+        var remaining = due - Environment.TickCount64;
+        if (remaining > 0)
+        {
+            _dayDwellTimer.Interval = TimeSpan.FromMilliseconds(remaining);
+            _dayDwellTimer.Start();
+            return;
+        }
+        _ = LoadDayAsync();
+    }
+
+    private async Task LoadDayAsync(IEnumerable<DateOnly>? reload = null, bool enterGrid = false)
+    {
+        StopDayDwell();
+        if (_resetDayScroll)
+        {
+            _resetDayScroll = false;
+            _grid.Scroller?.ChangeView(null, 0, null, disableAnimation: true);
+        }
         int version = ++_loadVersion;
         var day = _selectedDay;
         if (!PrepareMonths())
@@ -95,6 +135,8 @@ public sealed partial class CalendarPage
                     * (XamlRoot?.RasterizationScale ?? 2));
                 ShowReleases(items, artwork, episodeImages.IsCompletedSuccessfully ? episodeImages.Result : null,
                     showTitleArt is { IsCompletedSuccessfully: true } ? showTitleArt.Result : null, logoWidth);
+                if (enterGrid && XamlFocusRouter.Within(FocusManager.GetFocusedElement() as DependencyObject, DayStrip))
+                    FocusDayGrid();
                 _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop, episodeImages,
                     () => Current() && ReferenceEquals(artwork, client.CalendarArtwork),
                     (index, image) => _cards[index].UpdateCalendarArtwork(image), showTitleArt, logoWidth);
