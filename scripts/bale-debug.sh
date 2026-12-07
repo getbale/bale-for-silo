@@ -260,24 +260,34 @@ diagnose_debug_port() {
   esac
 }
 # Run curl; for long requests, check every 5 s that Bale still runs and stop early if it is gone.
+# The check runs beside curl, so a finished request returns at once (no polling delay).
 run_watched_curl() {
-  local max_time=0 i pid result=0 ticks=0
+  local max_time=0 i pid watcher result=0 gone
   for (( i = 1; i <= $#; i++ )); do
     if [[ "${!i}" == --max-time ]]; then local next=$((i + 1)); max_time="${!next%%.*}"; fi
   done
   if (( max_time < 20 )); then command curl "$@"; return; fi
+  gone="$(mktemp -u "$command_tmp/gone.XXXXXX")"
   command curl "$@" & pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    sleep 1
-    (( ++ticks % 5 == 0 )) || continue
-    if [[ "$(bale_process_state)" == stopped ]]; then
-      kill "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      echo 'bale-debug: stopped waiting: Bale is no longer running' >&2
-      return 7
-    fi
-  done
+  (
+    trap 'kill "$nap" 2>/dev/null; exit 0' TERM
+    while :; do
+      sleep 5 & nap=$!
+      wait "$nap"
+      if [[ "$(bale_process_state)" == stopped ]]; then
+        : > "$gone"
+        kill "$pid" 2>/dev/null || true
+        exit 0
+      fi
+    done
+  ) & watcher=$!
   wait "$pid" || result=$?
+  kill "$watcher" 2>/dev/null || true
+  wait "$watcher" 2>/dev/null || true
+  if [[ -e "$gone" ]]; then
+    echo 'bale-debug: stopped waiting: Bale is no longer running' >&2
+    return 7
+  fi
   return "$result"
 }
 curl() {
