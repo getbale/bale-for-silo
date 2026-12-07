@@ -703,7 +703,10 @@ jobs:
               'bale_core_progress_is_active_entry', 'bale_core_progress_is_replayable_entry',
               'bale_core_progress_apply_progress_receipt', 'bale_core_progress_plan_stop',
               'bale_core_progress_validate_stop_receipt', 'bale_core_progress_stop_attempts',
-              'bale_core_progress_stop_error_decision', 'bale_core_progress_plan_save')
+              'bale_core_progress_stop_error_decision', 'bale_core_progress_plan_save',
+              'bale_core_throughput_abi_version',
+              'bale_core_plan_throughput_reset', 'bale_core_plan_throughput_observe', 'bale_core_plan_throughput_kbps',
+              'bale_core_segment_throughput_reset', 'bale_core_segment_throughput_observe', 'bale_core_segment_throughput_kbps')
             # Frame delivery/trace is debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',

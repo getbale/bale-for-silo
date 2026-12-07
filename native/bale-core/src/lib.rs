@@ -23,6 +23,7 @@ pub mod abi_seek_watchdog;
 pub mod abi_skip_markers;
 pub mod abi_start_budget;
 pub mod abi_stream;
+pub mod abi_throughput;
 pub mod audio_selection;
 pub mod auth_client;
 pub mod av1_decoder;
@@ -65,6 +66,7 @@ pub mod start_budget;
 pub mod subtitles;
 #[cfg(test)]
 pub(crate) mod test_http;
+pub mod throughput;
 pub mod tone_map;
 pub mod track_preferences;
 pub mod version_notice;
