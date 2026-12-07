@@ -39,21 +39,22 @@ public sealed partial class PlayerPage
     {
         if (_pgsSource is not { } source || _subtitles is not { } overlay
             || _attempt is not { Media: { FailureQueued: false } media } attempt || !IsCurrent(attempt, media)) return;
-        if (_pgsLoadingRange is { } loading)
+        var plan = PgsSubtitleSchedule.PlanRefresh(
+            sourceSeconds, media.Transport.DurationSeconds, _pgsRange, _pgsLoadingRange,
+            Environment.TickCount64, _pgsRetryAfter);
+        if (plan.CancelLoading)
         {
-            if (loading.Contains(sourceSeconds)) return;
             // A backward seek can still be covered by the current window but leave an overlapping
             // prefetch's coverage. Retire it before returning below, or it would replace useful cues.
             _pgsFetch?.Cancel();
             _pgsFetch = null;
             _pgsLoadingRange = null;
         }
-        if (_pgsRange is { } loaded && !loaded.NeedsRefresh(sourceSeconds, media.Transport.DurationSeconds)) return;
-        if (Environment.TickCount64 < _pgsRetryAfter) return;
+        if (!plan.StartFetch) return;
 
         // Outside coverage, remove the old picture immediately, including a seek while paused.
         // Prefetch inside coverage keeps the current window on screen until atomic replacement.
-        if (_pgsRange?.Contains(sourceSeconds) != true)
+        if (plan.ClearLoaded)
         {
             overlay.BindBitmaps(0);
             overlay.BindBitmaps(_pgsSink);
@@ -62,7 +63,7 @@ public sealed partial class PlayerPage
         _pgsFetch?.Cancel();
         var fetch = _pgsFetch = CancellationTokenSource.CreateLinkedTokenSource(media.Token);
         fetch.CancelAfter(TimeSpan.FromSeconds(SubtitleFetchSeconds));
-        var range = _pgsLoadingRange = PgsSubtitleRange.At(sourceSeconds);
+        var range = _pgsLoadingRange = plan.FetchRange!;
         _ = LoadPgsSubtitlesAsync(attempt, media, source, range, fetch, overlay, _subtitleGeneration, _pgsSink);
     }
 
@@ -77,8 +78,8 @@ public sealed partial class PlayerPage
         {
             // Fetch and decode are bounded and off the UI thread. Serializing the native decode
             // also bounds memory if several seeks supersede workers that are already parsing.
-            var width = VideoDimension(attempt.Plan?.Source?.Width);
-            var height = VideoDimension(attempt.Plan?.Source?.Height);
+            var width = PgsSubtitleSchedule.VideoDimension(attempt.Plan?.Source?.Width);
+            var height = PgsSubtitleSchedule.VideoDimension(attempt.Plan?.Source?.Height);
             using var window = await Task.Run(async () =>
             {
                 var data = await media.Transport.GetPgsSubtitlesAsync(source, range, token).ConfigureAwait(false);
@@ -96,7 +97,7 @@ public sealed partial class PlayerPage
             if (hr < 0)
             {
                 Log.Info($"player: subtitles failed stage=pgs_bind hr=0x{unchecked((uint)hr):X8}");
-                _pgsRetryAfter = Environment.TickCount64 + 10000;
+                _pgsRetryAfter = PgsSubtitleSchedule.RetryAfterMs(Environment.TickCount64);
                 return;
             }
             _pgsRange = range;
@@ -108,7 +109,7 @@ public sealed partial class PlayerPage
         catch (OperationCanceledException) when (!Current() || media.Token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (Current()) _pgsRetryAfter = Environment.TickCount64 + 10000;
+            if (Current()) _pgsRetryAfter = PgsSubtitleSchedule.RetryAfterMs(Environment.TickCount64);
             // HTTP exceptions can include credentials or payload: HRESULT only.
             Log.Info($"player: subtitles failed stage=pgs_{stage} hr=0x{unchecked((uint)ex.HResult):X8}");
         }
@@ -122,8 +123,6 @@ public sealed partial class PlayerPage
             fetch.Dispose();
         }
     }
-
-    private static uint VideoDimension(long? size) => size is > 0 and <= 16384 ? (uint)size.Value : 0;
 
     private void StopPgsSubtitles()
     {

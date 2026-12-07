@@ -1,4 +1,5 @@
 using System.Globalization;
+using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
@@ -6,21 +7,19 @@ namespace Bale.Core.Playback;
 /// silo-server subtitle_stream.go: windowed=1 opts PGS into positioned extraction with source PTS.
 /// Keep a lead-in for an in-progress display set, and refresh ahead of the tail. The window's full
 /// history stays seekable in Rust; crossing either edge fetches again, including while paused.
+/// Delegates window math and refresh decisions to Rust (<c>native/bale-core/src/pgs_schedule.rs</c>).
 /// </summary>
 public sealed record PgsSubtitleRange(double Start, double End)
 {
     public const int MaxBytes = 16 * 1024 * 1024;
     public const double LeadSeconds = 30, DurationSeconds = 180, RefreshSeconds = 45;
 
-    public static PgsSubtitleRange At(double sourceSeconds)
-    {
-        var start = Math.Max(0, double.IsFinite(sourceSeconds) ? sourceSeconds - LeadSeconds : 0);
-        return new(start, start + DurationSeconds);
-    }
+    public static PgsSubtitleRange At(double sourceSeconds) => BaleCorePgsSchedule.RangeAt(sourceSeconds);
 
-    public bool Contains(double sourceSeconds) => sourceSeconds >= Start && sourceSeconds < End;
-    public bool NeedsRefresh(double sourceSeconds, double? duration) => !Contains(sourceSeconds)
-        || (sourceSeconds >= End - RefreshSeconds && !(duration is > 0 && End >= duration));
+    public bool Contains(double sourceSeconds) => BaleCorePgsSchedule.RangeContains(Start, End, sourceSeconds);
+
+    public bool NeedsRefresh(double sourceSeconds, double? duration) =>
+        BaleCorePgsSchedule.RangeNeedsRefresh(Start, End, sourceSeconds, duration);
 
     public Uri RequestUri(Uri source)
     {
@@ -36,4 +35,30 @@ public sealed record PgsSubtitleRange(double Start, double End)
         };
         return builder.Uri;
     }
+}
+
+public readonly record struct PgsSubtitleRefreshPlan(
+    bool CancelLoading,
+    bool ClearLoaded,
+    bool StartFetch,
+    PgsSubtitleRange? FetchRange);
+
+/// <summary>
+/// Pure PGS window refresh scheduling and dimension/backoff rules, delegated to Rust
+/// (<c>native/bale-core/src/pgs_schedule.rs</c>).
+/// </summary>
+public static class PgsSubtitleSchedule
+{
+    public static PgsSubtitleRefreshPlan PlanRefresh(
+        double sourceSeconds,
+        double? durationSeconds,
+        PgsSubtitleRange? loaded,
+        PgsSubtitleRange? loading,
+        long nowMs,
+        long retryAfterMs) =>
+        BaleCorePgsSchedule.PlanRefresh(sourceSeconds, durationSeconds, loaded, loading, nowMs, retryAfterMs);
+
+    public static uint VideoDimension(long? size) => BaleCorePgsSchedule.VideoDimension(size);
+
+    public static long RetryAfterMs(long nowMs) => BaleCorePgsSchedule.RetryAfterMs(nowMs);
 }
