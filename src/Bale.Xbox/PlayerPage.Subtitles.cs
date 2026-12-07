@@ -26,8 +26,14 @@ public sealed partial class PlayerPage
     private static readonly TimeSpan SubtitleAppearanceWait = TimeSpan.FromSeconds(3);
     private const uint MaxSubtitleSinkToken = 999999999;
 
-    /// <summary>One fetched track, kept so a remount of the same plan subtitle does not download it again.</summary>
-    private sealed record SubtitlePayload(string Key, byte[] Text, IReadOnlyList<SubtitleFont> Fonts);
+    /// <summary>One fetched track staged in native memory, kept so a remount of the same plan subtitle does not download it again.</summary>
+    private sealed partial class SubtitlePayload(string key, StagedSubtitle stage) : IDisposable
+    {
+        public string Key { get; } = key;
+        public StagedSubtitle Stage { get; } = stage;
+        public StagedSubtitleText Text => Stage.Text;
+        public void Dispose() => Stage.Dispose();
+    }
 
     private readonly SubtitleClockPush _subtitleClock = new();
     // Created by the first loaded track: playback without subtitles never creates the D3D device.
@@ -169,7 +175,7 @@ public sealed partial class PlayerPage
             // client cannot mount as planned (not original_http, or no usable stream index).
             if (PlaybackEmbeddedSubtitleFailure.PlanFailure(attempt.Plan) is { } invalid)
             {
-                _subtitlePayload = null;
+                SetSubtitlePayload(null);
                 Log.Info("player: subtitles failed stage=embedded plan_" + invalid);
                 NoteEmbeddedSubtitleFailure(attempt, media, "plan_" + invalid);
                 return;
@@ -178,26 +184,26 @@ public sealed partial class PlayerPage
             // seek's keyframe; the demuxer would skip it until the next display set.
             if (attempt.Client.Playback.ResolveEmbeddedPgs(attempt.Plan!) is { } pgs)
             {
-                _subtitlePayload = null;
+                SetSubtitlePayload(null);
                 StartPgsSubtitles(attempt, media, pgs);
                 return;
             }
             if (attempt.Client.Playback.ResolveEmbeddedSubtitles(attempt.Plan!) is { } embedded)
             {
                 // No sidecar to fetch or reuse.
-                _subtitlePayload = null;
+                SetSubtitlePayload(null);
                 StartEmbeddedSubtitles(attempt, media, embedded);
                 return;
             }
             if (attempt.Client.Playback.ResolveSubtitles(attempt.Plan!) is not { } source)
             {
                 // Off, burned in or unusable: nothing this plan could reuse.
-                _subtitlePayload = null;
+                SetSubtitlePayload(null);
                 return;
             }
             if (source.IsBitmap)
             {
-                _subtitlePayload = null;
+                SetSubtitlePayload(null);
                 StartPgsSubtitles(attempt, media, source);
                 return;
             }
@@ -284,25 +290,18 @@ public sealed partial class PlayerPage
             var payload = _subtitlePayload;
             if (payload?.Key != source.CacheKey)
             {
-                _subtitlePayload = null;
+                SetSubtitlePayload(null);
                 var transport = media.Transport;
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-                deadline.CancelAfter(TimeSpan.FromSeconds(SubtitleFetchSeconds));
-                var fetchToken = deadline.Token;
-                payload = await Task.Run(async () =>
+                var staged = await transport.StageSubtitleAsync(source, token, SubtitleFetchSeconds,
+                    // The script still draws: libass substitutes system fonts.
+                    ex => Log.Info($"player: subtitles failed stage=fonts hr=0x{unchecked((uint)ex.HResult):X8}"));
+                payload = new SubtitlePayload(source.CacheKey, staged);
+                if (!Current())
                 {
-                    var text = await transport.GetSubtitleAsync(source, fetchToken).ConfigureAwait(false);
-                    IReadOnlyList<SubtitleFont> fonts = [];
-                    try { fonts = await transport.GetSubtitleFontsAsync(source, fetchToken).ConfigureAwait(false); }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        // The script still draws: libass substitutes system fonts.
-                        Log.Info($"player: subtitles failed stage=fonts hr=0x{unchecked((uint)ex.HResult):X8}");
-                    }
-                    return new SubtitlePayload(source.CacheKey, text, fonts);
-                }, fetchToken);
-                if (!Current()) return;
-                _subtitlePayload = payload;
+                    payload.Dispose();
+                    return;
+                }
+                SetSubtitlePayload(payload);
             }
 
             stage = "load";
@@ -323,7 +322,7 @@ public sealed partial class PlayerPage
             var hr = await Task.Run(() =>
             {
                 // A font that fails to register is not fatal: libass falls back to system fonts.
-                foreach (var font in loading.Fonts) overlay.AddFont(font.Name, font.Data);
+                for (var i = 0; i < loading.Stage.FontCount; i++) overlay.AddFont(loading.Stage, i);
                 return overlay.LoadText(source.Format, loading.Text, style);
             });
             if (!ReferenceEquals(_subtitles, overlay)) return; // Disposed meanwhile; nothing is on screen.
@@ -342,7 +341,7 @@ public sealed partial class PlayerPage
             _subtitleTimingOrigin = source.TimingOriginSeconds;
             UpdateSubtitleLayout();
             PushSubtitleClock(force: true);
-            Log.Info($"player: subtitles mode={source.Mode} format={source.FormatName} fonts={loading.Fonts.Count} bytes={loading.Text.Length}");
+            Log.Info($"player: subtitles mode={source.Mode} format={source.FormatName} fonts={loading.Stage.FontCount} bytes={loading.Text.Length}");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
@@ -425,6 +424,14 @@ public sealed partial class PlayerPage
         Cleanup("clear subtitles", () => overlay.Clear());
     }
 
+    private void SetSubtitlePayload(SubtitlePayload? payload)
+    {
+        var previous = _subtitlePayload;
+        if (ReferenceEquals(previous, payload)) return;
+        _subtitlePayload = payload;
+        previous?.Dispose();
+    }
+
     /// <summary>Releases the overlay's render thread, D3D device and swap chain with the player's media.</summary>
     /// <remarks>
     /// Recovery keeps the fetched track for the mount that follows; stopping the attempt releases it.
@@ -435,12 +442,15 @@ public sealed partial class PlayerPage
         _subtitleGeneration++;
         StopPgsSubtitles();
         _subtitleTimingOrigin = 0;
-        if (!keepFetched) _subtitlePayload = null;
-        if (_subtitles is not { } overlay) return;
-        _subtitles = null;
-        _subtitleClock.Reset();
-        Cleanup("unbind subtitles", () => overlay.BindBitmaps(0));
-        Cleanup("dispose subtitles", overlay.Dispose);
+        if (_subtitles is { } overlay)
+        {
+            _subtitles = null;
+            _subtitleClock.Reset();
+            Cleanup("unbind subtitles", () => overlay.BindBitmaps(0));
+            // Wait for any in-flight AddFont/LoadText worker before releasing the native StagedSubtitle handle below.
+            Cleanup("dispose subtitles", overlay.Dispose);
+        }
+        if (!keepFetched) SetSubtitlePayload(null);
     }
 
 #if DEBUG_SERVER

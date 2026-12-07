@@ -154,6 +154,26 @@ internal sealed unsafe partial class SubtitleOverlay : IDisposable
         });
     }
 
+    /// <summary>
+    /// Replaces the track directly from a native <see cref="StagedSubtitle"/> handle without copying
+    /// the script bytes onto the managed heap.
+    /// </summary>
+    internal int LoadText(uint format, StagedSubtitleText text, SubtitleTextStyle? style = null)
+    {
+        if (text.Length <= 0) return InvalidArgument;
+        byte[] font;
+        try { font = Encoding.UTF8.GetBytes(style?.FontName ?? string.Empty); }
+        catch (Exception ex) { return Failed("load", ex); }
+        var native = style is null ? default : BaleSubTextStyle.From(style);
+        var styled = style is not null;
+        return Call("load", overlay => text.Stage.WithText((data, length) =>
+        {
+            var copy = native;
+            fixed (byte* fontName = font)
+                return bale_sub_overlay_load_text_styled(overlay, format, data, length, styled ? &copy : null, fontName, (nuint)font.Length);
+        }));
+    }
+
     /// <summary>An embedded font (MKV attachment / Silo font bundle) for the next load; the name may be empty.</summary>
     internal int AddFont(string? name, byte[] font)
     {
@@ -169,6 +189,14 @@ internal sealed unsafe partial class SubtitleOverlay : IDisposable
                 return bale_sub_overlay_add_font(overlay, namePointer, (nuint)utf8.Length, data, (nuint)font.Length);
         });
     }
+
+    /// <summary>
+    /// Adds a decoded embedded font directly from a native <see cref="StagedSubtitle"/> handle without
+    /// copying the font bytes or name onto the managed heap.
+    /// </summary>
+    internal int AddFont(StagedSubtitle stage, int index) =>
+        Call("font", overlay => stage.WithFont(index, (name, nameLength, data, length) =>
+            bale_sub_overlay_add_font(overlay, name, nameLength, data, length)));
 
     /// <summary>Drops the track; the overlay presents a transparent frame.</summary>
     internal int Clear() => Call("clear", overlay => bale_sub_overlay_clear(overlay));
