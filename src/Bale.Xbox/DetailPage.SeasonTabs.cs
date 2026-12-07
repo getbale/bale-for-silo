@@ -1,10 +1,12 @@
 using System.Runtime.CompilerServices;
 using Bale.Core.Detail;
 using Bale.Core.Layout;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.Foundation;
 using Windows.UI.Core;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
@@ -18,6 +20,8 @@ public sealed partial class DetailPage
 {
     private readonly SeasonTabDwell _seasonDwell = new();
     private readonly DispatcherTimer _seasonDwellTimer = new();
+    private readonly UISettings _seasonScrollSettings = new();
+    private (ScrollViewer Scroller, double From, double To, long Started)? _seasonScroll;
 
     private readonly ConditionalWeakTable<ToggleButton, SeasonTabChrome> _seasonChrome = new();
 
@@ -51,9 +55,43 @@ public sealed partial class DetailPage
             var delta = bounds.Left < tokens.ContentLeft ? bounds.Left - tokens.ContentLeft
                 : Math.Max(0, bounds.Right - end);
             var target = Math.Clamp(scroller.HorizontalOffset + delta, 0, scroller.ScrollableWidth);
-            if (target != scroller.HorizontalOffset)
-                scroller.ChangeView(target, null, null, disableAnimation: true);
+            ScrollSeasonTabs(scroller, target);
         });
+    }
+
+    private void ScrollSeasonTabs(ScrollViewer scroller, double target)
+    {
+        var from = scroller.HorizontalOffset;
+        if (_seasonScrollSettings.AnimationsEnabled && _seasonScroll is { } running
+            && ReferenceEquals(running.Scroller, scroller) && running.To == target) return;
+
+        StopSeasonScroll();
+        if (target == from) return;
+        if (!_seasonScrollSettings.AnimationsEnabled)
+        {
+            scroller.ChangeView(target, null, null, disableAnimation: true);
+            return;
+        }
+
+        // Drive the real offset so retargets start where the tabs are drawn and the edge fade tracks the row.
+        _seasonScroll = (scroller, from, target, Environment.TickCount64);
+        CompositionTarget.Rendering += OnSeasonScrollRendering;
+    }
+
+    private void OnSeasonScrollRendering(object? sender, object args)
+    {
+        if (_seasonScroll is not { } scroll) return;
+        var progress = Math.Min(1, (Environment.TickCount64 - scroll.Started) / RailView.ScrollDuration.TotalMilliseconds);
+        var offset = progress == 1 ? scroll.To : scroll.From + (scroll.To - scroll.From) * (1 - Math.Pow(1 - progress, 3));
+        scroll.Scroller.ChangeView(Math.Clamp(offset, 0, scroll.Scroller.ScrollableWidth), null, null, disableAnimation: true);
+        if (progress == 1) StopSeasonScroll();
+    }
+
+    private void StopSeasonScroll()
+    {
+        if (_seasonScroll is null) return;
+        CompositionTarget.Rendering -= OnSeasonScrollRendering;
+        _seasonScroll = null;
     }
 
     private sealed class SeasonTabChrome

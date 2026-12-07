@@ -116,6 +116,7 @@ public sealed partial class DetailPage
     {
         if (_pendingDetailReturn is not { } saved) return;
         UpdateLayout();
+        StopSeasonScroll();
         FindChild<ScrollViewer>(Seasons)?.ChangeView(saved.SeasonOffset, null, null, true);
         PageScroller.ChangeView(null, saved.VerticalOffset, null, true);
         UpdateLayout();
@@ -205,6 +206,7 @@ public sealed partial class DetailPage
 
     private void OnDetailUnloaded(object sender, RoutedEventArgs args)
     {
+        StopSeasonScroll();
         // Unloaded follows PageFrame's outgoing fade. A temporary unload of the active page is
         // reversible; navigation away is terminal because Detail uses data-only return entries.
         if (_active)

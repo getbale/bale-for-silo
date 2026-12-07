@@ -387,6 +387,7 @@ public sealed partial class DetailPage
         AttachSynopsis(null);
         _pageWork.Cancel();
         StopSeasonDwell();
+        StopSeasonScroll();
         _logoGrace.Stop();
         HideSelectorMenu(restoreFocus: false);
         HideMorePopover(restoreFocus: false);
