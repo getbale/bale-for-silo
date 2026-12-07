@@ -99,6 +99,43 @@ public class BrowseFeedTests
             episodeImages: EpisodeImagePreference.HideUnwatched).LandscapeArt);
     }
 
+    [Theory]
+    [InlineData(EpisodeImagePreference.HideUnwatched, "/wide", "/poster", CalendarArtwork.ArtKind.Wide)]
+    [InlineData(EpisodeImagePreference.HideUnwatched, null, "/poster", CalendarArtwork.ArtKind.Poster)]
+    [InlineData(EpisodeImagePreference.HideUnwatched, null, null, null)]
+    [InlineData(EpisodeImagePreference.Show, "/wide", "/poster", CalendarArtwork.ArtKind.Still)]
+    public void PlayedToggleReselectsProgressEpisodeArtLikeTheFeed(EpisodeImagePreference preference, string? wide,
+        string? poster, CalendarArtwork.ArtKind? unwatchedArt)
+    {
+        var feed = Feed();
+        var episode = new CatalogItem
+        {
+            Type = "episode",
+            BackdropUrl = "/still",
+            BackdropIsEpisodeStill = true,
+            SeriesBackdropUrl = wide,
+            SeriesPosterUrl = poster,
+            ItemSource = "in_progress",
+            PositionSeconds = 900,
+            DurationSeconds = 3600,
+        };
+        var started = feed.ToCard(episode, CardShape.Landscape, episodeImages: preference);
+        Assert.Equal(CalendarArtwork.ArtKind.Still, started.LandscapeArt?.Kind);
+        Assert.Equal(feed.Resolve("/still"), started.ImageUrl);
+
+        var unwatched = started.WithPlayed(false);
+        episode.ItemSource = null;
+        episode.PositionSeconds = 0;
+        var reread = feed.ToCard(episode, CardShape.Landscape, episodeImages: preference);
+        Assert.Equal(unwatchedArt, unwatched.LandscapeArt?.Kind);
+        Assert.Equal(reread.LandscapeArt, unwatched.LandscapeArt);
+        Assert.Equal(reread.ImageUrl, unwatched.ImageUrl);
+
+        var watched = reread.WithPlayed(true);
+        Assert.Equal(started.LandscapeArt, watched.LandscapeArt);
+        Assert.Equal(started.ImageUrl, watched.ImageUrl);
+    }
+
     [Fact]
     public void MovieRowIsPosterWithMetaLine()
     {

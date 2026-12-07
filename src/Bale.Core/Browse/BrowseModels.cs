@@ -43,6 +43,8 @@ public sealed record MediaCard(
 {
     public CalendarArtwork.CardArt? LandscapeArt { get; init; }
 
+    internal WideCardArtwork.SpoilerArtwork? LandscapeSpoilerArtwork { get; init; }
+
     public Detail.ItemFlags Flags { get; init; } = new(false, false, false);
 
     /// <summary>A card of a row of collections: what it opens. Its content id names no title; never send it to the server.</summary>
@@ -65,13 +67,21 @@ public sealed record MediaCard(
     public DateTimeOffset? ProgressUpdatedAt { get; init; }
 
     /// <summary>Both watched and unwatched clear resume progress (CatalogModels.withWatched).</summary>
-    public MediaCard WithPlayed(bool played) => this with
+    public MediaCard WithPlayed(bool played)
     {
-        Flags = Flags with { Played = played },
-        PositionSeconds = 0,
-        Progress = null,
-        RemainingMinutes = null,
-    };
+        // After either toggle there is no resume progress, so only the played flag can reveal the still.
+        var spoilerArtwork = LandscapeSpoilerArtwork;
+        var art = spoilerArtwork is null ? LandscapeArt : spoilerArtwork.Select(started: played);
+        return this with
+        {
+            Flags = Flags with { Played = played },
+            PositionSeconds = 0,
+            Progress = null,
+            RemainingMinutes = null,
+            LandscapeArt = art,
+            ImageUrl = spoilerArtwork is null ? ImageUrl : WideCardArtwork.ImageUrl(art),
+        };
+    }
 
     /// <summary>The outlined chip that leads the marquee's facts line: "PG", "TV-MA".</summary>
     public string? ContentRating { get; init; }

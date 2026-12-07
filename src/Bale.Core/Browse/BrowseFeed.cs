@@ -488,24 +488,37 @@ public sealed partial class BrowseFeed
         || CardMenu.IsProgressRow(section.SectionType ?? string.Empty);
 
     private CalendarArtwork.CardArt? LandscapeArtwork(CatalogItem item, bool isEpisode, bool showTitleArt,
-        EpisodeImagePreference episodeImages)
+        EpisodeImagePreference episodeImages, out WideCardArtwork.SpoilerArtwork? spoilerArtwork)
     {
+        spoilerArtwork = null;
         var backdrop = Resolve(item.BackdropUrl);
         var seriesBackdrop = isEpisode ? Resolve(item.SeriesBackdropUrl) : null;
         var isStill = isEpisode && item.BackdropIsEpisodeStill != false
             && (item.BackdropIsEpisodeStill == true || backdrop != seriesBackdrop);
-        var started = CalendarArtwork.Started(item.UserState?.Played, item.ItemSource == "in_progress" ? true : null, item.PositionSeconds);
-        var still = isStill && (episodeImages != EpisodeImagePreference.HideUnwatched || started == true) ? backdrop : null;
+        var still = isStill ? backdrop : null;
         var wide = (isStill ? null : backdrop) ?? seriesBackdrop;
-        if (still is not null || wide is not null) return WideCardArtwork.Title(still, wide, null, null, showTitleArt);
+        if (still is not null && episodeImages != EpisodeImagePreference.HideUnwatched)
+            return WideCardArtwork.Title(still, wide, null, null, showTitleArt);
 
-        var poster = isEpisode ? Resolve(item.SeriesPosterUrl) : null;
-        if (!isEpisode || item.PosterIsEpisodeStill != true) poster ??= Resolve(item.PosterUrl);
+        var fallback = Fallback();
+        if (still is null) return fallback;
 
-        // A progress card can reuse an already cached Calendar logo, but has no catalog lookup of its own.
-        var titleId = isEpisode ? item.SeriesId : item.ContentId;
-        var logo = showTitleArt ? Resolve(item.LogoUrl) ?? CalendarArtworkCache()?.CachedLogo(titleId) : null;
-        return WideCardArtwork.Title(null, null, logo, poster, showTitleArt);
+        spoilerArtwork = new(still, fallback);
+        var started = CalendarArtwork.Started(item.UserState?.Played, item.ItemSource == "in_progress" ? true : null, item.PositionSeconds);
+        return spoilerArtwork.Select(started == true);
+
+        CalendarArtwork.CardArt? Fallback()
+        {
+            if (wide is not null) return WideCardArtwork.Title(null, wide, null, null, showTitleArt);
+
+            var poster = isEpisode ? Resolve(item.SeriesPosterUrl) : null;
+            if (!isEpisode || item.PosterIsEpisodeStill != true) poster ??= Resolve(item.PosterUrl);
+
+            // A progress card can reuse an already cached Calendar logo, but has no catalog lookup of its own.
+            var titleId = isEpisode ? item.SeriesId : item.ContentId;
+            var logo = showTitleArt ? Resolve(item.LogoUrl) ?? CalendarArtworkCache()?.CachedLogo(titleId) : null;
+            return WideCardArtwork.Title(null, null, logo, poster, showTitleArt);
+        }
     }
 
     internal MediaCard ToCard(CatalogItem item, CardShape shape, bool showTitleArt = true,
@@ -514,9 +527,10 @@ public sealed partial class BrowseFeed
         var isEpisode = item.Type == "episode";
         var title = isEpisode && !string.IsNullOrEmpty(item.SeriesTitle) ? item.SeriesTitle! : item.Title ?? string.Empty;
 
-        var art = shape == CardShape.Landscape ? LandscapeArtwork(item, isEpisode, showTitleArt, episodeImages) : null;
+        WideCardArtwork.SpoilerArtwork? spoilerArtwork = null;
+        var art = shape == CardShape.Landscape ? LandscapeArtwork(item, isEpisode, showTitleArt, episodeImages, out spoilerArtwork) : null;
         var image = shape == CardShape.Landscape
-            ? art is { Kind: CalendarArtwork.ArtKind.Still or CalendarArtwork.ArtKind.Wide } ? art.Value.Url : null
+            ? WideCardArtwork.ImageUrl(art)
             : Resolve(isEpisode ? item.SeriesPosterUrl ?? item.PosterUrl : item.PosterUrl);
         var backdrop = Resolve(isEpisode ? item.SeriesBackdropUrl ?? item.BackdropUrl : item.BackdropUrl);
 
@@ -540,6 +554,7 @@ public sealed partial class BrowseFeed
             Runtime(item.Runtime))
         {
             LandscapeArt = art,
+            LandscapeSpoilerArtwork = spoilerArtwork,
             Flags = new Detail.ItemFlags(item.UserState?.InWatchlist == true, item.UserState?.IsFavorite == true, item.UserState?.Played == true),
             PositionSeconds = item.PositionSeconds,
             EpisodesLeft = EpisodesLeft(item.UserState),
