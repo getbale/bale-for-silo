@@ -346,6 +346,7 @@ from Roku/tvOS where Left/Right skip with hidden controls)
 | Wide card art | missing wide art falls back to logo over blurred poster, logo, or the whole poster over its edge colours; still-less episodes show the series logo over blurred series art | not checked in the official apps (Bale before: cropped portrait poster; still-less episodes empty) | 12-06 |
 | Calendar order | a "00:00" wall-clock entry sorts with the untimed entries at the end of the day, by title | kept in the server's order (first, as midnight), shown without a time | 12-05 |
 | Calendar card art | a hidden (spoiler) episode still is replaced by the series' wide art | the still is shown blurred (24 px) | 12-05 |
+| Spoiler art on Home and landings | a hidden (spoiler) episode still is never shown: a progress card's art is reselected at once when Mark watched/unwatched changes it; the landing marquee uses the series' wide art, or no backdrop when the series has none | not checked in the official apps | 12-07 |
 | PM-Cal-2, PM-Cal-5 | sliding day strip, selected day in the middle; month requests | Monday–Sunday week pages with previous/next week | 12-05 |
 | PM-Cal-6 | month/year picker from the month button, with Today | none (week arrows only) | 12-05 |
 | ui-spec §2.2 | per-profile accent override in Settings | server accent only | 12-05 |

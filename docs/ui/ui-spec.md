@@ -24,15 +24,15 @@ approved. Pending = waiting on an owner decision. Open questions, known gaps and
 | B.1 Hero and rows | Approved, built |
 | B.2 items 1, 2, 4, 5 (header, grid pages, empty states, Search) | Approved (12-04), built |
 | B.2 item 3 A–Z column | Approved (12-04), built; All as grid glyph built, console-checked 12-05 |
-| B.2 item 6 Calendar (day view, sliding strip, month picker) | Approved 12-05 as **provisional** (upstream calendar unsettled); generators updated and renders approved (12-05), not built |
+| B.2 item 6 Calendar (day view, sliding strip, month picker) | Approved 12-05 as **provisional** (upstream calendar unsettled); generators updated and renders approved (12-05); built, day dwell TM-14 console-checked 12-07 |
 | B.2 item 7 Person | Concept approved (12-02); partly on v2 |
 | B.2 item 8 Settings | Draft |
-| B.3 Overlays | Approved (12-02/12-03); not on v2 yet |
+| B.3 Overlays | Approved (12-02/12-03); on v2 (12-07) |
 | B.4 Components, B.5 State and memory | Approved (12-03); B.4 Pills built, console-checked 12-05 (fade timing not checked) |
-| B.4 Top bar (icon bar), B.4 Icons | Approved (12-05, renders); generators updated (12-05); replaces the 12-04 text bar, which is what is built |
-| B.4 Back bar | Approved (12-05, renders); generators updated (12-05); not built |
-| B.1 Detail action row (Play labelled, other actions expand on focus), B.4 Season tabs (scroll, expanding count, progress shade) | Approved (12-06, renders); generators updated (12-06); not built |
-| B.4 Wide card art (Home/library progress rows, episode rail) | Approved (12-06, renders); not built |
+| B.4 Top bar (icon bar), B.4 Icons | Approved (12-05, renders); generators updated (12-05); built (replaces the 12-04 text bar) |
+| B.4 Back bar | Approved (12-05, renders); generators updated (12-05); built |
+| B.1 Detail action row (Play labelled, other actions expand on focus), B.4 Season tabs (scroll, expanding count, progress shade) | Approved (12-06, renders); generators updated (12-06); built, season tab scroll and expand console-checked 12-07 |
+| B.4 Wide card art (Home/library progress rows, episode rail) | Approved (12-06, renders); built |
 | B.7 Information architecture | Draft |
 
 ## 0. How to change the UI (owner rule 2026-12-02)
@@ -489,7 +489,9 @@ Generator: `docs/ui/ui-layout-overlays.py`.
 2. **Dialogs** (reader, confirmations): 62% scrim, card half the content width, centred on the safe area, padding L,
    corner 8u, title 10u on a 12u line, body text left-aligned for long text; buttons split the inner width (a single
    button is half of it, centred) (Xbox: inner width 426 − 2L = 378, so one button is 189 epx; two are (378 − M) / 2 = 181), the safe choice focused first, destructive text red. Reader = title, facts line,
-   tagline (italic, when Silo has one, as Android TV shows it), full synopsis, Close.
+   tagline (italic, when Silo has one, as Android TV shows it), full synopsis, Close. The synopsis gets the height left
+   in the safe area after both L pads, the title, facts line, tagline and the action row with its L gap; longer text
+   scrolls (12-07; replaces the v1 fixed text cap). Dialog title and message use the inner width.
 3. **Menus and pickers** ("…",
    audio, subtitles, quality): a panel 128u wide, right-anchored on the content edge, as tall as its rows, bottom level with the button
    that opened it; capped so it never rises past the safe top from there (long lists must not take the screen), showing whole rows plus a faded half row as the more-above/below hint; the header shows the count;
@@ -664,7 +666,8 @@ has moved, its code still follows the v1 rules kept in `docs/ui/archive/ui-spec-
 | Home, library landings, movie and series Detail | yes |
 | Grid pages (CatalogGrid, LibraryCollections), Search, Shell top bar | yes |
 | Person | partly |
-| Calendar, Settings, overlays | not yet |
+| Overlays (§B.3) | yes |
+| Calendar, Settings | not yet |
 
 Once every page reads `LayoutTokens`, a build check fails on literal layout sizes in XAML.
 
