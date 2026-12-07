@@ -195,7 +195,10 @@ Layout: `ui-spec.md` B.2 item 6.
   returns to the strip, and Up from the button line goes to the top bar (TB-2).
 - **PM-Cal-2** Every day can be selected (owner 12-05: the strip slides through every day, so each one it stops on
   loads; an empty day shows the empty state). On the strip, Left/Right move the selection one day; the strip
-  slides and the selected day stays in the middle slot. [variant] Week jump where the platform has shoulder
+  slides and the selected day stays in the middle slot. The strip slides at once; the day's grid loads only once the
+  selection has rested TM-14 (owner 12-07), so moving across several days loads only the last one. Until then the
+  previous day's grid stays. Down or Select on the strip during the dwell loads the selected day at once, then
+  enters its grid (PM-Cal-3). [variant] Week jump where the platform has shoulder
   buttons (Xbox LB/RB): the selection moves 7 days. TV remotes without them have no week jump; the picker covers
   long jumps (owner 12-05).
 - **PM-Cal-3** Down from the strip, or Select on it, focuses the first card of the day grid; inside it the grid
@@ -318,6 +321,7 @@ from Roku/tvOS where Left/Right skip with hidden controls)
 | TM-11 | [scaled] Seasons kept loaded on the episode rail (PM-Series-6) | per platform: Xbox 5, neighbours read in the background | tvOS keeps 5 (owner 12-03: match tvOS on Xbox); Roku keeps 3 and reads a neighbour 2 cards before the end, sized for 512 MB devices (Roku spec §5.9) |
 | TM-12 | Menu open fade | ~120 ms | from the v1 ui-spec (draft); check against tvOS |
 | TM-13 | Top-bar rest ↔ focused fade (TB-7) | 150 ms | owner 12-04; tvOS uses its 200 ms normal duration, ease-in-out |
+| TM-14 | [scaled] Calendar day dwell before the grid loads (PM-Cal-2) | per platform: Xbox 150 ms | owner 12-07; same as TM-5 |
 
 ## 12. Platform input maps
 

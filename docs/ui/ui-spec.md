@@ -544,6 +544,8 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
       only as far as keeps the focused pill, at its expanded width, whole inside the content edges; the pills before
       it fade out on the left and the next one shows in the right margin. Left/Right stop at the first and last
       season (behavior-spec PM-Series-7).
+      The scroll animates like a rail's (behavior-spec TM-2: 250 ms, ease-out cubic, from the offset on screen; owner
+      12-07: it moved without animation); with system animations off it moves at once.
     - Focused, the tab expands like a top-bar tab: "<season> · <count>", the count in tertiary ink after a middle
       dot. Count: "N left" (Bale string `detail_episodesLeft`, a plural) for a started season (at least one episode
       watched, not all), else "N episodes" (upstream `detail_episodeCount`) for a new or finished one. N comes from
