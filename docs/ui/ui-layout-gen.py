@@ -505,7 +505,7 @@ def movie(g):
     row=[]
     for i in range(n+1 if PEEK else n):        # the next cast card sits in its slot past the content edge
         x=xs[0]+i*pitch("cast"); c=CAST[i%len(CAST)]
-        row.append(f"{artwork(c.get("image"), f"left:{x+D["art"]["cast_left_offset"]}px;top:{y}px;width:{p}px;height:{p}px;border-radius:50%;object-fit:cover;object-position:center 20%", "a")}")
+        row.append(f"{artwork(c.get("image"), f"left:{x+D["art"]["cast_left_offset"]}px;top:{y}px;width:{p}px;height:{p}px;border-radius:50%;object-fit:cover;object-position:center", "a")}")
         row.append(f"<div class='a t' style='left:{x}px;top:{y+p+G_S}px;width:{w}px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>{E(c["name"])}</div><div class='a cap' style='left:{x}px;top:{y+p+G_S+TXT['body'][1]}px;width:{w}px;text-align:center'>{E(c["role"])}</div>")
     masked(o, row, row_mask())
     if g: guides(o)

@@ -141,7 +141,7 @@ def search():
 def person():
     o=[]; C.backdrop(o,C.MOVIE); C.backbar(o)
     ib=C.IB; lo=ib['logo']; ph=lo[1]-lo[0]
-    o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center 20%", "a")}")
+    o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center", "a")}")
     o.append(f"<div class=a style='left:{C.L+ph+C.G_M}px;top:{lo[1]-TITLE[1]}px;height:{TITLE[1]}px;line-height:{TITLE[1]}px;font-size:{TITLE[0]}px;font-weight:700'>{C.E(PERSON['name'])}</div>")
     o.append(f"<div class='a t' style='left:{C.L}px;top:{ib['meta'][0]}px;color:{C.SECONDARY}'>Actor &nbsp;·&nbsp; {C.E(PERSON['birth'])}</div>")
     o.append(f"<div class='a t' style='left:{C.L}px;top:{ib['syn'][0]}px;width:{C.P["info"]["synopsis_width"]}px;display:-webkit-box;-webkit-line-clamp:{C.SYN};-webkit-box-orient:vertical;overflow:hidden;color:{C.WHITE}'>{C.E(PERSON['bio'])}</div>")
@@ -281,7 +281,7 @@ def settings():
 def person2():
     o=[]; C.backdrop(o,C.MOVIE); C.backbar(o)
     ib=C.IB; lo=ib['logo']; ph=lo[1]-lo[0]
-    o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center 20%", "a")}")
+    o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center", "a")}")
     o.append(f"<div class=a style='left:{C.L+ph+C.G_M}px;top:{lo[1]-TITLE[1]}px;height:{TITLE[1]}px;line-height:{TITLE[1]}px;font-size:{TITLE[0]}px;font-weight:700'>{C.E(PERSON['name'])}</div>")
     o.append(f"<div class='a t' style='left:{C.L}px;top:{ib['meta'][0]}px;color:{C.SECONDARY}'>Actor &nbsp;·&nbsp; {C.E(PERSON['birth'])}</div>")
     o.append(f"<div class='a t' style='left:{C.L}px;top:{ib['syn'][0]}px;width:{C.P["info"]["synopsis_width"]}px;display:-webkit-box;-webkit-line-clamp:{C.SYN};-webkit-box-orient:vertical;overflow:hidden;color:{C.WHITE}'>{C.E(PERSON['bio'])}</div>")
@@ -301,7 +301,7 @@ def person_head(o,backdrop_on=True):
     if backdrop_on: C.backdrop(o,C.MOVIE)
     C.backbar(o)
     ib=C.IB; lo=ib['logo']; ph=lo[1]-lo[0]
-    o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center 20%", "a")}")
+    o.append(f"{C.artwork(PERSON.get("photo"), f"left:{C.L}px;top:{lo[0]}px;width:{ph}px;height:{ph}px;border-radius:50%;object-fit:cover;object-position:center", "a")}")
     o.append(f"<div class=a style='left:{C.L+ph+C.G_M}px;top:{lo[1]-TITLE[1]}px;height:{TITLE[1]}px;line-height:{TITLE[1]}px;font-size:{TITLE[0]}px;font-weight:700'>{C.E(PERSON['name'])}</div>")
     o.append(f"<div class='a t' style='left:{C.L}px;top:{ib['meta'][0]}px;color:{C.SECONDARY}'>{C.E(PERSON['birth'])}</div>")
     o.append(f"<div class='a t' style='left:{C.L}px;top:{ib['syn'][0]}px;width:{C.P["info"]["synopsis_width"]}px;display:-webkit-box;-webkit-line-clamp:{C.SYN};-webkit-box-orient:vertical;overflow:hidden;color:{C.WHITE}'>{C.E(PERSON['bio'])}</div>")
