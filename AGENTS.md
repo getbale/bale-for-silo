@@ -5,8 +5,8 @@ maintainers could adopt, so it follows Silo's conventions rather than inventing 
 
 ## UI source of truth: docs/ui/ (owner, 2026-12-02)
 
-Bale's layout and look follow its own spec, `docs/ui/ui-spec.md` (Part A: platform inputs, tokens and formulas;
-Part B: the TV surface). Behaviour and features still follow the official Silo apps (below) unless the spec says
+Bale's layout and look follow its own spec, indexed by `docs/ui/ui-spec.md` (Part A: platform inputs, tokens and
+formulas in `ui-tokens.md`; Part B: the TV surface in `ui-pages.md`, `ui-components.md`, `ui-architecture.md`). Behaviour and features still follow the official Silo apps (below) unless the spec says
 otherwise. The spec workflow is in `docs/ui/AGENTS.md`; its rules apply to every agent in this repo:
 
 - **Spec first:** a UI change starts in the spec, is rendered and approved by the owner, then built. Code reads sizes

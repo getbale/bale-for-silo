@@ -207,8 +207,8 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.CalendarEmptyIconOpacity), "colors.calendar.empty_icon_alpha", LayoutTokens.CalendarEmptyIconOpacity);
         Token(nameof(t.CalendarPickerOriginOpacity), "colors.calendar.picker_origin_alpha", LayoutTokens.CalendarPickerOriginOpacity);
 
-        // The Calendar's poster treatment is specified in prose in B.2.6.
-        var specText = File.ReadAllText(FindUiSpecFile("ui-spec.md"));
+        // The Calendar's poster treatment is specified in prose in B.2.6 (docs/ui/ui-pages.md).
+        var specText = File.ReadAllText(FindUiSpecFile("ui-pages.md"));
         var poster = Regex.Match(specText,
             @"whole poster,[\s\S]*?blurred ([0-9]+) px and dimmed to ([0-9]+) %");
         Assert.True(poster.Success, "Could not read the Calendar poster treatment from the UI spec.");

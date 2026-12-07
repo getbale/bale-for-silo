@@ -5,7 +5,10 @@ This folder holds the UI specification and its tools. It is written to be platfo
 
 ## Files
 
-- `ui-spec.md`: the source of truth for layout and look.
+- `ui-spec.md`: the source of truth for layout and look. It is the index (how to change the UI, principles, status,
+  migration) and names the part that holds each section: `ui-tokens.md` (§2), `ui-pages.md` (B.1, B.2),
+  `ui-components.md` (B.3, B.4), `ui-architecture.md` (B.5, B.7). Section IDs are stable across files. Read the
+  index, then only the part your task needs.
 - `ui-layout-gen.py`, `ui-layout-pages.py`, `ui-layout-overlays.py`: render the pages from the spec's tokens and
   formulas (`uv run python -I docs/ui/ui-layout-gen.py xbox|tvos|roku [peek]`). Sample content comes from a private
   JSON file named by `BALE_MOCK_DATA`; without it they draw neutral placeholders. Never commit that file or renders
@@ -20,7 +23,7 @@ This folder holds the UI specification and its tools. It is written to be platfo
 
 ## Workflow
 
-1. **Spec first.** Every layout or look change starts in `ui-spec.md`: a token, a formula or a rule. Never tune a
+1. **Spec first.** Every layout or look change starts in the spec (`ui-spec.md` and its parts): a token, a formula or a rule. Never tune a
    number directly in code.
 2. **Render.** Re-render the affected pages with the generators and compare.
 3. **Approve.** The owner approves the render.
@@ -30,7 +33,7 @@ This folder holds the UI specification and its tools. It is written to be platfo
 ## Who writes what
 
 - **The spec is written by the main thread with the owner**, who has the full picture of how it should look.
-  Delegated agents and subagents don't edit `ui-spec.md` unless their brief gives the exact wording; they report
+  Delegated agents and subagents don't edit `ui-spec.md` or its parts unless their brief gives the exact wording; they report
   proposed spec changes instead.
 - **Ask before deviating.** If anything seems to require deviating from the spec or from your brief, stop and ask
   the parent first. Never decide it alone.
