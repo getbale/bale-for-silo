@@ -468,16 +468,18 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    then Movies / Series / Music / Audiobooks only when nonzero, as Bale already loads them). Silo returns library
    titles only, so no not-in-library cards.
 8. **Settings.** Categories in the first quarter, rows (label, value, ›) in the rest, a help line under the rows.
-   Appearance → **Accent colour** (owner 12-05, §2.2 Override): a picker (B.3 item 3) with "Server" (default)
-   first, then a fixed palette shown as swatch + name, then "Custom" (owner 12-05: list plus custom); per profile,
-   stored locally. Palette (owner 12-05: match the server): the eight presets of Silo's admin accent setting
-   (silo-server `web/src/pages/admin-settings/AppearanceSettings.tsx` `ACCENT_PRESETS`, 43beecd9a), in its order:
-   #4F46E5, #0EA5E9, #10B981, #F59E0B, #EF4444, #EC4899, #8B5CF6, #64748B. Silo shows them unnamed; Bale's
-   names need translations (§1 principle 8). Bale's own default #2BB3E8 is what "Server" shows when the server
-   has none, not a palette entry. Custom: a colour picker (owner 12-05), not a hex entry: a hue
-   control and a brightness control moved with the directions, the swatch previewed live (layout needs a render
-   before it is built); the contrast derivation applies to it like
-   any accent.
+   Appearance → **Accent colour** (owner 12-05, §2.2 Override; per profile, stored locally). The chooser matches the
+   server's admin accent chooser (owner 12-07; silo-server `web/src/pages/admin-settings/AppearanceSettings.tsx`,
+   43beecd9a): a panel of round swatches, no list and no colour names. In its order: "Server" (default; a neutral
+   swatch with the reset icon, the server's "Theme default"), the eight `ACCENT_PRESETS` #4F46E5, #0EA5E9, #10B981,
+   #F59E0B, #EF4444, #EC4899, #8B5CF6, #64748B, then "Custom" (a hue-wheel swatch; the server's Custom chip). Exactly
+   one swatch is selected, marked with a check (the server's rule: Server when nothing is stored, the matching
+   preset, else Custom); focus is the focus line around the swatch. One line under the swatches names the focused
+   one: "Server · your server's colour", the preset's hex (the server's accessible name "Use accent #hex", so
+   presets need no translated names), or "Custom". Bale's own default #2BB3E8 is what "Server" shows when the
+   server has none, not a swatch. Custom: the server uses the browser's colour dialog; Bale has none, so it opens a
+   colour picker of its own (owner 12-05), not a hex entry (layout needs a render before it is built); the
+   contrast derivation applies to it like any accent.
 
 ## B.3 Overlays
 
