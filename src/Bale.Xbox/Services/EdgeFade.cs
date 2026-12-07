@@ -25,7 +25,7 @@ internal sealed partial class EdgeFade : IUiResource, IDisposable
 {
     private static readonly ConditionalWeakTable<FrameworkElement, EdgeFade> Fades = new();
 
-    private readonly Control _host;
+    private readonly FrameworkElement _host;
     private readonly bool _vertical;
     private readonly LayoutBand? _topFade;
     private readonly List<CompositionVisualSurface> _surfaces = new();
