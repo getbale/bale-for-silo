@@ -552,6 +552,10 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
       the season list (`episode_count`, `user_data.unplayed_count`, `watched_count`, `played`), which counts only
       available episodes (silo-server 835131fe1, `ListSeasons`, `episodeWatchCountsSQL`); never an extra request,
       shown the moment focus lands (not after the season dwell). At rest a tab shows only its name.
+      Expand and collapse animate like the top bar's and the Detail action row's (behavior-spec TB-8: TM-1, 120 ms;
+      owner 12-07: they snapped): the width grows or shrinks with the count clipped at the moving edge, the tabs after
+      it slide with it, and the row's scroll (Overflow) aims at the expanded width from the start. With system
+      animations off they change at once.
     - Progress shade: a started season's pill shows its unwatched share darker: from (watched_count / episode_count)
       × pill width to its right end, black 45 % over the pill's own fill, clipped by its outline. New and finished
       seasons look alike (no fill, no mark: the owner rejected a check mark and a full-width fill, 12-06). The shade
