@@ -16,6 +16,22 @@ public class OverlayLayoutTests
         Assert.Equal(855, new LayoutTokens(LayoutPlatform.Roku).DialogWidth);
     }
 
+    // Dialog inner width from the resolved generator tokens. The height uses the same padding
+    // and keeps title, facts and buttons inside the safe area when the synopsis must scroll.
+    [Theory]
+    [InlineData("xbox", 378, 438, 189, 181)]
+    [InlineData("tvos", 772, 864, 386, 370)]
+    [InlineData("roku", 759, 876, 378, 363)]
+    public void DialogTextAndButtonsFitThePaddedSafeFrame(string platform, double innerWidth, double innerHeight,
+        double oneButton, double twoButtons)
+    {
+        var tokens = Tokens(platform);
+        Assert.Equal(innerWidth, tokens.DialogInnerWidth);
+        Assert.Equal(innerHeight, tokens.DialogInnerMaxHeight);
+        Assert.Equal(oneButton, tokens.DialogButtonWidth(1));
+        Assert.Equal(twoButtons, tokens.DialogButtonWidth(2));
+    }
+
     [Theory]
     [InlineData(false, 12, 40)]
     [InlineData(true, 24, 78)]
@@ -51,6 +67,34 @@ public class OverlayLayoutTests
         Assert.Equal(208, layout.RowsHeight);
         Assert.Equal(5, layout.WholeRows);
         Assert.False(layout.IsCapped);
+    }
+
+    // ui-layout-overlays.py o-audio: four rows with details and one action after the separator.
+    [Theory]
+    [InlineData("xbox", 650, 70.5, 256, 220, 168, 3, 240, 4, 8)]
+    [InlineData("tvos", 1316, 129, 512, 440, 336, 3, 480, 8, 16)]
+    [InlineData("roku", 1305, 63, 510, 522, 423, 4, 480, 7.5, 15)]
+    public void AudioMenuMatchesTheGeneratedPanel(string platform, double left, double top, double width, double height,
+        double rowsHeight, int wholeRows, double innerWidth, double headerTopInset, double padding)
+    {
+        var tokens = Tokens(platform);
+        var rows = OverlayMenuLayout.RowHeights(tokens, [true, true, true, true, false]);
+        var layout = OverlayMenuLayout.ForDetail(tokens, tokens.MenuPanelBottom, rows, hasHeader: true,
+            dividerHeight: tokens.GapSmall);
+        Assert.Equal(new OverlayMenuLayout(left, top, width, height, rowsHeight, wholeRows, true), layout);
+        Assert.Equal(innerWidth, tokens.MenuPanelInnerWidth);
+        Assert.Equal(headerTopInset, tokens.MenuHeaderTopInset);
+        Assert.Equal(padding, tokens.MenuPanelPadding);
+        Assert.Equal(1, LayoutTokens.MenuDividerLine);
+    }
+
+    [Fact]
+    public void DirectSelectorAnchorsToItsOwnOpener()
+    {
+        var tokens = LayoutTokens.Xbox;
+        var layout = OverlayMenuLayout.ForDetail(tokens, 310, OneLine(tokens, 2), hasHeader: true);
+        Assert.Equal(new OverlayMenuLayout(650, 178, 256, 132, 80, 2, false), layout);
+        Assert.Equal(310, layout.Bottom);
     }
 
     [Theory]

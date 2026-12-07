@@ -53,14 +53,14 @@ public sealed partial class PlaybackSelectorMenu : UserControl
         FocusRetry.Until(this, () => !IsOpen || (PositionMenu() && FocusRow(_focusedIndex, FocusState.Programmatic)));
     }
 
-    internal void ShowV2(string label, IReadOnlyList<PlaybackSelectorOption> options, Button origin)
+    internal void ShowV2(string label, IReadOnlyList<PlaybackSelectorOption> options, Button origin, bool drillIn)
     {
         var rows = options.Select(option => new OverlayMenuRow(option.Title, () => Chosen?.Invoke(option), option.Detail,
             Selected: option.IsSelected, Enabled: option.IsEnabled)).ToArray();
         IsHitTestVisible = true;
         V2Menu.Show(label, rows,
             () => origin.TransformToVisual(V2Menu).TransformBounds(new Rect(0, 0, origin.ActualWidth, origin.ActualHeight)),
-            PlaybackSelectorNavigation.InitialIndex(options), drillIn: true);
+            PlaybackSelectorNavigation.InitialIndex(options), drillIn: drillIn);
     }
 
     public void Hide()

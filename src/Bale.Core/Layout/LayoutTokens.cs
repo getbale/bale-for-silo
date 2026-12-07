@@ -35,11 +35,13 @@ public readonly record struct FirstRowHeights(double Poster, double Wide, double
 public readonly record struct BackdropLayout(
     double Height, double OpaqueThroughX, double MiddleScrimX, double ClearFromX, double ClearThroughY, double RowScrimY);
 
-/// <summary>Foundation tokens and first-screen TV geometry from docs/ui/ui-spec.md, Parts A, B.1 and B.2.</summary>
+/// <summary>Foundation tokens and TV layout geometry from docs/ui/ui-spec.md.</summary>
 public sealed class LayoutTokens
 {
     public const double DialogScrimOpacity = 0.62;
     public const double MenuScrimOpacity = 0.40;
+    // ui-layout-overlays.py draws a one-pixel separator inside its S gap.
+    public const double MenuDividerLine = 1;
     public const int SynopsisLines = 2;
     public const int CardCaptionLines = 1;
     public const double PosterAspect = 2.0 / 3;
@@ -206,12 +208,13 @@ public sealed class LayoutTokens
     public double PosterRadius => Scale(3);
     public double DialogWidth => Snap(ContentWidth / 2);
     public double DialogPadding => GapLarge;
+    public double DialogInnerWidth => DialogWidth - 2 * DialogPadding;
+    public double DialogInnerMaxHeight => SafeBottom - SafeTop - 2 * DialogPadding;
     public double DialogButtonWidth(int buttonCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(buttonCount);
-        var innerWidth = DialogWidth - 2 * DialogPadding;
-        return buttonCount == 1 ? Snap(innerWidth / 2)
-            : Snap((innerWidth - (buttonCount - 1) * GapMedium) / buttonCount);
+        return buttonCount == 1 ? Snap(DialogInnerWidth / 2)
+            : Snap((DialogInnerWidth - (buttonCount - 1) * GapMedium) / buttonCount);
     }
 
     public double DialogRadius => Scale(8);
@@ -226,7 +229,9 @@ public sealed class LayoutTokens
     public double PosterRingRadius => PosterRadius + FocusOffset;
     public double MenuPanelWidth => Scale(128);
     public double MenuPanelPadding => GapSmall;
+    public double MenuPanelInnerWidth => MenuPanelWidth - 2 * MenuPanelPadding;
     public double MenuHeaderHeight => Heading.LineHeight + GapMedium;
+    public double MenuHeaderTopInset => GapSmall / 2;
     public double MenuPanelLeft => ContentRight - MenuPanelWidth;
     public double MenuPanelBottom => InfoBox.Buttons.Bottom;
     public double SafeLeft { get; }

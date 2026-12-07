@@ -30,12 +30,11 @@ public sealed partial class SkylineModalDialog
         setup.Remember(DialogCard, WidthProperty);
         setup.Remember(DialogSurface, Border.CornerRadiusProperty, Border.BackgroundProperty, Border.BorderThicknessProperty);
         setup.Remember(ShadowMask, Rectangle.RadiusXProperty, Rectangle.RadiusYProperty);
-        setup.Remember(DialogContents, MarginProperty, StackPanel.SpacingProperty);
         setup.Remember(DialogHeader, StackPanel.SpacingProperty, HorizontalAlignmentProperty);
         setup.Remember(Actions, MarginProperty);
-        setup.Remember(TitleText, TextBlock.FontSizeProperty, TextBlock.LineHeightProperty, TextBlock.FontFamilyProperty);
+        setup.Remember(TitleText, TextBlock.FontSizeProperty, TextBlock.LineHeightProperty, TextBlock.FontFamilyProperty, MaxWidthProperty);
         setup.Remember(MessageText, TextBlock.FontSizeProperty, TextBlock.LineHeightProperty, TextBlock.FontFamilyProperty,
-            TextBlock.ForegroundProperty, TextBlock.TextAlignmentProperty, HorizontalAlignmentProperty, VisibilityProperty);
+            TextBlock.ForegroundProperty, TextBlock.TextAlignmentProperty, HorizontalAlignmentProperty, VisibilityProperty, MaxWidthProperty);
 
         ModalLayer.Background = new SolidColorBrush(Colors.Black) { Opacity = LayoutTokens.DialogScrimOpacity };
         DialogCard.Width = tokens.DialogWidth;
@@ -43,14 +42,14 @@ public sealed partial class SkylineModalDialog
         DialogSurface.Background = V2Surface;
         DialogSurface.BorderThickness = new Thickness(0);
         ShadowMask.RadiusX = ShadowMask.RadiusY = tokens.DialogRadius;
-        DialogContents.Margin = new Thickness(tokens.DialogPadding);
-        DialogContents.Spacing = 0;
-        // Use a margin so XAML does not reserve space for a collapsed message or custom body.
+        AttachV2Contents(tokens, setup);
         DialogHeader.Spacing = 0;
         DialogHeader.HorizontalAlignment = HorizontalAlignment.Stretch;
-        setup.Remember(MessageScroller, MarginProperty);
+        setup.Remember(MessageScroller, MarginProperty, MaxHeightProperty);
         MessageScroller.Margin = LayoutV2.TopGap(tokens.GapSmall);
+        MessageScroller.MaxHeight = double.PositiveInfinity;
         Actions.Margin = LayoutV2.TopGap(tokens.GapLarge);
+        TitleText.MaxWidth = MessageText.MaxWidth = tokens.DialogInnerWidth;
         TitleText.FontFamily = LayoutV2.Inter;
         TitleText.FontSize = tokens.DialogTitle.Size;
         TitleText.LineHeight = tokens.DialogTitle.LineHeight;
@@ -63,6 +62,51 @@ public sealed partial class SkylineModalDialog
 
         foreach (var button in buttons) ConfigureV2Button(button, setup);
         setup.OnRollback(() => ReaderText.Visibility = Visibility.Collapsed);
+    }
+
+    private void AttachV2Contents(LayoutTokens tokens, LayoutV2Setup setup)
+    {
+        // Keep the heading and actions in auto-sized rows. The scroller uses the space left
+        // inside the safe area after those rows, the custom body (if any) and the card padding.
+        var contents = new Grid
+        {
+            MaxHeight = tokens.DialogInnerMaxHeight,
+            Margin = new Thickness(tokens.DialogPadding),
+        };
+        contents.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        contents.RowDefinitions.Add(new RowDefinition());
+        contents.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        contents.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var contentsIndex = DialogCard.Children.IndexOf(DialogContents);
+        DialogCard.Children.RemoveAt(contentsIndex);
+        DialogCard.Children.Insert(contentsIndex, contents);
+        setup.OnRollback(() =>
+        {
+            DialogCard.Children.Remove(contents);
+            DialogCard.Children.Insert(contentsIndex, DialogContents);
+        });
+
+        Move(DialogContents, DialogHeader, contents, row: 0);
+        Move(DialogHeader, MessageScroller, contents, row: 1);
+        Move(DialogContents, BodyHost, contents, row: 2);
+        Move(DialogContents, Actions, contents, row: 3);
+        Move(ReaderText, ReaderFacts, DialogHeader);
+        Move(ReaderText, ReaderTagline, DialogHeader);
+        ReaderFacts.Visibility = ReaderTagline.Visibility = Visibility.Collapsed;
+
+        void Move(Panel source, FrameworkElement child, Panel target, int row = 0)
+        {
+            var index = source.Children.IndexOf(child);
+            source.Children.RemoveAt(index);
+            setup.Remember(child, Grid.RowProperty);
+            Grid.SetRow(child, row);
+            target.Children.Add(child);
+            setup.OnRollback(() =>
+            {
+                target.Children.Remove(child);
+                source.Children.Insert(index, child);
+            });
+        }
     }
 
     private void ConfigureV2Button(Button button, LayoutV2Setup setup)
@@ -111,11 +155,10 @@ public sealed partial class SkylineModalDialog
         var tokens = LayoutV2.Tokens;
         MessageText.Visibility = Visibility.Collapsed;
         ReaderText.Visibility = Visibility.Visible;
-        SetParagraph(ReaderFacts, content.Facts, V2Quaternary, 0, TextAlignment.Center);
+        SetParagraph(ReaderFacts, content.Facts, V2Quaternary, tokens.GapSmall, TextAlignment.Center);
         SetParagraph(ReaderTagline, content.Tagline, V2Secondary, tokens.GapMedium, TextAlignment.Center);
-        SetParagraph(ReaderSynopsis, content.Synopsis, LayoutV2.White, tokens.GapSmall, TextAlignment.Left);
-        MessageScroller.Visibility = ReaderText.Children.Any(child => child.Visibility == Visibility.Visible)
-            ? Visibility.Visible : Visibility.Collapsed;
+        SetParagraph(ReaderSynopsis, content.Synopsis, LayoutV2.White, 0, TextAlignment.Left);
+        MessageScroller.Visibility = ReaderSynopsis.Visibility;
 
         void SetParagraph(TextBlock paragraph, string? text, Brush color, double gap, TextAlignment alignment)
         {

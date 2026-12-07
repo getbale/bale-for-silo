@@ -15,7 +15,7 @@
           <TextBlock x:Name="Count" />
         </StackPanel>
         <Grid x:Name="ViewportFrame">
-          <Canvas x:Name="Viewport" VerticalAlignment="Center">
+          <Canvas x:Name="Viewport" VerticalAlignment="Top">
             <StackPanel x:Name="Rows" />
           </Canvas>
           <Rectangle x:Name="TopFade" VerticalAlignment="Top" IsHitTestVisible="False" />

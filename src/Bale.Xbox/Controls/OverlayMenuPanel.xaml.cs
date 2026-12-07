@@ -71,14 +71,14 @@ public sealed partial class OverlayMenuPanel : UserControl
         Surface.CornerRadius = new CornerRadius(tokens.PanelRadius);
         ShadowMask.RadiusX = ShadowMask.RadiusY = tokens.PanelRadius;
         Contents.Margin = new Thickness(tokens.MenuPanelPadding);
-        var inset = tokens.MenuPanelPadding + tokens.GapMedium;
-        Header.Margin = new Thickness(tokens.GapMedium, 0, tokens.GapMedium, 0);
+        Header.Margin = new Thickness(tokens.GapMedium, tokens.MenuHeaderTopInset, tokens.GapMedium, 0);
         Header.Spacing = tokens.GapSmall;
-        Header.Height = tokens.MenuHeaderHeight;
+        Header.Height = tokens.MenuHeaderHeight - tokens.MenuHeaderTopInset;
         Title.Text = (drillIn ? "‹  " : string.Empty) + (title ?? "Card actions");
-        Title.MaxWidth = tokens.MenuPanelWidth - 2 * inset - 2 * tokens.GapLarge;
+        Title.MaxWidth = tokens.MenuPanelInnerWidth - 2 * tokens.GapMedium - 2 * tokens.GapLarge;
         Title.FontWeight = FontWeights.SemiBold;
-        Title.VerticalAlignment = Count.VerticalAlignment = VerticalAlignment.Center;
+        Title.VerticalAlignment = Count.VerticalAlignment = VerticalAlignment.Top;
+        Count.Margin = LayoutV2.TopGap(tokens.Heading.LineHeight - tokens.Body.LineHeight);
         LayoutV2.TextLine(Title, tokens.Heading);
         LayoutV2.TextLine(Count, tokens.Body);
         Title.FontFamily = Count.FontFamily = LayoutV2.Inter;
@@ -157,16 +157,16 @@ public sealed partial class OverlayMenuPanel : UserControl
         if (_layout.Width <= 0) return;
         var window = _layout.Viewport(tokens, _rowHeights, _firstRow, _focusedRow);
         _firstRow = window.FirstRow;
-        double width = _layout.Width - 2 * tokens.MenuPanelPadding;
+        double inset = tokens.Snap((_layout.RowsHeight - window.Height) / 2);
         Viewport.Height = window.Height;
-        Viewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, window.Height) };
+        Viewport.Margin = LayoutV2.TopGap(inset);
+        Viewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, tokens.MenuPanelInnerWidth, window.Height) };
         Canvas.SetTop(Rows, -window.Offset);
         // Each hint is half of the row it cuts, so rows of mixed heights give hints of different heights.
-        var fadeInset = (_layout.RowsHeight - window.Height) / 2;
         TopFade.Height = window.HintAbove;
         BottomFade.Height = window.HintBelow;
-        TopFade.Margin = LayoutV2.TopGap(fadeInset);
-        BottomFade.Margin = new Thickness(0, 0, 0, fadeInset);
+        TopFade.Margin = LayoutV2.TopGap(inset);
+        BottomFade.Margin = new Thickness(0, 0, 0, _layout.RowsHeight - window.Height - inset);
         TopFade.Visibility = window.ShowAbove ? Visibility.Visible : Visibility.Collapsed;
         BottomFade.Visibility = window.ShowBelow ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -174,7 +174,7 @@ public sealed partial class OverlayMenuPanel : UserControl
     private void AddRow(OverlayMenuRow row, int index)
     {
         var tokens = LayoutV2.Tokens;
-        var width = tokens.MenuPanelWidth - 2 * tokens.MenuPanelPadding;
+        var width = tokens.MenuPanelInnerWidth;
         if (_dividerBefore > 0 && index == _dividerBefore)
         {
             Rows.Children.Add(new Grid
@@ -184,7 +184,7 @@ public sealed partial class OverlayMenuPanel : UserControl
                 {
                     new Border
                     {
-                        Height = Math.Max(tokens.Platform.Step, tokens.Snap(tokens.FocusLine / 2)),
+                        Height = LayoutTokens.MenuDividerLine,
                         Background = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
                         Margin = new Thickness(tokens.GapSmall, 0, tokens.GapSmall, 0),
                         VerticalAlignment = VerticalAlignment.Center,
@@ -215,7 +215,7 @@ public sealed partial class OverlayMenuPanel : UserControl
             detail = LineText(details, tokens.Caption, RestDetails);
             textColumn = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { label, detail } };
         }
-        textColumn.Margin = new Thickness(0, 0, tokens.GapSmall, 0);
+        if (row.Selected || row.DrillIn) textColumn.Margin = new Thickness(0, 0, tokens.GapSmall, 0);
         var rowBody = new Grid { Opacity = row.Enabled ? 1 : 0.4 };
         rowBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         rowBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(tokens.ButtonIconSize) });

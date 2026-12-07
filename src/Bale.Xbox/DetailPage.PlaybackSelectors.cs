@@ -87,7 +87,7 @@ public sealed partial class DetailPage
         PageScroller.IsEnabled = false;
         var options = PlaybackFormatting.SelectorOptions(kind, detail, selection);
         _selectorParentRow = parentRow;
-        if (UsesLayoutV2 && parentRow is not null) SelectorMenu.ShowV2(label, options, opener);
+        if (UsesLayoutV2) SelectorMenu.ShowV2(label, options, opener, drillIn: parentRow is not null);
         else SelectorMenu.Show(label, options, opener);
     }
 
