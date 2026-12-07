@@ -18,7 +18,7 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 |---|---|---|
 | silo-android | `c568e0df7620` | 2026-12-06 |
 | silo-apple | `e7a40904c3b0` | 2026-12-06 |
-| silo-server | `835131fe1305` | 2026-12-06 |
+| silo-server | `6df59a66e30c` | 2026-12-07 |
 | silo-roku | `be84365bd9e0` | 2026-12-06 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -308,6 +308,26 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   from Bale's rail and a route to it finds no row. Needs the contract bump.
 
 ## Reviews
+### 2026-12-07
+
+No act items. Only silo-server moved: server-side transcode and tone-map fixes, admin quotas and screens, and
+database, worker and cache footprint work. The contract changes only admin direct-connection paths Bale doesn't
+generate, so no bump is needed for this review.
+
+#### silo-server (`835131fe1305..6df59a66e30c`, 12 commits, 12 none)
+
+None for Bale: 12 commits. Server-side only, reaching Bale without client work: hardware tone mapping probed on the
+render node GPU detection verified instead of always the first one (`db0fd9478`), and tonemapx without a redundant
+zscale, a pinned CUDA peak and HDR scaled before subtitle burn-in, with Intel Dolby Vision text subtitles scaled after
+the RPU reshape (`6df59a66e`); Bale's v3 transcodes get these as they are. Server admins are never capped by a request
+quota (`bb9db04f1`; Bale reads the server's request state and only words a `quota_exceeded` refusal). Paths Bale
+doesn't use: Jellyfin-protocol transcodes on the configured `hw_device` (`28093570c`), the admin Direct connections
+screen's offered addresses and paged, searchable peers (`a6aeeb8e9`, admin routes only), MDBList Custom Order in the
+web collection editor (`42f1d3b02`). Server internals: artwork GC prefixes (`92cd9bd27`), PostgreSQL, pool and
+Meilisearch defaults (`ea2b80bc9`), bounded FFmpeg threads for chapter thumbnails, silence and subtitle sync
+(`77cc29e2e`), catalog facet and frame-poster queries (`a4272eacf`), worker polling (`b40a59038`) and Redis pub/sub
+(`8fa5057c0`).
+
 ### 2026-12-06
 
 One act item: multi-episode files. The server now folds a file holding several episodes into its first episode's row
