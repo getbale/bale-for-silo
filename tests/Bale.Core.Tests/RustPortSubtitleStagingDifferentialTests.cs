@@ -311,6 +311,36 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
             $"Native heap retained bytes after cancel: before={beforeHeap} after={afterHeap}");
     }
 
+    [Fact]
+    public void PlayerPageStagesNativelyDisposesPayloadAndSkipsRemountFontReadd()
+    {
+        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Subtitles.cs.txt"))
+            .ReplaceLineEndings("\n");
+        var loadStart = source.IndexOf("private async Task LoadPlanSubtitlesAsync(", StringComparison.Ordinal);
+        var loadEnd = source.IndexOf("internal int LoadSubtitles(", loadStart, StringComparison.Ordinal);
+        var loadBody = source[loadStart..loadEnd];
+
+        Assert.Contains("transport.StageSubtitleAsync(source, token, SubtitleFetchSeconds", loadBody);
+        Assert.Contains("SetSubtitlePayload(payload);", loadBody);
+        Assert.Contains("payload.Dispose();", loadBody);
+        Assert.Contains("var addFonts = !ReferenceEquals(_subtitleFontsOverlay, overlay) || _subtitleFontsKey != loading.Key;", loadBody);
+        Assert.Contains("if (addFonts)\n                    for (var i = 0; i < loading.Stage.FontCount; i++) overlay.AddFont(loading.Stage, i);", loadBody);
+        Assert.Contains("_subtitleFontsOverlay = overlay;", loadBody);
+        Assert.Contains("_subtitleFontsKey = loading.Key;", loadBody);
+
+        var clearStart = source.IndexOf("private void ClearSubtitles()", StringComparison.Ordinal);
+        var disposeStart = source.IndexOf("private void DisposeSubtitles(", clearStart, StringComparison.Ordinal);
+        var clearBody = source[clearStart..disposeStart];
+        Assert.DoesNotContain("_subtitleFontsOverlay = null;", clearBody);
+
+        var disposeEnd = source.IndexOf("#if DEBUG_SERVER", disposeStart, StringComparison.Ordinal);
+        var disposeBody = source[disposeStart..disposeEnd];
+        Assert.Contains("_subtitleFontsOverlay = null;", disposeBody);
+        Assert.Contains("_subtitleFontsKey = null;", disposeBody);
+        Assert.True(disposeBody.IndexOf("overlay.Dispose", StringComparison.Ordinal)
+            < disposeBody.IndexOf("SetSubtitlePayload(null);", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// Opt-in 46 MiB font-bundle + 2 MiB ASS benchmark comparing C# GetSubtitleAsync+GetSubtitleFontsAsync
     /// against Rust StageSubtitleAsync. Skipped by default to keep the normal test suite fast; run with
@@ -368,6 +398,9 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
         var csText = await media.GetSubtitleAsync(source, CancellationToken.None);
         var csFonts = await media.GetSubtitleFontsAsync(source, CancellationToken.None);
         var csAllocDelta = GC.GetTotalAllocatedBytes(precise: true) - csAllocBefore;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
         var csRetained = GC.GetTotalMemory(forceFullCollection: true) - csMemBefore;
         Assert.Equal(textBytes.Length, csText.Length);
         Assert.Equal(fontCount, csFonts.Count);
@@ -399,21 +432,21 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
             sampleCts.Cancel();
             await sampler;
             var rsAllocDelta = GC.GetTotalAllocatedBytes(precise: true) - rsAllocBefore;
-            var rsRetained = GC.GetTotalMemory(forceFullCollection: true) - rsMemBefore;
+            var rsRetained = Math.Max(0, GC.GetTotalMemory(forceFullCollection: true) - rsMemBefore);
             var nativeLive = bale_core_debug_heap_bytes();
             Assert.Equal(textBytes.Length, staged.TextLength);
             Assert.Equal(fontCount, staged.FontCount);
 
-            var line = $"BENCH wire_json={fontJson.Length / (1024.0 * 1024.0):0.2}MiB text={textBytes.Length / (1024.0 * 1024.0):0.2}MiB | "
-                + $"C# alloc={csAllocDelta / (1024.0 * 1024.0):0.2}MiB retained={csRetained / (1024.0 * 1024.0):0.2}MiB | "
-                + $"Rust managed_alloc={rsAllocDelta / (1024.0 * 1024.0):0.3}MiB managed_retained={rsRetained / (1024.0 * 1024.0):0.3}MiB "
-                + $"native_live={(nativeLive > nativeBefore ? nativeLive - nativeBefore : 0) / (1024.0 * 1024.0):0.2}MiB "
-                + $"native_peak={(nativePeak > nativeBefore ? nativePeak - nativeBefore : 0) / (1024.0 * 1024.0):0.2}MiB";
+            var line = $"BENCH wire_json={fontJson.Length / (1024.0 * 1024.0):F2}MiB text={textBytes.Length / (1024.0 * 1024.0):F2}MiB | "
+                + $"C# alloc={csAllocDelta / (1024.0 * 1024.0):F2}MiB retained={csRetained / (1024.0 * 1024.0):F2}MiB | "
+                + $"Rust managed_alloc={rsAllocDelta / (1024.0 * 1024.0):F3}MiB managed_retained={rsRetained / (1024.0 * 1024.0):F3}MiB "
+                + $"native_live={(nativeLive > nativeBefore ? nativeLive - nativeBefore : 0) / (1024.0 * 1024.0):F2}MiB "
+                + $"native_peak={(nativePeak > nativeBefore ? nativePeak - nativeBefore : 0) / (1024.0 * 1024.0):F2}MiB";
             output.WriteLine(line);
             Console.WriteLine(line);
         }
         var nativeAfterDispose = bale_core_debug_heap_bytes();
-        var afterLine = $"BENCH after_dispose native_delta={(nativeAfterDispose > nativeBefore ? nativeAfterDispose - nativeBefore : 0) / (1024.0 * 1024.0):0.3}MiB";
+        var afterLine = $"BENCH after_dispose native_delta={(nativeAfterDispose > nativeBefore ? nativeAfterDispose - nativeBefore : 0) / (1024.0 * 1024.0):F3}MiB";
         output.WriteLine(afterLine);
         Console.WriteLine(afterLine);
     }

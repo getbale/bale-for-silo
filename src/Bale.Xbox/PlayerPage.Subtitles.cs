@@ -41,6 +41,10 @@ public sealed partial class PlayerPage
     // One native load at a time, so a superseded load can be cleared before its successor's track lands.
     private readonly SemaphoreSlim _subtitleLoads = new(1, 1);
     private SubtitlePayload? _subtitlePayload;
+    // Overlay instance + cache key whose embedded fonts have already been registered with libass.
+    // Kept across ClearSubtitles (same ASS_Library); cleared when the overlay is disposed.
+    private SubtitleOverlay? _subtitleFontsOverlay;
+    private string? _subtitleFontsKey;
     // Bumped by every clear: a load that started before it must not leave its track on screen.
     private int _subtitleGeneration;
     // SubtitleArtifactV3.timing_origin_seconds of the loaded track: cue time 0 sits at this source time.
@@ -317,15 +321,22 @@ public sealed partial class PlayerPage
             }
             var loading = payload;
             var style = SubtitleStyle(attempt.Client);
+            var addFonts = !ReferenceEquals(_subtitleFontsOverlay, overlay) || _subtitleFontsKey != loading.Key;
             // Fonts first: add_font applies to the next load. Copying up to 32 MiB of fonts and parsing
             // the script block, so neither runs on the UI thread; SubtitleOverlay.Dispose waits for them.
             var hr = await Task.Run(() =>
             {
                 // A font that fails to register is not fatal: libass falls back to system fonts.
-                for (var i = 0; i < loading.Stage.FontCount; i++) overlay.AddFont(loading.Stage, i);
+                if (addFonts)
+                    for (var i = 0; i < loading.Stage.FontCount; i++) overlay.AddFont(loading.Stage, i);
                 return overlay.LoadText(source.Format, loading.Text, style);
             });
             if (!ReferenceEquals(_subtitles, overlay)) return; // Disposed meanwhile; nothing is on screen.
+            if (addFonts)
+            {
+                _subtitleFontsOverlay = overlay;
+                _subtitleFontsKey = loading.Key;
+            }
             if (!Current())
             {
                 // The mount changed during the parse, after its own clear: this track belongs to the old
@@ -442,6 +453,8 @@ public sealed partial class PlayerPage
         _subtitleGeneration++;
         StopPgsSubtitles();
         _subtitleTimingOrigin = 0;
+        _subtitleFontsOverlay = null;
+        _subtitleFontsKey = null;
         if (_subtitles is { } overlay)
         {
             _subtitles = null;
