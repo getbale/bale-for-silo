@@ -80,6 +80,7 @@ public sealed record MediaCard(
             RemainingMinutes = null,
             LandscapeArt = art,
             ImageUrl = spoilerArtwork is null ? ImageUrl : WideCardArtwork.ImageUrl(art),
+            BackdropUrl = spoilerArtwork is null ? BackdropUrl : spoilerArtwork.SelectBackdrop(BackdropUrl, started: played),
         };
     }
 

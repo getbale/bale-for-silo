@@ -861,7 +861,11 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
             }).ToList());
             RememberHomeRows();
         }
-        if (_shownMarquee?.Card.ContentId == view.Card.ContentId) ShowFacts(view.Card);
+        if (_shownMarquee?.Card.ContentId == view.Card.ContentId)
+        {
+            ShowFacts(view.Card);
+            if (!CompactMarquee) ShowMarqueeBackdrop(view);
+        }
     }
 
     private void OnHomeCardDismissed(MediaCard card)
@@ -1076,7 +1080,12 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
             }
         }
 
-        if (card.BackdropUrl is { } backdrop)
+        ShowMarqueeBackdrop(view);
+    }
+
+    private void ShowMarqueeBackdrop(CardView view)
+    {
+        if (view.Card.BackdropUrl is { } backdrop)
         {
             // TvRootHeroBackdrop.kt crossfades the old art into its replacement, never via black.
             _art?.Show(backdrop);

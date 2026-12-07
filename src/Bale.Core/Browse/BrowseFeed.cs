@@ -488,7 +488,7 @@ public sealed partial class BrowseFeed
         || CardMenu.IsProgressRow(section.SectionType ?? string.Empty);
 
     private CalendarArtwork.CardArt? LandscapeArtwork(CatalogItem item, bool isEpisode, bool showTitleArt,
-        EpisodeImagePreference episodeImages, out WideCardArtwork.SpoilerArtwork? spoilerArtwork)
+        EpisodeImagePreference episodeImages, Uri? marqueeBackdrop, out WideCardArtwork.SpoilerArtwork? spoilerArtwork)
     {
         spoilerArtwork = null;
         var backdrop = Resolve(item.BackdropUrl);
@@ -496,14 +496,15 @@ public sealed partial class BrowseFeed
         var isStill = isEpisode && item.BackdropIsEpisodeStill != false
             && (item.BackdropIsEpisodeStill == true || backdrop != seriesBackdrop);
         var still = isStill ? backdrop : null;
-        var wide = (isStill ? null : backdrop) ?? seriesBackdrop;
+        var wide = isStill ? seriesBackdrop : backdrop ?? seriesBackdrop;
         if (still is not null && episodeImages != EpisodeImagePreference.HideUnwatched)
             return WideCardArtwork.Title(still, wide, null, null, showTitleArt);
+        if (still == wide) wide = null;
 
         var fallback = Fallback();
         if (still is null) return fallback;
 
-        spoilerArtwork = new(still, fallback);
+        spoilerArtwork = new(still, fallback, BackdropUsesStill: marqueeBackdrop == still);
         var started = CalendarArtwork.Started(item.UserState?.Played, item.ItemSource == "in_progress" ? true : null, item.PositionSeconds);
         return spoilerArtwork.Select(started == true);
 
@@ -526,13 +527,16 @@ public sealed partial class BrowseFeed
     {
         var isEpisode = item.Type == "episode";
         var title = isEpisode && !string.IsNullOrEmpty(item.SeriesTitle) ? item.SeriesTitle! : item.Title ?? string.Empty;
+        var backdrop = Resolve(isEpisode ? item.SeriesBackdropUrl ?? item.BackdropUrl : item.BackdropUrl);
 
         WideCardArtwork.SpoilerArtwork? spoilerArtwork = null;
-        var art = shape == CardShape.Landscape ? LandscapeArtwork(item, isEpisode, showTitleArt, episodeImages, out spoilerArtwork) : null;
+        var art = shape == CardShape.Landscape
+            ? LandscapeArtwork(item, isEpisode, showTitleArt, episodeImages, backdrop, out spoilerArtwork) : null;
         var image = shape == CardShape.Landscape
             ? WideCardArtwork.ImageUrl(art)
             : Resolve(isEpisode ? item.SeriesPosterUrl ?? item.PosterUrl : item.PosterUrl);
-        var backdrop = Resolve(isEpisode ? item.SeriesBackdropUrl ?? item.BackdropUrl : item.BackdropUrl);
+        if (spoilerArtwork is not null)
+            backdrop = spoilerArtwork.SelectBackdrop(backdrop, started: art?.Kind == CalendarArtwork.ArtKind.Still);
 
         return new MediaCard(
             item.ContentId ?? string.Empty,

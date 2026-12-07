@@ -136,6 +136,36 @@ public class BrowseFeedTests
         Assert.Equal(started.ImageUrl, watched.ImageUrl);
     }
 
+    [Theory]
+    [InlineData("/wide", "/wide", "/wide")]
+    [InlineData(null, "/still", null)]
+    [InlineData("/still", "/still", null)]
+    public void UnwatchingAProtectedProgressEpisodeKeepsOnlyASafeMarqueeBackdrop(string? seriesBackdrop,
+        string? startedBackdrop, string? unstartedBackdrop)
+    {
+        var feed = Feed();
+        var episode = new CatalogItem
+        {
+            Type = "episode",
+            BackdropUrl = "/still",
+            BackdropIsEpisodeStill = true,
+            SeriesBackdropUrl = seriesBackdrop,
+            SeriesPosterUrl = "/poster",
+            ItemSource = "in_progress",
+            PositionSeconds = 900,
+        };
+        var started = feed.ToCard(episode, CardShape.Landscape, episodeImages: EpisodeImagePreference.HideUnwatched);
+        Assert.Equal(feed.Resolve(startedBackdrop), started.BackdropUrl);
+
+        var unwatched = started.WithPlayed(false);
+        episode.ItemSource = null;
+        episode.PositionSeconds = 0;
+        var reread = feed.ToCard(episode, CardShape.Landscape, episodeImages: EpisodeImagePreference.HideUnwatched);
+        Assert.Equal(feed.Resolve(unstartedBackdrop), unwatched.BackdropUrl);
+        Assert.Equal(unwatched.BackdropUrl, reread.BackdropUrl);
+        Assert.Equal(started.BackdropUrl, reread.WithPlayed(true).BackdropUrl);
+    }
+
     [Fact]
     public void MovieRowIsPosterWithMetaLine()
     {
