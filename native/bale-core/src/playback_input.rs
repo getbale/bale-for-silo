@@ -3,45 +3,7 @@
 
 use std::collections::HashSet;
 
-/// .NET `Math.Max(double, double)` semantics: NaN propagates, `+0.0` beats `-0.0`.
-#[inline]
-fn dotnet_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() {
-        return a;
-    }
-    if b.is_nan() {
-        return b;
-    }
-    if a > b {
-        a
-    } else if b > a {
-        b
-    } else if a == 0.0 {
-        if a.is_sign_positive() { a } else { b }
-    } else {
-        a
-    }
-}
-
-/// .NET `Math.Min(double, double)` semantics: NaN propagates, `-0.0` beats `+0.0`.
-#[inline]
-fn dotnet_min(a: f64, b: f64) -> f64 {
-    if a.is_nan() {
-        return a;
-    }
-    if b.is_nan() {
-        return b;
-    }
-    if a < b {
-        a
-    } else if b < a {
-        b
-    } else if a == 0.0 {
-        if a.is_sign_negative() { a } else { b }
-    } else {
-        a
-    }
-}
+use crate::dotnet::{dotnet_max, dotnet_min};
 
 // --- PlaybackControlsState ---
 
