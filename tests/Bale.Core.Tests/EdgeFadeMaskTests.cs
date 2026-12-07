@@ -31,7 +31,6 @@ public sealed class EdgeFadeMaskTests
 
         Assert.Equal(tokens.TopBarBottom, band.Top);
         Assert.Equal(tokens.InfoBox.Logo.Top, band.Bottom);
-        Assert.Equal(tokens.GapMedium, band.Height);
         Assert.Equal(0, mask.Opacity(tokens.SafeTop));
         Assert.Equal(0, mask.Opacity(band.Top));
         Assert.Equal(0.5, mask.Opacity(band.Top + band.Height / 2));

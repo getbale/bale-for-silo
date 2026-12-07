@@ -250,6 +250,8 @@ public sealed class UiTokensSpecTests
         Assert.Equal(personHeadingTop + personHeadingToArt, t.PersonFirstArtTop);
         tokens.UnionWith([nameof(t.PersonFilterTop), nameof(t.PersonFirstArtTop)]);
         Band(nameof(t.InfoBox), "pages.info.logo", t.InfoBox.Logo);
+        Token(nameof(t.InfoBoxTopFade), "derived.top_bar_bottom", t.InfoBoxTopFade.Top);
+        Token(nameof(t.InfoBoxTopFade), "pages.info.logo.top", t.InfoBoxTopFade.Bottom);
         Band(nameof(t.InfoBox), "pages.info.metadata", t.InfoBox.Metadata);
         Band(nameof(t.InfoBox), "pages.info.synopsis", t.InfoBox.Synopsis);
         Band(nameof(t.InfoBox), "pages.info.details", t.InfoBox.Details);
