@@ -686,7 +686,13 @@ jobs:
               'bale_core_signals_invalidate', 'bale_core_signals_note_request_failed', 'bale_core_signals_note_data_arrived',
               'bale_core_signals_plan_has_run', 'bale_core_start_budget_create', 'bale_core_start_budget_destroy',
               'bale_core_start_budget_update', 'bale_core_start_budget_remaining',
-              'bale_core_home_events_create', 'bale_core_home_events_destroy', 'bale_core_home_events_call')
+              'bale_core_home_events_create', 'bale_core_home_events_destroy', 'bale_core_home_events_call',
+              'bale_core_controls_state_init', 'bale_core_controls_state_show', 'bale_core_controls_state_input',
+              'bale_core_controls_state_hide', 'bale_core_controls_state_should_hide',
+              'bale_core_scrub_init', 'bale_core_scrub_nudge', 'bale_core_scrub_commit', 'bale_core_scrub_cancel',
+              'bale_core_hold_scan_init', 'bale_core_hold_scan_press', 'bale_core_hold_scan_tick', 'bale_core_hold_scan_release',
+              'bale_core_remote_key_action', 'bale_core_chapters_target',
+              'bale_core_transport_dedup_init', 'bale_core_transport_dedup_accept_key', 'bale_core_transport_dedup_accept_system')
             # Frame delivery/trace is debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',

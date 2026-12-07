@@ -1,5 +1,6 @@
 using System.Globalization;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
@@ -8,30 +9,29 @@ namespace Bale.Core.Playback;
 /// <see cref="HideAfterMs"/> without input (also while paused, the owner's design), never while a
 /// scrub preview is open.
 /// </summary>
-public sealed class PlaybackControlsState(long hideAfterMs = PlaybackControlsState.HideAfterMs)
+public sealed class PlaybackControlsState
 {
     /// <summary>TvPlayerScreen.kt CONTROLS_AUTO_HIDE_MS.</summary>
     public const long HideAfterMs = 5_000;
 
-    private long _lastInput;
+    private NativeControlsState _state;
 
-    public bool Visible { get; private set; }
-
-    public void Show(long nowMs)
+    public PlaybackControlsState(long hideAfterMs = HideAfterMs)
     {
-        Visible = true;
-        _lastInput = nowMs;
+        BaleCorePlaybackInput.bale_core_controls_state_init(ref _state, hideAfterMs);
     }
+
+    public bool Visible => _state.Visible != 0;
+
+    public void Show(long nowMs) => BaleCorePlaybackInput.bale_core_controls_state_show(ref _state, nowMs);
 
     /// <summary>Any key while the controls are up keeps them up.</summary>
-    public void Input(long nowMs)
-    {
-        if (Visible) _lastInput = nowMs;
-    }
+    public void Input(long nowMs) => BaleCorePlaybackInput.bale_core_controls_state_input(ref _state, nowMs);
 
-    public void Hide() => Visible = false;
+    public void Hide() => BaleCorePlaybackInput.bale_core_controls_state_hide(ref _state);
 
-    public bool ShouldHide(long nowMs, bool scrubbing) => Visible && !scrubbing && nowMs - _lastInput >= hideAfterMs;
+    public bool ShouldHide(long nowMs, bool scrubbing) =>
+        BaleCorePlaybackInput.bale_core_controls_state_should_hide(in _state, nowMs, (byte)(scrubbing ? 1 : 0)) != 0;
 }
 
 /// <summary>
@@ -42,28 +42,30 @@ public sealed class PlaybackScrub
 {
     public const double StepSeconds = 10;
 
-    public double? Preview { get; private set; }
+    private NativeScrubState _state;
 
-    public bool Active => Preview is not null;
-
-    public double Nudge(double position, double? duration, bool forward)
+    public PlaybackScrub()
     {
-        var origin = Preview ?? position;
-        var target = Math.Max(0, (double.IsFinite(origin) ? origin : 0) + (forward ? StepSeconds : -StepSeconds));
-        if (duration is > 0 and { } end && double.IsFinite(end)) target = Math.Min(target, end);
-        Preview = target;
-        return target;
+        BaleCorePlaybackInput.bale_core_scrub_init(ref _state);
     }
+
+    public double? Preview => _state.HasPreview != 0 ? _state.Preview : null;
+
+    public bool Active => _state.HasPreview != 0;
+
+    public double Nudge(double position, double? duration, bool forward) =>
+        BaleCorePlaybackInput.bale_core_scrub_nudge(
+            ref _state,
+            position,
+            (byte)(duration.HasValue ? 1 : 0),
+            duration.GetValueOrDefault(),
+            (byte)(forward ? 1 : 0));
 
     /// <summary>The target to seek to, or null when there was no preview.</summary>
-    public double? Commit()
-    {
-        var target = Preview;
-        Preview = null;
-        return target;
-    }
+    public double? Commit() =>
+        BaleCorePlaybackInput.bale_core_scrub_commit(ref _state, out var target) != 0 ? target : null;
 
-    public void Cancel() => Preview = null;
+    public void Cancel() => BaleCorePlaybackInput.bale_core_scrub_cancel(ref _state);
 }
 
 /// <summary>The title block above the scrubber (TvPlayerScreen.kt tvPlayerEyebrow).</summary>
@@ -102,53 +104,42 @@ public static class PlaybackControlsText
 /// first) and moves a preview at <see cref="ContentSecondsPerSecond"/> until the release, which
 /// commits it as one seek. No speed ladder.
 /// </summary>
-public sealed class PlaybackHoldScan(long delayMs = PlaybackHoldScan.DelayMs, double rate = PlaybackHoldScan.ContentSecondsPerSecond)
+public sealed class PlaybackHoldScan
 {
     /// <summary>Long enough to tell a tap from a hold, short enough that a hold scans at once.</summary>
     public const long DelayMs = 250;
     public const double ContentSecondsPerSecond = 60;
 
-    private int _direction;
-    private long _pressedAt;
-    private long _lastTick;
+    private NativeHoldScanState _state;
+
+    public PlaybackHoldScan(long delayMs = DelayMs, double rate = ContentSecondsPerSecond)
+    {
+        BaleCorePlaybackInput.bale_core_hold_scan_init(ref _state, delayMs, rate);
+    }
 
     /// <summary>The scan's preview; null until the hold has lasted the delay.</summary>
-    public double? Target { get; private set; }
+    public double? Target => _state.HasTarget != 0 ? _state.Target : null;
 
-    public bool Held => _direction != 0;
+    public bool Held => _state.Direction != 0;
 
-    public int Direction => _direction;
+    public int Direction => _state.Direction;
 
-    public void Press(bool forward, long nowMs)
-    {
-        _direction = forward ? 1 : -1;
-        _pressedAt = _lastTick = nowMs;
-        Target = null;
-    }
+    public void Press(bool forward, long nowMs) =>
+        BaleCorePlaybackInput.bale_core_hold_scan_press(ref _state, (byte)(forward ? 1 : 0), nowMs);
 
     /// <summary>Advance a running scan; <paramref name="origin"/> seeds it when the delay has just passed.</summary>
-    public double? Tick(long nowMs, double origin, double? duration)
-    {
-        if (_direction == 0 || nowMs - _pressedAt < delayMs) return null;
-        if (Target is not { } current)
-        {
-            current = double.IsFinite(origin) ? Math.Max(0, origin) : 0;
-            _lastTick = nowMs;
-        }
-        else current += _direction * rate * (nowMs - _lastTick) / 1000.0;
-        _lastTick = nowMs;
-        current = Math.Max(0, current);
-        if (duration is > 0 and { } end && double.IsFinite(end)) current = Math.Min(current, end);
-        Target = current;
-        return current;
-    }
+    public double? Tick(long nowMs, double origin, double? duration) =>
+        BaleCorePlaybackInput.bale_core_hold_scan_tick(
+            ref _state,
+            nowMs,
+            origin,
+            (byte)(duration.HasValue ? 1 : 0),
+            duration.GetValueOrDefault(),
+            out var target) != 0
+            ? target
+            : null;
 
     /// <summary>The release: the scan's target to seek to, or null for a plain tap.</summary>
-    public double? Release()
-    {
-        var target = Target;
-        _direction = 0;
-        Target = null;
-        return target;
-    }
+    public double? Release() =>
+        BaleCorePlaybackInput.bale_core_hold_scan_release(ref _state, out var target) != 0 ? target : null;
 }

@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Playback;
 
 /// <summary>The player's intent for one controller, remote or keyboard key.</summary>
@@ -67,33 +69,13 @@ public static class PlaybackRemoteKeys
     /// <param name="cleanPlayback">No controls or other focus-owning surface on screen.</param>
     /// <param name="modifier">Ctrl/Alt/Windows held: Space is then a system shortcut.</param>
     public static PlaybackKeyAction Action(int key, bool keyDown, bool firstDown, bool cleanPlayback = true,
-        bool modifier = false)
-    {
-        PlaybackKeyAction FirstPress(PlaybackKeyAction action) =>
-            keyDown && firstDown ? action : PlaybackKeyAction.ConsumeOnly;
-
-        return key switch
-        {
-            Space when modifier => PlaybackKeyAction.None,
-            // The console delivers A as Space (seen with injected input), so Space is A: on clean
-            // playback it pauses and shows the controls; with them up it presses the focused button.
-            Space when !cleanPlayback => PlaybackKeyAction.None,
-            Space => FirstPress(PlaybackKeyAction.Select),
-            MediaPlayPause => FirstPress(PlaybackKeyAction.PlayPause),
-            MediaStop => FirstPress(PlaybackKeyAction.Stop),
-            GamepadLeftTrigger or J or MediaPreviousTrack => FirstPress(PlaybackKeyAction.SkipBack),
-            GamepadRightTrigger or L or MediaNextTrack => FirstPress(PlaybackKeyAction.SkipForward),
-            GamepadMenu => FirstPress(PlaybackKeyAction.OpenOptions),
-            GamepadLeftShoulder or PageUp => FirstPress(PlaybackKeyAction.PreviousChapter),
-            GamepadRightShoulder or PageDown => FirstPress(PlaybackKeyAction.NextChapter),
-            _ when !cleanPlayback => PlaybackKeyAction.None,
-            GamepadA or Enter => FirstPress(PlaybackKeyAction.Select),
-            Left or Up or Right or Down or GamepadDPadUp or GamepadDPadDown or GamepadDPadLeft or GamepadDPadRight
-                or GamepadLeftThumbstickUp or GamepadLeftThumbstickDown or GamepadLeftThumbstickLeft
-                or GamepadLeftThumbstickRight => FirstPress(PlaybackKeyAction.RevealControls),
-            _ => PlaybackKeyAction.None,
-        };
-    }
+        bool modifier = false) =>
+        (PlaybackKeyAction)BaleCorePlaybackInput.bale_core_remote_key_action(
+            key,
+            (byte)(keyDown ? 1 : 0),
+            (byte)(firstDown ? 1 : 0),
+            (byte)(cleanPlayback ? 1 : 0),
+            (byte)(modifier ? 1 : 0));
 }
 
 /// <summary>Bumper chapter jumps.</summary>
@@ -108,23 +90,36 @@ public static class PlaybackChapters
     /// <see cref="RestartWindowSeconds"/> of the current start (the start of the title before the
     /// first chapter). Null when there is nowhere to go.
     /// </summary>
-    public static double? Target(IEnumerable<double?> starts, double position, bool forward)
+    public static unsafe double? Target(IEnumerable<double?> starts, double position, bool forward)
     {
-        var ordered = starts.OfType<double>().Where(start => double.IsFinite(start) && start >= 0)
-            .Distinct().Order().ToList();
-        if (ordered.Count == 0 || !double.IsFinite(position)) return null;
-        if (forward)
+        var flat = starts is ICollection<double?> coll
+            ? new double[coll.Count]
+            : null;
+        if (flat is not null)
         {
-            foreach (var start in ordered)
-                if (start > position + 0.5) return start;
-            return null;
+            var i = 0;
+            foreach (var s in starts)
+                flat[i++] = s ?? double.NaN;
+        }
+        else
+        {
+            var list = new List<double>();
+            foreach (var s in starts)
+                list.Add(s ?? double.NaN);
+            flat = list.ToArray();
         }
 
-        var current = ordered.LastOrDefault(start => start <= position + 0.5, double.NaN);
-        if (!double.IsNaN(current) && position - current > RestartWindowSeconds) return current;
-        var previous = ordered.LastOrDefault(start => start < (double.IsNaN(current) ? position : current) - 0.001, double.NaN);
-        if (!double.IsNaN(previous)) return previous;
-        return position > 0.5 ? 0 : null;
+        fixed (double* ptr = flat)
+        {
+            return BaleCorePlaybackInput.bale_core_chapters_target(
+                ptr,
+                (nuint)flat.Length,
+                position,
+                (byte)(forward ? 1 : 0),
+                out var target) != 0
+                ? target
+                : null;
+        }
     }
 }
 
@@ -133,24 +128,20 @@ public static class PlaybackChapters
 /// media controls. A toggle and an explicit Play/Pause from the other route within the window are
 /// one press, so the second is dropped (otherwise a pause would immediately resume).
 /// </summary>
-public sealed class PlaybackTransportDedup(long windowMs = 500)
+public sealed class PlaybackTransportDedup
 {
-    private long _lastKey = long.MinValue / 2;
-    private long _lastSystem = long.MinValue / 2;
+    private NativeTransportDedupState _state;
+
+    public PlaybackTransportDedup(long windowMs = 500)
+    {
+        BaleCorePlaybackInput.bale_core_transport_dedup_init(ref _state, windowMs);
+    }
 
     /// <summary>A Play/Pause key press at <paramref name="nowMs"/>; false when the system route just acted.</summary>
-    public bool AcceptKey(long nowMs)
-    {
-        if (nowMs - _lastSystem < windowMs) return false;
-        _lastKey = nowMs;
-        return true;
-    }
+    public bool AcceptKey(long nowMs) =>
+        BaleCorePlaybackInput.bale_core_transport_dedup_accept_key(ref _state, nowMs) != 0;
 
     /// <summary>A system media control Play or Pause; false when a key just acted.</summary>
-    public bool AcceptSystem(long nowMs)
-    {
-        if (nowMs - _lastKey < windowMs) return false;
-        _lastSystem = nowMs;
-        return true;
-    }
+    public bool AcceptSystem(long nowMs) =>
+        BaleCorePlaybackInput.bale_core_transport_dedup_accept_system(ref _state, nowMs) != 0;
 }
