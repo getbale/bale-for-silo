@@ -598,6 +598,9 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
   a labelled pill ("Back", upstream `common_back`) growing toward the screen's centre, its outer edge fixed on the
   content edge; no accent bar (it is not a page). Mirrored in RTL: on the left edge, the glyph flipped, the wordmark
   on the right. Nothing else on the page moves: content starts where it does under the top bar.
+  Scrolling content under the back bar (Detail's info box and rows, Person's header and grid) fades out between
+  the bar's bottom and the info box's logo top, so at rest nothing is faded; the backdrop stays still and unmasked
+  (owner 12-07).
 - **Icons** (owner 12-05): Lucide (`lucide-static`, ISC licence; note it in THIRD_PARTY_NOTICES when built),
   replacing Segoe MDL2 glyphs app-wide as pages move. Drawn from their SVG paths (XAML `Path`, 24-unit grid scaled),
   stroke 2 at the 24 grid by default, round caps and joins; large icons (empty states) may use 1.5. Fill only for a
