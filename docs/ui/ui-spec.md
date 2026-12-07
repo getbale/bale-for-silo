@@ -466,7 +466,11 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    photo in the logo slot and the name beside it, birth details, 2-line bio (opens in full), details line ("Actor ·
    N titles in your library"); first row "In Your Library" with type filter pills on the heading line (All N first,
    then Movies / Series / Music / Audiobooks only when nonzero, as Bale already loads them). Silo returns library
-   titles only, so no not-in-library cards.
+   titles only, so no not-in-library cards. The bio opens in full like Detail's synopsis (PM-Movie-2): Up from the
+   first row focuses it, Select opens the reader (name, birth line, full bio, Close). States (12-07, no render):
+   no photo = the round slot keeps its size, surface fill, up to two initials centred in the dialog-title text,
+   secondary colour; no bio = the bio lines collapse with no focus stop; loading and error/Retry as the grid pages.
+   Counts only where Bale already has the number.
 8. **Settings.** Categories in the first quarter, rows (label, value, ›) in the rest, a help line under the rows.
    Appearance → **Accent colour** (owner 12-05, §2.2 Override; per profile, stored locally). The chooser matches the
    server's admin accent chooser (owner 12-07; silo-server `web/src/pages/admin-settings/AppearanceSettings.tsx`,
