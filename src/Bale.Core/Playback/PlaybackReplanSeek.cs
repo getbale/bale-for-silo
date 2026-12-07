@@ -1,3 +1,4 @@
+using Bale.Core.Native;
 using Bale.Core.Api.Models;
 
 namespace Bale.Core.Playback;
@@ -19,9 +20,8 @@ public static class PlaybackReplanSeek
     public static bool StartsAt(PlaybackPlan plan, double seek)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (!double.IsFinite(seek) || seek < 0) return false;
-        if (Math.Abs(PlaybackTimeline.From(plan.Timeline).SourceStartSeconds - seek) <= SettleToleranceSeconds) return true;
         var hls = string.Equals(plan.Stream?.Protocol, "hls", StringComparison.OrdinalIgnoreCase);
-        return new PlaybackSeek(seek).CanSeekInMount(plan, hls, canSeek: true);
+        return BaleCorePlaybackSeek.bale_core_seek_starts_at(
+            new(plan), seek, BaleCorePlaybackSeek.TimeSpanLimit, Convert.ToByte(hls)) != 0;
     }
 }

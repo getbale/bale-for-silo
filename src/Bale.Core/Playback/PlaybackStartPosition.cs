@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Playback;
 
 /// <summary>
@@ -22,10 +24,7 @@ public static class PlaybackStartPosition
 
     /// <summary>resolvePlaybackStartPosition: the position after the server answers.</summary>
     public static double Resolve(double? overridePosition, double sessionPosition, double? detailPosition) =>
-        overridePosition is { } o && double.IsFinite(o) && o >= 0 ? o
-        : double.IsFinite(sessionPosition) && sessionPosition > 0 ? sessionPosition
-        : detailPosition is { } d && double.IsFinite(d) && d > 0 ? d
-        : 0;
+        BaleCorePlaybackSeek.bale_core_seek_resolve_start(new(overridePosition), sessionPosition, new(detailPosition));
 
     /// <summary>applyResumeRewind: a genuine resume starts a few seconds early; overrides never move.</summary>
     public static double ApplyResumeRewind(double resolvedStartPosition, bool isExplicitOverride, double rewindSeconds)

@@ -676,10 +676,17 @@ slice follows the usual pattern: the C# wrapper keeps its API and the existing C
 | 2 | Focus decisions (done) | ~410 | Browse/FocusRouter.cs, FocusMap.cs | Ported to `focus_router.rs` / `abi_focus_router.rs` (immutable `SafeHandle` cached per `FocusMap`, fixed-layout per-move args/results with no per-move string allocations); `FocusRouterTests`, `GridFocusRouterTests`, `CalendarFocusMapTests`, `SearchFocusMapTests` pass unchanged, plus `RustPortFocusRouterDifferentialTests` |
 | 3 | Track preference matching (done) | ~455 | Playback/PlayerTrackPreferences.cs, Detail/PlaybackTrackChoices*.cs | Ported to `track_preferences.rs` over `bale_core_call` (JSON); one module serves both Detail and the player while keeping each path's current owner-key, bounds and subtitle-identity rules; `PlayerTrackPreferencesTests`, `SeriesAudioChoiceTests`, `PlaybackSelectorTests` pass unchanged, plus `RustPortTrackPreferencesDifferentialTests` |
 | 4 | Remote/hold-key input state (done) | ~310 | Playback/PlaybackControls.cs, PlaybackRemoteKeys.cs | Ported to `playback_input.rs` / `abi_playback_input.rs` (`#[repr(C)]` state structs owned by C# wrappers, no heap handles or per-call allocations; `PlaybackControlsText` stays in C#); `PlaybackControlsTests`, `PlaybackRemoteKeysTests`, `DebugPlaybackControlTests`, `TrailerLaunchTests` pass unchanged, plus `RustPortPlaybackInputDifferentialTests` |
-| 5 | Seek maths and decisions | ~350 | Playback/PlaybackTimeline.cs, PlaybackSeek.cs, PlaybackReplanSeek.cs, branches of Xbox PlayerPage.Seek.cs | HLS origins, unknown duration, near-end rounding |
+| 5 | Seek maths and decisions (done) | ~120 | Playback/PlaybackTimeline.cs, PlaybackSeek.cs, PlaybackReplanSeek.cs, PlaybackStartPosition.cs, branches of Xbox PlayerPage.Seek.cs | Ported to `playback_seek.rs` / `abi_playback_seek.rs` (fixed-layout scalars and nullable seconds, no per-call allocations); `PlaybackTimelineTests`, `PlaybackSeekTests`, `PlaybackReplanSeekTests`, `PlaybackStartPositionTests` plus `RustPortSeekDifferentialTests` |
 | 6 | Production D3D11 decoder probe | ~200 | Xbox Services/HardwareDecodeProbe.cs | Done (`native/bale-gpu/src/decode_probe.rs`): typed `windows-rs` D3D11 video-device walk, versioned report struct + `bale_gpu_decode_probe_release`, thin C# wrapper |
 | 7 | Progress/stop receipt rules | ~340 | Playback/PlaybackProgressReporter.cs, PlaybackJournal.cs | Pure transitions only; C# keeps the writer, save-before-send order, HTTP. Highest risk |
 | later | Throughput evidence, PGS scheduling, layout formulas, subtitle/font staging, gradient staging | | | Subtitle staging is mainly a memory win (font bundles up to 46 MiB on the wire); gradients only if profiling says so |
+
+In slice 5, `PlayerPage.Seek.cs` still owns mount and player state reads, the forward-only HLS check
+that gates the `CanSeek` read, route composition (native, remount or reanchor), queue and replan
+coordination, remount/reanchor execution, lifecycle and watchdog handling, logging, feedback and
+progress reporting. The HLS wiring test checks the page's route expressions directly. Rust supplies
+mount eligibility, source request validity and the native position tolerance.
+The page uses the ported timeline and skip policy for origin mapping and target clamping.
 
 1 and 6 touch different files and can run in parallel. Rejected: DebugServer and debug probes, Kiota feeds/auth,
 artwork cache (values are XAML objects), LAN discovery, wholesale XAML view ports. Existing Rust: nothing should move

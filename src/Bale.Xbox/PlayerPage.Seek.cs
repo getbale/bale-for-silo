@@ -111,8 +111,7 @@ public sealed partial class PlayerPage
         {
             if (_attempt is not { Media: { Opened: true, FailureQueued: false, Player: { } player } media } attempt
                 || !IsCurrent(attempt, media)) return new(SeekOutcome.Unavailable);
-            if (!double.IsFinite(request.Seconds) || request.Seconds < 0 || request.Seconds >= TimeSpan.MaxValue.TotalSeconds
-                || _duration is > 0 && request.Seconds > _duration) return new(SeekOutcome.InvalidPosition);
+            if (!PlaybackSeekPolicy.IsValidRequest(request.Seconds, _duration)) return new(SeekOutcome.InvalidPosition);
             // A seek made after a skip ended playback at the end of the file (EndAtSkip) goes back into the file: positions
             // follow the player again. (A seek already running then keeps the end; it started before it.)
             attempt.EndedAt = null;
@@ -161,7 +160,7 @@ public sealed partial class PlayerPage
                 if (paused) player.Pause();
                 // The replacement already mounted at its player_start_seconds. A second native
                 // seek after opening would reintroduce EVENT/live-edge jumps as its clock advances.
-                if (local && Math.Abs(session.Position.TotalSeconds - target) > 0.000001)
+                if (local && PlaybackSeekPolicy.NeedsNativeSeek(session.Position.TotalSeconds, target))
                 {
                     // The seek watchdog (PlayerPage.SeekWatchdog.cs) follows this seek until it lands, past this wait
                     // too, and recovers a seek that never does. Only its debug hang keeps the seek from the source.

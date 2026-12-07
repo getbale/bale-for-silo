@@ -1,3 +1,4 @@
+using Bale.Core.Native;
 using Bale.Core.Api.Models;
 
 namespace Bale.Core.Playback;
@@ -9,16 +10,17 @@ public sealed record PlaybackSeek(double Seconds, bool Pause = false)
     public const int SkipBackSeconds = 10;
     public const int SkipForwardSeconds = 30;
 
-    public double? PlayerPosition(PlaybackTimeline timeline, double? duration) =>
-        !double.IsFinite(Seconds) || Seconds < 0 || duration is > 0 && Seconds > duration ? null
-        : timeline.PlayerForSource(Seconds) is { } player && player < TimeSpan.MaxValue.TotalSeconds ? player : null;
-
-    public static double SkipTarget(double origin, double? duration, bool forward)
+    public double? PlayerPosition(PlaybackTimeline timeline, double? duration)
     {
-        var position = double.IsFinite(origin) ? Math.Max(0, origin) : 0;
-        var target = Math.Max(0, position + (forward ? SkipForwardSeconds : -SkipBackSeconds));
-        return duration is > 0 and { } end && double.IsFinite(end) ? Math.Min(target, end) : target;
+        // Invalid source requests were rejected before the timeline was accessed.
+        if (timeline is null && BaleCorePlaybackSeek.bale_core_seek_valid_request(
+                Seconds, new(duration), double.PositiveInfinity) == 0) return null;
+        return BaleCorePlaybackSeek.bale_core_seek_player_position(
+            Seconds, timeline!.TimelineOffsetSeconds, new(duration), BaleCorePlaybackSeek.TimeSpanLimit).ToNullable();
     }
+
+    public static double SkipTarget(double origin, double? duration, bool forward) =>
+        BaleCorePlaybackSeek.bale_core_seek_skip_target(origin, new(duration), Convert.ToByte(forward));
 
     /// <summary>
     /// PlaybackTimelineSeekPolicy.kt without a player-supplied window override: only the server
@@ -26,19 +28,8 @@ public sealed record PlaybackSeek(double Seconds, bool Pause = false)
     /// but seeking even within it can jump to the moving production edge. Reopen that route at
     /// the requested source time; complete VOD plans still use native seeks.
     /// </summary>
-    public bool CanSeekInMount(PlaybackPlan plan, bool isHls, bool canSeek)
-    {
-        // A progressive remux is forward-only and FFmpeg reads it through a non-seekable input:
-        // protocol §5 routes every seek through the server, whatever the plan's window says.
-        if (PlaybackProgressive.IsProgressive(plan)) return false;
-        if (!canSeek || PlayerPosition(PlaybackTimeline.From(plan.Timeline), plan.Source?.DurationSeconds) is null)
-            return false;
-        var start = plan.Timeline?.SeekWindowStartSeconds;
-        var end = plan.Timeline?.SeekWindowEndSeconds;
-        if (start is { } from && (!double.IsFinite(from) || from < 0 || Seconds < from)
-            || end is { } to && (!double.IsFinite(to) || to < 0 || Seconds > to)
-            || start is { } a && end is { } b && a > b) return false;
-        if (!isHls) return true;
-        return start is not null && end is not null || plan.Timeline?.CanSeekAnywhere == true;
-    }
+    public bool CanSeekInMount(PlaybackPlan plan, bool isHls, bool canSeek) =>
+        BaleCorePlaybackSeek.bale_core_seek_can_seek(
+            plan is null && !canSeek ? default : new(plan!), Seconds, BaleCorePlaybackSeek.TimeSpanLimit,
+            Convert.ToByte(isHls), Convert.ToByte(canSeek)) != 0;
 }
