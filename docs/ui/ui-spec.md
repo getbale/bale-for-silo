@@ -25,7 +25,7 @@ approved. Pending = waiting on an owner decision. Open questions, known gaps and
 | B.2 items 1, 2, 4, 5 (header, grid pages, empty states, Search) | Approved (12-04), built |
 | B.2 item 3 A–Z column | Approved (12-04), built; All as grid glyph built, console-checked 12-05 |
 | B.2 item 6 Calendar (day view, sliding strip, month picker) | Approved 12-05 as **provisional** (upstream calendar unsettled); generators updated and renders approved (12-05); built, day dwell TM-14 console-checked 12-07 |
-| B.2 item 7 Person | Concept approved (12-02); partly on v2 |
+| B.2 item 7 Person | Concept approved (12-02); on v2 behind the preview (12-07) |
 | B.2 item 8 Settings | Draft |
 | B.3 Overlays | Approved (12-02/12-03); on v2 (12-07) |
 | B.4 Components, B.5 State and memory | Approved (12-03); B.4 Pills built, console-checked 12-05 (fade timing not checked) |
@@ -669,9 +669,13 @@ has moved, its code still follows the v1 rules kept in `docs/ui/archive/ui-spec-
 |---|---|
 | Home, library landings, movie and series Detail | yes |
 | Grid pages (CatalogGrid, LibraryCollections), Search, Shell top bar | yes |
-| Person | partly |
+| Person | yes (behind the v2 preview, 12-07) |
 | Overlays (§B.3) | yes |
-| Calendar, Settings | not yet |
+| Calendar | yes (provisional; always on, no preview gate) |
+| Settings | not yet |
+
+Open gap: the loading indicator has no token (Calendar uses the platform default ring; Person and the grid pages a
+shared 32 epx ring with a 24 epx margin).
 
 Once every page reads `LayoutTokens`, a build check fails on literal layout sizes in XAML.
 
