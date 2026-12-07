@@ -31,13 +31,9 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     public PersonPage()
     {
         InitializeComponent();
-        if (LayoutV2.Enabled)
-        {
-            Works.Padding = Works.Padding with { Top = LayoutV2.Tokens.CalendarHeaderTop };
-            EmptyWorks.MoveToViewport(WorksFooter, Root);
-        }
         // PersonDetailView.swift:425-437: TVCatalogGrid's six columns of grid posters.
         _works = MediaGrid.Attach(Works, _cards, MediaGridSpec.Posters, routed: true);
+        if (LayoutV2.Enabled) ConfigureLayoutV2();
         _cardMenu = new CardMenuHost(this, Works, OpenWork, restoreGridCard: RestoreCardMenuFocus);
         _cardMenu.Changed += item => { if (item is CardView view) _entry.Works.UpdateCard(view.Card); };
         _works.CardFocused += (index, _) => _lastFocusedIndex = index;
@@ -48,7 +44,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         Works.ContainerContentChanging += (_, _) => QueuePagingCheck();
         Works.SizeChanged += (_, _) => QueuePagingCheck();
         // Header focus is anchored explicitly; horizontal chip navigation cannot scroll the page.
-        Header.BringIntoViewRequested += (_, args) => args.Handled = true;
+        ((FrameworkElement)Works.Header).BringIntoViewRequested += (_, args) => args.Handled = true;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -118,6 +114,11 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         PersonName.Text = person.Name;
         Initials.Text = person.Initials;
         Initials.Visibility = person.PhotoUrl is null ? Visibility.Visible : Visibility.Collapsed;
+        if (LayoutV2.Enabled)
+        {
+            ShowLayoutV2Profile(person);
+            return;
+        }
         Portrait.Source = person.PhotoUrl is { } photo ? Artwork.Load(photo, width: 150) : null;
         var badges = person.Metadata(DateOnly.FromDateTime(DateTime.Today));
         Metadata.ItemsSource = badges.Select(text => new PersonBadgeView(text)).ToList();
@@ -125,6 +126,11 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         Bio.Text = person.Bio ?? string.Empty;
         Bio.Visibility = person.Bio is null ? Visibility.Collapsed : Visibility.Visible;
         EmptyBio.Visibility = person.Bio is null ? Visibility.Visible : Visibility.Collapsed;
+        ShowLoadedProfile();
+    }
+
+    private void ShowLoadedProfile()
+    {
         Works.Visibility = Visibility.Visible;
         LoadingRing.IsActive = false;
         LoadingRing.Visibility = ErrorPanel.Visibility = Visibility.Collapsed;
@@ -164,6 +170,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     private void SetFilters()
     {
         _filters = _entry.Filters.Select(filter => new PersonFilterView(filter, filter == _entry.Works.Filter)).ToList();
+        if (LayoutV2.Enabled) ShowKnownWorkCounts();
         _filterRail.Remembered = null;
         Filters.ItemsSource = _filters;
     }
@@ -239,7 +246,8 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     private void UpdateWorks()
     {
         var state = _entry.Works;
-        Count.Text = state.CountLabel ?? string.Empty;
+        if (LayoutV2.Enabled) UpdateLayoutV2Counts(state);
+        else Count.Text = state.CountLabel ?? string.Empty;
         WorksLoading.IsActive = state.IsLoading;
         WorksLoading.Visibility = state.IsLoading ? Visibility.Visible : Visibility.Collapsed;
         EmptyWorks.Show(state.HasLoaded && !state.IsLoading && state.Error is null && _cards.Count == 0 ? MediaGridEmptyState.Filmography : null);
@@ -333,6 +341,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         _active = false;
         _lifetime.Cancel();
         _entry.Works.StopLoading();
+        BiographyReader.Hide();
         base.OnNavigatedFrom(e);
     }
 }

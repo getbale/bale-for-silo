@@ -256,6 +256,10 @@ public sealed class LayoutTokens
     public double GridRowPitch => GridSecondArtTop - GridFirstArtTop;
     public double GridRowGap => GridRowPitch - (Poster.Height + GapSmall + Body.LineHeight);
 
+    // B.2.7 (x-personP2): centre the pills on the landing heading line, then use the landing's art line.
+    public double PersonFilterTop => FirstRowLine - (PillHeight - Heading.LineHeight) / 2;
+    public double PersonFirstArtTop => FirstRowLine + Heading.LineHeight + GapMedium;
+
     public double EmptyMessageHeight => Heading.LineHeight + GapSmall + Caption.LineHeight;
     public double EmptyCentreX => Platform.Width / 2;
     public double EmptyCentreY => Platform.Height / 2;

@@ -41,11 +41,12 @@ public sealed partial class BackBar : UserControl
 
         var bar = new BackBar { _frame = frame };
         Grid.SetRowSpan(bar, Math.Max(1, root.RowDefinitions.Count));
-        // Dialogs and popovers declared later in the Settings and Detail grids retain their z-order.
+        // Page dialogs and popovers retain their z-order above the bar.
         var index = page switch
         {
             SettingsPage => 1,
             DetailPage => root.Children.ToList().FindIndex(child => child is DetailActionPopover),
+            PersonPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
             _ => root.Children.Count,
         };
         root.Children.Insert(index < 0 ? root.Children.Count : index, bar);

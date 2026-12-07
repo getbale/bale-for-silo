@@ -5,7 +5,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// Stage 6 verification: shared SkylineModalDialog with tvOS TVSettingsConfirmationOverlay values,
-/// conditional Detail synopsis reader and static Person bio (D8), and side-anchored Detail More popover (D8).
+/// shared Detail and Person reader (D8), and side-anchored Detail More popover (D8).
 /// </summary>
 public sealed class Stage6DialogsAndPopoverTests
 {
@@ -91,7 +91,7 @@ public sealed class Stage6DialogsAndPopoverTests
     }
 
     [Fact]
-    public void DetailUsesTheSharedReaderWhileRequestSynopsisAndPersonBioStayStatic()
+    public void DetailAndPersonUseTheSharedReaderWhileRequestSynopsisStaysStatic()
     {
         var detail = LoadXaml("DetailPage.xaml");
         Assert.DoesNotContain(detail.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "SynopsisButton" or "SynopsisPanel" or "FullSynopsis");
@@ -110,10 +110,15 @@ public sealed class Stage6DialogsAndPopoverTests
 
         var person = LoadXaml("PersonPage.xaml");
         Assert.DoesNotContain(person.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "BioButton" or "BioDialog" or "FullBio");
+        Assert.Equal("SkylineModalDialog", Named(person, "BiographyReader").Name.LocalName);
         var bio = Named(person, "Bio");
         Assert.Equal("TextBlock", bio.Name.LocalName);
         var bioStyle = Resource(LoadXaml("Themes/Skyline.xaml"), "SkylinePersonBioStyle");
         Assert.Equal("7", Setter(bioStyle, "MaxLines"));
+
+        var personV2 = File.ReadAllText(Path.Combine(XboxSrcRoot, "PersonPage.LayoutV2.cs"));
+        Assert.Contains("LayoutV2.ConfigureSynopsisButton", personV2);
+        Assert.Contains("BiographyReader.ShowReader", personV2);
     }
 
     [Fact]

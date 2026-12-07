@@ -241,6 +241,14 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.Rows), "derived.rows.episodes", t.Rows.Episodes);
         Token(nameof(t.Rows), "derived.rows.cast", t.Rows.Cast);
         Token(nameof(t.Rows), "derived.rows.tallest", t.Rows.Tallest);
+        // ui-layout-pages.py works_row(): these positions combine the resolved landing and pill tokens.
+        double Number(string path) => Read(spec, path).GetDouble();
+        var personHeadingTop = Number("derived.first_row_line");
+        var personHeadingToArt = Number("derived.heading_to_art");
+        Assert.Equal(personHeadingTop - (Number("tokens.pill_height") - Number("tokens.text.heading.line")) / 2,
+            t.PersonFilterTop);
+        Assert.Equal(personHeadingTop + personHeadingToArt, t.PersonFirstArtTop);
+        tokens.UnionWith([nameof(t.PersonFilterTop), nameof(t.PersonFirstArtTop)]);
         Band(nameof(t.InfoBox), "pages.info.logo", t.InfoBox.Logo);
         Band(nameof(t.InfoBox), "pages.info.metadata", t.InfoBox.Metadata);
         Band(nameof(t.InfoBox), "pages.info.synopsis", t.InfoBox.Synopsis);

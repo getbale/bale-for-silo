@@ -85,6 +85,29 @@ internal static class LayoutV2
         text.TextTrimming = TextTrimming.CharacterEllipsis;
     }
 
+    internal static TextBlock ConfigureSynopsisButton(Button button, ControlTemplate template, Brush foreground)
+    {
+        var tokens = Tokens;
+        button.Width = tokens.InfoBox.SynopsisWidth;
+        button.Height = tokens.InfoBox.Synopsis.Height;
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        var synopsis = new TextBlock
+        {
+            Width = tokens.InfoBox.SynopsisWidth,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            FontFamily = Inter,
+            FontSize = tokens.Body.Size,
+            LineHeight = tokens.Body.LineHeight,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            Foreground = foreground,
+            TextWrapping = TextWrapping.Wrap,
+            MaxLines = LayoutTokens.SynopsisLines,
+            TextTrimming = TextTrimming.WordEllipsis,
+        };
+        Button(button, template, synopsis, tokens.PosterRadius, fill: null, new Thickness(0));
+        return synopsis;
+    }
+
     internal static Grid ScreenCentredMessage(TextBlock heading, TextBlock hint, ButtonBase action, out StackPanel message)
     {
         var tokens = Tokens;

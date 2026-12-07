@@ -39,6 +39,9 @@ internal sealed class MediaGrid
 
     private double _alignedPitch;
     private bool _calendarRows;
+    private bool _scrollingHeaderRows;
+
+    private bool UsesTokenRows => UsesAlignedRows || _scrollingHeaderRows;
 
     private bool UsesAlignedRows => _leadHeight is not null;
     internal double AlignedLeadHeight => _leadHeight?.Invoke() ?? 0;
@@ -59,20 +62,34 @@ internal sealed class MediaGrid
             new LayoutBand(tokens.CalendarGridTop - tokens.FocusReach, tokens.CalendarGridTop), null);
     }
 
+    /// <summary>Token-sized poster rows below a scrolling header, with the grid's normal focus reveal.</summary>
+    internal void UseScrollingHeaderRows()
+    {
+        _scrollingHeaderRows = true;
+        var tokens = LayoutV2.Tokens;
+        UseTokenRows(LayoutV2.Poster, tokens.GridRowPitch);
+        _view.Padding = new Thickness(Slot.SideInset, 0, Slot.TrailingInset, tokens.Platform.Height - tokens.SafeBottom);
+    }
+
     private void AttachAlignedRows(RailSlotLayout slots, double pitch, LayoutBand fade, Func<double>? leadHeight)
     {
         _leadHeight = leadHeight ?? (() => 0);
+        _view.Margin = LayoutV2.TopGap(fade.Top);
+        EdgeFade.Attach(_view, vertical: true, alignedGrid: !_calendarRows);
+        UseTokenRows(slots, pitch);
+        _items.CollectionChanged += (_, _) => UpdateAlignedPadding();
+        UpdateAlignedPadding();
+    }
+
+    private void UseTokenRows(RailSlotLayout slots, double pitch)
+    {
         _alignedPitch = pitch;
         Slot = slots;
         _view.UseLayoutRounding = false;
-        _view.Margin = LayoutV2.TopGap(fade.Top);
-        EdgeFade.Attach(_view, vertical: true, alignedGrid: !_calendarRows);
         var style = new Style(typeof(GridViewItem)) { BasedOn = _view.ItemContainerStyle };
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, Slot.Gap, 0)));
         _view.ItemContainerStyle = style;
         _view.ContainerContentChanging += PrepareAlignedCard;
-        _items.CollectionChanged += (_, _) => UpdateAlignedPadding();
-        UpdateAlignedPadding();
     }
 
     private void UpdateAlignedPadding()
@@ -165,7 +182,7 @@ internal sealed class MediaGrid
     /// </summary>
     public RailSlotLayout Measure(double width)
     {
-        if (!UsesAlignedRows) Slot = MediaGridLayout.Measure(width - _view.Padding.Left - _view.Padding.Right, Spec);
+        if (!UsesTokenRows) Slot = MediaGridLayout.Measure(width - _view.Padding.Left - _view.Padding.Right, Spec);
         ApplyPanel();
         foreach (var view in _items) Resize(view);
         return Slot;
@@ -173,7 +190,7 @@ internal sealed class MediaGrid
 
     /// <summary>A card for <paramref name="card"/> at the measured slot width.</summary>
     public CardView Card(MediaCard card, string rowTitle, bool deferArtwork = false) =>
-        new(card, rowTitle, Slot.CardWidth, CardHeight(card), Spec.Kind, owner: null, layout: UsesAlignedRows ? LayoutV2.Tokens : null, deferArtwork: deferArtwork);
+        new(card, rowTitle, Slot.CardWidth, CardHeight(card), Spec.Kind, owner: null, layout: UsesTokenRows ? LayoutV2.Tokens : null, deferArtwork: deferArtwork);
 
     public IEnumerable<ContentControl> Containers() =>
         _view.ItemsPanelRoot?.Children.OfType<ContentControl>().Where(item => item.Content is CardView) ?? [];
@@ -260,7 +277,7 @@ internal sealed class MediaGrid
             scroller.ChangeView(null, offset, null, disableAnimation: !animate);
     }
 
-    private double CardHeight(MediaCard card) => UsesAlignedRows ? Slot.CardHeight
+    private double CardHeight(MediaCard card) => UsesTokenRows ? Slot.CardHeight
         : MediaGridLayout.CardHeight(Slot.CardWidth, card.PosterAspectRatio);
 
     private void Resize(CardView view)
@@ -282,7 +299,7 @@ internal sealed class MediaGrid
         {
             if (panel.MaximumRowsOrColumns != Slot.VisibleSlots) panel.MaximumRowsOrColumns = Slot.VisibleSlots;
             if (panel.ItemWidth != Slot.Pitch) panel.ItemWidth = Slot.Pitch;
-            if (UsesAlignedRows && panel.ItemHeight != _alignedPitch)
+            if (UsesTokenRows && panel.ItemHeight != _alignedPitch)
                 panel.ItemHeight = _alignedPitch;
         }
         else if (root is not null && !_loggedPanelFallback)
@@ -339,7 +356,7 @@ internal sealed class MediaGrid
 
     private void ApplyFocus(ContentControl item, bool focused)
     {
-        if (!UsesAlignedRows)
+        if (!UsesTokenRows)
         {
             CardFocus.Apply(item, focused);
             return;

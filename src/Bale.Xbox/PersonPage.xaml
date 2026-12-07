@@ -13,7 +13,7 @@
       </Border>
     </DataTemplate>
     <DataTemplate x:Key="PersonFilterTemplate" x:DataType="views:PersonFilterView">
-      <ToggleButton Content="{x:Bind Label}" IsChecked="{x:Bind Selected}" Style="{StaticResource SkylinePersonFilterStyle}" Click="OnFilterClick" Loaded="OnFilterLoaded" />
+      <ToggleButton Content="{x:Bind Label, Mode=OneWay}" IsChecked="{x:Bind Selected}" Style="{StaticResource SkylinePersonFilterStyle}" Click="OnFilterClick" Loaded="OnFilterLoaded" />
     </DataTemplate>
   </Page.Resources>
 
@@ -21,17 +21,18 @@
        identity and filters form its full-span header, 24 / 10 / 14 epx apart. -->
   <Grid x:Name="Root" SizeChanged="OnRootSizeChanged">
     <Button x:Name="V2PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
+    <Button x:Name="V2ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
     <GridView x:Name="Works" Style="{StaticResource SkylineMediaGridStyle}" Padding="{StaticResource SkylinePersonPagePadding}"
               ItemClick="OnWorkClick" Visibility="Collapsed">
       <GridView.Header>
         <StackPanel x:Name="Header" Margin="{StaticResource SkylinePersonHeaderMargin}" Spacing="{StaticResource SkylinePersonHeaderGap}">
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <Grid Style="{StaticResource SkylinePersonPortraitStyle}">
+            <Grid x:Name="LegacyPortrait" Style="{StaticResource SkylinePersonPortraitStyle}">
               <TextBlock x:Name="Initials" Style="{StaticResource SkylinePersonInitialsStyle}" />
               <Image x:Name="Portrait" Stretch="UniformToFill" />
             </Grid>
-            <StackPanel Grid.Column="1" Margin="{StaticResource SkylinePersonInfoInset}" Spacing="{StaticResource SkylinePersonInfoGap}">
+            <StackPanel x:Name="LegacyIdentity" Grid.Column="1" Margin="{StaticResource SkylinePersonInfoInset}" Spacing="{StaticResource SkylinePersonInfoGap}">
               <TextBlock x:Name="PersonName" Style="{StaticResource SkylinePersonNameStyle}" />
               <!-- rail-layout: non-card — Non-focusable identity badges. -->
               <ItemsControl x:Name="Metadata" ItemTemplate="{StaticResource PersonBadgeTemplate}" IsTabStop="False">
@@ -42,14 +43,14 @@
               <TextBlock x:Name="EmptyBio" Text="No biography or personal details are available yet." Style="{StaticResource SkylinePersonEmptyBioStyle}" Visibility="Collapsed" />
             </StackPanel>
           </Grid>
-          <StackPanel Spacing="{StaticResource SkylinePersonFilmographyGap}">
+          <StackPanel x:Name="LegacyWorksHeader" Spacing="{StaticResource SkylinePersonFilmographyGap}">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource SkylinePersonFilterGap}">
               <TextBlock Text="Filmography" Style="{StaticResource SkylinePersonFilmographyTitleStyle}" />
               <TextBlock x:Name="Count" Style="{StaticResource SkylinePersonCountStyle}" />
             </StackPanel>
             <!-- rail-layout: non-card — Filmography filter pills. -->
             <ItemsControl x:Name="Filters" ItemTemplate="{StaticResource PersonFilterTemplate}" IsTabStop="False" GotFocus="OnHeaderFocus">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="{StaticResource SkylinePersonFilterGap}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="{StaticResource SkylinePersonFilterGap}" Loaded="OnFiltersPanelLoaded" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
           </StackPanel>
         </StackPanel>
@@ -65,9 +66,12 @@
       </GridView.Footer>
     </GridView>
     <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylinePersonLoadingStyle}" IsActive="True" />
-    <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylinePersonErrorPanelStyle}" Visibility="Collapsed">
-      <TextBlock Text="Couldn't load this person. Try again." Style="{StaticResource SkylinePersonStatusStyle}" />
-      <Button x:Name="RetryButton" Content="Try Again" Style="{StaticResource SkylineButtonStyle}" HorizontalAlignment="Center" Click="OnRetryClick" />
-    </StackPanel>
+    <Grid x:Name="ErrorPanel" Visibility="Collapsed">
+      <StackPanel x:Name="LegacyProfileError" Style="{StaticResource SkylinePersonErrorPanelStyle}">
+        <TextBlock x:Name="ProfileError" Text="Couldn't load this person. Try again." Style="{StaticResource SkylinePersonStatusStyle}" />
+        <Button x:Name="RetryButton" Content="Try Again" Style="{StaticResource SkylineButtonStyle}" HorizontalAlignment="Center" Click="OnRetryClick" />
+      </StackPanel>
+    </Grid>
+    <controls:SkylineModalDialog x:Name="BiographyReader" />
   </Grid>
 </Page>

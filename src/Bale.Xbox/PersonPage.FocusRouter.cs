@@ -9,7 +9,12 @@ public sealed partial class PersonPage
 {
     internal FocusRoute? RouteGridFocus(DependencyObject? source, XamlFocusRouter.Input input)
     {
-        // The portrait, identity and biography are static. The selected filter is the first focus stop.
+        // As in Detail, the reader handles directions for text scrolling and Back returns to its opener.
+        if (BiographyReader.IsOpen)
+            return input.Key == FocusInput.Back && BiographyReader.Dismiss()
+                ? new FocusRoute(FocusRouteKind.CloseOverlay) : null;
+
+        // The selected filter is the entry focus stop. The v2 bio is reachable above that row.
         var filters = XamlFocusRouter.RailZone("works-filters", _filterRail,
             selected: _filters.FirstOrDefault(filter => filter.Selected));
         if (Works.Visibility != Visibility.Visible) filters = filters with { Zone = filters.Zone with { Count = 0 } };
@@ -23,10 +28,15 @@ public sealed partial class PersonPage
             ? XamlFocusRouter.Controls("works-retry", [WorksRetryButton]) : null;
         if (retry is not null && cards.Zone.Count > 0)
             retry = retry with { Zone = retry.Zone with { Up = FocusEdge.Named(cards.Zone.Id, cards.Zone.Count - 1) } };
-        var map = FocusMap.Grid((FocusZone[])[filters.Zone with { EntryRule = FocusEntryRule.Selected }], cards.Zone,
-            stateActions: profileError?.Zone, retryFooter: retry?.Zone);
+        var bio = _bioButton is { Visibility: Visibility.Visible } button && Works.Visibility == Visibility.Visible
+            ? XamlFocusRouter.Controls(FocusMap.Synopsis, [button], focus: _ => RestoreBiographyFocus()) : null;
+        List<FocusZone> headers = [];
+        if (bio is not null) headers.Add(bio.Zone);
+        headers.Add(filters.Zone with { EntryRule = FocusEntryRule.Selected });
+        var map = FocusMap.Grid(headers, cards.Zone, stateActions: profileError?.Zone, retryFooter: retry?.Zone);
 
         List<XamlFocusRouter.Binding> bindings = [filters, cards];
+        if (bio is not null) bindings.Add(bio);
         if (profileError is not null) bindings.Add(profileError);
         if (retry is not null) bindings.Add(retry);
         var route = XamlFocusRouter.ApplyGrid(map, bindings, source, input, _cardMenu,

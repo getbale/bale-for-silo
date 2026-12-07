@@ -81,24 +81,7 @@ public sealed partial class TitleBlock : UserControl
         LayoutV2.TextLine(MetadataTail, tokens.Body);
 
         SynopsisButton.Margin = TopGap(info.Synopsis.Top - info.Metadata.Bottom);
-        SynopsisButton.Width = info.SynopsisWidth;
-        SynopsisButton.Height = info.Synopsis.Height;
-        SynopsisButton.HorizontalAlignment = HorizontalAlignment.Left;
-        _v2Synopsis = new TextBlock
-        {
-            Width = info.SynopsisWidth,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            FontFamily = LayoutV2.Inter,
-            FontSize = tokens.Body.Size,
-            LineHeight = tokens.Body.LineHeight,
-            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-            Foreground = Synopsis.Foreground,
-            TextWrapping = TextWrapping.Wrap,
-            MaxLines = LayoutTokens.SynopsisLines,
-            TextTrimming = TextTrimming.WordEllipsis,
-        };
-        LayoutV2.Button(SynopsisButton, V2ButtonTemplateSource.Template, _v2Synopsis, tokens.PosterRadius,
-            fill: null, new Thickness(0));
+        _v2Synopsis = LayoutV2.ConfigureSynopsisButton(SynopsisButton, V2ButtonTemplateSource.Template, Synopsis.Foreground);
 
         CreditLine.Margin = TopGap(info.Details.Top - info.Synopsis.Bottom);
         LayoutV2.TextLine(CreditLine, tokens.Body);
