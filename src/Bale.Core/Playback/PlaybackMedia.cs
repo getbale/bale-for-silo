@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using Bale.Core.Api.Models;
 using Bale.Core.Connection;
+using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
@@ -114,6 +115,75 @@ public sealed partial class PlaybackMedia
     {
         if (source.FontBundle is not { } bundle) return [];
         return SubtitleFontBundle.Parse(await GetCappedAsync(bundle, SubtitleFontBundle.MaxResponseBytes, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Fetches and stages a text/ASS subtitle sidecar and its optional font bundle directly into native
+    /// memory (<c>native/bale-core/src/subtitle_stage.rs</c>), so font bundles (up to 46 MiB on the wire,
+    /// 32 MiB decoded) never enter the managed LOH. Uses viewer auth headers without plan stream headers,
+    /// refreshes once on 401 (as <see cref="RustRangeStream.OpenAsync"/> does), and honours cancellation
+    /// and <paramref name="timeoutSeconds"/> by freeing everything staged if aborted. Non-cancellation
+    /// font failures are reported via <paramref name="onFontFailure"/> and leave the script staged with
+    /// empty fonts so libass substitutes system fonts.
+    /// </summary>
+    public async Task<StagedSubtitle> StageSubtitleAsync(PlaybackSubtitleSource source, CancellationToken ct,
+        int timeoutSeconds = 30, Action<Exception>? onFontFailure = null)
+    {
+        if (source.IsBitmap) throw new ArgumentException("PGS requires a binary window fetch.", nameof(source));
+        var headers = await NativeSubtitleHeadersAsync(source.Uri, ct).ConfigureAwait(false);
+        if (source.FontBundle is { } bundle && bundle != Uri && !PlaybackMediaUrl.IsAllowedChild(bundle, _server))
+            throw new InvalidOperationException("The media request is outside the playback server's media routes.");
+
+        var textUrl = source.Uri.AbsoluteUri;
+        var fontUrl = source.FontBundle?.AbsoluteUri;
+        var timeoutMs = timeoutSeconds > 0 ? checked((uint)timeoutSeconds * 1000u) : 0u;
+        ct.ThrowIfCancellationRequested();
+
+        using var cancel = BaleCoreSubtitleStage.CreateCancel();
+        using var registration = ct.Register(static state => ((SubtitleCancelHandle)state!).Trigger(), cancel);
+
+        var res = await Task.Run(
+            () => BaleCoreSubtitleStage.Fetch(textUrl, fontUrl, NativeHeaderRefresh.Json(headers), timeoutMs, cancel),
+            CancellationToken.None).ConfigureAwait(false);
+
+        if (res.Status == BaleCoreSubtitleStage.StatusUnauthorized && NativeHeaderRefresh.BearerToken(headers) is { } rejected)
+        {
+            ct.ThrowIfCancellationRequested();
+            headers = await NativeSubtitleHeadersAsync(source.Uri, ct, rejected).ConfigureAwait(false);
+            res = await Task.Run(
+                () => BaleCoreSubtitleStage.Fetch(textUrl, fontUrl, NativeHeaderRefresh.Json(headers), timeoutMs, cancel),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+
+        if (res.Status != BaleCoreSubtitleStage.StatusOk || res.Handle is null)
+        {
+            res.Handle?.Dispose();
+            if (ct.IsCancellationRequested && res.Status == BaleCoreSubtitleStage.StatusCancelled)
+                throw new OperationCanceledException(ct);
+            throw BaleCoreSubtitleStage.ExceptionFor(res.Status, res.HttpStatus);
+        }
+
+        if (res.FontStatus != BaleCoreSubtitleStage.StatusOk)
+            onFontFailure?.Invoke(BaleCoreSubtitleStage.ExceptionFor(res.FontStatus, res.FontHttpStatus));
+
+        return new StagedSubtitle(res.Handle);
+    }
+
+    /// <summary>
+    /// Viewer auth headers for a subtitle URL, without the plan's stream headers (<c>X-Stream-Grant</c>
+    /// etc. are for the media URL only). Credentials: never log them.
+    /// </summary>
+    internal async Task<IReadOnlyList<KeyValuePair<string, string>>> NativeSubtitleHeadersAsync(Uri uri, CancellationToken ct,
+        string? rejectedAccessToken = null)
+    {
+        if (uri != Uri && !PlaybackMediaUrl.IsAllowedChild(uri, _server))
+            throw new InvalidOperationException("The media request is outside the playback server's media routes.");
+        var capture = _captureHeaders ?? throw new InvalidOperationException("This client cannot hand headers to the native transport.");
+        _scope?.Request.CheckCurrent();
+#if DEBUG_SERVER
+        if (_scope is null) return []; // External debug files never capture or refresh Silo credentials.
+#endif
+        return await capture(uri, _scope!.Request, rejectedAccessToken, ct).ConfigureAwait(false);
     }
 
     private async Task<byte[]> GetCappedAsync(Uri uri, int maxBytes, CancellationToken ct)

@@ -709,7 +709,12 @@ jobs:
               'bale_core_segment_throughput_reset', 'bale_core_segment_throughput_observe', 'bale_core_segment_throughput_kbps',
               'bale_core_pgs_abi_version', 'bale_core_pgs_range_at', 'bale_core_pgs_range_contains',
               'bale_core_pgs_range_needs_refresh', 'bale_core_pgs_plan_refresh',
-              'bale_core_pgs_video_dimension', 'bale_core_pgs_retry_after_ms')
+              'bale_core_pgs_video_dimension', 'bale_core_pgs_retry_after_ms',
+              'bale_core_subtitle_stage_abi_version', 'bale_core_subtitle_cancel_create',
+              'bale_core_subtitle_cancel_trigger', 'bale_core_subtitle_cancel_destroy',
+              'bale_core_subtitle_stage_fetch', 'bale_core_subtitle_stage_from_bytes',
+              'bale_core_subtitle_stage_text', 'bale_core_subtitle_stage_font_count',
+              'bale_core_subtitle_stage_font', 'bale_core_subtitle_stage_destroy')
             # Frame delivery/trace is debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',

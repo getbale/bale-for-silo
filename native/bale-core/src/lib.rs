@@ -24,6 +24,7 @@ pub mod abi_seek_watchdog;
 pub mod abi_skip_markers;
 pub mod abi_start_budget;
 pub mod abi_stream;
+pub mod abi_subtitle_stage;
 pub mod abi_throughput;
 pub mod audio_selection;
 pub mod auth_client;
@@ -65,6 +66,7 @@ pub mod segment_media;
 pub mod skip_markers;
 pub mod software_decode;
 pub mod start_budget;
+pub mod subtitle_stage;
 pub mod subtitles;
 #[cfg(test)]
 pub(crate) mod test_http;

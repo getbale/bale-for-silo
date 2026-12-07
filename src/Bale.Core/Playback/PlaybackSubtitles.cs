@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Native;
 
@@ -105,24 +103,130 @@ public static class PlaybackSubtitleText
     /// <summary>
     /// The overlay parses UTF-8. The server's conversions are UTF-8 already; a stored file served as is
     /// (subrip_sidecar_v1) may still open with a byte-order mark, so strip UTF-8's and transcode UTF-16.
+    /// Delegates to Rust (<c>native/bale-core/src/subtitle_stage.rs</c>).
     /// </summary>
-    public static byte[] ToUtf8(byte[] data)
-    {
-        if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF) return data[3..];
-        if (data.Length >= 2 && data[0] == 0xFF && data[1] == 0xFE)
-            return Encoding.UTF8.GetBytes(Encoding.Unicode.GetString(data, 2, data.Length - 2));
-        if (data.Length >= 2 && data[0] == 0xFE && data[1] == 0xFF)
-            return Encoding.UTF8.GetBytes(Encoding.BigEndianUnicode.GetString(data, 2, data.Length - 2));
-        return data;
-    }
+    public static byte[] ToUtf8(byte[] data) => BaleCoreSubtitleStage.ToUtf8(data);
 }
 
 public sealed record SubtitleFont(string Name, byte[] Data);
+
+/// <summary>Callback that borrows a native byte slice while the owning <see cref="StagedSubtitle"/> handle is pinned.</summary>
+public unsafe delegate TResult NativeSliceCallback<out TResult>(byte* data, nuint length);
+
+/// <summary>Callback that borrows a native font's UTF-8 name and raw bytes while the owning handle is pinned.</summary>
+public unsafe delegate TResult NativeFontCallback<out TResult>(byte* name, nuint nameLength, byte* data, nuint dataLength);
+
+/// <summary>Borrowed view of a <see cref="StagedSubtitle"/>'s normalized UTF-8 script text.</summary>
+public readonly struct StagedSubtitleText
+{
+    internal StagedSubtitle Stage { get; }
+
+    internal StagedSubtitleText(StagedSubtitle stage) => Stage = stage;
+
+    public int Length => Stage.TextLength;
+}
+
+/// <summary>
+/// A text/ASS subtitle script and its decoded embedded fonts staged in native memory
+/// (<c>native/bale-core/src/subtitle_stage.rs</c>). Raw pointers are borrowed directly into
+/// <c>bale_gpu</c>'s overlay so font bundles (up to 46 MiB on the wire, 32 MiB decoded) never enter
+/// the managed LOH. Dispose when the cached payload is replaced, cleared, or playback stops.
+/// </summary>
+public sealed class StagedSubtitle : IDisposable
+{
+    private readonly SubtitleStageHandle _handle;
+
+    internal StagedSubtitle(SubtitleStageHandle handle)
+    {
+        _handle = handle;
+        TextLength = ReadTextLength(handle);
+        FontCount = ReadFontCount(handle);
+    }
+
+    public int TextLength { get; }
+    public int FontCount { get; }
+    public StagedSubtitleText Text => new(this);
+
+    /// <summary>
+    /// Invokes <paramref name="callback"/> with a borrowed pointer to the normalized UTF-8 script bytes
+    /// while holding the native handle alive.
+    /// </summary>
+    public unsafe TResult WithText<TResult>(NativeSliceCallback<TResult> callback)
+    {
+        var held = false;
+        try
+        {
+            _handle.DangerousAddRef(ref held);
+            if (BaleCoreSubtitleStage.GetText(_handle.DangerousGetHandle(), out var slice) != BaleCoreSubtitleStage.StatusOk)
+                throw new ObjectDisposedException(nameof(StagedSubtitle));
+            return callback(slice.Ptr, slice.Len);
+        }
+        finally
+        {
+            if (held) _handle.DangerousRelease();
+        }
+    }
+
+    /// <summary>
+    /// Invokes <paramref name="callback"/> with borrowed pointers to font <paramref name="index"/>'s
+    /// UTF-8 name and decoded font bytes while holding the native handle alive.
+    /// </summary>
+    public unsafe TResult WithFont<TResult>(int index, NativeFontCallback<TResult> callback)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, FontCount);
+        var held = false;
+        try
+        {
+            _handle.DangerousAddRef(ref held);
+            if (BaleCoreSubtitleStage.GetFont(_handle.DangerousGetHandle(), (uint)index, out var slice) != BaleCoreSubtitleStage.StatusOk)
+                throw new ArgumentOutOfRangeException(nameof(index));
+            return callback(slice.NamePtr, slice.NameLen, slice.DataPtr, slice.DataLen);
+        }
+        finally
+        {
+            if (held) _handle.DangerousRelease();
+        }
+    }
+
+    public void Dispose() => _handle.Dispose();
+
+    private static int ReadTextLength(SubtitleStageHandle handle)
+    {
+        var held = false;
+        try
+        {
+            handle.DangerousAddRef(ref held);
+            return BaleCoreSubtitleStage.GetText(handle.DangerousGetHandle(), out var slice) == BaleCoreSubtitleStage.StatusOk
+                ? checked((int)slice.Len)
+                : 0;
+        }
+        finally
+        {
+            if (held) handle.DangerousRelease();
+        }
+    }
+
+    private static int ReadFontCount(SubtitleStageHandle handle)
+    {
+        var held = false;
+        try
+        {
+            handle.DangerousAddRef(ref held);
+            return checked((int)BaleCoreSubtitleStage.GetFontCount(handle.DangerousGetHandle()));
+        }
+        finally
+        {
+            if (held) handle.DangerousRelease();
+        }
+    }
+}
 
 /// <summary>
 /// GET /api/v2/stream/{session}/subtitles/{track}/fonts: {"items":[{"name","data"}]} or, from the frozen
 /// v1 shape, a bare array; data is base64. The server stops at 32 fonts / 32 MiB; the same caps apply
 /// here so a misbehaving response cannot exhaust the console's memory.
+/// Delegates to Rust (<c>native/bale-core/src/subtitle_stage.rs</c>).
 /// </summary>
 public static class SubtitleFontBundle
 {
@@ -132,64 +236,6 @@ public static class SubtitleFontBundle
     public const int MaxResponseBytes = 46 * 1024 * 1024;
 
     /// <summary>Entries with missing, empty or invalid data are skipped; malformed JSON throws.</summary>
-    public static IReadOnlyList<SubtitleFont> Parse(ReadOnlySpan<byte> json)
-    {
-        var fonts = new List<SubtitleFont>();
-        long total = 0;
-        try
-        {
-            var reader = new Utf8JsonReader(json);
-            if (!reader.Read()) return fonts;
-            if (reader.TokenType == JsonTokenType.StartObject)
-            {
-                var found = false;
-                while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
-                {
-                    var items = reader.ValueTextEquals("items"u8);
-                    reader.Read();
-                    if (items && !found && reader.TokenType == JsonTokenType.StartArray)
-                    {
-                        found = true;
-                        ReadItems(ref reader, fonts, ref total);
-                    }
-                    else reader.Skip();
-                }
-            }
-            else if (reader.TokenType == JsonTokenType.StartArray) ReadItems(ref reader, fonts, ref total);
-        }
-        catch (JsonException)
-        {
-            // The reader's message can quote the payload; keep it out of any log.
-            throw new InvalidDataException("The subtitle font bundle is not valid JSON.");
-        }
-        return fonts;
-    }
-
-    private static void ReadItems(ref Utf8JsonReader reader, List<SubtitleFont> fonts, ref long total)
-    {
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
-        {
-            if (reader.TokenType != JsonTokenType.StartObject)
-            {
-                reader.Skip();
-                continue;
-            }
-            string? name = null;
-            byte[]? data = null;
-            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
-            {
-                var isName = reader.ValueTextEquals("name"u8);
-                var isData = !isName && reader.ValueTextEquals("data"u8);
-                reader.Read();
-                if (isName && reader.TokenType == JsonTokenType.String) name = reader.GetString();
-                // Past the caps, later entries are still walked (to validate the JSON) but not decoded.
-                else if (isData && reader.TokenType == JsonTokenType.String && fonts.Count < MaxFonts
-                    && reader.TryGetBytesFromBase64(out var decoded)) data = decoded;
-                else reader.Skip();
-            }
-            if (data is not { Length: > 0 } || fonts.Count >= MaxFonts || total + data.Length > MaxTotalBytes) continue;
-            total += data.Length;
-            fonts.Add(new(name ?? string.Empty, data));
-        }
-    }
+    public static IReadOnlyList<SubtitleFont> Parse(ReadOnlySpan<byte> json) =>
+        BaleCoreSubtitleStage.ParseFontBundle(json);
 }
