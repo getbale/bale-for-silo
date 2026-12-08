@@ -63,7 +63,9 @@ inside the box; so do two shown sources that share colours (Rotten Tomatoes crit
 logos. Scores keep the server's scale (7.6, 95%). The list is always the server's: the title's `ratings` (IMDb, TMDB and the sources its administrator turned
 on), never one Bale picks (owner 12-08). Every hero (Home, library landings, Detail, episodes) shows the `ratings` of the
 title's detail once it has loaded; the raw IMDb/TMDB scores of a list row stand in only until then, and only on a server
-that sends no `ratings` at all.
+that sends no `ratings` at all. Box text is bold caption size (5u), a dot separator before each box, the outline inside the
+box edge (owner 12-08, seen on the console). The synopsis reader, which draws no boxes, writes them as plain text with
+the source name: "IMDb 8.0 · TMDB 7.9" (owner 12-08).
 
 Details line, every page with the info box: "<credit> · <audio language> <channels> · Subtitles off|<language>
 · HD|4K", parts the page doesn't know are left out (a landing may not know the default audio or subtitle track); never
