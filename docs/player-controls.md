@@ -33,8 +33,8 @@ silo-android `androidTvApp/.../tv/ui/screens/player/` (port of the tvOS player).
 
 ## Bale's controller map (deviation, owner 2026-11-16)
 
-See AGENTS.md. In short: D-pad reveals the controls, A pauses (and reveals) or resumes a paused
-player whose controls have hidden, triggers tap-skip 10 s / 30 s (on release) and on hold (past ~250 ms)
+See AGENTS.md. In short: D-pad and A reveal the controls (A no longer pauses on its own,
+owner 2026-12-08: a second A presses the focused Play/Pause), triggers tap-skip 10 s / 30 s (on release) and on hold (past ~250 ms)
 rewind / fast-forward steadily from where playback is, without skipping first, bumpers jump between chapters. Media remote keys keep the official map.
 The controls are XAML: the composition engine already draws them on the GPU (see "Rendering").
 
@@ -51,7 +51,7 @@ rather than leaving them transparent so they cost nothing while hidden.
 
 1. **Play/Pause and Stop.** Code done 2026-11-16 (`PlaybackRemoteKeys`, `PlayerPage.Controls.cs`):
    media Play/Pause and Space toggle, media Stop leaves, media previous/next skip, all on the first
-   press; then the owner's controller map: A pauses / resumes, triggers skip, bumpers jump between
+   press; then the owner's controller map: A reveals the controls (until 2026-12-08 it paused / resumed), triggers skip, bumpers jump between
    chapters, the D-pad is held for revealing the controls (step 2); the system media controls' Play/Pause/next/previous/
    fast-forward/rewind take the same path, and a press arriving by both routes acts once. The log
    line `player: transport key=… / system=…` shows which route the Xbox media remote uses; check

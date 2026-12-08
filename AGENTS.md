@@ -68,8 +68,9 @@ unchanged. Gap analysis and phases: docs/apple-playback-parity.md.
   per-row memory.
 - **Player controller map** (owner's design, 2026-11-16; media remote keys stay official):
   - D-pad on clean playback brings up the controls; further presses move between buttons.
-  - A while playing pauses and brings up the controls; A while paused with the controls hidden
-    resumes without them. With the controls up, A presses the focused button.
+  - A with the controls hidden (playing or paused) brings up the controls with Play/Pause focused and
+    changes nothing else; with the controls up, A presses the focused button, so pausing takes a second A
+    (owner 2026-12-08; before, A paused at once and resumed a paused player without the controls).
   - Triggers: a tap skips 10 s back / 30 s forward (on release); held past ~250 ms they rewind /
     fast-forward steadily from the current position with no skip first (owner 2026-11-17; no speed ladder).
   - Bumpers jump to the previous / next chapter.

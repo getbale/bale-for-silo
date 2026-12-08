@@ -169,7 +169,9 @@ Zones top to bottom. Entry rule in brackets. Edges not listed are `stop` (Left/R
 
 ### Detail (series, season, episode)
 - **PM-Series-1** synopsis → actions → season tabs [selected] → episodes [remembered, else the next-up episode]
-  → sections as PM-Movie-1. Page entry: an episode route focuses that episode; otherwise Play.
+  → sections as PM-Movie-1. Page entry: Play (Resume when started) takes focus, also on an episode route
+  (owner 12-08; was: the episode took focus). An episode route still selects that episode's season, places the episode in
+  the rail as the remembered one, and Play acts on it.
 - **PM-Series-2 [scaled] Season tabs:** resting on a tab for TM-10 selects its season and loads its episodes; passing over
   a tab faster loads nothing (owner 12-03: match tvOS). Specials come first; a series opens on a numbered season.
   The focused tab's count (`ui-spec.md` B.4 Season tabs) shows at once, without waiting for the dwell.
@@ -336,7 +338,8 @@ What comes back when the viewer returns to a page (Back, end of playback, closin
 The player keeps its own input handling; only Back and overlay rules come from this file. (owner map, Deviation
 from Roku/tvOS where Left/Right skip with hidden controls)
 
-- **PL-1** Controls hidden: any direction reveals the controls; Select pauses and shows them / resumes.
+- **PL-1** Controls hidden: any direction or Select reveals the controls with Play/Pause focused; Select never
+  pauses or resumes on its own (owner 12-08), so pausing is a second Select on Play/Pause. Media Play/Pause keys still toggle at once.
 - **PL-2** Triggers: tap = 10 s back / 30 s forward, applied on release; hold longer than TM-8 = steady
   rewind/fast-forward.
 - **PL-3** Shoulders: previous/next chapter.
