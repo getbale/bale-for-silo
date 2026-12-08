@@ -348,8 +348,10 @@ from Roku/tvOS where Left/Right skip with hidden controls)
 - **PL-5** Media-remote keys keep the platform's standard mapping.
 - **PL-6 Back order:** close an open panel or menu → hide the controls → stop and leave (RT-5).
 - **PL-7 Start screen** (owner 12-08): until the first frame plays, only Back (or the media Stop key) acts; no
-  controls, transport or Options open. The start screen keeps the art it first showed (the logo once loaded, else the
-  title text) until it fades out; its logo is not released by the playback memory teardown.
+  controls, transport or Options open. While the title's logo loads, the logo slot stays empty (no
+  title text first, then a swap; owner 12-08: the logo is usually cached from the page just left); the title text shows
+  only when the title has no logo or the logo fails to load. The start screen keeps the art it first showed until it
+  fades out; its logo is not released by the playback memory teardown.
 
 ## 11. Timing
 
