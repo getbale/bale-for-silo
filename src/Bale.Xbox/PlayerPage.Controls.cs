@@ -41,6 +41,8 @@ public sealed partial class PlayerPage
                 cleanPlayback: ErrorPanel.Visibility != Visibility.Visible && !_controls.Visible && !UpNextVisible && !OptionsOpen
                     && !BufferingPillVisible,
                 modifier: ModifierHeld());
+            // Start screen: no controls, transport or Options before the first frame; only leaving acts.
+            action = PlayerStartScreen.Gate(action, _playbackHasStarted);
             switch (action)
             {
                 case PlaybackKeyAction.None:

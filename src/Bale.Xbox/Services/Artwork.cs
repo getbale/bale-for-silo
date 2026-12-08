@@ -86,6 +86,26 @@ internal static class Artwork
         return image;
     }
 
+    /// <summary>
+    /// A bitmap outside UI residency: playback's release (UiResidency.EnterPlayback) does not empty it. Only for
+    /// small art that must stay up while playback starts (the player's start-screen logo); the caller drops it.
+    /// Null when the file can't be had or decoded.
+    /// </summary>
+    internal static async Task<BitmapImage?> LoadUnmanagedAsync(Uri uri, int width, CancellationToken cancellation)
+    {
+        var image = new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = width };
+        if (!IsRemote(uri))
+        {
+            image.UriSource = uri;
+            return image;
+        }
+        if (await FileAsync(uri, priority: true).WaitAsync(cancellation) is not { } path) return null;
+        var file = await StorageFile.GetFileFromPathAsync(path).AsTask(cancellation);
+        using var stream = await file.OpenReadAsync().AsTask(cancellation);
+        await image.SetSourceAsync(stream).AsTask(cancellation);
+        return image;
+    }
+
     internal static BitmapImage? LoadMenuCard(Uri uri, int width, int height, double scale, string kind, string? row, bool diskOnly)
     {
         var key = HomeCardKey.From(uri, width, height, scale);

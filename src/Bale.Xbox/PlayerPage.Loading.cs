@@ -18,6 +18,7 @@ public sealed partial class PlayerPage
     private CancellationTokenSource? _startArtwork;
     private Storyboard? _startFade;
     private bool _playbackHasStarted;
+    private readonly PlayerStartScreen _startScreen = new();
     private bool _finishingStartupSpinner;
     private LoadingSweepBar? _bufferingBar;
     private LoadingSweepBar? _scrubberBufferingBar;
@@ -132,17 +133,22 @@ public sealed partial class PlayerPage
                 logo = (await client.Detail.GetAsync(id).WaitAsync(cancellation)).LogoUrl;
             if (logo is null || cancellation.IsCancellationRequested) return;
 
+            // Not Artwork.Load: UiResidency.EnterPlayback releases every tracked bitmap once the page fade settles,
+            // which emptied a logo that had already decoded (the title text was hidden by then, so the screen lost
+            // its title) and left a later one blank. This bitmap is outside residency; ClearStartScreen drops it.
             var t = LayoutV2.Tokens;
-            StartLogo.Source = Artwork.Load(logo, width: (int)Math.Ceiling(t.LogoMaxWidth * 2), priority: true);
+            var image = await Artwork.LoadUnmanagedAsync(logo, (int)Math.Ceiling(t.LogoMaxWidth * 2), cancellation);
+            if (image is null || cancellation.IsCancellationRequested) return;
+            if (!_startScreen.AcceptLogo())
+            {
+                Log.Info("player: start logo already shown; keeping it");
+                return;
+            }
+            StartLogo.Source = image;
+            StartTitle.Visibility = Visibility.Collapsed;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) { LogFailure("start logo", ex); }
-    }
-
-    private void OnStartLogoOpened(object sender, RoutedEventArgs args)
-    {
-        if (StartLogo.Source is not null && _startArtwork is { IsCancellationRequested: false })
-            StartTitle.Visibility = Visibility.Collapsed;
     }
 
     private void FinishStartScreen(bool fade)
@@ -174,6 +180,7 @@ public sealed partial class PlayerPage
         _startBar?.SetActive(false);
         StartScreen.Visibility = Visibility.Collapsed;
         StartLogo.Source = null;
+        _startScreen.Reset();
         WideCardArt.ClearSource(StartBackdrop);
     }
 }
