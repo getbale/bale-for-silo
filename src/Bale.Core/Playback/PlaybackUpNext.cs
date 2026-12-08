@@ -1,4 +1,5 @@
 using Bale.Core.Detail;
+using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
@@ -11,19 +12,59 @@ public static class PlaybackUpNext
 {
     public const int CountdownSeconds = 10;
 
-    public static EpisodeCard? NextInSeason(IReadOnlyList<EpisodeCard> season, long episodeNumber) =>
-        season.Where(episode => episode.EpisodeNumber > episodeNumber).OrderBy(episode => episode.EpisodeNumber).FirstOrDefault();
+    public static unsafe EpisodeCard? NextInSeason(IReadOnlyList<EpisodeCard> season, long episodeNumber)
+    {
+        var count = season.Count;
+        if (count == 0) return null;
+        if (count <= 256)
+        {
+            long* numbers = stackalloc long[count];
+            for (var i = 0; i < count; i++) numbers[i] = season[i].EpisodeNumber;
+            var idx = BaleCorePlaybackUpNext.bale_core_up_next_next_in_season(numbers, (nuint)count, episodeNumber);
+            return idx >= 0 ? season[idx] : null;
+        }
+        var rented = new long[count];
+        for (var i = 0; i < count; i++) rented[i] = season[i].EpisodeNumber;
+        fixed (long* ptr = rented)
+        {
+            var idx = BaleCorePlaybackUpNext.bale_core_up_next_next_in_season(ptr, (nuint)count, episodeNumber);
+            return idx >= 0 ? season[idx] : null;
+        }
+    }
 
     /// <summary>The season to continue into after the last episode of <paramref name="season"/>, or null.</summary>
-    public static long? NextSeason(IReadOnlyList<SeasonChoice> seasons, long season)
+    public static unsafe long? NextSeason(IReadOnlyList<SeasonChoice> seasons, long season)
     {
-        var numbered = seasons.Where(choice => !choice.IsSpecials && choice.Number > 0 && choice.EpisodeCount > 0)
-            .Select(choice => choice.Number).Order().ToList();
-        var specials = season == 0 || seasons.Any(choice => choice.Number == season && choice.IsSpecials);
-        if (specials) return numbered.Count > 0 ? numbered[0] : null;
-        foreach (var number in numbered)
-            if (number > season) return number;
-        return null;
+        var count = seasons.Count;
+        if (count == 0) return null;
+        if (count <= 256)
+        {
+            NativeSeasonChoiceInfo* items = stackalloc NativeSeasonChoiceInfo[count];
+            for (var i = 0; i < count; i++)
+            {
+                var c = seasons[i];
+                items[i] = new NativeSeasonChoiceInfo
+                {
+                    Number = c.Number,
+                    EpisodeCount = c.EpisodeCount,
+                    IsSpecials = (byte)(c.IsSpecials ? 1 : 0),
+                };
+            }
+            return BaleCorePlaybackUpNext.bale_core_up_next_next_season(items, (nuint)count, season, out var next) != 0 ? next : null;
+        }
+        var rented = new NativeSeasonChoiceInfo[count];
+        for (var i = 0; i < count; i++)
+        {
+            var c = seasons[i];
+            rented[i] = new NativeSeasonChoiceInfo
+            {
+                Number = c.Number,
+                EpisodeCount = c.EpisodeCount,
+                IsSpecials = (byte)(c.IsSpecials ? 1 : 0),
+            };
+        }
+        fixed (NativeSeasonChoiceInfo* ptr = rented)
+            return BaleCorePlaybackUpNext.bale_core_up_next_next_season(ptr, (nuint)count, season, out var next) != 0 ? next : null;
     }
 
     /// <summary>PM-Series-5: resolve a numbered successor if playback finished before Up Next was ready.</summary>
@@ -42,7 +83,25 @@ public static class PlaybackUpNext
     }
 
     /// <summary>The first episode of a season's list.</summary>
-    public static EpisodeCard? First(IReadOnlyList<EpisodeCard> season) => season.OrderBy(episode => episode.EpisodeNumber).FirstOrDefault();
+    public static unsafe EpisodeCard? First(IReadOnlyList<EpisodeCard> season)
+    {
+        var count = season.Count;
+        if (count == 0) return null;
+        if (count <= 256)
+        {
+            long* numbers = stackalloc long[count];
+            for (var i = 0; i < count; i++) numbers[i] = season[i].EpisodeNumber;
+            var idx = BaleCorePlaybackUpNext.bale_core_up_next_first_in_season(numbers, (nuint)count);
+            return idx >= 0 ? season[idx] : null;
+        }
+        var rented = new long[count];
+        for (var i = 0; i < count; i++) rented[i] = season[i].EpisodeNumber;
+        fixed (long* ptr = rented)
+        {
+            var idx = BaleCorePlaybackUpNext.bale_core_up_next_first_in_season(ptr, (nuint)count);
+            return idx >= 0 ? season[idx] : null;
+        }
+    }
 }
 
 /// <summary>
@@ -58,7 +117,7 @@ public static class NextUpPrompt
     /// <summary>The contract's range is 0–120 s; Apple clamps a stored value to it (PlayerSettings.swift).</summary>
     public const int MaxSeconds = 120;
 
-    public static int Clamp(long seconds) => (int)Math.Clamp(seconds, 0, MaxSeconds);
+    public static int Clamp(long seconds) => BaleCorePlaybackUpNext.bale_core_up_next_prompt_clamp(seconds);
 
     /// <summary>
     /// True when playback moves from <paramref name="previous"/> to <paramref name="position"/> across the
@@ -66,12 +125,9 @@ public static class NextUpPrompt
     /// resuming or seeking past that point doesn't open the card. 0 ("At end") or an unknown duration never
     /// opens it early; the card then waits for the stream to end.
     /// </summary>
-    public static bool CrossesPromptPoint(double previous, double position, double? duration, int promptSeconds)
-    {
-        if (promptSeconds <= 0 || duration is not (> 0 and var end) || !double.IsFinite(end)) return false;
-        var promptStart = end - promptSeconds;
-        return previous < promptStart && position >= promptStart;
-    }
+    public static bool CrossesPromptPoint(double previous, double position, double? duration, int promptSeconds) =>
+        BaleCorePlaybackUpNext.bale_core_up_next_crosses_prompt_point(
+            previous, position, (byte)(duration.HasValue ? 1 : 0), duration ?? 0, promptSeconds) != 0;
 }
 
 /// <summary>
@@ -90,37 +146,25 @@ public enum UpNextEnd
     Leave,
 }
 
-public sealed class PlaybackUpNextState(bool autoPlay = true)
+public sealed class PlaybackUpNextState
 {
-    private bool _handled;
-    private bool _dismissed;
-    private long _endedAt;
-    private bool _requested;
+    private NativeUpNextState _state;
+
+    public PlaybackUpNextState(bool autoPlay = true)
+    {
+        BaleCorePlaybackUpNext.bale_core_up_next_state_init(ref _state, (byte)(autoPlay ? 1 : 0));
+    }
 
     /// <summary>playback.auto_play_next: off shows the card without a countdown.</summary>
-    public bool AutoPlay { get; private set; } = autoPlay;
+    public bool AutoPlay => _state.AutoPlay != 0;
 
     /// <summary>
     /// The setting changed (or its first read arrived). Off stops a running countdown; on starts one on a
     /// card already showing (the 10 s end countdown from now, or the before-end countdown to the end).
     /// </summary>
-    public void SetAutoPlay(bool value, long nowMs, double position, double? duration)
-    {
-        if (AutoPlay == value) return;
-        AutoPlay = value;
-        if (!value)
-        {
-            Countdown = null;
-            return;
-        }
-        if (!Visible || _dismissed) return;
-        if (VideoEnded)
-        {
-            _endedAt = nowMs;
-            Countdown = PlaybackUpNext.CountdownSeconds;
-        }
-        else if (!_requested && duration is { } end) Countdown = (int)Math.Ceiling(Math.Max(0, end - position));
-    }
+    public void SetAutoPlay(bool value, long nowMs, double position, double? duration) =>
+        BaleCorePlaybackUpNext.bale_core_up_next_state_set_auto_play(
+            ref _state, (byte)(value ? 1 : 0), nowMs, position, (byte)(duration.HasValue ? 1 : 0), duration ?? 0);
 
     /// <summary>The control bar's Up Next button is offered while the card is not up.</summary>
     public bool CanShowNow => !Visible;
@@ -129,19 +173,9 @@ public sealed class PlaybackUpNextState(bool autoPlay = true)
     /// The viewer asked for the card early (TvPlayerViewModel.kt onUserRequestedNextUp): it shows without a
     /// countdown, since they are choosing; the end of the episode still runs the usual end countdown.
     /// </summary>
-    public bool ShowNow()
-    {
-        if (Visible) return false;
-        _handled = true;
-        _dismissed = false;
-        _requested = true;
-        Visible = true;
-        VideoEnded = false;
-        Countdown = null;
-        return true;
-    }
+    public bool ShowNow() => BaleCorePlaybackUpNext.bale_core_up_next_state_show_now(ref _state) != 0;
 
-    public bool Visible { get; private set; }
+    public bool Visible => _state.Visible != 0;
 
     /// <summary>
     /// The episode reached its credits or its end (Android e727c9af5): the series page moves on to the next
@@ -149,75 +183,46 @@ public sealed class PlaybackUpNextState(bool autoPlay = true)
     /// (or kept watching) still counts a later credits crossing; a seek that lands in the credits counts too. The
     /// card opening at the prompt point does not count: the story can still be playing (Android e580e1811).
     /// </summary>
-    public bool Finished { get; private set; }
+    public bool Finished => _state.Finished != 0;
 
     /// <summary>Raised at the end of the stream (wall clock) rather than at the prompt point.</summary>
-    public bool VideoEnded { get; private set; }
+    public bool VideoEnded => _state.VideoEnded != 0;
 
     /// <summary>Seconds left on the countdown; null when there is none.</summary>
-    public int? Countdown { get; private set; }
+    public int? Countdown => _state.HasCountdown != 0 ? _state.Countdown : null;
 
     /// <summary>
     /// A sampled position. True when this sample raised the card: playback crossed
     /// <paramref name="promptSeconds"/> before the end (<see cref="NextUpPrompt.CrossesPromptPoint"/>). The credits
     /// marker only records <see cref="Finished"/>; it no longer moves the card (Android e580e1811).
     /// </summary>
-    public bool OnPosition(double previous, double current, double? duration, double? creditsStart, int promptSeconds, bool seeking)
-    {
-        if (!seeking) NoteCredits(current, creditsStart);
-        // A card opened by hand (or already raised or hidden) is left alone: the crossing never starts a countdown
-        // on it. The end still does (OnEnded).
-        if (_handled || seeking || !NextUpPrompt.CrossesPromptPoint(previous, current, duration, promptSeconds)) return false;
-        _handled = true;
-        Visible = true;
-        Countdown = AutoPlay && duration is { } end ? (int)Math.Ceiling(Math.Max(0, end - current)) : null;
-        return true;
-    }
+    public bool OnPosition(double previous, double current, double? duration, double? creditsStart, int promptSeconds, bool seeking) =>
+        BaleCorePlaybackUpNext.bale_core_up_next_state_on_position(
+            ref _state, previous, current,
+            (byte)(duration.HasValue ? 1 : 0), duration ?? 0,
+            (byte)(creditsStart.HasValue ? 1 : 0), creditsStart ?? 0,
+            promptSeconds, (byte)(seeking ? 1 : 0)) != 0;
 
-    public void NoteCredits(double position, double? creditsStart)
-    {
-        if (creditsStart is { } credits && double.IsFinite(credits) && credits > 0 && position >= credits) Finished = true;
-    }
+    public void NoteCredits(double position, double? creditsStart) =>
+        BaleCorePlaybackUpNext.bale_core_up_next_state_note_credits(
+            ref _state, position, (byte)(creditsStart.HasValue ? 1 : 0), creditsStart ?? 0);
 
-    public void NoteEnded() => Finished = true;
+    public void NoteEnded() => BaleCorePlaybackUpNext.bale_core_up_next_state_note_ended(ref _state);
 
     /// <summary>
     /// The stream ended: a before-end card's countdown advances; a card the viewer hid leaves; otherwise the
     /// card shows with a 10 s countdown (none with auto-play off) and waits for the viewer.
     /// </summary>
-    public UpNextEnd OnEnded(long nowMs)
-    {
-        NoteEnded();
-        if (_dismissed) return UpNextEnd.Leave;
-        if (Visible && !VideoEnded && Countdown is not null) return UpNextEnd.Advance;
-        _handled = true;
-        Visible = true;
-        VideoEnded = true;
-        _endedAt = nowMs;
-        Countdown = AutoPlay ? PlaybackUpNext.CountdownSeconds : null;
-        return UpNextEnd.Show;
-    }
+    public UpNextEnd OnEnded(long nowMs) =>
+        (UpNextEnd)BaleCorePlaybackUpNext.bale_core_up_next_state_on_ended(ref _state, nowMs);
 
     /// <summary>Advance the countdown. True when the player should advance now.</summary>
-    public bool Tick(long nowMs, double position, double? duration)
-    {
-        if (!Visible || Countdown is null) return false;
-        if (VideoEnded)
-        {
-            Countdown = Math.Max(0, PlaybackUpNext.CountdownSeconds - (int)((nowMs - _endedAt) / 1000));
-            return Countdown == 0;
-        }
-        if (duration is { } end) Countdown = (int)Math.Ceiling(Math.Max(0, end - position));
-        return false;
-    }
+    public bool Tick(long nowMs, double position, double? duration) =>
+        BaleCorePlaybackUpNext.bale_core_up_next_state_tick(
+            ref _state, nowMs, position, (byte)(duration.HasValue ? 1 : 0), duration ?? 0) != 0;
 
     /// <summary>The viewer hid the card: no countdown, no automatic advance this episode.</summary>
-    public void Dismiss()
-    {
-        _dismissed = true;
-        Visible = false;
-        Countdown = null;
-    }
+    public void Dismiss() => BaleCorePlaybackUpNext.bale_core_up_next_state_dismiss(ref _state);
 }
 
 /// <summary>
