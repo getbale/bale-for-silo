@@ -40,7 +40,6 @@ internal static class RailSlotTokens
                 ["SkylineCatalogPagePadding"] = GridPadding(30, 40),
                 ["SkylineSearchResultsPadding"] = GridPadding(2, 40),
                 ["SkylineSearchPeopleSectionMargin"] = new Thickness(-grid.SideInset, 12, -grid.TrailingInset, 0),
-                ["SkylineLibraryAlphabetCollapsedWidth"] = MediaGridLayout.AlphabetCollapsedWidth,
             };
 
             ShadowStyle(resources, overlay, "SkylineBrowseSlotRailStyle", typeof(ListView),

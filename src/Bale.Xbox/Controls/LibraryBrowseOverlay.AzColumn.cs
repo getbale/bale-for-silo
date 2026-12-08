@@ -19,6 +19,9 @@ public sealed partial class LibraryBrowseOverlay
     private static readonly SolidColorBrush AzHighlightText = new(LayoutV2.FromArgb(LayoutColors.FocusedText));
     private static readonly SolidColorBrush AzHighlightFill = new(LayoutV2.FromArgb(LayoutColors.FocusedFill));
 
+    private static readonly string[] AzLetters =
+        ["All", "#", .. Enumerable.Range('A', 26).Select(letter => ((char)letter).ToString())];
+
     private Grid? _azSurface;
     private Canvas? _azColumn;
     private readonly List<(Border Border, TextBlock? Label, Viewbox? GlyphBox, Path? Glyph)> _azEntries = [];
@@ -66,7 +69,7 @@ public sealed partial class LibraryBrowseOverlay
         // Roku AlphabetRail.bs enters on the chosen letter, otherwise All.
         // No prefix means All, the default: it is the chosen entry then (ui-spec B.2.3).
         var prefix = source.Query.Filter.NamePrefix switch { null => "All", "0-9" => "#", var chosen => chosen };
-        _azChosen = _letters.FindIndex(letter => letter.Letter == prefix);
+        _azChosen = Array.IndexOf(AzLetters, prefix);
         SetAzHighlight(Math.Max(0, _azChosen), animate: false);
         AzFocus.Visibility = Visibility.Visible;
         AzFocus.Focus(FocusState.Programmatic);
@@ -81,10 +84,10 @@ public sealed partial class LibraryBrowseOverlay
     {
         if (_azColumn is not { } column || _azEntries.Count > 0) return;
         var tokens = LayoutV2.Tokens;
-        foreach (var letter in _letters)
+        foreach (var letter in AzLetters)
         {
             var entry = new Border { Width = tokens.AzColumnWidth };
-            if (letter.Letter == "All")
+            if (letter == "All")
             {
                 // Match the Browse glyph in ShellPage.xaml, including the margin in its 24-unit box.
                 var geometry = new GeometryGroup();
@@ -110,7 +113,7 @@ public sealed partial class LibraryBrowseOverlay
             {
                 var label = new TextBlock
                 {
-                    Text = letter.Letter,
+                    Text = letter,
                     FontFamily = LayoutV2.Inter,
                     TextAlignment = TextAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -137,7 +140,7 @@ public sealed partial class LibraryBrowseOverlay
     private void SetAzHighlight(int index, bool animate)
     {
         _azHighlight = index;
-        AzFocus.Content = _letters[index].Letter;
+        AzFocus.Content = AzLetters[index];
         _azTo = AzColumnLayout.Rows(LayoutV2.Tokens, index);
         var accent = new SolidColorBrush(LayoutV2.FromArgb(ProfileAccent.Text));
         for (int row = 0; row < _azEntries.Count; row++)
@@ -177,7 +180,7 @@ public sealed partial class LibraryBrowseOverlay
     private void OnAzSelect(object sender, RoutedEventArgs e)
     {
         if (!IsAlphabetOpen || _source is not { } source) return;
-        var filter = source.Query.Filter.SelectPrefix(_letters[_azHighlight].Letter);
+        var filter = source.Query.Filter.SelectPrefix(AzLetters[_azHighlight]);
         CloseAlphabet(restore: false);
         AlphabetPicked?.Invoke(filter);
     }
