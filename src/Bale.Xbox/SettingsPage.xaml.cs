@@ -63,7 +63,12 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         SignOutPrompt.Dismissed += () => RestoreFocus();
         ResetPrompt.Confirmed += OnResetAppearanceConfirmed;
         ResetPrompt.Dismissed += () => FocusTarget(ResetAppearanceButton);
-        LinkPrompt.Dismissed += () => FocusTarget(_linkReturn ?? PrivacyPolicyButton);
+        LinkPrompt.Dismissing += () =>
+        {
+            var row = _linkReturn;
+            _linkReturn = null;
+            if (OwnsSettings && row is not null) FocusTarget(row);
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -120,6 +125,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _sheet = null;
         _subtitlePicker = null;
         ResetPrompt.Hide();
+        _linkReturn = null;
         LinkPrompt.Hide();
         SignOutPrompt.Hide();
         base.OnNavigatedFrom(e);
@@ -935,7 +941,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     private void ShowLink(Button row, string title, string message, string url, string qrName)
     {
-        if (!OwnsSettings || _signingOut) return;
+        if (!OwnsSettings || _signingOut || LinkPrompt.IsOpen) return;
         _returnTarget = _linkReturn = row;
         LinkPrompt.Show(title, message, url, qrName);
     }

@@ -64,18 +64,32 @@ public sealed class CalendarArtwork
         played == true || inProgress == true || position > 0 ? true
         : played is null && inProgress is null && position is null ? null : false;
 
-    /// <summary>Best available art using cached catalog details. A pending setting read leaves the card on its safe fallback.</summary>
-    public CardArt? CachedImage(CalendarItem item, int width, EpisodeImagePreference? preference, bool? showTitleArt = null, int? logoWidth = null)
+    /// <summary>False while a higher-priority artwork choice is still unresolved.</summary>
+    public bool TryGetCachedImage(CalendarItem item, int width, EpisodeImagePreference? preference,
+        bool? showTitleArt, int logoWidth, out CardArt? image)
     {
         lock (_gate)
         {
-            if (preference is { } resolved && StillLookup(item, width, resolved) is { } episode
-                && TryGetCached(episode, out var detail)
-                && ChooseEpisodeImage(detail, resolved) is { } image)
-                return image;
+            image = null;
+            if (item.IsEpisode)
+            {
+                if (preference is not { } resolved) return false;
+                if (StillLookup(item, width, resolved) is { } episode)
+                {
+                    if (!TryGetCached(episode, out var detail)) return false;
+                    image = ChooseEpisodeImage(detail, resolved);
+                    if (image is not null) return true;
+                }
+            }
 
-            return TitleLookup(item, width, logoWidth) is { } title && TryGetCached(title, out var detailArt)
-                ? ChooseTitleImage(item, detailArt, showTitleArt == true) : Poster(item);
+            if (TitleLookup(item, width, logoWidth) is { } title)
+            {
+                if (!TryGetCached(title, out var detail)) return false;
+                if (detail.Image is null && detail.Logo is not null && showTitleArt is null) return false;
+                image = ChooseTitleImage(item, detail, showTitleArt == true);
+            }
+            else image = Poster(item);
+            return true;
         }
     }
 
@@ -96,7 +110,7 @@ public sealed class CalendarArtwork
 
     /// <summary>Resolve only this day's titles, applying the result in the caller's context.</summary>
     public Task LoadDayAsync(IReadOnlyList<CalendarItem> items, int width, Task<EpisodeImagePreference> preference,
-        Func<bool> isCurrent, Action<int, CardArt> apply, Task<bool>? showTitleArt = null, int? logoWidth = null) =>
+        Func<bool> isCurrent, Action<int, CardArt?> apply, Task<bool>? showTitleArt = null, int? logoWidth = null) =>
         Task.WhenAll(items.Select(async (item, index) =>
         {
             if (!isCurrent()) return;
@@ -117,7 +131,7 @@ public sealed class CalendarArtwork
                 image = ChooseTitleImage(item, detail, showLogo);
             }
 
-            if (isCurrent() && (image ?? Poster(item)) is { } selected) apply(index, selected);
+            if (isCurrent()) apply(index, image ?? Poster(item));
         }));
 
     private static Lookup? StillLookup(CalendarItem item, int width, EpisodeImagePreference preference) =>
@@ -178,7 +192,7 @@ public sealed class CalendarArtwork
             {
                 if (_pending.TryGetValue(key, out var pending) && pending == load) _pending.Remove(key);
             }
-            // Artwork is optional. Leave the fallback in place and retry transient failures on another visit.
+            // Artwork is optional. Use the remaining fallbacks and retry transient failures on another visit.
             return default;
         }
     }

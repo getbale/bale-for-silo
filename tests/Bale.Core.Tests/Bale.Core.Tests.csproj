@@ -112,6 +112,7 @@
     <None Include="../../src/Bale.Xbox/Services/PageFrame.xaml.cs" Link="SettingsPageFrame.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/SettingsPage.xaml.cs" Link="SettingsPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
+    <None Include="../../src/Bale.Xbox/Controls/LinkQrDialog.xaml.cs" Link="LinkQrDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.xaml" Link="SkylineModalDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.xaml.cs" Link="SkylineModalDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/DetailActionPopover.xaml" Link="DetailActionPopover.xaml" CopyToOutputDirectory="PreserveNewest" />

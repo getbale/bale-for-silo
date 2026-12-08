@@ -131,6 +131,25 @@ public class SettingsPickerWiringTests
     }
 
     [Fact]
+    public void AboutLinksReturnToTheirOpeningRowBeforeTheSheetHides()
+    {
+        var settings = Read("SettingsPage.cs.txt");
+        Assert.Contains("=> ShowLink(PrivacyPolicyButton,", settings);
+        Assert.Contains("=> ShowLink(LicensesButton,", settings);
+        InOrder(Section(settings, "private void ShowLink(", "private async void OnSignOutRequested("),
+            "_returnTarget = _linkReturn = row;", "LinkPrompt.Show(");
+        InOrder(Section(settings, "LinkPrompt.Dismissing +=", "protected override void OnNavigatedTo("),
+            "var row = _linkReturn;", "FocusTarget(row);");
+        Assert.Contains("Dialog.Dismissing += () => Dismissing?.Invoke();", Read("LinkQrDialog.cs.txt"));
+
+        var dialog = Read("SkylineModalDialog.cs.txt");
+        InOrder(Section(dialog, "public bool Dismiss()", "public void FocusActions()"),
+            "if (Dismissing is { } restoreFocus)", "DetachFocusBoundary();", "restoreFocus();", "Hide();");
+        Assert.Contains("if (_backPressed) Dismiss();", dialog);
+        Assert.Contains("Dismiss();", Section(dialog, "private void OnPrimaryClick(", "private void OnSecondaryClick("));
+    }
+
+    [Fact]
     public void BackKeysAndFocusStayInsideTheOpenSheet()
     {
         var code = Read("SettingsPage.cs.txt");

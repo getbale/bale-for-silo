@@ -307,11 +307,10 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             foreach (var item in items)
             {
                 string? caption = item.IsEpisode ? EpisodeCaption(item) : CalendarLocale.Movie(item, UiCulture);
-                var art = artwork.CachedImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages, showTitleArt, logoWidth);
                 var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, null,
                     null, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
                 var view = _grid.Card(card, string.Empty);
-                view.UpdateCalendarArtwork(art);
+                ApplyCachedArtwork(view, item);
                 _cards.Add(view);
             }
             _renderedDay = _selectedDay;
@@ -322,8 +321,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             // A cached day can still hold a still from an earlier settings read.
             for (int index = 0; index < items.Count; index++)
             {
-                var item = items[index];
-                _cards[index].UpdateCalendarArtwork(artwork.CachedImage(item, LayoutV2.LandingArtwork.Backdrop, episodeImages, showTitleArt, logoWidth));
+                ApplyCachedArtwork(_cards[index], items[index]);
             }
         }
 
@@ -331,6 +329,13 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         if (_cards.Count == 0) SetEmptyCopy();
         SetState(empty: _cards.Count == 0);
         RestoreRelease();
+
+        void ApplyCachedArtwork(CardView view, CalendarItem item)
+        {
+            bool ready = artwork.TryGetCachedImage(item, LayoutV2.LandingArtwork.Backdrop,
+                episodeImages, showTitleArt, logoWidth, out var art);
+            view.UpdateCalendarArtwork(art, pending: !ready);
+        }
     }
 
     private bool _refreshCards = true;

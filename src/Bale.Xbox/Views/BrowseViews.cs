@@ -219,6 +219,7 @@ public enum MediaCardKind
 public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 {
     private CalendarArtwork.CardArt? _calendarArtwork;
+    private bool _calendarArtworkPending;
     private readonly Services.UiResourceOwner? _artworkOwner;
     private readonly bool _deferArtwork;
     private readonly string? _artworkRow;
@@ -296,7 +297,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
         ProgressPercent = (card.Progress ?? 0) * 100;
         ProgressVisibility = card.Progress is > 0 ? Visibility.Visible : Visibility.Collapsed;
         // TvCollectionCard.kt: a collection without a poster shows the VideoLibrary glyph, not its title.
-        FallbackVisibility = kind != MediaCardKind.HomeLandscape && card.ImageUrl is null && !card.IsCollection ? Visibility.Visible : Visibility.Collapsed;
+        FallbackVisibility = !landscape && card.ImageUrl is null && !card.IsCollection ? Visibility.Visible : Visibility.Collapsed;
         CollectionFallbackVisibility = card.ImageUrl is null && card.IsCollection ? Visibility.Visible : Visibility.Collapsed;
         OverlayCode = landscape ? card.EpisodeCode?.Replace(" ", " · ") ?? string.Empty : string.Empty;
         OverlayVisibility = OverlayCode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -367,17 +368,31 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 
     public Uri? ArtLogoUrl => WideArt is { Kind: CalendarArtwork.ArtKind.Logo } art ? art.Url : null;
 
-    internal void UpdateCalendarArtwork(CalendarArtwork.CardArt? artwork)
+    public bool ShowArtworkSkeleton => Kind == MediaCardKind.CalendarWide
+        && (_calendarArtworkPending || Image is { } bitmap && !Services.Artwork.CardReady(bitmap).IsCompleted);
+
+    public double ArtworkSkeletonRadius => (_layout ?? LayoutTokens.Xbox).CardRadius;
+
+    internal void UpdateCalendarArtwork(CalendarArtwork.CardArt? artwork, bool pending = false)
     {
-        if (_calendarArtwork?.Kind == artwork?.Kind
+        if (_calendarArtworkPending == pending && _calendarArtwork?.Kind == artwork?.Kind
             && _calendarArtwork?.Url.OriginalString == artwork?.Url.OriginalString
             && _calendarArtwork?.PosterUrl?.OriginalString == artwork?.PosterUrl?.OriginalString) return;
 
         var hadCalendarLayer = HasCalendarLayer;
+        _calendarArtworkPending = pending;
         _calendarArtwork = artwork;
         var url = artwork?.Url;
         Update(Card with { ImageUrl = url, BackdropUrl = HasCalendarLayer ? null : url },
             RowTitle, Width, Height, Kind, reloadArtwork: hadCalendarLayer != HasCalendarLayer);
+        if (Image is { } bitmap && !Services.Artwork.CardReady(bitmap).IsCompleted) _ = FinishCalendarDecodeAsync(bitmap);
+    }
+
+    private async Task FinishCalendarDecodeAsync(BitmapImage bitmap)
+    {
+        await Services.Artwork.CardReady(bitmap);
+        if (ReferenceEquals(Image, bitmap))
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowArtworkSkeleton)));
     }
 
     private BitmapImage? LoadArtwork() => !HasCalendarLayer && Card.ImageUrl is { } image

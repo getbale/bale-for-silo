@@ -84,6 +84,7 @@ public sealed partial class SkylineModalDialog : UserControl
     public event Action? AdditionalDestructiveClicked;
     /// <summary>Alias for <see cref="DestructiveClicked"/> for single-confirm dialogs.</summary>
     public event Action? Confirmed;
+    internal event Action? Dismissing;
     public event Action? Dismissed;
 
     /// <summary>Standard confirmation: Cancel/Close (default, focused) and an optional destructive confirm button.</summary>
@@ -216,8 +217,7 @@ public sealed partial class SkylineModalDialog : UserControl
         IsHitTestVisible = false;
         _backPressed = false;
         _scrollMessageWithDirections = false;
-        if (_focusRoot is not null) _focusRoot.GettingFocus -= OnRootGettingFocus;
-        _focusRoot = null;
+        DetachFocusBoundary();
         _layoutV2?.RollBack();
         _layoutV2 = null;
         if (Actions.Items.IndexOf(PrimaryButton) > 0)
@@ -227,9 +227,21 @@ public sealed partial class SkylineModalDialog : UserControl
         }
     }
 
+    private void DetachFocusBoundary()
+    {
+        if (_focusRoot is not null) _focusRoot.GettingFocus -= OnRootGettingFocus;
+        _focusRoot = null;
+    }
+
     public bool Dismiss()
     {
         if (!IsOpen) return false;
+        // Let the caller move focus while the focused dialog button is still in the tree.
+        if (Dismissing is { } restoreFocus)
+        {
+            DetachFocusBoundary();
+            restoreFocus();
+        }
         Hide();
         Dismissed?.Invoke();
         return true;

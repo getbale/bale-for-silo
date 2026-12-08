@@ -33,8 +33,9 @@ public class CalendarArtworkTests
         Assert.Equal(new[] { ("series-a", 400), ("series-b", 400), ("series-c", 400), ("movie", 400), ("missing", 400) }, calls);
         Assert.Equal([0, 1, 2, 3, 5, 6], first.Keys);
         Assert.Equal([1, 2, 4, 5, 6, 7], second.Keys.Order());
-        Assert.Equal(new CalendarArtwork.CardArt(Backdrop, Wide), artwork.CachedImage(items[1], 400, EpisodeImagePreference.HideUnwatched));
-        Assert.Null(artwork.CachedImage(items[7], 400, EpisodeImagePreference.HideUnwatched));
+        Assert.Equal(new CalendarArtwork.CardArt(Backdrop, Wide), CachedImage(artwork, items[1], 400, EpisodeImagePreference.HideUnwatched));
+        Assert.True(artwork.TryGetCachedImage(items[7], 400, EpisodeImagePreference.HideUnwatched, false, 280, out var empty));
+        Assert.Null(empty);
     }
 
     [Fact]
@@ -55,7 +56,7 @@ public class CalendarArtworkTests
         var newDay = artwork.LoadDayAsync([Episode("e2", "series"), Episode("e3", "series")], 400, HideUnwatched,
             () => selection == 2, (index, uri) =>
             {
-                lock (current) current.Add((index, uri));
+                lock (current) current.Add((index, Assert.IsType<CalendarArtwork.CardArt>(uri)));
             });
 
         Assert.Equal(["series"], calls);
@@ -78,9 +79,9 @@ public class CalendarArtworkTests
 
         Assert.Empty(await LoadAsync(artwork, Movie("retry")));
         await LoadAsync(artwork, Movie("retry"), Movie("older"));
-        Assert.Equal(new CalendarArtwork.CardArt(Backdrop, Wide), artwork.CachedImage(Movie("retry"), 400, EpisodeImagePreference.HideUnwatched));
+        Assert.Equal(new CalendarArtwork.CardArt(Backdrop, Wide), CachedImage(artwork, Movie("retry"), 400, EpisodeImagePreference.HideUnwatched));
         await LoadAsync(artwork, Movie("newer"));
-        Assert.Null(artwork.CachedImage(Movie("older"), 400, EpisodeImagePreference.HideUnwatched));
+        Assert.Null(CachedImage(artwork, Movie("older"), 400, EpisodeImagePreference.HideUnwatched));
         await LoadAsync(artwork, Movie("older"));
 
         Assert.Equal(["retry", "retry", "older", "newer", "older"], calls);
@@ -97,11 +98,11 @@ public class CalendarArtworkTests
         var artwork = new CalendarArtwork(_ => Task.FromResult(new CalendarArtwork.Result(++calls == 1 ? signed : Backdrop)), time);
         var movie = Movie("movie");
         Assert.Equal(signed.OriginalString, (await LoadAsync(artwork, movie))[0].Url.OriginalString);
-        Assert.NotNull(artwork.CachedImage(movie, 400, EpisodeImagePreference.HideUnwatched));
+        Assert.NotNull(CachedImage(artwork, movie, 400, EpisodeImagePreference.HideUnwatched));
 
         time.Now = time.Now.AddMinutes(1);
 
-        Assert.Null(artwork.CachedImage(movie, 400, EpisodeImagePreference.HideUnwatched));
+        Assert.Null(CachedImage(artwork, movie, 400, EpisodeImagePreference.HideUnwatched));
         Assert.Equal(Backdrop.OriginalString, (await LoadAsync(artwork, movie))[0].Url.OriginalString);
         Assert.Equal(2, calls);
     }
@@ -149,7 +150,7 @@ public class CalendarArtworkTests
         var images = await LoadAsync(artwork, Task.FromResult(preference), episode);
 
         Assert.Equal(expected, images[0]);
-        Assert.Equal(expected, artwork.CachedImage(episode, 400, preference));
+        Assert.Equal(expected, CachedImage(artwork, episode, 400, preference));
         Assert.Equal(requestsStill, calls.Any(call => call.Episode));
         Assert.Equal(showsStill ? 1 : requestsStill ? 2 : 1, calls.Count);
     }
@@ -183,9 +184,10 @@ public class CalendarArtworkTests
         var poster = new Uri("https://example.com/portrait.webp");
         var posterOnly = Episode("e3", "series") with { PosterUrl = poster };
         var fallback = new CalendarArtwork.CardArt(poster, Poster);
-        Assert.Equal(fallback, artwork.CachedImage(posterOnly, 400, null));
+        Assert.False(artwork.TryGetCachedImage(posterOnly, 400, null, false, 280, out var pending));
+        Assert.Null(pending);
         Assert.Equal(fallback, (await LoadAsync(artwork, show, posterOnly))[0]);
-        Assert.Equal(fallback, artwork.CachedImage(posterOnly, 400, EpisodeImagePreference.Show));
+        Assert.Equal(fallback, CachedImage(artwork, posterOnly, 400, EpisodeImagePreference.Show));
 
         var first = handler.Requests[0].RequestUri!;
         Assert.Equal("/api/v2/catalog/items/e1", first.AbsolutePath);
@@ -219,7 +221,7 @@ public class CalendarArtworkTests
         Assert.Equal(new[] { expected, expected }, (await second).Values);
         Assert.Equal(expected, (await LoadAsync(artwork, show, episode))[0]);
         Assert.Single(calls);
-        Assert.Null(artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched));
+        Assert.Null(CachedImage(artwork, episode, 400, EpisodeImagePreference.HideUnwatched));
     }
 
     [Theory]
@@ -236,24 +238,25 @@ public class CalendarArtworkTests
         var fallback = hasPoster ? new CalendarArtwork.CardArt(poster!, Poster) : (CalendarArtwork.CardArt?)null;
         var expected = new CalendarArtwork.CardArt(new Uri(server, "logo.webp"), Logo, poster);
 
-        Assert.Equal(fallback, artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched));
+        Assert.False(artwork.TryGetCachedImage(episode, 400, EpisodeImagePreference.HideUnwatched, null, 282, out var pending));
+        Assert.Null(pending);
         var setting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var applied = new List<CalendarArtwork.CardArt>();
         var load = artwork.LoadDayAsync([episode], 400, HideUnwatched, () => true,
-            (_, image) => applied.Add(image), setting.Task, logoWidth: 282);
+            (_, image) => applied.Add(Assert.IsType<CalendarArtwork.CardArt>(image)), setting.Task, logoWidth: 282);
         Assert.False(load.IsCompleted);
-        Assert.Equal(fallback, artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched, logoWidth: 282));
+        Assert.False(artwork.TryGetCachedImage(episode, 400, EpisodeImagePreference.HideUnwatched, null, 282, out pending));
+        Assert.Null(pending);
         setting.SetResult(true);
         await load;
         Assert.Equal(expected, Assert.Single(applied));
 
-        Assert.Equal(expected, artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched, showTitleArt: true, logoWidth: 282));
-        Assert.Equal(fallback, artwork.CachedImage(episode, 400, EpisodeImagePreference.HideUnwatched, showTitleArt: false, logoWidth: 282));
-        var images = new List<CalendarArtwork.CardArt>();
+        Assert.Equal(expected, CachedImage(artwork, episode, 400, EpisodeImagePreference.HideUnwatched, showTitleArt: true, logoWidth: 282));
+        Assert.Equal(fallback, CachedImage(artwork, episode, 400, EpisodeImagePreference.HideUnwatched, showTitleArt: false, logoWidth: 282));
+        var images = new List<CalendarArtwork.CardArt?>();
         await artwork.LoadDayAsync([episode], 400, HideUnwatched, () => true,
             (_, image) => images.Add(image), Task.FromResult(false), logoWidth: 282);
-        if (hasPoster) Assert.Equal(fallback, Assert.Single(images));
-        else Assert.Empty(images);
+        Assert.Equal(fallback, Assert.Single(images));
         Assert.Equal("/api/v2/catalog/items/series?backdrop_width=400&logo_width=282",
             Assert.Single(handler.Requests).RequestUri!.PathAndQuery);
     }
@@ -271,7 +274,7 @@ public class CalendarArtworkTests
             (_, image) => Assert.Equal(expected, image), setting.Task);
         Assert.True(load.IsCompleted);
         await load;
-        Assert.Equal(expected, artwork.CachedImage(movie, 400, null, showTitleArt: true));
+        Assert.Equal(expected, CachedImage(artwork, movie, 400, null, showTitleArt: true));
     }
 
     [Fact]
@@ -286,9 +289,9 @@ public class CalendarArtworkTests
         var movie = Movie("movie");
 
         await artwork.LoadDayAsync([movie], 400, HideUnwatched, () => true,
-            (_, image) => Assert.Equal(signed.OriginalString, image.Url.OriginalString), Task.FromResult(true));
+            (_, image) => Assert.Equal(signed.OriginalString, image?.Url.OriginalString), Task.FromResult(true));
         time.Now = time.Now.AddMinutes(1);
-        Assert.Null(artwork.CachedImage(movie, 400, null, showTitleArt: true));
+        Assert.Null(CachedImage(artwork, movie, 400, null, showTitleArt: true));
         await artwork.LoadDayAsync([movie], 400, HideUnwatched, () => true,
             (_, image) => Assert.Equal(new CalendarArtwork.CardArt(logo, Logo), image), Task.FromResult(true));
         Assert.Equal(2, calls);
@@ -314,6 +317,37 @@ public class CalendarArtworkTests
         Assert.Equal(5, handler.Requests.Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task APosterIsNeverShownWhileWideArtworkIsPending(bool hasWide)
+    {
+        var request = new TaskCompletionSource<CalendarArtwork.Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var artwork = new CalendarArtwork(_ => request.Task, TimeProvider.System);
+        var poster = new Uri(Backdrop, "poster.webp");
+        var movie = Movie("movie") with { PosterUrl = poster };
+        var applied = new List<CalendarArtwork.CardArt?>();
+        var load = artwork.LoadDayAsync([movie], 400, HideUnwatched, () => true, (_, image) => applied.Add(image));
+
+        Assert.False(artwork.TryGetCachedImage(movie, 400, null, false, 280, out var pending));
+        Assert.Null(pending);
+        Assert.Empty(applied);
+        request.SetResult(new(hasWide ? Backdrop : null));
+        await load;
+
+        var expected = hasWide ? new CalendarArtwork.CardArt(Backdrop, Wide) : new CalendarArtwork.CardArt(poster, Poster);
+        Assert.Equal(expected, Assert.Single(applied));
+        Assert.True(artwork.TryGetCachedImage(movie, 400, null, false, 280, out var cached));
+        Assert.Equal(expected, cached);
+    }
+
+    private static CalendarArtwork.CardArt? CachedImage(CalendarArtwork artwork, CalendarItem item, int width,
+        EpisodeImagePreference? preference, bool? showTitleArt = null, int logoWidth = 280)
+    {
+        artwork.TryGetCachedImage(item, width, preference, showTitleArt, logoWidth, out var image);
+        return image;
+    }
+
     private static Task<SortedDictionary<int, CalendarArtwork.CardArt>> LoadAsync(CalendarArtwork artwork, params CalendarItem[] items) =>
         LoadAsync(artwork, HideUnwatched, items);
 
@@ -323,7 +357,8 @@ public class CalendarArtworkTests
         var images = new SortedDictionary<int, CalendarArtwork.CardArt>();
         await artwork.LoadDayAsync(items, 400, preference, () => true, (index, uri) =>
         {
-            lock (images) images.Add(index, uri);
+            if (uri is { } image)
+                lock (images) images.Add(index, image);
         });
         return images;
     }

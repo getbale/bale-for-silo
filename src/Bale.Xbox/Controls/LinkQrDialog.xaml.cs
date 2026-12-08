@@ -18,11 +18,12 @@ public sealed partial class LinkQrDialog : UserControl
     public LinkQrDialog()
     {
         InitializeComponent();
-        Dialog.Dismissed += () => { IsHitTestVisible = false; Dismissed?.Invoke(); };
+        Dialog.Dismissing += () => Dismissing?.Invoke();
+        Dialog.Dismissed += () => IsHitTestVisible = false;
         Unloaded += (_, _) => Hide();
     }
 
-    public event Action? Dismissed;
+    internal event Action? Dismissing;
     public bool IsOpen => Dialog.IsOpen;
 
     public void Show(string title, string message, string url, string qrName)

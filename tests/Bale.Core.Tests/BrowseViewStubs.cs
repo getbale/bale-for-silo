@@ -39,6 +39,7 @@ namespace Bale.Xbox.Services
             new() { Recipe = uri, Width = width };
         internal static Windows.UI.Xaml.Media.Imaging.BitmapImage LoadMenuCard(Uri uri, int width, int height,
             double scale, string kind, string? row, bool diskOnly) => Load(uri, width);
+        internal static Task CardReady(Windows.UI.Xaml.Media.Imaging.BitmapImage image) => Task.CompletedTask;
         internal static void RefreshSource(Windows.UI.Xaml.Media.Imaging.BitmapImage? image, Uri? uri)
         {
             if (image is not null) image.Recipe = uri;
