@@ -47,6 +47,7 @@ public sealed partial class SiloClient : IDisposable
         };
         CalendarArtwork = CreateCalendarArtwork();
         LibraryBrowse = new LibraryBrowseFeed(_connection.Api, Browse);
+        HomeSections = new Settings.HomeSections.HomeSectionsFeed(_connection.Api, LibraryBrowse);
         Detail = new DetailFeed(_connection.Api, Browse, detailBackdropWidth);
         People = new People.PersonFeed(_connection.Api, Browse);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
@@ -71,6 +72,9 @@ public sealed partial class SiloClient : IDisposable
     public BrowseFeed Browse { get; }
 
     public LibraryBrowseFeed LibraryBrowse { get; }
+
+    /// <summary>Settings › Appearance › Home sections: the profile's Home layout, saved on the server.</summary>
+    public Settings.HomeSections.HomeSectionsFeed HomeSections { get; }
 
     public CalendarArtwork CalendarArtwork { get; private set; }
 
