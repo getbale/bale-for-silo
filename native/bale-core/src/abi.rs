@@ -87,9 +87,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         Checked, DeviceCapabilities, DisplayMode, FileVersion, HdrCapabilities, PlaybackPlan,
     };
     use crate::{
-        audio_selection, buffering, connection_settings, display, dolby_vision7, evidence,
-        formatting, hardware, language, reanchor, route, saved_servers, software_decode, subtitles,
-        tone_map, track_preferences, version_notice,
+        audio_selection, buffering, card_overlay, connection_settings, display, dolby_vision7,
+        evidence, formatting, hardware, language, reanchor, route, saved_servers, software_decode,
+        subtitles, tone_map, track_preferences, version_notice,
     };
     use serde::Deserialize;
 
@@ -617,6 +617,19 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "connection_settings.count" => with_json(name, input, |a: CountArg| {
             connection_settings::count(a.count, &a.one, &a.other)
         }),
+        "card_overlay.from_responses" => {
+            with_json(name, input, |arg: card_overlay::FromResponsesArgs| {
+                card_overlay::from_responses(&arg)
+            })
+        }
+        "card_overlay.resolve" => with_json(name, input, |arg: card_overlay::ResolveArgs| {
+            card_overlay::resolve(&arg)
+        }),
+        "card_overlay.values_from_catalog" => {
+            with_json(name, input, |arg: card_overlay::CatalogValuesArgs| {
+                card_overlay::values_from_catalog(&arg)
+            })
+        }
         _ => Err(format!("unknown function {name}")),
     }
 }

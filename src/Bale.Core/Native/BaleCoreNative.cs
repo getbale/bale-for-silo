@@ -167,6 +167,11 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(RemoveAccountlessResultDto))]
 [JsonSerializable(typeof(ConnectionSpeedNoticeDto))]
 [JsonSerializable(typeof(ConnectionSettingsViewDto))]
+[JsonSerializable(typeof(CardOverlayPreferencesDto))]
+[JsonSerializable(typeof(CardOverlayResolveArgsDto))]
+[JsonSerializable(typeof(CardOverlayBadgeDto[]))]
+[JsonSerializable(typeof(CardOverlayCatalogValuesArgsDto))]
+[JsonSerializable(typeof(Dictionary<string, CardOverlayValueDto>))]
 internal sealed partial class BaleCoreJson : JsonSerializerContext;
 
 internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] FfmpegVideoCodecs, string[] PackagedVideoCodecs,

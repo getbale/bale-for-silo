@@ -11,6 +11,7 @@ mod counting_allocator;
 
 pub mod abi;
 pub mod abi_buffering;
+pub mod abi_card_overlay;
 pub mod abi_focus_router;
 pub mod abi_home_events;
 pub mod abi_layout;
@@ -31,6 +32,7 @@ pub mod audio_selection;
 pub mod auth_client;
 pub mod av1_decoder;
 pub mod buffering;
+pub mod card_overlay;
 pub mod connection_settings;
 pub mod display;
 pub mod dolby_vision7;
