@@ -75,7 +75,7 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
   - **Player start** (before the first frame): the title's backdrop blurred and dimmed to black 45–85 % (darker at
     the bottom); in the info box's place at the bottom left the title art as the logo slot (or the title in page
     title style), one status line in secondary ink ("Resuming at {time}" or "Starting"; for an episode the series
-    logo and "S1:E2 · {episode title}" above it), and on the timeline's line an indeterminate bar: white 20 % track,
+    logo and "{episode code} · {episode title}" above it, the code as everywhere else in the app), and on the timeline's line an indeterminate bar: white 20 % track,
     a 30 % paper segment sweeping left to right (1.4 s). It fades into the first frame. No mark.
   - **App start** (signing in, reconnecting to the server, loading profiles before the first page): the BALE
     wordmark centred on the page background over a short accent sweep bar (48u × 1u, white 12 % track).
