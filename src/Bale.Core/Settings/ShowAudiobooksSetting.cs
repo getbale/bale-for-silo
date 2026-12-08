@@ -22,7 +22,7 @@ public static class ShowAudiobooksSetting
     /// <summary>
     /// The local settings key for a server and a profile scope (the profile id, with its account for every account but
     /// the one migrated from the one-account layout). Length-prefixed so no two server/profile pairs share a key, and
-    /// hashed so the key names no address or identity, as HomeSectionLayout.StorageKey does.
+    /// hashed so the key names no address or identity, as the old Home sections key did.
     /// </summary>
     public static string StorageKey(Uri server, string profileScope)
     {

@@ -1002,12 +1002,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         EmptyMessage.Text = _forYou ? "Watch a few titles and check back."
             : _libraryId is null ? HomeFeedback.EmptyMessage : string.Empty;
         RefreshButton.Content = HomeFeedback.RefreshLabel;
-        if (IsHome && _homeState.SectionsHiddenByPreference)
-        {
-            EmptyTitle.Text = HomeFeedback.HiddenTitle;
-            EmptyMessage.Text = HomeFeedback.HiddenMessage;
-            RefreshButton.Content = HomeFeedback.OpenSettingsLabel;
-        }
         EmptyMessage.Visibility = RefreshButton.Visibility = _libraryId is null ? Visibility.Visible : Visibility.Collapsed;
         SetLoadState("Empty");
         if (focus && _libraryId is null)
@@ -1063,11 +1057,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
 
     private async void OnRetryClick(object sender, RoutedEventArgs e)
     {
-        if (IsHome && _homeState.SectionsHiddenByPreference && ReferenceEquals(sender, RefreshButton))
-        {
-            ShellPage.Current?.OpenSettings();
-            return;
-        }
         await LoadAsync();
     }
 }

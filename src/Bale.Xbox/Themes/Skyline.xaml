@@ -3407,8 +3407,6 @@
   <SolidColorBrush x:Key="SkylineSettingsDestructive" Color="#FFD22F3F" />
   <SolidColorBrush x:Key="SkylineSettingsDestructiveFocused" Color="#FFB00020" />
   <x:Double x:Key="SkylineSettingsSmallGap">4</x:Double>
-  <x:Double x:Key="SkylineSettingsEditorActionGap">7</x:Double>
-  <x:Double x:Key="SkylineSettingsEditorHeaderActionGap">8</x:Double>
   <Style x:Key="SkylineSettingsLayoutStyle" TargetType="Grid">
     <Setter Property="Padding" Value="{ThemeResource SkylineSettingsLayoutInset}" />
   </Style>
@@ -3555,86 +3553,6 @@
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF55575A" Offset="0" /><GradientStop Color="#FF101113" Offset="1" /></LinearGradientBrush>
       </Setter.Value>
     </Setter>
-  </Style>
-  <!-- Full-screen Home row editor: max 560dp including 36dp horizontal padding. -->
-  <Style x:Key="SkylineHomeSectionsEditorStyle" TargetType="Grid">
-    <Setter Property="MaxWidth" Value="560" /><Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="Padding" Value="36,18" />
-  </Style>
-  <Style x:Key="SkylineHomeSectionsTitleStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="18.92" /><Setter Property="LineHeight" Value="22.36" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{StaticResource SkylineFocusRing}" /><Setter Property="Margin" Value="0,0,0,12" />
-  </Style>
-  <Style x:Key="SkylineHomeSectionsHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsSmallTextStyle}">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineMono}" /><Setter Property="LineHeight" Value="14.62" /><Setter Property="CharacterSpacing" Value="107" />
-    <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" /><Setter Property="Margin" Value="0,0,0,12" />
-  </Style>
-  <Style x:Key="SkylineHomeSectionsCardStyle" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource SkylineSettingsRowFill}" /><Setter Property="BorderBrush" Value="{StaticResource SkylineSettingsRowBorder}" />
-    <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="7" />
-  </Style>
-  <Style x:Key="SkylineHomeSectionsToolbarStyle" TargetType="Border" BasedOn="{StaticResource SkylineHomeSectionsCardStyle}"><Setter Property="Padding" Value="12,8" /><Setter Property="Margin" Value="0,0,0,12" /></Style>
-  <Style x:Key="SkylineHomeSectionRowStyle" TargetType="Border" BasedOn="{StaticResource SkylineHomeSectionsCardStyle}"><Setter Property="Padding" Value="12,6" /></Style>
-  <Style x:Key="SkylineHomeSectionCaptionStyle" TargetType="StackPanel"><Setter Property="Spacing" Value="1" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
-  <Style x:Key="SkylineHiddenHomeSectionCaptionStyle" TargetType="StackPanel" BasedOn="{StaticResource SkylineHomeSectionCaptionStyle}"><Setter Property="Opacity" Value="0.42" /></Style>
-  <Style x:Key="SkylineHomeSectionsToolbarCaptionStyle" TargetType="StackPanel" BasedOn="{StaticResource SkylineHomeSectionCaptionStyle}"><Setter Property="Spacing" Value="2" /></Style>
-  <Style x:Key="SkylineHomeSectionTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsSmallTextStyle}">
-    <Setter Property="LineHeight" Value="14.62" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="Foreground" Value="{StaticResource SkylineFocusRing}" />
-    <Setter Property="TextWrapping" Value="NoWrap" /><Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
-  <Style x:Key="SkylineHomeSectionsToolbarTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsRowTextStyle}"><Setter Property="LineHeight" Value="15.48" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="Foreground" Value="{StaticResource SkylineFocusRing}" /></Style>
-  <Style x:Key="SkylineHomeSectionCountStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsSmallTextStyle}"><Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" /></Style>
-  <Style x:Key="SkylineHomeSectionsToolbarDescriptionStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineHomeSectionCountStyle}"><Setter Property="LineHeight" Value="14.62" /></Style>
-  <Style x:Key="SkylineHomeSectionsMessageBoxStyle" TargetType="Border"><Setter Property="Height" Value="100" /><Setter Property="VerticalAlignment" Value="Top" /><Setter Property="IsHitTestVisible" Value="False" /></Style>
-  <Style x:Key="SkylineHomeSectionsMessageStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsSmallTextStyle}">
-    <Setter Property="TextAlignment" Value="Center" /><Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineHomeSectionsFooterStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsSmallTextStyle}"><Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" /><Setter Property="Margin" Value="0,12,0,0" /></Style>
-  <Style x:Key="SkylineHomeSectionsActionsStyle" TargetType="ItemsControl"><Setter Property="Margin" Value="7,0,0,0" /><Setter Property="IsTabStop" Value="False" /></Style>
-  <Style x:Key="SkylineHomeSectionsToolbarActionsStyle" TargetType="ItemsControl" BasedOn="{StaticResource SkylineHomeSectionsActionsStyle}"><Setter Property="Margin" Value="8,0,0,0" /></Style>
-  <Style x:Key="SkylineHomeSectionsRowsStyle" TargetType="StackPanel"><Setter Property="Spacing" Value="5" /><Setter Property="Padding" Value="0,0,0,4" /></Style>
-  <Style x:Key="SkylineHomeSectionsButtonStyle" TargetType="Button">
-    <Setter Property="Height" Value="38" /><Setter Property="MinWidth" Value="68" /><Setter Property="Padding" Value="12,0" />
-    <Setter Property="FontSize" Value="12.04" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{StaticResource SkylineFocusRing}" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="Row" Background="#17FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
-        <Border.RenderTransform><CompositeTransform x:Name="Lift" /></Border.RenderTransform>
-        <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Row.Background" Value="#0AFFFFFF" /><Setter Target="Content.Opacity" Value="0.28" /></VisualState.Setters></VisualState></VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Focused"><VisualState.Setters><Setter Target="Row.Background" Value="{StaticResource SkylinePrimary}" /><Setter Target="Row.BorderBrush" Value="Transparent" /><Setter Target="Content.Foreground" Value="Black" /><Setter Target="Lift.ScaleX" Value="1.04" /><Setter Target="Lift.ScaleY" Value="1.04" /></VisualState.Setters></VisualState><VisualState x:Name="PointerFocused" /><VisualState x:Name="Unfocused" /></VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Border>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="SkylineHomeSectionIconButtonStyle" TargetType="Button" BasedOn="{StaticResource SkylineHomeSectionsButtonStyle}">
-    <Setter Property="MinWidth" Value="0" /><Setter Property="Width" Value="38" /><Setter Property="Padding" Value="0" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="Row" Background="#17FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="6" RenderTransformOrigin="0.5,0.5">
-        <Border.RenderTransform><CompositeTransform x:Name="Lift" /></Border.RenderTransform>
-        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <Grid x:Name="Glyphs" Width="24" Height="24">
-            <Path x:Name="Eye" Fill="White" Data="M12,4.5 C7,4.5 2.73,7.61 1,12 C2.73,16.39 7,19.5 12,19.5 C17,19.5 21.27,16.39 23,12 C21.27,7.61 17,4.5 12,4.5 Z M12,17 C9.24,17 7,14.76 7,12 C7,9.24 9.24,7 12,7 C14.76,7 17,9.24 17,12 C17,14.76 14.76,17 12,17 Z M12,9 C10.34,9 9,10.34 9,12 C9,13.66 10.34,15 12,15 C13.66,15 15,13.66 15,12 C15,10.34 13.66,9 12,9 Z" />
-            <Path x:Name="EyeOff" Fill="White" Visibility="Collapsed" Data="M12,7 C14.76,7 17,9.24 17,12 C17,12.65 16.87,13.26 16.64,13.83 L19.56,16.75 C21.07,15.49 22.26,13.86 23,12 C21.27,7.61 17,4.5 12,4.5 C10.6,4.5 9.26,4.75 8.02,5.2 L10.18,7.36 C10.74,7.13 11.35,7 12,7 Z M2,3.27 L4.28,5.55 L4.74,6.01 C3.08,7.3 1.78,9 1,12 C2.73,16.39 7,19.5 12,19.5 C13.55,19.5 15.03,19.2 16.38,18.66 L16.8,19.08 L19.73,22 L21,20.73 L3.27,3 Z M7.53,8.8 L9.08,10.35 C9.03,10.56 9,10.78 9,11 C9,12.66 10.34,14 12,14 C12.22,14 12.44,13.97 12.65,13.92 L14.2,15.47 C13.53,15.81 12.79,16 12,16 C9.24,16 7,13.76 7,11 C7,10.21 7.19,9.47 7.53,8.8 Z" />
-            <Path x:Name="Up" Fill="White" Visibility="Collapsed" Data="M7.41,15.41 L12,10.83 L16.59,15.41 L18,14 L12,8 L6,14 Z" />
-            <Path x:Name="Down" Fill="White" Visibility="Collapsed" Data="M7.41,8.59 L12,13.17 L16.59,8.59 L18,10 L12,16 L6,10 Z" />
-          </Grid>
-        </Viewbox>
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Row.Background" Value="#0AFFFFFF" /><Setter Target="Glyphs.Opacity" Value="0.28" /></VisualState.Setters></VisualState></VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Focused"><VisualState.Setters>
-            <Setter Target="Row.Background" Value="{StaticResource SkylinePrimary}" /><Setter Target="Row.BorderBrush" Value="Transparent" />
-            <Setter Target="Eye.Fill" Value="Black" /><Setter Target="EyeOff.Fill" Value="Black" /><Setter Target="Up.Fill" Value="Black" /><Setter Target="Down.Fill" Value="Black" />
-            <Setter Target="Lift.ScaleX" Value="1.04" /><Setter Target="Lift.ScaleY" Value="1.04" />
-          </VisualState.Setters></VisualState><VisualState x:Name="PointerFocused" /><VisualState x:Name="Unfocused" /></VisualStateGroup>
-          <VisualStateGroup x:Name="IconStates"><VisualState x:Name="VisibleEye" />
-            <VisualState x:Name="HiddenEye"><VisualState.Setters><Setter Target="Eye.Visibility" Value="Collapsed" /><Setter Target="EyeOff.Visibility" Value="Visible" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="MoveUp"><VisualState.Setters><Setter Target="Eye.Visibility" Value="Collapsed" /><Setter Target="Up.Visibility" Value="Visible" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="MoveDown"><VisualState.Setters><Setter Target="Eye.Visibility" Value="Collapsed" /><Setter Target="Down.Visibility" Value="Visible" /></VisualState.Setters></VisualState>
-          </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Border>
-    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="SkylineSettingsProfileMenuContentStyle" TargetType="StackPanel">
     <Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="10" />

@@ -319,7 +319,7 @@ public class HomeFeedStateTests
         Assert.True(player.IndexOf("Reporter.StopAsync(attempt.SessionId!", StringComparison.Ordinal)
             < player.IndexOf("HomePrefetch.Start(Session.Client);", StringComparison.Ordinal));
         var home = Source("BrowsePage.Home.cs");
-        Assert.Contains("ApplyHomeSectionLayout();\n            ApplyPrefetchedHome();\n            FocusContent();", home);
+        Assert.Contains("ApplyPrefetchedHome();\n            FocusContent();", home);
         var prefetch = Source(Path.Combine("Services", "HomePrefetch.cs"));
         Assert.Contains("entry.Rows.IsCompletedSuccessfully ? entry.Rows.Result : null", prefetch);
         Assert.Contains("Interlocked.Exchange(ref _entry, null)", prefetch);

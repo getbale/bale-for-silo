@@ -47,34 +47,8 @@ public class SettingsChromeTests
         Assert.Equal("0,0,0,9", Value(accounts, "Margin"));
     }
 
-    [Fact]
-    public void HomeEditorKeepsOfficialColumnAndCompactControls()
-    {
-        // TvHomeSectionsEditor.kt: 560dp column includes 36dp side padding; 38dp buttons scale 1.04.
-        Assert.Equal("560", Value(Style("SkylineHomeSectionsEditorStyle"), "MaxWidth"));
-        Assert.Equal("36,18", Value(Style("SkylineHomeSectionsEditorStyle"), "Padding"));
-        Assert.Equal("18.92", Value(Style("SkylineHomeSectionsTitleStyle"), "FontSize")); // 22sp × 0.86.
-        Assert.Equal("15.48", Value(Style("SkylineHomeSectionsToolbarTitleStyle"), "LineHeight"));
-        Assert.Equal("14.62", Value(Style("SkylineHomeSectionsToolbarDescriptionStyle"), "LineHeight"));
-        Assert.Equal("0.42", Value(Style("SkylineHiddenHomeSectionCaptionStyle"), "Opacity"));
-        Assert.Equal("100", Value(Style("SkylineHomeSectionsMessageBoxStyle"), "Height"));
-        Assert.Equal("Top", Value(Style("SkylineHomeSectionsMessageBoxStyle"), "VerticalAlignment"));
-        Assert.Equal("38", Value(Style("SkylineHomeSectionsButtonStyle"), "Height"));
-        var button = Style("SkylineHomeSectionIconButtonStyle");
-        Assert.Equal("38", Value(button, "Width"));
-        Assert.Equal("6", Attribute(Named(button, "Row"), "CornerRadius"));
-        var viewport = button.Descendants(Ui + "Viewbox").Single();
-        Assert.Equal("18", Attribute(viewport, "Width"));
-        Assert.Equal("18", Attribute(viewport, "Height"));
-        Assert.Equal("24", Attribute(Named(button, "Glyphs"), "Width"));
-        Assert.Equal("0.28", StateValue(Named(button, "Disabled"), "Glyphs.Opacity"));
-        Assert.Equal("1.04", StateValue(Named(button, "Focused"), "Lift.ScaleX"));
-        Assert.Equal("1.04", StateValue(Named(button, "Focused"), "Lift.ScaleY"));
-    }
-
     [Theory]
     [InlineData("SkylineSettingsValueRowStyle")]
-    [InlineData("SkylineHomeSectionsButtonStyle")]
     public void ElementContentHasOnlyOnePresenterAndNoImplicitTemplateTransitions(string key)
     {
         // AGENTS.md Native AOT rules: element content cannot have two parents; transitions crash.
@@ -85,7 +59,7 @@ public class SettingsChromeTests
     }
 
     [Fact]
-    public void EverySettingsAndHomeEditorStaticResourceExistsInSkyline()
+    public void EverySettingsStaticResourceExistsInSkyline()
     {
         var resources = Theme.Root!.Elements().Select(element => (string?)element.Attribute(Xaml + "Key"))
             .Where(key => key is not null).ToHashSet(StringComparer.Ordinal);
@@ -93,8 +67,7 @@ public class SettingsChromeTests
         {
             var key = (string?)element.Attribute(Xaml + "Key");
             return key is not null && (key.StartsWith("SkylineSettings", StringComparison.Ordinal)
-                || key.StartsWith("SkylineHomeSection", StringComparison.Ordinal)
-                || key == "SkylineHiddenHomeSectionCaptionStyle");
+);
         });
         foreach (var attribute in settings.SelectMany(element => element.DescendantsAndSelf().Attributes()))
         {

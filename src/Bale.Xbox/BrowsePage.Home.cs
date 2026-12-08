@@ -34,7 +34,6 @@ public sealed partial class BrowsePage
         var profileId = client.ProfileId;
         _homeClient = client;
         _homeProfile = profileId;
-        _homeState.SetLayout(HomeSectionSettings.Load(client));
         using var load = new CancellationTokenSource();
         _homeLoad = load;
         _homeRequest = request;
@@ -66,9 +65,6 @@ public sealed partial class BrowsePage
 #endif
             if (!IsCurrent()) return;
 
-            // An initial read may finish beneath Settings. Project the latest device choice, not
-            // the preference captured before the editor's immediate saves.
-            _homeState.SetLayout(HomeSectionSettings.Load(client));
             if (!_homeState.Apply(request, rows)) return;
             RememberHomeRows();
 #if DEBUG_SERVER
@@ -219,7 +215,6 @@ public sealed partial class BrowsePage
     private void ShowHome()
     {
         if (!_homeActive || _homeSuspended || _homeWindow?.Visible != true) return;
-        ApplyHomeSectionLayout();
         if (!_homeState.IsShown && _homeEntryFocusPending) _homeEntryFocusVersion = _focusVersion;
         var request = _homeState.OnShown(deferUntilFocusRestored: _homeReturnPending);
         FocusPendingHomeEntry();
@@ -343,24 +338,7 @@ public sealed partial class BrowsePage
 
     private void RememberHomeRows()
     {
-        if (_homeClient is { } client) HomeSectionSettings.Remember(client, _homeProfile, _homeState.AvailableRows);
-    }
-
-    private void ApplyHomeSectionLayout()
-    {
-        if (_homeClient is not { } client || !ReferenceEquals(client, Session.Client) || client.ProfileId != _homeProfile) return;
-        var layout = HomeSectionSettings.Load(client);
-        if (layout.Serialize() == _homeState.Layout.Serialize()) return;
-        // TvHomeScreen.kt observes the local projection immediately, even with no connection.
-        _homeState.SetLayout(layout);
-        UpdateRows(_homeState.Rows, preserveFocus: false);
-        if (_homeState.IsLoading) return;
-        if (_rows.Count == 0) ShowEmpty(focus: false);
-        else
-        {
-            SetLoadState("ContentState");
-            ShowMarquee((_lastCard?.Card as CardView) ?? FirstCard(), refresh: true);
-        }
+        if (_homeClient is { } client) HomeRowsSnapshot.Remember(client, _homeProfile, _homeState.AvailableRows);
     }
 
     /// <summary>
@@ -396,7 +374,6 @@ public sealed partial class BrowsePage
             RestoreTreeOffsets();
             // TvMainShell.kt restores the launch card before allowing resume refreshes. PageFrame
             // waits on these same FocusRetry moves while the incoming shell is still transparent.
-            ApplyHomeSectionLayout();
             ApplyPrefetchedHome();
             FocusContent();
 #if DEBUG_SERVER

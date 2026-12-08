@@ -44,7 +44,6 @@ public sealed partial class BrowsePage
     {
         _homeClient = client;
         _homeProfile = client.ProfileId;
-        _homeState.SetLayout(HomeSectionSettings.Load(client));
         _homeState.SetRows(home.AvailableRows);
         // The state the dropped page was left in: shown, then hidden by the navigation with return focus pending. Loaded's
         // ShowHome then holds the return read behind focus restoration, as it does on the cached page.

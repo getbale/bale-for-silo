@@ -1,4 +1,3 @@
-using Bale.Core.Settings;
 
 namespace Bale.Core.Browse;
 
@@ -32,8 +31,6 @@ public sealed class HomeFeedState
     // Hiding every row must not lose the rows the Settings editor needs to show again.
     public IReadOnlyList<MediaRow> AvailableRows { get; private set; } = [];
     public IReadOnlyList<MediaRow> Rows { get; private set; } = [];
-    public HomeSectionLayout Layout { get; private set; } = new();
-    public bool SectionsHiddenByPreference => Layout.AllHidden(AvailableRows);
     public string? Error { get; private set; }
     public bool IsShown { get; private set; }
     public bool IsBusy => _request is not null;
@@ -155,14 +152,8 @@ public sealed class HomeFeedState
     public void SetRows(IReadOnlyList<MediaRow> rows)
     {
         AvailableRows = rows.Where(row => row.Cards.Count > 0).ToList();
-        Rows = Layout.Arrange(AvailableRows);
+        Rows = AvailableRows;
         _hasResult = true;
         Error = null;
-    }
-
-    public void SetLayout(HomeSectionLayout layout)
-    {
-        Layout = layout;
-        Rows = Layout.Arrange(AvailableRows);
     }
 }
