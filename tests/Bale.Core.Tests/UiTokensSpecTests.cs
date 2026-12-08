@@ -420,7 +420,7 @@ public sealed class UiTokensSpecTests
         Assert.Contains("max_w=C.fl((C.R - C.L) * 0.4)", pages);
         var dim = Regex.Match(pages, @"^SECTION_DIM = ([\d.]+)", RegexOptions.Multiline);
         Assert.True(dim.Success);
-        Assert.Equal(double.Parse(dim.Groups[1].Value, CultureInfo.InvariantCulture), LayoutTokens.GridSectionDimOpacity);
+        Assert.Equal(LayoutTokens.GridSectionDimOpacity, double.Parse(dim.Groups[1].Value, CultureInfo.InvariantCulture));
         Assert.Equal(Math.Floor(width * 0.4 / t.Platform.Step) * t.Platform.Step, t.GridShelfLabelMaxWidth, 10);
         tokens.UnionWith([nameof(t.GridShelfLabelMaxWidth), nameof(LayoutTokens.GridSectionDimOpacity)]);
 
