@@ -29,7 +29,20 @@ public sealed partial class LibraryBrowseOverlay : UserControl
     {
         InitializeComponent();
         PanelRows.ItemsSource = _rows;
+        // ui-tokens §2.3 rule 4 (vertical lists): Sort and Filter scroll inside a fixed frame, so they take the shared
+        // list fade on a side with more rows beyond it. Focus scrolling keeps the focused row clear of the fade band.
+        var frame = (Grid)PanelScroller.Parent;
+        frame.Children.Remove(PanelScroller);
+        var fade = VerticalListFadeHost.Wrap(PanelScroller, PanelRowPitch, new Thickness(0));
+        Grid.SetRow(fade, 1);
+        frame.Children.Add(fade);
+        SettingsScroll.OwnBringIntoView(PanelRows);
     }
+
+    // SkylineLibraryBrowseRowStyle: 9 + 9 padding around a 12.04 line (~16), plus the rows' 2 spacing. The measured row
+    // replaces it once a row is laid out.
+    private const double PanelRowPitch = 36;
+    private const double PanelRowSpacing = 2;
 
     public event Action<LibraryBrowseFilter>? FilterChanged;
     public event Action<bool>? PreserveChanged;
@@ -185,7 +198,7 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         FocusRow(PanelRows, row, () => IsOpen && _rows.Contains(row) && wanted?.Invoke() != false);
     }
 
-    private static void FocusRow(ItemsControl list, object item, Func<bool> wanted)
+    private void FocusRow(ItemsControl list, object item, Func<bool> wanted)
     {
         FocusRetry.Until(list, () =>
         {
@@ -195,7 +208,9 @@ public sealed partial class LibraryBrowseOverlay : UserControl
             var root = panel.Children.OfType<FrameworkElement>().FirstOrDefault(child => ReferenceEquals(child.DataContext, item));
             var button = root is Control control ? control : root is not null ? Rail.FindChild<Control>(root) : null;
             if (button?.Focus(FocusState.Programmatic) != true) return false;
-            button.StartBringIntoView();
+            if (button.ActualHeight > 0) VerticalListFadeHost.SetRowPitch(PanelScroller, button.ActualHeight + PanelRowSpacing);
+            // SC-1..3: the list slides to the row and is the only scroll owner (XAML's reveal is stopped at PanelRows).
+            SettingsScroll.Reveal(PanelScroller, PanelRows, button, animate: true);
             return true;
         });
     }

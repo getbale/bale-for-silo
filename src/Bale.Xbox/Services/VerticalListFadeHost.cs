@@ -17,7 +17,7 @@ internal sealed partial class VerticalListFadeHost : IUiResource, IDisposable
     private static readonly Color Clear = Color.FromArgb(0, 255, 255, 255);
     private static readonly Color Opaque = Colors.White;
     private readonly ScrollViewer _scroller;
-    private readonly double _rowPitch;
+    private double _rowPitch;
     private readonly Grid _host = new();
     private readonly Grid _clipped = new();
     private readonly long _extentToken;
@@ -57,6 +57,15 @@ internal sealed partial class VerticalListFadeHost : IUiResource, IDisposable
 
     public static double RowPitch(ScrollViewer scroller) =>
         Fades.TryGetValue(scroller, out var fade) ? fade._rowPitch : 0;
+
+    /// <summary>Updates the row pitch of a list whose rows are measured only after layout (the fade is 3/4 of it).</summary>
+    public static void SetRowPitch(ScrollViewer scroller, double rowPitch)
+    {
+        if (!Fades.TryGetValue(scroller, out var fade) || rowPitch <= 0 || fade._rowPitch == rowPitch) return;
+        fade._rowPitch = rowPitch;
+        fade._size = default;
+        fade.Refresh();
+    }
 
     public UiResourceCounts Registration => new(Surfaces: 1);
     public UiResourceCounts Resident => new(Surfaces: _surface is null ? 0 : 1);
