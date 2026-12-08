@@ -132,6 +132,22 @@ def library_collections():
     o=[]; C.topbar(o,'Movies'); title(o,'Movies','84 collections',y=GRID_HDR)
     grid(o,GRID[4:]+GRID[:4],badges=False)
     page("".join(o),'x-collections')
+# ---------- Settings → Accounts (B.2 item 8, owner 12-07 option B: tvOS) ----------
+def settings_accounts():
+    o=[]; C.backbar(o); title(o,'Accounts',y=GRID_HDR)
+    x=C.L; w=C.fl((C.R-C.L)*0.6); y=GRID_ROW1; capl=C.TXT['cap'][1]
+    o.append(f"<div class='a cap' style='left:{x+8*C.u}px;top:{y}px;color:{C.TERTIARY};letter-spacing:.06em'>HOME SERVER</div>"); y+=capl+C.G_S
+    rows=[("alex","2 profiles",True,False),("guest","Sign in again",True,False),("Add an account on Home server","",True,False),("Remove server","",False,True)]
+    def row(y,l,v,chev,red,f):
+        bg='#fff;color:#111' if f else 'rgba(255,255,255,.06)'
+        col=(('color:#D22F3F;' if f else 'color:#FF6B78;') if red else '')
+        ch="<span style='opacity:.6'>›</span>" if chev else ""
+        o.append(f"<div class='a t{' ring' if f else ''}' style='left:{x}px;top:{y}px;width:{w}px;height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{C.BTN_H/2}px;display:flex;align-items:center;gap:{C.G_S}px;background:{bg};{col}'><span style='flex:1;font-weight:{600 if f else 500}'>{l}</span><span style='color:{'#555' if f else '#8a8e96'}'>{v}</span>{ch}</div>")
+    for i,(l,v,ch,red) in enumerate(rows):
+        row(y,l,v,ch,red,i==0); y+=C.BTN_H+C.G_S
+    row(y+C.G_M,"Add a server","",True,False,False)
+    o.append(f"<div class='a cap' style='left:{x}px;top:{C.B-2*capl}px;width:{w}px;color:{C.SECONDARY}'>Sign out of this account. It and its settings leave this Xbox; signing out of a server's only account removes the server too.</div>")
+    page("".join(o),'x-accounts')
 # ---------- Search ----------
 def search():
     o=[]
@@ -505,6 +521,7 @@ if __name__ == "__main__":
     library_az(True)
     collection()
     library_collections()
+    settings_accounts()
     favorites_empty()
     search()
     person()

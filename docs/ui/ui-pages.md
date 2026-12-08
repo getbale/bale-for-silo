@@ -239,7 +239,7 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      on), Reset look. Look panels show a sample line (PM-Settings-3).
    - **Appearance:** Accent colour ›; Home sections ›; *Top menu* Show audiobooks; *Cards* Poster size ›, Show age
      rating; *Title pages* Title art ›; Theme music, Loop; *Language* App language ›, Description language ›.
-   - **About:** App version (info); Diagnostics › (its own page); Privacy policy ›; Licences ›.
+   - **About:** App version (info); Diagnostics › (its own page; hidden in release builds, see below); Privacy policy ›; Licences ›.
 
    Deviations from tvOS: Audio is its own category (passthrough will grow it; tvOS keeps it in Playback);
    Appearance replaces General, whose profile rows move to Account; Diagnostics is a row under About, not a
@@ -264,3 +264,21 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    the colour and closes, Back closes without change. Focus enters on the stored colour, else the 500 of the
    first hue; the stored colour carries the check, focus the focus line. No hex entry. The contrast derivation
    applies to it like any accent.
+   - **Accounts** (Account › Accounts ›; owner 12-07, render x-accounts: tvOS TVAccountsSettingsView, no
+     Android additions). A pushed page with the Back bar and the page title "Accounts"; one column of Settings
+     rows, the first row's top on the grid pages' first line. Per saved server: its name as a group header, one
+     row per signed-in account (username; value "N profiles", or "Sign in again" when its sign-in has expired,
+     ›), "Add an account on {server}" ›, and "Remove server" (destructive). After the servers: "Add a server" ›.
+     No rename, no "Current" marker, no account dialog. Select on an account: one confirmation ("Sign out of
+     {user}?", what leaves this Xbox, and that the server goes too when it is the server's only account;
+     Cancel focused first, Sign out destructive). Select on an account that needs signing in: "Sign in again",
+     "Sign out" (destructive), Cancel. Remove server confirms first, naming the accounts it signs out of. The
+     tvOS footer becomes the account rows' description ("Sign out of this account. It and its settings leave
+     this Xbox; signing out of a server's only account removes the server too."); every row has one. Up/Down
+     only; focus enters on the first account, else the first "Add an account", else "Add a server". With no
+     servers only "Add a server" remains. Device nouns say "this Xbox" (the platform's name), never "this TV".
+   - **Diagnostics** (About › Diagnostics ›; owner 12-07): **hidden in release builds**. Reports never go to
+     Silo's hosted diagnostics service (first-party apps only). A later version sends reports only to the
+     user's own Silo server (`/api/v2/diagnostics`), with consent and nothing sent automatically, in debug
+     builds first; spec its page when it is built. Until then release builds collect and send nothing (Store
+     privacy declarations stay "none").
