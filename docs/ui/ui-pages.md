@@ -223,7 +223,8 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      (both only once the server has a value, as tvOS); *Connection* Test speed (result under the row); *Video*
      Match display resolution (Bale only), HDR, Dolby Vision, Hardware decoding, SDR brightness ›; *Streaming*
      Buffer ahead ›, Deinterlacing ›, Deinterlaced frame rate ›; *Episodes* Auto-play next ›, Ask if still watching
-     after… ›, Next up ›, Skip intros ›, Skip credits ›; *Skip buttons* Back ›, Forward ›.
+     after… ›, Next up ›, Skip intros ›, Skip credits › (Auto-play next and Skip credits: Use profile setting / On /
+     Off; with the first, the value reads the effective one, e.g. "Profile setting · On"); *Skip buttons* Back ›, Forward ›.
    - **Audio:** Audio language ›, Lossless audio, TrueHD / Atmos; passthrough rows join here later.
    - **Subtitles:** When to show subtitles ›, Subtitle language ›, Forced subtitles; *Look* a sample line that
      follows the settings (as tvOS and Bale v1), Use Xbox caption settings (the console's caption style, Settings →
