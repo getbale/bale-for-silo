@@ -279,7 +279,8 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    applies to it like any accent.
    - **Accounts** (Account › Accounts ›; owner 12-07, render x-accounts: tvOS TVAccountsSettingsView, no
      Android additions). A pushed page with the Back bar and the page title "Accounts"; one column of Settings
-     rows, the first row's top on the grid pages' first line. Per saved server: its name as a group header, one
+     rows, the first server's group header on the grid pages' first line (as the approved render; corrected 12-08).
+     The list scrolls inside a clip that starts at that line, so a scrolled row never runs up under the page title. Per saved server: its name as a group header, one
      row per signed-in account (username; value "N profiles", or "Sign in again" when its sign-in has expired,
      ›), "Add an account on {server}" ›, and "Remove server" (destructive). After the servers: "Add a server" ›.
      No rename, no "Current" marker, no account dialog. Select on an account: one confirmation ("Sign out of
