@@ -38,6 +38,7 @@ public sealed partial class SettingsPage
                 Metrics.Platform.Width - Metrics.ContentRight, Metrics.Platform.Height - Metrics.SafeBottom),
             Background = BrushV2(LayoutColors.PageBackground),
         };
+        _frameV2 = frame;
         Root.Children.Insert(0, frame);
         frame.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Metrics.PageTitle.LineHeight + Metrics.GapLarge) });
         frame.RowDefinitions.Add(new RowDefinition());
@@ -45,7 +46,7 @@ public sealed partial class SettingsPage
         frame.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Metrics.GapLarge) });
         frame.ColumnDefinitions.Add(new ColumnDefinition());
 
-        var title = TextV2("Settings", Metrics.PageTitle, LayoutColors.TextPrimary);
+        var title = TextV2(SettingsTextV2.Title, Metrics.PageTitle, LayoutColors.TextPrimary);
         title.FontWeight = FontWeights.Bold;
         Grid.SetColumnSpan(title, frame.ColumnDefinitions.Count);
         frame.Children.Add(title);
@@ -55,7 +56,7 @@ public sealed partial class SettingsPage
         frame.Children.Add(rail);
         foreach (var category in Enum.GetValues<CategoryV2>())
         {
-            var label = TextV2(category.ToString(), Metrics.Body, LayoutColors.TextTertiary);
+            var label = TextV2(CategoryLabelV2(category), Metrics.Body, LayoutColors.TextTertiary);
             label.VerticalAlignment = VerticalAlignment.Center;
             var (button, surface) = ButtonV2(label);
             AutomationProperties.SetName(button, label.Text);
@@ -85,6 +86,16 @@ public sealed partial class SettingsPage
         content.Children.Add(_descriptionV2);
         SelectCategoryV2(CategoryV2.Account);
     }
+
+    private static string CategoryLabelV2(CategoryV2 category) => category switch
+    {
+        CategoryV2.Account => SettingsTextV2.Account,
+        CategoryV2.Playback => SettingsTextV2.Playback,
+        CategoryV2.Audio => SettingsTextV2.Audio,
+        CategoryV2.Subtitles => SettingsTextV2.Subtitles,
+        CategoryV2.Appearance => SettingsTextV2.Appearance,
+        _ => SettingsTextV2.About,
+    };
 
     private void SelectCategoryV2(CategoryV2 category)
     {
@@ -204,7 +215,7 @@ public sealed partial class SettingsPage
 
     private bool BackV2()
     {
-        if (_returnTarget is { } row && _rowsV2.ContainsKey(row)) FocusTarget(_categoriesV2[_categoryV2].Button);
+        if (FocusManager.GetFocusedElement() is Control row && _rowsV2.ContainsKey(row)) FocusTarget(_categoriesV2[_categoryV2].Button);
         else if (Frame.CanGoBack) Frame.GoBack();
         return true;
     }

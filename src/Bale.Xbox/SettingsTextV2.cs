@@ -1,0 +1,62 @@
+namespace Bale.Xbox;
+
+internal static class SettingsTextV2
+{
+    internal const string Title = "Settings";
+    internal const string Account = "Account";
+    internal const string Playback = "Playback";
+    internal const string Audio = "Audio";
+    internal const string Subtitles = "Subtitles";
+    internal const string Appearance = "Appearance";
+    internal const string About = "About";
+    internal const string Server = "Server name and address";
+    internal const string Accounts = "Accounts";
+    internal const string Profile = "Profile";
+    internal const string ProfileLaunch = "Profile at launch";
+    internal const string SignOut = "Sign out";
+    internal const string Quality = "Quality";
+    internal const string BufferingQuality = "Buffering quality";
+    internal const string ResetSpeed = "Reset learned connection speed";
+    internal const string Connection = "Connection";
+    internal const string TestSpeed = "Test speed";
+    internal const string Video = "Video";
+    internal const string HardwareDecoding = "Hardware decoding";
+    internal const string SdrBrightness = "SDR brightness";
+    internal const string Episodes = "Episodes";
+    internal const string AutoPlay = "Auto-play next";
+    internal const string NextUp = "Next up";
+    internal const string SkipIntros = "Skip intros";
+    internal const string SkipCredits = "Skip credits";
+    internal const string AudioLanguage = "Audio language";
+    internal const string SubtitleMode = "When to show subtitles";
+    internal const string SubtitleLanguage = "Subtitle language";
+    internal const string ForcedSubtitles = "Forced subtitles";
+    internal const string Look = "Look";
+    internal const string XboxCaptions = "Use Xbox caption settings";
+    internal const string DeviceOnly = "Keep look on this Xbox only";
+    internal const string FontSize = "Font size";
+    internal const string Font = "Font";
+    internal const string Colour = "Colour";
+    internal const string Opacity = "Opacity";
+    internal const string Outline = "Outline";
+    internal const string OutlineColour = "Outline colour";
+    internal const string BackgroundStyle = "Background style";
+    internal const string BackgroundOpacity = "Background opacity";
+    internal const string BackgroundColour = "Background colour";
+    internal const string Position = "Position";
+    internal const string ResetLook = "Reset look";
+    internal const string HomeSections = "Home sections";
+    internal const string TopMenu = "Top menu";
+    internal const string Audiobooks = "Show audiobooks";
+    internal const string Version = "App version";
+    internal const string Privacy = "Privacy policy";
+    internal const string Licences = "Licences";
+    internal const string On = "On";
+    internal const string Off = "Off";
+    internal const string ProfileSetting = "Profile setting";
+    internal const string Sample = "Subtitles will look like this";
+    internal const string CaptionLock = "Turn off Use Xbox caption settings to adjust Bale’s subtitle look.";
+    internal const string ChoiceHint = "Back closes without a change";
+
+    internal static string Description(string row) => string.Empty;
+}

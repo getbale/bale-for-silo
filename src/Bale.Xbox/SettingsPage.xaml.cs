@@ -51,8 +51,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     public SettingsPage()
     {
         InitializeComponent();
-        if (LayoutV2.Enabled)
-            SettingsContent.Padding = SettingsContent.Padding with { Top = LayoutV2.Tokens.CalendarHeaderTop };
         // A picker row's label is its sheet's title, from the same Bale.Core type that builds the sheet.
         HardwareDecodingButton.Label = HardwareDecoding.Title;
         HardwareDecodingDescription.Text = HardwareDecoding.Description;
@@ -67,7 +65,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         // A minute clock for the speed line's age and a second clock for a 429 countdown, in one.
         _connectionClock.Tick += (_, _) =>
         {
-            if (OwnsSettings && _category == SettingsCategory.Playback) UpdateConnection();
+            if (OwnsSettings && (UsingSettingsV2 ? _categoryV2 == CategoryV2.Playback : _category == SettingsCategory.Playback)) UpdateConnection();
         };
         Loaded += OnLoaded;
         Unloaded += (_, _) => DetachFocusBoundary();
@@ -87,11 +85,13 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _backPressed = _signingOut = false;
         _client = Session.Client;
         _profileId = _client?.ProfileId;
+        SetLayoutV2();
         if (e.NavigationMode != NavigationMode.Back)
         {
             _category = SettingsCategory.General;
             _returnTarget = GeneralCategory;
             _newVisit = true;
+            if (UsingSettingsV2) SelectCategoryV2(CategoryV2.Account);
         }
         var visible = SettingsCategories.Visible(SettingsSupport.Bale);
         GeneralCategory.Visibility = visible.Contains(SettingsCategory.General) ? Visibility.Visible : Visibility.Collapsed;
@@ -127,6 +127,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             _ = ReadSubtitlesAsync(client, _profileId);
             _ = ReadConnectionAsync(client, _profileId);
         }
+        RefreshRowsV2();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -138,6 +139,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         ConnectionSpeedService.Changed -= OnConnectionChanged;
         _connectionClock.Stop();
         DetachFocusBoundary();
+        CloseModalV2(restore: false);
         OptionSheet.Hide();
         _sheet = null;
         _subtitlePicker = null;
@@ -196,6 +198,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         AccountSubtitle.Text = identity.Subtitle;
         AvatarInitial.Text = identity.Name[..1].ToUpperInvariant();
         AvatarPicture.Visibility = Visibility.Collapsed;
+        RefreshRowsV2();
         if (Session.ProfileAvatar is { } avatar)
         {
             AvatarPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 34), Stretch = Stretch.UniformToFill };
@@ -285,6 +288,12 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     private void FocusTarget(Control target)
     {
+        if (UsingSettingsV2)
+        {
+            if (_legacyRowsV2.TryGetValue(target, out var v2)) target = v2.Button;
+            else if (ReferenceEquals(target, GeneralCategory)) target = _categoriesV2[_categoryV2].Button;
+            if (target.Visibility == Visibility.Collapsed) target = _categoriesV2[_categoryV2].Button;
+        }
         _returnTarget = target;
         FocusRetry.Until(this, () => !OwnsSettings || (target.Focus(FocusState.Programmatic) && target.FocusState != FocusState.Unfocused));
     }
@@ -305,7 +314,10 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     public void RestoreFocus()
     {
-        if (OwnsSettings) FocusTarget(_returnTarget ?? SelectedCategory);
+        if (!OwnsSettings) return;
+        if (UsingSettingsV2) FocusTarget(_returnTarget ?? _categoriesV2[_categoryV2].Button);
+        else FocusTarget(_returnTarget is { } target && !_rowsV2.ContainsKey(target) &&
+            !_categoriesV2.Values.Any(category => ReferenceEquals(category.Button, target)) ? target : SelectedCategory);
     }
 
     /// <summary>What the open sheet changes; a Subtitles sheet also names its <see cref="SubtitlePicker"/>.</summary>
@@ -321,7 +333,20 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _returnTarget = _sheetRow = row;
         _sheet = sheet;
         _subtitlePicker = subtitle;
-        OptionSheet.Show(model);
+        if (UsingSettingsV2 && _legacyRowsV2.TryGetValue(row, out var v2))
+        {
+            FrameworkElement? sample = null;
+            Action<string>? preview = null;
+            if (subtitle is { } picker && picker is not (SubtitlePicker.Language or SubtitlePicker.Behavior)
+                && _client?.SubtitleSettings is { } settings)
+            {
+                sample = CreateSampleV2(out var update);
+                var current = settings.Appearance.Value;
+                preview = id => update(SubtitleSettingsPickers.Apply(picker, id, current) ?? current);
+            }
+            ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, SettingsTextV2.ChoiceHint, OnPickerChosen, sample, preview);
+        }
+        else OptionSheet.Show(model);
     }
 
     /// <summary>TVSettingsView.swift:380-416 dismissPicker / restorePickerFocus: the sheet closes, the row that opened it is focused.</summary>
@@ -373,6 +398,8 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             ClosePicker();
             return true;
         }
+        if (CloseModalV2()) return true;
+        if (UsingSettingsV2) return BackV2();
         // TvSettingsScreen.kt's BackHandler: detail -> category; category/account/sign-out -> Home.
         if (SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, DetailPane)) FocusTarget(SelectedCategory);
         else if (Frame.CanGoBack) Frame.GoBack();
@@ -391,6 +418,17 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         var vertical = SettingsInput.VerticalStep(e.Key);
         var horizontal = SettingsInput.HorizontalStep(e.Key);
         var focused = FocusManager.GetFocusedElement() as DependencyObject;
+        if (_modalV2 is not null)
+        {
+            if (vertical != 0) MoveChoiceV2(vertical);
+            e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;
+            return;
+        }
+        if (UsingSettingsV2)
+        {
+            MoveFocusV2(e, vertical, horizontal);
+            return;
+        }
         // The open sheet owns every key: Up/Down walk its rows and stop at its ends, Left/Right/Tab go nowhere.
         if (OptionSheet.IsOpen)
         {
@@ -452,6 +490,10 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         try
         {
             // No focus leaves the open sheet: it goes back to the sheet's current option (TVSettingsPickerSheet's claimFocus).
+            if (OwnsSettings && _modalV2 is { } modal && !SettingsInput.IsWithin(e.NewFocusedElement, modal))
+            {
+                if (_modalFocusV2 is not { } choice || !e.TrySetNewFocusedElement(choice)) e.Cancel = true;
+            }
             if (OwnsSettings && OptionSheet.IsOpen && !SettingsInput.IsWithin(e.NewFocusedElement, OptionSheet))
             {
                 if (OptionSheet.FocusTarget is not { } option || !e.TrySetNewFocusedElement(option)) e.Cancel = true;
@@ -474,7 +516,11 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         Frame.Navigate(typeof(HomeSectionsPage));
     }
 
-    private void UpdateShowAudiobooks() => ShowAudiobooksButton.Value = TopMenuSettings.ShowAudiobooks(_client) ? "On" : "Off";
+    private void UpdateShowAudiobooks()
+    {
+        ShowAudiobooksButton.Value = TopMenuSettings.ShowAudiobooks(_client) ? "On" : "Off";
+        RefreshRowsV2();
+    }
 
     /// <summary>
     /// TvSettingsScreen.kt:1130 Show Audiobooks (TvSettingsViewModel.kt onShowAudiobooksTabChanged): stored on this Xbox for
@@ -501,6 +547,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         var automatic = AppSettings.OpenProfileAutomatically;
         ProfileSelectionButton.Value = ProfileLaunch.Label(automatic);
         ProfileSelectionDescription.Text = ProfileLaunch.Description(automatic);
+        RefreshRowsV2();
     }
 
     private void OnProfileSelectionClick(object sender, RoutedEventArgs e)
@@ -559,9 +606,14 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         if (!profileShown && SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, AutoPlayProfileButton))
             FocusTarget(AutoPlayButton);
         AutoPlayProfileButton.Visibility = profileShown ? Visibility.Visible : Visibility.Collapsed;
+        RefreshRowsV2();
     }
 
-    private void UpdateHardwareDecoding() => HardwareDecodingButton.Value = HardwareDecoding.Label(AppSettings.HardwareDecodingMode);
+    private void UpdateHardwareDecoding()
+    {
+        HardwareDecodingButton.Value = HardwareDecoding.Label(AppSettings.HardwareDecodingMode);
+        RefreshRowsV2();
+    }
 
     private void OnHardwareDecodingClick(object sender, RoutedEventArgs e)
     {
@@ -585,7 +637,11 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         UpdateHardwareDecoding();
     }
 
-    private void UpdateSdrBrightness() => SdrBrightnessButton.Value = SdrBrightness.Label(AppSettings.SdrWhiteNits);
+    private void UpdateSdrBrightness()
+    {
+        SdrBrightnessButton.Value = SdrBrightness.Label(AppSettings.SdrWhiteNits);
+        RefreshRowsV2();
+    }
 
     /// <summary>The sheet checks this Xbox's stored white, Default while none (or an unknown value) is stored.</summary>
     private void OnSdrBrightnessClick(object sender, RoutedEventArgs e)
@@ -671,6 +727,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         if (!credits.DeviceOverride && SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, SkipCreditsProfileButton))
             FocusTarget(SkipCreditsButton);
         SkipCreditsProfileButton.Visibility = credits.DeviceOverride ? Visibility.Visible : Visibility.Collapsed;
+        RefreshRowsV2();
     }
 
     /// <summary>The sheet checks "Use profile setting" while this Xbox has no lead of its own (NextUpPromptChoices.SelectedId).</summary>
@@ -791,7 +848,10 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         PositionButton.Value = SubtitleAppearanceOptions.PositionLabel(appearance.Position);
         // settings_subtitles_scopeDevice / settings_subtitles_scopeProfile.
         SubtitleScopeFooter.Text = setting.DeviceOverride ? "Only on this device." : "Saved for this profile on all devices.";
-        UpdateSubtitlePreview(settings?.EffectiveAppearance(settings.MatchDevice ? SystemCaptions.Read() : null) ?? appearance);
+        var effective = settings?.EffectiveAppearance(settings.MatchDevice ? SystemCaptions.Read() : null) ?? appearance;
+        UpdateSubtitlePreview(effective);
+        if (UsingSettingsV2) _updateSampleV2?.Invoke(effective);
+        RefreshRowsV2();
     }
 
     private static string OnOff(bool on) => on ? "On" : "Off";
@@ -801,28 +861,33 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     /// colour and text opacity; a four-way 1px outline for Text Outline or the Outline style; the box only for Box; at the
     /// top, or 7 (18 for Lower Third) above the bottom.
     /// </summary>
-    private void UpdateSubtitlePreview(SubtitleAppearance appearance)
+    private void UpdateSubtitlePreview(SubtitleAppearance appearance) =>
+        PaintSubtitlePreview(appearance, SubtitlePreviewText,
+            [SubtitlePreviewOutline1, SubtitlePreviewOutline2, SubtitlePreviewOutline3, SubtitlePreviewOutline4], SubtitlePreviewBox);
+
+    private static void PaintSubtitlePreview(SubtitleAppearance appearance, TextBlock sample,
+        TextBlock[] outlines, Border sampleBox)
     {
         var safe = appearance.Sanitized();
         var family = new Windows.UI.Xaml.Media.FontFamily(SubtitleTextStyle.FontNameOf(safe.FontFamily));
         var size = SubtitleAppearanceOptions.PreviewFontSize(safe.FontSize);
         var outline = safe.TextOutline || safe.BackgroundStyle == SubtitleBackgroundStyle.Outline;
         var outlineBrush = PreviewBrush(safe.TextOutlineColor, 100);
-        foreach (var text in new[] { SubtitlePreviewOutline1, SubtitlePreviewOutline2, SubtitlePreviewOutline3, SubtitlePreviewOutline4 })
+        foreach (var text in outlines)
         {
             text.FontFamily = family;
             text.FontSize = size;
             text.Foreground = outlineBrush;
             text.Visibility = Shown(outline);
         }
-        SubtitlePreviewText.FontFamily = family;
-        SubtitlePreviewText.FontSize = size;
-        SubtitlePreviewText.Foreground = PreviewBrush(safe.FontColor, safe.TextOpacity);
+        sample.FontFamily = family;
+        sample.FontSize = size;
+        sample.Foreground = PreviewBrush(safe.FontColor, safe.TextOpacity);
         var box = safe.BackgroundStyle == SubtitleBackgroundStyle.Box;
-        SubtitlePreviewBox.Background = box ? PreviewBrush(safe.BackgroundColor, safe.BackgroundOpacity) : null;
-        SubtitlePreviewBox.Padding = box ? new Thickness(7, 2, 7, 2) : new Thickness(0);
-        SubtitlePreviewBox.VerticalAlignment = safe.Position == SubtitlePosition.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-        SubtitlePreviewBox.Margin = new Thickness(0, 0, 0, safe.Position == SubtitlePosition.LowerThird ? 18 : 7);
+        sampleBox.Background = box ? PreviewBrush(safe.BackgroundColor, safe.BackgroundOpacity) : null;
+        sampleBox.Padding = box ? new Thickness(7, 2, 7, 2) : new Thickness(0);
+        sampleBox.VerticalAlignment = safe.Position == SubtitlePosition.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        sampleBox.Margin = new Thickness(0, 0, 0, safe.Position == SubtitlePosition.LowerThird ? 18 : 7);
     }
 
     /// <summary>A #rrggbb colour at a percentage opacity (a literal: code never reads XAML resources).</summary>
@@ -984,6 +1049,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         SetLine(ConnectionSpeedLine, view.SpeedLine);
         SetLine(ConnectionNotice, view.Notice);
         SetLine(ConnectionBudget, view.Budget);
+        RefreshRowsV2();
         // A row that left with focus hands it to the row above it, as the official app does after Reset.
         foreach (var row in new Control[] { BufferingQualityButton, LearnedLimitButton, ConnectionSpeedButton })
             if (row.Visibility == Visibility.Collapsed && SettingsInput.IsWithin(focused, row)) FocusTarget(ResetFocusTarget);
