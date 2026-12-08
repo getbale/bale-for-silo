@@ -701,6 +701,8 @@ the debug frame record (defined in bale-gpu frames.rs, bale-core frames.rs and C
 
 ### Next candidates (review 2026-12-07, Gemini 4 Neon, read-only)
 
+**Paused after slice 17 (owner 2026-12-08).** Slices 18–20 and the tidy-ups wait until the owner restarts Rust work.
+
 All twelve 12-05 slices are done. Next wave, ordered by C# logic removed per unit of risk; all touch different
 files and can run in parallel. Parity tests listed exist today.
 
