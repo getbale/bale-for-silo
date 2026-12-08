@@ -45,6 +45,33 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
   shape (wide rows wide, poster rows poster), at its corner radius, filled flat with the panel surface (#1C1E23);
   rows keep their final height from the first frame, and nothing changes size or position when the image arrives.
   Never a placeholder of another shape, never a row built as posters and re-laid as wide cards.
+- **Loading** (Draft 12-07, owner chose the ideas; renders: `ui-layout-loading.py`). Replaces the platform's
+  progress ring everywhere. When a loading state shows, and for how long, stays as behavior-spec says (ST-1–ST-4
+  and the player's spinner timing); this entry only sets its look.
+  - **Page skeleton.** A page whose content hasn't arrived draws its final layout at once, as placeholders: the
+    top bar or Back bar is real; the info box shows the logo slot, the metadata line, the synopsis lines, the
+    details line and the action row as shapes; each row shows its heading and its cards in their final shapes and
+    slots (the card loading state above). Text lines are body-text height with half-height corners; cards and
+    buttons keep their own corners. Fill = the card rest fill. One light sweep runs across every placeholder at
+    once, aligned to the screen (white 7 % at its centre, 1.6 s per pass, TM-15), so the page reads as one surface.
+    Real content replaces each placeholder in place; nothing moves. Grid pages: the page title and the first
+    screen of cards. No mark on a page that has a skeleton.
+  - **Bale mark** for everything still loading that has no shape to show: more grid pages, a section of a page
+    (Person works, a season's episodes), a request being sent, the player buffering mid-play. A rounded square
+    (corners 24 % of its size, outline white 35 %) with three bands inside; the bands fill left to right in turn
+    (180 ms apart), stay a moment, then fade together, 1.5 s per cycle (TM-15). Bands are accent mark (§2.2).
+    Sizes: zone 20u (button height), centred in the space the content will take; inline 8u, in a button's icon
+    place before its label or alone in an icon button. Inside a focused (white) button the bands and outline take
+    the button's ink. In the player: zone size, centred, outline paper 60 % over a black 45 % backing, accent bands.
+  - **Player start** (before the first frame): the title's backdrop blurred and dimmed to black 45–85 % (darker at
+    the bottom); in the info box's place at the bottom left the title art as the logo slot (or the title in page
+    title style), one status line in secondary ink ("Resuming at {time}" or "Starting"; for an episode the series
+    logo and "S1:E2 · {episode title}" above it), and on the timeline's line an indeterminate bar: white 20 % track,
+    a 30 % paper segment sweeping left to right (1.4 s). It fades into the first frame. No mark.
+  - **App start** (signing in, reconnecting to the server, loading profiles before the first page): the BALE
+    wordmark centred on the page background over a short accent sweep bar (48u × 1u, white 12 % track).
+  - System animations off: the sweep stops at rest (flat fill), the mark shows its three bands full, the bars show
+    a still 30 % segment.
 - **Caption scroll** (as tvOS): a caption cut off with "…" stays cut off on every card except the focused
   one, whose title scrolls left inside the caption box: starts 1 s after focus settles, 30 epx/s, rests 1 s at the
   end, then starts again from the beginning after a 16 epx gap (one copy follows the other), and returns to "…" the

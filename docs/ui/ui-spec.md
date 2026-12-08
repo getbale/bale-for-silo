@@ -33,6 +33,7 @@ approved. Pending = waiting on an owner decision. Open questions, known gaps and
 | B.4 Back bar | Approved (12-05, renders); generators updated (12-05); built |
 | B.1 Detail action row (Play labelled, other actions expand on focus), B.4 Season tabs (scroll, expanding count, progress shade) | Approved (12-06, renders); generators updated (12-06); built, season tab scroll and expand console-checked 12-07 |
 | B.4 Wide card art (Home/library progress rows, episode rail) | Approved (12-06, renders); built |
+| B.4 Loading (page skeletons, Bale mark, player and app start) | Draft (12-07): owner chose the ideas; renders to approve |
 | B.7 Information architecture | Draft |
 
 The specification is split into an index (this file) and four parts. Section IDs are stable across files;
@@ -116,8 +117,8 @@ has moved, its code still follows the v1 rules kept in `docs/ui/archive/ui-spec-
 | Calendar | yes (provisional; always on, no preview gate) |
 | Settings | not yet |
 
-Open gap: the loading indicator has no token (Calendar uses the platform default ring; Person and the grid pages a
-shared 32 epx ring with a 24 epx margin).
+Loading (B.4 Loading, Draft 12-07): until it is built, pages still use the platform ring in six hand-set sizes
+(64, 32, 28, 14, 13 epx and Calendar's default).
 
 Once every page reads `LayoutTokens`, a build check fails on literal layout sizes in XAML.
 

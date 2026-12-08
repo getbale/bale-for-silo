@@ -99,8 +99,9 @@ destructive red and card badges never take the accent.
   "no accent in the bar"), the Calendar's release-day numbers in the day strip and the picker (accent text; B.2
   item 6). Never as a fill behind text, never as a label colour on tabs and pills, never to mark a selected pill
   (B.4 Pills, owner 12-04). Named exception (owner 12-05): the Calendar's release-day numbers are accent text inside
-  day pills, because the agenda rows below carry the same information without colour. Proposed, not decided
-  (decisions.md open items): Settings toggles, loading indicators.
+  day pills, because the agenda rows below carry the same information without colour. The Bale mark's bands
+  and the app start sweep are accent mark (B.4 Loading, owner 12-07). Proposed, not decided (decisions.md open
+  items): Settings toggles.
 
 ### 2.3 Formulas
 

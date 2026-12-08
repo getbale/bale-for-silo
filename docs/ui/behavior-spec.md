@@ -322,6 +322,7 @@ from Roku/tvOS where Left/Right skip with hidden controls)
 | TM-12 | Menu open fade | ~120 ms | from the v1 ui-spec (draft); check against tvOS |
 | TM-13 | Top-bar rest ↔ focused fade (TB-7) | 150 ms | owner 12-04; tvOS uses its 200 ms normal duration, ease-in-out |
 | TM-14 | [scaled] Calendar day dwell before the grid loads (PM-Cal-2) | per platform: Xbox 150 ms | owner 12-07; same as TM-5 |
+| TM-15 | Loading animations (B.4 Loading) | skeleton sweep 1.6 s per pass; Bale mark 1.5 s per cycle, bands 180 ms apart; player start bar 1.4 s; all stop with system animations off | owner 12-07 chose the look; values Bale's |
 
 ## 12. Platform input maps
 

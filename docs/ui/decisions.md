@@ -154,6 +154,12 @@ generator outputs (not in Git). Newest decisions are added under their area.
   unwatched part of a started season only. Checked over five backdrops: the row sits under the backdrop's bottom
   scrim, so art barely shows behind it.
 
+- **Loading look** (owner 12-07). The console showed the platform's old dot ring in six hand-set sizes and
+  colours. From nine ideas (arc, breathing arc, dots, bale bands, card trace, level bars, player start screen, page
+  skeleton, app start) the owner chose: page skeletons for pages, the player start screen, the app start screen, and
+  the bale bands as the one symbol for everything else. Rejected: rings and dots (generic), card trace (owner
+  preferred the bands). Renders: `ui-layout-loading.py` (home, detail, grid, player, start, marks).
+
 ## Open items and ideas
 
 Keep this list current: add an item when it comes up, remove it when it is decided (the decision goes above, the
@@ -166,7 +172,7 @@ rule into the spec).
   first-party apps use the server accent: web primary buttons, focus ring, sidebar, progress bars, the player's
   timeline and selected row; tvOS and Android TV only the sign-in/profile backdrop tint; Roku none. Still to decide,
   ideas that no first-party app has: (1) selected-but-unfocused pills and tabs in accent tint + accent text (decided
-  12-04: no, B.4 Pills), (2) Settings toggles and picker on-states, (3) loading indicators,
+  12-04: no, B.4 Pills), (2) Settings toggles and picker on-states, (3) loading indicators (decided 12-07: accent bands in the Bale mark, B.4 Loading),
   (4) the current top-bar tab while focus is in the page (decided 12-04: no accent; superseded 12-05 by the
   accent bar, Components below). Render: accent sheet (four
   accents).

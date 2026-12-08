@@ -9,7 +9,7 @@ This folder holds the UI specification and its tools. It is written to be platfo
   migration) and names the part that holds each section: `ui-tokens.md` (§2), `ui-pages.md` (B.1, B.2),
   `ui-components.md` (B.3, B.4), `ui-architecture.md` (B.5, B.7). Section IDs are stable across files. Read the
   index, then only the part your task needs.
-- `ui-layout-gen.py`, `ui-layout-pages.py`, `ui-layout-overlays.py`: render the pages from the spec's tokens and
+- `ui-layout-gen.py`, `ui-layout-pages.py`, `ui-layout-overlays.py` (also `-accent`, `-loading` sheets): render the pages from the spec's tokens and
   formulas (`uv run python -I docs/ui/ui-layout-gen.py xbox|tvos|roku [peek]`). Sample content comes from a private
   JSON file named by `BALE_MOCK_DATA`; without it they draw neutral placeholders. Never commit that file or renders
   made from it.
