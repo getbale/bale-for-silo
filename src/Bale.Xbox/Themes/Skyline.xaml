@@ -944,11 +944,6 @@
   <Style x:Key="SkylineHomeErrorActionStyle" TargetType="Button" BasedOn="{StaticResource SkylineHomeStateActionStyle}">
     <Setter Property="Margin" Value="0,32,0,0" />
   </Style>
-  <Style x:Key="SkylineHomeLoadingStyle" TargetType="ProgressRing">
-    <Setter Property="Width" Value="64" /><Setter Property="Height" Value="64" />
-    <Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-  </Style>
   <!-- Outlined marquee badge (TvFocusMarquee.MarqueeBadge): "4K", "HDR", "EAC3", "TV-MA". -->
   <Style x:Key="SkylineBadgeStyle" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource SkylineBadgeFill}" />
@@ -1504,15 +1499,13 @@
   <!-- Profile picker status: TvProfileSelectionScreen.kt / components/StatusViews.kt.
        TvErrorScreen pads 48dp and spaces every child by 24dp, including its extra 8dp spacer. -->
   <x:Double x:Key="SkylineProfileErrorSpacer">8</x:Double>
-  <Style x:Key="SkylineProfileLoadingStyle" TargetType="ProgressRing">
+  <!-- TvPlayerScreen.kt / TvPlayerChrome.kt: the player uses Paper, not the accent color. Mid-play buffering keeps
+       the platform ring until the owner reviews its Bale look (ui-components.md B.4 Loading). -->
+  <Style x:Key="SkylinePlayerLoadingStyle" TargetType="ProgressRing">
     <Setter Property="Width" Value="64" />
     <Setter Property="Height" Value="64" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-  </Style>
-  <!-- TvPlayerScreen.kt / TvPlayerChrome.kt: the player uses Paper, not the accent color. -->
-  <Style x:Key="SkylinePlayerLoadingStyle" TargetType="ProgressRing" BasedOn="{StaticResource SkylineProfileLoadingStyle}">
     <Setter Property="Foreground" Value="#FFEDEDED" />
   </Style>
   <!-- silo-android TvPlayerNoticeOverlay.kt / TvPlayerScreen.kt: info pill, 32dp top/start,

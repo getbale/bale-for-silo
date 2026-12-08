@@ -89,7 +89,7 @@
       </StackPanel>
     </ScrollViewer>
     <Button x:Name="LoadingOwner" Style="{StaticResource SkylineRequestDetailLoaderStyle}" AutomationProperties.Name="Loading request details">
-      <ProgressRing Style="{StaticResource SkylineHomeLoadingStyle}" IsActive="True" />
+      <controls:BaleLoadingMark />
     </Button>
     <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylineHomeErrorStyle}" Visibility="Collapsed">
       <TextBlock x:Name="ErrorText" Style="{StaticResource SkylineHomeStateTitleStyle}" />
