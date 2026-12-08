@@ -204,6 +204,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         if (_starting) return;
         _starting = true;
+        UpdateSpinner();
         await _lifecycle.WaitAsync();
         try
         {
@@ -716,9 +717,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
     private void UpdateSpinner()
     {
         var visible = _spinner.Update(_loading, Environment.TickCount64);
-        // B.4 Loading (owner 12-07): the start screen shows from the first loading frame, without the spinner's
-        // 500 ms show delay, so a start never opens on plain black. Buffering after the first frame keeps the delay.
-        bool start = _loading && !_playbackHasStarted && _active;
+        // B.4 Loading (owner 12-07): the start screen shows from the moment an attempt starts (before the page fade,
+        // memory release and planning), without the spinner's 500 ms show delay, so a start never opens on plain
+        // black. Buffering after the first frame keeps the delay.
+        bool start = (_loading || _starting) && !_playbackHasStarted && _active && _state != "error";
         if (start) ShowStartScreen();
         else if (_startFade is null && StartScreen.Visibility == Visibility.Visible) ClearStartScreen();
         if (!visible || _loading && _playbackHasStarted) _finishingStartupSpinner = false;
