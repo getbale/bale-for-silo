@@ -168,7 +168,7 @@ public sealed partial class WideCardArt : UserControl
         _shadowVisual = null;
     }
 
-    private static void ClearSource(Image image)
+    internal static void ClearSource(Image image)
     {
         var source = image.Source as SoftwareBitmapSource;
         image.Source = null;
@@ -293,8 +293,12 @@ public sealed partial class WideCardArt : UserControl
         }
     }
 
+    internal static Task<bool> LoadStartupBackdropAsync(Image image, Uri url, double width, double height,
+        double blur, CancellationToken cancellation) =>
+        LoadImageAsync(image, url, width, height, 1, cover: true, cancellation, blur);
+
     private static async Task<bool> LoadImageAsync(Image image, Uri url, double width, double height, double scale,
-        bool cover, CancellationToken cancellation)
+        bool cover, CancellationToken cancellation, double? blur = null)
     {
         using var bitmap = await Task.Run(async () =>
         {
@@ -306,7 +310,8 @@ public sealed partial class WideCardArt : UserControl
                 if (cover) scale = Math.Min(scale, 0.5);
                 var (pixels, pixelWidth, pixelHeight, _, _) = await DecodePixelsAsync(bytes, width, height, scale, cover,
                     cancellation).ConfigureAwait(false);
-                if (cover) BlurCover(pixels, pixelWidth, pixelHeight, LayoutTokens.CalendarLogoPosterBlur * scale);
+                if (cover) BlurCover(pixels, pixelWidth, pixelHeight, (blur ?? LayoutTokens.CalendarLogoPosterBlur) * scale,
+                    blur.HasValue ? 1 : LayoutTokens.CalendarLogoPosterBrightness);
                 return Bitmap(pixels, pixelWidth, pixelHeight);
             }
             finally
@@ -369,7 +374,7 @@ public sealed partial class WideCardArt : UserControl
         return (data.DetachPixelData(), pixelWidth, pixelHeight, Math.Min(width, height * ratio), fitHeight);
     }
 
-    private static void BlurCover(byte[] pixels, int width, int height, double sigma)
+    private static void BlurCover(byte[] pixels, int width, int height, double sigma, double brightness)
     {
         int radius = (int)Math.Ceiling(3 * sigma);
         var weights = new double[2 * radius + 1];
@@ -407,7 +412,7 @@ public sealed partial class WideCardArt : UserControl
                     int source = (Math.Clamp(y + offset, 0, height - 1) * width + x) * 4;
                     color += horizontal[source + channel] * weights[offset + radius];
                 }
-                pixels[target + channel] = (byte)Math.Round(color * LayoutTokens.CalendarLogoPosterBrightness);
+                pixels[target + channel] = (byte)Math.Round(color * brightness);
             }
             pixels[target + 3] = 255;
         }

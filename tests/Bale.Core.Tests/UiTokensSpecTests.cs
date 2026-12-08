@@ -348,6 +348,13 @@ public sealed class UiTokensSpecTests
         Assert.Equal(t.Unit / 2, t.LoadingMarkInlineOutline);
         tokens.UnionWith([nameof(t.LoadingMarkZoneOutline), nameof(t.LoadingMarkInlineOutline)]);
 
+        Loading(nameof(LayoutTokens.LoadingBarMilliseconds), @"animation:bar (\d+)ms", LayoutTokens.LoadingBarMilliseconds);
+        Loading(nameof(LayoutTokens.PlayerStartSegmentFraction), @"width:(\d+)%;border-radius:\{u\}px;background:#EDEDED", LayoutTokens.PlayerStartSegmentFraction, 0.01);
+        Loading(nameof(LayoutTokens.PlayerStartTrackOpacity), @"border-radius:\{u\}px;background:rgba\(255,255,255,([\d.]+)\)", LayoutTokens.PlayerStartTrackOpacity);
+        Loading(nameof(t.PlayerStartBarHeight), @"height:\{(\d+)\*u\}px;border-radius:\{u\}", t.PlayerStartBarHeight, t.Unit);
+        Loading(nameof(t.PlayerStartBlur), @"filter:blur\(\{(\d+)\*u\}", t.PlayerStartBlur, t.Unit);
+        Loading(nameof(t.PlayerStartLogoHeight), @"logo_h = (\d+)\*u", t.PlayerStartLogoHeight, t.Unit);
+
         AssertMembers(typeof(LayoutTokens), tokens.Concat(NotInSpec.Keys));
         AssertMembers(typeof(LayoutColors), colors);
         Assert.Empty(tokens.Intersect(NotInSpec.Keys));

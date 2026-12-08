@@ -912,6 +912,12 @@ public sealed partial class PlayerPage
             media.PlayingFrom ??= position;
             if (position > media.PlayingFrom.Value + 0.05) media.Started = true;
         }
+        if (media.Started && !_playbackHasStarted)
+        {
+            _playbackHasStarted = true;
+            _finishingStartupSpinner = _spinner.Visible;
+            FinishStartScreen(fade: true);
+        }
         if (media.Started && media.Progressive is not null) TrackProgressiveIdle(attempt, media, state);
         _state = !media.Opened || !media.Started ? "loading" : state switch
         {
