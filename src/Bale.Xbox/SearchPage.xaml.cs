@@ -46,6 +46,7 @@ public sealed partial class SearchPage : Page, IRestoresFocus
     public SearchPage()
     {
         InitializeComponent();
+        LoadingMoreRing.Margin = new Thickness(0, LayoutV2.Tokens.GapLarge, 0, 0);
         // Directions go through the shared focus router (SearchPage.FocusRouter.cs, FocusMap.Search).
         _results = MediaGrid.Attach(Results, _cards, MediaGridSpec.Search, routed: true);
         if (LayoutV2.Enabled) ConfigureAlignedSearch();

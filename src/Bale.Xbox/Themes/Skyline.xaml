@@ -2730,11 +2730,6 @@
     <Setter Property="Height" Value="170" />
     <Setter Property="Stretch" Value="Uniform" />
   </Style>
-  <Style x:Key="SkylineLoginLoadingRingStyle" TargetType="ProgressRing">
-    <Setter Property="Width" Value="28" />
-    <Setter Property="Height" Value="28" />
-    <Setter Property="Foreground" Value="Black" />
-  </Style>
   <Style x:Key="SkylineLoginQrFallbackStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineAuthBodyStyle}">
     <Setter Property="Foreground" Value="Black" />
     <Setter Property="TextAlignment" Value="Center" />
@@ -2762,11 +2757,6 @@
     <Setter Property="Spacing" Value="7" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="Margin" Value="0,12,0,0" />
-  </Style>
-  <Style x:Key="SkylineLoginStatusRingStyle" TargetType="ProgressRing">
-    <Setter Property="Width" Value="13" />
-    <Setter Property="Height" Value="13" />
-    <Setter Property="Foreground" Value="{StaticResource SkylineAuthSecondary}" />
   </Style>
   <Style x:Key="SkylineLoginStatusStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineAuthBodyStyle}">
     <Setter Property="MaxWidth" Value="240" />
@@ -4385,7 +4375,6 @@
   <x:Double x:Key="SkylineRequestActionGap">9</x:Double>
   <x:Double x:Key="SkylineRequestIconSize">16</x:Double>
   <x:Double x:Key="SkylineRequestAddIconSize">18</x:Double>
-  <x:Double x:Key="SkylineRequestSpinnerSize">14</x:Double>
   <x:Double x:Key="SkylineRequestHeroWidth">540</x:Double>
   <x:Double x:Key="SkylineRequestHeroTitleHeight">80</x:Double>
   <Thickness x:Key="SkylineRequestHeroInset">48,58,48,0</Thickness>
@@ -4574,7 +4563,6 @@
   <Style x:Key="SkylineRequestAddIconStyle" TargetType="Viewbox" BasedOn="{StaticResource SkylineRequestIconStyle}"><Setter Property="Width" Value="{StaticResource SkylineRequestAddIconSize}" /><Setter Property="Height" Value="{StaticResource SkylineRequestAddIconSize}" /></Style>
   <Style x:Key="SkylineRequestPrimaryGlyphStyle" TargetType="Path"><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Fill" Value="Black" /></Style>
   <Style x:Key="SkylineRequestActionGlyphStyle" TargetType="Path"><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Fill" Value="White" /></Style>
-  <Style x:Key="SkylineRequestSpinnerStyle" TargetType="ProgressRing"><Setter Property="Width" Value="{StaticResource SkylineRequestSpinnerSize}" /><Setter Property="Height" Value="{StaticResource SkylineRequestSpinnerSize}" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /></Style>
   <Style x:Key="SkylineRequestSummaryFieldsStyle" TargetType="StackPanel"><Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="4" /></Style>
   <Style x:Key="SkylineRequestActionNoticeStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineRequestNoticeStyle}"><Setter Property="Margin" Value="0" /><Setter Property="MaxWidth" Value="260" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
   <Style x:Key="SkylineRequestSynopsisDialogStyle" TargetType="Border" BasedOn="{StaticResource SkylineDetailDialogPanelStyle}"><Setter Property="CornerRadius" Value="22" /></Style>
@@ -4585,7 +4573,6 @@
   <Style x:Key="SkylineRequestFullSynopsisStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="14.6" /><Setter Property="LineHeight" Value="21.5" /><Setter Property="Foreground" Value="#DBFFFFFF" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
   <SolidColorBrush x:Key="SkylineRequestSummaryInk" Color="#E6FFFFFF" />
   <Style x:Key="SkylineRequestActionLineStyle" TargetType="Grid"><Setter Property="Margin" Value="0,13,0,0" /><Setter Property="ColumnSpacing" Value="9" /><Setter Property="MaxWidth" Value="860" /></Style>
-  <Style x:Key="SkylineRequestPrimarySpinnerStyle" TargetType="ProgressRing" BasedOn="{StaticResource SkylineRequestSpinnerStyle}"><Setter Property="Foreground" Value="Black" /></Style>
   <!-- TvServerSetupScreen.kt TvUsePhoneCard title. -->
   <Style x:Key="SkylineServerListTitleStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="18.92" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="White" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
   <!-- TvOptionDialog.kt reuses the existing player option-row typography/surface. -->

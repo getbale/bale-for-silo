@@ -136,7 +136,7 @@
               <TextBlock Text="Couldn't load more" Style="{StaticResource SkylinePersonStatusStyle}" />
               <Button x:Name="MoreRetryButton" Content="Retry" Style="{StaticResource SkylineButtonStyle}" HorizontalAlignment="Center" Click="OnMoreRetryClick" />
             </StackPanel>
-            <ProgressRing x:Name="MoreLoading" Style="{StaticResource SkylinePersonLoadingStyle}" IsActive="False" Visibility="Collapsed" />
+            <controls:BaleLoadingMark x:Name="MoreLoading" IsActive="False" Visibility="Collapsed" />
           </StackPanel>
         </GridView.Footer>
       </GridView>

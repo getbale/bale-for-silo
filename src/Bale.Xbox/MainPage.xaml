@@ -199,7 +199,7 @@
             <Border Style="{StaticResource SkylineLoginQrFrameStyle}">
               <Grid>
                 <Image x:Name="QrImage" Style="{StaticResource SkylineLoginQrImageStyle}" AutomationProperties.Name="Scan to sign in on your phone" />
-                <ProgressRing x:Name="CodeLoadingRing" IsActive="True" Style="{StaticResource SkylineLoginLoadingRingStyle}" />
+                <controls:BaleLoadingMark x:Name="CodeLoadingRing" Ink="#FF111111" />
                 <TextBlock x:Name="QrFallback" Text="Use the address&#x0A;and code below" Visibility="Collapsed" Style="{StaticResource SkylineLoginQrFallbackStyle}" />
               </Grid>
             </Border>
@@ -217,7 +217,7 @@
           </Viewbox>
           <!-- TvLoginScreen.kt CodeCard: Opened replaces Waiting with Continue on your phone. -->
           <StackPanel Style="{StaticResource SkylineLoginStatusRowStyle}">
-            <ProgressRing x:Name="PairingRing" IsActive="True" Style="{StaticResource SkylineLoginStatusRingStyle}" />
+            <controls:BaleLoadingMark x:Name="PairingRing" IsInline="True" />
             <TextBlock x:Name="PairingStatus" Text="Getting a sign-in code…" Style="{StaticResource SkylineLoginStatusStyle}" AutomationProperties.LiveSetting="Polite" />
             <TextBlock x:Name="PairingError" Visibility="Collapsed" Style="{StaticResource SkylineLoginErrorStatusStyle}" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>

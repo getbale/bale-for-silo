@@ -42,6 +42,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
     public CatalogGridPage()
     {
         InitializeComponent();
+        MoreLoading.Margin = new Thickness(0, LayoutV2.Tokens.GapLarge, 0, 0);
         _grid = MediaGrid.Attach(Cards, _cards, MediaGridSpec.Posters, routed: true);
         if (LayoutV2.Enabled) ConfigureAlignedGrid();
         _cardMenu = new CardMenuHost(this, Cards, OpenCard, restoreGridCard: RestoreCardMenuFocus);

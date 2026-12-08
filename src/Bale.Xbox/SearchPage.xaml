@@ -92,8 +92,7 @@
       </GridView.Header>
       <GridView.Footer>
         <!-- TvCatalogGrid.kt reserves the grid spinner for pagination, not reset searches. -->
-        <ProgressRing x:Name="LoadingMoreRing" Width="32" Height="32" Margin="24" HorizontalAlignment="Center"
-                      IsActive="False" Visibility="Collapsed" Foreground="{StaticResource SkylinePrimary}" />
+        <controls:BaleLoadingMark x:Name="LoadingMoreRing" IsActive="False" Visibility="Collapsed" />
       </GridView.Footer>
     </GridView>
   </Grid>

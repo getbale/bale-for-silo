@@ -451,7 +451,7 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         // Template foreground cannot reach inline Path fills under Native AOT (Services/ActionButton).
         var ink = new SolidColorBrush(focused ? Colors.Black : Colors.White);
         if (ReferenceEquals(sender, CancelButton)) CancelGlyph.Fill = ink;
-        else { NotifyGlyph.Fill = NotifyOffGlyph.Fill = ink; FollowSpinner.Foreground = ink; }
+        else { NotifyGlyph.Fill = NotifyOffGlyph.Fill = ink; FollowSpinner.Ink = focused ? new SolidColorBrush(LayoutV2.FromArgb(0xFF111111)) : null; }
     }
 
     private Task TintAsync(Uri backdrop)
