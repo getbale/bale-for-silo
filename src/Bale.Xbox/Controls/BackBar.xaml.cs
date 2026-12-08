@@ -28,7 +28,7 @@ public sealed partial class BackBar : UserControl
         Margin = new Thickness(tokens.ContentLeft, tokens.SafeTop, tokens.Platform.Width - tokens.ContentRight, 0);
         Height = tokens.TopBarHeight;
         TopBarChrome.ConfigureWordmark(Wordmark, WordmarkShadow);
-        var row = new PillRowMotion(this, () => this, () => [BackButton]);
+        var row = new PillRowMotion(this, () => this, () => new Windows.UI.Xaml.Controls.Primitives.ButtonBase[] { BackButton });
         _chrome = new TopBarChrome(BackButton, row, "Back", LucidePaths.Undo2);
         Update(focused: false, animate: false);
     }
