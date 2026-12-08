@@ -12,6 +12,9 @@
 
   <!-- Typeface: Inter, as bundled by the Android apps (OFL, see THIRD_PARTY_NOTICES.md). -->
   <FontFamily x:Key="SkylineFont">ms-appx:///Assets/Fonts/InterVariable.ttf#Inter Variable</FontFamily>
+  <!-- App.xaml merges this dictionary. The platform control styles resolve this key
+       for their default FontFamily in every theme. -->
+  <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="SkylineFont" />
   <FontFamily x:Key="SkylineHeroTitleFont">ms-appx:///Assets/Fonts/InterTight-Black.ttf#Inter Tight</FontFamily>
   <FontFamily x:Key="SkylineMono">Consolas</FontFamily>
 
