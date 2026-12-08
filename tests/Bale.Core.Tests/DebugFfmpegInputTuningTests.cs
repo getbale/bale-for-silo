@@ -602,7 +602,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["d3d12probe"] = tuning.D3d12Probe ? "on" : "default",
         ["seekstart"] = tuning.SeekActualStart ? "on" : "default",
         ["audioordinal"] = tuning.AudioOrdinalOff ? "off" : "default",
-        ["switchinplace"] = tuning.AudioSwitchInPlace ? "on" : "default",
+        ["switchinplace"] = tuning.AudioSwitchInPlaceOff ? "off" : "default",
     }, out _));
 
     [Fact]
@@ -719,34 +719,94 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void SwitchInPlaceParsesDescribesClearsAndReachesTheWrapper()
+    public void SwitchInPlaceIsTheReleaseDefaultAndOffTurnsItOff()
     {
-        // Wrapper bale.96: bale_audio_switch_in_place=1 swaps only the audio stream on an audio-to-audio switch.
+        // Wrapper bale.100: the open sets bale_audio_switch_in_place=1 on direct plays of the original (PlayerPage.Media.cs),
+        // never in the route configuration; switchinplace=off is the debug A/B without it.
         var route = new PlaybackRouteDecision(true, false, "hevc", "aac", 0, 1920, 1080);
         try
         {
             Assert.DoesNotContain("bale_audio_switch_in_place", FfmpegSource.Configuration(route, new DebugFfmpegInputTuning()).FFmpegOptions.Keys);
-            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "on" }, out var set));
-            Assert.True(set.AudioSwitchInPlace);
-            Assert.Equal("readahead=default readsize=default prefetch=default switchinplace=on", set.Description);
-            Assert.Equal("1", FfmpegSource.Configuration(route, set).FFmpegOptions["bale_audio_switch_in_place"]);
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "off" }, out var off));
+            Assert.True(off.AudioSwitchInPlaceOff);
+            Assert.Equal("readahead=default readsize=default prefetch=default switchinplace=off", off.Description);
+            Assert.DoesNotContain("bale_audio_switch_in_place", FfmpegSource.Configuration(route, off).FFmpegOptions.Keys);
             var before = DebugFfmpegInputTuning.Current;
             foreach (var value in new[] { "ON", "1", "", "true" })
             {
                 Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = value }, out var rejected), value);
                 Assert.Same(before, rejected);
             }
-            foreach (var off in new[] { "off", "default" })
+            foreach (var release in new[] { "on", "default" })
             {
-                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "on" }, out _));
-                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = off }, out var cleared));
-                Assert.False(cleared.AudioSwitchInPlace);
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "off" }, out _));
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = release }, out var cleared));
+                Assert.False(cleared.AudioSwitchInPlaceOff);
                 Assert.DoesNotContain("switchinplace", cleared.Description);
-                Assert.DoesNotContain("bale_audio_switch_in_place", FfmpegSource.Configuration(route, cleared).FFmpegOptions.Keys);
             }
             Assert.Contains("[switchinplace=on|off|default]", DebugFfmpegInputTuning.Usage);
+
+            var player = Read("PlayerPage.Media.cs.txt").ReplaceLineEndings("\n");
+            // Only the original's direct play sets the key, in release too (outside any DEBUG_SERVER block); off clears it.
+            var key = player.IndexOf("media.AudioSwitchInPlace = attempt.Plan?.Delivery == \"original_http\";", StringComparison.Ordinal);
+            var off2 = player.IndexOf("if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)", StringComparison.Ordinal);
+            var set = player.IndexOf("if (media.AudioSwitchInPlace) config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = \"1\";", StringComparison.Ordinal);
+            var open = player.IndexOf("FFmpegMediaSource.CreateFromInputStreamAsync(forward, config)", StringComparison.Ordinal);
+            Assert.True(key > 0 && key < off2 && off2 < set && set < open);
+            var between = player[key..set];
+            Assert.Equal(1, between.Split("#if DEBUG_SERVER").Length - 1);
+            Assert.Equal(1, between.Split("#endif").Length - 1);
+            Assert.Equal(1, player.Split("config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey]").Length - 1);
+            Assert.Contains("internal const string InPlaceKey = \"bale_audio_switch_in_place\";", Read("FfmpegAudioSwitch.cs.txt"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void TheMidPlayAudioPickFeedsOffTheUiThreadBeforeTheMediaFoundationSwitch()
+    {
+        var player = Read("PlayerPage.Media.cs.txt").ReplaceLineEndings("\n");
+        var feed = player[player.IndexOf("private async Task<bool> SwitchOriginalAudioAsync(", StringComparison.Ordinal)..
+            player.IndexOf("private static (FFmpegMediaSource Source, int Index, int Ordinal)? AudioFeedTarget(", StringComparison.Ordinal)];
+        var at = -1;
+        foreach (var part in new[] { "AudioFeedTarget(attempt, media, planIndex)",
+            "await Task.Run(() => FfmpegAudioSwitch.Feed(target.Source, target.Ordinal));", "fed = false;",
+            "if (!IsCurrent(attempt, media) || media.FailureQueued || !ReferenceEquals(media.FfmpegSource, target.Source))",
+            "return false;", "if (fed) fedIndex = target.Index;", "SelectOriginalAudioTrack(attempt, media, planIndex, fedIndex);" })
+        {
+            var next = feed.IndexOf(part, at + 1, StringComparison.Ordinal);
+            Assert.True(next > at, "out of order or missing: " + part);
+            at = next;
+        }
+        // The only feed call is the one on the pool; the target reads no wrapper member, only the mounted snapshot.
+        Assert.Equal(1, player.Split("FfmpegAudioSwitch.Feed(").Length - 1);
+        var target = player[player.IndexOf("AudioFeedTarget(Attempt attempt", StringComparison.Ordinal)..];
+        target = target[..target.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("if (!media.AudioSwitchInPlace ||", target);
+        Assert.Contains("mounted.Select(track => track.StreamIndex!.Value)", target);
+        Assert.DoesNotContain("AudioStreams", target);
+        // A fed track skips the MF switch; otherwise the MF switch runs and clears the fed track.
+        var select = player[player.IndexOf("private void SelectOriginalAudioTrack(", StringComparison.Ordinal)..
+            player.IndexOf("private void OnAudioTrackOpenFailed(", StringComparison.Ordinal)];
+        Assert.True(select.IndexOf("if (fedIndex == index)", StringComparison.Ordinal) < select.IndexOf("media.FedAudioIndex = null;", StringComparison.Ordinal));
+        Assert.True(select.IndexOf("media.FedAudioIndex = null;", StringComparison.Ordinal) < select.IndexOf("player.SelectAudio(index);", StringComparison.Ordinal));
+        // The open-time selection stays synchronous and never feeds.
+        Assert.Contains("SelectOriginalAudioTrack(attempt, media, attempt.Plan.SelectedTracks?.Audio?.Index);", player);
+        // The picker awaits the switch under the lifecycle gate; a dropped feed refuses the pick, a mapping failure replans.
+        var tracks = Read("PlayerPage.Tracks.cs.txt").ReplaceLineEndings("\n");
+        var local = tracks[tracks.IndexOf("private async Task<bool?> TrySwitchAudioLocallyAsync(", StringComparison.Ordinal)..
+            tracks.IndexOf("private bool TryAdoptSubtitleInPlace(", StringComparison.Ordinal)];
+        at = -1;
+        foreach (var part in new[] { "if (!await SwitchOriginalAudioAsync(attempt, media, index)) return null;",
+            "catch (PlaybackAudioSelectionException)", "return false;", "_bufferingSignals.NoteLocalTrackSwitch(Environment.TickCount64);",
+            "SaveTrackPicks(attempt);", "UpdateTrackValues();" })
+        {
+            var next = local.IndexOf(part, at + 1, StringComparison.Ordinal);
+            Assert.True(next > at, "out of order or missing: " + part);
+            at = next;
+        }
+        Assert.True(tracks.IndexOf("if (!_lifecycle.Wait(0))", StringComparison.Ordinal)
+            < tracks.IndexOf("switch (await TrySwitchAudioLocallyAsync(", StringComparison.Ordinal));
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

@@ -67,10 +67,12 @@ public sealed partial class PlayerPage
         public long? PausedAt { get; set; }
         public FFmpegMediaSource? FfmpegSource { get; set; }
         /// <summary>
-        /// The audio track the wrapper feeds into Media Foundation's unchanged audio stream (bale.99 feed switch); MF's
+        /// The audio track the wrapper feeds into Media Foundation's unchanged audio stream (bale.100 feed switch); MF's
         /// own AudioTracks selection stays on the track it opened. Null when MF's selection is the playing track.
         /// </summary>
         public int? FedAudioIndex { get; set; }
+        /// <summary>The open set the wrapper's in-place audio switch key (direct play of the original), so a pick may feed.</summary>
+        public bool AudioSwitchInPlace { get; set; }
         /// <summary>
         /// The FFmpeg source's current streams for the UI thread (HUD, stats, debug readers): read at open, refreshed on
         /// the thread pool. The UI thread never calls the wrapper's locking members during playback (FfmpegStreamSnapshot).
@@ -398,6 +400,18 @@ public sealed partial class PlayerPage
                         Log.Info($"player: open with audio ordinal={audioOrdinal} (catalog ordinal; the wrapper logs its stream)");
                     }
                 }
+                // Wrapper bale.100's in-place audio switch on every direct play of the original: a mid-play pick in the
+                // playing track's format is fed into the stream Media Foundation already plays (SwitchOriginalAudioAsync).
+                // Packaged deliveries (remux, HLS, transcode) carry one audio stream and never set it.
+                media.AudioSwitchInPlace = attempt.Plan?.Delivery == "original_http";
+#if DEBUG_SERVER
+                if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
+                {
+                    media.AudioSwitchInPlace = false;
+                    Log.Info("player: ffmpeg-tune switchinplace=off leaves bale_audio_switch_in_place unset (no feed switch)");
+                }
+#endif
+                if (media.AudioSwitchInPlace) config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward
@@ -831,9 +845,10 @@ public sealed partial class PlayerPage
         }
     });
 
-    // Also the in-player audio picker's local switch: planIndex always addresses this original's catalog,
-    // even when Media Foundation or FFmpeg expose tracks in a different order. Call on the UI thread.
-    private void SelectOriginalAudioTrack(Attempt attempt, Mount media, long? planIndex)
+    // Also the in-player audio picker's local switch (through SwitchOriginalAudioAsync): planIndex always addresses this
+    // original's catalog, even when Media Foundation or FFmpeg expose tracks in a different order. Call on the UI thread.
+    // fedIndex: the mounted index the wrapper already feeds (feed switch done off the UI thread); null = MF switch.
+    private void SelectOriginalAudioTrack(Attempt attempt, Mount media, long? planIndex, int? fedIndex = null)
     {
         try
         {
@@ -852,24 +867,16 @@ public sealed partial class PlayerPage
             var fileId = attempt.Plan.Source?.MediaFileId ?? attempt.Plan.EffectiveMediaFileId;
             var catalog = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks;
             var ffmpeg = media.FfmpegSource;
-            var tracks = player.AudioTracks;
-            if (ffmpeg is not null && ffmpeg.AudioStreams.Count != tracks.Count)
-                throw new PlaybackAudioSelectionException();
-            var mounted = tracks.Select((track, index) =>
-            {
-                var stream = ffmpeg?.AudioStreams[index];
-                // AudioStreamInfo.Language is a localized DISPLAY name in FFmpegInteropX;
-                // the Media Foundation descriptor keeps its BCP 47 tag. Prefer that tag.
-                var language = string.IsNullOrWhiteSpace(track.Language) ? stream?.Language : track.Language;
-                return new MountedPlaybackAudioTrack(stream?.StreamIndex, language,
-                    stream?.CodecName ?? track.Codec, stream?.Channels ?? track.Channels,
-                    // Windows' Label may be a generated language name, not an embedded title.
-                    stream?.Name ?? track.Name, track.Decodable);
-            }).ToArray();
+            var mounted = OriginalMountedAudio(player, ffmpeg);
             PlaybackOriginalAudioSelection.Select(planIndex, catalog, mounted, ffmpeg is not null, index =>
             {
-                // Wrapper bale.99 (debug, switchinplace=on): feed the new track into the stream MF already plays, no MF switch.
-                if (TryFeedAudioSwitch(attempt, media, ffmpeg, index)) return;
+                // The wrapper already feeds this track into the stream MF plays (SwitchOriginalAudioAsync): no MF switch.
+                if (fedIndex == index)
+                {
+                    media.FedAudioIndex = index;
+                    media.FfmpegStreams?.RequestRefresh();
+                    return;
+                }
                 media.FedAudioIndex = null;
                 // MediaPlayer reports a track it cannot open through the track itself (the engine through its state).
                 if (media.NativePlayer is not null && media.Item is { } item)
@@ -878,7 +885,6 @@ public sealed partial class PlayerPage
                     media.SelectedAudioTrack = item.AudioTracks[index];
                     media.SelectedAudioTrack.OpenFailed += OnAudioTrackOpenFailed;
                 }
-                AnnounceAudioSwitch(attempt, ffmpeg);
                 player.SelectAudio(index);
                 // The HUD's audio rows follow the wrapper's current stream; never read it here (UI thread).
                 media.FfmpegStreams?.RequestRefresh();
@@ -886,6 +892,25 @@ public sealed partial class PlayerPage
         }
         catch (PlaybackAudioSelectionException) { throw; }
         catch (Exception) { throw new PlaybackAudioSelectionException(); }
+    }
+
+    /// <summary>The player's audio tracks in its own order, with the FFmpeg stream facts the mapping needs. UI thread.</summary>
+    private static MountedPlaybackAudioTrack[] OriginalMountedAudio(PlaybackBackend player, FFmpegMediaSource? ffmpeg)
+    {
+        var tracks = player.AudioTracks;
+        if (ffmpeg is not null && ffmpeg.AudioStreams.Count != tracks.Count)
+            throw new PlaybackAudioSelectionException();
+        return tracks.Select((track, index) =>
+        {
+            var stream = ffmpeg?.AudioStreams[index];
+            // AudioStreamInfo.Language is a localized DISPLAY name in FFmpegInteropX;
+            // the Media Foundation descriptor keeps its BCP 47 tag. Prefer that tag.
+            var language = string.IsNullOrWhiteSpace(track.Language) ? stream?.Language : track.Language;
+            return new MountedPlaybackAudioTrack(stream?.StreamIndex, language,
+                stream?.CodecName ?? track.Codec, stream?.Channels ?? track.Channels,
+                // Windows' Label may be a generated language name, not an embedded title.
+                stream?.Name ?? track.Name, track.Decodable);
+        }).ToArray();
     }
 
     private void OnAudioTrackOpenFailed(AudioTrack sender, AudioTrackOpenFailedEventArgs args) => _ = DispatchAsync(() =>
@@ -896,39 +921,70 @@ public sealed partial class PlayerPage
     });
 
     /// <summary>
-    /// Wrapper bale.97 (ffmpeg-tune switchinplace=on): announce an audio switch right before the stream selection, so
-    /// the wrapper answers the next Startings without a reader seek. Debug builds only; release compiles the call away.
+    /// The in-player picker's local audio switch (TrySwitchAudioLocallyAsync). Wrapper bale.100: when the open set the
+    /// in-place key, ask the wrapper first to feed the picked track into the audio stream Media Foundation already plays
+    /// (no MF stream switch, no Starting); a different codec, channel layout or bit depth answers "not possible" and the
+    /// normal MF switch runs. The feed takes the wrapper's lock and stops its reader, so only that call runs on the pool;
+    /// the selection, its confirmation and the caller's UI updates stay on the UI thread. Call on the UI thread.
+    /// False when the attempt or mount changed during the feed: the result is dropped and nothing is selected.
+    /// Throws PlaybackAudioSelectionException like SelectOriginalAudioTrack.
     /// </summary>
-    /// <summary>
-    /// Wrapper bale.99 (ffmpeg-tune switchinplace=on): ask the wrapper to feed the picked track into the audio stream
-    /// Media Foundation already plays, so MF never switches streams (no Starting, no pipeline restart). True when the
-    /// wrapper switched; false (formats differ, key off, older wrapper, release build) leaves the normal MF switch.
-    /// The wrapper takes the container audio ordinal; the mounted index is converted from the streams' container indexes.
-    /// </summary>
-    private static bool TryFeedAudioSwitch(Attempt attempt, Mount media, FFmpegMediaSource? ffmpeg, int index)
+    private async Task<bool> SwitchOriginalAudioAsync(Attempt attempt, Mount media, int planIndex)
     {
-#if DEBUG_SERVER
-        if (ffmpeg is null || !attempt.FfmpegTuning.AudioSwitchInPlace) return false;
-        // FFmpegInteropX lists its opened (best) audio stream first, so the mounted index is not the container ordinal:
-        // rank the stream's container index among all audio streams (as audio_selection.rs reconstructs that order).
-        var streams = ffmpeg.AudioStreams.Select(stream => stream.StreamIndex).ToArray();
-        if (index < 0 || index >= streams.Length) return false;
-        var ordinal = streams.Count(stream => stream < streams[index]);
-        if (!FfmpegAudioSwitch.Feed(ffmpeg, ordinal)) return false;
-        media.FedAudioIndex = index;
-        media.FfmpegStreams?.RequestRefresh();
+        int? fedIndex = null;
+        if (AudioFeedTarget(attempt, media, planIndex) is { } target)
+        {
+            bool fed;
+            try
+            {
+                fed = await Task.Run(() => FfmpegAudioSwitch.Feed(target.Source, target.Ordinal));
+            }
+            catch (Exception ex)
+            {
+                LogFailure("audio feed switch", ex);
+                fed = false;
+            }
+            // Back on the UI thread. ChangeTracksAsync holds the lifecycle gate across this await, so no newer pick,
+            // replan or seek ran meanwhile; a changed attempt or mount (left, failed, remounted) drops the result.
+            if (!IsCurrent(attempt, media) || media.FailureQueued || !ReferenceEquals(media.FfmpegSource, target.Source))
+            {
+                Log.Info("player: audio feed switch result dropped (mount changed)");
+                return false;
+            }
+            if (fed) fedIndex = target.Index;
+        }
+        SelectOriginalAudioTrack(attempt, media, planIndex, fedIndex);
         return true;
-#else
-        return false;
-#endif
     }
 
-    [System.Diagnostics.Conditional("DEBUG_SERVER")]
-    private static void AnnounceAudioSwitch(Attempt attempt, FFmpegMediaSource? ffmpeg)
+    /// <summary>
+    /// The mounted index and container audio ordinal a feed switch would play, or null when no feed applies (key off, no
+    /// FFmpeg source, the track already plays, or no mapping: the MF path then decides). Reads only what the UI thread
+    /// already holds; the wrapper takes the container audio ordinal, converted from the streams' container indexes.
+    /// </summary>
+    private static (FFmpegMediaSource Source, int Index, int Ordinal)? AudioFeedTarget(Attempt attempt, Mount media, int planIndex)
     {
-#if DEBUG_SERVER
-        if (ffmpeg is not null && attempt.FfmpegTuning.AudioSwitchInPlace) FfmpegAudioSwitch.Announce(ffmpeg);
-#endif
+        try
+        {
+            if (!media.AudioSwitchInPlace || media.FfmpegSource is not { } ffmpeg || media.Player is not { } player
+                || attempt.Plan is not { } plan) return null;
+            var fileId = plan.Source?.MediaFileId ?? plan.EffectiveMediaFileId;
+            var catalog = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks;
+            var mounted = OriginalMountedAudio(player, ffmpeg);
+            var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg: true);
+            if (index < 0 || index >= mounted.Length || (media.FedAudioIndex ?? player.SelectedAudioIndex) == index) return null;
+            // FFmpegInteropX lists its opened (best) audio stream first, so the mounted index is not the container ordinal:
+            // rank the stream's container index among all audio streams (as audio_selection.rs reconstructs that order).
+            if (mounted.Any(track => track.StreamIndex is null)) return null;
+            var streams = mounted.Select(track => track.StreamIndex!.Value).ToArray();
+            var ordinal = streams.Count(stream => stream < streams[index]);
+            return (ffmpeg, index, ordinal);
+        }
+        catch (Exception)
+        {
+            // SelectOriginalAudioTrack maps again and reports what cannot be mapped.
+            return null;
+        }
     }
 
     private void OnMediaFailed(PlaybackBackend sender, PlaybackBackendFailure failure)

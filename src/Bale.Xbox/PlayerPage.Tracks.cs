@@ -139,10 +139,15 @@ public sealed partial class PlayerPage
                     return;
                 }
             }
-            if (TrySwitchAudioLocally(attempt, media, audioIndex, subtitleIndex))
+            // Held under the lifecycle gate: no other pick, replan or seek runs while the feed switch is off the UI thread.
+            switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))
             {
-                adopted = true;
-                return;
+                case true:
+                    adopted = true;
+                    return;
+                case null:
+                    // The attempt or mount changed during the feed: nothing switched, the pick is refused below.
+                    return;
             }
             var paused = player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused;
             // silo-server 4a73f48/d22e55f: a seek still waiting, not the clock it has not moved yet.
@@ -211,14 +216,17 @@ public sealed partial class PlayerPage
     /// TvPlayerViewModel.kt selectAudioOption: a direct play of the original already carries every audio track, so
     /// an audio pick selects it on the player (no replan, no remount, no rebuffer). False when the pick needs the
     /// server: a subtitle change, a remux/transcode, or a track the mount cannot map, which then replans as before.
+    /// Null when the attempt or mount changed while the wrapper's feed switch ran off the UI thread (nothing switched).
+    /// Returns on the UI thread.
     /// </summary>
-    private bool TrySwitchAudioLocally(Attempt attempt, Mount media, int? audioIndex, int? subtitleIndex)
+    private async Task<bool?> TrySwitchAudioLocallyAsync(Attempt attempt, Mount media, int? audioIndex, int? subtitleIndex)
     {
         if (subtitleIndex is not null || audioIndex is not { } index || media.Player is null
             || !PlaybackReplan.SwitchesAudioLocally(attempt.Plan, index)) return false;
         try
         {
-            SelectOriginalAudioTrack(attempt, media, index);
+            // Same-format picks feed the playing stream (wrapper bale.100); others take the normal MF switch.
+            if (!await SwitchOriginalAudioAsync(attempt, media, index)) return null;
         }
         catch (PlaybackAudioSelectionException)
         {

@@ -40,13 +40,14 @@ public class PlayerTrackPreferenceWiringTests
         // The checked row comes through too: a pick of what plays is saved at once, without a replan.
         var chosen = Section(tracks, "private void OnTrackChosen(", "private async Task ChangeTracksAsync(");
         Assert.DoesNotContain("IsSelected", chosen);
-        var change = Section(tracks, "private async Task ChangeTracksAsync(", "private bool TrySwitchAudioLocally(");
+        var change = Section(tracks, "private async Task ChangeTracksAsync(", "private async Task<bool?> TrySwitchAudioLocallyAsync(");
         // A busy player keeps no pick: it is staged only once the change owns the player.
         InOrder(change,
             "if (!_lifecycle.Wait(0))",
             "_trackPicks.Picked(pick);",
             "if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.Start!.FileId))\n                {\n                    adopted = true;\n                    SaveTrackPicks(attempt);\n                    return;",
-            "if (TrySwitchAudioLocally(attempt, media, audioIndex, subtitleIndex))\n            {\n                adopted = true;",
+            "switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))\n            {\n                case true:\n                    adopted = true;\n                    return;\n                case null:",
+            "return;",
             "attempt.Client.Playback.ReplanAsync(",
             "Log.Info(\"player: track change refused; playback continues unchanged\");\n                return;",
             "if (TryAdoptSubtitleInPlace(attempt, media, decision, request, audioIndex))\n            {\n                adopted = true;",
@@ -55,7 +56,7 @@ public class PlayerTrackPreferenceWiringTests
             "finally\n        {\n            // A refused, failed or abandoned change never makes its pick the viewer's choice; a newer pick waits on.\n            if (pick is not null && !adopted) _trackPicks.Refused(pick);");
 
         // The local audio switch and the in-place subtitle answer are plans that play the pick.
-        InOrder(Section(tracks, "private bool TrySwitchAudioLocally(", "private bool TryAdoptSubtitleInPlace("),
+        InOrder(Section(tracks, "private async Task<bool?> TrySwitchAudioLocallyAsync(", "private bool TryAdoptSubtitleInPlace("),
             "attempt.Start = PlaybackReplan.WithLocalAudio(attempt.Start!, attempt.Plan!, index);", "SaveTrackPicks(attempt);");
         InOrder(Section(tracks, "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks("),
             "attempt.Plan = answer;", "StartSubtitles(attempt, media);", "SaveTrackPicks(attempt);");
