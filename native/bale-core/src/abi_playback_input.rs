@@ -399,7 +399,7 @@ mod tests {
 
             assert_eq!(
                 bale_core_remote_key_action(32, 1, 1, 1, 0),
-                KeyAction::Select as i32
+                KeyAction::PlayPause as i32
             );
 
             let starts = [0.0, 60.0];
