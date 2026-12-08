@@ -345,29 +345,29 @@ public sealed class XamlStartupSafetyTests
     [Fact]
     public void MediaGridTemplatesMatchTheViewsTheirGridsHold()
     {
-        // Stage 4: every media grid gets its compiled template from SkylineMediaGridStyle, so the template's x:DataType
-        // must be what MediaGrid binds (ObservableCollection<CardView>) and what Library Collections' rows bind.
+        // The selector uses the compiled CardView template for cards and a binding-free template for blank slots.
         var cards = XDocument.Load(Path.Combine(XboxXamlRoot, "Themes", "MediaCards.xaml")).Root!;
         var resources = cards.Elements().Where(element => element.Attribute(Xaml + "Key") is not null)
             .ToDictionary(element => (string)element.Attribute(Xaml + "Key")!);
-        string TemplateType(string styleKey)
-        {
-            var setter = resources[styleKey].Elements().Single(element => element.Name.LocalName == "Setter"
-                && (string?)element.Attribute("Property") == "ItemTemplate");
-            var key = ResourceMarkupRegex.Match((string)setter.Attribute("Value")!).Groups[2].Value;
-            Assert.Equal("DataTemplate", resources[key].Name.LocalName);
-            return (string)resources[key].Attribute(Xaml + "DataType")!;
-        }
-
-        Assert.Equal("views:CardView", TemplateType("SkylineMediaGridStyle"));
-        Assert.Equal("{StaticResource SkylineMediaGridStyle}", (string?)resources["SkylineMediaGridRowStyle"].Attribute("BasedOn"));
+        XElement Resolve(XAttribute attribute) => resources[ResourceMarkupRegex.Match(attribute.Value).Groups[2].Value];
+        var setter = resources["SkylineMediaGridStyle"].Elements().Single(element => element.Name.LocalName == "Setter"
+            && (string?)element.Attribute("Property") == "ItemTemplateSelector");
+        var selector = Resolve(setter.Attribute("Value")!);
+        var card = Resolve(selector.Attribute("CardTemplate")!);
+        var gap = Resolve(selector.Attribute("GapTemplate")!);
+        Assert.Equal("DataTemplate", card.Name.LocalName);
+        Assert.Equal("views:CardView", (string?)card.Attribute(Xaml + "DataType"));
+        Assert.Equal("DataTemplate", gap.Name.LocalName);
+        Assert.Null(gap.Attribute(Xaml + "DataType"));
+        Assert.DoesNotContain("{x:Bind", gap.ToString());
 
         var grid = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "MediaGrid.cs"));
         Assert.Contains("public static MediaGrid Attach(GridView view, ObservableCollection<CardView> items, MediaGridSpec spec, bool routed = false)", grid);
         Assert.Contains("view.ItemsSource = items;", grid);
         Assert.Contains("if (!routed) view.PreviewKeyDown += OnPreviewKeyDown;", grid);
-        var rows = File.ReadAllText(Path.Combine(XboxSrcRoot, "Views", "LibraryCollectionViews.cs"));
-        Assert.Contains("public ObservableCollection<CardView> Cards { get; }", rows);
+        var templates = File.ReadAllText(Path.Combine(XboxSrcRoot, "Views", "MediaGridTemplates.cs"));
+        Assert.Contains("item is MediaGridGap ? GapTemplate : CardTemplate", templates);
+        Assert.Contains("internal sealed partial class MediaGridGap", templates);
         var catalog = File.ReadAllText(Path.Combine(XboxSrcRoot, "CatalogGridPage.xaml.cs"));
         Assert.Contains("LoadingSkeleton.Grid(LoadingTiles, _loadingTitle, initialLoading, _grid.Slots);", catalog);
     }

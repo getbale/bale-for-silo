@@ -88,6 +88,8 @@ internal sealed class CardMenuHost
         _menu.Chosen += OnChosen;
     }
 
+    internal bool IsEnabled { get; set; } = true;
+
     public event Action<object>? Changed;
     public event Action<MediaCard>? DismissedFromHome;
     /// <summary>Continue Watching's Play/Resume card action, with the card item; its owner starts the playback.</summary>
@@ -108,7 +110,7 @@ internal sealed class CardMenuHost
     {
         try
         {
-            if (args.Handled) return;
+            if (args.Handled || !IsEnabled) return;
             // TvMediaCardActions.kt swallows the rest of the opening hold, including repeat downs and key-up.
             if (_heldKey == args.Key)
             {

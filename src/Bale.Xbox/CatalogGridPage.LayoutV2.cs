@@ -71,6 +71,9 @@ public sealed partial class CatalogGridPage
         };
         controls.Children.Add(PersonalMediaKinds);
         controls.Children.Add(ToolbarSlot);
+        LayoutV2.TextLine(ShelfLabel, tokens.Caption);
+        ShelfLabel.MaxWidth = tokens.GridShelfLabelMaxWidth;
+        controls.Children.Add(ShelfLabel);
         titleLine.Children.Add(controls);
 
         // The fallback note uses the gap before the title without moving the title or the art lines.

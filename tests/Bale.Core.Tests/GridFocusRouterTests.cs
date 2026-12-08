@@ -39,9 +39,9 @@ public class GridFocusRouterTests
         Assert.Equal(FocusRouteKind.Stop, Key(map, "cards", 3, FocusInput.Up).Kind);
     }
 
-    // PM-Grid-2 applies to the final visible row, including when collection headers split the grid.
+    // PM-Grid-2 also applies to a short shelf row in the middle of the grid.
     [Fact]
-    public void GroupedGridSkipsLabelsAndStopsAtHolesInIntermediateRows()
+    public void SectionedGridClampsDownToShortRowsAndKeepsTheOtherDirectionsExact()
     {
         var map = FocusMap.Grid([Toolbar], Cards(10) with { GridRowStarts = [0, 2, 8] });
         Assert.Equal(Move("cards", 3), Key(map, "cards", 1, FocusInput.Down));
@@ -49,7 +49,12 @@ public class GridFocusRouterTests
         Assert.Equal(FocusRouteKind.Stop, Key(map, "cards", 5, FocusInput.Up).Kind);
 
         var moreGroups = FocusMap.Grid([Toolbar], Cards(12) with { GridRowStarts = [0, 6, 8] });
-        Assert.Equal(FocusRouteKind.Stop, Key(moreGroups, "cards", 5, FocusInput.Down).Kind);
+        Assert.Equal(Move("cards", 7), Key(moreGroups, "cards", 5, FocusInput.Down));
+        Assert.Equal(FocusRouteKind.Stop, Key(moreGroups, "cards", 7, FocusInput.Right).Kind);
+        Assert.Equal(FocusRouteKind.Stop, Key(moreGroups, "cards", 6, FocusInput.Left).Kind);
+        Assert.Equal(Move("cards", 9), Key(moreGroups, "cards", 7, FocusInput.Down));
+        Assert.Equal(FocusRouteKind.Stop, Key(moreGroups, "cards", 11, FocusInput.Up).Kind);
+        Assert.Equal(FocusRouteKind.Stop, Key(moreGroups, "cards", 11, FocusInput.Down).Kind);
     }
 
     // PM-Grid-3.

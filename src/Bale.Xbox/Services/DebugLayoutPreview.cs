@@ -107,9 +107,6 @@ internal static class DebugLayoutPreview
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineMediaRailHeaderLayoutStyle");
                 // A grid container already contributes the final 20 epx horizontal gap.
 
-                OverrideInset("SkylineLibraryCollectionsInset", new Thickness(content, 125, content - 20, 40),
-                    typeof(ScrollViewer), Control.PaddingProperty, "SkylineCollectionsScrollerStyle");
-
                 OverrideInset("SkylinePersonalFallbackCaptionInset", new Thickness(content, 94, content, 0),
                     typeof(TextBlock), FrameworkElement.MarginProperty, "SkylinePersonalFallbackCaptionStyle");
                 Override("SkylinePersonPagePadding", new Thickness(content, 24, content - 20, 36));
@@ -168,7 +165,6 @@ internal static class DebugLayoutPreview
                 const double dialogMessage = 12.04d;
                 const double dialogMessageLine = 17d;
                 const double monoEyebrow = 12.04d;
-                const double collectionsEyebrow = 12.04d;
                 const double requestEyebrow = 12.04d;
                 const double gridEmptyTitle = 15.48d;
                 const double gridEmptyBody = 12.04d;
@@ -210,8 +206,6 @@ internal static class DebugLayoutPreview
                     "SkylineDialogMessageStyle", "SkylineLinkQrAddressStyle");
                 OverrideDouble("SkylineMonoEyebrowSize", monoEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineMonoEyebrowStyle", "SkylineLibraryCascadeHeaderStyle");
-                OverrideDouble("SkylineCollectionsEyebrowSize", collectionsEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineCollectionsGroupHeaderStyle");
                 OverrideDouble("SkylineRequestEyebrowSize", requestEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineRequestEyebrowStyle");
                 OverrideDouble("SkylineGridEmptyTitleSize", gridEmptyTitle, typeof(TextBlock), TextBlock.FontSizeProperty,

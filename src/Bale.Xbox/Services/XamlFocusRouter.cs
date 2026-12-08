@@ -53,7 +53,7 @@ internal static class XamlFocusRouter
 #endif
 
     internal static bool Applies(Frame frame) =>
-        frame.Content is DetailPage or CatalogGridPage or PersonPage or LibraryCollectionsPage
+        frame.Content is DetailPage or CatalogGridPage or PersonPage
         || frame.Content is ShellPage { RoutesLandingFocus: true } or ShellPage { RoutesGridFocus: true };
 
     internal static bool TryDirection(Frame frame, KeyRoutedEventArgs e)
@@ -100,7 +100,6 @@ internal static class XamlFocusRouter
             DetailPage detail => detail.RouteFocus(source, request),
             CatalogGridPage catalog => catalog.RouteGridFocus(source, request),
             PersonPage person => person.RouteGridFocus(source, request),
-            LibraryCollectionsPage collections => collections.RouteGridFocus(source, request),
             ShellPage { RoutesGridFocus: true } shell => shell.RouteGridFocus(source, request),
             ShellPage shell => shell.RouteLandingFocus(source, request),
             _ => null,
@@ -186,6 +185,7 @@ internal static class XamlFocusRouter
         new(new FocusZone(id, grid.Count, FocusEntryRule.Remembered, FocusZoneLayout.Grid, grid.Columns)
             {
                 Remembered = remembered,
+                GridRowStarts = grid.SectionRowStarts,
             },
             grid.IndexAtSource, (index, _, input) => grid.FocusAt(index, () => input.StillCurrent));
 

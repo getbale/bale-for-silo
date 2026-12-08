@@ -101,7 +101,7 @@ internal static class ReferenceFocusRouter
                 var next = GridRow(zone, end);
                 var target = end + item - start;
                 if (target < next.End) return target;
-                return next.End == zone.Count ? next.End - 1 : item;
+                return next.End == zone.Count || zone.GridRowStarts is { Length: > 0 } ? next.End - 1 : item;
             }
             default:
                 return item;

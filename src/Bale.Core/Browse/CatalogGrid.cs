@@ -43,6 +43,7 @@ public sealed class CatalogGridResults
     private int _generation;
 
     public IReadOnlyList<MediaCard> Items => _items;
+    public IReadOnlyList<LibraryCollectionSection>? CollectionSections { get; private set; }
     public SearchContinuation? Continuation { get; private set; }
     public bool HasMore => Continuation is not null && !Unavailable;
     public bool HasLoaded { get; private set; }
@@ -56,6 +57,7 @@ public sealed class CatalogGridResults
         _generation++;
         _items.Clear();
         _ids.Clear();
+        CollectionSections = null;
         Continuation = null;
         HasLoaded = Unavailable = false;
         Error = LoadMoreError = null;
@@ -75,7 +77,9 @@ public sealed class CatalogGridResults
     {
         if (request.Generation != _generation) return false;
         var before = _items.Count;
-        _items.AddRange(page.Cards.Where(card => _ids.Add(card.ContentId)));
+        CollectionSections = page.CollectionSections;
+        // The complete Collections listing preserves the server's card slots and shelf membership.
+        _items.AddRange(CollectionSections is null ? page.Cards.Where(card => _ids.Add(card.ContentId)) : page.Cards);
         Continuation = page.Continuation;
         IsLoading = false;
         HasLoaded = true;

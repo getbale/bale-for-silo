@@ -536,7 +536,7 @@ fn grid_page_target(zone: &FocusZone, item: i32, input: FocusInput) -> i32 {
             if target < next_end {
                 return target;
             }
-            if next_end == zone.count {
+            if next_end == zone.count || !zone.grid_row_starts.is_empty() {
                 next_end - 1
             } else {
                 item
@@ -696,7 +696,7 @@ mod tests {
     }
 
     #[test]
-    fn grouped_grid_clamps_last_row_and_stops_on_intermediate_gap() {
+    fn sectioned_grid_clamps_down_to_the_last_card_of_a_short_row() {
         let mut grid = zone("cards", 7);
         grid.layout = FocusZoneLayout::Grid;
         grid.use_grid_page_edges = true;
@@ -718,10 +718,10 @@ mod tests {
         };
 
         let cards_id = id("cards");
-        // Col 2 on row 0 (item 2) -> Down into intermediate row [3,4] (len 2) stops
+        // Col 2 on row 0 (item 2) -> Down into short row [3,4] lands on 4
         assert_eq!(
             map.route(Some((&cards_id, 2)), FocusInput::Down),
-            RouteOutcome::stop()
+            RouteOutcome::move_to(0, 4)
         );
         // Col 1 on row 0 (item 1) -> Down into row 1 lands on 4
         assert_eq!(

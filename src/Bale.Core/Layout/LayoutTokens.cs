@@ -250,6 +250,8 @@ public sealed class LayoutTokens
     public LayoutBand GridTopFade => _t.GridTopFade.ToManaged();
     public double GridSecondArtTop => _t.GridSecondArtTop;
     public double GridRowPitch => _t.GridRowPitch;
+    public double GridShelfLabelMaxWidth => Math.Floor(ContentWidth * 0.4 / Platform.Step) * Platform.Step;
+    public const double GridSectionDimOpacity = 0.35;
     public double GridRowGap => _t.GridRowGap;
 
     // B.2.7 (x-personP2): centre the pills on the landing heading line, then use the landing's art line.

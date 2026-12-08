@@ -88,12 +88,14 @@ public sealed partial class ShellPage
     private void OpenLibraryCollections(UserLibrary library, LibraryTab tab)
     {
         var scope = LibraryMediaScope(tab);
-        if (ContentFrame.Content is LibraryCollectionsPage existing && existing.ShowsLibrary(library.Id!, scope))
+        if (ContentFrame.Content is CatalogGridPage existing && existing.ShowsLibraryCollections(library.Id!, scope))
         {
-            existing.FocusContent();
+            existing.RestoreFocus();
             return;
         }
-        ShowContent(typeof(LibraryCollectionsPage), new LibraryCollectionsEntry(library.Id!, library.Name ?? tab.Title, scope, Session.Client!));
+        var client = Session.Client!;
+        var source = new LibraryCollectionsSource(library.Id!, library.Name ?? tab.Title, scope, client.LibraryBrowse);
+        ShowContent(typeof(CatalogGridPage), new CatalogGridEntry(source, client));
     }
 
     private static string? LibraryMediaScope(LibraryTab tab) => tab.Type switch

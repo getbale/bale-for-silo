@@ -38,6 +38,65 @@ internal sealed class MediaGrid
     private CardView? _alignedFocus;
     private CardView? _realizingFocus;
     private GridRowScroll? _rowScroll;
+    private LibraryCollectionsGrid? _sectionLayout;
+    private readonly Dictionary<CardView, LibraryCollectionCell> _sectionCells = [];
+    private int? _focusedSection;
+
+    internal int[]? SectionRowStarts => _sectionLayout?.FocusRowStarts;
+    private int SlotCount => _sectionLayout?.SlotCount ?? _items.Count;
+
+    // The logical card list is shared by focus, activation and restoration. Only the wrap panel
+    // sees the empty slots, so neither paging nor focus treats one as a card.
+    internal void SetSections(LibraryCollectionsGrid? layout)
+    {
+        SetFocusedSection(null, null);
+        _sectionLayout = layout;
+        _sectionCells.Clear();
+        if (layout is null)
+        {
+            _view.ItemsSource = _items;
+        }
+        else
+        {
+            var slots = new ObservableCollection<object>();
+            for (var index = 0; index < layout.Cells.Count; index++)
+            {
+                var cell = layout.Cells[index];
+                while (slots.Count < cell.Slot) slots.Add(new MediaGridGap());
+                var card = _items[index];
+                _sectionCells.Add(card, cell);
+                slots.Add(card);
+            }
+            _view.ItemsSource = slots;
+        }
+        UpdateAlignedPadding();
+    }
+
+    private void PrepareSectionSlot(ContainerContentChangingEventArgs args)
+    {
+        var item = args.ItemContainer;
+        var gap = args.Item is MediaGridGap;
+        item.IsEnabled = !gap;
+        item.IsTabStop = !gap;
+        item.IsHitTestVisible = !gap;
+        item.Opacity = gap ? 0 : args.Item is CardView card ? SectionOpacity(card) : 1;
+    }
+
+    private double SectionOpacity(CardView card) =>
+        _focusedSection is { } section && _sectionCells.TryGetValue(card, out var cell) && cell.SectionIndex != section
+            ? LayoutTokens.GridSectionDimOpacity : 1;
+
+    private void SetFocusedSection(int? section, string? shelfName)
+    {
+        if (_focusedSection == section) return;
+        _focusedSection = section;
+        foreach (var item in Containers())
+            if (item.Content is CardView card) item.Opacity = SectionOpacity(card);
+        ShelfChanged?.Invoke(shelfName);
+    }
+
+    internal event Action<string?>? ShelfChanged;
+
 
     private double _alignedPitch;
     private bool _calendarRows;
@@ -100,7 +159,7 @@ internal sealed class MediaGrid
 
     private void UpdateAlignedPadding()
     {
-        var rows = _items.Count > Slot.VisibleSlots ? 2 : 1;
+        var rows = SlotCount > Slot.VisibleSlots ? 2 : 1;
         var tokens = LayoutV2.Tokens;
         var inset = _calendarRows ? 0 : AlignedSlotsInset;
         var bottom = tokens.Platform.Height - _view.Margin.Top - inset - rows * _alignedPitch;
@@ -111,6 +170,11 @@ internal sealed class MediaGrid
     private void PrepareAlignedCard(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.InRecycleQueue) return;
+        if (_sectionLayout is not null)
+        {
+            PrepareSectionSlot(args);
+            if (args.Item is MediaGridGap) return;
+        }
         if (UsesAlignedRows && ScrollViewer.GetBringIntoViewOnFocusChange(args.ItemContainer))
             ScrollViewer.SetBringIntoViewOnFocusChange(args.ItemContainer, false);
         if (args.ItemContainer.ContentTemplateRoot is FrameworkElement root)
@@ -132,6 +196,7 @@ internal sealed class MediaGrid
         view.ItemsSource = items;
         view.GotFocus += OnGotFocus;
         view.LostFocus += OnLostFocus;
+        view.Unloaded += (_, _) => SetFocusedSection(null, null);
         if (!routed) view.PreviewKeyDown += OnPreviewKeyDown;
         view.Loaded += (_, _) => { ApplyPanel(); HookScroller(); };
         view.ContainerContentChanging += (_, _) => { ApplyPanel(); HookScroller(); };
@@ -291,7 +356,8 @@ internal sealed class MediaGrid
     private void AlignRow(int index, bool animate, double? originalOffset = null)
     {
         if (Scroller is not { } scroller || _rowScroll is not { } rows) return;
-        var offset = CatalogGridLayout.RestingOffset(index, _items.Count, Columns, _alignedPitch,
+        var slot = _sectionLayout?.Cells[index].Slot ?? index;
+        var offset = CatalogGridLayout.RestingOffset(slot, SlotCount, Columns, _alignedPitch,
             AlignedLeadHeight, scroller.VerticalOffset, originalOffset ?? rows.Destination);
         rows.To(offset, animate);
     }
@@ -375,6 +441,7 @@ internal sealed class MediaGrid
         if (_realizingFocus is not null && !ReferenceEquals(_realizingFocus, view)) return;
         if (UsesAlignedRows && !ReferenceEquals(_alignedFocus, view)) AlignRow(index, animate: false);
         _alignedFocus = null;
+        if (_sectionCells.TryGetValue(view, out var cell)) SetFocusedSection(cell.SectionIndex, cell.ShelfName);
         CardFocused?.Invoke(index, view);
     }
 
@@ -394,5 +461,7 @@ internal sealed class MediaGrid
     {
         if (e.OriginalSource is ContentControl { Content: CardView } item && item.FocusState == FocusState.Unfocused)
             ApplyFocus(item, focused: false);
+        if (_focusedSection is not null && IndexAtSource(FocusManager.GetFocusedElement() as DependencyObject) is null)
+            SetFocusedSection(null, null);
     }
 }

@@ -32,6 +32,8 @@
             <!-- Optional source chrome scrolls with the cards (TvCatalogGrid's spanning header).
                  A Border slot can be populated through Child under Native AOT. -->
             <Border x:Name="ToolbarSlot" />
+            <TextBlock x:Name="ShelfLabel" Style="{StaticResource SkylineCollectionShelfStyle}"
+                       Visibility="Collapsed" IsHitTestVisible="False" />
           </StackPanel>
         </GridView.Header>
         <GridView.Footer>

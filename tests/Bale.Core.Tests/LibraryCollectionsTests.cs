@@ -22,75 +22,47 @@ public class LibraryCollectionsTests
     }
 
     [Fact]
-    public void GridSkipsEmptyGroupsAndCountsOnlyVisibleHeadersInLazyIndexes()
+    public void EveryNonEmptySectionStartsOnItsOwnRowIncludingTheUnnamedSection()
     {
         var grid = new LibraryCollectionsGrid([
             new("Empty", []),
             new("First", [Collection("1"), Collection("2")]),
             new("", [Collection("3")]),
             new("Last", [Collection("4")]),
-        ]);
-        Assert.Equal([1, 2, 3, 5], grid.Cells.Select(cell => cell.GridIndex));
-        Assert.Equal([1, 1, 1, 3], grid.Cells.Select(cell => cell.Row));
-        Assert.Equal([0, 1, 2, 0], grid.Cells.Select(cell => cell.Column));
-        Assert.Equal(["First", null, "Last", null], grid.Rows.Select(row => row.Header));
-        Assert.Equal("3", grid.Entry("3")!.Collection.Id);
-        Assert.Equal("1", grid.Entry("removed")!.Collection.Id);
-        Assert.Null(new LibraryCollectionsGrid([new("Empty", [])]).Entry("removed"));
+        ], columns: 6);
+
+        Assert.Equal([0, 1, 6, 12], grid.Cells.Select(cell => cell.Slot));
+        Assert.Equal([0, 2, 3], grid.FocusRowStarts);
+        Assert.Equal([1, 1, 2, 3], grid.Cells.Select(cell => cell.SectionIndex));
+        Assert.Equal(["First", "First", null, "Last"], grid.Cells.Select(cell => cell.ShelfName));
+        Assert.Equal(["1", "2", "3", "4"], grid.Cells.Select(cell => cell.Collection.Id));
+        Assert.Equal(13, grid.SlotCount);
+
+        var empty = new LibraryCollectionsGrid([new("Empty", [])], columns: 6);
+        Assert.Empty(empty.Cells);
+        Assert.Empty(empty.FocusRowStarts);
+        Assert.Equal(0, empty.SlotCount);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LibraryCollectionsGrid([], 0));
     }
 
     [Fact]
-    public void GridNavigationPreservesColumnsAcrossHeadersAndNeverWrapsOrFillsMissingCells()
-    {
-        var grid = new LibraryCollectionsGrid([
-            new("First", Enumerable.Range(0, 8).Select(id => Collection(id.ToString())).ToList()),
-            new("Second", Enumerable.Range(8, 7).Select(id => Collection(id.ToString())).ToList()),
-        ]);
-        Assert.Equal(5, grid.Move(5, GridDirection.Right));
-        Assert.Equal(6, grid.Move(6, GridDirection.Left));
-        Assert.Equal(5, grid.Move(5, GridDirection.Down));
-        Assert.Equal(9, grid.Move(7, GridDirection.Down));
-        Assert.Equal(7, grid.Move(9, GridDirection.Up));
-        Assert.Equal(13, grid.Move(13, GridDirection.Down));
-        Assert.Equal(14, grid.Move(14, GridDirection.Down));
-        Assert.Equal(8, grid.Move(14, GridDirection.Up));
-        Assert.Equal(0, grid.Move(0, GridDirection.Up));
-    }
-
-    [Theory]
-    [InlineData(65, 195, 540, 94, -29)]
-    [InlineData(94, 195, 540, 94, 0)]
-    [InlineData(300, 195, 540, 94, 73.8)]
-    public void GridRevealRespectsTheTopBarAndOfficialGutters(double offset, double size, double viewport, double inset, double expected) =>
-        Assert.Equal(expected, LibraryCollectionsGrid.ScrollDistance(offset, size, viewport, inset), precision: 6);
-
-    [Fact]
-    public void EightColumnGridMatchesRailPosterSlotsAndStartsEachNamedGroupOnANewRow()
+    public void EightColumnGridKeepsFullRowsAndAddsPaddingOnlyBetweenSections()
     {
         var columns = LayoutTokens.Xbox.Poster.Count;
         Assert.Equal(8, columns);
+        var first = Enumerable.Range(0, 10).Select(i => Collection(i.ToString())).ToList();
+        var second = Enumerable.Range(10, 9).Select(i => Collection(i.ToString())).ToList();
 
-        var grouped = new LibraryCollectionsGrid([
-            new("Library", Enumerable.Range(0, 10).Select(i => Collection(i.ToString())).ToList()),
-            new("Personal", Enumerable.Range(10, 9).Select(i => Collection(i.ToString())).ToList()),
-        ], columns);
-
-        Assert.Equal(columns, grouped.ColumnCount);
-        Assert.Equal(["Library", null, null, "Personal", null, null], grouped.Rows.Select(row => row.Header));
+        var grouped = new LibraryCollectionsGrid([new("First", first), new("Second", second)], columns);
         Assert.Equal([0, 8, 10, 18], grouped.FocusRowStarts);
-        Assert.Equal(7, grouped.Move(7, GridDirection.Right));
-        Assert.Equal(8, grouped.Move(8, GridDirection.Left));
-        Assert.Equal(9, grouped.Move(1, GridDirection.Down));
-        Assert.Equal(7, grouped.Move(7, GridDirection.Down)); // short row before group stops (PM-Grid-2)
-        Assert.Equal(11, grouped.Move(9, GridDirection.Down));
-        Assert.Equal(18, grouped.Move(10, GridDirection.Down));
+        Assert.Equal(Enumerable.Range(0, 10).Concat(Enumerable.Range(16, 9)), grouped.Cells.Select(cell => cell.Slot));
+        Assert.Equal(25, grouped.SlotCount);
 
-        var ungrouped = new LibraryCollectionsGrid([
-            new("", Enumerable.Range(0, 10).Select(i => Collection(i.ToString())).ToList()),
-        ], columns);
-        Assert.Equal([null, null], ungrouped.Rows.Select(row => row.Header));
+        var ungrouped = new LibraryCollectionsGrid([new("", first)], columns);
         Assert.Equal([0, 8], ungrouped.FocusRowStarts);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new LibraryCollectionsGrid([], 0));
+        Assert.Equal(Enumerable.Range(0, 10), ungrouped.Cells.Select(cell => cell.Slot));
+        Assert.All(ungrouped.Cells, cell => Assert.Null(cell.ShelfName));
+        Assert.Equal(10, ungrouped.SlotCount);
     }
 
     [Fact]
@@ -113,24 +85,59 @@ public class LibraryCollectionsTests
     }
 
     [Fact]
-    public void AlignedScrollOffsetRestsRowsOnGridLinesAndKeepsFirstGroupHeadingVisible()
+    public void ShelfSlotsRestOnTheSharedGridLinesEvenWithVeryShortSections()
     {
         var tokens = LayoutTokens.Xbox;
-        var firstArt = tokens.GridFirstArtTop - tokens.GridTopFade.Top;
-        var secondArt = tokens.GridSecondArtTop - tokens.GridTopFade.Top;
+        var columns = tokens.Poster.Count;
         var pitch = tokens.GridRowPitch;
+        var grid = new LibraryCollectionsGrid([
+            new("First", [Collection("1")]),
+            new("Second", [Collection("2")]),
+            new("", [Collection("3")]),
+            new("Last", [Collection("4")]),
+        ], columns);
 
-        // Ungrouped rows sit at firstArt + r * pitch; moving down/up rests on the two grid lines by whole rows.
-        Assert.Equal(0, LibraryCollectionsGrid.AlignedScrollOffset(firstArt, firstArt, secondArt, 0, isFirstRow: true), precision: 6);
-        Assert.Equal(0, LibraryCollectionsGrid.AlignedScrollOffset(secondArt, firstArt, secondArt, 0, isFirstRow: false), precision: 6);
-        Assert.Equal(pitch, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + 2 * pitch, firstArt, secondArt, 0, isFirstRow: false), precision: 6);
-        Assert.Equal(2 * pitch, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + 3 * pitch, firstArt, secondArt, pitch, isFirstRow: false), precision: 6);
-        Assert.Equal(2 * pitch, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + 2 * pitch, firstArt, secondArt, 2 * pitch, isFirstRow: false), precision: 6);
-        Assert.Equal(pitch, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + pitch, firstArt, secondArt, 2 * pitch, isFirstRow: false), precision: 6);
-        Assert.Equal(0, LibraryCollectionsGrid.AlignedScrollOffset(firstArt, firstArt, secondArt, pitch, isFirstRow: true), precision: 6);
+        double Rest(int card, double destination) =>
+            CatalogGridLayout.RestingOffset(grid.Cells[card].Slot, grid.SlotCount, columns, pitch, 0, 0, destination);
 
-        // Grouped first row starts below its heading (artTop > firstArt), yet returns 0 so the heading stays in view.
-        Assert.Equal(0, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + 22, firstArt, secondArt, 22, isFirstRow: true), precision: 6);
+        Assert.Equal(0, Rest(0, 0));
+        Assert.Equal(0, Rest(1, 0));
+        Assert.Equal(pitch, Rest(2, 0));
+        Assert.Equal(2 * pitch, Rest(3, pitch));
+        Assert.Equal(2 * pitch, Rest(2, 2 * pitch));
+        Assert.Equal(pitch, Rest(1, 2 * pitch));
+        Assert.Equal(0, Rest(0, pitch));
+    }
+
+    [Fact]
+    public async Task CatalogSourceReadsAllShelvesInServerOrderAndRetainsTheirCards()
+    {
+        ServerAddress.TryParse("silo.example.com", out var server);
+        var stub = new StubHandler().Enqueue("""
+            {
+              "groups": [
+                {"name":"Later","sort_order":3,"kind":"user_collections","collections":[{"id":"2","title":"User"}]},
+                {"name":"Earlier","sort_order":1,"collections":[{"id":"1","title":"Library"}]}
+              ],
+              "ungrouped":{"sort_order":2,"collections":[{"id":"3","title":"Ungrouped"}]}
+            }
+            """);
+        using var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
+        var source = new LibraryCollectionsSource("7", "Library", "movie", client.LibraryBrowse);
+        var results = new CatalogGridResults();
+        var request = results.Begin();
+        var page = await source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, request.Continuation);
+
+        Assert.Equal("/api/v2/library/7/collections", Assert.Single(stub.Requests).RequestUri!.AbsolutePath);
+        Assert.True(results.Apply(request, page));
+        Assert.False(results.HasMore);
+        Assert.Equal(["1", "3", "2"], results.Items.Select(card => card.ContentId));
+        Assert.All(results.Items, card => Assert.Empty(card.OverlayValues));
+        var layout = new LibraryCollectionsGrid(results.CollectionSections!, LayoutTokens.Xbox.Poster.Count);
+        Assert.Equal(["Earlier", null, "Later"], layout.Cells.Select(cell => cell.ShelfName));
+        Assert.True(source.OpenCollection(layout.Cells[2].Collection).Query.UserCollection);
+        results.Begin();
+        Assert.Null(results.CollectionSections);
     }
 
     [Theory]

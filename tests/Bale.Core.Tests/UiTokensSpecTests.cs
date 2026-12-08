@@ -397,12 +397,12 @@ public sealed class UiTokensSpecTests
         Loading(nameof(t.AppStartBarOffset), @"cy \+ (\d+)\*u", t.AppStartBarOffset, t.Unit);
 
         // B.2.8 formulas are applied in ui-layout-pages.py using these resolved foundation tokens.
-        var settings = File.ReadAllText(FindUiSpecFile("ui-layout-pages.py"));
-        Assert.Contains("cw = (C.R - C.L)/4", settings);
-        Assert.Contains("w = C.fl((C.R - C.L)/3)", settings);
-        Assert.Contains("help_top = C.B - 2*cap", settings);
-        Assert.Contains("sh = 2*C.BTN_H", settings);
-        Assert.Contains("'opacity:.55;' if f else 'opacity:.4;'", settings);
+        var pages = File.ReadAllText(FindUiSpecFile("ui-layout-pages.py"));
+        Assert.Contains("cw = (C.R - C.L)/4", pages);
+        Assert.Contains("w = C.fl((C.R - C.L)/3)", pages);
+        Assert.Contains("help_top = C.B - 2*cap", pages);
+        Assert.Contains("sh = 2*C.BTN_H", pages);
+        Assert.Contains("'opacity:.55;' if f else 'opacity:.4;'", pages);
         var bounds = spec.GetProperty("derived");
         double width = bounds.GetProperty("content_right").GetDouble() - bounds.GetProperty("content_left").GetDouble();
         Assert.Equal(width / 4, t.SettingsCategoryWidth, 10);
@@ -415,6 +415,14 @@ public sealed class UiTokensSpecTests
         tokens.UnionWith([nameof(t.SettingsCategoryWidth), nameof(t.SettingsChoicePanelWidth), nameof(t.SettingsDescriptionHeight),
             nameof(t.SettingsSubtitlePreviewHeight), nameof(LayoutTokens.SettingsDescriptionLines),
             nameof(LayoutTokens.SettingsLockedOpacity), nameof(LayoutTokens.SettingsLockedFocusedOpacity)]);
+
+        // B.2 item 2 shelves: the renderer floors the width to the platform step and uses the approved dim.
+        Assert.Contains("max_w=C.fl((C.R - C.L) * 0.4)", pages);
+        var dim = Regex.Match(pages, @"^SECTION_DIM = ([\d.]+)", RegexOptions.Multiline);
+        Assert.True(dim.Success);
+        Assert.Equal(double.Parse(dim.Groups[1].Value, CultureInfo.InvariantCulture), LayoutTokens.GridSectionDimOpacity);
+        Assert.Equal(Math.Floor(width * 0.4 / t.Platform.Step) * t.Platform.Step, t.GridShelfLabelMaxWidth, 10);
+        tokens.UnionWith([nameof(t.GridShelfLabelMaxWidth), nameof(LayoutTokens.GridSectionDimOpacity)]);
 
         AssertMembers(typeof(LayoutTokens), tokens.Concat(NotInSpec.Keys));
         AssertMembers(typeof(LayoutColors), colors);

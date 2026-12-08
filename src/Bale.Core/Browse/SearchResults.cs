@@ -47,6 +47,7 @@ public sealed class SearchContinuation
 public sealed record SearchResultPage(IReadOnlyList<MediaCard> Cards, long Total, bool TotalExact, SearchContinuation? Continuation)
 {
     public bool HasMore => Continuation is not null;
+    internal IReadOnlyList<LibraryCollectionSection>? CollectionSections { get; init; }
 }
 
 public sealed record SearchPerson(string Id, string Name, Uri? PhotoUrl);

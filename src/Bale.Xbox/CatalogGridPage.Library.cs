@@ -254,6 +254,12 @@ public sealed partial class CatalogGridPage : IBackHandler
 
     internal void FocusLibraryContent()
     {
+        if (_entry?.Source is LibraryCollectionsSource)
+        {
+            RestoreFocus();
+            return;
+        }
+
         // TvRecommendationsScreen.kt claimSavedListFocus waits for cards, then falls back to Sort
         // only after the initial request has finished (TvPersonalScreens.kt PersonalInlineGrid).
         if (IsInlinePersonalGrid && _cards.Count == 0)

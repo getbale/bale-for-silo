@@ -167,7 +167,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             case CatalogGridPage grid: grid.FocusLibraryContent(); break;
             case RequestsPage requests: requests.FocusContent(); break;
             case CalendarPage calendar: calendar.FocusContent(); break;
-            case LibraryCollectionsPage collections: collections.FocusContent(); break;
             default: return false;
         }
         return true;

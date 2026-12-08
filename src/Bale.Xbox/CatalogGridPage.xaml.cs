@@ -42,6 +42,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
     // The running page read; a newer read or Unloaded cancels it (stale results are also fenced by generation).
     private CancellationTokenSource? _pageRead;
     private int _lastFocusedIndex;
+    private LibraryCollectionsGrid? _collectionLayout;
 
     public CatalogGridPage()
     {
@@ -54,10 +55,20 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         _grid.CardFocused += (index, _) =>
         {
             _lastFocusedIndex = index;
-            _prefetch.Focus(index / Math.Max(1, _grid.Columns), Environment.TickCount64);
             if (_entry is null) return;
+            if (_entry.Source is LibraryCollectionsSource)
+            {
+                RememberCard(index);
+                return;
+            }
+            _prefetch.Focus(index / Math.Max(1, _grid.Columns), Environment.TickCount64);
             UpdateMoreLoading();
             QueuePagingCheck();
+        };
+        _grid.ShelfChanged += name =>
+        {
+            ShelfLabel.Text = name?.ToUpperInvariant() ?? string.Empty;
+            ShelfLabel.Visibility = name is null ? Visibility.Collapsed : Visibility.Visible;
         };
         _grid.ViewChanged += QueuePagingCheck;
         _grid.ViewChanged += QueueSectionArtwork;
@@ -110,6 +121,8 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         base.OnNavigatedTo(e);
         if (e.Parameter is not CatalogGridEntry entry) return;
         _entry = entry;
+        _cardMenu.IsEnabled = entry.Source is not LibraryCollectionsSource;
+        _lastFocusedIndex = entry.ReturnItemIndex;
         _active = true;
         _prepareSectionArtwork = IsSectionGrid && Frame is PageFrame frame && !frame.WhenTransitionSettledAsync().IsCompleted;
         _grid.Spec = GridSpec;
@@ -156,7 +169,12 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
             // A Section fits the same poster variant as Home. Keep its encoded disk keys
             // shared with the originating row.
             var artwork = IsSectionGrid ? ArtworkWidths.Tv1080 : GridArtwork;
-            var page = await _entry.Source.LoadPageAsync(_entry.Client.Browse, artwork, request.Continuation, read.Token);
+            var loading = _entry.Source.LoadPageAsync(_entry.Client.Browse, artwork, request.Continuation, read.Token);
+            // The nested frame prepares Collections at zero opacity. Keep its skeleton until
+            // the entrance settles so a fast response cannot replace it off screen (ST-5).
+            if (_entry.Source is LibraryCollectionsSource)
+                await Task.WhenAll(loading, PageFrame.WhenPageTransitionsSettleAsync(Frame as PageFrame));
+            var page = await loading;
             if (!_active || _lifetime.IsCancellationRequested || !_entry.IsCurrent(Session.Client) || !_entry.Results.Apply(request, page)) return;
             if (!request.Append && page.Cards.Count > 0) _pageSize = page.Cards.Count;
             SyncCards();
@@ -176,11 +194,15 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
             // TvLibraryDetailViewModel.kt loadBrowse preserves server feedback and prefixes network
             // failures; collections and personal lists retain their separate error copy.
             var errorMessage = _librarySource is { IsPersonal: false, IsCollection: false }
-                ? LibraryBrowseFeed.ErrorMessage(ex) : null;
+                ? LibraryBrowseFeed.ErrorMessage(ex)
+                : _entry.Source is LibraryCollectionsSource
+                    ? (string.IsNullOrWhiteSpace(ex.Message) ? "Failed to load collections" : ex.Message)
+                    : null;
             // screens/library/TvLibraryDetailScreen.kt / TvLibraryCollectionDetailScreen.kt keep
             // catalog failures retryable, including a 404 for a rejected preserved facet query.
             if (_active && _entry.IsCurrent(Session.Client) && _entry.Results.Fail(request,
-                !IsPersonalGrid && _librarySource is null && ex is ApiException { ResponseStatusCode: 404 }, errorMessage))
+                !IsPersonalGrid && _librarySource is null && _entry.Source is not LibraryCollectionsSource
+                    && ex is ApiException { ResponseStatusCode: 404 }, errorMessage))
             {
                 UpdateState();
                 if ((!request.Append || _librarySource?.IsCollection == true) && !_entry.Results.Unavailable)
@@ -191,7 +213,8 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
                     {
                         if (focusGeneration == _focusGeneration) RestoreFocus();
                     }
-                    else RestoreWhenReady(ErrorPanel, () => RetryButton.Focus(FocusState.Programmatic));
+                    else if (_entry.Source is not LibraryCollectionsSource || focusGeneration == _focusGeneration)
+                        RestoreWhenReady(ErrorPanel, () => RetryButton.Focus(FocusState.Programmatic));
                 }
             }
         }
@@ -220,6 +243,11 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         {
             _cards.Add(_grid.Card(card, _entry.Source.Title, deferArtwork: IsSectionGrid));
         }
+        if (_entry.Results.CollectionSections is { } sections && _collectionLayout is null)
+        {
+            _collectionLayout = new LibraryCollectionsGrid(sections, _grid.Columns);
+            _grid.SetSections(_collectionLayout);
+        }
     }
 
     private void MeasureGrid()
@@ -237,7 +265,15 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         LoadingSkeleton.Grid(LoadingTiles, _loadingTitle, initialLoading, _grid.Slots);
         PageTitle.Opacity = initialLoading ? 0 : 1;
         ErrorPanel.Visibility = state.Error is not null && !state.Unavailable ? Visibility.Visible : Visibility.Collapsed;
-        Cards.Visibility = state.Unavailable || state.Error is null ? Visibility.Visible : Visibility.Collapsed;
+        Cards.Visibility = state.Unavailable || state.Error is null || _entry.Source is LibraryCollectionsSource
+            ? Visibility.Visible : Visibility.Collapsed;
+        if (_entry.Source is LibraryCollectionsSource)
+        {
+            ErrorMessage.Text = state.Error ?? string.Empty;
+            var count = _collectionLayout?.CountText;
+            _alignedCount.Text = count ?? string.Empty;
+            _alignedCount.Visibility = count is null ? Visibility.Collapsed : Visibility.Visible;
+        }
         EmptyState.Show(state.Unavailable ? MediaGridEmptyState.RowUnavailable
             : state.HasLoaded && !state.IsLoading && state.Error is null && _cards.Count == 0 ? EmptyStateFor(_entry.Source) : null);
         MoreErrorPanel.Visibility = state.LoadMoreError is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -260,6 +296,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
     {
         LibraryCatalogSource library => library.EmptyState,
         HistoryCatalogSource history => history.EmptyState,
+        LibraryCollectionsSource => MediaGridEmptyState.LibraryCollections,
         _ => MediaGridEmptyState.Row,
     };
 
@@ -295,12 +332,29 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
     private void OpenCard(object item)
     {
         if (item is not CardView view || !_entry.IsCurrent(Session.Client)) return;
-        _entry.ReturnItemId = view.Card.ContentId;
-        _entry.ReturnItemIndex = _cards.IndexOf(view);
+        var index = _cards.IndexOf(view);
+        if (index < 0) return;
+        RememberCard(index);
+        if (_entry.Source is LibraryCollectionsSource collections && _collectionLayout is { } shelves)
+        {
+            var source = collections.OpenCollection(shelves.Cells[index].Collection);
+            (ShellPage.Current?.Frame ?? Frame).Navigate(typeof(CatalogGridPage), new CatalogGridEntry(source, _entry.Client));
+            return;
+        }
         // A Library tab hosts this page in the shell's nested frame; details still cover the shell.
         // A pushed section grid has no current shell and uses its own (outer) PageFrame/journal.
         (ShellPage.Current?.Frame ?? Frame).Navigate(typeof(DetailPage), new DetailLoadingEntry(view.Card.ContentId, view.Card.Type));
     }
+
+    private void RememberCard(int index)
+    {
+        _entry.ReturnItemId = _cards[index].Card.ContentId;
+        _entry.ReturnItemIndex = index;
+    }
+
+    internal bool ShowsLibraryCollections(string libraryId, string? mediaScope) =>
+        _entry is { Source: LibraryCollectionsSource source } && _entry.IsCurrent(Session.Client)
+        && source.LibraryId == libraryId && source.MediaScope == mediaScope;
 
     public void RestoreFocus()
     {
@@ -308,7 +362,12 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         var handled = false;
         RestoreSourceFocus(ref handled);
         if (handled) return;
-        if (_cards.Count == 0) return;
+        if (_cards.Count == 0)
+        {
+            if (_entry.Source is LibraryCollectionsSource && _entry.Results.Error is not null)
+                RestoreWhenReady(ErrorPanel, () => RetryButton.Focus(FocusState.Programmatic));
+            return;
+        }
         var index = _cards.ToList().FindIndex(view => view.Card.ContentId == _entry.ReturnItemId);
         if (index < 0) index = Math.Clamp(_entry.ReturnItemIndex, 0, _cards.Count - 1);
         FocusAt(index);
@@ -331,6 +390,11 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         _lastFocusedIndex = 0;
         _prefetch.Reset();
         _grid.Scroller?.ChangeView(null, 0, null, true);
+        if (_collectionLayout is not null)
+        {
+            _collectionLayout = null;
+            _grid.SetSections(null);
+        }
         _cards.Clear();
         return LoadAsync(_entry.Results.Begin());
     }

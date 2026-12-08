@@ -17,7 +17,7 @@ public readonly record struct FocusAddress(string ZoneId, int Item);
 public sealed record FocusZone(string Id, int Count, FocusEntryRule EntryRule = FocusEntryRule.First,
     FocusZoneLayout Layout = FocusZoneLayout.Horizontal, int Columns = 1)
 {
-    // Grouped grids supply the first item index of each card row. Full-span labels have no focus index.
+    // Sectioned grids supply the first card index of each row. Blank slots have no focus index.
     public int[]? GridRowStarts { get; init; }
     internal bool UseGridPageEdges { get; init; }
 
