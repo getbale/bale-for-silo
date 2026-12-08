@@ -35,6 +35,9 @@ internal static class ArtworkTextShadow
         try
         {
             var host = new Grid { IsHitTestVisible = false };
+            // In a wrapper Grid of its own the host stretches with the text; a fixed width copied from the text would
+            // hold the wrapper (and the stretched text) at its widest ever, so a shorter line kept the old width.
+            bool wrapped = true;
             if (text.Parent is Border border)
             {
                 // A Border holds one child: the text moves into a Grid with its host.
@@ -47,6 +50,7 @@ internal static class ArtworkTextShadow
             }
             else if (parent is Grid grid)
             {
+                wrapped = false;
                 Grid.SetRow(host, Grid.GetRow(text));
                 Grid.SetColumn(host, Grid.GetColumn(text));
                 Grid.SetRowSpan(host, Grid.GetRowSpan(text));
@@ -70,7 +74,7 @@ internal static class ArtworkTextShadow
                 wrapper.Children.Add(text);
                 parent.Children.Insert(index, wrapper);
             }
-            Follow(host, text);
+            Follow(host, text, sizeFromText: !wrapped);
             UiShadow.Attach(host, text, Layers(LayoutV2.Tokens));
         }
         catch (Exception ex)
@@ -99,15 +103,18 @@ internal static class ArtworkTextShadow
         }
     }
 
-    private static void Follow(FrameworkElement host, TextBlock text)
+    private static void Follow(FrameworkElement host, TextBlock text, bool sizeFromText)
     {
         void Sync()
         {
             host.Margin = text.Margin;
             host.HorizontalAlignment = text.HorizontalAlignment;
             host.VerticalAlignment = text.VerticalAlignment;
-            host.Width = text.ActualWidth;
-            host.Height = text.ActualHeight;
+            if (sizeFromText)
+            {
+                host.Width = text.ActualWidth;
+                host.Height = text.ActualHeight;
+            }
             host.Opacity = text.Opacity;
             host.Visibility = text.Visibility;
         }
