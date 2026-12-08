@@ -187,8 +187,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus
             if (ReferenceEquals(_loading, loading))
             {
                 _loading = null;
-                LoadingRing.IsActive = false;
-                LoadingRing.Visibility = Visibility.Collapsed;
+                StartScreen.Visibility = Visibility.Collapsed;
             }
         }
     }
@@ -199,8 +198,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus
     {
         var state = new ProfilePickerState(isLoading, Profiles.Items.Count, error);
         PickerPanel.Visibility = state.ShowPicker ? Visibility.Visible : Visibility.Collapsed;
-        LoadingRing.IsActive = state.ShowLoading;
-        LoadingRing.Visibility = state.ShowLoading ? Visibility.Visible : Visibility.Collapsed;
+        StartScreen.Visibility = state.ShowLoading ? Visibility.Visible : Visibility.Collapsed;
         FullScreenErrorText.Text = InlineErrorText.Text = error ?? string.Empty;
         FullScreenErrorPanel.Visibility = state.ShowFullScreenError ? Visibility.Visible : Visibility.Collapsed;
         InlineErrorText.Visibility = state.ShowInlineError ? Visibility.Visible : Visibility.Collapsed;

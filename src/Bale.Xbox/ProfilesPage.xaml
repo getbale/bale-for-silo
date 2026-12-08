@@ -139,7 +139,7 @@
 
     <!-- TvProfileSelectionScreen.kt / StatusViews.kt: first-load loading/error replace the picker,
          including its utility actions. TvErrorScreen's 24dp spacing applies around its extra 8dp spacer. -->
-    <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylineProfileLoadingStyle}" IsActive="True" />
+    <controls:AppStartScreen x:Name="StartScreen" />
     <Grid x:Name="FullScreenErrorPanel" Style="{StaticResource SkylineProfileErrorScreenStyle}" Visibility="Collapsed">
       <StackPanel Style="{StaticResource SkylineProfileErrorContentStyle}">
         <TextBlock x:Name="FullScreenErrorText" Style="{StaticResource SkylineProfileErrorMessageStyle}" />

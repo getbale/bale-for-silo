@@ -355,6 +355,15 @@ public sealed class UiTokensSpecTests
         Loading(nameof(t.PlayerStartBlur), @"filter:blur\(\{(\d+)\*u\}", t.PlayerStartBlur, t.Unit);
         Loading(nameof(t.PlayerStartLogoHeight), @"logo_h = (\d+)\*u", t.PlayerStartLogoHeight, t.Unit);
 
+        Loading(nameof(LayoutTokens.AppStartTrackOpacity), @"background:rgba\(255,255,255,(\.12)\)", LayoutTokens.AppStartTrackOpacity);
+        Loading(nameof(LayoutTokens.AppStartSegmentFraction), @"width:(\d+)%;background:\{A\['mark'\]\}", LayoutTokens.AppStartSegmentFraction, 0.01);
+        Loading(nameof(t.AppStartBarWidth), @"width:\{(\d+)\*u\}px;height:\{u\}px", t.AppStartBarWidth, t.Unit);
+        Assert.Contains("width:{48*u}px;height:{u}px", loading);
+        Assert.Equal(t.Unit, t.AppStartBarHeight);
+        tokens.Add(nameof(t.AppStartBarHeight));
+        Loading(nameof(t.AppStartWordmarkOffset), @"cy - (\d+)\*u", t.AppStartWordmarkOffset, t.Unit);
+        Loading(nameof(t.AppStartBarOffset), @"cy \+ (\d+)\*u", t.AppStartBarOffset, t.Unit);
+
         AssertMembers(typeof(LayoutTokens), tokens.Concat(NotInSpec.Keys));
         AssertMembers(typeof(LayoutColors), colors);
         Assert.Empty(tokens.Intersect(NotInSpec.Keys));

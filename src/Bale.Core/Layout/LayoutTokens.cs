@@ -69,6 +69,13 @@ public sealed class LayoutTokens
     public double PlayerStartBlur => 4 * Unit;
     public double PlayerStartLogoHeight => 40 * Unit;
 
+    public const double AppStartTrackOpacity = 0.12;
+    public const double AppStartSegmentFraction = 0.40;
+    public double AppStartBarWidth => 48 * Unit;
+    public double AppStartBarHeight => Unit;
+    public double AppStartWordmarkOffset => 8 * Unit;
+    public double AppStartBarOffset => 16 * Unit;
+
     // Inter Variable, the bundled UI font (src/Bale.Xbox/Assets/Fonts/InterVariable.ttf), in font units from its head,
     // hhea and OS/2 tables; LayoutTokensTests reads the file and checks them. The variable font's MVAR varies only the
     // x-height, and only along the optical-size axis above its default of 14, so these hold for every weight.
