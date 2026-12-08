@@ -16,6 +16,7 @@ using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
+using Windows.UI.Xaml.Shapes;
 
 namespace Bale.Xbox;
 
@@ -49,6 +50,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     private readonly Button _optionsPill = new() { Content = "Options" };
     private readonly Button _donePill = new() { Content = "Done" };
     private readonly Border _panel = new();
+    private readonly Grid _panelFrame = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel _panelItems = new();
     private readonly ScrollViewer _panelScroller = new();
 
@@ -171,7 +173,6 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _panel.Padding = new Thickness(Layout.OptionsPadding);
         _panel.CornerRadius = new CornerRadius(Layout.OptionsRadius);
         _panel.Background = Brush(LayoutColors.PanelSurface);
-        _panel.Visibility = Visibility.Collapsed;
         _panelItems.Spacing = 0;
         _panelItems.Padding = new Thickness(Tokens.FocusReach);
         _panelScroller.Content = _panelItems;
@@ -180,8 +181,13 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _panelScroller.Margin = new Thickness(-Tokens.FocusReach);
         SettingsScroll.OwnBringIntoView(_panelItems);
         _panel.Child = _panelScroller;
-        Overlay.Children.Add(_panel);
-        UiShadow.Attach(_panel, _panel, LayoutV2.FloatingSurfaceShadow);
+        // Floating surfaces cast their shadow from a separate host with a Shape mask of the same size and corners
+        // (UiShadow accepts only Shape or TextBlock masks), as CalendarPage's picker and OverlayMenuPanel do.
+        var (shadowHost, shadowMask) = ShadowHost(Layout.OptionsRadius);
+        _panelFrame.Children.Add(shadowHost);
+        _panelFrame.Children.Add(_panel);
+        Overlay.Children.Add(_panelFrame);
+        SurfaceShadow.Attach(shadowHost, shadowMask, LayoutV2.FloatingSurfaceShadow);
         ShowHint();
     }
 
@@ -459,13 +465,13 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _panel.Width = width;
         _panel.MaxHeight = Layout.ListBottom - top;
         _panelScroller.MaxHeight = _panel.MaxHeight - 2 * Layout.OptionsPadding + 2 * Tokens.FocusReach;
-        Canvas.SetLeft(_panel, Tokens.ContentRight - width);
-        Canvas.SetTop(_panel, top);
-        _panel.Visibility = Visibility.Visible;
-        _panel.UpdateLayout();
+        Canvas.SetLeft(_panelFrame, Tokens.ContentRight - width);
+        Canvas.SetTop(_panelFrame, top);
+        _panelFrame.Visibility = Visibility.Visible;
+        _panelFrame.UpdateLayout();
         // A panel that would cross the list's bottom moves up to end on it.
         var overflow = top + _panel.ActualHeight - Layout.ListBottom;
-        if (overflow > 0) Canvas.SetTop(_panel, Math.Max(Layout.ListTop, top - overflow));
+        if (overflow > 0) Canvas.SetTop(_panelFrame, Math.Max(Layout.ListTop, top - overflow));
         SetMode(mode);
         _panelScroller.ChangeView(null, 0, null, disableAnimation: true);
         FocusRetry.Until(this, () => !Owns || first.Focus(FocusState.Keyboard) && first.FocusState != FocusState.Unfocused);
@@ -473,7 +479,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
     private void ClosePanel(bool focusReturn = true)
     {
-        _panel.Visibility = Visibility.Collapsed;
+        _panelFrame.Visibility = Visibility.Collapsed;
         _panelItems.Children.Clear();
         SetMode(Mode.Rest);
         if (!focusReturn) return;
@@ -754,6 +760,14 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         return block;
     }
 
+    private static (Grid Host, Rectangle Mask) ShadowHost(double radius)
+    {
+        var mask = new Rectangle { Fill = LayoutV2.White, RadiusX = radius, RadiusY = radius };
+        var host = new Grid { IsHitTestVisible = false };
+        host.Children.Add(mask);
+        return (host, mask);
+    }
+
     private static SolidColorBrush Brush(uint argb, double opacity = 1) => new(LayoutV2.FromArgb(argb)) { Opacity = opacity };
 
     /// <summary>
@@ -774,7 +788,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         private readonly Border _badgeBox = new();
         private readonly TextBlock _count = Text(string.Empty, Tokens.Caption, LayoutColors.TextQuaternary);
         private readonly Border[] _thumbs = new Border[3];
-        private bool _lifted;
+        private readonly Grid _shadowHost;
 
         public RowCard(HomeSectionsPage page, string id)
         {
@@ -829,6 +843,12 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
             _surface = LayoutV2.Button(Button, page.V2ButtonTemplateSource.Template, grid, Layout.CardRadius, null,
                 new Thickness(Layout.CardPadding, 0, Layout.CardPadding, 0));
+            // The grabbed lift's shadow: a host behind the surface, shown only while the row is grabbed.
+            var (shadowHost, shadowMask) = ShadowHost(Layout.CardRadius);
+            _shadowHost = shadowHost;
+            _shadowHost.Visibility = Visibility.Collapsed;
+            if (_surface.Parent is Panel layout) layout.Children.Insert(0, _shadowHost);
+            SurfaceShadow.Attach(_shadowHost, shadowMask, LayoutV2.FloatingSurfaceShadow);
             Button.GotFocus += (_, _) => page.OnCardFocused(this);
             Button.LostFocus += (_, _) => Paint(false);
             Button.Click += (_, _) => page.OnCardSelected(this);
@@ -886,12 +906,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             _eyeOff.Visibility = Row.Hidden ? Visibility.Visible : Visibility.Collapsed;
             foreach (var icon in new[] { _grip, _handleHidden, _grabbed, _eye, _eyeOff })
                 if (icon.Child is Windows.UI.Xaml.Shapes.Path path) path.Stroke = Brush(sub);
-            if (grabbed != _lifted)
-            {
-                _lifted = grabbed;
-                if (grabbed) UiShadow.Attach(Button, _surface, LayoutV2.FloatingSurfaceShadow);
-                else UiShadow.Detach(Button);
-            }
+            _shadowHost.Visibility = grabbed ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 }
