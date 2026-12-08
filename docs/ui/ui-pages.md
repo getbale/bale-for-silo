@@ -197,6 +197,31 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    secondary colour; no bio = its two lines stay empty with no focus stop, so every Person page lines up (owner 12-07); loading and error/Retry as the grid pages.
    Counts only where Bale already has the number.
 8. **Settings.** Categories in the first quarter, rows (label, value, ›) in the rest, a help line under the rows.
+   Rows come in groups with a small header; the content column scrolls with focus. A row with › opens a panel
+   (behavior-spec PM-Settings-6), one without is on/off (PM-Settings-2). Categories and rows (owner 12-07; from
+   the tvOS app's panes and Bale v1, deviations below):
+   - **Account:** Server name and address (info); Accounts ›; Profile ›; Profile at launch ›; Sign out (confirms).
+   - **Playback:** *Quality* Max resolution ›, Max bitrate ›, Buffering quality ›, Learned limit reset (both only
+     once the server has a value, as tvOS); *Connection* Test speed (result under the row); *Video* Match display
+     resolution (Bale only), HDR, Dolby Vision, Hardware decoding, SDR brightness ›; *Streaming* Buffer ahead ›,
+     Deinterlacing ›, Field rate ›; *Episodes* Auto-play next ›, Still watching ›, Next up ›, Skip intros ›, Skip
+     credits ›; *Skip buttons* Back ›, Forward ›.
+   - **Audio:** Audio language ›, Lossless audio, TrueHD / Atmos; passthrough rows join here later.
+   - **Subtitles:** Language ›, Behaviour ›, Forced subtitles; Metadata language ›; *Look* Use device settings, Only
+     on this device, Font size ›, Font ›, Colour ›, Opacity ›, Outline, Outline colour ›, Background style ›,
+     Background opacity ›, Background colour ›, Position › (dimmed while Use device settings is on,
+     PM-Settings-4: the row at 40 % opacity, 55 % with focus, so focus reads but the row still looks locked; the
+     hint takes the help line), Reset look (confirms, label in the destructive red). Group headers are caption
+     size, tertiary, upper case; the help line sits on the bottom safe edge and names the focused row's use
+     (renders x-settings-subtitles, -look). Look panels show a sample line (PM-Settings-3).
+   - **Appearance:** Accent colour ›; Home sections ›; *Top menu* Show audiobooks; *Cards* Poster size ›, Show age
+     rating; *Title pages* Title art ›; Theme music, Loop; App language ›.
+   - **About:** App version (info); Diagnostics › (its own page); Privacy policy ›; Licences ›.
+
+   Deviations from tvOS: Audio is its own category (passthrough will grow it; tvOS keeps it in Playback);
+   Appearance replaces General, whose profile rows move to Account; Diagnostics is a row under About, not a
+   category. Rows for features Bale has not built (theme music, app language, poster size, title art) stay hidden
+   until built; that is not the dimmed state, which is only for rows another setting locks.
    Appearance → **Accent colour** (owner 12-05, §2.2 Override; per profile, stored locally). The chooser matches the
    server's admin accent chooser (owner 12-07; silo-server `web/src/pages/admin-settings/AppearanceSettings.tsx`,
    43beecd9a): a panel of round swatches, no list and no colour names. In its order: "Server" (default; a neutral

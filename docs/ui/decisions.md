@@ -216,6 +216,8 @@ rule into the spec).
   and apply on Select, locked rows dimmed but focusable (all as tvOS). Choice rows: panel (PM-Settings-6),
   picked over inline cycling (renders x-settings-choice-panel / -cycle): long lists, every step would apply,
   Left already returns to the rail.
+- Settings categories and rows (ui-pages B.2 item 8, owner 12-07): tvOS panes + Bale v1; Audio split out, General
+  becomes Appearance, Diagnostics under About; unbuilt features hidden, not dimmed.
 - Concerns 2, 3, 5, 6, 14 (table below).
 
 **Known gaps** (spec decided, not done or not checked)
