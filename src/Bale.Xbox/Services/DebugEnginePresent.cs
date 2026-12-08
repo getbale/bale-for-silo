@@ -68,7 +68,7 @@ internal sealed class DebugEnginePresent
             Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.White), TextWrapping = TextWrapping.Wrap,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
         };
-        Typography.SetNumeralAlignment(_overlay, Windows.UI.Text.FontNumeralAlignment.Tabular);
+        Typography.SetNumeralAlignment(_overlay, FontNumeralAlignment.Tabular);
         var overlayBox = new Border
         {
             Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xB0, 0, 0, 0)),
