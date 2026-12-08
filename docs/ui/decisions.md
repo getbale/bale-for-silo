@@ -164,6 +164,8 @@ generator outputs (not in Git). Newest decisions are added under their area.
   Console 0.2.980: the start screen waited for the spinner's 500 ms show delay (from Android TV's
   PlayerSpinnerVisibility), so starts opened on black first. Owner 12-07: drop the delay for the start screen only;
   buffering keeps it.
+  The start screen keeps the title art (owner 12-07): removing it was tried, but the second logo seen on the console
+  was the Detail page fading out, not the backdrop.
 
 ## Open items and ideas
 
