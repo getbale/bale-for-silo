@@ -365,18 +365,40 @@ def backbar(o, focus=False):
              f"color:{ink};{layout}'>{content}</div>")
 
 
+# Text on artwork shadow (ui-tokens "Text on artwork shadow", owner 12-08): every text drawn straight on artwork.
+def art_shadow():
+    t, c = TOK["artwork_text_shadow"], COLORS["artwork_text_shadow"]
+    rgb = ",".join(str(int(c["color"][i:i+2], 16)) for i in (1, 3, 5))
+    return (f"text-shadow:0 {t['offset_y']}px {t['blur']}px rgba({rgb},{c['alpha']}),"
+            f"0 0 {t['contact_blur']}px rgba({rgb},{c['contact_alpha']});")
+# Rating boxes (ui-pages B.1 "Ratings on the metadata line", owner 12-08): the source's two colours, contrast outline.
+DEFAULT_RATINGS = [("imdb", "7.6", None), ("tmdb", "7.4", None)]
+def rating_box(source, score, name=None):
+    b, c = TOK["rating_box"], COLORS["rating"].get(source, COLORS["rating"]["other"])
+    if source not in COLORS["rating"]: name = name or source.upper()
+    a = c.get("outline_alpha", 1)
+    ol = c["outline"] if a == 1 else "rgba(%s,%s)" % (",".join(str(int(c["outline"][i:i+2], 16)) for i in (1, 3, 5)), a)
+    text = E(f"{name} {score}" if name else score)
+    ink = (f"background:linear-gradient(90deg,{c['ink']},{c['ink_to']});-webkit-background-clip:text;background-clip:text;color:transparent"
+           if c.get("ink_to") else f"color:{c['ink']}")
+    return (f"<span style='display:inline-block;vertical-align:middle;height:{b['height']}px;line-height:{b['height']}px;"
+            f"padding:0 {b['padding_x']}px;border-radius:{b['radius']}px;background:{c['fill']};"
+            f"box-shadow:inset 0 0 0 {b['outline']}px {ol};text-shadow:none;font-family:\"Plus Jakarta Sans\";font-weight:700;"
+            f"font-size:{TXT['cap'][0]}px'><span style='{ink}'>{text}</span></span>")
 def info(o, item, buttons=None, focus=None):
     top, bottom = IB["logo"]
     max_width = float(P["info"]["logo_max_width"])
     image = item.get("logo")
     size = f"max-width:{max_width}px" if image else f"width:{max_width}px;display:grid;place-items:center"
     o.append(artwork(image, f"left:{L}px;top:{top}px;{size};height:{bottom-top}px;object-fit:contain;object-position:left bottom;font-size:{12*u}px", "a", item["title"]))
-    meta = DOT.join(map(E, item["meta"]))
+    parts = [E(m) for m in item["meta"] if not str(m).startswith("★")]
+    ratings = item.get("ratings") or DEFAULT_RATINGS
+    meta = DOT.join(parts + [rating_box(*r) for r in ratings[:2]])
     syn = item["synopsis"]
     details = E(item["credits"]) + DOT + f"<span style='color:{TERTIARY}'>{DOT.join(map(E, item['details']))}</span>"
-    o.append(f"<div class='a t' style='left:{L}px;top:{IB['meta'][0]}px;color:{SECONDARY};white-space:nowrap'>{meta}</div>")
-    o.append(f"<div class='a t' style='left:{L}px;top:{IB['syn'][0]}px;width:{P["info"]["synopsis_width"]}px;color:{WHITE};display:-webkit-box;-webkit-line-clamp:{SYN};-webkit-box-orient:vertical;overflow:hidden'>{E(syn)}</div>")
-    o.append(f"<div class='a t' style='left:{L}px;top:{IB['details'][0]}px;color:{QUATERNARY};white-space:nowrap'>{details}</div>")
+    o.append(f"<div class='a t' style='left:{L}px;top:{IB['meta'][0]}px;color:{SECONDARY};white-space:nowrap;{art_shadow()}'>{meta}</div>")
+    o.append(f"<div class='a t' style='left:{L}px;top:{IB['syn'][0]}px;width:{P["info"]["synopsis_width"]}px;color:{WHITE};{art_shadow()}display:-webkit-box;-webkit-line-clamp:{SYN};-webkit-box-orient:vertical;overflow:hidden'>{E(syn)}</div>")
+    o.append(f"<div class='a t' style='left:{L}px;top:{IB['details'][0]}px;color:{QUATERNARY};white-space:nowrap;{art_shadow()}'>{details}</div>")
     if buttons:
         bs=""
         for i,(k,l,ic,sub,prog) in enumerate(buttons):
@@ -407,7 +429,7 @@ def masked(o, parts, mask):
 def cards(o,kind,heading,items,y,focus=None,prog=None,checks=(),numbered=False,remaining=None,scroll=0):
     # `scroll` whole pitches: the row has moved left, so the card before the first slot shows in the left margin.
     n,w,xs=fit(kind); h=height(kind); stride=pitch(kind)
-    if heading: o.append(f"<div class='a h' style='left:{L}px;top:{y}px'>{E(heading)}</div>"); y+=D["heading_to_art"]
+    if heading: o.append(f"<div class='a h' style='left:{L}px;top:{y}px;{art_shadow()}'>{E(heading)}</div>"); y+=D["heading_to_art"]
     def caption(i):
         text = E(items[i % len(items)]["title"])
         if numbered:
