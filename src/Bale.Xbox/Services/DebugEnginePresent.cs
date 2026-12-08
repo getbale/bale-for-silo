@@ -6,6 +6,7 @@ using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
+using Windows.UI.Xaml.Documents;
 
 namespace Bale.Xbox.Services;
 
@@ -63,10 +64,11 @@ internal sealed class DebugEnginePresent
         _view = new SwapChainPanel();
         _overlay = new TextBlock
         {
-            Margin = new Thickness(40, 30, 40, 30), FontSize = 15, FontFamily = new Windows.UI.Xaml.Media.FontFamily("Consolas"),
+            Margin = new Thickness(40, 30, 40, 30), FontSize = 15, FontFamily = LayoutV2.Inter,
             Foreground = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.White), TextWrapping = TextWrapping.Wrap,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
         };
+        Typography.SetNumeralAlignment(_overlay, Windows.UI.Text.FontNumeralAlignment.Tabular);
         var overlayBox = new Border
         {
             Background = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xB0, 0, 0, 0)),

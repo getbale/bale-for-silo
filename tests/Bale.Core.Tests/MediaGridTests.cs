@@ -230,7 +230,7 @@ public sealed class MediaGridTests
         Assert.Equal("260", Setter(eyebrow, "CharacterSpacing"));
         Assert.Equal($"#{LayoutColors.TextQuaternary:X8}", Setter(eyebrow, "Foreground"));
         foreach (var style in new[] { "SkylineCollectionShelfStyle", "SkylineLibraryBrowseEyebrowStyle",
-            "SkylineLibraryCascadeHeaderStyle", "SkylineMonoEyebrowStyle" })
+            "SkylineLibraryCascadeHeaderStyle", "SkylineSmallEyebrowStyle" })
             Assert.Equal("{StaticResource SkylineEyebrowStyle}", (string?)Resource(Skyline, style).Attribute("BasedOn"));
 
         var header = File.ReadAllText(Path.Combine(SrcRoot, "CatalogGridPage.LayoutV2.cs"));

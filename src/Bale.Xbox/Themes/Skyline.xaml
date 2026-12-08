@@ -16,7 +16,6 @@
        for their default FontFamily in every theme. -->
   <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="SkylineFont" />
   <FontFamily x:Key="SkylineHeroTitleFont">ms-appx:///Assets/Fonts/InterTight-Black.ttf#Inter Tight</FontFamily>
-  <FontFamily x:Key="SkylineMono">Consolas</FontFamily>
 
   <!-- Colors (Color.kt). Monochrome white-at-opacity; the page tint comes from the focused art. -->
   <SolidColorBrush x:Key="SkylineBackground" Color="#FF000000" />
@@ -98,7 +97,7 @@
   <x:Double x:Key="SkylineSettingsGroupHeaderSize">9.5</x:Double>
   <x:Double x:Key="SkylineDialogMessageSize">11</x:Double>
   <x:Double x:Key="SkylineDialogMessageLineHeight">15</x:Double>
-  <x:Double x:Key="SkylineMonoEyebrowSize">7</x:Double>
+  <x:Double x:Key="SkylineSmallEyebrowSize">7</x:Double>
   <!-- EmptyStateView.swift:27-41: 28 pt title, 22 pt body (14 / 11 epx). -->
   <x:Double x:Key="SkylineGridEmptyTitleSize">14</x:Double>
   <x:Double x:Key="SkylineGridEmptyBodySize">11</x:Double>
@@ -172,8 +171,8 @@
     <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" /><Setter Property="FontWeight" Value="Normal" />
     <Setter Property="CharacterSpacing" Value="260" /><Setter Property="Foreground" Value="#FF8A8E96" />
   </Style>
-  <Style x:Key="SkylineMonoEyebrowStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineEyebrowStyle}">
-    <Setter Property="FontSize" Value="{StaticResource SkylineMonoEyebrowSize}" />
+  <Style x:Key="SkylineSmallEyebrowStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineEyebrowStyle}">
+    <Setter Property="FontSize" Value="{StaticResource SkylineSmallEyebrowSize}" />
   </Style>
   <Style x:Key="SkylinePageTitleStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="24.08" /><Setter Property="LineHeight" Value="27.52" />
@@ -1684,7 +1683,8 @@
     <Setter Property="Background" Value="#6B000000" />
   </Style>
   <Style x:Key="SkylinePlayerSkipDeltaStyle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineMono}" />
+    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
+    <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
     <Setter Property="FontSize" Value="18.92" />
     <Setter Property="FontWeight" Value="Black" />
     <Setter Property="Foreground" Value="White" />
@@ -2364,8 +2364,8 @@
     </Setter>
   </Style>
   <Style x:Key="SkylineLoginServerInitialStyle" TargetType="TextBlock">
-    <!-- MarqueeServerMark.kt: Bold Serif, 40 * 0.54 sp * TvUiFontScale (0.86). -->
-    <Setter Property="FontFamily" Value="Georgia" />
+    <!-- MarqueeServerMark.kt: 40 * 0.54 sp * TvUiFontScale (0.86). -->
+    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="FontSize" Value="18.576" />
     <Setter Property="Foreground" Value="#FFFFF6EA" />
@@ -3158,7 +3158,8 @@
     <Setter Property="Background" Value="#40000000" /><Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style x:Key="SkylineLibraryControlBadgeTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineLibraryControlLabelStyle}">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineMono}" /><Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" /><Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
   </Style>
   <Style x:Key="SkylineLibraryControlStyle" TargetType="Button" BasedOn="{StaticResource SkylineCapsuleStyle}">
     <Setter Property="Height" Value="30" /><Setter Property="CornerRadius" Value="15" />
@@ -3288,7 +3289,7 @@
   </Style>
   <!-- TVSkylinePanelHeader (TVTopMenuBar.swift:978-994): keep the 14 pt (7 epx) cascade header size. -->
   <Style x:Key="SkylineLibraryCascadeHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineEyebrowStyle}">
-    <Setter Property="FontSize" Value="{StaticResource SkylineMonoEyebrowSize}" />
+    <Setter Property="FontSize" Value="{StaticResource SkylineSmallEyebrowSize}" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="Margin" Value="8,4,8,5" />
   </Style>
   <!-- TVTopMenuBar.swift:1251-1257: 20 pt symbol in a 30 pt column, with a 14 pt gap. -->
@@ -3743,7 +3744,7 @@
   <Style x:Key="SkylineRequestSynopsisScrollerStyle" TargetType="ScrollViewer"><Setter Property="VerticalScrollBarVisibility" Value="Hidden" /><Setter Property="HorizontalScrollMode" Value="Disabled" /><Setter Property="IsTabStop" Value="True" /><Setter Property="UseSystemFocusVisuals" Value="False" /></Style>
   <Style x:Key="SkylineRequestSynopsisBodyStyle" TargetType="StackPanel"><Setter Property="Padding" Value="32,28" /><Setter Property="Spacing" Value="12" /></Style>
   <Style x:Key="SkylineRequestSynopsisTitleStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="20.6" /><Setter Property="LineHeight" Value="24.1" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="White" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
-  <Style x:Key="SkylineRequestTaglineStyle" TargetType="TextBlock"><Setter Property="FontFamily" Value="Georgia" /><Setter Property="FontStyle" Value="Italic" /><Setter Property="FontSize" Value="13.8" /><Setter Property="LineHeight" Value="18.1" /><Setter Property="Foreground" Value="#D1FFFFFF" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style x:Key="SkylineRequestTaglineStyle" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource SkylineFont}" /><Setter Property="FontStyle" Value="Italic" /><Setter Property="FontSize" Value="13.8" /><Setter Property="LineHeight" Value="18.1" /><Setter Property="Foreground" Value="#D1FFFFFF" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
   <Style x:Key="SkylineRequestFullSynopsisStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="14.6" /><Setter Property="LineHeight" Value="21.5" /><Setter Property="Foreground" Value="#DBFFFFFF" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
   <SolidColorBrush x:Key="SkylineRequestSummaryInk" Color="#E6FFFFFF" />
   <Style x:Key="SkylineRequestActionLineStyle" TargetType="Grid"><Setter Property="Margin" Value="0,13,0,0" /><Setter Property="ColumnSpacing" Value="9" /><Setter Property="MaxWidth" Value="860" /></Style>

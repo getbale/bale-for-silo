@@ -164,7 +164,7 @@ internal static class DebugLayoutPreview
                 const double settingsHeader = 12.04d;
                 const double dialogMessage = 12.04d;
                 const double dialogMessageLine = 17d;
-                const double monoEyebrow = 12.04d;
+                const double smallEyebrow = 12.04d;
                 const double requestEyebrow = 12.04d;
                 const double gridEmptyTitle = 15.48d;
                 const double gridEmptyBody = 12.04d;
@@ -204,8 +204,8 @@ internal static class DebugLayoutPreview
                     "SkylineDialogMessageStyle", "SkylineLinkQrAddressStyle");
                 OverrideDouble("SkylineDialogMessageLineHeight", dialogMessageLine, typeof(TextBlock), TextBlock.LineHeightProperty,
                     "SkylineDialogMessageStyle", "SkylineLinkQrAddressStyle");
-                OverrideDouble("SkylineMonoEyebrowSize", monoEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineMonoEyebrowStyle", "SkylineLibraryCascadeHeaderStyle");
+                OverrideDouble("SkylineSmallEyebrowSize", smallEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
+                    "SkylineSmallEyebrowStyle", "SkylineLibraryCascadeHeaderStyle");
                 OverrideDouble("SkylineRequestEyebrowSize", requestEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineRequestEyebrowStyle");
                 OverrideDouble("SkylineGridEmptyTitleSize", gridEmptyTitle, typeof(TextBlock), TextBlock.FontSizeProperty,
