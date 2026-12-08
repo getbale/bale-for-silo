@@ -602,6 +602,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["d3d12probe"] = tuning.D3d12Probe ? "on" : "default",
         ["seekstart"] = tuning.SeekActualStart ? "on" : "default",
         ["audioordinal"] = tuning.AudioOrdinalOff ? "off" : "default",
+        ["switchinplace"] = tuning.AudioSwitchInPlace ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -715,6 +716,37 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 < player.IndexOf("PlaybackOriginalAudioSelection.OpenOrdinalKey", StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["audioordinal"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void SwitchInPlaceParsesDescribesClearsAndReachesTheWrapper()
+    {
+        // Wrapper bale.96: bale_audio_switch_in_place=1 swaps only the audio stream on an audio-to-audio switch.
+        var route = new PlaybackRouteDecision(true, false, "hevc", "aac", 0, 1920, 1080);
+        try
+        {
+            Assert.DoesNotContain("bale_audio_switch_in_place", FfmpegSource.Configuration(route, new DebugFfmpegInputTuning()).FFmpegOptions.Keys);
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "on" }, out var set));
+            Assert.True(set.AudioSwitchInPlace);
+            Assert.Equal("readahead=default readsize=default prefetch=default switchinplace=on", set.Description);
+            Assert.Equal("1", FfmpegSource.Configuration(route, set).FFmpegOptions["bale_audio_switch_in_place"]);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "ON", "1", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var off in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "on" }, out _));
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = off }, out var cleared));
+                Assert.False(cleared.AudioSwitchInPlace);
+                Assert.DoesNotContain("switchinplace", cleared.Description);
+                Assert.DoesNotContain("bale_audio_switch_in_place", FfmpegSource.Configuration(route, cleared).FFmpegOptions.Keys);
+            }
+            Assert.Contains("[switchinplace=on|off|default]", DebugFfmpegInputTuning.Usage);
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "default" }, out _); }
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

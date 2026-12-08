@@ -304,6 +304,12 @@ internal static class FfmpegSource
             config.FFmpegOptions["bale_seek_actual_start"] = "1";
             Log.Info("player: ffmpeg-tune seekstart=on sets bale_seek_actual_start=1");
         }
+        // Wrapper bale.96: an audio-to-audio switch swaps only the audio stream, without a seek (ffmpeg-tune switchinplace=on).
+        if (tuning.AudioSwitchInPlace)
+        {
+            config.FFmpegOptions["bale_audio_switch_in_place"] = "1";
+            Log.Info("player: ffmpeg-tune switchinplace=on sets bale_audio_switch_in_place=1");
+        }
         if (softwareVideo)
         {
             ApplyDecodeTuning(config, new(tuning.DecodeAheadFrames, tuning.Dav1dMaxFrameDelay));
