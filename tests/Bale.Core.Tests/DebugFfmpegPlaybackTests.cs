@@ -120,7 +120,9 @@ public class DebugFfmpegPlaybackTests
         Assert.True(source.IndexOf("SelectOriginalAudioTrack(attempt, media, attempt.Plan.SelectedTracks?.Audio?.Index)", StringComparison.Ordinal)
             < source.IndexOf("sender.Play()", StringComparison.Ordinal));
         Assert.Contains("PlaybackOriginalAudioSelection.Select(planIndex, catalog, mounted", source);
-        Assert.Contains("() => player.SelectedAudioIndex", source);
+        // The confirmation reads the player's selection unless a debug feed switch (bale.99) plays another track.
+        Assert.Contains("() => media.FedAudioIndex ?? player.SelectedAudioIndex", source);
+        Assert.Contains("#else\n        return false;\n#endif", source.ReplaceLineEndings("\n"));
         // MediaPlayerBackend reports FullySupported/Degraded tracks as decodable.
         Assert.Contains("stream?.Name ?? track.Name, track.Decodable", source);
         Assert.Contains("media.SelectedAudioTrack.OpenFailed += OnAudioTrackOpenFailed", source);
