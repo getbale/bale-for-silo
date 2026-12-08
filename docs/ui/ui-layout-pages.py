@@ -148,6 +148,44 @@ def settings_accounts():
     row(y+C.G_M,"Add a server","",True,False,False)
     o.append(f"<div class='a cap' style='left:{x}px;top:{C.B-2*capl}px;width:{w}px;color:{C.SECONDARY}'>Sign out of this account. It and its settings leave this Xbox; signing out of a server's only account removes the server too.</div>")
     page("".join(o),'x-accounts')
+def settings_list_fade(header_bottom, first_top, footer_top, depth=None):
+    # A scrolling Settings list between a fixed title and a fixed footer (§2.3 rule 4, lists, proposed 12-08). depth None:
+    # the grid rule (clear at the title's bottom, opaque at the first row's line, mirrored above the footer). depth d:
+    # a deeper fade, d past the clip line on each side, drawn only on a side with more rows beyond it.
+    end = footer_top - C.G_S
+    if depth is None:
+        gap = first_top - header_bottom
+        return (f"-webkit-mask-image:linear-gradient(180deg,{C.FADE_CLEAR} {header_bottom}px,{C.FADE_OPAQUE} {first_top}px,"
+                f"{C.FADE_OPAQUE} {end-gap}px,{C.FADE_CLEAR} {end}px);")
+    top = first_top - C.G_S
+    return (f"-webkit-mask-image:linear-gradient(180deg,{C.FADE_CLEAR} {top}px,{C.FADE_OPAQUE} {top+depth}px,"
+            f"{C.FADE_OPAQUE} {end-depth}px,{C.FADE_CLEAR} {end}px);")
+def settings_accounts_scrolled(fade=True, depth=None, name=''):
+    o=[]; C.backbar(o); title(o,'Accounts',y=GRID_HDR)
+    x=C.L; w=C.fl((C.R-C.L)*0.6); capl=C.TXT['cap'][1]; pitch=C.BTN_H+C.G_S
+    footer_top=C.B-2*capl; header_bottom=GRID_HDR+TITLE[1]
+    def row(o2,y,l,v,chev,red,f):
+        bg='#fff;color:#111' if f else 'rgba(255,255,255,.06)'
+        col=(('color:#D22F3F;' if f else 'color:#FF6B78;') if red else '')
+        ch="<span style='opacity:.6'>›</span>" if chev else ""
+        o2.append(f"<div class='a t{' ring' if f else ''}' style='left:{x}px;top:{y}px;width:{w}px;height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{C.BTN_H/2}px;display:flex;align-items:center;gap:{C.G_S}px;background:{bg};{col}'><span style='flex:1;font-weight:{600 if f else 500}'>{l}</span><span style='color:{'#555' if f else '#8a8e96'}'>{v}</span>{ch}</div>")
+    items=[("H","HOME SERVER"),("r","alex","2 profiles",True,False),("r","jamie","1 profile",True,False),("r","guest","Sign in again",True,False),
+           ("r","Add an account on Home server","",True,False),("r","Remove server","",False,True),("H","CABIN"),
+           ("r","alex","3 profiles",True,False),("r","Add an account on Cabin","",True,False),("r","Remove server","",False,True),("A",)]
+    y=GRID_ROW1-1.6*pitch; inner=[]; focus_i=7
+    for i,it in enumerate(items):
+        if it[0]=="H":
+            y+=C.G_M if i else 0
+            inner.append(f"<div class='a cap' style='left:{x+8*C.u}px;top:{y}px;color:{C.TERTIARY};letter-spacing:.06em'>{it[1]}</div>"); y+=capl+C.G_S
+        elif it[0]=="A":
+            row(inner,y+C.G_M,"Add a server","",True,False,False)
+        else:
+            row(inner,y,*it[1:],i==focus_i); y+=pitch
+    mask=settings_list_fade(header_bottom,GRID_ROW1,footer_top,depth) if fade else \
+        f"clip-path:inset({GRID_ROW1-C.G_S}px 0 {C.H-footer_top+C.G_S}px 0);"
+    o.append(f"<div class=a style='left:0;top:0;width:{C.W}px;height:{C.H}px;{mask}'>{''.join(inner)}</div>")
+    o.append(f"<div class='a cap' style='left:{x}px;top:{footer_top}px;width:{w}px;color:{C.SECONDARY}'>Sign out of this account. It and its settings leave this Xbox; signing out of a server's only account removes the server too.</div>")
+    page("".join(o),'x-accounts-scrolled' + (name or ('' if fade else '-cut')))
 # ---------- Settings → Home sections editor (B.2 item 8, owner 12-08: tvOS TVHomeCustomizeOverlay, server-saved) ----------
 # Icons: lucide grip-vertical, eye, eye-off, chevrons-up-down (ISC, icons/lucide/LICENSE), inlined.
 u = C.u
@@ -584,6 +622,8 @@ if __name__ == "__main__":
     collection()
     library_collections()
     settings_accounts()
+    settings_accounts_scrolled(); settings_accounts_scrolled(False)
+    settings_accounts_scrolled(depth=(C.BTN_H+C.G_S)*0.75, name='-deep')
     settings_home_sections()
     favorites_empty()
     search()

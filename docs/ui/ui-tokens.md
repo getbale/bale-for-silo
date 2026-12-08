@@ -121,6 +121,11 @@ destructive red and card badges never take the accent.
    line or step, and a card scrolled past the left edge fades exactly like the next card on the right. The hint
    card on the right is just the next card in its slot; it lives only in the margin, so a TV that crops the margin
    loses only the hint.
+   Vertical lists (owner 12-08, render x-accounts-scrolled-deep): a list that scrolls between a fixed title and a
+   fixed footer or the safe bottom (Settings panes, Accounts, Customize Home, pickers) clips at the first-row line
+   less S and at the footer's top less S, and fades across 3/4 of a row pitch inside that clip, linear, only on a
+   side that has rows beyond it (no fade at rest at the list's start or end). Focus scrolling keeps the focused
+   row and its ring out of the fade band. All of it stays inside the safe area.
 5. Card badges: Bale draws card overlays exactly as Silo's settings say and as the web client draws them; no Bale floors, sizes or deviations.
    - Source: the profile's `ui.card_overlays` document, else the server default (`defaults.card_overlays` from the
      overlay-config endpoint); `ui.card_overlays_enabled` turns badges off (the watch-status corner stays). Rules:
