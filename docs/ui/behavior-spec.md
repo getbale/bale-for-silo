@@ -249,6 +249,16 @@ Layout: `ui-spec.md` B.2 item 6.
 ### Settings
 - **PM-Settings-1** category rail [selected] ↔ content rows: Right enters the content, Left returns to the rail
   (named exception to FR-2).
+- **PM-Settings-2** An on/off row flips on Select; its value reads On or Off. No panel. (owner 12-07, tvOS
+  TVSettingsToggleRow)
+- **PM-Settings-3** A panel applies nothing until Select; Back closes it with nothing changed. Where a value's look
+  matters (subtitle appearance, accent), the panel shows a sample that follows focus. (owner 12-07, tvOS picker sheet)
+- **PM-Settings-4** Rows that only matter when another setting allows them stay visible and focusable, dimmed;
+  Select on one shows a one-line hint naming the setting that unlocks them. They never appear or vanish. (owner
+  12-07, tvOS TVSettingsNestedGroup; Bale v1 hid them)
+- **PM-Settings-5** When a panel or confirm dialog closes, focus returns to the row that opened it (RT-1). An action
+  row (speed test, reset) shows its result under the row; a destructive one confirms first, focus on Cancel
+  (PM-Overlay-1).
 
 ### Overlays
 - **PM-Overlay-1** One zone [first safe action; a destructive dialog defaults to Cancel]. Directions never leave it.

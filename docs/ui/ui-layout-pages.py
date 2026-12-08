@@ -297,16 +297,18 @@ def swatch(x, y, fill, selected=False, focused=False):
             f"border-radius:50%;background:{fill}'>{check}</div>")
 
 
-def settings_frame(o, row_label):
+def settings_frame(o, row_label, cat='Appearance'):
     C.backbar(o); title(o, 'Settings')
     cats = ['Account', 'Playback', 'Audio', 'Subtitles', 'Appearance', 'About']
     cw = (C.R - C.L)/4; y0 = HDR_TOP + TITLE[1] + C.G_L
     for i, c in enumerate(cats):
-        sel = c == 'Appearance'
+        sel = c == cat
         o.append(f"<div class='a t' style='left:{C.L}px;top:{y0+i*(C.BTN_H+C.G_S)}px;width:{cw}px;height:{C.BTN_H}px;line-height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{C.BTN_H/2}px;{'background:rgba(255,255,255,.14);font-weight:600' if sel else f'color:{C.TERTIARY}'}'>{c}</div>")
     x = C.L + cw + C.G_L
-    o.append(f"<div class='a t' style='left:{x}px;top:{y0}px;color:{C.SECONDARY}'>{row_label}</div>")
-    return x, y0 + C.TXT['body'][1] + C.G_M
+    if row_label:
+        o.append(f"<div class='a t' style='left:{x}px;top:{y0}px;color:{C.SECONDARY}'>{row_label}</div>")
+        return x, y0 + C.TXT['body'][1] + C.G_M
+    return x, y0
 
 
 def settings_accent(focus=9, stored="#0EA5E9", name="x-settings-accent"):
@@ -343,6 +345,58 @@ def settings_custom(focus=(6, 2), stored="#14B8A6"):
     fx = ACCENT_CUSTOM[focus[0]][focus[1]]
     o.append(f"<div class='a cap' style='left:{px+pad}px;top:{gy+3*SWATCH+2*C.G_S+C.G_M}px;color:{C.TERTIARY}'>{fx}</div>")
     page("".join(o), "x-settings-custom")
+
+
+# ---------- Settings → choice rows: panel vs inline cycle (comparison 12-07) ----------
+PLAYBACK_ROWS = [("Max resolution", "Auto"), ("Max bitrate", "40 Mbps"), ("Auto-play next episode", "On"),
+                 ("Skip intros", "Ask"), ("Skip credits", "Off")]
+BITRATES = ["Auto", "120 Mbps", "80 Mbps", "40 Mbps", "20 Mbps", "10 Mbps", "4 Mbps"]
+
+
+def settings_rows(o, focus=1, values=None, dots=None):
+    x, y0 = settings_frame(o, None, 'Playback')
+    rw = C.R - x
+    for i, (k, v) in enumerate(PLAYBACK_ROWS):
+        v = (values or {}).get(i, v); f = i == focus
+        chev = "<span style='opacity:.6'>›</span>" if v not in ("On", "Off") and not dots else ""
+        o.append(f"<div class='a t{' ring' if f else ''}' style='left:{x}px;top:{y0+i*(C.BTN_H+C.G_S)}px;width:{rw}px;height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{C.BTN_H/2}px;display:flex;align-items:center;gap:{C.G_S}px;background:{'#fff;color:#111' if f else 'rgba(255,255,255,.06)'}'><span style='flex:1;font-weight:{600 if f else 500}'>{k}</span><span style='color:{'#555' if f else '#8a8e96'}'>{v}</span>{chev}</div>")
+        if f and dots:
+            n, k2 = dots; d = 3*C.u
+            dx = x + rw - 8*C.u - n*d - (n-1)*2*C.u; dy = y0 + i*(C.BTN_H+C.G_S) + C.BTN_H - 5*C.u
+            for j in range(n):
+                o.append(f"<div class=a style='left:{dx+j*(d+2*C.u)}px;top:{dy}px;width:{d}px;height:{d}px;border-radius:50%;background:{'#111' if j == k2 else 'rgba(0,0,0,.25)'}'></div>")
+    hy = y0 + len(PLAYBACK_ROWS)*(C.BTN_H+C.G_S) + C.G_S
+    return x, rw, hy
+
+
+def settings_choice_panel():
+    o = []
+    x, rw, hy = settings_rows(o)
+    o.append(f"<div class='a cap' style='left:{x}px;top:{hy}px;width:{rw}px;color:{C.TERTIARY}'>The highest bitrate Bale asks the server for. Auto follows your connection.</div>")
+    o.append(f"<div class=a style='inset:0;background:{C.rgba(C.COLORS['scrim']['dialog']['color'], C.COLORS['scrim']['dialog']['alpha'])}'></div>")
+    pad = C.G_L; w = C.fl((C.R - C.L)/3)
+    title_size, title_line = C.text("dialog_title")
+    lh = C.BTN_H; n = len(BITRATES)
+    h = pad + title_line + C.G_S + C.TXT['cap'][1] + C.G_M + n*lh + (n-1)*C.G_S + pad
+    px = C.fl((C.W - w)/2); py = C.fl((C.H - h)/2)
+    o.append(f"<div class=a style='left:{px}px;top:{py}px;width:{w}px;height:{h}px;border-radius:{C.TOK['radius']['dialog']}px;background:{C.color('surface.dialog')}'></div>")
+    o.append(f"<div class=a style='left:{px+pad}px;top:{py+pad}px;font-size:{title_size}px;line-height:{title_line}px;font-weight:700'>Max bitrate</div>")
+    y = py + pad + title_line + C.G_S
+    o.append(f"<div class='a cap' style='left:{px+pad}px;top:{y}px;color:{C.TERTIARY}'>Back closes without a change</div>")
+    y += C.TXT['cap'][1] + C.G_M
+    cur = BITRATES.index("40 Mbps"); foc = cur
+    for i, v in enumerate(BITRATES):
+        f = i == foc; sel = i == cur
+        chk = C.lucide('check', C.TOK['top_bar_icon_size'], stroke=3, color='#111' if f else C.ACC['mark']) if sel else ""
+        o.append(f"<div class='a t{' ring' if f else ''}' style='left:{px+pad}px;top:{y+i*(lh+C.G_S)}px;width:{w-2*pad}px;height:{lh}px;padding:0 {8*C.u}px;border-radius:{lh/2}px;display:flex;align-items:center;background:{'#fff;color:#111;font-weight:600' if f else 'transparent'}'><span style='flex:1'>{v}</span>{chk}</div>")
+    page("".join(o), "x-settings-choice-panel")
+
+
+def settings_choice_cycle():
+    o = []
+    x, rw, hy = settings_rows(o, values={1: "20 Mbps"}, dots=(len(BITRATES), BITRATES.index("20 Mbps")))
+    o.append(f"<div class='a cap' style='left:{x}px;top:{hy}px;width:{rw}px;color:{C.TERTIARY}'>Select steps to the next value: 40 Mbps → 20 Mbps → 10 Mbps → 4 Mbps → Auto → …</div>")
+    page("".join(o), "x-settings-choice-cycle")
 
 
 # ---------- Polish: Person v2 (filmography fills the row; titles not in the library are text cards) ----------
@@ -415,6 +469,8 @@ if __name__ == "__main__":
     settings()
     settings_accent()
     settings_custom()
+    settings_choice_panel()
+    settings_choice_cycle()
     person2()
     personP1()
     personP2()
