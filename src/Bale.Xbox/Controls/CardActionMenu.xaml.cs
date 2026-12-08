@@ -29,6 +29,7 @@ public sealed partial class CardActionMenu : UserControl
 
     public event Action<CardAction>? Chosen;
     public event Action? Dismissed;
+    public bool IsOpen => _activeV2Menu?.IsOpen == true;
     internal Control? FocusTarget => _activeV2Menu?.FocusTarget;
 
     internal void Show(IReadOnlyList<CardMenuEntry> entries, ContentControl origin, OverlayMenuPanel? shellPanel)
