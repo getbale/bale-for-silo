@@ -96,18 +96,12 @@ public sealed class Dav1dGpuGrainTests
     [Fact]
     public void SettingsPlaybackPaneHasNoExperimentalGroup()
     {
-        XNamespace ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var page = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "SettingsPage.xaml"));
-        var pane = page.Descendants().Single(element => (string?)element.Attribute(xaml + "Name") == "PlaybackPane");
-        var headers = pane.Elements(ui + "StackPanel")
-            .Select(group => (string?)group.Element(ui + "TextBlock")?.Attribute("Text")).ToArray();
-        Assert.Equal(new[] { "STREAMING", "CONNECTION", "EPISODES", "VIDEO", "HDR ON SDR TVS" }, headers);
-        Assert.DoesNotContain(page.Descendants(), element => (string?)element.Attribute("Text") == "EXPERIMENTAL"
-            || (string?)element.Attribute(xaml + "Name") is "Dav1dGpuFilmGrainButton" or "Dav1dGpuFilmGrainValue");
-        var code = Read("SettingsPage.cs.txt");
-        Assert.DoesNotContain("Dav1dGpuFilmGrain", code);
-        Assert.Contains("SkipCreditsProfileButton, HardwareDecodingButton, SdrBrightnessButton,\n", code);
+        var rows = Read("SettingsRowsV2.txt");
+        var groups = System.Text.RegularExpressions.Regex.Matches(rows, @"AddHeaderV2\(playback, SettingsTextV2\.(\w+)\)")
+            .Select(match => match.Groups[1].Value);
+        Assert.Equal(["Quality", "Connection", "Video", "Episodes"], groups);
+        Assert.DoesNotContain("Dav1dGpuFilmGrain", rows);
+        Assert.DoesNotContain("Dav1dGpuFilmGrain", Read("SettingsPage.cs.txt"));
     }
 
     private static void AssertNoZeroCopy(FFmpegInteropX.MediaSourceConfig config)

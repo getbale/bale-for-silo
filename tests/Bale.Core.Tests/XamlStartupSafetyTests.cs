@@ -75,7 +75,7 @@ public sealed class XamlStartupSafetyTests
         Assert.StartsWith("#if DEBUG_SERVER", previewSource.TrimStart());
         Assert.EndsWith("#endif", previewSource.TrimEnd());
         Assert.Matches(@"#if DEBUG_SERVER\s*(?://[^\r\n]*\s*)?DebugLayoutPreview\.ApplySaved\(\(\) => Resources\);\s*#endif", onLaunched);
-        Assert.Matches(@"if \(margin != ""tvos"" && offset != ""28"" && text != ""floor"" && detailScrim != ""art"" && detailLayout != ""compact""\)\s*return;\s*try\s*\{\s*(?://[^\r\n]*\s*)*var resources = getResources\(\);", previewSource);
+        Assert.Matches(@"if \(margin != ""tvos"" && text != ""floor"" && detailScrim != ""art""\)\s*return;\s*try\s*\{\s*(?://[^\r\n]*\s*)*var resources = getResources\(\);", previewSource);
     }
 
     [Fact]
@@ -475,18 +475,13 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Fact]
-    public void CompactDetailPreviewPublishesBeforePagesAndFadesWithoutSliding()
+    public void SharedHeroPublishesBeforePagesAndFadesWithoutSliding()
     {
         string Source(params string[] path) => File.ReadAllText(Path.Combine([XboxSrcRoot, .. path]));
         var app = Source("App.xaml.cs");
         Assert.Contains("DebugLayoutPreview.ApplySaved(() => Resources);", ExtractMethodBody(app, "protected override void OnLaunched"));
         var preview = Source("Services", "DebugLayoutPreview.cs");
-        Assert.Contains("\"detail-layout\" => option.Value is not (\"default\" or \"compact\")", preview);
-        Assert.Contains("values.Remove(DetailLayoutKey);", preview);
-        Assert.Contains("RailSlotTokens.AddDetailPreview(resources, preview,", preview);
         Assert.Contains("resources.MergedDictionaries.Add(preview);", preview);
-        Assert.Contains("detail-layout=default|compact", Source("Services", "DebugServer.cs"));
-        Assert.Contains("detail-layout=(default|compact)", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh")));
 
         var frame = Source("Services", "PageFrame.xaml.cs");
         Assert.Contains("PrepareCompactHero(e);", frame);

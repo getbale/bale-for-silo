@@ -64,7 +64,6 @@ internal sealed partial class DebugServer
                 && tolerance <= Check.MaximumTolerance))
             return ("400 Bad Request", LayoutCheckUsage);
 
-        if (!LayoutV2.Enabled) return ("200 OK", "layout v2 is off\n");
 
         var page = CurrentPage(out _);
         DebugLayoutCheckParts? parts;

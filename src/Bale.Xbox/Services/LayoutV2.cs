@@ -11,15 +11,6 @@ namespace Bale.Xbox.Services;
 
 internal static class LayoutV2
 {
-    // Layout v2 is the default in every build (owner 12-07, step 2 of removing v1). Debug builds keep
-    // `bale-debug.sh layout v2=off` to compare against v1 until the v1 trees are deleted.
-    internal static bool Enabled =>
-#if DEBUG_SERVER
-        DebugLayoutPreview.UseV2;
-#else
-        true;
-#endif
-
     internal static LayoutTokens Tokens => LayoutTokens.Xbox;
 
     internal static UiShadow.Settings FloatingSurfaceShadow
@@ -33,9 +24,7 @@ internal static class LayoutV2
     }
 
     // The feeds request artwork in 1080p device pixels; layout tokens are in 540p effective pixels.
-    internal static ArtworkWidths LandingArtwork => Enabled
-        ? ArtworkWidths.Tv1080 with { Backdrop = (int)Math.Ceiling(Tokens.BackdropWidth * 2) }
-        : ArtworkWidths.Tv1080;
+    internal static ArtworkWidths LandingArtwork => ArtworkWidths.Tv1080 with { Backdrop = (int)Math.Ceiling(Tokens.BackdropWidth * 2) };
 
     internal static RailSlotLayout Poster { get; } = RailSlotLayout.FromTokens(Tokens, Tokens.Poster);
     internal static RailSlotLayout Wide { get; } = RailSlotLayout.FromTokens(Tokens, Tokens.Wide);

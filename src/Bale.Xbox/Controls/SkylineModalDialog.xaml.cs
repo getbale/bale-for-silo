@@ -28,14 +28,11 @@ public enum SkylineModalDialogAction
 public sealed partial class SkylineModalDialog : UserControl
 {
     /// <summary>TVSettingsComponents.swift:580-582: 260 pt (130 epx) for 1-2 buttons, 320 pt (160 epx) for 3+.</summary>
-    public const double DefaultButtonWidth = 130;
-    public const double ThreeButtonWidth = 160;
 
     public static readonly DependencyProperty BodyContentProperty = DependencyProperty.Register(
         nameof(BodyContent), typeof(object), typeof(SkylineModalDialog), new PropertyMetadata(null, OnBodyContentChanged));
 
     // Preserve the TvDialog.kt elevation used by the legacy dialog (30dp → 60 blur, 15 offset).
-    private static readonly UiShadow.Settings LegacyShadow = new(Colors.Black, 0.5f, 60, 15);
 
     private readonly Rail _actions;
     private LayoutV2Setup? _layoutV2;
@@ -177,18 +174,16 @@ public sealed partial class SkylineModalDialog : UserControl
         AdditionalDestructiveButton.Visibility = string.IsNullOrEmpty(additionalDestructiveLabel) ? Visibility.Collapsed : Visibility.Visible;
 
         var visibleButtons = VisibleButtons();
-        var v2 = LayoutV2.Enabled;
         var tokens = LayoutV2.Tokens;
-        var buttonWidth = v2 ? tokens.DialogButtonWidth(visibleButtons.Length)
-            : visibleButtons.Length >= 3 ? ThreeButtonWidth : DefaultButtonWidth;
-        var gap = v2 ? tokens.GapMedium : (double)Application.Current.Resources["SkylineDialogActionGap"];
+        var buttonWidth = tokens.DialogButtonWidth(visibleButtons.Length);
+        var gap = tokens.GapMedium;
         for (var i = 0; i < visibleButtons.Length; i++)
         {
             visibleButtons[i].Width = buttonWidth;
             visibleButtons[i].Margin = new Thickness(i == 0 ? 0 : gap, 0, 0, 0);
         }
 
-        if (v2) ConfigureV2(visibleButtons);
+        ConfigureV2(visibleButtons);
         AutomationProperties.SetName(DialogCard, automationName ?? title);
 
         var requestedButton = ButtonFor(initialFocus);
@@ -199,7 +194,7 @@ public sealed partial class SkylineModalDialog : UserControl
         _focusRoot = Window.Current.Content;
         if (_focusRoot is not null) _focusRoot.GettingFocus += OnRootGettingFocus;
         ModalLayer.Visibility = Visibility.Visible;
-        SurfaceShadow.Attach(ShadowHost, ShadowMask, v2 ? LayoutV2.FloatingSurfaceShadow : LegacyShadow);
+        SurfaceShadow.Attach(ShadowHost, ShadowMask, LayoutV2.FloatingSurfaceShadow);
         IsHitTestVisible = true;
 
         var focusTarget = CustomInitialFocus ?? _initialFocusButton;

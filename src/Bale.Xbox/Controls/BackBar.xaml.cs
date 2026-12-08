@@ -35,7 +35,7 @@ public sealed partial class BackBar : UserControl
     internal static void Install(Frame frame, object content)
     {
         // Inline catalog and collection pages live in the shell's frame, beneath its own top bar.
-        if (!LayoutV2.Enabled || content is not (DetailPage or PersonPage or CatalogGridPage
+        if (content is not (DetailPage or PersonPage or CatalogGridPage
             or LibraryCollectionsPage or RequestDetailPage or SettingsPage)
             || content is not Page { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;
 

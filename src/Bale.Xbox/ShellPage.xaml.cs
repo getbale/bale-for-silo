@@ -53,16 +53,13 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
             catch (Exception ex) { Log.Error("Home focus memory guard", ex); }
         };
 #if DEBUG_SERVER
-        if (DebugLayoutPreview.UseSharedHero)
+        Background = null;
+        ContentFrame.Navigated += (_, _) =>
         {
-            Background = null;
-            ContentFrame.Navigated += (_, _) =>
-            {
-                if (_sharedHeroLanding is { } old && !HasLandingPage(old))
-                    (Frame as PageFrame)?.ClearLandingHero(old);
-                _sharedHeroLanding = ContentFrame.Content as BrowsePage;
-            };
-        }
+            if (_sharedHeroLanding is { } old && !HasLandingPage(old))
+                (Frame as PageFrame)?.ClearLandingHero(old);
+            _sharedHeroLanding = ContentFrame.Content as BrowsePage;
+        };
 #endif
         ConfigureTopBar();
 

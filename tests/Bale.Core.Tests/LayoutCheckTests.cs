@@ -439,7 +439,6 @@ public sealed class LayoutCheckTests
     {
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
         Assert.Contains("#   scripts/bale-debug.sh layout-check [page=", script);
-        Assert.Contains("layout v2 is off", script);
         Assert.Contains("page=(auto|home|library|foryou|detail-movie|detail-series|grid)", script);
     }
 
@@ -450,7 +449,6 @@ public sealed class LayoutCheckTests
         var check = Source("Services/DebugServer.LayoutCheck.cs");
         Assert.Contains("case (\"GET\", \"/layout-check\"):", server);
         Assert.Contains("\"/layout-check\" or", server); // duplicate query keys are refused
-        Assert.Contains("if (!LayoutV2.Enabled) return (\"200 OK\", \"layout v2 is off\\n\");", check);
         Assert.Contains("Check.Run(LayoutV2.Tokens, parts.Page, parts.Shape, elements, tolerance)", check);
         // The v2 button ring is named, so the visible one is measured.
         Assert.Contains("Name = \"ButtonFocusRing\"", Source("Services/LayoutV2.cs"));

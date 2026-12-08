@@ -60,9 +60,9 @@ a rail redirects entry to its remembered item, and exits non-zero on no match or
 elsewhere, so chain the next keys with `&&`. Drive the behavior under test with real `key`/`press` input,
 not `goto`.
 
-Layout v2 is the default in every build since 12-07. Debug `layout v2=off` brings back the v1 layout on
-the next launch, for comparison until the v1 code is deleted; `v2=on` (the default) returns to v2. `layout` shows the active and saved values, and `layout reset` clears
-the saved preview switches.
+`layout` shows the active and saved preview settings. `margin=tvos|48`, `text=tvos|floor|default`
+and `detail-scrim=default|art` apply on the next launch. `bottom-hint=glow|ghost|off` applies live.
+`layout reset` restores the preview defaults.
 
 Card badges have no layout previews: they follow the server's card-overlays settings (see `overlays` below).
 
@@ -74,8 +74,7 @@ card, its badges per position. Kinds the renderer cannot draw yet are listed in 
 `layout-check [page=auto|home|library|foryou|detail-movie|detail-series|grid] [tolerance=0..4]` compares the resting layout v2
 page with the positions `LayoutTokens` computes (`Bale.Core.Layout.LayoutCheck`, through `GET /layout-check`), so
 the spec numbers need no hand measuring. It prints one `PASS`, `FAIL` or `MISS` (element not found) line per check
-with the measured and expected epx, then notes and a `result: PASS|FAIL` line, and exits 1 on any failure. With
-layout v2 off it prints `layout v2 is off` and exits 0. `page=auto` (the default) names the page from the app:
+with the measured and expected epx, then notes and a `result: PASS|FAIL` line, and exits 1 on any failure. `page=auto` (the default) names the page from the app:
 Home, a library landing, For You (the same landing checks), or Detail as `detail-series` when it shows season tabs
 and `detail-movie` otherwise. Catalog grids and Search report as `grid`. A named page must match the app. The tolerance defaults to 0.5 epx; icon and
 label centre lines always allow 1 epx. It checks:
@@ -97,8 +96,7 @@ label centre lines always allow 1 epx. It checks:
 
 Run it on a resting page: no menu open, rails not scrolled sideways (`wait loaded` first). On a landing it also
 works after moving down the rows, since it measures the row on the first-row line. The focused control
-is part of the check, since its ring must stay inside the safe area. A Detail page that fell back to layout v1,
-or a page without a first row yet, answers HTTP 409.
+is part of the check, since its ring must stay inside the safe area. A page without a first row yet answers HTTP 409.
 
 `scroll-row [offset=-4..4|slow=1..60|reset]` holds the focused row between cards so the layout v2 edge fade can be
 checked in a console screenshot (~1 s) instead of mid-scroll (`DebugServer.ScrollRow.cs`, geometry in

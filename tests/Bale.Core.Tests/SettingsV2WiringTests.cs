@@ -10,7 +10,7 @@ public class SettingsV2WiringTests
         InOrder(choice, "var origin = _modalReturnV2;", "FocusTarget(origin);", "Root.Children.Remove(layer);");
 
         var page = Read("SettingsPage.cs");
-        InOrder(page, "if (CloseModalV2())", "_sheetRow = null;", "if (UsingSettingsV2) return BackV2();");
+        InOrder(page, "if (CloseModalV2())", "_sheetRow = null;", "return BackV2();");
     }
 
     // PM-Settings-5 / RT-1: the swatch picker leaves the opening row attached.
@@ -29,9 +29,9 @@ public class SettingsV2WiringTests
     public void SettingsV2UsesAnOpaqueFullPageBackground()
     {
         Assert.DoesNotContain("Background = BrushV2(LayoutColors.PageBackground)", Read("SettingsLayoutV2"));
-        Assert.Contains("Root.Background = LayoutV2.Enabled ? BrushV2(LayoutColors.PageBackground) : null;", Read("SettingsRowsV2"));
+        Assert.Contains("Root.Background = BrushV2(LayoutColors.PageBackground);", Read("SettingsRowsV2"));
         InOrder(Read("SettingsPageFrame"), "incoming.Child = e.Content as UIElement;",
-            "if (LayoutV2.Enabled && e.Content is SettingsPage)", "FinishTransition();", "_ = PrepareFadeAsync(");
+            "if (e.Content is SettingsPage)", "FinishTransition();", "_ = PrepareFadeAsync(");
     }
 
     [Fact]

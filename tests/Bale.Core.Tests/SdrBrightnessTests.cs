@@ -230,33 +230,12 @@ public sealed class SdrBrightnessTests
     }
 
     [Fact]
-    public void PlaybackPaneEndsWithTheValueRowGroup()
+    public void SdrBrightnessUsesTheVideoGroupValueRow()
     {
-        var page = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "SettingsPage.xaml"));
-        var pane = Named(page, "PlaybackPane");
-        var groups = pane.Elements(Ui + "StackPanel").ToArray();
-        // The official groups keep their order; Bale's own groups follow them.
-        Assert.Equal(new[] { "STREAMING", "CONNECTION", "EPISODES", "VIDEO", "HDR ON SDR TVS" },
-            groups.Select(candidate => (string?)candidate.Element(Ui + "TextBlock")?.Attribute("Text")));
-        var group = groups[^1];
-        Assert.Equal("{StaticResource SkylineSettingsGroupStyle}", (string?)group.Attribute("Style"));
-        Assert.Equal("{StaticResource SkylineSettingsGroupHeaderStyle}", (string?)group.Element(Ui + "TextBlock")!.Attribute("Style"));
-        Assert.Contains("deviation from the official Silo apps", Assert.IsType<XComment>(group.PreviousNode).Value);
-        Assert.Empty(group.Elements(Ui + "Button"));
-        var row = Assert.Single(group.Elements(Controls + "SettingsValueRow"));
-        Assert.Equal("SdrBrightnessButton", (string?)row.Attribute(Xaml + "Name"));
-        Assert.Equal("OnSdrBrightnessClick", (string?)row.Attribute("Click"));
-        // The same shared value row as Lower quality when buffering: the label, then the value on the right. Its label is
-        // the sheet's title.
-        var buffering = Named(page, "BufferingQualityButton");
-        Assert.Equal(buffering.Name, row.Name);
-        Assert.Null(row.Attribute("Style"));
-        Assert.Equal(SdrBrightness.Title, (string?)row.Attribute("Label"));
-        Assert.Equal("SDR Brightness", SdrBrightness.Title);
-        var footer = Assert.Single(group.Elements(Ui + "TextBlock").Skip(1));
-        Assert.Equal("How bright HDR video looks when this Xbox tone-maps it for an SDR TV. Higher is brighter; Default matches "
-            + "the reference white of 100 nits.", (string?)footer.Attribute("Text"));
-        Assert.Equal("{StaticResource SkylineSettingsFooterStyle}", (string?)footer.Attribute("Style"));
+        var rows = Read("SettingsRowsV2.txt");
+        Assert.Contains("AddValueRow(playback, SettingsTextV2.SdrBrightness, SdrBrightnessButton, OnSdrBrightnessClick);", rows);
+        Assert.True(rows.IndexOf("SettingsTextV2.Video);", StringComparison.Ordinal) <
+            rows.IndexOf("SettingsTextV2.SdrBrightness, SdrBrightnessButton", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -284,17 +263,12 @@ public sealed class SdrBrightnessTests
     }
 
     [Fact]
-    public void CodeLabelsTheRowAndKeepsFocusInsideThePickerAndThePaneColumn()
+    public void CodeLabelsTheRowAndWritesThePickerChoice()
     {
         var code = Read("SettingsPage.cs.txt");
         // One label source for the row's value and every option.
         Assert.Contains("private void UpdateSdrBrightness() => SdrBrightnessButton.Value = SdrBrightness.Label(AppSettings.SdrWhiteNits);", code);
         Assert.Contains("UpdateSdrBrightness();\n        UpdateHardwareDecoding();\n        UpdateConnection();", code);
-        // The row: Up/Down walk the pane's rows only and stop at its ends (never sideways); Left goes back to the rail.
-        var actions = code[code.IndexOf("private Control[] DetailActions", StringComparison.Ordinal)..
-            code.IndexOf("private SettingsCategory CategoryOf", StringComparison.Ordinal)];
-        Assert.Contains("AutoPlayButton, AutoPlayProfileButton,\n                NextUpButton, IntroSkipButton, SkipCreditsButton, SkipCreditsProfileButton, HardwareDecodingButton, SdrBrightnessButton,", actions);
-        Assert.Contains("FocusTarget(actions[Math.Clamp(index + vertical, 0, actions.Length - 1)]);", code);
         // The sheet: opened from the row on this Xbox's white, so Back or a choice returns to the row (the shared sheet's
         // keys and focus boundary are SettingsPickerWiringTests').
         Assert.Contains("if (OwnsSettings) ShowPicker(SettingsSheet.SdrBrightness, SdrBrightnessButton, SdrBrightness.Picker(AppSettings.SdrWhiteNits));", code);

@@ -89,31 +89,8 @@ public class SettingsPickerWiringTests
         Assert.Equal(automatic, ProfileLaunch.FromId(id));
         Assert.Null(ProfileLaunch.FromId("afterOneHour"));
         Assert.Null(ProfileLaunch.FromId(null));
-        // The row shows the label and the footer the description, from the same source.
-        var code = Read("SettingsPage.cs.txt");
-        InOrder(Section(code, "private void UpdatePolicy()", "private void OnProfileSelectionClick("),
-            "ProfileSelectionButton.Value = ProfileLaunch.Label(automatic);", "ProfileSelectionDescription.Text = ProfileLaunch.Description(automatic);");
-        Assert.Equal(ProfileLaunch.Title, (string?)XDocument.Parse(Read("SettingsPage.xaml")).Descendants(Controls + "SettingsValueRow")
-            .Single(row => (string?)row.Attribute(Xaml + "Name") == "ProfileSelectionButton").Attribute("Label"));
-    }
-
-    [Fact]
-    public void TheSettingsPageHasOneSheetAndNoInlinePickers()
-    {
-        var page = XDocument.Parse(Read("SettingsPage.xaml"));
-        var sheet = Assert.Single(page.Descendants(Controls + "SettingsPickerSheet"));
-        Assert.Equal("OptionSheet", (string?)sheet.Attribute(Xaml + "Name"));
-        // Over the page, under the dialogs.
-        var layers = page.Root!.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == "Root").Elements()
-            .Select(element => (string?)element.Attribute(Xaml + "Name")).ToList();
-        Assert.Equal(["OptionSheet", "ResetPrompt", "SignOutPrompt", "LinkPrompt"], layers.Skip(1));
-        // The five hand-built sheets (Profile Selection, Buffering, Show Next Up, Skip Intros, SDR Brightness) are gone with
-        // their chrome: only the shared sheet uses it.
-        Assert.DoesNotContain(page.Descendants().Attributes(), attribute => attribute.Value.Contains("SkylineSettingsPicker", StringComparison.Ordinal));
-        Assert.DoesNotContain(page.Descendants(), element => ((string?)element.Attribute(Xaml + "Name"))?.EndsWith("Picker", StringComparison.Ordinal) == true);
-        var code = Read("SettingsPage.cs.txt");
-        Assert.DoesNotMatch(new Regex(@"\w+Picker\.Visibility"), code);
-        Assert.DoesNotMatch(new Regex(@"\w+Option(Text)?\b"), Regex.Replace(code, @"\b(OptionSheet|SettingsSheet)\b", string.Empty));
+        Assert.Contains("ProfileSelectionButton.Value = ProfileLaunch.Label(automatic);", Read("SettingsPage.cs.txt"));
+        Assert.Contains("AddValueRow(account, SettingsTextV2.ProfileLaunch, ProfileSelectionButton, OnProfileSelectionClick);", Read("SettingsRowsV2.txt"));
     }
 
     [Theory]
@@ -125,10 +102,8 @@ public class SettingsPickerWiringTests
     [InlineData("OnSdrBrightnessClick", "SdrBrightness", "SdrBrightnessButton", "SdrBrightness.Picker(AppSettings.SdrWhiteNits)")]
     public void EachPickerRowOpensTheSheetWithItsCoreModel(string handler, string sheet, string row, string model)
     {
-        var page = XDocument.Parse(Read("SettingsPage.xaml"));
-        var element = page.Descendants(Controls + "SettingsValueRow").Single(candidate => (string?)candidate.Attribute(Xaml + "Name") == row);
-        Assert.Equal(handler, (string?)element.Attribute("Click"));
         var code = Read("SettingsPage.cs.txt");
+        Assert.Contains($"{row}, {handler}", Read("SettingsRowsV2.txt"));
         var click = Section(code, $"private void {handler}(", "\n    }\n");
         // Only while Settings owns the screen, from this row, so Back or a choice returns focus to it.
         Assert.Contains($"if (OwnsSettings) ShowPicker(SettingsSheet.{sheet}, {row},", click);
@@ -145,37 +120,28 @@ public class SettingsPickerWiringTests
         Assert.Equal(["ProfileLaunch", "BufferingQuality", "NextUp", "IntroSkip", "HardwareDecoding", "SdrBrightness", "Subtitles"], sheets);
         // Show: remember the row (also as the page's return target), then open the sheet on the model.
         InOrder(Section(code, "private void ShowPicker(", "private void ClosePicker("),
-            "_returnTarget = _sheetRow = row;", "_sheet = sheet;", "_subtitlePicker = subtitle;", "OptionSheet.Show(model);");
+            "_returnTarget = _sheetRow = row;", "_sheet = sheet;", "_subtitlePicker = subtitle;", "ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, SettingsTextV2.ChoiceHint, OnPickerChosen, sample, preview);");
         // Close: hide, forget the sheet, focus the row that opened it (TVSettingsView.swift restorePickerFocus).
         InOrder(Section(code, "private void ClosePicker(", "private async void OnPickerChosen("),
-            "OptionSheet.Hide();", "_sheet = null;", "_subtitlePicker = null;", "if (_sheetRow is { } row) FocusTarget(row);");
+            "_sheet = null;", "_subtitlePicker = null;", "if (_sheetRow is { } row) FocusTarget(row);");
         // A choice closes the sheet before anything is written, for every sheet, and an exception is logged, never thrown.
         var chosen = Section(code, "private async void OnPickerChosen(", "public bool OnBack()");
         InOrder(chosen, "if (!OwnsSettings || _sheet is not { } sheet) return;", "ClosePicker();", "switch (sheet)", "Log.Error(\"Settings picker choice\", error);");
         foreach (var sheet in sheets) Assert.Contains($"case SettingsSheet.{sheet}", chosen);
-        Assert.Single(Regex.Matches(code, @"OptionSheet\.Show\("));
-        Assert.Equal("OptionSheet.Chosen += OnPickerChosen;", Assert.Single(Regex.Matches(code, @"OptionSheet\.Chosen \+= \w+;")).Value);
     }
 
     [Fact]
     public void BackKeysAndFocusStayInsideTheOpenSheet()
     {
         var code = Read("SettingsPage.cs.txt");
-        // Back: dialogs first, then the open sheet alone, then detail → category, then Home. Never two steps at once.
-        InOrder(Section(code, "public bool OnBack()", "private void OnPreviewKeyDown("), "SignOutPrompt.Dismiss()", "ResetPrompt.Dismiss()",
-            "LinkPrompt.Dismiss()", "if (OptionSheet.IsOpen)\n        {\n            ClosePicker();\n            return true;\n        }",
-            "FocusTarget(SelectedCategory);", "Frame.GoBack();");
-        // Keys: the sheet takes Up/Down (Move stops at its ends) and swallows Left/Right/Tab before the rail and pane steps run.
-        var keys = Section(code, "private void OnPreviewKeyDown(", "private void OnPreviewKeyUp(");
-        InOrder(keys, "if (OptionSheet.IsOpen)", "OptionSheet.Move(vertical);", "if (horizontal != 0 || e.Key == VirtualKey.Tab) e.Handled = true;",
-            "return;", "if (SettingsInput.IsWithin(focused, CategoryRail))");
-        // Focus that strays outside the open sheet goes back to its current option.
-        Assert.Contains("if (OwnsSettings && OptionSheet.IsOpen && !SettingsInput.IsWithin(e.NewFocusedElement, OptionSheet))",
-            Section(code, "private void OnGettingFocus(", "private void OnAccountClick("));
-        // Leaving Settings closes it without moving focus.
-        InOrder(Section(code, "protected override void OnNavigatedFrom(", "private void OnLoaded("), "OptionSheet.Hide();", "_sheet = null;");
-        var sheet = Read("SettingsPickerSheet.cs.txt");
-        Assert.Contains("FocusRow(Math.Clamp(_focusIndex + step, 0, _options.Count - 1), FocusState.Keyboard);", sheet);
+        InOrder(Section(code, "public bool OnBack()", "private void OnPreviewKeyDown("),
+            "SignOutPrompt.Dismiss()", "ResetPrompt.Dismiss()", "LinkPrompt.Dismiss()", "if (CloseModalV2())", "return BackV2();");
+        InOrder(Section(code, "private void OnPreviewKeyDown(", "private void OnPreviewKeyUp("),
+            "if (_modalV2 is not null)", "MoveChoiceV2(vertical);",
+            "e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;", "return;", "MoveFocusV2(e, vertical, horizontal);");
+        Assert.Contains("if (OwnsSettings && _modalV2 is { } modal && !SettingsInput.IsWithin(e.NewFocusedElement, modal))", code);
+        InOrder(Section(code, "protected override void OnNavigatedFrom(", "private void OnLoaded("), "CloseModalV2(restore: false);", "_sheet = null;");
+        Assert.Contains("Math.Clamp(_choiceIndexV2 + step, 0, _choicesV2.Length - 1)", Read("SettingsChoiceV2.txt"));
     }
 
     [Fact]

@@ -17,15 +17,12 @@ namespace Bale.Xbox;
 /// <summary>TvSettingsScreen.kt: focus-selected category rail, detail pane, then Back to Home.</summary>
 public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 {
-    private SettingsCategory _category = SettingsCategory.General;
     private Control? _returnTarget;
     private SiloClient? _client;
     private string? _profileId;
     private CancellationTokenSource? _accountRead;
     private UIElement? _focusRoot;
     private bool _active;
-    // Navigated to anew (not Back): the pane opens at its top once loaded.
-    private bool _newVisit;
     private bool _backPressed;
     private bool _signingOut;
     private Button? _linkReturn;
@@ -36,7 +33,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     // Settings › Subtitles (TvSettingsScreen.kt TvSubtitleSettingsPane): one write at a time.
     private bool _subtitleBusy;
     private CancellationTokenSource? _subtitleRead;
-    // The open picker (OptionSheet): what a choice writes, a Subtitles sheet's picker, and the row Back or a choice returns to.
+    // The open picker tracks what a choice writes, a Subtitles sheet's picker, and the row Back or a choice returns to.
     private SettingsSheet? _sheet;
     private SubtitlePicker? _subtitlePicker;
     private Control? _sheetRow;
@@ -51,31 +48,21 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     public SettingsPage()
     {
         InitializeComponent();
-        // A picker row's label is its sheet's title, from the same Bale.Core type that builds the sheet.
-        HardwareDecodingButton.Label = HardwareDecoding.Title;
-        HardwareDecodingDescription.Text = HardwareDecoding.Description;
-        BufferingQualityButton.Label = BufferingQualityModes.Title;
-        BufferingQualityDescription.Text = BufferingQualityModes.Description;
         LearnedLimitButton.Value = ConnectionSettings.Reset;
         LearnedLimitError.Text = ConnectionSettings.ResetFailed;
-        ConnectionSpeedButton.Label = ConnectionSpeedInfoLabel.Text = ConnectionSettings.SpeedLabel;
         ConnectionSkipped.Text = ConnectionSettings.SkippedMetered;
-        NextUpButton.Label = NextUpPromptChoices.Title;
-        IntroSkipButton.Label = IntroSkipModes.Title;
         // A minute clock for the speed line's age and a second clock for a 429 countdown, in one.
         _connectionClock.Tick += (_, _) =>
         {
-            if (OwnsSettings && (UsingSettingsV2 ? _categoryV2 == CategoryV2.Playback : _category == SettingsCategory.Playback)) UpdateConnection();
+            if (OwnsSettings && _categoryV2 == CategoryV2.Playback) UpdateConnection();
         };
         Loaded += OnLoaded;
         Unloaded += (_, _) => DetachFocusBoundary();
         SignOutPrompt.SignOutRequested += OnSignOutRequested;
         SignOutPrompt.Dismissed += () => RestoreFocus();
-        OptionSheet.Chosen += OnPickerChosen;
         ResetPrompt.Confirmed += OnResetAppearanceConfirmed;
         ResetPrompt.Dismissed += () => FocusTarget(ResetAppearanceButton);
         LinkPrompt.Dismissed += () => FocusTarget(_linkReturn ?? PrivacyPolicyButton);
-        SettingsScroll.OwnBringIntoView(DetailContent);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -86,19 +73,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _client = Session.Client;
         _profileId = _client?.ProfileId;
         SetLayoutV2();
-        if (e.NavigationMode != NavigationMode.Back)
-        {
-            _category = SettingsCategory.General;
-            _returnTarget = GeneralCategory;
-            _newVisit = true;
-            if (UsingSettingsV2) SelectCategoryV2(CategoryV2.Account);
-        }
-        var visible = SettingsCategories.Visible(SettingsSupport.Bale);
-        GeneralCategory.Visibility = visible.Contains(SettingsCategory.General) ? Visibility.Visible : Visibility.Collapsed;
-        PlaybackCategory.Visibility = visible.Contains(SettingsCategory.Playback) ? Visibility.Visible : Visibility.Collapsed;
-        SubtitlesCategory.Visibility = visible.Contains(SettingsCategory.Subtitles) ? Visibility.Visible : Visibility.Collapsed;
-        ServerCategory.Visibility = visible.Contains(SettingsCategory.Server) ? Visibility.Visible : Visibility.Collapsed;
-        SelectCategory(SettingsCategories.Resolve(_category, SettingsSupport.Bale));
+        if (e.NavigationMode != NavigationMode.Back) SelectCategoryV2(CategoryV2.Account);
         PlaybackError.Visibility = Visibility.Collapsed;
         SubtitlesError.Visibility = Visibility.Collapsed;
         _notice = null;
@@ -116,7 +91,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         UpdatePolicy();
         UpdateShowAudiobooks();
         var version = DeviceIdentity.Current().ClientVersion;
-        RailVersion.Text = "Bale " + version;
         AppVersion.Text = version;
         if (_client is { } client)
         {
@@ -142,7 +116,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         CloseCustomAccentV2(restore: false);
         CloseAccentV2(restore: false);
         CloseModalV2(restore: false);
-        OptionSheet.Hide();
         _sheet = null;
         _subtitlePicker = null;
         ResetPrompt.Hide();
@@ -154,16 +127,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (!_active) return;
-        // A new visit composes the pane afresh in TvSettingsScreen.kt, at its top; Back finds it where it was. Done once the
-        // cached page is back in the tree, where its scroller takes the change.
-        if (_newVisit) DetailScroller.ChangeView(null, 0, null, disableAnimation: true);
-        _newVisit = false;
-        ServerCategory.ApplyTemplate();
-        VisualStateManager.GoToState(ServerCategory, "ServerIcon", false);
-        PlaybackCategory.ApplyTemplate();
-        VisualStateManager.GoToState(PlaybackCategory, "PlaybackIcon", false);
-        SubtitlesCategory.ApplyTemplate();
-        VisualStateManager.GoToState(SubtitlesCategory, "SubtitlesIcon", false);
         DetachFocusBoundary();
         _focusRoot = Window.Current.Content;
         if (_focusRoot is not null) _focusRoot.GettingFocus += OnGettingFocus;
@@ -197,129 +160,21 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     {
         var identity = SettingsAccount.From(_client?.Account, Session.ProfileName, AppSettings.AccountName);
         AccountName.Text = identity.Name;
-        AccountSubtitle.Text = identity.Subtitle;
-        AvatarInitial.Text = identity.Name[..1].ToUpperInvariant();
-        AvatarPicture.Visibility = Visibility.Collapsed;
         RefreshRowsV2();
-        if (Session.ProfileAvatar is { } avatar)
-        {
-            AvatarPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 34), Stretch = Stretch.UniformToFill };
-            AvatarPicture.Visibility = Visibility.Visible;
-        }
-    }
-
-    /// <summary>
-    /// The rail's categories (TvSettingsCategory) and their rows. Selecting a category checks its row and unchecks every
-    /// other one, and Sign Out unchecks them all, both through this list: a row left out would keep its selected platter.
-    /// </summary>
-    private (SettingsCategory Category, ToggleButton Row)[] Categories =>
-    [
-        (SettingsCategory.General, GeneralCategory), (SettingsCategory.Playback, PlaybackCategory),
-        (SettingsCategory.Subtitles, SubtitlesCategory), (SettingsCategory.Server, ServerCategory),
-    ];
-
-    private void SelectCategory(SettingsCategory category)
-    {
-        var changed = category != _category;
-        _category = category;
-        var general = category == SettingsCategory.General;
-        var playback = category == SettingsCategory.Playback;
-        var subtitles = category == SettingsCategory.Subtitles;
-        var server = category == SettingsCategory.Server;
-        // TvSettingsRailCategoryRow: only the selected category keeps the selected platter.
-        foreach (var (each, row) in Categories) row.IsChecked = each == category;
-        GeneralPane.Visibility = GeneralHeaderIcon.Visibility = general ? Visibility.Visible : Visibility.Collapsed;
-        PlaybackPane.Visibility = PlaybackHeaderIcon.Visibility = playback ? Visibility.Visible : Visibility.Collapsed;
-        SubtitlesPane.Visibility = SubtitlesHeaderIcon.Visibility = subtitles ? Visibility.Visible : Visibility.Collapsed;
-        ServerPane.Visibility = ServerHeaderIcon.Visibility = server ? Visibility.Visible : Visibility.Collapsed;
-        (PaneTitle.Text, PaneBlurb.Text) = category switch
-        {
-            SettingsCategory.Playback => ("Playback", "Streaming quality and episode behavior for this Xbox."),
-            // TvSettingsCategory.Subtitles: settings_subtitles, settings_blurb_subtitles.
-            SettingsCategory.Subtitles => ("Subtitles", "Language, behavior, and on-screen appearance."),
-            SettingsCategory.Server => ("Server", "The Silo server this Xbox is connected to."),
-            _ => ("General", "App-level options for this Xbox."),
-        };
-        // TvSettingsScreen.kt composes a newly selected category's pane at its top; refocusing the selected category (Left
-        // or Back from its rows) leaves the pane where it was.
-        if (changed) DetailScroller.ChangeView(null, 0, null, disableAnimation: true);
-    }
-
-    private ToggleButton SelectedCategory => _category switch
-    {
-        SettingsCategory.Playback => PlaybackCategory,
-        SettingsCategory.Subtitles => SubtitlesCategory,
-        SettingsCategory.Server => ServerCategory,
-        _ => GeneralCategory,
-    };
-
-    private Control[] DetailActions => _category switch
-    {
-        SettingsCategory.Playback => new Control[]
-            {
-                BufferingQualityButton, LearnedLimitButton, ConnectionSpeedButton, AutoPlayButton, AutoPlayProfileButton,
-                NextUpButton, IntroSkipButton, SkipCreditsButton, SkipCreditsProfileButton, HardwareDecodingButton, SdrBrightnessButton,
-            }.Where(item => item.Visibility == Visibility.Visible).ToArray(),
-        SettingsCategory.Subtitles => new Control[]
-            {
-                SubtitleLanguageButton, SubtitleModeButton, ForcedSubtitlesButton, MatchDeviceButton, DeviceOnlyButton, FontSizeButton,
-                FontFamilyButton, FontColorButton, TextOpacityButton, TextOutlineButton, OutlineColorButton, BackgroundStyleButton,
-                BackgroundOpacityButton, BackgroundColorButton, PositionButton, ResetAppearanceButton,
-            }.Where(item => item.Visibility == Visibility.Visible).ToArray(),
-        SettingsCategory.Server => [AccountsButton, PrivacyPolicyButton, LicensesButton],
-        _ => [ProfileSelectionButton, HomeSectionsButton, ShowAudiobooksButton],
-    };
-
-    private SettingsCategory CategoryOf(object sender) =>
-        ReferenceEquals(sender, ServerCategory) ? SettingsCategory.Server
-        : ReferenceEquals(sender, PlaybackCategory) ? SettingsCategory.Playback
-        : ReferenceEquals(sender, SubtitlesCategory) ? SettingsCategory.Subtitles
-        : SettingsCategory.General;
-
-    private void OnCategoryFocus(object sender, RoutedEventArgs e)
-    {
-        SelectCategory(CategoryOf(sender));
-        _returnTarget = SelectedCategory;
-    }
-
-    private void OnCategoryClick(object sender, RoutedEventArgs e)
-    {
-        SelectCategory(CategoryOf(sender));
-        FocusTarget(DetailActions[0]);
     }
 
     private void FocusTarget(Control target)
     {
-        if (UsingSettingsV2)
-        {
-            if (_legacyRowsV2.TryGetValue(target, out var v2)) target = v2.Button;
-            else if (ReferenceEquals(target, GeneralCategory)) target = _categoriesV2[_categoryV2].Button;
-            if (target.Visibility == Visibility.Collapsed) target = _categoriesV2[_categoryV2].Button;
-        }
+        if (_sourceRows.TryGetValue(target, out var v2)) target = v2.Button;
+        if (target.Visibility == Visibility.Collapsed) target = _categoriesV2[_categoryV2].Button;
         _returnTarget = target;
         FocusRetry.Until(this, () => !OwnsSettings || (target.Focus(FocusState.Programmatic) && target.FocusState != FocusState.Unfocused));
-    }
-
-    /// <summary>
-    /// TvSettingsScreen.kt's panes glide a row that takes focus to Compose's TV pivot (SettingsFocusScroll), every pane
-    /// alike. XAML scrolls a ScrollViewer for keyboard focus only, and the page moves focus itself (FocusTarget's
-    /// Focus(Programmatic)), so the pane scrolls here whichever way the row got focus; a row not laid out yet (a pane just
-    /// switched in) is revealed on a later layout while it keeps focus.
-    /// </summary>
-    private void OnDetailFocus(object sender, RoutedEventArgs e)
-    {
-        // GotFocus arrives after the move: reveal what holds focus now, if it is still in the pane.
-        if (FocusManager.GetFocusedElement() is not FrameworkElement row || !SettingsInput.IsWithin(row, DetailContent)) return;
-        FocusRetry.Until(this, () => !OwnsSettings || !ReferenceEquals(FocusManager.GetFocusedElement(), row)
-            || SettingsScroll.Reveal(DetailScroller, DetailContent, row, animate: true));
     }
 
     public void RestoreFocus()
     {
         if (!OwnsSettings) return;
-        if (UsingSettingsV2) FocusTarget(_returnTarget ?? _categoriesV2[_categoryV2].Button);
-        else FocusTarget(_returnTarget is { } target && !_rowsV2.ContainsKey(target) &&
-            !_categoriesV2.Values.Any(category => ReferenceEquals(category.Button, target)) ? target : SelectedCategory);
+        FocusTarget(_returnTarget ?? _categoriesV2[_categoryV2].Button);
     }
 
     /// <summary>What the open sheet changes; a Subtitles sheet also names its <see cref="SubtitlePicker"/>.</summary>
@@ -335,7 +190,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _returnTarget = _sheetRow = row;
         _sheet = sheet;
         _subtitlePicker = subtitle;
-        if (UsingSettingsV2 && _legacyRowsV2.TryGetValue(row, out var v2))
+        if (_sourceRows.TryGetValue(row, out var v2))
         {
             FrameworkElement? sample = null;
             Action<string>? preview = null;
@@ -348,13 +203,11 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             }
             ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, SettingsTextV2.ChoiceHint, OnPickerChosen, sample, preview);
         }
-        else OptionSheet.Show(model);
     }
 
     /// <summary>TVSettingsView.swift:380-416 dismissPicker / restorePickerFocus: the sheet closes, the row that opened it is focused.</summary>
     private void ClosePicker()
     {
-        OptionSheet.Hide();
         _sheet = null;
         _subtitlePicker = null;
         if (_sheetRow is { } row) FocusTarget(row);
@@ -394,12 +247,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         if (SignOutPrompt.Dismiss()) return true;
         if (ResetPrompt.Dismiss()) return true;
         if (LinkPrompt.Dismiss()) return true;
-        // TVSettingsPickerSheet's onExitCommand: Back closes the open sheet, and only the sheet.
-        if (OptionSheet.IsOpen)
-        {
-            ClosePicker();
-            return true;
-        }
         if (CloseCustomAccentV2() || CloseAccentV2()) return true;
         if (CloseModalV2())
         {
@@ -408,11 +255,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             _sheetRow = null;
             return true;
         }
-        if (UsingSettingsV2) return BackV2();
-        // TvSettingsScreen.kt's BackHandler: detail -> category; category/account/sign-out -> Home.
-        if (SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, DetailPane)) FocusTarget(SelectedCategory);
-        else if (Frame.CanGoBack) Frame.GoBack();
-        return true;
+        return BackV2();
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -426,7 +269,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         }
         var vertical = SettingsInput.VerticalStep(e.Key);
         var horizontal = SettingsInput.HorizontalStep(e.Key);
-        var focused = FocusManager.GetFocusedElement() as DependencyObject;
         if (_modalV2 is not null)
         {
             if (_customSwatchesV2.Length > 0 && (vertical != 0 || horizontal != 0)) MoveCustomAccentV2(horizontal, vertical);
@@ -444,56 +286,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;
             return;
         }
-        if (UsingSettingsV2)
-        {
-            MoveFocusV2(e, vertical, horizontal);
-            return;
-        }
-        // The open sheet owns every key: Up/Down walk its rows and stop at its ends, Left/Right/Tab go nowhere.
-        if (OptionSheet.IsOpen)
-        {
-            if (vertical != 0)
-            {
-                OptionSheet.Move(vertical);
-                e.Handled = true;
-            }
-            if (horizontal != 0 || e.Key == VirtualKey.Tab) e.Handled = true;
-            return;
-        }
-        if (SettingsInput.IsWithin(focused, CategoryRail))
-        {
-            Control[] rail = new Control[] { AccountButton, GeneralCategory, PlaybackCategory, SubtitlesCategory, ServerCategory, SignOutButton }
-                .Where(item => item.Visibility == Visibility.Visible).ToArray();
-            if (vertical != 0)
-            {
-                var index = Array.FindIndex(rail, item => SettingsInput.IsWithin(focused, item));
-                if (vertical < 0 && index == 0 && focused is not null && BackBar.FocusFrom(focused))
-                {
-                    e.Handled = true;
-                    return;
-                }
-                FocusTarget(rail[Math.Clamp(index + vertical, 0, rail.Length - 1)]);
-                e.Handled = true;
-            }
-            else if (horizontal != 0)
-            {
-                if (horizontal > 0 && (SettingsInput.IsWithin(focused, GeneralCategory) || SettingsInput.IsWithin(focused, PlaybackCategory)
-                    || SettingsInput.IsWithin(focused, SubtitlesCategory) || SettingsInput.IsWithin(focused, ServerCategory))) FocusTarget(DetailActions[0]);
-                e.Handled = true;
-            }
-        }
-        else if (SettingsInput.IsWithin(focused, DetailPane))
-        {
-            if (horizontal < 0) FocusTarget(SelectedCategory);
-            if (vertical != 0)
-            {
-                var actions = DetailActions;
-                var index = Array.FindIndex(actions, item => SettingsInput.IsWithin(focused, item));
-                FocusTarget(actions[Math.Clamp(index + vertical, 0, actions.Length - 1)]);
-            }
-            if (horizontal != 0 || vertical != 0) e.Handled = true;
-        }
-        if (e.Key == VirtualKey.Tab) e.Handled = true;
+        MoveFocusV2(e, vertical, horizontal);
     }
 
     private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
@@ -518,10 +311,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
                 !SettingsInput.IsWithin(e.NewFocusedElement, palette))
             {
                 if (!e.TrySetNewFocusedElement(_swatchesV2[_swatchIndexV2])) e.Cancel = true;
-            }
-            if (OwnsSettings && OptionSheet.IsOpen && !SettingsInput.IsWithin(e.NewFocusedElement, OptionSheet))
-            {
-                if (OptionSheet.FocusTarget is not { } option || !e.TrySetNewFocusedElement(option)) e.Cancel = true;
             }
         }
         catch (Exception error) { Log.Error("Settings picker focus", error); }
@@ -568,7 +357,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     {
         var automatic = AppSettings.OpenProfileAutomatically;
         ProfileSelectionButton.Value = ProfileLaunch.Label(automatic);
-        ProfileSelectionDescription.Text = ProfileLaunch.Description(automatic);
         RefreshRowsV2();
     }
 
@@ -616,20 +404,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         finally { if (ReferenceEquals(_autoPlayRead, read)) _autoPlayRead = null; }
     }
 
-    private void UpdateAutoPlay()
-    {
-        var setting = _client?.Settings.AutoPlayNext ?? new BooleanSetting(true);
-        AutoPlayButton.Value = setting.Value ? "On" : "Off";
-        AutoPlayDescription.Text = (setting.Value
-            ? "When an episode ends, the next one plays after a short countdown."
-            : "When an episode ends, Up Next waits for you to choose the next episode.")
-            + (setting.DeviceOverride ? " This Xbox uses its own setting." : string.Empty);
-        var profileShown = setting.DeviceOverride;
-        if (!profileShown && SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, AutoPlayProfileButton))
-            FocusTarget(AutoPlayButton);
-        AutoPlayProfileButton.Visibility = profileShown ? Visibility.Visible : Visibility.Collapsed;
-        RefreshRowsV2();
-    }
+    private void UpdateAutoPlay() => RefreshRowsV2();
 
     private void UpdateHardwareDecoding()
     {
@@ -685,22 +460,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         RefreshRowsV2();
     }
 
-    /// <summary>TvSettingsScreen.kt: the switch stores a value for this device (scope profile_device).</summary>
-    private async void OnAutoPlayClick(object sender, RoutedEventArgs e)
-    {
-        if (!OwnsSettings || _autoPlayBusy || _client is not { } client) return;
-        _returnTarget = AutoPlayButton;
-        await ChangeAutoPlayAsync(client, () => client.Settings.SetAutoPlayNextAsync(!client.Settings.AutoPlayNext.Value));
-    }
-
-    /// <summary>"Use profile setting": delete this device's value so the profile's applies again.</summary>
-    private async void OnAutoPlayProfileClick(object sender, RoutedEventArgs e)
-    {
-        if (!OwnsSettings || _autoPlayBusy || _client is not { } client) return;
-        FocusTarget(AutoPlayButton);
-        await ChangeAutoPlayAsync(client, () => client.Settings.UseProfileSettingAsync());
-    }
-
     private async Task ChangeAutoPlayAsync(SiloClient client, Func<Task<BooleanSetting>> change)
     {
         _autoPlayBusy = true;
@@ -741,11 +500,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     {
         NextUpButton.Value = NextUpPromptChoices.Label(_client?.Settings.NextUpPromptSeconds.Value ?? NextUpPromptChoices.Default);
         IntroSkipButton.Value = IntroSkipModes.Label(_client?.Settings.IntroSkip.Value ?? IntroSkipModes.Default);
-        var credits = _client?.Settings.AutoSkipCredits ?? new BooleanSetting(false);
-        SkipCreditsButton.Value = credits.Value ? "On" : "Off";
-        if (!credits.DeviceOverride && SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, SkipCreditsProfileButton))
-            FocusTarget(SkipCreditsButton);
-        SkipCreditsProfileButton.Visibility = credits.DeviceOverride ? Visibility.Visible : Visibility.Collapsed;
         RefreshRowsV2();
     }
 
@@ -773,22 +527,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         ChangeEpisodeSettingAsync(client, "Skip Intros", () => id == SettingsChoice.UseProfileId
             ? client.Settings.UseProfileIntroSkipModeAsync()
             : IntroSkipModes.FromWire(id) is { } mode ? client.Settings.SetIntroSkipModeAsync(mode) : Task.CompletedTask);
-
-    /// <summary>TvSettingsScreen.kt SettingsToggleRow: the switch stores a value for this device (scope profile_device).</summary>
-    private async void OnSkipCreditsClick(object sender, RoutedEventArgs e)
-    {
-        if (!OwnsSettings || _client is not { } client) return;
-        _returnTarget = SkipCreditsButton;
-        await ChangeEpisodeSettingAsync(client, "Skip Credits", () => client.Settings.SetAutoSkipCreditsAsync(!client.Settings.AutoSkipCredits.Value));
-    }
-
-    /// <summary>UseProfileSettingRow: focus goes back to the switch above before the row leaves (skipCreditsFocus).</summary>
-    private async void OnSkipCreditsProfileClick(object sender, RoutedEventArgs e)
-    {
-        if (!OwnsSettings || _client is not { } client) return;
-        FocusTarget(SkipCreditsButton);
-        await ChangeEpisodeSettingAsync(client, "Skip Credits", () => client.Settings.UseProfileAutoSkipCreditsAsync());
-    }
 
     private async Task ChangeEpisodeSettingAsync(SiloClient client, string name, Func<Task> change)
     {
@@ -856,8 +594,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         FontFamilyButton.Value = SubtitleAppearanceOptions.FontFamilyLabel(appearance.FontFamily);
         FontColorButton.Value = SubtitleAppearanceOptions.FontColorLabel(appearance.FontColor);
         TextOpacityButton.Value = SubtitleAppearanceOptions.Percent(appearance.TextOpacity);
-        if (!setting.TextOpacitySupported && SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, TextOpacityButton))
-            FocusTarget(FontColorButton);
         TextOpacityButton.Visibility = Shown(setting.TextOpacitySupported);
         TextOutlineButton.Value = OnOff(appearance.TextOutline);
         OutlineColorButton.Value = SubtitleAppearanceOptions.OutlineColorLabel(appearance.TextOutlineColor);
@@ -866,10 +602,8 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         BackgroundColorButton.Value = SubtitleAppearanceOptions.BackgroundColorLabel(appearance.BackgroundColor);
         PositionButton.Value = SubtitleAppearanceOptions.PositionLabel(appearance.Position);
         // settings_subtitles_scopeDevice / settings_subtitles_scopeProfile.
-        SubtitleScopeFooter.Text = setting.DeviceOverride ? "Only on this device." : "Saved for this profile on all devices.";
         var effective = settings?.EffectiveAppearance(settings.MatchDevice ? SystemCaptions.Read() : null) ?? appearance;
-        UpdateSubtitlePreview(effective);
-        if (UsingSettingsV2) _updateSampleV2?.Invoke(effective);
+        _updateSampleV2?.Invoke(effective);
         RefreshRowsV2();
     }
 
@@ -880,10 +614,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     /// colour and text opacity; a four-way 1px outline for Text Outline or the Outline style; the box only for Box; at the
     /// top, or 7 (18 for Lower Third) above the bottom.
     /// </summary>
-    private void UpdateSubtitlePreview(SubtitleAppearance appearance) =>
-        PaintSubtitlePreview(appearance, SubtitlePreviewText,
-            [SubtitlePreviewOutline1, SubtitlePreviewOutline2, SubtitlePreviewOutline3, SubtitlePreviewOutline4], SubtitlePreviewBox);
-
     private static void PaintSubtitlePreview(SubtitleAppearance appearance, TextBlock sample,
         TextBlock[] outlines, Border sampleBox)
     {
@@ -1051,12 +781,10 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     private void UpdateConnection()
     {
-        var focused = FocusManager.GetFocusedElement() as DependencyObject;
         var speed = _client?.Playback.Speed;
         var view = ConnectionSettings.Build(_client?.Settings.BufferingQuality ?? new BufferingQualitySetting(), speed?.Connection,
             speed?.Schedule is not null, speed?.Metered == true, _testing, _notice, DateTimeOffset.UtcNow, TimeZoneInfo.Local);
-        StreamingGroup.Visibility = Shown(view.StreamingShown);
-        BufferingQualityButton.Visibility = BufferingQualityDescription.Visibility = Shown(view.ModeShown);
+        BufferingQualityButton.Visibility = Shown(view.ModeShown);
         BufferingQualityButton.Value = view.ModeValue;
         LearnedLimitButton.Visibility = Shown(view.LearnedLimit is not null);
         LearnedLimitButton.Label = view.LearnedLimit ?? string.Empty;
@@ -1069,9 +797,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         SetLine(ConnectionNotice, view.Notice);
         SetLine(ConnectionBudget, view.Budget);
         RefreshRowsV2();
-        // A row that left with focus hands it to the row above it, as the official app does after Reset.
-        foreach (var row in new Control[] { BufferingQualityButton, LearnedLimitButton, ConnectionSpeedButton })
-            if (row.Visibility == Visibility.Collapsed && SettingsInput.IsWithin(focused, row)) FocusTarget(ResetFocusTarget);
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
@@ -1125,7 +850,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         if (OwnsSettings && client.ProfileId == profileId)
         {
             _resetFailed = !reset;
-            _speedResetV2 = UsingSettingsV2 && reset;
+            _speedResetV2 = reset;
             UpdateConnection();
         }
         if (reset) await ReadConnectionAsync(client, profileId);
@@ -1165,12 +890,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             _modeBusy = false;
             if (OwnsSettings && client.ProfileId == profileId) UpdateConnection();
         }
-    }
-
-    private void OnSignOutFocus(object sender, RoutedEventArgs e)
-    {
-        // TvSettingsScreen.kt hides the category selection while the bottom rail action owns focus.
-        foreach (var (_, row) in Categories) row.IsChecked = false;
     }
 
     private void OnSignOutClick(object sender, RoutedEventArgs e)

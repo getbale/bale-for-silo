@@ -32,13 +32,11 @@ public sealed partial class SettingsPage
 
     private void BuildFrameV2()
     {
-        SettingsContent.Visibility = Visibility.Collapsed;
         var frame = new Grid
         {
             Margin = new Thickness(Metrics.ContentLeft, Metrics.SearchHeaderTop,
                 Metrics.Platform.Width - Metrics.ContentRight, Metrics.Platform.Height - Metrics.SafeBottom),
         };
-        _frameV2 = frame;
         Root.Children.Insert(0, frame);
         frame.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Metrics.PageTitle.LineHeight + Metrics.GapLarge) });
         frame.RowDefinitions.Add(new RowDefinition());

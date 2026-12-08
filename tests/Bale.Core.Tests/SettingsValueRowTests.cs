@@ -88,35 +88,6 @@ public class SettingsValueRowTests
     }
 
     [Fact]
-    public void EverySettingsValueAndActionRowIsTheSharedRow()
-    {
-        var page = Page("SettingsPage.xaml").Root!;
-        var rows = page.Descendants(Controls + "SettingsValueRow").ToList();
-        Assert.Equal(32, rows.Count);
-        // No pane row builds the label/value grid by hand any more: the Button value row style is left to the rail's
-        // account row (based on it); Reset Appearance is the destructive row.
-        Assert.DoesNotContain(page.Descendants(), element => (string?)element.Attribute("Style") == "{StaticResource SkylineSettingsValueRowStyle}");
-        Assert.DoesNotContain(page.Descendants(), element => (string?)element.Attribute("Style") == "{StaticResource SkylineSettingsValueTextStyle}");
-        var buttons = Named(page, "DetailContent").Descendants(Ui + "Button").Select(button => (string?)button.Attribute(Xaml + "Name"));
-        Assert.Equal(["ResetAppearanceButton"], buttons);
-        var code = Source("SettingsPage.xaml.cs");
-        foreach (var row in rows)
-        {
-            var name = (string)row.Attribute(Xaml + "Name")!;
-            // Rows carry their text as Label / Value, never as element content, and take the implicit style.
-            Assert.False(row.HasElements, name);
-            Assert.Null(row.Attribute("Style"));
-            Assert.NotNull(row.Attribute("Click"));
-            // A label is markup's, else the code's (a Bale.Core title, or the learned limit's line).
-            Assert.True(row.Attribute("Label") is not null || code.Contains(name + ".Label = ", StringComparison.Ordinal), name);
-        }
-        // Every row the pane's Up/Down walk is one of them, so focus never leaves the column.
-        var actions = Regex.Matches(code[code.IndexOf("private Control[] DetailActions", StringComparison.Ordinal)..
-            code.IndexOf("private SettingsCategory CategoryOf", StringComparison.Ordinal)], @"\b(\w+Button)\b").Select(match => match.Groups[1].Value).ToHashSet();
-        Assert.Subset(rows.Select(row => (string)row.Attribute(Xaml + "Name")!).Append("ResetAppearanceButton").ToHashSet(), actions);
-    }
-
-    [Fact]
     public void AccountsBuildsItsRowsFromTheSharedRow()
     {
         var code = Source("ServerListPage.xaml.cs");

@@ -47,7 +47,7 @@ public sealed partial class ConnectionDialog : UserControl
             message: $"Your password and what you watch will be sent unencrypted to {host}. Only do this on a network you trust.",
             primaryLabel: "Connect",
             secondaryLabel: "Cancel",
-            initialFocus: LayoutV2.Enabled ? SkylineModalDialogAction.Secondary : SkylineModalDialogAction.Primary,
+            initialFocus: SkylineModalDialogAction.Secondary,
             primaryDismisses: false,
             secondaryDismisses: true);
     }
@@ -77,7 +77,7 @@ public sealed partial class ConnectionDialog : UserControl
             primaryLabel: "Cancel",
             secondaryLabel: "Sign in again",
             destructiveLabel: "Sign Out",
-            initialFocus: LayoutV2.Enabled ? SkylineModalDialogAction.Primary : SkylineModalDialogAction.Secondary,
+            initialFocus: SkylineModalDialogAction.Primary,
             primaryDismisses: true);
     }
 
@@ -90,7 +90,7 @@ public sealed partial class ConnectionDialog : UserControl
             message: "This cannot be undone.",
             primaryLabel: "Cancel",
             destructiveLabel: "Delete profile",
-            initialFocus: LayoutV2.Enabled ? SkylineModalDialogAction.Primary : SkylineModalDialogAction.Destructive,
+            initialFocus: SkylineModalDialogAction.Primary,
             primaryDismisses: true);
     }
 

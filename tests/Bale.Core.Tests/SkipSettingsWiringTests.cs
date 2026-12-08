@@ -40,14 +40,6 @@ public class SkipSettingsWiringTests
     [Fact]
     public void SettingsOffersSkipIntrosAndSkipCreditsInTheEpisodesGroup()
     {
-        var page = XDocument.Parse(Read("SettingsPage.xaml"));
-        var group = Named(page, "AutoPlayButton").Parent!;
-        var rows = group.Elements().Select(element => element.Attribute(Xaml + "Name")?.Value).Where(name => name is not null).ToList();
-        // TvSettingsScreen.kt's Episodes order: Auto-Play (and its Use Profile Setting), Show Next Up, then Skip Intros, Skip
-        // Credits and Skip Credits' Use Profile Setting, shown only while this Xbox has its own value.
-        Assert.Equal(["AutoPlayButton", "AutoPlayProfileButton", "AutoPlayDescription", "NextUpButton", "IntroSkipButton",
-            "SkipCreditsButton", "SkipCreditsProfileButton"], rows);
-        Assert.Equal("Collapsed", Named(page, "SkipCreditsProfileButton").Attribute("Visibility")?.Value);
         // TvSettingsScreen.kt PlaybackPicker.IntroSkipMode on the shared sheet: "Use profile setting" leads, then the three modes,
         // the first checked while this Xbox has no value of its own (profileLayered), else this Xbox's mode.
         var picker = IntroSkipModes.Picker(new IntroSkipSetting());
@@ -59,21 +51,24 @@ public class SkipSettingsWiringTests
         Assert.Equal(2, IntroSkipModes.Picker(new IntroSkipSetting(IntroSkipMode.Ask, DeviceOverride: true)).FocusIndex);
 
         var code = Read("SettingsPage.cs.txt");
-        Assert.Contains("AutoPlayButton, AutoPlayProfileButton,\n                NextUpButton, IntroSkipButton, SkipCreditsButton, SkipCreditsProfileButton,", code);
+        var rows = Read("SettingsRowsV2.txt");
+        InOrder(rows, "AddHeaderV2(playback, SettingsTextV2.Episodes);",
+            "AddBooleanPicker(SettingsTextV2.AutoPlay, AutoPlayButton,",
+            "AddValueRow(playback, SettingsTextV2.NextUp, NextUpButton,",
+            "AddValueRow(playback, SettingsTextV2.SkipIntros, IntroSkipButton,",
+            "AddBooleanPicker(SettingsTextV2.SkipCredits, SkipCreditsButton,",
+            "client.Settings.UseProfileAutoSkipCreditsAsync()");
         Assert.Contains("ShowPicker(SettingsSheet.IntroSkip, IntroSkipButton, IntroSkipModes.Picker(_client?.Settings.IntroSkip ?? new IntroSkipSetting()));",
             Section(code, "private void OnIntroSkipClick(", "private Task ChangeIntroSkipAsync("));
         InOrder(Section(code, "private async void OnPickerChosen(", "public bool OnBack()"), "ClosePicker();",
             "case SettingsSheet.IntroSkip when client is not null: await ChangeIntroSkipAsync(client, id);");
-        InOrder(Section(code, "private Task ChangeIntroSkipAsync(", "private async void OnSkipCreditsClick("),
+        InOrder(Section(code, "private Task ChangeIntroSkipAsync(", "private async Task ChangeEpisodeSettingAsync("),
             "id == SettingsChoice.UseProfileId", "client.Settings.UseProfileIntroSkipModeAsync()", "client.Settings.SetIntroSkipModeAsync(mode)");
-        InOrder(Section(code, "private async void OnSkipCreditsProfileClick(", "private async Task ChangeEpisodeSettingAsync("),
-            "FocusTarget(SkipCreditsButton);", "client.Settings.UseProfileAutoSkipCreditsAsync()");
     }
 
     [Fact]
     public void ShowNextUpIsAProfileLayeredPickerOfTheTvChoices()
     {
-        var page = XDocument.Parse(Read("SettingsPage.xaml"));
         // TvSettingsScreen.kt PlaybackPicker.NextUpPrompt on the shared sheet: "Use profile setting" leads, then
         // NextUpPromptOptions, each labelled as the row's value is.
         var picker = NextUpPromptChoices.Picker(new IntegerSetting(NextUpPromptChoices.Default));
@@ -90,7 +85,7 @@ public class SkipSettingsWiringTests
         Assert.Equal(("60", 4), (minute.SelectedId, minute.FocusIndex));
         var slider = NextUpPromptChoices.Picker(new IntegerSetting(45, DeviceOverride: true));
         Assert.Equal(((string?)null, 0), (slider.SelectedId, slider.FocusIndex));
-        Assert.Equal("OnNextUpClick", Named(page, "NextUpButton").Attribute("Click")?.Value);
+        Assert.Contains("AddValueRow(playback, SettingsTextV2.NextUp, NextUpButton, OnNextUpClick);", Read("SettingsRowsV2.txt"));
 
         var code = Read("SettingsPage.cs.txt");
         Assert.Contains("NextUpPromptChoices.Picker(_client?.Settings.NextUpPromptSeconds ?? new IntegerSetting(NextUpPromptChoices.Default))",

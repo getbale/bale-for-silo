@@ -134,11 +134,6 @@ internal sealed partial class DebugServer
     private static ScrollRowTarget? FocusedScrollRow(out string error)
     {
         error = string.Empty;
-        if (!LayoutV2.Enabled)
-        {
-            error = "layout v2 is off\n";
-            return null;
-        }
 
         if (FocusManager.GetFocusedElement() is not DependencyObject focus)
         {

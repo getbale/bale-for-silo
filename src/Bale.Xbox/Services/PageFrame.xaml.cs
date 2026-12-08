@@ -192,7 +192,7 @@ public sealed partial class PageFrame : Frame
 #endif
         incoming.Child = e.Content as UIElement;
         // Settings v2 is an opaque screen. A crossfade would show the outgoing page through it.
-        if (LayoutV2.Enabled && e.Content is SettingsPage)
+        if (e.Content is SettingsPage)
         {
             FinishTransition();
             return;

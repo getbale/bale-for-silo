@@ -220,14 +220,13 @@ internal sealed class CardMenuHost
             _profile = profile;
             // A focusable Android Popup leaves its card enabled and visually focused. Block input
             // without UWP's disabled-content dimming, then suppress the card's ordinary blur styling.
-            if (LayoutV2.Enabled) CardFocus.ApplyRingOnly(origin, focused: false);
-            else CardFocus.Retain(origin);
+            CardFocus.ApplyRingOnly(origin, focused: false);
             _surfaceHitTestVisible = _surface.IsHitTestVisible;
             _surfaceBlocked = true;
             _surface.IsHitTestVisible = false;
             // A landing page sits under the shell bar. Put its v2 scrim and panel above both while
             // continuing to route hold-Select release and Menu/Back through this card host.
-            _shellPanel = LayoutV2.Enabled ? ShellPage.Current?.GetCardMenuOverlay(_page) : null;
+            _shellPanel = ShellPage.Current?.GetCardMenuOverlay(_page);
             if (_shellPanel is { } shellPanel)
             {
                 shellPanel.PreviewKeyDown += OnKeyDown;
@@ -350,8 +349,8 @@ internal sealed class CardMenuHost
         _reader = reader;
         reader.Dismissed += OnReaderDismissed;
         HideMenu();
-        CardFocus.Release(origin, clearVisuals: !LayoutV2.Enabled);
-        if (LayoutV2.Enabled) CardFocus.ApplyRingOnly(origin, focused: false);
+        CardFocus.Release(origin, clearVisuals: false);
+        CardFocus.ApplyRingOnly(origin, focused: false);
         var generation = _generation;
         var profile = client.ProfileId;
         var content = SynopsisReaderContent.FromCard(card);
@@ -367,7 +366,7 @@ internal sealed class CardMenuHost
 
             var detail = await load;
             if (!StillReading()) return;
-            content = SynopsisReaderContent.FromCard(card, detail, fillPartialFacts: LayoutV2.Enabled);
+            content = SynopsisReaderContent.FromCard(card, detail, fillPartialFacts: true);
             if (reader.IsOpen) reader.SetReaderContent(content);
             else reader.ShowReader(content);
         }

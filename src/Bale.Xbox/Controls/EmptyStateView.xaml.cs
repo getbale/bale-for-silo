@@ -2,7 +2,6 @@ using Bale.Core.Browse;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Path = Windows.UI.Xaml.Shapes.Path;
 
 namespace Bale.Xbox.Controls;
 
@@ -15,19 +14,16 @@ public sealed partial class EmptyStateView : UserControl
     public EmptyStateView()
     {
         InitializeComponent();
-        if (LayoutV2.Enabled)
-        {
-            LegacyMessage.Children.Clear();
-            Content = LayoutV2.ScreenCentredMessage(Title, Body, ClearFiltersButton, out var message);
-            MessageBlock = message;
-            MinHeight = 0;
-            HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            VerticalContentAlignment = VerticalAlignment.Stretch;
-            Margin = new Thickness(0);
-        }
+        MessageContent.Children.Clear();
+        Content = LayoutV2.ScreenCentredMessage(Title, Body, ClearFiltersButton, out var message);
+        MessageBlock = message;
+        MinHeight = 0;
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
+        Margin = new Thickness(0);
     }
 
-    internal FrameworkElement? MessageBlock { get; }
+    internal FrameworkElement MessageBlock { get; }
 
     internal void MoveToViewport(Panel previousHost, Grid viewport)
     {
@@ -57,11 +53,6 @@ public sealed partial class EmptyStateView : UserControl
             return;
         }
 
-        if (!LayoutV2.Enabled)
-        {
-            foreach (var (icon, path) in Icons())
-                path.Visibility = icon == state.Icon ? Visibility.Visible : Visibility.Collapsed;
-        }
 
         Title.Text = state.Title;
         Body.Text = state.Body ?? string.Empty;
@@ -69,20 +60,6 @@ public sealed partial class EmptyStateView : UserControl
         ClearFiltersButton.Visibility = state.ClearFilters ? Visibility.Visible : Visibility.Collapsed;
         Visibility = Visibility.Visible;
     }
-
-    private (MediaGridEmptyIcon Icon, Path Path)[] Icons() =>
-    [
-        (MediaGridEmptyIcon.Movies, MoviesIcon),
-        (MediaGridEmptyIcon.Series, SeriesIcon),
-        (MediaGridEmptyIcon.Audiobooks, AudiobooksIcon),
-        (MediaGridEmptyIcon.Filter, FilterIcon),
-        (MediaGridEmptyIcon.Stack, StackIcon),
-        (MediaGridEmptyIcon.Unavailable, UnavailableIcon),
-        (MediaGridEmptyIcon.Collections, CollectionsIcon),
-        (MediaGridEmptyIcon.History, HistoryIcon),
-        (MediaGridEmptyIcon.Watchlist, WatchlistIcon),
-        (MediaGridEmptyIcon.Favorites, FavoritesIcon),
-    ];
 
     private void OnClearFiltersClick(object sender, RoutedEventArgs e) => ClearFiltersRequested?.Invoke();
 }

@@ -71,73 +71,18 @@ public class SubtitleSettingsWiringTests
     }
 
     [Fact]
-    public void TheSubtitlesCategorySitsBetweenPlaybackAndServer()
-    {
-        var page = XDocument.Parse(Read("SettingsPage.xaml"));
-        var rail = Named(page, "GeneralCategory").Parent!.Elements().Select(element => (string?)element.Attribute(Xaml + "Name")).ToList();
-        Assert.Equal(["GeneralCategory", "PlaybackCategory", "SubtitlesCategory", "ServerCategory"], rail);
-        var category = Named(page, "SubtitlesCategory");
-        // TvSettingsCategory.Subtitles: settings_subtitles and settings_rail_subtitles; the ClosedCaption glyph.
-        Assert.Equal("Subtitles", category.Attribute("Content")?.Value);
-        Assert.Equal("Language and appearance", category.Attribute("Tag")?.Value);
-        Assert.Equal("Collapsed", Named(page, "SubtitlesHeaderIcon").Attribute("Visibility")?.Value);
-
-        var theme = XDocument.Parse(Read("Skyline.xaml"));
-        var style = theme.Root!.Elements().Single(element => (string?)element.Attribute(Xaml + "Key") == "SkylineSettingsCategoryStyle");
-        Assert.Equal(Named(page, "SubtitlesHeaderIcon").Attribute("Data")?.Value, Named(style, "SubtitlesGlyph").Attribute("Data")?.Value);
-        Assert.Contains(Named(style, "SubtitlesIcon").Descendants(Ui + "Setter"), setter => setter.Attribute("Target")?.Value == "SubtitlesGlyph.Visibility");
-        Assert.Contains(Named(style, "Focused").Descendants(Ui + "Setter"),
-            setter => setter.Attribute("Target")?.Value == "SubtitlesGlyph.Fill" && setter.Attribute("Value")?.Value == "Black");
-
-        var code = Read("SettingsPage.cs.txt");
-        Assert.Contains("VisualStateManager.GoToState(SubtitlesCategory, \"SubtitlesIcon\", false);", code);
-        Assert.Contains("{ AccountButton, GeneralCategory, PlaybackCategory, SubtitlesCategory, ServerCategory, SignOutButton }", code);
-        // settings_blurb_subtitles.
-        Assert.Contains("SettingsCategory.Subtitles => (\"Subtitles\", \"Language, behavior, and on-screen appearance.\"),", code);
-        Assert.Contains("SubtitlesCategory.Visibility = visible.Contains(SettingsCategory.Subtitles)", code);
-    }
-
-    [Fact]
     public void ThePaneHasAndroidsRowsInOrder()
     {
-        var page = XDocument.Parse(Read("SettingsPage.xaml"));
-        var pane = Named(page, "SubtitlesPane");
-        Assert.Equal("Collapsed", pane.Attribute("Visibility")?.Value);
-        var buttons = RowsOf(pane).Select(element => (string?)element.Attribute(Xaml + "Name")).ToList();
-        Assert.Equal(Rows, buttons);
-        Assert.Equal(["PROFILE", "APPEARANCE"], pane.Elements().SelectMany(group => group.Elements(Ui + "TextBlock").Take(1))
-            .Select(header => header.Attribute("Text")?.Value));
-
-        // Each picker row's Tag names a Bale.Core SubtitlePicker once, and its label is that sheet's title.
-        var pickers = new List<SubtitlePicker>();
-        foreach (var button in RowsOf(pane).Where(element => element.Attribute("Tag") is not null))
-        {
-            Assert.True(Enum.TryParse<SubtitlePicker>(button.Attribute("Tag")!.Value, out var picker), button.Attribute("Tag")!.Value);
-            Assert.Equal("OnSubtitlePickerClick", button.Attribute("Click")?.Value);
-            Assert.Equal(SubtitleSettingsPickers.Title(picker), button.Attribute("Label")?.Value);
-            pickers.Add(picker);
-        }
-        Assert.Equal(Enum.GetValues<SubtitlePicker>(), pickers.Order());
-        // Every other row is a value row too, except Reset Appearance; the code writes each value.
-        Assert.Equal(Rows[..^1], pane.Descendants(Controls + "SettingsValueRow").Select(element => (string?)element.Attribute(Xaml + "Name")));
+        var rows = Read("SettingsRowsV2.txt");
+        InOrder(rows[rows.IndexOf("AddValueRow(subtitles,", StringComparison.Ordinal)..],
+            ["SubtitleModeButton", "SubtitleLanguageButton", .. Rows.Skip(2)]);
+        var pickers = Regex.Matches(rows, "Tag = \"(\\w+)\"")
+            .Select(match => Enum.Parse<SubtitlePicker>(match.Groups[1].Value)).Order();
+        Assert.Equal(Enum.GetValues<SubtitlePicker>(), pickers);
         var code = Read("SettingsPage.cs.txt");
         foreach (var row in Rows[..^1]) Assert.Contains(row + ".Value = ", Section(code, "private void UpdateSubtitles()", "private static string OnOff("));
-
-        // Text Opacity shows once the server's contract knows it; Reset Appearance is the destructive row; the appearance
-        // rows sit in Android's nested group, after the preview and the two switches.
-        Assert.Equal("Collapsed", Named(pane, "TextOpacityButton").Attribute("Visibility")?.Value);
-        Assert.Equal("{StaticResource SkylineSettingsDestructiveRowStyle}", Named(pane, "ResetAppearanceButton").Attribute("Style")?.Value);
-        var nested = Named(pane, "FontSizeButton").Parent!.Parent!;
-        Assert.Equal("{StaticResource SkylineSettingsNestedGroupStyle}", nested.Attribute("Style")?.Value);
-        Assert.Equal(Rows[5..], RowsOf(nested).Select(element => (string?)element.Attribute(Xaml + "Name")));
-        var appearance = Named(pane, "SubtitlePreview").Parent!.Elements().Select(element => (string?)element.Attribute(Xaml + "Name") ?? element.Name.LocalName).ToList();
-        InOrder(string.Join(",", appearance), "SubtitlePreview", "MatchDeviceButton", "DeviceOnlyButton", "Border");
-        var preview = Named(pane, "SubtitlePreview");
-        Assert.Equal(5, preview.Descendants(Ui + "TextBlock").Count(element => element.Attribute("Text")?.Value == "Subtitles will look like this"));
-
-        InOrder(Section(code, "SettingsCategory.Subtitles => new Control[]", "SettingsCategory.Server =>"), Rows);
-        // TvSubtitleSettingsPane's footer under the groups: settings_subtitles_scopeDevice / _scopeProfile.
-        Assert.Contains("SubtitleScopeFooter.Text = setting.DeviceOverride ? \"Only on this device.\" : \"Saved for this profile on all devices.\";", code);
+        Assert.Contains("TextOpacityButton.Visibility = Shown(setting.TextOpacitySupported);", code);
+        Assert.Contains("_updateSampleV2?.Invoke(effective);", code);
     }
 
     [Fact]
@@ -160,13 +105,6 @@ public class SubtitleSettingsWiringTests
             "FocusTarget(ResetAppearanceButton);", "client.SubtitleSettings.SetAppearanceAsync(SubtitleAppearance.Default)");
         // TvSettingsConfirmDialog: settings_subtitles_resetTitle / _resetMessage / _resetConfirm.
         Assert.Contains("ResetPrompt.Show(\"Reset subtitle appearance?\", \"This restores every subtitle appearance option to its default.\", \"Reset\");", code);
-        // Back closes a sheet or the dialog before it moves focus; keys and focus stay inside them.
-        InOrder(Section(code, "public bool OnBack()", "private void OnPreviewKeyDown("), "SignOutPrompt.Dismiss()", "ResetPrompt.Dismiss()",
-            "OptionSheet.IsOpen", "ClosePicker();", "FocusTarget(SelectedCategory);");
-        InOrder(Section(code, "private void OnPreviewKeyDown(", "private void OnPreviewKeyUp("), "ResetPrompt.IsOpen || LinkPrompt.IsOpen) return;",
-            "if (OptionSheet.IsOpen)", "OptionSheet.Move(vertical);");
-        InOrder(Section(code, "private void OnGettingFocus(", "private void OnAccountClick("), "OptionSheet.IsOpen", "OptionSheet.FocusTarget");
-        Assert.Contains("OptionSheet.Hide();", Section(code, "protected override void OnNavigatedFrom(", "private void OnLoaded("));
         Assert.Contains("_ = ReadSubtitlesAsync(client, _profileId);", code);
     }
 

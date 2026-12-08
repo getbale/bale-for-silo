@@ -292,16 +292,9 @@ public sealed class MediaGridTests
     [Fact]
     public void EmptyGridsShowTvosEmptyStates()
     {
-        // EmptyStateView.swift:26-47: one Path per icon, shown by state; Library Browse's Clear filters.
         var view = XDocument.Load(Path.Combine(XamlRoot, "Controls", "EmptyStateView.xaml"));
         var code = File.ReadAllText(Path.Combine(SrcRoot, "Controls", "EmptyStateView.xaml.cs"));
-        foreach (var icon in Enum.GetNames<MediaGridEmptyIcon>())
-        {
-            var path = Named(view, icon + "Icon");
-            Assert.Equal("Path", path.Name.LocalName);
-            Assert.Equal("Collapsed", (string?)path.Attribute("Visibility"));
-            Assert.Contains($"(MediaGridEmptyIcon.{icon}, {icon}Icon)", code);
-        }
+        Assert.Contains("Content = LayoutV2.ScreenCentredMessage(Title, Body, ClearFiltersButton, out var message);", code);
         Assert.Equal("{StaticResource SkylineGridEmptyClearStyle}", (string?)Named(view, "ClearFiltersButton").Attribute("Style"));
         Assert.Equal("Clear filters", (string?)Named(view, "ClearFiltersButton").Attribute("Content"));
 

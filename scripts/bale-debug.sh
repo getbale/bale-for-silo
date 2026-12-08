@@ -80,14 +80,14 @@
 #   scripts/bale-debug.sh media-fault [outage=0..600] [empty-tail=0..20]  outage: every Rust media request (range opens and blocks, HLS playlists and segments, progressive open) and open body read fails as a network error for that many seconds (0 ends it); empty-tail: the next HLS mount answers that many of a complete playlist's last segments itself with no media, as Silo does past a transcode's real end (0 disarms); memory only; no args = status + the Rust streams' recovery counters
 #   scripts/bale-debug.sh player-backend [mediaplayer|engine]   next playback attempt's player: engine (default, as in release) = IMFMediaEngine with Bale's controls, MediaPlayer only if it cannot open the stream; mediaplayer = Windows MediaPlayer; memory only; no args = status
 #   scripts/bale-debug.sh engine-target [auto|bgra|rgb10|fp16]   next engine attempt's swap-chain format (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT): auto (default, follows output-depth policy) | force bgra | rgb10 | fp16; wins over output-depth; memory only; no args = status
-#   scripts/bale-debug.sh layout [margin=tvos|48] [landing-offset=0|28] [text=tvos|floor|default] [detail-scrim=default|art] [detail-layout=default|compact] [v2=on|off] [bottom-hint=glow|ghost|off]  bottom-hint applies live; other options apply next launch
+#   scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default] [detail-scrim=default|art] [bottom-hint=glow|ghost|off]  bottom-hint applies live; other options apply next launch
 #   scripts/bale-debug.sh layout reset         clear the bottom hint now and restore remaining defaults on next launch
 #   scripts/bale-debug.sh overlays             card overlays as Silo's settings say: source (profile|server-default|built-in), preset,
 #                                               the document, computed badge sizes for poster and wide cards, the focused card's badges per position
 #   scripts/bale-debug.sh layout-check [page=auto|home|library|foryou|detail-movie|detail-series|grid] [tolerance=0..4]
 #                                               compare the resting page's layout v2 positions with LayoutTokens (info box, first-row line,
 #                                               card slots, content edges, button centre lines, nothing of the next section above 540);
-#                                               PASS/FAIL/MISS per check; exits 1 on any failure; "layout v2 is off" exits 0 (docs/debug-tools.md)
+#                                               PASS/FAIL/MISS per check; exits 1 on any failure (docs/debug-tools.md)
 #   scripts/bale-debug.sh scroll-row [offset=-4..4|slow=1..60|reset]
 #                                               the focused row or grid: no args describes it (offset, card pitch, offset in cards);
 #                                               offset=0.5 parks it half a card past its resting offset until the next key press or reset;
@@ -606,7 +606,7 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 120 "$BASE/rust"
     ;;
   layout)
-    layout_usage='usage: scripts/bale-debug.sh layout [margin=tvos|48] [landing-offset=0|28] [text=tvos|floor|default] [detail-scrim=default|art] [detail-layout=default|compact] [v2=on|off] [bottom-hint=glow|ghost|off] | layout reset'
+    layout_usage='usage: scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default] [detail-scrim=default|art] [bottom-hint=glow|ghost|off] | layout reset'
     if [[ "$#" -eq 1 ]]; then
       curl --fail-with-body -sS --max-time 5 "$BASE/layout"
     elif [[ "$#" -eq 2 && ( "$2" == reset || "$2" == reset=1 ) ]]; then
@@ -616,7 +616,7 @@ case "${1:-}" in
       declare -A layout_seen=()
       for option in "${@:2}"; do
         name=${option%%=*}
-        if [[ ! "$option" =~ ^(margin=(tvos|48)|landing-offset=(0|28)|text=(tvos|floor|default)|detail-scrim=(default|art)|detail-layout=(default|compact)|v2=(on|off)|bottom-hint=(glow|ghost|off))$ || -n "${layout_seen[$name]+seen}" ]]; then
+        if [[ ! "$option" =~ ^(margin=(tvos|48)|text=(tvos|floor|default)|detail-scrim=(default|art)|bottom-hint=(glow|ghost|off))$ || -n "${layout_seen[$name]+seen}" ]]; then
           echo "$layout_usage" >&2
           exit 2
         fi
@@ -651,7 +651,6 @@ case "${1:-}" in
       || layout_check_status=$?
     printf '%s\n' "$layout_check_out"
     (( layout_check_status == 0 )) || exit "$layout_check_status"
-    if [[ "$(head -n 1 <<<"$layout_check_out")" == 'layout v2 is off' ]]; then exit 0; fi
     [[ "$(tail -n 1 <<<"$layout_check_out")" == 'result: PASS'* ]] || exit 1
     ;;
   scroll-row)

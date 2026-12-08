@@ -12,41 +12,27 @@ namespace Bale.Xbox.Services;
 /// <summary>Persists the layout comparison switches and applies them before the first page loads.</summary>
 internal static class DebugLayoutPreview
 {
-    private const string V2Key = "debug.layout.v2";
     private const string MarginKey = "debug.layout.margin";
-    private const string LandingOffsetKey = "debug.layout.landingOffset";
     private const string TextKey = "debug.layout.text";
     private const string DetailScrimKey = "debug.layout.detailScrim";
-    private const string DetailLayoutKey = "debug.layout.detailLayout";
 
     private static string _activeMargin = "48";
-    private static string _activeOffset = "0";
     private static string _activeText = "default";
     private static string _activeDetailScrim = "default";
-    private static string _activeDetailLayout = "default";
-    internal static bool UseV2 { get; private set; }
-    internal static bool UseSharedHero => UseV2 || CompactDetail is not null;
-    private static string SavedV2 => ReadSaved(V2Key, "on");
-    internal static DetailPreviewLayout? CompactDetail { get; private set; }
     internal static bool UseArtDetailScrim => _activeDetailScrim == "art";
     private static string SavedMargin => ReadSaved(MarginKey, "default");
-    private static string SavedOffset => ReadSaved(LandingOffsetKey, "0");
     private static string SavedText => ReadSaved(TextKey, "default");
     private static string SavedDetailScrim => ReadSaved(DetailScrimKey, "default");
-    private static string SavedDetailLayout => ReadSaved(DetailLayoutKey, "default");
 
     private static string ReadSaved(string key, string fallback) =>
         ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out var value) && value is string saved ? saved : fallback;
 
     internal static void ApplySaved(Func<ResourceDictionary> getResources)
     {
-        UseV2 = SavedV2 == "on";
         var margin = SavedMargin;
-        var offset = SavedOffset;
         var text = SavedText;
         var detailScrim = SavedDetailScrim;
-        var detailLayout = SavedDetailLayout;
-        if (margin != "tvos" && offset != "28" && text != "floor" && detailScrim != "art" && detailLayout != "compact")
+        if (margin != "tvos" && text != "floor" && detailScrim != "art")
             return;
 
         try
@@ -170,8 +156,6 @@ internal static class DebugLayoutPreview
                     typeof(ListView), RailLayout.ContentInsetProperty, "SkylineRequestDetailRailStyle");
             }
 
-            if (offset == "28")
-                Override("SkylineLandingOffset", new Thickness(0, 28, 0, 0));
 
             if (text == "floor")
             {
@@ -273,47 +257,11 @@ internal static class DebugLayoutPreview
                     "SkylineDetailArtBoxStyle");
             }
 
-            DetailPreviewLayout? compact = null;
-            if (detailLayout == "compact" && !UseV2)
-            {
-                compact = new DetailPreviewLayout(key => (double)(preview.TryGetValue(key, out var value) ? value : resources[key]));
-                var screen = compact.Screen;
-                // Detail first rows that run past the bottom line with this type ramp (docs/design-review.md, "Detail first screen").
-                var past = compact.Shortfalls.Where(pair => pair.Value > 0)
-                    .Select(pair => FormattableString.Invariant($"{pair.Key} {pair.Value} epx")).ToList();
-                if (past.Count > 0)
-                    Log.Info(FormattableString.Invariant($"Compact Detail runs past y={screen.FirstRowBottom}: ") + string.Join(", ", past));
-                const double side = RailSlotLayout.XboxSafeInset;
-                // Compact geometry takes precedence over the optional legacy landing offset.
-                Override("SkylineLandingOffset", new Thickness(0));
-                Override("SkylineLandingMarqueeHeight", screen.LandingRowsTop);
-                Override("SkylineLandingRowsInset", new Thickness(0, screen.LandingRowsTop, 0, 0));
-                // One complete landing row per screen: neighbours stay off it while a row is heading-aligned.
-                Override("SkylineRowGap", new Thickness(0, 0, 0, compact.LandingRowGap));
-                Override("SkylineDetailHeroInset", new Thickness(side, screen.ActionsTop, side, 0));
-                Override("SkylineDetailSeriesHeroInset", new Thickness(side, screen.ActionsTop, side, 0));
-                Override("SkylineDetailLeafBodyInset", new Thickness(0));
-                Override("SkylineDetailSeriesBodyInset", new Thickness(0));
-                Override("SkylineDetailSeasonInset", new Thickness(side, screen.SeasonInset, side, screen.SeasonInset));
-                OverrideInset("SkylineDetailHeaderInset", new Thickness(side, 0, side, 0),
-                    typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineDetailRailHeaderLayoutStyle");
-                Override("SkylineDetailPreviewHeaderGap", screen.HeaderGap);
-                Override("SkylineDetailPreviewTrailerGap", compact.Trailers.CaptionGap);
-                OverrideDouble("SkylineDetailTrailerTitleHeight", compact.Trailers.Caption,
-                    typeof(TextBlock), FrameworkElement.HeightProperty, "SkylineDetailTrailerTitleStyle");
-                OverrideDouble("SkylineDetailTrailerSecondaryHeight", compact.Trailers.Secondary,
-                    typeof(TextBlock), FrameworkElement.HeightProperty, "SkylineDetailTrailerSecondaryStyle");
-                RailSlotTokens.AddDetailPreview(resources, preview, compact);
-            }
-
             resources.MergedDictionaries.Add(preview);
-            CompactDetail = compact;
             _activeMargin = margin == "tvos" ? "tvos" : "48";
-            _activeOffset = offset;
             _activeText = text == "floor" ? "floor" : "default";
             _activeDetailScrim = detailScrim == "art" ? "art" : "default";
-            _activeDetailLayout = compact is not null ? "compact" : "default";
-            Log.Info($"Debug layout preview applied: margin={_activeMargin} landing-offset={_activeOffset} text={_activeText} detail-scrim={_activeDetailScrim} detail-layout={_activeDetailLayout} v2={(UseV2 ? "on" : "off")}");
+            Log.Info($"Debug layout preview applied: margin={_activeMargin} text={_activeText} detail-scrim={_activeDetailScrim}");
         }
         catch (Exception ex)
         {
@@ -331,20 +279,17 @@ internal static class DebugLayoutPreview
     }
 
     internal static string Describe() =>
-        $"layout active: margin={_activeMargin} landing-offset={_activeOffset} text={_activeText} detail-scrim={_activeDetailScrim} detail-layout={_activeDetailLayout} v2={(UseV2 ? "on" : "off")} bottom-hint={BottomHint}\n" +
-        $"layout next launch: margin={SavedMargin} landing-offset={SavedOffset} text={SavedText} detail-scrim={SavedDetailScrim} detail-layout={SavedDetailLayout} v2={SavedV2}\n";
+        $"layout active: margin={_activeMargin} text={_activeText} detail-scrim={_activeDetailScrim} bottom-hint={BottomHint}\n" +
+        $"layout next launch: margin={SavedMargin} text={SavedText} detail-scrim={SavedDetailScrim}\n";
 
     internal static bool TrySet(IReadOnlyDictionary<string, string> query)
     {
         var values = ApplicationData.Current.LocalSettings.Values;
         if (query.Count == 1 && query.GetValueOrDefault("reset") == "1")
         {
-            values.Remove(V2Key);
             values.Remove(MarginKey);
-            values.Remove(LandingOffsetKey);
             values.Remove(TextKey);
             values.Remove(DetailScrimKey);
-            values.Remove(DetailLayoutKey);
             SetBottomHint("off");
             return true;
         }
@@ -352,22 +297,16 @@ internal static class DebugLayoutPreview
         if (query.Count == 0 || query.Any(option => option.Key switch
         {
             "bottom-hint" => option.Value is not ("glow" or "ghost" or "off"),
-            "v2" => option.Value is not ("on" or "off"),
             "margin" => option.Value is not ("tvos" or "48"),
-            "landing-offset" => option.Value is not ("0" or "28"),
             "text" => option.Value is not ("tvos" or "floor" or "default"),
-            "detail-layout" => option.Value is not ("default" or "compact"),
             "detail-scrim" => option.Value is not ("default" or "art"),
             _ => true,
         }))
             return false;
 
-        if (query.TryGetValue("v2", out var v2)) values[V2Key] = v2;
         if (query.TryGetValue("margin", out var margin)) values[MarginKey] = margin;
-        if (query.TryGetValue("landing-offset", out var offset)) values[LandingOffsetKey] = offset;
         if (query.TryGetValue("text", out var text)) values[TextKey] = text;
         if (query.TryGetValue("detail-scrim", out var detailScrim)) values[DetailScrimKey] = detailScrim;
-        if (query.TryGetValue("detail-layout", out var detailLayout)) values[DetailLayoutKey] = detailLayout;
         if (query.TryGetValue("bottom-hint", out var hint)) SetBottomHint(hint);
         return true;
     }
