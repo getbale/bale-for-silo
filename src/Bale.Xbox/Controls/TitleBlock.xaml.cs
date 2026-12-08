@@ -13,6 +13,7 @@ namespace Bale.Xbox.Controls;
 public sealed partial class TitleBlock : UserControl
 {
     private TextBlock? _v2Synopsis;
+    private readonly RatingBox?[] _ratingBoxes = new RatingBox?[RatingBoxes.MaxShown];
 
     public TitleBlock() => InitializeComponent();
 
@@ -71,12 +72,16 @@ public sealed partial class TitleBlock : UserControl
         var boxes = LayoutV2Editorial.RatingBoxes(metadata);
         var tokens = LayoutV2.Tokens;
         double boxesWidth = 0;
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < _ratingBoxes.Length; i++)
         {
             var (separator, slot) = i == 0 ? (RatingSeparator1, RatingSlot1) : (RatingSeparator2, RatingSlot2);
             var box = i < boxes.Count ? boxes[i] : null;
-            slot.Child = box is null ? null : RatingBoxView.Create(box, tokens);
-            slot.Visibility = box is null ? Visibility.Collapsed : Visibility.Visible;
+            if (_ratingBoxes[i] != box)
+            {
+                _ratingBoxes[i] = box;
+                slot.Child = box is null ? null : RatingBoxView.Create(box, tokens);
+                slot.Visibility = box is null ? Visibility.Collapsed : Visibility.Visible;
+            }
             // The boxes replace the old "★ 7.9" part, so the line's own separator stays between the parts.
             separator.Visibility = box is not null && (i > 0 || MetadataTail.Text.Length > 0) ? Visibility.Visible : Visibility.Collapsed;
             foreach (FrameworkElement part in new FrameworkElement[] { separator, slot })

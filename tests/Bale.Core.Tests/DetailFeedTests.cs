@@ -396,6 +396,21 @@ public class DetailFeedTests
         Assert.Empty(DetailFeed.Ratings(new CatalogItemDetail { RatingTmdb = 0 }));
     }
 
+    [Theory]
+    [InlineData("", "IMDb 7.9", "TMDB 8.3")]
+    [InlineData(""", "ratings": []""")]
+    [InlineData(""", "ratings": [{"source":"rt_critic","name":"RT","display":"95%"},{"source":"tmdb","name":"TMDB","display":"8.3"}]""", "RT 95%", "TMDB 8.3")]
+    public async Task LoadedRatingsReplaceCardRatings(string ratingsField, params string[] expected)
+    {
+        var handler = new StubHandler().Enqueue($$"""{"content_id":"item","type":"movie","rating_imdb":7.85,"rating_tmdb":8.25{{ratingsField}}}""");
+        var detail = await Feed(handler).GetAsync("item");
+        var card = HeroMetadata.FromCard(new CatalogItem { Type = "movie", RatingImdb = 6.0 });
+        var loaded = card.FillMissing(HeroMetadata.FromDetail(detail));
+
+        Assert.Single(RatingBoxes.Choose(card.Ratings));
+        Assert.Equal(expected, RatingBoxes.Choose(loaded.Ratings).Select(box => $"{box.SourceName} {box.Score}"));
+    }
+
     [Fact]
     public void DetailMetadataKeepsTheServersRatingOrderAndEpisodesUseTheSeries()
     {
@@ -413,5 +428,15 @@ public class DetailFeedTests
         var leaf = Feed().ToDetail(new CatalogItemDetail { Type = "episode", RatingTmdb = 6.0 });
         Assert.Equal(detail.Ratings, HeroMetadata.FromEpisode(leaf, detail).Ratings);
         Assert.Equal(leaf.Ratings, HeroMetadata.FromEpisode(leaf, Feed().ToDetail(new CatalogItemDetail { Type = "series" })).Ratings);
+    }
+
+    [Fact]
+    public void EpisodeHeroUsesTheEpisodesOwnRatingsEvenWhenTheServerListIsEmpty()
+    {
+        var feed = Feed();
+        var series = feed.ToDetail(new CatalogItemDetail { Type = "series", RatingTmdb = 8.0 });
+        var leaf = feed.ToDetail(new CatalogItemDetail { Type = "episode", RatingImdb = 7.0, Ratings = [] });
+
+        Assert.Empty(RatingBoxes.Choose(HeroMetadata.FromEpisode(leaf, series, useSeriesRatings: false).Ratings));
     }
 }

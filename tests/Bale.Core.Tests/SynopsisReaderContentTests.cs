@@ -57,7 +57,19 @@ public class SynopsisReaderContentTests
         };
 
         Assert.Equal("2025 · 2 Seasons · PG · Genre A · Genre B · TMDB 7.5", SynopsisReaderContent.FromCard(card, detail).Facts);
-        Assert.Equal("2025 · Genre A", SynopsisReaderContent.FromCard(card, detail, fillPartialFacts: false).Facts);
+        Assert.Equal("2025 · Genre A · TMDB 7.5", SynopsisReaderContent.FromCard(card, detail, fillPartialFacts: false).Facts);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CardReaderReplacesTheCardRatingsWhenDetailLoads(bool fillPartialFacts)
+    {
+        var detail = Detail with { Ratings = [new("rt_critic", "RT", "95%")] };
+        Assert.Equal("2026 · 1h 30m · PG · Genre A · Genre B · RT 95%",
+            SynopsisReaderContent.FromCard(Card, detail, fillPartialFacts).Facts);
+        Assert.Equal("2026 · 1h 30m · PG · Genre A · Genre B",
+            SynopsisReaderContent.FromCard(Card, detail with { Ratings = [] }, fillPartialFacts).Facts);
     }
 
     [Fact]

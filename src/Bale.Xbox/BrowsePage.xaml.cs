@@ -939,7 +939,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
 
     private void ShowFacts(MediaCard card) => LandingHero()?.ShowLanding(card);
 
-    /// <summary>The credit arrives with the title's detail, which the card's neighbours already preloaded.</summary>
+    /// <summary>The ratings and credit arrive with the title's detail, which the card's neighbours already preloaded.</summary>
     private async Task ShowDetailLineAsync(string key, MediaCard card)
     {
         if (Session.Client is not { } client || card.IsCollection)
@@ -952,13 +952,12 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
             var detail = await client.Detail.GetAsync(card.ContentId);
             if (_shownMarquee?.Key != key || !ReferenceEquals(client, Session.Client)) return;
 
-            var episode = detail.Type == "episode";
-            LandingHero()?.EnrichLanding(card.ContentId, episode ? HeroMetadata.FromEpisode(detail, null) : null, detail.CreditLine);
+            LandingHero()?.EnrichLanding(card.ContentId, detail);
             if (detail.SeriesEntry is { } entry)
             {
                 var parent = await client.Detail.GetAsync(entry.SeriesId);
                 if (_shownMarquee?.Key == key && ReferenceEquals(client, Session.Client) && parent.IsSeries)
-                    LandingHero()?.EnrichLanding(card.ContentId, episode ? HeroMetadata.FromEpisode(detail, parent) : null, parent.CreditLine);
+                    LandingHero()?.EnrichLanding(card.ContentId, detail, parent);
             }
         }
         catch (Exception)
@@ -976,6 +975,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         if (LandingHero() is { } existing)
         {
             AttachLandingSynopsis(existing);
+            if (!existing.HasLandingRatings) _ = ShowDetailLineAsync(shown.Key, shown.Card);
             return;
         }
         if (LandingHero(create: true) is not { } hero) return;

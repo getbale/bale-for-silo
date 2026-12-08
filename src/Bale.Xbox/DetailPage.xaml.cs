@@ -352,8 +352,9 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         AttachSynopsis(hero.EditorialBlock, hero);
         var episode = ShowingSeriesOverview ? null : _playEpisode;
         var routedEpisode = episode is null ? _routedEpisode : null;
-        UpdateSynopsisReader(detail, episode, routedEpisode);
-        hero.ShowDetail(detail, episode, routedEpisode,
+        var editorial = WithEditorialRatings(detail, episode, routedEpisode);
+        UpdateSynopsisReader(editorial, episode, routedEpisode);
+        hero.ShowDetail(editorial, episode, routedEpisode,
             keepLandingArt: (Frame as PageFrame)?.KeepsLandingArt(this) == true);
 #if DEBUG_SERVER
         DebugDetailOpenTiming.Shared.MarkHero();
@@ -371,16 +372,23 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
     }
 
     /// <summary>
-    /// The facts line and synopsis: the title's own, or the focused episode's on a series (air date and
-    /// runtime replace the show's facts; the content rating and external ratings stay;
-    /// TvDetailMetadata.seriesEpisodeFactsLine).
+    /// The facts line and synopsis for the title or focused episode.
     /// </summary>
     private void ShowEditorial(ItemDetail detail, EpisodeCard? episode)
     {
         var routedEpisode = episode is null ? _routedEpisode : null;
-        UpdateSynopsisReader(detail, episode, routedEpisode);
-        SharedHero()?.ShowEditorial(detail, episode, routedEpisode);
+        var editorial = WithEditorialRatings(detail, episode, routedEpisode);
+        UpdateSynopsisReader(editorial, episode, routedEpisode);
+        SharedHero()?.ShowEditorial(editorial, episode, routedEpisode);
         RefreshSynopsisFocus();
+    }
+
+    private ItemDetail WithEditorialRatings(ItemDetail detail, EpisodeCard? episode, ItemDetail? routedEpisode)
+    {
+        if (routedEpisode is not null) return detail with { Ratings = routedEpisode.Ratings };
+        if (episode is null) return detail;
+        var loaded = _nextUpPlaybackDetail;
+        return detail with { Ratings = loaded is not null && loaded.ContentId == episode.ContentId ? loaded.Ratings : [] };
     }
 
     private string? PlayTargetId => _detail is { } detail
@@ -435,6 +443,8 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
 
         _nextUpPlaybackDetail = playbackDetail;
         _nextUpPlaybackLoading = false;
+        if (playbackDetail is not null && !ShowingSeriesOverview && _detail is { } detail)
+            ShowEditorial(detail, _playEpisode);
         ShowPlaybackSummary();
     }
 

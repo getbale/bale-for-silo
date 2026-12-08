@@ -21,6 +21,7 @@ public sealed partial class CompactHeroLayer : UserControl
     private HeroMetadata? _metadata;
     private MediaCard? _landingCard;
     private HeroMetadata? _landingMetadata;
+    private IReadOnlyList<DisplayRating>? _landingRatings;
     private string? _landingCredit;
     private bool _loaded;
     private bool _detail;
@@ -65,11 +66,14 @@ public sealed partial class CompactHeroLayer : UserControl
 
     internal string? ContentId { get; private set; }
 
+    internal bool HasLandingRatings => _landingRatings is not null;
+
     internal void ShowLanding(MediaCard card)
     {
         if (_landingCard?.ContentId != card.ContentId)
         {
             _landingMetadata = null;
+            _landingRatings = null;
             _landingCredit = null;
         }
         _detail = false;
@@ -77,17 +81,24 @@ public sealed partial class CompactHeroLayer : UserControl
         Editorial.SetTitle(card.Title);
         Editorial.SetOverview(card.Type == "episode" ? HeroMetadata.EpisodeSynopsis(card.EpisodeTitle, card.Overview) : card.Overview);
         UpdateLandingDetails();
-        SetMetadata(_landingMetadata ?? card.CompactMetadata);
+        UpdateLandingMetadata();
         SetArtwork(card.ContentId, card.LogoUrl, card.BackdropUrl);
     }
 
-    internal void EnrichLanding(string contentId, HeroMetadata? metadata, string? credit)
+    internal void EnrichLanding(string contentId, ItemDetail detail, ItemDetail? parent = null)
     {
         if (_detail || ContentId != contentId) return;
-        _landingMetadata = metadata;
-        _landingCredit = credit;
-        SetMetadata(metadata ?? _landingCard?.CompactMetadata);
+        _landingMetadata = detail.Type == "episode" ? HeroMetadata.FromEpisode(detail, parent, useSeriesRatings: false) : null;
+        _landingRatings = detail.Ratings;
+        _landingCredit = parent is null ? detail.CreditLine : parent.CreditLine;
+        UpdateLandingMetadata();
         UpdateLandingDetails();
+    }
+
+    private void UpdateLandingMetadata()
+    {
+        var metadata = _landingMetadata ?? _landingCard?.CompactMetadata;
+        SetMetadata(metadata is not null && _landingRatings is { } ratings ? metadata with { Ratings = ratings } : metadata);
     }
 
     private void UpdateLandingDetails() => Editorial.SetCredit(

@@ -50,9 +50,9 @@ public sealed record HeroMetadata(
         Format(detail.ContentRating, episode?.HeroFacts ?? detail.CompactEpisodeFacts ?? detail.Facts, detail.Ratings,
             episode is null && detail.Type != "episode" ? detail.SourceTokens : SourceTokens("episode", detail.Genres));
 
-    public static HeroMetadata FromEpisode(ItemDetail episode, ItemDetail? series) =>
+    public static HeroMetadata FromEpisode(ItemDetail episode, ItemDetail? series, bool useSeriesRatings = true) =>
         Format(series?.ContentRating ?? episode.ContentRating, episode.CompactEpisodeFacts ?? episode.Facts,
-            series is { Ratings.Count: > 0 } ? series.Ratings : episode.Ratings,
+            useSeriesRatings && series is { Ratings.Count: > 0 } ? series.Ratings : episode.Ratings,
             SourceTokens("episode", series?.Genres ?? episode.Genres));
 
     internal HeroMetadata FillMissing(HeroMetadata loaded)
@@ -67,7 +67,7 @@ public sealed record HeroMetadata(
 
         var type = Trailing.FirstOrDefault() ?? loaded.Trailing.FirstOrDefault();
         var genres = Trailing.Skip(1).Concat(loaded.Trailing.Skip(1)).Distinct(StringComparer.OrdinalIgnoreCase).Take(2);
-        return new(ContentRating ?? loaded.ContentRating, leading, Ratings.Count > 0 ? Ratings : loaded.Ratings,
+        return new(ContentRating ?? loaded.ContentRating, leading, loaded.Ratings,
             type is null ? [] : [type, .. genres]);
     }
 

@@ -10,10 +10,11 @@ public sealed record SynopsisReaderContent(string Title, string? Facts, string? 
         var episode = card.Type == "episode";
         var title = episode ? NonBlank(card.EpisodeTitle) ?? NonBlank(detail?.Subtitle) ?? card.Title : card.Title;
         var metadata = card.CompactMetadata;
-        if (detail is not null && (metadata is null || fillPartialFacts))
+        if (detail is not null)
         {
-            var loaded = HeroMetadata.FromDetail(detail);
-            metadata = metadata?.FillMissing(loaded) ?? loaded;
+            metadata = metadata is null ? HeroMetadata.FromDetail(detail)
+                : fillPartialFacts ? metadata.FillMissing(HeroMetadata.FromDetail(detail))
+                : metadata with { Ratings = detail.Ratings };
         }
         return new(title, NonBlank(LayoutV2Editorial.MetadataText(metadata)), NonBlank(detail?.Tagline),
             NonBlank(card.Overview) ?? NonBlank(detail?.Overview));
@@ -23,7 +24,8 @@ public sealed record SynopsisReaderContent(string Title, string? Facts, string? 
     {
         var item = routedEpisode ?? detail;
         var title = episode?.Title ?? (item.Type == "episode" ? NonBlank(item.Subtitle) ?? item.Title : item.Title);
-        var metadata = routedEpisode is null ? HeroMetadata.FromDetail(detail, episode) : HeroMetadata.FromEpisode(routedEpisode, detail);
+        var metadata = routedEpisode is null ? HeroMetadata.FromDetail(detail, episode)
+            : HeroMetadata.FromEpisode(routedEpisode, detail, useSeriesRatings: false);
         return new(title, NonBlank(LayoutV2Editorial.MetadataText(metadata)), episode is null ? NonBlank(item.Tagline) : null,
             NonBlank(episode is null ? item.Overview : episode.Overview));
     }
