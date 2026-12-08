@@ -90,6 +90,12 @@ rather than leaving them transparent so they cost nothing while hidden.
    carries every track), as the official TV app does; packages (remux, transcode) still replan. The local
    switch still pauses briefly (the wrapper flushes and seeks; fork measuring since bale.92) and its wait never
    counts as a stall (2b324af2, 2026-12-08).
+   Since wrapper 2.1.0-bale.100 (release default, 2026-12-08) every direct play of the original opens with
+   `bale_audio_switch_in_place=1`: a pick in the playing track's format (same codec, channels and bit depth) is fed
+   into the audio stream Media Foundation already plays, with no MF stream switch; a different format falls back to
+   the normal MF switch (about a second). The feed call runs off the UI thread. The wrapper keeps about 15 s of each
+   unused audio track to feed from (a few MB each, well inside the console's 3328 MiB app memory limit).
+   `ffmpeg-tune switchinplace=off` turns it off for A/B.
    A direct play opens on the planned audio track (wrapper key `bale_audio_ordinal`, the catalog ordinal = the
    N-th audio stream in container order; 1d628261), so no switch runs at open: a switch right after an open from
    position 0 made Media Foundation restart at 11 ms forever and the start fell back to a remux (12-08). The

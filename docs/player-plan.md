@@ -2167,6 +2167,12 @@ Bale lowers quality when playback keeps buffering, as silo-server's design
   again, at most 15 s; silo-apple, 12-08) and the end of the media never count; a start wait counts only with evidence
   (below). An outage (a broken progressive body, or a wait while no media byte arrived for 4 s, 15 s on HLS) is no stall
   and ends only when media data arrives or playback runs.
+- **Local audio switch, in place** (wrapper 2.1.0-bale.100, release default 2026-12-08): a direct play of the original
+  opens with `bale_audio_switch_in_place=1`, and a mid-play pick in the playing track's codec, channel layout and bit
+  depth is fed into the stream Media Foundation already plays (no MF switch, seamless on the console for E-AC-3, AC-3,
+  DTS, TrueHD and FLAC); a different format falls back to the MF switch (about 1 s). The wrapper keeps about 15 s of
+  each unused audio track (a few MB each, sized against the 3328 MiB app memory limit). Debug A/B:
+  `ffmpeg-tune switchinplace=off`.
 - **Throughput** (`PlanThroughput`, silo-apple's `UpstreamReadMeter`): the range/progressive transports' body bytes in
   windows of about a second, each window that saw bytes charged its whole length (a lower bound), per plan, once 1 s of
   receiving time has accumulated, 100–1,000,000 kbps. It is the summary's `throughput_kbps` and, off HLS, the
