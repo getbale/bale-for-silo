@@ -38,9 +38,9 @@ internal static class SettingsScroll
             var fade = VerticalListFade.Measure(VerticalListFadeHost.RowPitch(scroller), viewport, current, maxOffset);
             var offset = fade.FocusOffset(preferred, ringTop, ringBottom, viewport, maxOffset);
 
-            // Glide only when the newly focused ring clears both bands along the path.
-            if (maxOffset > 0 && (ringTop - current < fade.Depth || current + viewport - ringBottom < fade.Depth))
-                animate = false;
+            // The list glides to the new offset even when the row starts inside a fade band: rows move under the fixed mask
+            // like cards under a row's edge fade, and the ring is clear of the band once the glide settles. Jumping here
+            // made every scroll that a fade band triggers a snap (console 0.2.999, owner 12-08).
             // Always issued, even onto the current offset: a newer focus must retarget a glide still running.
             scroller.ChangeView(null, offset, null, disableAnimation: !animate);
             return true;
