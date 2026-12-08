@@ -399,22 +399,26 @@ def settings_choice_cycle():
     page("".join(o), "x-settings-choice-cycle")
 
 
-# ---------- Settings → Subtitles (B.2 item 8 rows, owner 12-07): groups, panels, dimmed locked rows ----------
-SUB_ROWS = [("", [("Language", "English", 1), ("Behaviour", "Auto", 1), ("Forced subtitles", "On", 0)]),
-            ("Metadata", [("Metadata language", "Server default", 1)]),
+# ---------- Settings categories (B.2 item 8 rows, owner 12-07): groups, panels, dimmed locked rows, descriptions ----------
+SUB_ROWS = [("", [("When to show subtitles", "Auto", 1), ("Subtitle language", "English", 1), ("Forced subtitles", "On", 0)]),
             ("Look", [("Use Xbox caption settings", "On", 0), ("Keep look on this Xbox only", "Off", 0), ("Font size", "Medium", 1),
                       ("Font", "Default", 1), ("Colour", "White", 1), ("Opacity", "100 %", 1), ("Outline", "On", 0),
                       ("Outline colour", "Black", 1), ("Background style", "None", 1), ("Background opacity", "75 %", 1),
                       ("Background colour", "Black", 1), ("Position", "Bottom", 1), ("Reset look", "", 0)])]
 SUB_LOCKED = {"Keep look on this Xbox only", "Font size", "Font", "Colour", "Opacity", "Outline", "Outline colour",
               "Background style", "Background opacity", "Background colour", "Position"}
+APP_ROWS = [("", [("Accent colour", "Server", 1), ("Home sections", "", 1)]),
+            ("Top menu", [("Show audiobooks", "Off", 0)]),
+            ("Cards", [("Show age rating", "On", 0)]),
+            ("Language", [("Description language", "Server default", 1)])]
 
 
-def settings_subtitles(focus="Language", scroll=0, help_text="", name="x-settings-subtitles"):
+def settings_cat(cat, groups, focus, scroll=0, help_text="", locked=frozenset(), name="x-settings-cat"):
     o = []
-    x, y0 = settings_frame(o, None, 'Subtitles')
+    x, y0 = settings_frame(o, None, cat)
     rw = C.R - x; y = y0 - scroll; cap = C.TXT['cap'][1]
-    for head, rows in SUB_ROWS:
+    help_top = C.B - 2*cap                      # description: up to two lines on the bottom safe edge
+    for head, rows in groups:
         if head:
             y += C.G_S
             if y > y0 - cap:
@@ -422,19 +426,19 @@ def settings_subtitles(focus="Language", scroll=0, help_text="", name="x-setting
             y += cap + C.G_S
             if head == "Look":
                 sh = 2*C.BTN_H
-                if y >= y0 - 1 and y + sh <= C.B - cap - C.G_M:
+                if y >= y0 - 1 and y + sh <= help_top - C.G_M:
                     o.append(f"<div class=a style='left:{x}px;top:{y}px;width:{rw}px;height:{sh}px;border-radius:{C.BTN_H/2}px;background:linear-gradient(135deg,#3a4150,#1d222b);display:flex;align-items:flex-end;justify-content:center;padding-bottom:{C.G_M}px'><span style='font-size:{C.TXT['body'][0]*1.15}px;font-weight:600;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000'>Subtitles will look like this</span></div>")
                 y += sh + C.G_S
         for k, v, panel in rows:
-            if y >= y0 - 1 and y + C.BTN_H <= C.B - cap - C.G_M:
-                f = k == focus; dim = k in SUB_LOCKED
+            if y >= y0 - 1 and y + C.BTN_H <= help_top - C.G_M:
+                f = k == focus; dim = k in locked
                 chev = "<span style='opacity:.6'>›</span>" if panel else ""
                 destr = k == "Reset look"
                 bg = '#fff;color:#111' if f else 'rgba(255,255,255,.06)'
                 o.append(f"<div class='a t{' ring' if f else ''}' style='left:{x}px;top:{y}px;width:{rw}px;height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{C.BTN_H/2}px;display:flex;align-items:center;gap:{C.G_S}px;background:{bg};{('opacity:.55;' if f else 'opacity:.4;') if dim else ''}{'color:#f87171;' if destr and not f else ''}'><span style='flex:1;font-weight:{600 if f else 500}'>{k}</span><span style='color:{'#555' if f else '#8a8e96'}'>{v}</span>{chev}</div>")
             y += C.BTN_H + C.G_S
     if help_text:
-        o.append(f"<div class='a cap' style='left:{x}px;top:{C.B-cap}px;width:{rw}px;color:{C.TERTIARY}'>{help_text}</div>")
+        o.append(f"<div class='a cap' style='left:{x}px;top:{help_top}px;width:{rw}px;color:{C.SECONDARY};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden'>{help_text}</div>")
     page("".join(o), name)
 
 
@@ -510,9 +514,15 @@ if __name__ == "__main__":
     settings_custom()
     settings_choice_panel()
     settings_choice_cycle()
-    settings_subtitles(help_text="Used to pick a matching track when one is available.")
-    settings_subtitles(focus="Font size", scroll=4*(C.BTN_H+C.G_S)+C.G_S+C.TXT['cap'][1]+C.G_S,
-                       help_text="Turn off Use Xbox caption settings to change this.", name="x-settings-subtitles-look")
+    settings_cat('Subtitles', SUB_ROWS, "When to show subtitles", locked=SUB_LOCKED,
+                 help_text="Auto shows subtitles when the audio is in a language other than yours. Always shows them for every title; Off never shows them, except forced subtitles if that is on.",
+                 name="x-settings-subtitles")
+    settings_cat('Subtitles', SUB_ROWS, "Font size", locked=SUB_LOCKED, scroll=3*(C.BTN_H+C.G_S),
+                 help_text="Locked while Use Xbox caption settings is on: subtitles follow the console's caption style. Turn it off to set your own.",
+                 name="x-settings-subtitles-look")
+    settings_cat('Appearance', APP_ROWS, "Description language",
+                 help_text="Translates descriptions and taglines into this language when your server has a translation. Titles always stay in their original language.",
+                 name="x-settings-appearance")
     person2()
     personP1()
     personP2()
