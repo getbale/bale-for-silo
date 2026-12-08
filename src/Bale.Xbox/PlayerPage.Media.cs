@@ -903,12 +903,18 @@ public sealed partial class PlayerPage
     /// Wrapper bale.99 (ffmpeg-tune switchinplace=on): ask the wrapper to feed the picked track into the audio stream
     /// Media Foundation already plays, so MF never switches streams (no Starting, no pipeline restart). True when the
     /// wrapper switched; false (formats differ, key off, older wrapper, release build) leaves the normal MF switch.
-    /// The mounted index is the container audio ordinal: the mount lists every FFmpeg audio stream in container order.
+    /// The wrapper takes the container audio ordinal; the mounted index is converted from the streams' container indexes.
     /// </summary>
     private static bool TryFeedAudioSwitch(Attempt attempt, Mount media, FFmpegMediaSource? ffmpeg, int index)
     {
 #if DEBUG_SERVER
-        if (ffmpeg is null || !attempt.FfmpegTuning.AudioSwitchInPlace || !FfmpegAudioSwitch.Feed(ffmpeg, index)) return false;
+        if (ffmpeg is null || !attempt.FfmpegTuning.AudioSwitchInPlace) return false;
+        // FFmpegInteropX lists its opened (best) audio stream first, so the mounted index is not the container ordinal:
+        // rank the stream's container index among all audio streams (as audio_selection.rs reconstructs that order).
+        var streams = ffmpeg.AudioStreams.Select(stream => stream.StreamIndex).ToArray();
+        if (index < 0 || index >= streams.Length) return false;
+        var ordinal = streams.Count(stream => stream < streams[index]);
+        if (!FfmpegAudioSwitch.Feed(ffmpeg, ordinal)) return false;
         media.FedAudioIndex = index;
         media.FfmpegStreams?.RequestRefresh();
         return true;
