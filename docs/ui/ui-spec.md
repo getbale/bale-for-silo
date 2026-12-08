@@ -75,8 +75,7 @@ the official Silo apps (silo-apple/silo-android, file:line). Before copying some
 restricted, read the upstream commit and note its reason (owner 12-02: platform trade-offs are not binding).
 
 Why each rule is what it is (dates, renders compared, rejected options, the owner's concern list) is in
-`docs/ui/decisions.md`. The v1 rules some unmoved code still follows are in `docs/ui/archive/ui-spec-v1.md`; never
-take rules from there.
+`docs/ui/decisions.md`. The retired v1 rules are in `docs/ui/archive/ui-spec-v1.md`; never take rules from there.
 
 ## 1. Principles
 
@@ -105,19 +104,18 @@ take rules from there.
 ## B.6 Migration status
 
 `LayoutTokens` (Bale.Core) computes every token and derived value above from the platform inputs, with tests that
-match the generator's numbers for Xbox, tvOS and Roku. Pages move to it behind layout v2 one at a time; until a page
-has moved, its code still follows the v1 rules kept in `docs/ui/archive/ui-spec-v1.md` (for reading only).
-Since 12-07 every page has a v2 version and v2 is the default in every build (debug `layout v2=off` shows
-v1 for comparison); next: a console pass over every page, then deleting the v1 code.
+match the generator's numbers for Xbox, tvOS and Roku. Every page now runs on layout v2: the v1 code and the debug
+switch between the two were deleted on 12-07 (0.2.988). The v1 rules stay in `docs/ui/archive/ui-spec-v1.md` for
+reading only.
 
 | Page | On layout v2 |
 |---|---|
 | Home, library landings, movie and series Detail | yes |
 | Grid pages (CatalogGrid, LibraryCollections), Search, Shell top bar | yes |
-| Person | yes (behind the v2 preview, 12-07) |
+| Person | yes |
 | Overlays (§B.3) | yes |
 | Calendar | yes (provisional; always on, no preview gate) |
-| Settings | yes (behind the v2 preview, 12-07; console-checked 0.2.985) |
+| Settings | yes (console-checked 0.2.985) |
 
 Loading (B.4 Loading, approved 12-07): until it is built, pages still use the platform ring in six hand-set sizes
 (64, 32, 28, 14, 13 epx and Calendar's default).

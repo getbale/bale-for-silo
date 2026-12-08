@@ -278,6 +278,8 @@ episode title leads the synopsis. Episode codes stay on the cards and the Play a
 
 ## Layout v2 preview
 
+Historical: since 0.2.988 (12-07) v1 and the `v2=` and `detail-layout=` switches are gone; v2 is the only layout.
+
 Save with `scripts/bale-debug.sh layout v2=on` and relaunch. The status command
 `layout` shows the active and next-launch values. Use `layout v2=off` to return to
 the selected v1 layout or `layout reset` to clear all saved layout previews. V2
