@@ -59,7 +59,7 @@ public sealed partial class BrowsePage
         var scale = RowsScroller.XamlRoot?.RasterizationScale ?? DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
         var top = RowsScroller.VerticalOffset;
         var bottom = top + RowsScroller.ViewportHeight;
-        var heading = LayoutV2.Enabled ? LayoutV2.Tokens.HeadingRailTop : HomeRowVirtualization.EstimateRailTop;
+        var heading = LayoutV2.Tokens.HeadingRailTop;
         var geometry = new ArtworkRow[_rows.Count];
         for (var index = 0; index < _rows.Count; index++)
         {
@@ -112,7 +112,7 @@ public sealed partial class BrowsePage
         var card = row.Row.Cards.DistinctBy(card => BrowseFocus.CardKey(row.Row, card)).ElementAtOrDefault(slot.Item);
         if (card?.ImageUrl is not { } uri) return null;
         if (row.IsRealized && row.Cards.ElementAtOrDefault(slot.Item) is CardView { Image: not null }) return null;
-        var height = wide || LayoutV2.Enabled ? row.CardHeight : row.CardWidth / card.PosterAspectRatio;
+        var height = row.CardHeight;
         var key = Artwork.HomeCardKey.From(uri, (int)Math.Ceiling(row.CardWidth), (int)Math.Ceiling(height), scale);
         return new(key, uri, wide ? "wide" : "poster", row.Row.Id);
     }

@@ -44,7 +44,7 @@ public sealed partial class BrowsePage
             _homeEntryFocusVersion = _focusVersion;
         }
         var status = _homeState.Status;
-        VisualStateManager.GoToState(this, status == HomeFeedStatus.Loading ? "LoadingState" : status.ToString(), false);
+        SetLoadState(status == HomeFeedStatus.Loading ? "LoadingState" : status.ToString());
         Log.Info(request.Quiet ? "Home: quiet refresh" : "Home: load");
 
         bool OwnsHome() => IsHome && ReferenceEquals(client, Session.Client) && client.ProfileId == profileId;
@@ -135,7 +135,7 @@ public sealed partial class BrowsePage
         }
         else
         {
-            VisualStateManager.GoToState(this, "ContentState", false);
+            SetLoadState("ContentState");
             ShowMarquee((_lastCard?.Card as CardView) ?? _shownMarquee ?? FirstCard(), refresh: true);
 #if DEBUG_SERVER
             // Re-entry ablation "focus": a returning Home's refresh doesn't re-focus its remembered card either.
@@ -358,7 +358,7 @@ public sealed partial class BrowsePage
         if (_rows.Count == 0) ShowEmpty(focus: false);
         else
         {
-            VisualStateManager.GoToState(this, "ContentState", false);
+            SetLoadState("ContentState");
             ShowMarquee((_lastCard?.Card as CardView) ?? FirstCard(), refresh: true);
         }
     }
@@ -377,7 +377,7 @@ public sealed partial class BrowsePage
         if (_rows.Count == 0) ShowEmpty(focus: false);
         else
         {
-            VisualStateManager.GoToState(this, "ContentState", false);
+            SetLoadState("ContentState");
             ShowMarquee((_lastCard?.Card as CardView) ?? FirstCard(), refresh: true);
         }
     }

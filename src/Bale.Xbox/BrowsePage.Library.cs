@@ -26,7 +26,7 @@ public sealed partial class BrowsePage
         // TvLibraryDetailViewModel.kt.loadRecommended cancels a superseded load and its refill cursors.
         previous?.Cancel();
         LibraryRefillWarning.Visibility = Visibility.Collapsed;
-        if (_rows.Count == 0) VisualStateManager.GoToState(this, "LoadingState", false);
+        if (_rows.Count == 0) SetLoadState("LoadingState");
 
         bool IsCurrent() => ReferenceEquals(_libraryRecommendedLoad, load) && !load.IsCancellationRequested
             && ReferenceEquals(client, Session.Client) && client.ProfileId == profileId
@@ -47,7 +47,7 @@ public sealed partial class BrowsePage
                 return;
             }
 
-            VisualStateManager.GoToState(this, "ContentState", false);
+            SetLoadState("ContentState");
             ShowLibraryRefillWarning(result.Error);
             ShowMarquee((_lastCard?.Card as CardView) ?? _shownMarquee ?? _rows[0].Cards.OfType<CardView>().First(), refresh);
             if (refresh)

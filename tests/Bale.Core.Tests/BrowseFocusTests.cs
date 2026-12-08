@@ -83,7 +83,7 @@ public class BrowseFocusTests
         Assert.DoesNotContain("rail.Reveal(last.Card)", browse);
         var model = source("BrowsePage.RailView.cs");
         Assert.Contains("if (!view.FocusItem(card, FocusState.Programmatic)) return false;", model);
-        Assert.Contains("if (view.ContainerFor(card) is { } container) ApplyTileFocus(container, view, focused: true);", model);
+        Assert.Contains("if (view.ContainerFor(card) is { } container) ApplyTileFocus(container, focused: true);", model);
         // Rail.Reveal stays for the stock rails other pages keep (Settings pickers, Requests).
         var rail = source(Path.Combine("Services", "Rail.cs"));
         Assert.DoesNotContain("_slotLayout", rail);

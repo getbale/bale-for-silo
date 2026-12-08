@@ -35,35 +35,16 @@ internal static class HomeRowVirtualization
     /// <summary>SkylineCaptionSubtitleLineHeight.</summary>
     internal const double CaptionSubtitleLineHeight = 13.0;
 
-    // The standalone For You feed keeps the original Browse geometry (TvEpisodeCard.kt: 180dp at 16:9).
-    private const double ForYouThumbWidth = 180;
-    private const double ForYouThumbHeight = ForYouThumbWidth * 9 / 16;
-
-    /// <summary>SkylineBrowseRailInset's sides: the standalone For You feed's rail padding (CardRailMetrics headroom is smaller).</summary>
-    internal const double ForYouRailInset = 48.0;
-
-    /// <summary>SkylineCardItemGap's right margin: the gap after every card in a v1 rail.</summary>
-    internal const double CardGap = 20.0;
-
-    /// <summary>
-    /// The standalone For You feed's v1 rows on the rail model: their existing card sizes, gap and 48 epx start, with the
-    /// number of whole cards the Xbox canvas holds (RailSlotLayout.FromFixedCards; the row ends on a whole slot, FR-8).
-    /// </summary>
-    internal static RailSlotLayout ForYouSlotLayout(HomeRowGeometry geometry) =>
-        RailSlotLayout.FromFixedCards(RailSlotLayout.XboxCanvasWidth, ForYouRailInset, ForYouRailInset, CardGap,
-            geometry.CardWidth, geometry.CardHeight);
-
     internal static RailSlotLayout SlotLayout(CardShape shape) =>
         shape == CardShape.Landscape ? RailSlotLayout.HomeLandscape : RailSlotLayout.HomePoster;
 
-    internal static double CardWidth(CardShape shape, bool useSlotLayout) =>
-        !useSlotLayout && shape == CardShape.Landscape ? ForYouThumbWidth : SlotLayout(shape).CardWidth;
+    internal static double CardWidth(CardShape shape) => SlotLayout(shape).CardWidth;
 
-    internal static double CardHeight(MediaRow row, bool useSlotLayout)
+    internal static double CardHeight(MediaRow row)
     {
         if (row.Shape == CardShape.Landscape)
         {
-            return useSlotLayout ? RailSlotLayout.HomeLandscape.CardHeight : ForYouThumbHeight;
+            return RailSlotLayout.HomeLandscape.CardHeight;
         }
 
         // Audiobook and album covers remain square within the same horizontal slots.
@@ -82,8 +63,8 @@ internal static class HomeRowVirtualization
     /// A built row's height without its bottom margin, from Skyline.xaml and MediaCards.xaml (BrowsePage's RowTemplate).
     /// Only for rows never measured: a measured height (BrowseTreeView.RowHeights) always wins.
     /// </summary>
-    internal static double EstimateInnerRowHeight(MediaRow row, bool useSlotLayout = true) =>
-        RestingHeight(row, CardHeight(row, useSlotLayout));
+    internal static double EstimateInnerRowHeight(MediaRow row) =>
+        RestingHeight(row, CardHeight(row));
 
     private static double RestingHeight(MediaRow row, double art)
     {
@@ -93,12 +74,12 @@ internal static class HomeRowVirtualization
         return EstimateRailTop + 2 * RailVerticalInset + art + captionSpacing + caption;
     }
 
-    internal static HomeRowGeometry Geometry(MediaRow row, bool useSlotLayout = true, LayoutTokens? layout = null)
+    internal static HomeRowGeometry Geometry(MediaRow row, LayoutTokens? layout = null)
     {
         if (layout is null)
         {
-            var art = CardHeight(row, useSlotLayout);
-            return new(CardWidth(row.Shape, useSlotLayout), art, RestingHeight(row, art));
+            var art = CardHeight(row);
+            return new(CardWidth(row.Shape), art, RestingHeight(row, art));
         }
 
         var wide = row.Shape == CardShape.Landscape;

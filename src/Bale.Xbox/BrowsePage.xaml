@@ -12,7 +12,7 @@
                           Title="{x:Bind Title, Mode=OneWay}" HeaderLayoutStyle="{StaticResource SkylineBrowseHeaderLayoutStyle}"
                           HeaderGap="{StaticResource SkylineRowHeaderGap}"
                           ItemsSource="{x:Bind Cards}" ItemTemplateSelector="{StaticResource SkylineBrowseTileTemplates}"
-                          ListStyle="{StaticResource SkylineBrowseRailStyle}" SlotListStyle="{StaticResource SkylineBrowseSlotRailStyle}"
+                          ListStyle="{StaticResource SkylineBrowseRailStyle}"
                           CardsVisibility="{x:Bind RailVisibility, Mode=OneWay}"
                           CardWidth="{x:Bind CardWidth, Mode=OneWay}" CardHeight="{x:Bind CardHeight, Mode=OneWay}"
                           CardClick="OnCardClick" CardFocused="OnCardFocus" CardBlurred="OnCardBlur" Loading="OnRailLoading" Loaded="OnRailLoaded">
@@ -29,71 +29,33 @@
 
   <Grid x:Name="BrowseRoot">
     <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup x:Name="Landing">
-        <!-- Owner deviation (2026-11-17): TvHomeScreen.kt drops Home's foreground by 28 (contentVerticalOffset), which
-             pushes the title of the row after next below the screen; Home keeps the libraries' layout (base band 270,
-             marquee bottom 266) so that title still shows, as on Movies. -->
-        <VisualState x:Name="Home" />
-        <VisualState x:Name="ForYou" />
-        <!-- TvLibraryDetailScreen.kt: Recommended uses the feed; the shell cascade owns all section pills. -->
-        <VisualState x:Name="Library" />
-      </VisualStateGroup>
       <!-- TvHomeScreen.kt distinguishes first load, error, empty, and content; refresh keeps content visible. -->
       <VisualStateGroup x:Name="LoadState">
         <VisualState x:Name="ContentState" />
         <VisualState x:Name="LoadingState">
           <VisualState.Setters>
-            <Setter Target="LoadingRing.Visibility" Value="Visible" />
-
-            <Setter Target="MarqueeRegion.Visibility" Value="Collapsed" />
             <Setter Target="RowsScroller.Visibility" Value="Collapsed" />
           </VisualState.Setters>
         </VisualState>
         <VisualState x:Name="Empty">
           <VisualState.Setters>
             <Setter Target="EmptyPanel.Visibility" Value="Visible" />
-            <Setter Target="MarqueeRegion.Visibility" Value="Collapsed" />
             <Setter Target="RowsScroller.Visibility" Value="Collapsed" />
           </VisualState.Setters>
         </VisualState>
         <VisualState x:Name="Error">
           <VisualState.Setters>
             <Setter Target="ErrorPanel.Visibility" Value="Visible" />
-            <Setter Target="MarqueeRegion.Visibility" Value="Collapsed" />
             <Setter Target="RowsScroller.Visibility" Value="Collapsed" />
           </VisualState.Setters>
         </VisualState>
       </VisualStateGroup>
     </VisualStateManager.VisualStateGroups>
 
-    <!-- TvRootHeroBackdrop.kt: sampled tint and corner-masked art animate in Composition, never XAML transitions. -->
-    <Rectangle x:Name="Wash" IsHitTestVisible="False" />
-    <Grid x:Name="ArtBox" Width="614" Height="378" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False" />
-    <Rectangle x:Name="HeaderScrim" Height="90" VerticalAlignment="Top" IsHitTestVisible="False">
-      <Rectangle.Fill>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-          <GradientStop Color="#66000000" Offset="0" />
-          <GradientStop Color="#00000000" Offset="1" />
-        </LinearGradientBrush>
-      </Rectangle.Fill>
-    </Rectangle>
-
-    <Grid x:Name="LandingContent" Margin="{StaticResource SkylineLandingOffset}">
-      <!--
-        TvFocusMarquee: passive, never focusable, anchored just above the rows. Rows of 6: the logo
-        slot (84), the facts line (content-rating chip, then year · length · rating · genre), two lines
-        of synopsis, the cast line once the title's detail lands (20), and the format badges.
-      -->
-      <Grid x:Name="MarqueeRegion" Height="{StaticResource SkylineLandingMarqueeHeight}" VerticalAlignment="Top" IsHitTestVisible="False">
-        <StackPanel x:Name="Marquee" Margin="{StaticResource SkylineMarqueeInset}" Width="440" HorizontalAlignment="Left" VerticalAlignment="Bottom" Spacing="6">
-        </StackPanel>
-      </Grid>
-
-      <!-- TvSkylineSectionFeed.kt: enough trailing space to pin even the last row below the marquee. -->
-      <ScrollViewer x:Name="RowsScroller" Margin="{StaticResource SkylineLandingRowsInset}" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
-        <ItemsControl x:Name="Rows" ItemTemplate="{StaticResource RowTemplate}" IsTabStop="False" Padding="0,0,0,260" />
-      </ScrollViewer>
-    </Grid>
+    <!-- TvSkylineSectionFeed.kt: enough trailing space to pin even the last row below the marquee. -->
+    <ScrollViewer x:Name="RowsScroller" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
+      <ItemsControl x:Name="Rows" ItemTemplate="{StaticResource RowTemplate}" IsTabStop="False" Padding="0,0,0,260" />
+    </ScrollViewer>
 
     <!-- TvLibraryDetailScreen.kt.RecommendedTab: partial scoped shelves stay usable, with a bottom warning and Retry. -->
     <Border x:Name="LibraryRefillWarning" Style="{StaticResource SkylineLibraryRefillWarningStyle}" Visibility="Collapsed" PreviewKeyDown="OnLibraryRefillKeyDown">
@@ -105,10 +67,9 @@
     </Border>
 
     <!-- TvHomeScreen.kt / StatusViews.kt: distinct centered loading, empty and error surfaces. -->
-    <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylineHomeLoadingStyle}" IsActive="False" Visibility="Collapsed" />
     <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
     <Grid x:Name="EmptyPanel" Visibility="Collapsed">
-      <StackPanel x:Name="LegacyEmptyMessage" Style="{StaticResource SkylineHomeEmptyStyle}">
+      <StackPanel x:Name="EmptyMessageContent">
         <TextBlock x:Name="EmptyTitle" Text="Nothing to watch yet" Style="{StaticResource SkylineHomeStateTitleStyle}" />
         <TextBlock x:Name="EmptyMessage" Text="Add media to your libraries or start watching to see it here."
                    Style="{StaticResource SkylineHomeEmptyCopyStyle}" />

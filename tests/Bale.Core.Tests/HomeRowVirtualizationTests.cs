@@ -356,18 +356,16 @@ public sealed class HomeRowVirtualizationTests
         Assert.True(cardFocus.IndexOf("_pendingRowOffsets?.Remove(", Ordinal) < cardFocus.IndexOf("if (_updatingRows || _returning)", Ordinal));
         // A return builds what it shows and holds the rows beyond until its focus has settled.
         var rebuild = Section(tree, "private bool RebuildHomeRows(", "private void RestoreTreeOffsets()");
-        Assert.Contains("_pendingVerticalOffset, RowsViewportHeight, focused, buffer: 0, rowBottomMargin, topPadding);", rebuild);
+        Assert.Contains("_pendingVerticalOffset, RowsViewportHeight, focused, buffer: 0, LayoutV2.Tokens.GapMedium);", rebuild);
         Assert.Contains("_rowsAheadHeld = true;", rebuild);
         // The compact preview plans with its own row gap and the first row's lead gap, and every pin keeps a row
         // heading-aligned: Up/Down (PinRow), a return's re-read of the laid-out row and the reopening offset alike.
-        Assert.Contains("!pinsRow, rowBottomMargin, topPadding, focusedLeadGap);", rebuild);
-        Assert.Contains("UpdateCompactLandingPadding();", rebuild);
-        Assert.Contains("CompactRowBottomMargin, CompactRowLeadGap(0));", Section(tree, "private IReadOnlyList<int> PlanRows(", "\n    }\n"));
+        Assert.Contains("!pinsRow, LayoutV2.Tokens.GapMedium);", rebuild);
+        Assert.Contains("LayoutV2.Tokens.GapMedium);", Section(tree, "private IReadOnlyList<int> PlanRows(", "\n    }\n"));
         // Home's return re-reads the laid-out row through its focus memory (rail model phase 4: the legacy re-read is gone).
         Assert.Contains("if (RowPinOffset(index) is not { } top) return false;",
             File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "BrowsePage.FocusMemory.cs")));
         Assert.Contains("RowPinOffset(index) is { } top", Section(browse, "private void PinRow(", "\n    }\n"));
-        Assert.Contains("UpdateCompactLandingPadding();", Section(browse, "private bool UpdateRows(", "private BrowseReturnTarget?"));
         var focus = Section(home, "private async Task RestoreHomeFocusAsync()", "catch (Exception error)");
         Assert.True(focus.IndexOf("await FocusRetry.WhenSettledAsync(this, CancellationToken.None);", Ordinal)
             < focus.IndexOf("ReleaseRowsAhead();", Ordinal));
@@ -428,7 +426,7 @@ public sealed class HomeRowVirtualizationTests
         Assert.DoesNotContain("ListView", focus);
         var model = Section(Source("BrowsePage.RailView.cs"), "private bool RestoreModelCardFocus(", "\n    }\n}");
         Assert.True(model.IndexOf("RestoreModelOffset(_rows[rowIndex], view);", Ordinal) < model.IndexOf("view.FocusItem(card, FocusState.Programmatic)", Ordinal));
-        Assert.Contains("ApplyTileFocus(container, view, focused: true);", model);
+        Assert.Contains("ApplyTileFocus(container, focused: true);", model);
         var entry = Section(browse, "private bool TryFocusRow(", "private int? RowIndexOf(");
         Assert.True(entry.IndexOf("RestoreModelOffset(_rows[index], modelView);", Ordinal)
             < entry.IndexOf("modelView.FocusItem(modelView.Remembered, FocusState.Keyboard, animate: true)", Ordinal));

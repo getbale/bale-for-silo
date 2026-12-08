@@ -14,7 +14,6 @@ public sealed partial class BrowsePage
     /// </summary>
     private void AttachLandingSynopsis(CompactHeroLayer? hero)
     {
-        if (!LayoutV2.Enabled) return;
         if (_landingSynopsisHero is { } old) MakeUnfocusable(old);
         _landingSynopsisHero = hero;
         if (hero is not null) MakeUnfocusable(hero);

@@ -13,7 +13,6 @@ namespace Bale.Xbox.Views;
 /// <summary>A Browse row with dimensions shared by its cards, focus envelope and deferred placeholder.</summary>
 public sealed partial class RowView : INotifyPropertyChanged
 {
-    private readonly bool _useSlotLayout;
     private readonly bool _deferArtwork;
     private readonly LayoutTokens? _layout;
     private readonly RailSlotLayout? _posterSlots;
@@ -26,13 +25,12 @@ public sealed partial class RowView : INotifyPropertyChanged
     /// A row Home's return does not show yet (<paramref name="realize"/> false) has no cards: its rail is collapsed and
     /// it holds <paramref name="placeholderHeight"/> until <see cref="Realize"/> (docs/ui-memory.md, "Virtualized Home return").
     /// </summary>
-    public RowView(MediaRow row, bool realize = true, double placeholderHeight = 0, bool useSlotLayout = true, LayoutTokens? layout = null,
+    public RowView(MediaRow row, bool realize = true, double placeholderHeight = 0, LayoutTokens? layout = null,
         bool deferArtwork = false)
     {
 #if DEBUG_SERVER
         Services.DebugUiMemory.State.Track(this, Services.DebugUiObjectKind.Row);
 #endif
-        _useSlotLayout = useSlotLayout;
         _deferArtwork = deferArtwork;
         _layout = layout;
         if (layout is not null)
@@ -40,7 +38,7 @@ public sealed partial class RowView : INotifyPropertyChanged
             _posterSlots = RailSlotLayout.FromTokens(layout, layout.Poster);
             _wideSlots = RailSlotLayout.FromTokens(layout, layout.Wide);
         }
-        _geometry = Services.HomeRowVirtualization.Geometry(row, _useSlotLayout, _layout);
+        _geometry = Services.HomeRowVirtualization.Geometry(row, layout: _layout);
         _placeholderHeight = Math.Max(placeholderHeight, _geometry.InnerHeight);
         IsRealized = realize;
         if (realize)
@@ -61,7 +59,7 @@ public sealed partial class RowView : INotifyPropertyChanged
     public Visibility RailVisibility => IsRealized ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Hold the same footprint before and after the rail realizes its cards.</summary>
-    public double MinimumHeight => IsRealized && !_useSlotLayout && _layout is null ? 0 : _placeholderHeight;
+    public double MinimumHeight => _placeholderHeight;
     internal Services.HomeRowHeight HeightHint => new(_geometry, KnownHeight);
 
     /// <summary>The height last measured while built, else the one it holds while waiting.</summary>
@@ -98,13 +96,10 @@ public sealed partial class RowView : INotifyPropertyChanged
     public string Title => Row.Title;
 
     // The shared rail layout follows the same dimensions as its cards, including quiet refreshes.
-    // The standalone For You feed (v1, outside the compact marquee) keeps its own card sizes on a derived slot layout.
     internal RailSlotLayout SlotLayout => _layout is not null
         ? Row.Shape == CardShape.Landscape ? _wideSlots! : _posterSlots!
-        : _useSlotLayout ? Services.HomeRowVirtualization.SlotLayout(Row.Shape) : Services.HomeRowVirtualization.ForYouSlotLayout(_geometry);
+        : Services.HomeRowVirtualization.SlotLayout(Row.Shape);
 
-    /// <summary>For You's v1 feed: fixed card sizes on its 48 epx rail, not the landing pages' 58 epx slot frame.</summary>
-    internal bool FixedCards => !_useSlotLayout && _layout is null;
     public double CardWidth => _geometry.CardWidth;
     public double CardHeight => _geometry.CardHeight;
 
@@ -124,7 +119,7 @@ public sealed partial class RowView : INotifyPropertyChanged
 #if DEBUG_SERVER
         Services.DebugUiMemory.State.Count(Services.DebugUiCounter.RowUpdate);
 #endif
-        var geometry = Services.HomeRowVirtualization.Geometry(row, _useSlotLayout, _layout);
+        var geometry = Services.HomeRowVirtualization.Geometry(row, layout: _layout);
         if (_geometry != geometry)
         {
             _geometry = geometry;

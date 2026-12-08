@@ -34,14 +34,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
     /// <summary>Marquee updates wait for focus to rest this long, so scrubbing a row doesn't thrash backdrops (guide §4.2).</summary>
     private static readonly TimeSpan MarqueeSettle = TimeSpan.FromMilliseconds(150);
 
-    /// <summary>The logo slot's fixed height, so the block doesn't jump as art loads (TvFocusMarquee).</summary>
-    private const double DefaultLogoSlotHeight = 84;
-
     private readonly DispatcherTimer _marqueeTimer = new() { Interval = MarqueeSettle };
-
-    /// <summary>How long a marquee waits for its logo before showing the text title instead
-    /// (TvFocusMarquee.kt MarqueeLogoGraceMs).</summary>
-    private readonly DispatcherTimer _logoGrace = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private CardView? _pendingMarquee;
     private CardView? _shownMarquee;
     private string? _libraryId;
@@ -62,74 +55,20 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
     private int _focusVersion;
     private readonly ObservableCollection<RowView> _rows = new();
     private readonly CardMenuHost _cardMenu;
-    private MaskedArt? _art;
-    private AmbientTint.WashAnimation? _wash;
-    private Color? _tint;
 
     /// <summary>The last card focused anywhere on the page: where Down from the top bar returns.</summary>
     private (int Row, BrowseTileView Card)? _lastCard;
 
-    private readonly TitleBlock? _defaultEditorial;
-    private readonly VideoDetailsStrip? _defaultVideoDetails;
-    private TitleBlock Editorial => _defaultEditorial!;
-    private Image? MarqueeLogo => _defaultEditorial?.Logo;
-
-    private DetailPreviewLayout? CompactDetail { get; } =
-#if DEBUG_SERVER
-        DebugLayoutPreview.CompactDetail;
-#else
-        null;
-#endif
-
-    private DetailFirstScreenLayout? CompactMarqueeLayout => CompactDetail?.Screen;
-
-    private bool CompactMarquee => LayoutV2.Enabled || CompactMarqueeLayout is not null;
-
     public BrowsePage()
     {
         InitializeComponent();
-        LoadingRing.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
-        {
-            bool loading = LoadingRing.Visibility == Visibility.Visible;
-            LoadingRing.IsActive = loading && !LayoutV2.Enabled;
-            LoadingSkeleton.Show(LoadingTiles, loading && LayoutV2.Enabled, tiles =>
-            {
-                LoadingSkeleton.Info(tiles, actions: false);
-                if (_rows.FirstOrDefault() is not { } row) return;
-                var tokens = LayoutV2.Tokens;
-                LoadingSkeleton.Heading(tiles, tokens.FirstRowLine);
-                var slots = LayoutV2.LandingSlots(row.Row.Shape);
-                LoadingSkeleton.Row(tiles, slots, tokens.PersonFirstArtTop,
-                    row.Row.Shape == CardShape.Landscape ? tokens.CardRadius : tokens.PosterRadius);
-            });
-        });
-        if (LayoutV2.Enabled) LoadingRing.Opacity = 0;
-        if (LayoutV2.Enabled)
-        {
-            UseLayoutRounding = false;
-            LegacyEmptyMessage.Children.Clear();
-            EmptyPanel.Children.Clear();
-            EmptyPanel.Children.Add(LayoutV2.ScreenCentredMessage(EmptyTitle, EmptyMessage, RefreshButton, out _));
-            LandingContent.Margin = new Thickness(0);
-            RowsScroller.Margin = LayoutV2.TopGap(LayoutV2.Tokens.FirstRowLine);
-            Rows.Padding = new Thickness(0, 0, 0, LayoutV2.Tokens.LandingViewportHeight);
-        }
-        if (CompactMarquee)
-        {
-            Background = null;
-            Marquee.Visibility = Visibility.Collapsed;
-            HeaderScrim.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            _defaultEditorial = new TitleBlock();
-            _defaultVideoDetails = new VideoDetailsStrip { Margin = new Thickness(0, -6, 0, 0) };
-            Marquee.Children.Add(_defaultEditorial);
-            Marquee.Children.Add(_defaultVideoDetails);
-            _defaultEditorial.UseDefaultLandingLayout();
-            InitializeDefaultMarqueeLogo(_defaultEditorial.Logo);
-            DitheredGradient.Attach(HeaderScrim);
-        }
+        UseLayoutRounding = false;
+        EmptyMessageContent.Children.Clear();
+        EmptyPanel.Children.Clear();
+        EmptyPanel.Children.Add(LayoutV2.ScreenCentredMessage(EmptyTitle, EmptyMessage, RefreshButton, out _));
+        RowsScroller.Margin = LayoutV2.TopGap(LayoutV2.Tokens.FirstRowLine);
+        Rows.Padding = new Thickness(0, 0, 0, LayoutV2.Tokens.LandingViewportHeight);
+        Background = null;
         _cardMenu = new CardMenuHost(this, RowsScroller, OpenCard,
             view => IsHome ? _rows.FirstOrDefault(row => row.Cards.Contains(view))?.Row : null,
             landingReader: () => _forYou ? null : ShellPage.Current?.GetLandingReader(this));
@@ -164,25 +103,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         };
     }
 
-    private void InitializeDefaultMarqueeLogo(Image logo)
-    {
-        logo.ImageOpened += (_, _) =>
-        {
-            _logoGrace.Stop();
-            logo.Opacity = 1;
-            Editorial.HeadingGroup.Opacity = 0;
-        };
-        logo.ImageFailed += (_, _) => Editorial.HeadingGroup.Opacity = 1;
-        _logoGrace.Tick += (_, _) =>
-        {
-            _logoGrace.Stop();
-            if (logo.Opacity == 0)
-            {
-                Editorial.HeadingGroup.Opacity = 1;
-            }
-        };
-    }
-
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
 #if DEBUG_SERVER
@@ -193,42 +113,24 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         // On screen again: what Back returns to follows focus from here.
         _departFocus = null;
         QueueSavedListFallback();
-        if (CompactMarquee)
-        {
-            EnsureLandingHero();
-            ResumeLibraryRecommendedLoad();
-            AttachHomeLifecycle();
-            return;
-        }
-        try
-        {
-#if DEBUG_SERVER
-            // Re-entry ablation "tint" (docs/ui-memory.md): a returning Home recreates no wash and samples no tint.
-            if (!DebugReentryOff("tint"))
-#endif
-            {
-                _wash = new AmbientTint.WashAnimation(Wash);
-                _wash.Show(_tint);
-            }
-#if DEBUG_SERVER
-            // Re-entry ablation "backdrop": no Composition art graph, mask or backdrop decode on a returning Home.
-            if (!DebugReentryOff("backdrop"))
-#endif
-            {
-                _art = new MaskedArt(ArtBox);
-                if (_shownMarquee?.Card.BackdropUrl is { } pending)
-                {
-                    _art.Show(pending);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            // The marquee remains usable even if the optional Composition backdrop cannot load.
-            Log.Error("Marquee backdrop", ex);
-        }
+        EnsureLandingHero();
         ResumeLibraryRecommendedLoad();
         AttachHomeLifecycle();
+    }
+
+    private void SetLoadState(string state)
+    {
+        VisualStateManager.GoToState(this, state, false);
+        LoadingSkeleton.Show(LoadingTiles, state == "LoadingState", tiles =>
+        {
+            LoadingSkeleton.Info(tiles, actions: false);
+            if (_rows.FirstOrDefault() is not { } row) return;
+            var tokens = LayoutV2.Tokens;
+            LoadingSkeleton.Heading(tiles, tokens.FirstRowLine);
+            var slots = LayoutV2.LandingSlots(row.Row.Shape);
+            LoadingSkeleton.Row(tiles, slots, tokens.PersonFirstArtTop,
+                row.Row.Shape == CardShape.Landscape ? tokens.CardRadius : tokens.PosterRadius);
+        });
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -262,11 +164,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         _returning = _lastCard is not null;
         _focusVersion++;
         _marqueeTimer.Stop();
-        _logoGrace.Stop();
-        _art?.Dispose();
-        _art = null;
-        _wash?.Dispose();
-        _wash = null;
     }
 
     public static string LibraryParameter(string libraryId, string libraryName) => $"library:{libraryId}:{libraryName}";
@@ -293,7 +190,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
             _libraryTitle = parts.Length > 2 ? parts[2] : "This library";
         }
 
-        VisualStateManager.GoToState(this, _forYou ? "ForYou" : _libraryId is null ? "Home" : "Library", false);
         if (IsHome && ShellPage.Current is { } shell) _homeFocusMemory = shell.HomeFocusMemory;
 #if DEBUG_SERVER
         // Re-entry experiment "shell-cache" (docs/ui-memory.md): a fresh shell's Home starts from the dropped Home's rows.
@@ -323,7 +219,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         _loading = true;
         if (_rows.Count == 0)
         {
-            VisualStateManager.GoToState(this, "LoadingState", false);
+            SetLoadState("LoadingState");
         }
 
         try
@@ -351,7 +247,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
                 return;
             }
 
-            VisualStateManager.GoToState(this, "ContentState", false);
+            SetLoadState("ContentState");
             ShowMarquee((_lastCard?.Card as CardView) ?? _shownMarquee ?? _rows[0].Cards.OfType<CardView>().First(), refresh);
             if (refresh)
             {
@@ -416,9 +312,8 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
                 var existing = _rows.Skip(index).FirstOrDefault(view => view.Row.Id == row.Id);
                 if (existing is null)
                 {
-                    // The compact preview puts For You's rows on the landing pages' 58 epx slot frame too.
-                    _rows.Insert(index, new RowView(row, realize: !deferNew, useSlotLayout: !_forYou || CompactMarquee,
-                        layout: LayoutV2.Enabled ? LayoutV2.Tokens : null, deferArtwork: IsHome));
+                    _rows.Insert(index, new RowView(row, realize: !deferNew,
+                        layout: LayoutV2.Tokens, deferArtwork: IsHome));
                 }
                 else
                 {
@@ -476,7 +371,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         }
 
         if (IsHome) _homeFocusMemory.ObserveRows(VisibleFocusRows());
-        UpdateCompactLandingPadding();
         if (deferNew)
         {
             RealizeVisibleRows();
@@ -539,10 +433,10 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         {
             if (IsHome)
             {
-                if (Rail.HasFocusWithin(item)) ApplyTileFocus(item, sender, focused: true);
+                if (Rail.HasFocusWithin(item)) ApplyTileFocus(item, focused: true);
                 return;
             }
-            ApplyTileFocus(item, sender, focused: true);
+            ApplyTileFocus(item, focused: true);
             if (!_returnFocus.Accepts(view))
             {
 #if DEBUG_SERVER
@@ -728,18 +622,9 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
 
     private void ConfigureBrowseRail(MediaRail shelf, RowView row)
     {
-        // ui-spec §2.3 rule 7: every row draws from the Rust rail model (decided once, before the rail's first layout). For
-        // You's v1 feed keeps its card sizes on a slot layout derived from them (HomeRowVirtualization.ForYouSlotLayout).
-        shelf.UseModelView(LayoutV2.Enabled ? LayoutV2.LandingSlots(row.Row.Shape) : row.SlotLayout);
-        if (LayoutV2.Enabled)
-        {
-            shelf.Margin = new Thickness(0, 0, 0, CompactRowBottomMargin);
-            shelf.UseLayoutV2(LayoutV2.LandingSlots(row.Row.Shape));
-        }
-        else if (!row.FixedCards && shelf.SlotListStyle is { } slotStyle)
-        {
-            shelf.ListStyle = slotStyle;
-        }
+        shelf.UseModelView(LayoutV2.LandingSlots(row.Row.Shape));
+        shelf.Margin = new Thickness(0, 0, 0, LayoutV2.Tokens.GapMedium);
+        shelf.UseLayoutV2(LayoutV2.LandingSlots(row.Row.Shape));
     }
 
     /// <summary>
@@ -780,18 +665,13 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
     {
         if (e.OriginalSource is ContentControl { Content: BrowseTileView } item)
         {
-            if (!IsHome || !Rail.HasFocusWithin(item)) ApplyTileFocus(item, sender, focused: false);
+            if (!IsHome || !Rail.HasFocusWithin(item)) ApplyTileFocus(item, focused: false);
         }
     }
 
-    private static void ApplyTileFocus(ContentControl item, object rail, bool focused)
+    private static void ApplyTileFocus(ContentControl item, bool focused)
     {
-        // For You's v1 feed keeps the default glow it had on the stock list.
-        double? glowOutset = rail is FrameworkElement { DataContext: RowView { FixedCards: false, SlotLayout: var layout } }
-            ? layout == RailSlotLayout.HomeLandscape ? CardRailMetrics.HomeLandscapeGlowOutset : CardRailMetrics.GlowOutset
-            : null;
-        if (LayoutV2.Enabled) CardFocus.ApplyRingOnly(item, focused);
-        else CardFocus.Apply(item, focused, horizontalGlowOutset: glowOutset);
+        CardFocus.ApplyRingOnly(item, focused);
         if (item.ContentTemplateRoot is FrameworkElement root && root.FindName("ExploreAll") is Control surface)
         {
             VisualStateManager.GoToState(surface, focused ? "Focused" : "Resting", false);
@@ -821,8 +701,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         else if (item is CardView { Card: var card })
         {
             PauseHomeForNavigation();
-            if (CompactMarquee) ShellPage.Current?.OpenLandingDetail(card.ContentId, card.Type);
-            else ShellPage.Current?.OpenDetail(card.ContentId);
+            ShellPage.Current?.OpenLandingDetail(card.ContentId, card.Type);
         }
     }
 
@@ -880,7 +759,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         if (_shownMarquee?.Card.ContentId == view.Card.ContentId)
         {
             ShowFacts(view.Card);
-            if (!CompactMarquee) ShowMarqueeBackdrop(view);
         }
     }
 
@@ -905,7 +783,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
     /// <summary>TvHomeScreen.kt defers its resume refresh until the shell has restored return focus.</summary>
     public void RestoreFocus()
     {
-        if (CompactMarquee) EnsureLandingHero();
+        EnsureLandingHero();
         if (IsHome)
         {
             _ = RestoreHomeFocusAsync();
@@ -1052,80 +930,15 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         _shownMarquee = view;
         PrefetchAround(view);
         var card = view.Card;
-        if (CompactMarquee)
+        if (LandingHero(create: true) is { } hero)
         {
-            if (LandingHero(create: true) is { } hero)
-            {
-                hero.ShowLanding(card);
-                AttachLandingSynopsis(hero);
-            }
-            _ = ShowDetailLineAsync(view.Key, card);
-            return;
+            hero.ShowLanding(card);
+            AttachLandingSynopsis(hero);
         }
-        Editorial.Heading.Text = card.Title;
-        ShowFacts(card);
-        Editorial.SetOverview(card.Overview);
-        Editorial.SetCredit(null);
         _ = ShowDetailLineAsync(view.Key, card);
-        _defaultVideoDetails!.ShowBadges(card.SpecBadges);
-
-        // A title with logo art waits briefly for it (decoded logos are kept in memory, and the
-        // neighbours' are prefetched) before falling back to the text title, so moving along a row
-        // doesn't flash text for a frame or two before every logo. A slow or broken logo still never
-        // leaves the slot blank: the text appears after the grace period and the logo replaces it
-        // whenever it lands.
-        _logoGrace.Stop();
-        var logoImage = Editorial.Logo;
-        logoImage.Opacity = 0;
-        logoImage.Source = null;
-        Editorial.HeadingGroup.Opacity = card.LogoUrl is null ? 1 : 0;
-        const double logoHeight = DefaultLogoSlotHeight;
-        Editorial.TitleContainer.Height = card.LogoUrl is null ? double.NaN : logoHeight;
-        if (card.LogoUrl is { } logo)
-        {
-            logoImage.Height = logoHeight;
-            var image = Artwork.LoadKept(logo, (int)Math.Ceiling(logoHeight), out var ready);
-            logoImage.Source = image;
-            if (ready)
-            {
-                logoImage.Opacity = 1;
-            }
-            else
-            {
-                _logoGrace.Start();
-            }
-        }
-
-        ShowMarqueeBackdrop(view);
     }
 
-    private void ShowMarqueeBackdrop(CardView view)
-    {
-        if (view.Card.BackdropUrl is { } backdrop)
-        {
-            // TvRootHeroBackdrop.kt crossfades the old art into its replacement, never via black.
-            _art?.Show(backdrop);
-#if DEBUG_SERVER
-            if (!DebugReentryOff("tint"))
-#endif
-            _ = TintFromAsync(view, backdrop);
-        }
-        else
-        {
-            _art?.Hide();
-            _tint = null;
-            _wash?.Show(null);
-        }
-    }
-
-    private void ShowFacts(MediaCard card)
-    {
-        if (CompactMarquee)
-            LandingHero()?.ShowLanding(card);
-        else
-            Editorial.SetMetadata(card.ContentRating, card.MarqueeFacts,
-                card.Rating is { } score ? (DisplayRating[])[score] : [], card.Genre is { } genre ? (string[])[genre] : []);
-    }
+    private void ShowFacts(MediaCard card) => LandingHero()?.ShowLanding(card);
 
     /// <summary>The credit arrives with the title's detail, which the card's neighbours already preloaded.</summary>
     private async Task ShowDetailLineAsync(string key, MediaCard card)
@@ -1139,11 +952,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         {
             var detail = await client.Detail.GetAsync(card.ContentId);
             if (_shownMarquee?.Key != key || !ReferenceEquals(client, Session.Client)) return;
-            if (!CompactMarquee)
-            {
-                Editorial.SetCredit(detail.MarqueeLine);
-                return;
-            }
 
             var episode = detail.Type == "episode";
             LandingHero()?.EnrichLanding(card.ContentId, episode ? HeroMetadata.FromEpisode(detail, null) : null, detail.CreditLine);
@@ -1158,20 +966,6 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         {
             // Keep any credit already shown when enrichment is unavailable.
         }
-    }
-
-    /// <summary>Outlined badges built in code: resources can't be looked up from code under AOT, so colours are literal here.</summary>
-    private Task TintFromAsync(CardView view, Uri backdrop)
-    {
-        // The host's tint recipe outlives dropped card models during playback; capture identity only.
-        var key = view.Key;
-        AmbientTint.Apply(Wash, backdrop, tint =>
-        {
-            if (_shownMarquee is not { } current || current.Key != key || current.Card.BackdropUrl != backdrop) return;
-            _tint = tint;
-            _wash?.Show(tint);
-        });
-        return Task.CompletedTask;
     }
 
     private CompactHeroLayer? LandingHero(bool create = false) =>
@@ -1194,15 +988,11 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
     private void ClearMarquee()
     {
         AttachLandingSynopsis(null);
-        if (CompactMarquee) (ShellPage.Current?.Frame as PageFrame)?.ClearLandingHero(this);
+        (ShellPage.Current?.Frame as PageFrame)?.ClearLandingHero(this);
         _focusFirstRow = false;
         Rows.LayoutUpdated -= OnRowsLayoutUpdated;
         _marqueeTimer.Stop();
-        _logoGrace.Stop();
         _shownMarquee = _pendingMarquee = null;
-        _art?.Hide();
-        _tint = null;
-        _wash?.Show(null);
     }
 
     private void ShowEmpty(bool focus)
@@ -1220,7 +1010,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
             RefreshButton.Content = HomeFeedback.OpenSettingsLabel;
         }
         EmptyMessage.Visibility = RefreshButton.Visibility = _libraryId is null ? Visibility.Visible : Visibility.Collapsed;
-        VisualStateManager.GoToState(this, "Empty", false);
+        SetLoadState("Empty");
         if (focus && _libraryId is null)
         {
             FocusStateButton(RefreshButton, EmptyPanel);
@@ -1232,7 +1022,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         ClearMarquee();
         ErrorText.Text = message;
         RetryButton.Content = HomeFeedback.RetryLabel;
-        VisualStateManager.GoToState(this, "Error", false);
+        SetLoadState("Error");
         if (focus)
         {
             FocusStateButton(RetryButton, ErrorPanel);

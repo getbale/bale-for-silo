@@ -208,7 +208,7 @@ public sealed partial class BrowsePage
 
     private void ShowStoredCard(RailView view, BrowseTileView card, ContentControl container, bool immediate)
     {
-        ApplyTileFocus(container, view, focused: true);
+        ApplyTileFocus(container, focused: true);
         if (card is not CardView media) return;
         _marqueeTimer.Stop();
         if (immediate) ShowMarquee(media);

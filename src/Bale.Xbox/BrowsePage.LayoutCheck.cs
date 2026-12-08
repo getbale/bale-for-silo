@@ -22,7 +22,6 @@ public sealed partial class BrowsePage
     /// </summary>
     internal DebugLayoutCheckParts? DebugLayoutCheckParts(LayoutCheckPage page)
     {
-        if (!LayoutV2.Enabled) return null;
         var rails = DebugServer.Descendants(Rows).OfType<MediaRail>()
             .Where(rail => rail.Visibility == Visibility.Visible).ToList();
         var headings = rails.Select(rail => DebugServer.Named(rail, "HeaderTitle")).ToList();

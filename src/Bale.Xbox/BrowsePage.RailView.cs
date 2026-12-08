@@ -76,7 +76,7 @@ public sealed partial class BrowsePage
             RestoreModelOffset(_rows[rowIndex], view);
             if (!view.FocusItem(card, FocusState.Programmatic)) return false;
             // Focusing a card that already had focus raises no GotFocus: its treatment is put on here.
-            if (view.ContainerFor(card) is { } container) ApplyTileFocus(container, view, focused: true);
+            if (view.ContainerFor(card) is { } container) ApplyTileFocus(container, focused: true);
 #if DEBUG_SERVER
             view.DebugNote("shown", $"card={view.IndexOf(card)}");
             if (DebugHomeReturnTiming.Shared.IsActive) DebugHomeReturnTiming.Shared.MarkFocused(DebugCardContainers());

@@ -386,7 +386,6 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Theory]
-    [InlineData("BrowsePage", "HeaderScrim")]
     [InlineData("MainPage", "Aurora")]
     [InlineData("ChangeAccountPage", "Aurora")]
     [InlineData("ProfilesPage", "BackdropScrim")]
@@ -559,7 +558,7 @@ public sealed class XamlStartupSafetyTests
         Assert.Contains("if (LandingHero(create: true) is { } hero)", landing);
         Assert.Contains("hero.ShowLanding(card);", landing);
         Assert.Contains("OpenLandingDetail(card.ContentId, card.Type);", landing);
-        Assert.Contains("useSlotLayout: !_forYou || CompactMarquee", landing);
+        Assert.Contains("layout: LayoutV2.Tokens, deferArtwork: IsHome", landing);
         Assert.Contains("RowPinOffset(index)", landing);
         var detail = Source("DetailPage.xaml.cs");
         Assert.Contains("SharedHero()?.ShowPlayback(values);", detail);

@@ -62,7 +62,7 @@ public sealed class MediaRailWiringTests
         Assert.Equal("{x:Bind MinimumHeight, Mode=OneWay}", (string?)home.Attribute("MinHeight"));
         Assert.Equal("{x:Bind RailVisibility, Mode=OneWay}", (string?)home.Attribute("CardsVisibility"));
         Assert.Equal(Resource("SkylineRowHeaderGap"), (string?)home.Attribute("HeaderGap"));
-        Assert.Equal(Resource("SkylineBrowseSlotRailStyle"), (string?)home.Attribute("SlotListStyle"));
+        Assert.Contains("shelf.UseLayoutV2(LayoutV2.LandingSlots(row.Row.Shape));", Source("BrowsePage.xaml.cs"));
         var theme = Document("Themes/Skyline.xaml");
         Assert.Equal(HomeRowVirtualization.HeaderToRailGap.ToString(System.Globalization.CultureInfo.InvariantCulture),
             Token(theme, "SkylineRowHeaderGap").Value);
@@ -102,8 +102,8 @@ public sealed class MediaRailWiringTests
         // ui-spec §2.3 rule 7, phase 3: Home and landing slot rows always draw from the Rust rail model (no ListView switch).
         Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services/RailViewMode.cs")));
         var browse = Source("BrowsePage.xaml.cs");
-        // Phase 6: every Browse row, For You's v1 feed included, on its slot layout.
-        Assert.Contains("shelf.UseModelView(LayoutV2.Enabled ? LayoutV2.LandingSlots(row.Row.Shape) : row.SlotLayout);", browse);
+        // Phase 6: every Browse row uses the landing slot layout.
+        Assert.Contains("shelf.UseModelView(LayoutV2.LandingSlots(row.Row.Shape));", browse);
         // The stock-ListView slot machinery is gone, Rail.cs's slot hold included (phase 7).
         Assert.DoesNotContain("MeasuredItemsPanel", Source("Controls/MediaRail.xaml.cs"));
         Assert.DoesNotContain("MeasuredItemsPanel", Source("Services/Rail.cs"));

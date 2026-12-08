@@ -15,12 +15,15 @@ public class LibraryLandingWiringTests
         var loadState = Assert.Single(xaml.Descendants(presentation + "VisualStateGroup"),
             group => (string?)group.Attribute(x + "Name") == "LoadState");
         var loading = Assert.Single(loadState.Elements(presentation + "VisualState"), state =>
-            state.Descendants(presentation + "Setter").Any(setter =>
-                (string?)setter.Attribute("Target") == "LoadingRing.Visibility" &&
-                (string?)setter.Attribute("Value") == "Visible"));
+            (string?)state.Attribute(x + "Name") == "LoadingState");
+        Assert.Contains(loading.Descendants(presentation + "Setter"), setter =>
+            (string?)setter.Attribute("Target") == "RowsScroller.Visibility" &&
+            (string?)setter.Attribute("Value") == "Collapsed");
         var content = Assert.Single(loadState.Elements(presentation + "VisualState"), state => !state.HasElements);
+        var browse = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "BrowsePage.xaml.cs"));
 
-        Assert.Contains($"VisualStateManager.GoToState(this, \"{(string?)content.Attribute(x + "Name")}\", false);", library);
-        Assert.Contains($"VisualStateManager.GoToState(this, \"{(string?)loading.Attribute(x + "Name")}\", false);", library);
+        Assert.Contains($"SetLoadState(\"{(string?)content.Attribute(x + "Name")}\");", library);
+        Assert.Contains($"SetLoadState(\"{(string?)loading.Attribute(x + "Name")}\");", library);
+        Assert.Contains("LoadingSkeleton.Show(LoadingTiles, state == \"LoadingState\"", browse);
     }
 }

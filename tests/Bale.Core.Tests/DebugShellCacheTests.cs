@@ -198,7 +198,7 @@ public sealed class DebugShellCacheTests
         Assert.True(navigated.IndexOf("if (DebugSeedHome()) return;", Ordinal) < navigated.IndexOf("await LoadAsync();", Ordinal));
         // The rails are back before the marquee art asks for the card it shows; they go after Home has been hidden.
         var loaded = Section(browse, "private void OnLoaded(", "private void OnUnloaded(");
-        Assert.True(loaded.IndexOf("PlaybackMenus.Restore(ReattachTree);", Ordinal) < loaded.IndexOf("_art = new MaskedArt(ArtBox);", Ordinal));
+        Assert.True(loaded.IndexOf("PlaybackMenus.Restore(ReattachTree);", Ordinal) < loaded.IndexOf("EnsureLandingHero();", Ordinal));
         var unloaded = Section(browse, "private void OnUnloaded(", "public static string LibraryParameter(");
         Assert.True(unloaded.IndexOf("ReleaseBrowsePresentation();", Ordinal) < unloaded.IndexOf("DetachHomeTree();", Ordinal));
         var focus = Section(Source("BrowsePage.Home.cs"), "private async Task RestoreHomeFocusAsync()", "catch (Exception error)");

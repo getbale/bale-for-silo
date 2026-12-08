@@ -135,7 +135,7 @@ internal sealed class DetailPreviewLayout
 
     /// <summary>A landing row's kind: its tallest art (HomeRowVirtualization.CardHeight, on the half-epx grid) and caption lines.</summary>
     internal DetailFirstRow LandingRow(MediaRow row) =>
-        LandingRow(RailSlotLayout.RoundToHalf(HomeRowVirtualization.CardHeight(row, useSlotLayout: true)),
+        LandingRow(RailSlotLayout.RoundToHalf(HomeRowVirtualization.CardHeight(row)),
             row.Shape == CardShape.Landscape, row.Cards.Any(card => !string.IsNullOrEmpty(card.Subtitle)));
 
     internal DetailRowPlacement LandingPlacement(MediaRow row) => _landingPlacements[LandingRow(row)];
