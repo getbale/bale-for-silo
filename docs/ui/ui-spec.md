@@ -115,7 +115,7 @@ has moved, its code still follows the v1 rules kept in `docs/ui/archive/ui-spec-
 | Person | yes (behind the v2 preview, 12-07) |
 | Overlays (§B.3) | yes |
 | Calendar | yes (provisional; always on, no preview gate) |
-| Settings | not yet |
+| Settings | yes (behind the v2 preview, 12-07; console-checked 0.2.985) |
 
 Loading (B.4 Loading, approved 12-07): until it is built, pages still use the platform ring in six hand-set sizes
 (64, 32, 28, 14, 13 epx and Calendar's default).
