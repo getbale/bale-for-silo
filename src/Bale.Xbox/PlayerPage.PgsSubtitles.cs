@@ -82,7 +82,8 @@ public sealed partial class PlayerPage
             var height = PgsSubtitleSchedule.VideoDimension(attempt.Plan?.Source?.Height);
             using var window = await Task.Run(async () =>
             {
-                var data = await media.Transport.GetPgsSubtitlesAsync(source, range, token).ConfigureAwait(false);
+                using var data = await media.Transport.StagePgsSubtitlesAsync(source, range, token, SubtitleFetchSeconds)
+                    .ConfigureAwait(false);
                 await _subtitleLoads.WaitAsync(token).ConfigureAwait(false);
                 try
                 {

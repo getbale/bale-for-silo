@@ -27,6 +27,25 @@ internal sealed unsafe partial class PgsSubtitleWindow : SafeHandleZeroOrMinusOn
         return new(native);
     }
 
+    /// <summary>
+    /// Decodes directly from a native <see cref="StagedPgsWindow"/> handle without copying the
+    /// <c>.sup</c> window bytes onto the managed heap.
+    /// </summary>
+    internal static PgsSubtitleWindow Decode(StagedPgsWindow data, PgsSubtitleRange range, uint videoWidth, uint videoHeight)
+    {
+        nint native = 0;
+        var endMs = SubtitleClockPush.Milliseconds(range.End);
+        var hr = data.WithBytes((bytes, length) =>
+        {
+            nint handle = 0;
+            var code = bale_sub_pgs_decode(bytes, length, endMs, videoWidth, videoHeight, &handle);
+            native = handle;
+            return code;
+        });
+        if (hr < 0 || native == 0) throw new InvalidDataException("PGS subtitle decoding failed.");
+        return new(native);
+    }
+
     internal int Bind(ulong token, long sourceMs)
     {
         var held = false;

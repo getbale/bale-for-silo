@@ -67,6 +67,11 @@ namespace Bale.Xbox.Services
             BeforeDecode?.Invoke(range);
             return new(range);
         }
+        internal static PgsSubtitleWindow Decode(StagedPgsWindow bytes, PgsSubtitleRange range, uint width, uint height)
+        {
+            BeforeDecode?.Invoke(range);
+            return new(range);
+        }
         internal int Bind(ulong token, long sourceMs)
         {
             if (!SubtitleOverlay.Sinks.TryGetValue(token, out var overlay)) return unchecked((int)0x80070490);

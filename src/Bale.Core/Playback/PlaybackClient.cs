@@ -31,6 +31,7 @@ public sealed partial class PlaybackClient
     private readonly HttpClient _http;
     private readonly Func<PlaybackRequestScope> _captureScope;
     private readonly PlaybackMedia.HeaderCapture? _captureHeaders;
+    private readonly bool _hasCustomTransport;
     /// <summary>The last start's server-negotiated features (one player plays at a time).</summary>
     private volatile NegotiatedStartFeatures? _negotiated;
     internal Uri Server { get; }
@@ -39,7 +40,7 @@ public sealed partial class PlaybackClient
     internal Func<Settings.BufferingQualityMode> BufferingQualityMode { get; set; } = () => Settings.BufferingQualityModes.Default;
 
     internal PlaybackClient(SiloApiClient api, IRequestAdapter adapter, HttpClient http, Uri server, Func<PlaybackRequestScope> captureScope,
-        PlaybackMedia.HeaderCapture? captureHeaders = null)
+        PlaybackMedia.HeaderCapture? captureHeaders = null, bool hasCustomTransport = false)
     {
         _api = api;
         _adapter = adapter;
@@ -47,6 +48,7 @@ public sealed partial class PlaybackClient
         Server = server;
         _captureScope = captureScope;
         _captureHeaders = captureHeaders;
+        _hasCustomTransport = hasCustomTransport;
     }
 
     /// <summary>Capture this plan's credential owner once; later reads must never adopt another viewer.</summary>
@@ -55,7 +57,7 @@ public sealed partial class PlaybackClient
         var scope = _captureScope();
         var uri = PlaybackMediaUrl.Resolve(plan.Stream?.Url, Server)
             ?? throw new InvalidDataException("The playback plan has no playable stream.");
-        return new(_http, Server, scope, plan, uri, _captureHeaders);
+        return new(_http, Server, scope, plan, uri, _captureHeaders, _hasCustomTransport);
     }
 
     /// <summary>The sidecar Bale's overlay should draw for this plan, or null (off, burned in, unusable).</summary>

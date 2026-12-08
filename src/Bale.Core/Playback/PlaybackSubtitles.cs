@@ -229,6 +229,62 @@ public sealed class StagedSubtitle : IDisposable
 }
 
 /// <summary>
+/// A bounded PGS <c>.sup</c> window staged in native memory (<c>native/bale-core/src/subtitle_stage.rs</c>).
+/// Raw pointers are borrowed directly into <c>bale_gpu</c>'s PGS decoder so up to 16 MiB windows never
+/// enter the managed LOH. Dispose immediately after decoding.
+/// </summary>
+public sealed class StagedPgsWindow : IDisposable
+{
+    private readonly SubtitleStageHandle _handle;
+
+    internal StagedPgsWindow(SubtitleStageHandle handle)
+    {
+        _handle = handle;
+        Length = ReadLength(handle);
+    }
+
+    public int Length { get; }
+
+    /// <summary>
+    /// Invokes <paramref name="callback"/> with a borrowed pointer to the raw binary <c>.sup</c> bytes
+    /// while holding the owning native handle alive.
+    /// </summary>
+    public unsafe TResult WithBytes<TResult>(NativeSliceCallback<TResult> callback)
+    {
+        var held = false;
+        try
+        {
+            _handle.DangerousAddRef(ref held);
+            if (BaleCoreSubtitleStage.GetText(_handle.DangerousGetHandle(), out var slice) != BaleCoreSubtitleStage.StatusOk)
+                throw new ObjectDisposedException(nameof(StagedPgsWindow));
+            return callback(slice.Ptr, slice.Len);
+        }
+        finally
+        {
+            if (held) _handle.DangerousRelease();
+        }
+    }
+
+    public void Dispose() => _handle.Dispose();
+
+    private static int ReadLength(SubtitleStageHandle handle)
+    {
+        var held = false;
+        try
+        {
+            handle.DangerousAddRef(ref held);
+            return BaleCoreSubtitleStage.GetText(handle.DangerousGetHandle(), out var slice) == BaleCoreSubtitleStage.StatusOk
+                ? checked((int)slice.Len)
+                : 0;
+        }
+        finally
+        {
+            if (held) handle.DangerousRelease();
+        }
+    }
+}
+
+/// <summary>
 /// GET /api/v2/stream/{session}/subtitles/{track}/fonts: {"items":[{"name","data"}]} or, from the frozen
 /// v1 shape, a bare array; data is base64. The server stops at 32 fonts / 32 MiB; the same caps apply
 /// here so a misbehaving response cannot exhaust the console's memory.

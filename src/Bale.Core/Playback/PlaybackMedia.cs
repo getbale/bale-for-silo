@@ -16,15 +16,17 @@ public sealed partial class PlaybackMedia
     private readonly PlaybackRequestScope? _scope;
     private readonly IReadOnlyDictionary<string, string> _headers;
     private readonly HeaderCapture? _captureHeaders;
+    private readonly bool _hasCustomTransport;
 
     /// <summary>The client's request headers for a URL and profile, without sending (SiloClient.CaptureHeadersAsync).</summary>
     internal delegate Task<IReadOnlyList<KeyValuePair<string, string>>> HeaderCapture(Uri uri, ProfileRequestOption profile,
         string? rejectedAccessToken, CancellationToken cancellationToken);
 
     internal PlaybackMedia(HttpClient http, Uri server, PlaybackRequestScope scope, PlaybackPlan plan, Uri uri,
-        HeaderCapture? captureHeaders = null)
+        HeaderCapture? captureHeaders = null, bool hasCustomTransport = false)
     {
         _captureHeaders = captureHeaders;
+        _hasCustomTransport = hasCustomTransport;
         _http = http;
         _server = server;
         _scope = scope;
@@ -167,6 +169,55 @@ public sealed partial class PlaybackMedia
             onFontFailure?.Invoke(BaleCoreSubtitleStage.ExceptionFor(res.FontStatus, res.FontHttpStatus));
 
         return new StagedSubtitle(res.Handle);
+    }
+
+    /// <summary>
+    /// Fetches and stages one bounded PGS <c>.sup</c> window directly into native memory
+    /// (<c>native/bale-core/src/subtitle_stage.rs</c>), so up to 16 MiB windows never enter the managed
+    /// LOH. Bytes are binary (never run through text BOM/UTF-16 conversion). Uses viewer auth headers
+    /// without plan stream headers, refreshes once on 401, and honours cancellation and
+    /// <paramref name="timeoutSeconds"/>.
+    /// </summary>
+    public async Task<StagedPgsWindow> StagePgsSubtitlesAsync(PlaybackSubtitleSource source, PgsSubtitleRange range,
+        CancellationToken ct, int timeoutSeconds = 30)
+    {
+        if (!source.IsBitmap) throw new ArgumentException("A PGS source is required.", nameof(source));
+        if (_hasCustomTransport)
+        {
+            var bytes = await GetPgsSubtitlesAsync(source, range, ct).ConfigureAwait(false);
+            return BaleCoreSubtitleStage.StageRawBytes(bytes);
+        }
+        var requestUri = range.RequestUri(source.Uri);
+        var headers = await NativeSubtitleHeadersAsync(requestUri, ct).ConfigureAwait(false);
+        var url = requestUri.AbsoluteUri;
+        var timeoutMs = timeoutSeconds > 0 ? checked((uint)timeoutSeconds * 1000u) : 0u;
+        ct.ThrowIfCancellationRequested();
+
+        using var cancel = BaleCoreSubtitleStage.CreateCancel();
+        using var registration = ct.Register(static state => ((SubtitleCancelHandle)state!).Trigger(), cancel);
+
+        var res = await Task.Run(
+            () => BaleCoreSubtitleStage.FetchBinary(url, NativeHeaderRefresh.Json(headers), PgsSubtitleRange.MaxBytes, timeoutMs, cancel),
+            CancellationToken.None).ConfigureAwait(false);
+
+        if (res.Status == BaleCoreSubtitleStage.StatusUnauthorized && NativeHeaderRefresh.BearerToken(headers) is { } rejected)
+        {
+            ct.ThrowIfCancellationRequested();
+            headers = await NativeSubtitleHeadersAsync(requestUri, ct, rejected).ConfigureAwait(false);
+            res = await Task.Run(
+                () => BaleCoreSubtitleStage.FetchBinary(url, NativeHeaderRefresh.Json(headers), PgsSubtitleRange.MaxBytes, timeoutMs, cancel),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+
+        if (res.Status != BaleCoreSubtitleStage.StatusOk || res.Handle is null)
+        {
+            res.Handle?.Dispose();
+            if (ct.IsCancellationRequested && res.Status == BaleCoreSubtitleStage.StatusCancelled)
+                throw new OperationCanceledException(ct);
+            throw BaleCoreSubtitleStage.ExceptionFor(res.Status, res.HttpStatus);
+        }
+
+        return new StagedPgsWindow(res.Handle);
     }
 
     /// <summary>

@@ -147,6 +147,59 @@ internal static unsafe class BaleCoreSubtitleStage
         return (result.Status, result.HttpStatus, result.FontStatus, result.FontHttpStatus, handle);
     }
 
+    internal static (uint Status, ushort HttpStatus, SubtitleStageHandle? Handle)
+        FetchBinary(string url, byte[] headersJson, int maxBytes, uint timeoutMs, SubtitleCancelHandle? cancel)
+    {
+        var urlBytes = Encoding.UTF8.GetBytes(url);
+        NativeSubtitleFetchResult result = default;
+        var held = false;
+        try
+        {
+            nint cancelPtr = 0;
+            if (cancel is not null)
+            {
+                cancel.DangerousAddRef(ref held);
+                cancelPtr = cancel.DangerousGetHandle();
+            }
+            fixed (byte* uPtr = urlBytes)
+            fixed (byte* hPtr = headersJson)
+            {
+                bale_core_subtitle_stage_fetch_binary(
+                    uPtr, (nuint)urlBytes.Length,
+                    hPtr, (nuint)headersJson.Length,
+                    (nuint)maxBytes,
+                    timeoutMs,
+                    cancelPtr,
+                    &result);
+            }
+        }
+        finally
+        {
+            if (held) cancel!.DangerousRelease();
+        }
+        SubtitleStageHandle? handle = null;
+        if (result.Status == StatusOk && result.Handle != 0)
+        {
+            handle = new SubtitleStageHandle();
+            Marshal.InitHandle(handle, result.Handle);
+        }
+        return (result.Status, result.HttpStatus, handle);
+    }
+
+    internal static StagedPgsWindow StageRawBytes(ReadOnlySpan<byte> data)
+    {
+        NativeSubtitleFetchResult result = default;
+        fixed (byte* dPtr = data)
+        {
+            bale_core_subtitle_stage_from_raw_bytes(dPtr, (nuint)data.Length, &result);
+        }
+        if (result.Status != StatusOk || result.Handle == 0)
+            throw ExceptionFor(result.Status, result.HttpStatus);
+        var handle = new SubtitleStageHandle();
+        Marshal.InitHandle(handle, result.Handle);
+        return new StagedPgsWindow(handle);
+    }
+
     internal static byte[] ToUtf8(byte[] data)
     {
         if (data.Length == 0) return data;
@@ -293,11 +346,28 @@ internal static unsafe class BaleCoreSubtitleStage
         NativeSubtitleFetchResult* outResult);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern uint bale_core_subtitle_stage_fetch_binary(
+        byte* url,
+        nuint urlLen,
+        byte* headersJson,
+        nuint headersLen,
+        nuint maxBytes,
+        uint timeoutMs,
+        nint cancel,
+        NativeSubtitleFetchResult* outResult);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern uint bale_core_subtitle_stage_from_bytes(
         byte* text,
         nuint textLen,
         byte* fontsJson,
         nuint fontsJsonLen,
+        NativeSubtitleFetchResult* outResult);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern uint bale_core_subtitle_stage_from_raw_bytes(
+        byte* data,
+        nuint dataLen,
         NativeSubtitleFetchResult* outResult);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

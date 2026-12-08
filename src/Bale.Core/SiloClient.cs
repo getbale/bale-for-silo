@@ -52,7 +52,7 @@ public sealed partial class SiloClient : IDisposable
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Playback = new Playback.PlaybackClient(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope,
-            CaptureHeadersAsync)
+            CaptureHeadersAsync, hasCustomTransport: transport is not null)
         {
             BufferingQualityMode = () => Settings.BufferingQuality.Value,
         };
