@@ -600,6 +600,8 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["threads"] = tuning.DecoderThreads?.ToString(CultureInfo.InvariantCulture) ?? "default",
         ["swfallback"] = tuning.SoftwareFallback ? "on" : "default",
         ["d3d12probe"] = tuning.D3d12Probe ? "on" : "default",
+        ["seekstart"] = tuning.SeekActualStart ? "on" : "default",
+        ["audioordinal"] = tuning.AudioOrdinalOff ? "off" : "default",
     }, out _));
 
     [Fact]
@@ -657,6 +659,62 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.Contains("[d3d12probe=on|off|default]", DebugFfmpegInputTuning.Usage);
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void SeekStartParsesDescribesClearsAndReachesTheWrapper()
+    {
+        // Wrapper bale.95: bale_seek_actual_start=1 makes a normal seek report the streams' real start.
+        var route = new PlaybackRouteDecision(true, false, "hevc", "aac", 0, 1920, 1080);
+        try
+        {
+            Assert.DoesNotContain("bale_seek_actual_start", FfmpegSource.Configuration(route, new DebugFfmpegInputTuning()).FFmpegOptions.Keys);
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["seekstart"] = "on" }, out var set));
+            Assert.True(set.SeekActualStart);
+            Assert.Equal("readahead=default readsize=default prefetch=default seekstart=on", set.Description);
+            Assert.Equal("1", FfmpegSource.Configuration(route, set).FFmpegOptions["bale_seek_actual_start"]);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "ON", "1", "", "true", "exact" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["seekstart"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var off in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["seekstart"] = "on" }, out _));
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["seekstart"] = off }, out var cleared));
+                Assert.False(cleared.SeekActualStart);
+                Assert.DoesNotContain("seekstart", cleared.Description);
+                Assert.DoesNotContain("bale_seek_actual_start", FfmpegSource.Configuration(route, cleared).FFmpegOptions.Keys);
+            }
+            Assert.Contains("[seekstart=on|off|default]", DebugFfmpegInputTuning.Usage);
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["seekstart"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void AudioOrdinalOffParsesDescribesClearsAndGuardsTheOpenOrdinal()
+    {
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["audioordinal"] = "off" }, out var set));
+            Assert.True(set.AudioOrdinalOff);
+            Assert.Equal("readahead=default readsize=default prefetch=default audioordinal=off", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "on", "OFF", "0", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["audioordinal"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["audioordinal"] = "default" }, out var cleared));
+            Assert.Equal(new DebugFfmpegInputTuning(), cleared);
+            Assert.Contains("[audioordinal=off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            Assert.Contains("if (attempt.FfmpegTuning.AudioOrdinalOff)", player);
+            Assert.True(player.IndexOf("if (attempt.FfmpegTuning.AudioOrdinalOff)", StringComparison.Ordinal)
+                < player.IndexOf("PlaybackOriginalAudioSelection.OpenOrdinalKey", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["audioordinal"] = "default" }, out _); }
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
