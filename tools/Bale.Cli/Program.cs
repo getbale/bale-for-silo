@@ -141,7 +141,7 @@ switch (command)
         return 0;
     }
 
-    case "profiles" or "home" or "logout" or "detail" or "search" or "overlays":
+    case "profiles" or "home" or "logout" or "detail" or "search" or "overlays" or "library-collections":
     {
         using var client = await CliSession.ResumeAsync(identity, cts.Token);
         if (client is null)
@@ -176,6 +176,25 @@ switch (command)
             {
                 var marks = string.Join(", ", new[] { profile.IsPrimary == true ? "primary" : null, profile.HasPin == true ? "PIN" : null, profile.IsChild == true ? "child" : null }.Where(m => m is not null));
                 Console.WriteLine($"{(profile.Id == client.ProfileId ? "*" : " ")} {profile.Name} [{profile.Id}] {marks}");
+            }
+
+            return 0;
+        }
+
+        if (command == "library-collections")
+        {
+            // What the shell's Collections probe sees: each library's collection sections from /api/v2/library/{id}/collections.
+            foreach (var library in (await client.Browse.LoadLibraryTabsAsync()).SelectMany(tab => tab.Libraries))
+            {
+                try
+                {
+                    var sections = await client.LibraryBrowse.CollectionsAsync(library.Id!, cts.Token);
+                    Console.WriteLine($"{library.Name} [{library.Type}]: {sections.Count} sections, {sections.Sum(section => section.Collections.Count)} collections");
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Console.WriteLine($"{library.Name} [{library.Type}]: error {ex.GetType().Name}: {ex.Message}");
+                }
             }
 
             return 0;
@@ -324,7 +343,7 @@ catch (Bale.Core.Api.Models.Problem problem)
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|overlays|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|logout>");
+    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|overlays|library-collections|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|logout>");
     return 2;
 }
 
