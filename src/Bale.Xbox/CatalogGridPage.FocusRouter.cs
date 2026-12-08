@@ -35,25 +35,13 @@ public sealed partial class CatalogGridPage
             : EmptyState.RouterAction();
         var retry = MoreErrorPanel.Visibility == Visibility.Visible && Cards.Visibility == Visibility.Visible
             ? XamlFocusRouter.Controls("catalog-retry", [MoreRetryButton]) : null;
-        var alphabet = _libraryOverlay?.RouterAlphabet();
-        if (LayoutV2.Enabled && _libraryOverlay is { CanChooseLetter: true, IsOpen: false }
+        XamlFocusRouter.Binding? alphabet = null;
+        if (_libraryOverlay is { CanChooseLetter: true, IsOpen: false }
             && cards.Locate(source) is { } departureCard)
         {
             // The named edge opens the same column as the toolbar under PM-Grid-3.
             alphabet = new XamlFocusRouter.Binding(new FocusZone(FocusMap.GridAlphabet, 1), _ => null,
                 (_, _, _) => OpenAlignedAlphabet(departureCard));
-        }
-        else if (alphabet is { } rail)
-        {
-            var departure = cards.Locate(source);
-            alphabet = rail with
-            {
-                Move = (index, sameZone, request) =>
-                {
-                    if (!sameZone) _libraryAlphabetReturnIndex = departure;
-                    rail.Move(index, sameZone, request);
-                },
-            };
         }
 
         List<XamlFocusRouter.Binding> bindings = [.. headers, cards];

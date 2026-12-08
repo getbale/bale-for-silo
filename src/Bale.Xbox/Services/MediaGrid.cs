@@ -129,7 +129,7 @@ internal sealed class MediaGrid
         view.Loaded += (_, _) => { ApplyPanel(); HookScroller(); };
         view.ContainerContentChanging += (_, _) => { ApplyPanel(); HookScroller(); };
         // Layout v2 (ui-spec §2.3 rule 4): the grid fades across the top and bottom margins, from each safe line to the screen edge.
-        if (LayoutV2.Enabled) EdgeFade.Attach(view, vertical: true);
+        EdgeFade.Attach(view, vertical: true);
     }
 
     /// <summary>Attaches the shared grid behaviour and binds <paramref name="items"/> as the grid's ItemsSource.</summary>

@@ -50,7 +50,7 @@ public sealed partial class SearchPage : Page, IRestoresFocus
         LoadingMoreRing.Margin = new Thickness(0, LayoutV2.Tokens.GapLarge, 0, 0);
         // Directions go through the shared focus router (SearchPage.FocusRouter.cs, FocusMap.Search).
         _results = MediaGrid.Attach(Results, _cards, MediaGridSpec.Search, routed: true);
-        if (LayoutV2.Enabled) ConfigureAlignedSearch();
+        ConfigureAlignedSearch();
         _results.Measure(RailSlotLayout.XboxCanvasWidth);
         Results.SizeChanged += (_, e) => _results.Measure(e.NewSize.Width);
         _cardMenu = new CardMenuHost(this, Results, OpenResult);
@@ -456,7 +456,7 @@ public sealed partial class SearchPage : Page, IRestoresFocus
     private void UpdatePresentation()
     {
         Status.Text = _state.Status ?? string.Empty;
-        LoadingSkeleton.Show(LoadingTiles, LayoutV2.Enabled && _state.IsSearching && _cards.Count == 0, tiles =>
+        LoadingSkeleton.Show(LoadingTiles, _state.IsSearching && _cards.Count == 0, tiles =>
         {
             var t = LayoutV2.Tokens;
             LoadingSkeleton.Rows(tiles, LayoutV2.Poster, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);

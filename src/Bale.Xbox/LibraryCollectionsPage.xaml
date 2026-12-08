@@ -25,7 +25,6 @@
     <ScrollViewer x:Name="Scroller" Style="{StaticResource SkylineCollectionsScrollerStyle}">
       <Grid x:Name="ScrollContent">
         <ItemsControl x:Name="Rows" IsTabStop="False" ItemTemplateSelector="{StaticResource CollectionRowsTemplate}" />
-        <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylineCollectionsLoadingStyle}" Visibility="Collapsed" IsActive="False" />
         <!-- TVLibraryCollectionsView.swift:139-151: tvOS EmptyStateView in a 400 pt frame. -->
         <controls:EmptyStateView x:Name="EmptyState" Margin="{StaticResource SkylineCollectionsEmptyMargin}" VerticalAlignment="Top" />
         <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylineCollectionsErrorStyle}" Visibility="Collapsed">

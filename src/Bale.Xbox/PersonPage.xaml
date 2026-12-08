@@ -61,11 +61,9 @@
           <controls:EmptyStateView x:Name="EmptyWorks" Margin="{StaticResource SkylineGridEmptyFooterMargin}" />
           <TextBlock x:Name="WorksError" Style="{StaticResource SkylinePersonStatusStyle}" Visibility="Collapsed" />
           <Button x:Name="WorksRetryButton" Content="Retry" Style="{StaticResource SkylineButtonStyle}" HorizontalAlignment="Left" Click="OnWorksRetryClick" Visibility="Collapsed" />
-          <ProgressRing x:Name="WorksLoading" Style="{StaticResource SkylinePersonLoadingStyle}" IsActive="False" Visibility="Collapsed" />
         </StackPanel>
       </GridView.Footer>
     </GridView>
-    <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylinePersonLoadingStyle}" IsActive="True" />
     <Canvas x:Name="PersonLoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
     <Canvas x:Name="WorksLoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
     <Grid x:Name="ErrorPanel" Visibility="Collapsed">

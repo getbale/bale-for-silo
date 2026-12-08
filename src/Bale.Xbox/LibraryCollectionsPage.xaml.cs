@@ -30,11 +30,8 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
     {
         InitializeComponent();
         // Layout v2 (ui-spec §2.3 rule 4): the group grids scroll in this page scroller, so it carries the grid's edge fade.
-        if (LayoutV2.Enabled)
-        {
-            EdgeFade.Attach(Scroller, vertical: true);
-            EmptyState.MoveToViewport(ScrollContent, Root);
-        }
+        EdgeFade.Attach(Scroller, vertical: true);
+        EmptyState.MoveToViewport(ScrollContent, Root);
         Rows.ItemsSource = _rows;
         Rows.GettingFocus += OnGridGettingFocus;
         // theme/Layout.kt rememberTvGridBringIntoViewSpec owns scrolling, not UWP's geometric reveal.
@@ -140,8 +137,7 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
     private void UpdateState()
     {
         bool loading = _loading && _cards.Count == 0;
-        LoadingRing.IsActive = loading && !LayoutV2.Enabled;
-        LoadingSkeleton.Show(LoadingTiles, loading && LayoutV2.Enabled, tiles =>
+        LoadingSkeleton.Show(LoadingTiles, loading, tiles =>
         {
             var t = LayoutV2.Tokens;
             var slots = Measure();
@@ -151,7 +147,6 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
             LoadingSkeleton.Rows(tiles, slots, top + t.Caption.LineHeight + t.GapSmall,
                 slots.CardHeight + t.Body.LineHeight + t.GapLarge, t.PosterRadius, left);
         });
-        LoadingRing.Visibility = LoadingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Show(!_loading && _error is null && _entry.Sections is not null && _cards.Count == 0 ? MediaGridEmptyState.LibraryCollections : null);
         ErrorPanel.Visibility = _error is not null && _cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ErrorMessage.Text = _error ?? string.Empty;

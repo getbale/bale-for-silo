@@ -34,12 +34,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         InitializeComponent();
         // PersonDetailView.swift:425-437: TVCatalogGrid's six columns of grid posters.
         _works = MediaGrid.Attach(Works, _cards, MediaGridSpec.Posters, routed: true);
-        if (LayoutV2.Enabled)
-        {
-            ConfigureLayoutV2();
-            LoadingRing.IsActive = false;
-            LoadingRing.Visibility = Visibility.Collapsed;
-        }
+        ConfigureLayoutV2();
         _cardMenu = new CardMenuHost(this, Works, OpenWork, restoreGridCard: RestoreCardMenuFocus);
         _cardMenu.Changed += item => { if (item is CardView view) _entry.Works.UpdateCard(view.Card); };
         _works.CardFocused += (index, _) => _lastFocusedIndex = index;
@@ -82,9 +77,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     private async Task LoadProfileAsync()
     {
         if (Session.Client is not { } client) return;
-        LoadingRing.IsActive = !LayoutV2.Enabled;
-        LoadingRing.Visibility = LayoutV2.Enabled ? Visibility.Collapsed : Visibility.Visible;
-        LoadingSkeleton.Show(PersonLoadingTiles, LayoutV2.Enabled, tiles =>
+        LoadingSkeleton.Show(PersonLoadingTiles, true, tiles =>
         {
             var t = LayoutV2.Tokens;
             var logo = t.InfoBox.Logo;
@@ -119,8 +112,6 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         {
             PersonLoadingTiles.Children.Clear();
             PersonLoadingTiles.Visibility = Visibility.Collapsed;
-            LoadingRing.IsActive = false;
-            LoadingRing.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -130,19 +121,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         PersonName.Text = person.Name;
         Initials.Text = person.Initials;
         Initials.Visibility = person.PhotoUrl is null ? Visibility.Visible : Visibility.Collapsed;
-        if (LayoutV2.Enabled)
-        {
-            ShowLayoutV2Profile(person);
-            return;
-        }
-        Portrait.Source = person.PhotoUrl is { } photo ? Artwork.Load(photo, width: 150) : null;
-        var badges = person.Metadata(DateOnly.FromDateTime(DateTime.Today));
-        Metadata.ItemsSource = badges.Select(text => new PersonBadgeView(text)).ToList();
-        Metadata.Visibility = badges.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Bio.Text = person.Bio ?? string.Empty;
-        Bio.Visibility = person.Bio is null ? Visibility.Collapsed : Visibility.Visible;
-        EmptyBio.Visibility = person.Bio is null ? Visibility.Visible : Visibility.Collapsed;
-        ShowLoadedProfile();
+        ShowLayoutV2Profile(person);
     }
 
     private void ShowLoadedProfile()
@@ -150,8 +129,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         Works.Visibility = Visibility.Visible;
         PersonLoadingTiles.Children.Clear();
         PersonLoadingTiles.Visibility = Visibility.Collapsed;
-        LoadingRing.IsActive = false;
-        LoadingRing.Visibility = ErrorPanel.Visibility = Visibility.Collapsed;
+        ErrorPanel.Visibility = Visibility.Collapsed;
     }
 
     private async Task LoadFiltersAsync()
@@ -188,14 +166,14 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     private void SetFilters()
     {
         _filters = _entry.Filters.Select(filter => new PersonFilterView(filter, filter == _entry.Works.Filter)).ToList();
-        if (LayoutV2.Enabled) ShowKnownWorkCounts();
+        ShowKnownWorkCounts();
         _filterRail.Remembered = null;
         Filters.ItemsSource = _filters;
     }
 
     private void OnFilterLoaded(object sender, RoutedEventArgs e)
     {
-        if (LayoutV2.Enabled && sender is ToggleButton filter)
+        if (sender is ToggleButton filter)
             LayoutV2Pill.Attach(filter, V2PillTemplateSource.Template);
     }
 
@@ -264,11 +242,8 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     private void UpdateWorks()
     {
         var state = _entry.Works;
-        if (LayoutV2.Enabled) UpdateLayoutV2Counts(state);
-        else Count.Text = state.CountLabel ?? string.Empty;
-        WorksLoading.IsActive = state.IsLoading && !LayoutV2.Enabled;
-        WorksLoading.Visibility = WorksLoading.IsActive ? Visibility.Visible : Visibility.Collapsed;
-        LoadingSkeleton.Show(WorksLoadingTiles, LayoutV2.Enabled && state.IsLoading && _cards.Count == 0, tiles =>
+        UpdateLayoutV2Counts(state);
+        LoadingSkeleton.Show(WorksLoadingTiles, state.IsLoading && _cards.Count == 0, tiles =>
         {
             var t = LayoutV2.Tokens;
             LoadingSkeleton.Rows(tiles, LayoutV2.Poster, t.PersonFirstArtTop, t.GridRowPitch, t.PosterRadius);

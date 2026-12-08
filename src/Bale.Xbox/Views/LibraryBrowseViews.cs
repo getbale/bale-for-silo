@@ -34,28 +34,3 @@ public sealed partial class LibraryPanelRow(string key, string title, Action cho
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }
 }
-
-/// <summary>TvAlphabetRail.kt: each letter keeps ONE focusable node while the dots expand into chips.</summary>
-public sealed partial class LibraryAlphabetEntry(string letter, int index) : INotifyPropertyChanged
-{
-    public string Letter { get; } = letter;
-    public bool ShowCollapsedDot { get; } = index % 2 == 0;
-    public bool Selected { get; private set; }
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public void Update(string? prefix)
-    {
-        // TvAlphabetRail.kt: the selected dot stays visible even between the alternating ordinary dots.
-        Selected = Letter switch { "All" => prefix is null, "#" => prefix is "0-9" or "#", _ => Letter == prefix };
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
-    }
-}
-
-/// <summary>TvAlphabetRail.kt: All is an app pill, not a square monospaced letter chip.</summary>
-public sealed partial class LibraryAlphabetTemplateSelector : DataTemplateSelector
-{
-    public DataTemplate AllTemplate { get; set; } = null!;
-    public DataTemplate LetterTemplate { get; set; } = null!;
-    protected override DataTemplate SelectTemplateCore(object item) => item is LibraryAlphabetEntry { Letter: "All" } ? AllTemplate : LetterTemplate;
-    protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
-}

@@ -118,9 +118,6 @@
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
   </Style>
   <!-- PosterSkeletons.swift:5-12: first-load placeholders in the grid's geometry, a quiet static fill without captions. -->
-  <DataTemplate x:Key="SkylineMediaGridSkeletonTemplate" x:DataType="views:MediaGridSkeletonView">
-    <Border Width="{x:Bind Width}" Height="{x:Bind Height}" Margin="{x:Bind Margin}" Style="{StaticResource SkylineMediaGridSkeletonStyle}" />
-  </DataTemplate>
 
   <!-- TVEpisodeRail.swift:579,750-778: 180x101 still, 9 epx radius, shared caption focus treatment. -->
   <DataTemplate x:Key="SkylineEpisodeCardTemplate" x:DataType="views:EpisodeView">

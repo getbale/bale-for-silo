@@ -31,12 +31,6 @@ internal static class MediaGridLayout
     /// <summary>TVCatalogGrid.swift:42 (60 pt): from a caption's bottom to the next row's art, focus headroom included.</summary>
     public const double RowGap = 30;
 
-    /// <summary>TVLibraryGridView.swift:193-207: Library Browse's first load shows two rows of placeholders.</summary>
-    public const int SkeletonRows = 2;
-
-    public const double AlphabetCollapsedWidth = 8;
-    private const double AlphabetClearance = 2;
-
     public static RailSlotLayout Frame(int columns) => RailSlotLayout.Measure(columns, ColumnGap, MinBreathing);
 
     /// <summary>
@@ -54,10 +48,6 @@ internal static class MediaGridLayout
         var canvas = contentWidth + frame.SideInset + frame.TrailingInset;
         return RailSlotLayout.Measure(frame.VisibleSlots, frame.Gap, frame.MinBreathing, canvasWidth: canvas);
     }
-
-    /// <summary>Keep the rail's collapsed dot targets in the grid's resting gutter. Reserve its extra width as it opens.</summary>
-    public static double AlphabetReserve(double railWidth, double trailingPadding) =>
-        Math.Max(0, railWidth + AlphabetClearance - (trailingPadding + ColumnGap));
 
     /// <summary>Card art height: 2:3 posters, square audiobook covers (MediaCard.PosterAspectRatio).</summary>
     public static double CardHeight(double cardWidth, double posterAspectRatio) =>

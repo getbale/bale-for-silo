@@ -4,53 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     xmlns:views="using:Bale.Xbox.Views">
-  <UserControl.Resources>
-    <DataTemplate x:Key="AllTemplate" x:DataType="views:LibraryAlphabetEntry">
-      <ToggleButton Content="{x:Bind Letter}" IsChecked="{x:Bind Selected, Mode=OneWay}"
-                    Style="{StaticResource SkylineLibraryAlphabetAllStyle}" Click="OnLetterClick" Loaded="OnLetterLoaded" AutomationProperties.Name="{x:Bind Letter}" />
-    </DataTemplate>
-    <DataTemplate x:Key="LetterTemplate" x:DataType="views:LibraryAlphabetEntry">
-      <ToggleButton Content="{x:Bind Letter}" IsChecked="{x:Bind Selected, Mode=OneWay}"
-                    Style="{StaticResource SkylineLibraryAlphabetStyle}" Click="OnLetterClick" Loaded="OnLetterLoaded" AutomationProperties.Name="{x:Bind Letter}" />
-    </DataTemplate>
-    <views:LibraryAlphabetTemplateSelector x:Key="AlphabetTemplates" AllTemplate="{StaticResource AllTemplate}" LetterTemplate="{StaticResource LetterTemplate}" />
-  </UserControl.Resources>
   <Grid>
-    <!-- TvAlphabetRail.kt: tween(180) defaults to FastOutSlowIn (0.4,0,0.2,1). Animate the plain
-         ScrollViewer's layout width, not a ControlTemplate, so the grid and rail share the same space. -->
-    <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup x:Name="AlphabetExpansion">
-        <VisualStateGroup.Transitions>
-          <VisualTransition To="AlphabetExpanded">
-            <Storyboard>
-              <DoubleAnimationUsingKeyFrames Storyboard.TargetName="AlphabetScroller" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
-                <SplineDoubleKeyFrame KeyTime="0:0:0.18" Value="{StaticResource SkylineLibraryAlphabetExpandedWidth}" KeySpline="0.4,0,0.2,1" />
-              </DoubleAnimationUsingKeyFrames>
-            </Storyboard>
-          </VisualTransition>
-          <VisualTransition To="AlphabetCollapsed">
-            <Storyboard>
-              <DoubleAnimationUsingKeyFrames Storyboard.TargetName="AlphabetScroller" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
-                <SplineDoubleKeyFrame KeyTime="0:0:0.18" Value="{StaticResource SkylineLibraryAlphabetCollapsedWidth}" KeySpline="0.4,0,0.2,1" />
-              </DoubleAnimationUsingKeyFrames>
-            </Storyboard>
-          </VisualTransition>
-        </VisualStateGroup.Transitions>
-        <VisualState x:Name="AlphabetCollapsed"><VisualState.Setters>
-          <Setter Target="AlphabetScroller.Width" Value="{StaticResource SkylineLibraryAlphabetCollapsedWidth}" />
-          <Setter Target="AlphabetScroller.Margin" Value="{StaticResource SkylineLibraryAlphabetCollapsedMargin}" />
-        </VisualState.Setters></VisualState>
-        <VisualState x:Name="AlphabetExpanded"><VisualState.Setters>
-          <Setter Target="AlphabetScroller.Width" Value="{StaticResource SkylineLibraryAlphabetExpandedWidth}" />
-          <Setter Target="AlphabetScroller.Margin" Value="{StaticResource SkylineLibraryAlphabetExpandedMargin}" />
-        </VisualState.Setters></VisualState>
-      </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
-    <ScrollViewer x:Name="AlphabetScroller" Style="{StaticResource SkylineLibraryAlphabetRailStyle}" Visibility="Collapsed" SizeChanged="OnAlphabetSizeChanged">
-      <ItemsControl x:Name="Alphabet" IsTabStop="False" VerticalAlignment="Center"
-                    GotFocus="OnAlphabetFocus" LostFocus="OnAlphabetBlur" ItemTemplateSelector="{StaticResource AlphabetTemplates}" />
-    </ScrollViewer>
-
     <!-- The router owns the highlight. This button holds modal focus and handles Select. -->
     <Button x:Name="AzFocus" Content="All" Visibility="Collapsed" Opacity="0" IsHitTestVisible="False"
             UseSystemFocusVisuals="False" Click="OnAzSelect" PreviewKeyDown="OnPanelKeyDown" />

@@ -85,7 +85,7 @@ public sealed partial class SearchPage
 
     private void OnSearchFilterLoaded(object sender, RoutedEventArgs e)
     {
-        if (!LayoutV2.Enabled || sender is not ToggleButton filter) return;
+        if (sender is not ToggleButton filter) return;
         LayoutV2Pill.Attach(filter, V2PillTemplateSource.Template);
         filter.Margin = new Thickness(LayoutV2.Tokens.GapSmall, 0, 0, 0);
     }

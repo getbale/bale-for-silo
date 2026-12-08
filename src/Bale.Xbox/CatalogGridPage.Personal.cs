@@ -16,36 +16,19 @@ public sealed partial class CatalogGridPage
     private void ConfigurePersonalSource()
     {
         if (!IsPersonalGrid) return;
-        PersonalTitle.Text = _entry.Source.Title;
-        // TvPersonalScreens.kt PersonalInlineGrid omits YOUR LIBRARY, the title and its icon.
-        if (!LayoutV2.Enabled)
-            VisualStateManager.GoToState(this, IsInlinePersonalGrid ? "PersonalInline" : "Personal", false);
         ShowSavedListCaption(IsInlinePersonalGrid && _entry.SavedListFallback);
-        var kind = _entry.Source switch
-        {
-            LibraryCatalogSource { Query.PersonalList: "watchlist" } => "PersonalWatchlist",
-            LibraryCatalogSource => "PersonalFavorites",
-            _ => "PersonalHistory",
-        };
-        VisualStateManager.GoToState(this, kind, false);
-
         var showMediaKinds = IsInlinePersonalGrid && _entry.Source is LibraryCatalogSource { Query.PersonalList: "favorites" };
-        if (LayoutV2.Enabled) PersonalMediaKinds.Visibility = showMediaKinds ? Visibility.Visible : Visibility.Collapsed;
-        else VisualStateManager.GoToState(this, showMediaKinds ? "InlineFavoriteMediaKinds" : "NoPersonalMediaKinds", false);
+        PersonalMediaKinds.Visibility = showMediaKinds ? Visibility.Visible : Visibility.Collapsed;
         if (showMediaKinds)
         {
             _personalMediaRail = Rail.Attach(PersonalMediaKinds);
             _personalMediaRail.Pin = false;
         }
         if (_entry.Source is not LibraryCatalogSource) return;
-        if (!LayoutV2.Enabled) VisualStateManager.GoToState(this, "PersonalWithControls", false);
         // TvPersonalScreens.kt keeps controls mounted on loading/error/empty queries. Put states
         // INSIDE the scrolling grid, rather than covering the pills with a whole-surface state.
-        foreach (var state in new FrameworkElement[] { LoadingRing, ErrorPanel })
-        {
-            ContentArea.Children.Remove(state);
-            GridStates.Children.Add(state);
-        }
+        ContentArea.Children.Remove(ErrorPanel);
+        GridStates.Children.Add(ErrorPanel);
     }
 
     private void UpdatePersonalState()

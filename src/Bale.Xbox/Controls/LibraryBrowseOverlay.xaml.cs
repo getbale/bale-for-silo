@@ -15,8 +15,6 @@ namespace Bale.Xbox.Controls;
 public sealed partial class LibraryBrowseOverlay : UserControl
 {
     private readonly ObservableCollection<LibraryPanelRow> _rows = [];
-    private readonly List<LibraryAlphabetEntry> _letters = new[] { "All", "#" }.Concat(Enumerable.Range('A', 26).Select(c => ((char)c).ToString()))
-        .Select((letter, index) => new LibraryAlphabetEntry(letter, index)).ToList();
     private readonly Dictionary<string, Action<LibraryPanelRow>> _updates = [];
     private LibraryCatalogSource? _source;
     private CatalogFilters? _options;
@@ -24,7 +22,6 @@ public sealed partial class LibraryBrowseOverlay : UserControl
     private LibraryFacet? _facet;
     private bool _filterPanel;
     private bool _available;
-    private bool _expanded;
     private bool _preserve;
     private int _panelIndex;
 
@@ -32,21 +29,13 @@ public sealed partial class LibraryBrowseOverlay : UserControl
     {
         InitializeComponent();
         PanelRows.ItemsSource = _rows;
-        Alphabet.ItemsSource = _letters;
-        VisualStateManager.GoToState(this, "AlphabetCollapsed", false);
     }
 
     public event Action<LibraryBrowseFilter>? FilterChanged;
     public event Action<bool>? PreserveChanged;
     public event Action<bool>? PanelClosed;
     public event Action<bool>? OpenChanged;
-    public event Action? AlphabetWidthChanged;
     public bool IsOpen => IsAlphabetOpen || Modal.Visibility == Visibility.Visible;
-    public bool AlphabetHasFocus => _expanded;
-    public double AlphabetWidth => AlphabetScroller.Visibility == Visibility.Visible
-        ? (AlphabetScroller.ActualWidth > 0 ? AlphabetScroller.ActualWidth : AlphabetScroller.Width) + AlphabetScroller.Margin.Right
-        : 0;
-
     public void Configure(LibraryCatalogSource source, bool preserve)
     {
         _source = source;
@@ -54,45 +43,11 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         Update();
     }
 
-    public void Update(bool available = true)
-    {
-        _available = available;
-        AlphabetScroller.Visibility = !LayoutV2.Enabled && available && _source?.ShowsAlphabet == true ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var letter in _letters) letter.Update(_source?.Query.Filter.NamePrefix);
-        if (Alphabet.ItemsPanelRoot is not { } panel) return;
-        foreach (var root in panel.Children.OfType<FrameworkElement>())
-        {
-            if (Rail.FindChild<Control>(root) is { } button) UpdateLetterStates(button);
-        }
-    }
+    public void Update(bool available = true) => _available = available;
 
     internal const string FacetBack = "all-filters";
     internal const string AlphabetBack = "close-alphabet";
     internal bool CanChooseLetter => _available && _source is { IsPersonal: false, IsCollection: false };
-
-    internal XamlFocusRouter.Binding? RouterAlphabet() =>
-        AlphabetScroller.Visibility == Visibility.Visible && !IsOpen
-            ? new(new FocusZone(FocusMap.GridAlphabet, _letters.Count, Layout: FocusZoneLayout.Vertical)
-                {
-                    Selected = XamlFocusRouter.Index(_letters.FindIndex(letter => letter.Selected)),
-                },
-                source => RowData<LibraryAlphabetEntry>(source) is { } letter ? XamlFocusRouter.Index(_letters.IndexOf(letter)) : null,
-                (index, sameZone, input) => FocusLetter(index, sameZone, () => input.StillCurrent))
-            : null;
-
-    public bool FocusAlphabet()
-    {
-        if (RouterAlphabet() is not { } alphabet) return false;
-        FocusLetter(alphabet.Zone.Selected ?? 0, sameZone: false);
-        return true;
-    }
-
-    private void FocusLetter(int index, bool sameZone, Func<bool>? wanted = null)
-    {
-        ExpandAlphabet(true);
-        if (!sameZone && index == 0) AlphabetScroller.ChangeView(null, 0, null, true);
-        FocusRow(Alphabet, _letters[index], () => AlphabetScroller.Visibility == Visibility.Visible && !IsOpen && wanted?.Invoke() != false);
-    }
 
     internal XamlFocusRouter.Binding? RouterPanel() => IsAlphabetOpen ? RouterAzColumn()
         : !IsOpen ? null
@@ -109,48 +64,6 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         _facet = null;
         BuildFilters();
         FocusPanel(0);
-    }
-
-    private void ExpandAlphabet(bool expanded)
-    {
-        if (_expanded == expanded) return;
-        _expanded = expanded;
-        VisualStateManager.GoToState(this, expanded ? "AlphabetExpanded" : "AlphabetCollapsed", true);
-        Update();
-    }
-
-    private void OnAlphabetSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        // TvAlphabetRail.kt: the grid yields width throughout the 180ms tween, not in one jump at focus entry.
-        if (e.NewSize.Width != e.PreviousSize.Width) AlphabetWidthChanged?.Invoke();
-    }
-
-    private void OnLetterLoaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is Control button) UpdateLetterStates(button);
-    }
-
-    private void UpdateLetterStates(Control button)
-    {
-        if (button.DataContext is not LibraryAlphabetEntry letter) return;
-        button.ApplyTemplate();
-        VisualStateManager.GoToState(button, _expanded ? "Expanded" : "Collapsed", false);
-        VisualStateManager.GoToState(button, letter.ShowCollapsedDot ? "DotVisible" : "DotHidden", false);
-    }
-
-    private void OnAlphabetFocus(object sender, RoutedEventArgs e) => ExpandAlphabet(true);
-
-    private void OnAlphabetBlur(object sender, RoutedEventArgs e)
-    {
-        if (!Within(FocusManager.GetFocusedElement() as DependencyObject, Alphabet)) ExpandAlphabet(false);
-    }
-
-    private void OnLetterClick(object sender, RoutedEventArgs e)
-    {
-        if (_source is null || sender is not FrameworkElement { DataContext: LibraryAlphabetEntry letter }) return;
-        // Selecting a prefix reloads the grid but never removes/replaces the focused letter node.
-        FilterChanged?.Invoke(_source.Query.Filter.SelectPrefix(letter.Letter));
-        Update();
     }
 
     public void OpenSort()
@@ -336,9 +249,5 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         return null;
     }
 
-    private static bool Within(DependencyObject? element, DependencyObject ancestor)
-    {
-        for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node)) if (node == ancestor) return true;
-        return false;
-    }
+
 }

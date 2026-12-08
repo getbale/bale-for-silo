@@ -136,7 +136,7 @@ public sealed partial class PersonPage
 
     private void OnFiltersPanelLoaded(object sender, RoutedEventArgs e)
     {
-        if (LayoutV2.Enabled && sender is StackPanel panel) panel.Spacing = LayoutV2.Tokens.GapSmall;
+        if (sender is StackPanel panel) panel.Spacing = LayoutV2.Tokens.GapSmall;
     }
 
     private void ShowLayoutV2Profile(PersonProfile person)

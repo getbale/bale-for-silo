@@ -63,35 +63,6 @@ public sealed class MediaGridTests
     }
 
     [Fact]
-    public void LibraryBrowseKeepsSixColumnsBesideTheAlphabetRail()
-    {
-        const double canvas = 960;
-        var padding = Thickness("SkylineLibraryBrowseGridPadding");
-        var collapsed = Double("SkylineLibraryAlphabetCollapsedWidth");
-        var expanded = Double("SkylineLibraryAlphabetExpandedWidth");
-        var collapsedMargin = Thickness("SkylineLibraryAlphabetCollapsedMargin").Right;
-        var expandedMargin = Thickness("SkylineLibraryAlphabetExpandedMargin").Right;
-        Assert.Equal(MediaGridLayout.AlphabetCollapsedWidth, collapsed);
-        Assert.Equal(48, collapsedMargin);
-        Assert.Equal(48, expandedMargin);
-        Assert.Equal(0, MediaGridLayout.AlphabetReserve(collapsed + collapsedMargin, padding.Right));
-        Assert.Equal(88, MediaGridLayout.AlphabetReserve(expanded + expandedMargin, padding.Right));
-
-        // Check the resting and expanded positions and the intermediate widths of the tween.
-        for (var width = collapsed; width <= expanded; width += 0.25)
-        {
-            var railWidth = width + expandedMargin;
-            var reserved = MediaGridLayout.AlphabetReserve(railWidth, padding.Right);
-            var available = canvas - reserved - padding.Left - padding.Right;
-            var layout = MediaGridLayout.Measure(available, MediaGridSpec.Posters);
-            Assert.Equal(6, layout.VisibleSlots);
-            Assert.Equal(Math.Floor(layout.Pitch), layout.Pitch);
-            Assert.True(layout.Pitch * layout.VisibleSlots <= available);
-            Assert.True(padding.Left + layout.FrameWidth + 2 <= canvas - railWidth);
-        }
-    }
-
-    [Fact]
     public void PresetsKeepTheirCaptionFamiliesAndGaps()
     {
         Assert.Equal(MediaCardKind.GridPoster, MediaGridSpec.Posters.Kind);
@@ -162,28 +133,6 @@ public sealed class MediaGridTests
     }
 
     [Fact]
-    public void LibraryBrowsePlaceholdersFillTwoRowsOfTheMeasuredGrid()
-    {
-        // TVLibraryGridView.swift:193-207 / PosterSkeletons.swift:5-12: twelve 2:3 placeholders at six columns.
-        var slot = MediaGridSpec.Posters.Frame;
-        var skeleton = MediaGridSkeletonView.Rows(slot);
-
-        Assert.Equal(12, skeleton.Count);
-        Assert.All(skeleton, view =>
-        {
-            Assert.Equal(124, view.Width);
-            Assert.Equal(186, view.Height);
-            // The ItemsControl has no container margin: the placeholder carries the column gap itself.
-            Assert.Equal(new Thickness(0, 13, MediaGridLayout.ColumnGap, 17), view.Margin);
-            Assert.Equal(slot.Pitch, view.Margin.Left + view.Width + view.Margin.Right);
-        });
-        var style = Resource(Skyline, "SkylineMediaGridSkeletonStyle");
-        Assert.Equal("{StaticResource SkylineCardPlaceholder}", Setter(style, "Background"));
-        Assert.Equal("#FF1C1E23", (string?)Resource(Skyline, "SkylineCardPlaceholder").Attribute("Color"));
-        Assert.Equal("{StaticResource SkylineCardRadius}", Setter(style, "CornerRadius"));
-    }
-
-    [Fact]
     public void TheSharedGridStyleCarriesTheCardTemplateGapsAndWrapPanel()
     {
         var grid = Resource(Cards, "SkylineMediaGridStyle");
@@ -212,9 +161,6 @@ public sealed class MediaGridTests
         Assert.Equal("{StaticResource SkylineMediaGridStyle}", (string?)row.Attribute("BasedOn"));
         Assert.Equal("Disabled", Setter(row, "ScrollViewer.VerticalScrollMode"));
         Assert.Equal("0", Setter(row, "Padding"));
-
-        Assert.Equal("views:MediaGridSkeletonView",
-            (string?)Resource(Cards, "SkylineMediaGridSkeletonTemplate").Attribute(Xaml + "DataType"));
     }
 
     [Theory]
@@ -330,11 +276,6 @@ public sealed class MediaGridTests
         Assert.Equal(20, Thickness("SkylinePersonalControlsMargin").Bottom + headroom);
         // FavoritesView.swift:568: the media kinds 14 pt apart.
         Assert.Equal(7, Double("SkylinePersonalMediaKindGap"));
-
-        var page = XDocument.Load(Path.Combine(XamlRoot, "CatalogGridPage.xaml"));
-        var browse = page.Descendants(Ui + "VisualState").Single(state => (string?)state.Attribute(Xaml + "Name") == "LibraryBrowse");
-        Assert.Contains(browse.Descendants(Ui + "Setter"), setter => (string?)setter.Attribute("Target") == "ToolbarSlot.Margin"
-            && (string?)setter.Attribute("Value") == "{StaticResource SkylineLibraryBrowseControlsMargin}");
     }
 
     [Fact]

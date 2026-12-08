@@ -38,14 +38,13 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
     private bool _active;
     private bool _pagingCheckQueued;
     private int _lastFocusedIndex;
-    private RailSlotLayout? _skeletonSlot;
 
     public CatalogGridPage()
     {
         InitializeComponent();
         MoreLoading.Margin = new Thickness(0, LayoutV2.Tokens.GapLarge, 0, 0);
         _grid = MediaGrid.Attach(Cards, _cards, MediaGridSpec.Posters, routed: true);
-        if (LayoutV2.Enabled) ConfigureAlignedGrid();
+        ConfigureAlignedGrid();
         _cardMenu = new CardMenuHost(this, Cards, OpenCard, restoreGridCard: RestoreCardMenuFocus);
         _cardMenu.Changed += item => { if (item is CardView view) _entry.Results.UpdateCard(view.Card); };
         _grid.CardFocused += (index, _) => _lastFocusedIndex = index;
@@ -103,11 +102,10 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         _prepareSectionArtwork = IsSectionGrid && Frame is PageFrame frame && !frame.WhenTransitionSettledAsync().IsCompleted;
         _grid.Spec = GridSpec;
         ConfigureSource();
-        PageTitle.Text = UnavailableTitle.Text = entry.Source.Title;
+        PageTitle.Text = entry.Source.Title;
         if (!entry.IsCurrent(Session.Client))
         {
-            if (LayoutV2.Enabled) Cards.Visibility = Visibility.Visible;
-            else UnavailablePanel.Visibility = Visibility.Visible;
+            Cards.Visibility = Visibility.Visible;
             EmptyState.Show(MediaGridEmptyState.RowUnavailable);
             return;
         }
@@ -208,59 +206,27 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         // TvLibraryDetailScreen.kt / TvSectionBrowseScreen.kt keep their columns. Cards.ActualWidth
         // already excludes the alphabet rail's margin; never reserve that space a second time.
         var viewport = (Root.ActualWidth > 0 ? Root.ActualWidth : Window.Current.Bounds.Width) - Cards.Margin.Left - Cards.Margin.Right;
-        var slot = _grid.Measure(Cards.ActualWidth > 0 ? Math.Min(Cards.ActualWidth, viewport) : viewport);
-        if (Skeleton.Visibility == Visibility.Visible && slot != _skeletonSlot)
-        {
-            _skeletonSlot = slot;
-            Skeleton.ItemsSource = MediaGridSkeletonView.Rows(slot, LayoutV2.Enabled ? LayoutV2.Tokens : null);
-        }
-    }
-
-    private void ShowSkeleton(bool visible)
-    {
-        if (!visible)
-        {
-            if (Skeleton.Visibility == Visibility.Collapsed) return;
-            Skeleton.Visibility = Visibility.Collapsed;
-            Skeleton.ItemsSource = null;
-            _skeletonSlot = default;
-            return;
-        }
-
-        Skeleton.Visibility = Visibility.Visible;
-        MeasureGrid();
+        _grid.Measure(Cards.ActualWidth > 0 ? Math.Min(Cards.ActualWidth, viewport) : viewport);
     }
 
     private void UpdateState()
     {
         var state = _entry.Results;
         var initialLoading = state.IsLoading && !state.HasLoaded;
-        // TvLibraryDetailScreen.kt keeps the browse controls in the grid while a query loads and shows
-        // an inline loading item under them. Hiding the grid would also hide the focused pill.
-        var inlineLoading = initialLoading && _libraryToolbar is not null;
-        // TVLibraryGridView.swift:193-208: Library Browse shows poster placeholders there, not a spinner.
-        var skeleton = initialLoading && (_entry.Source is SectionBrowseSource
-            || inlineLoading && _librarySource is { IsPersonal: false, IsCollection: false });
-        var alignedLoading = initialLoading && LayoutV2.Enabled;
-        LoadingRing.IsActive = !alignedLoading && initialLoading && !inlineLoading && !skeleton;
-        LoadingSkeleton.Show(LoadingTiles, alignedLoading, tiles =>
+        LoadingSkeleton.Show(LoadingTiles, initialLoading, tiles =>
         {
             var t = LayoutV2.Tokens;
             LoadingSkeleton.Rows(tiles, _grid.Slots, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);
         });
-        PageTitle.Opacity = alignedLoading ? 0 : 1;
-        LoadingSkeleton.Show(_loadingTitle, alignedLoading, tiles => LoadingSkeleton.Title(tiles, LayoutV2.Tokens.GridTitleLine.Top));
-        LoadingRing.Visibility = LoadingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
-        UnavailablePanel.Visibility = state.Unavailable && !LayoutV2.Enabled ? Visibility.Visible : Visibility.Collapsed;
+        PageTitle.Opacity = initialLoading ? 0 : 1;
+        LoadingSkeleton.Show(_loadingTitle, initialLoading, tiles => LoadingSkeleton.Title(tiles, LayoutV2.Tokens.GridTitleLine.Top));
         ErrorPanel.Visibility = state.Error is not null && !state.Unavailable ? Visibility.Visible : Visibility.Collapsed;
-        Cards.Visibility = (!initialLoading || inlineLoading || skeleton || alignedLoading) && !state.Unavailable && state.Error is null ? Visibility.Visible : Visibility.Collapsed;
-        if (LayoutV2.Enabled && state.Unavailable) Cards.Visibility = Visibility.Visible;
+        Cards.Visibility = state.Unavailable || state.Error is null ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Show(state.Unavailable ? MediaGridEmptyState.RowUnavailable
             : state.HasLoaded && !state.IsLoading && state.Error is null && _cards.Count == 0 ? EmptyStateFor(_entry.Source) : null);
         MoreErrorPanel.Visibility = state.LoadMoreError is not null ? Visibility.Visible : Visibility.Collapsed;
-        MoreLoading.IsActive = state.IsLoading && (state.HasLoaded || (!alignedLoading && inlineLoading && !skeleton));
+        MoreLoading.IsActive = state.IsLoading && state.HasLoaded;
         MoreLoading.Visibility = MoreLoading.IsActive ? Visibility.Visible : Visibility.Collapsed;
-        ShowSkeleton(skeleton && !alignedLoading);
         UpdateSourceState();
     }
 
@@ -335,7 +301,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         _entry.ReturnItemId = null;
         _entry.ReturnItemIndex = 0;
         _lastFocusedIndex = 0;
-        if (LayoutV2.Enabled) _grid.Scroller?.ChangeView(null, 0, null, true);
+        _grid.Scroller?.ChangeView(null, 0, null, true);
         _cards.Clear();
         return LoadAsync(_entry.Results.Begin());
     }

@@ -46,8 +46,8 @@ public sealed class MediaRailWiringTests
         // ui-spec §2.3 rule 4: one fixed mask per scrolling row and grid, from the one EdgeFade service.
         // A row on the rail model fades its rail view, the others their ListView.
         Assert.Contains("EdgeFade.Attach(_view is null ? Cards : _view, vertical: false);", Source("Controls/MediaRail.xaml.cs"));
-        Assert.Contains("if (LayoutV2.Enabled) EdgeFade.Attach(view, vertical: true);", Source("Services/MediaGrid.cs"));
-        Assert.Matches(@"if \(LayoutV2.Enabled\)\s*\{\s*EdgeFade.Attach\(Scroller, vertical: true\);",
+        Assert.Contains("EdgeFade.Attach(view, vertical: true);", Source("Services/MediaGrid.cs"));
+        Assert.Contains("EdgeFade.Attach(Scroller, vertical: true);",
             Source("LibraryCollectionsPage.xaml.cs"));
         // The row's list sits directly in the control: no per-card or per-row peek layer is left over.
         var rail = Document("Controls/MediaRail.xaml");

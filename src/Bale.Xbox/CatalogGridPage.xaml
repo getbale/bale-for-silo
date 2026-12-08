@@ -10,102 +10,11 @@
        The grid is the Stage 4 MediaGrid (Themes/MediaCards.xaml, Services/MediaGrid): each source picks a MediaGridSpec. -->
   <Grid x:Name="Root" SizeChanged="OnRootSizeChanged">
     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-    <VisualStateManager.VisualStateGroups>
-      <VisualStateGroup x:Name="SourceLayout">
-        <VisualState x:Name="Catalog" />
-        <!-- screens/library/TvLibraryDetailScreen.kt: Browse controls sit below the 108dp inset. -->
-        <VisualState x:Name="LibraryBrowse"><VisualState.Setters>
-          <Setter Target="Cards.Padding" Value="{StaticResource SkylineLibraryBrowseGridPadding}" />
-          <Setter Target="ToolbarSlot.Margin" Value="{StaticResource SkylineLibraryBrowseControlsMargin}" />
-          <Setter Target="EmptyState.Margin" Value="{StaticResource SkylineGridEmptyFooterMargin}" />
-          <Setter Target="ErrorPanel.Style" Value="{StaticResource SkylineLibraryErrorStyle}" />
-          <Setter Target="ErrorMessage.Style" Value="{StaticResource SkylineCollectionsErrorTextStyle}" />
-          <Setter Target="RetryButton.Style" Value="{StaticResource SkylineCollectionRetryStyle}" />
-        </VisualState.Setters></VisualState>
-        <!-- screens/library/TvLibraryCollectionDetailScreen.kt CollectionHeader scrolls with the cards. -->
-        <VisualState x:Name="Collection"><VisualState.Setters>
-          <Setter Target="PageTitle.Visibility" Value="Visible" />
-          <Setter Target="PageTitle.Margin" Value="{StaticResource SkylineCollectionTitleMargin}" />
-          <Setter Target="ToolbarSlot.Margin" Value="{StaticResource SkylineCatalogHeaderMargin}" />
-          <Setter Target="EmptyState.Margin" Value="{StaticResource SkylineGridEmptyFooterMargin}" />
-          <Setter Target="ErrorPanel.Style" Value="{StaticResource SkylineCollectionsErrorStyle}" />
-          <Setter Target="ErrorMessage.Style" Value="{StaticResource SkylineCollectionsErrorTextStyle}" />
-          <Setter Target="RetryButton.Style" Value="{StaticResource SkylineCollectionRetryStyle}" />
-        </VisualState.Setters></VisualState>
-        <VisualState x:Name="Personal">
-          <VisualState.Setters>
-            <Setter Target="PersonalHeader.Visibility" Value="Visible" />
-            <Setter Target="PageTitle.Visibility" Value="Collapsed" />
-            <Setter Target="Cards.Padding" Value="{StaticResource SkylinePersonalGridPadding}" />
-            <Setter Target="ToolbarSlot.Margin" Value="{StaticResource SkylinePersonalControlsMargin}" />
-          </VisualState.Setters>
-        </VisualState>
-        <!-- TvPersonalScreens.kt PersonalInlineGrid: no secondary-page header; 40dp leading edge. -->
-        <VisualState x:Name="PersonalInline">
-          <VisualState.Setters>
-            <Setter Target="PersonalInlineHeader.Visibility" Value="Visible" />
-            <Setter Target="PageTitle.Visibility" Value="Collapsed" />
-            <Setter Target="Cards.Padding" Value="{StaticResource SkylinePersonalInlineGridPadding}" />
-            <Setter Target="ToolbarSlot.Margin" Value="{StaticResource SkylinePersonalControlsMargin}" />
-          </VisualState.Setters>
-        </VisualState>
-      </VisualStateGroup>
-      <!-- TvRecommendationsScreen.kt: a caption only for the automatic Watchlist fallback. -->
-      <VisualStateGroup x:Name="SavedListCaptionState">
-        <VisualState x:Name="NoSavedListCaption" />
-        <VisualState x:Name="SavedListFallback"><VisualState.Setters>
-          <Setter Target="PersonalInlineHeader.Height" Value="{StaticResource SkylinePersonalFallbackTopInset}" />
-          <Setter Target="SavedListCaption.Visibility" Value="Visible" />
-        </VisualState.Setters></VisualState>
-      </VisualStateGroup>
-      <VisualStateGroup x:Name="PersonalKind">
-        <VisualState x:Name="PersonalWatchlist"><VisualState.Setters>
-          <Setter Target="PersonalTitleWatchlistIcon.Visibility" Value="Visible" />
-        </VisualState.Setters></VisualState>
-        <VisualState x:Name="PersonalFavorites"><VisualState.Setters>
-          <Setter Target="PersonalTitleFavoritesIcon.Visibility" Value="Visible" />
-        </VisualState.Setters></VisualState>
-        <VisualState x:Name="PersonalHistory"><VisualState.Setters>
-          <Setter Target="PersonalTitleHistoryIcon.Visibility" Value="Visible" />
-        </VisualState.Setters></VisualState>
-      </VisualStateGroup>
-      <VisualStateGroup x:Name="PersonalMediaKindsState">
-        <VisualState x:Name="NoPersonalMediaKinds" />
-        <VisualState x:Name="InlineFavoriteMediaKinds"><VisualState.Setters>
-          <Setter Target="PersonalMediaKinds.Visibility" Value="Visible" />
-        </VisualState.Setters></VisualState>
-      </VisualStateGroup>
-      <VisualStateGroup x:Name="PersonalControls">
-        <VisualState x:Name="PersonalWithoutControls" />
-        <VisualState x:Name="PersonalWithControls"><VisualState.Setters>
-          <Setter Target="EmptyState.Margin" Value="{StaticResource SkylinePersonalInlineStateMargin}" />
-        </VisualState.Setters></VisualState>
-      </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
-
     <!-- TvRecommendationsScreen.kt: keep the saved-list viewport below TvTopMenuLayout.contentTopInset. -->
     <Grid x:Name="PersonalInlineHeader" Height="{StaticResource SkylinePersonalInlineTopInset}" Visibility="Collapsed">
       <TextBlock x:Name="SavedListCaption" Text="No recommendations yet — showing your saved titles."
                  Style="{StaticResource SkylinePersonalFallbackCaptionStyle}" Visibility="Collapsed" />
     </Grid>
-
-    <!-- TvPersonalScreens.kt keeps this title outside the scrolling grid on SECONDARY routes only. -->
-    <StackPanel x:Name="PersonalHeader" Style="{StaticResource SkylinePersonalHeaderStyle}" Visibility="Collapsed">
-      <TextBlock Text="YOUR LIBRARY" Style="{StaticResource SkylinePersonalEyebrowStyle}" />
-      <StackPanel Style="{StaticResource SkylinePersonalTitleRowStyle}">
-        <Viewbox Style="{StaticResource SkylinePersonalTitleIconStyle}">
-          <Grid Width="24" Height="24">
-            <Path x:Name="PersonalTitleWatchlistIcon" Style="{StaticResource SkylinePersonalIconPathStyle}" Visibility="Collapsed"
-                Data="M17,3 H7 C5.9,3 5,3.9 5,5 V21 L12,18 L19,21 V5 C19,3.9 18.1,3 17,3 Z M17,18 L12,15.82 L7,18 V5 H17 Z" />
-            <Path x:Name="PersonalTitleFavoritesIcon" Style="{StaticResource SkylinePersonalIconPathStyle}" Visibility="Collapsed"
-                Data="M12,21.35 L10.55,20.03 C5.4,15.36 2,12.28 2,8.5 C2,5.42 4.42,3 7.5,3 C9.24,3 10.91,3.81 12,5.09 C13.09,3.81 14.76,3 16.5,3 C19.58,3 22,5.42 22,8.5 C22,12.28 18.6,15.36 13.45,20.04 Z" />
-            <Path x:Name="PersonalTitleHistoryIcon" Style="{StaticResource SkylinePersonalIconPathStyle}" Visibility="Collapsed"
-                Data="M13,3 C8.03,3 4,7.03 4,12 H1 L4.89,15.89 L4.96,16.03 L9,12 H6 C6,8.13 9.13,5 13,5 C16.87,5 20,8.13 20,12 C20,15.87 16.87,19 13,19 C11.07,19 9.32,18.21 8.06,16.94 L6.64,18.36 C8.27,19.99 10.51,21 13,21 C17.97,21 22,16.97 22,12 C22,7.03 17.97,3 13,3 Z M12,8 V13 L16.28,15.54 L17,14.33 L13.5,12.25 V8 Z" />
-          </Grid>
-        </Viewbox>
-        <TextBlock x:Name="PersonalTitle" Style="{StaticResource SkylineCatalogTitleStyle}" />
-      </StackPanel>
-    </StackPanel>
 
     <Button x:Name="V2PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
     <Grid x:Name="ContentArea" Grid.Row="1">
@@ -127,11 +36,6 @@
         </GridView.Header>
         <GridView.Footer>
           <StackPanel x:Name="GridStates">
-            <!-- TVLibraryGridView.swift:193-208: Library Browse's first load shows two rows of poster placeholders under its
-                 controls instead of a spinner; later pages keep the spinner below the cards (TVCatalogGrid.swift:91-99). -->
-            <ItemsControl x:Name="Skeleton" Style="{StaticResource SkylineMediaGridSkeletonListStyle}" ItemTemplate="{StaticResource SkylineMediaGridSkeletonTemplate}" Visibility="Collapsed">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><VariableSizedWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            </ItemsControl>
             <StackPanel x:Name="MoreErrorPanel" Style="{StaticResource SkylineCatalogRetryPanelStyle}" Visibility="Collapsed">
               <TextBlock Text="Couldn't load more" Style="{StaticResource SkylinePersonStatusStyle}" />
               <Button x:Name="MoreRetryButton" Content="Retry" Style="{StaticResource SkylineButtonStyle}" HorizontalAlignment="Center" Click="OnMoreRetryClick" />
@@ -142,17 +46,12 @@
       </GridView>
       <!-- tvOS EmptyStateView, centred over the page; a source with controls moves it under them into the grid footer. -->
       <controls:EmptyStateView x:Name="EmptyState" />
-      <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylinePersonLoadingStyle}" IsActive="False" Visibility="Collapsed" />
       <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
       <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylineCatalogRetryPanelStyle}" Visibility="Collapsed">
         <TextBlock x:Name="ErrorMessage" Text="Couldn't load this row." Style="{StaticResource SkylineCatalogMessageStyle}" />
         <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineButtonStyle}" HorizontalAlignment="Center" Click="OnRetryClick" />
         <!-- screens/library/TvLibraryDetailScreen.kt LibraryTab: escape a rejected preserved facet query. -->
         <Button x:Name="ErrorClearFiltersButton" Content="Clear filters" Style="{StaticResource SkylineLibraryErrorClearStyle}" Visibility="Collapsed" Click="OnErrorClearFiltersClick" />
-      </StackPanel>
-      <!-- SectionCatalogView.swift:24-29: the row's title stays; EmptyState shows "Row unavailable" centred. -->
-      <StackPanel x:Name="UnavailablePanel" Padding="{StaticResource SkylineCatalogUnavailablePadding}" Visibility="Collapsed">
-        <TextBlock x:Name="UnavailableTitle" Style="{StaticResource SkylineCatalogTitleStyle}" />
       </StackPanel>
     </Grid>
     <!-- Source-specific full-page overlays (for example a toolbar dialog); empty for section pages. -->

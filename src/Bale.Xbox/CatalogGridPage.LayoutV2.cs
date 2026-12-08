@@ -98,7 +98,6 @@ public sealed partial class CatalogGridPage
 
     private void ShowSavedListCaption(bool show)
     {
-        if (LayoutV2.Enabled) SavedListCaption.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        else VisualStateManager.GoToState(this, show ? "SavedListFallback" : "NoSavedListCaption", false);
+        SavedListCaption.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 }

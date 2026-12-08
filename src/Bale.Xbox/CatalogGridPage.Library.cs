@@ -24,22 +24,8 @@ public sealed partial class CatalogGridPage : IBackHandler
         ConfigurePersonalSource();
         if (_entry.Source is not LibraryCatalogSource source) return;
         _librarySource = source;
-        // TVLibraryGridView.swift:209-218: an empty result sits under the controls (tvOS's 400 pt frame), not over them.
-        // An entry from another profile shows "Row unavailable" over the whole page instead.
-        if (!LayoutV2.Enabled && _entry.IsCurrent(Session.Client) && ContentArea.Children.Remove(EmptyState)) GridStates.Children.Insert(0, EmptyState);
         EmptyState.ClearFiltersRequested += () => _ = ClearLibraryFiltersFromEmptyAsync();
         _libraryInitialFocus = !_entry.Results.HasLoaded;
-        if (source.IsCollection)
-        {
-            // screens/library/TvLibraryCollectionDetailScreen.kt: title and controls scroll INSIDE
-            // the grid header; the collection opens on its first card rather than the Sort pill.
-            if (!LayoutV2.Enabled) VisualStateManager.GoToState(this, "Collection", false);
-        }
-        else if (!LayoutV2.Enabled)
-        {
-            PageTitle.Visibility = Visibility.Collapsed;
-            if (!source.IsPersonal) VisualStateManager.GoToState(this, "LibraryBrowse", false);
-        }
         _libraryToolbar = new LibraryBrowseToolbar();
         if (source.IsCollection) _libraryToolbar.UseCollectionHeader();
         _libraryOverlay = new LibraryBrowseOverlay();
@@ -47,27 +33,24 @@ public sealed partial class CatalogGridPage : IBackHandler
         SourceOverlay.Child = _libraryOverlay;
         SourceOverlay.Visibility = Visibility.Visible;
         _libraryOverlay.Configure(source, !source.IsPersonal && !source.IsCollection && LibraryBrowseSettings.Preserve(_entry.Client, source.Query));
-        if (LayoutV2.Enabled)
+        _libraryToolbar.UseAlignedHeader(_alignedCount, _libraryOverlay.CanChooseLetter);
+        _libraryToolbar.JumpRequested += () => OpenAlignedAlphabet(null);
+        if (_libraryOverlay.CanChooseLetter)
         {
-            _libraryToolbar.UseAlignedHeader(_alignedCount, _libraryOverlay.CanChooseLetter);
-            _libraryToolbar.JumpRequested += () => OpenAlignedAlphabet(null);
-            if (_libraryOverlay.CanChooseLetter)
-            {
-                // The scrim covers the page canvas. Keep the header above it and the sort/facet modal above both.
-                ContentArea.Children.Remove(_alignedHeader);
-                ContentArea.Children.Add(_libraryOverlay.CreateAzSurface());
-                ContentArea.Children.Add(_alignedHeader);
-            }
-            _libraryOverlay.AlphabetClosed += () =>
-            {
-                var opener = _libraryAlphabetReturnIndex;
-                _libraryAlphabetReturnIndex = null;
-                if (opener is { } index && index < _cards.Count) FocusAt(index);
-                else _libraryToolbar.FocusJump();
-            };
-            _libraryOverlay.AlphabetPicked += filter =>
-                _ = ChangeLibraryFilterAsync(filter, alphabetFromCard: _libraryAlphabetReturnIndex.HasValue);
+            // The scrim covers the page canvas. Keep the header above it and the sort/facet modal above both.
+            ContentArea.Children.Remove(_alignedHeader);
+            ContentArea.Children.Add(_libraryOverlay.CreateAzSurface());
+            ContentArea.Children.Add(_alignedHeader);
         }
+        _libraryOverlay.AlphabetClosed += () =>
+        {
+            var opener = _libraryAlphabetReturnIndex;
+            _libraryAlphabetReturnIndex = null;
+            if (opener is { } index && index < _cards.Count) FocusAt(index);
+            else _libraryToolbar.FocusJump();
+        };
+        _libraryOverlay.AlphabetPicked += filter =>
+            _ = ChangeLibraryFilterAsync(filter, alphabetFromCard: _libraryAlphabetReturnIndex.HasValue);
         _libraryToolbar.Update(source.Query.Filter);
         _libraryToolbar.SortRequested += () => _libraryOverlay.OpenSort();
         _libraryToolbar.FilterRequested += () => _ = OpenLibraryFiltersAsync();
@@ -88,28 +71,11 @@ public sealed partial class CatalogGridPage : IBackHandler
             // and the focus router keeps focus in the column, so the cards stay enabled under it.
             Cards.IsEnabled = !open || _libraryOverlay.IsAlphabetOpen;
             _libraryToolbar.IsEnabled = !open;
-            if (LayoutV2.Enabled)
-            {
-                _libraryToolbar.SetJumpSelected(_libraryOverlay.IsAlphabetOpen);
-                MoreRetryButton.IsEnabled = RetryButton.IsEnabled = ErrorClearFiltersButton.IsEnabled = !open;
-                PersonalMediaKinds.IsEnabled = !open;
-                EmptyState.IsEnabled = !open;
-            }
+            _libraryToolbar.SetJumpSelected(_libraryOverlay.IsAlphabetOpen);
+            MoreRetryButton.IsEnabled = RetryButton.IsEnabled = ErrorClearFiltersButton.IsEnabled = !open;
+            PersonalMediaKinds.IsEnabled = !open;
+            EmptyState.IsEnabled = !open;
         };
-        _libraryOverlay.AlphabetWidthChanged += UpdateLibraryGridWidth;
-        PreviewKeyDown += OnLibraryPreviewKeyDown;
-        UpdateLibraryGridWidth();
-    }
-
-    private void UpdateLibraryGridWidth()
-    {
-        if (_librarySource is null) return;
-        // TvAlphabetRail.kt: keep all six columns as the grid yields to the rail's 180ms expansion.
-        if (!LayoutV2.Enabled)
-        {
-            var reserved = MediaGridLayout.AlphabetReserve(_libraryOverlay?.AlphabetWidth ?? 0, Cards.Padding.Right);
-            Cards.Margin = new Thickness(0, 0, reserved, 0);
-        }
         SyncCards();
     }
 
@@ -156,7 +122,7 @@ public sealed partial class CatalogGridPage : IBackHandler
         if (!_librarySource.IsPersonal) LibraryBrowseSettings.Save(_entry.Client, _librarySource.Query);
         _libraryToolbar?.Update(filter);
         _libraryOverlay?.Update();
-        UpdateLibraryGridWidth();
+        SyncCards();
         _grid.Scroller?.ChangeView(null, 0, null, true);
         var reload = ReloadAsync();
         // Resetting the GridView's items moves focus out of its header; put it straight back on the
@@ -212,12 +178,9 @@ public sealed partial class CatalogGridPage : IBackHandler
             ErrorPanel.Visibility = Visibility.Visible;
         }
         _libraryOverlay?.Update(available);
-        if (LayoutV2.Enabled)
-        {
-            _libraryToolbar?.ShowJump(_libraryOverlay?.CanChooseLetter == true);
-            if (!_librarySource.IsPersonal && !_librarySource.IsCollection)
-                _libraryToolbar?.UpdateCount(_entry.Results.HasLoaded ? _librarySource.Total : null);
-        }
+        _libraryToolbar?.ShowJump(_libraryOverlay?.CanChooseLetter == true);
+        if (!_librarySource.IsPersonal && !_librarySource.IsCollection)
+            _libraryToolbar?.UpdateCount(_entry.Results.HasLoaded ? _librarySource.Total : null);
         if (!_librarySource.IsPersonal)
         {
             ErrorMessage.Text = _librarySource.IsCollection
@@ -242,19 +205,6 @@ public sealed partial class CatalogGridPage : IBackHandler
         return false;
     }
 
-    private bool FocusLibraryAlphabet(int index)
-    {
-        if (LayoutV2.Enabled) return OpenAlignedAlphabet(_cards.Count > index ? index : null);
-        // Latch the departure before expansion reflows the grid. Unlike _lastFocusedIndex, this
-        // target cannot be overwritten by incidental card focus during layout or rail traversal.
-        var previous = _libraryAlphabetReturnIndex;
-        _libraryAlphabetReturnIndex = index;
-        _grid.CancelFocus();
-        if (_libraryOverlay?.FocusAlphabet() == true) return true;
-        _libraryAlphabetReturnIndex = previous;
-        return false;
-    }
-
     partial void RestoreSourceFocus(ref bool handled)
     {
         if (_libraryOverlay?.IsOpen == true)
@@ -275,7 +225,7 @@ public sealed partial class CatalogGridPage : IBackHandler
             handled = true;
             return;
         }
-        if (LayoutV2.Enabled && EmptyState.OffersClearFilters && _libraryReloadFocus != _libraryToolbar.JumpFocusTarget)
+        if (EmptyState.OffersClearFilters && _libraryReloadFocus != _libraryToolbar.JumpFocusTarget)
         {
             _libraryReloadFocus = null;
             RestoreWhenReady(EmptyState, EmptyState.FocusClearFilters);
@@ -311,21 +261,10 @@ public sealed partial class CatalogGridPage : IBackHandler
             if (!_entry.Results.IsLoading) _libraryToolbar?.FocusSort();
         }
         else if (_entry.Results.Error is not null) RetryButton.Focus(FocusState.Programmatic);
-        else if (LayoutV2.Enabled && EmptyState.OffersClearFilters)
+        else if (EmptyState.OffersClearFilters)
             RestoreWhenReady(EmptyState, EmptyState.FocusClearFilters);
         else if (_cards.Count > 0) FocusAt(Math.Clamp(_lastFocusedIndex, 0, _cards.Count - 1));
         else FocusLibraryToolbar();
-    }
-
-    private void OnLibraryPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (LayoutV2.Enabled || e.Handled || _libraryOverlay?.IsOpen == true) return;
-        if (e.Key == VirtualKey.Tab && _librarySource?.ShowsAlphabet == true)
-        {
-            e.Handled = _libraryOverlay?.AlphabetHasFocus == true
-                ? _libraryOverlay.FocusAlphabet()
-                : FocusLibraryAlphabet(_lastFocusedIndex);
-        }
     }
 
     internal bool IsAlphabetOpen => _libraryOverlay?.IsAlphabetOpen == true;
@@ -335,6 +274,5 @@ public sealed partial class CatalogGridPage : IBackHandler
     partial void CleanupSource()
     {
         _libraryOverlay?.Close(restore: false);
-        PreviewKeyDown -= OnLibraryPreviewKeyDown;
     }
 }

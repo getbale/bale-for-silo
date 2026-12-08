@@ -29,7 +29,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/CardRailMetrics.cs" Link="CardRailMetrics.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DetailPreviewLayout.cs" Link="DetailPreviewLayout.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/MediaGridLayout.cs" Link="MediaGridLayout.cs" />
-    <Compile Include="../../src/Bale.Xbox/Views/MediaGridViews.cs" Link="MediaGridViews.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/CardMenuPlacement.cs" Link="CardMenuPlacement.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/RailScrollState.cs" Link="RailScrollState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/UiResidencyState.cs" Link="UiResidencyState.cs" />

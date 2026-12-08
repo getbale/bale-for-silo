@@ -361,7 +361,6 @@ public sealed class XamlStartupSafetyTests
 
         Assert.Equal("views:CardView", TemplateType("SkylineMediaGridStyle"));
         Assert.Equal("{StaticResource SkylineMediaGridStyle}", (string?)resources["SkylineMediaGridRowStyle"].Attribute("BasedOn"));
-        Assert.Equal("views:MediaGridSkeletonView", (string?)resources["SkylineMediaGridSkeletonTemplate"].Attribute(Xaml + "DataType"));
 
         var grid = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "MediaGrid.cs"));
         Assert.Contains("public static MediaGrid Attach(GridView view, ObservableCollection<CardView> items, MediaGridSpec spec, bool routed = false)", grid);
@@ -370,10 +369,7 @@ public sealed class XamlStartupSafetyTests
         var rows = File.ReadAllText(Path.Combine(XboxSrcRoot, "Views", "LibraryCollectionViews.cs"));
         Assert.Contains("public ObservableCollection<CardView> Cards { get; }", rows);
         var catalog = File.ReadAllText(Path.Combine(XboxSrcRoot, "CatalogGridPage.xaml.cs"));
-        Assert.Contains("Skeleton.ItemsSource = MediaGridSkeletonView.Rows(slot, LayoutV2.Enabled ? LayoutV2.Tokens : null);", catalog);
-        var skeleton = File.ReadAllText(Path.Combine(XboxSrcRoot, "Views", "MediaGridViews.cs"));
-        Assert.Contains("internal static List<MediaGridSkeletonView> Rows(RailSlotLayout slot, LayoutTokens? layout = null)", skeleton);
-        Assert.Matches(@"public sealed partial class MediaGridSkeletonView\b", skeleton);
+        Assert.Contains("LoadingSkeleton.Rows(tiles, _grid.Slots, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);", catalog);
     }
 
     [Fact]
