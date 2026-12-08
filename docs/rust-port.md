@@ -699,6 +699,29 @@ artwork cache (values are XAML objects), LAN discovery, wholesale XAML view port
 back; when those files next change, share the counting allocator between the two crates and add layout checks to
 the debug frame record (defined in bale-gpu frames.rs, bale-core frames.rs and C# NativeFrameDelivery).
 
+### Next candidates (review 2026-12-07, Gemini 4 Neon, read-only)
+
+All twelve 12-05 slices are done. Next wave, ordered by C# logic removed per unit of risk; all touch different
+files and can run in parallel. Parity tests listed exist today.
+
+| Order | Slice | C# moved | Main files | Parity tests | FFI shape |
+|---|---|---|---|---|---|
+| 13 | Saved server and account registry | ~690 | Connection/SavedServerRegistry.cs, ServerAddress.cs, Settings/ConnectionSettings.cs | SavedServerRegistryTests, ServerAddressTests, ServerSetupAddressTests, ConnectionSettingsTests | JSON over `bale_core_call` |
+| 14 | Card overlay preferences and metrics | ~385 | Browse/CardOverlayPreferences.cs, CardOverlayMetrics.cs, CardOverlayValues.cs | CardOverlayTests | JSON; `#[repr(C)]` metrics |
+| 15 | Playback smoothness meter | ~205 | Playback/PlaybackSmoothnessMeter.cs | PlaybackSmoothnessMeterTests | `SafeHandle` + `#[repr(C)]` structs, no per-tick allocations |
+| 16 | Up Next state and successor | ~240 | Playback/PlaybackUpNext.cs (`NextForReturnAsync` stays C#) | PlaybackUpNextTests | `#[repr(C)]` state owned by C# |
+| 17 | Closed caption channel state | ~190 | Playback/PlaybackClosedCaptions.cs | ClosedCaptionsTests, PlayerClosedCaptionsWiringTests | `#[repr(C)]` state owned by C# |
+| 18 | Subtitle appearance schema | ~185 | Settings/SubtitleAppearance.cs | SubtitleAppearanceTests, SubtitleSettingsFeedTests, SubtitleSettingsWiringTests | JSON on load/save |
+| 19 | Catalog sort and grid paging state | ~450 | Browse/CatalogSort.cs, CatalogGrid.cs, LibraryBrowseState.cs | CatalogSortTests, CatalogGridTests, LibraryBrowseTests, LibraryBrowseErrorTests, SectionBrowseTests | JSON + `SafeHandle`; pass ids and paging flags, never `MediaCard` payloads (lower value per boundary: after 13–18 and 20) |
+| 20 | Rail realization and home sections | ~190 | Browse/RailRealization.cs, Settings/HomeSectionLayout.cs | RailRealizationTests, HomeSectionLayoutTests | `#[repr(C)]` with caller `stackalloc` spans (per scroll step, allocation-free); JSON for the layout |
+
+Possible later: Detail/PlaybackSelection.cs and PlaybackAudioSelection.cs (pure rules over Kiota model graphs).
+
+Tidy-ups while nearby: delete the PGS `_hasCustomTransport` production fallback (no test uses it; tests can build a
+`StagedPgsWindow` with `BaleCoreSubtitleStage.StageRawBytes`); share `counting_allocator.rs` between the two crates;
+add `FrameRecord` layout assertions on the bale-core side and in C#; prune matured `tests/Bale.Core.Tests/Reference/`
+originals.
+
 ### Stays in C#
 
 - The XAML app (`src/Bale.Xbox`) and anything that drives XAML objects.
