@@ -647,11 +647,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         UpdateHardwareDecoding();
     }
 
-    private void UpdateSdrBrightness()
-    {
-        SdrBrightnessButton.Value = SdrBrightness.Label(AppSettings.SdrWhiteNits);
-        RefreshRowsV2();
-    }
+    private void UpdateSdrBrightness() => SdrBrightnessButton.Value = SdrBrightness.Label(AppSettings.SdrWhiteNits);
 
     /// <summary>The sheet checks this Xbox's stored white, Default while none (or an unknown value) is stored.</summary>
     private void OnSdrBrightnessClick(object sender, RoutedEventArgs e)
@@ -674,6 +670,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             PlaybackError.Visibility = Visibility.Visible;
         }
         UpdateSdrBrightness();
+        RefreshRowsV2();
     }
 
     /// <summary>TvSettingsScreen.kt: the switch stores a value for this device (scope profile_device).</summary>

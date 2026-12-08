@@ -73,12 +73,12 @@ public sealed partial class SettingsPage
         AddHeaderV2(playback, SettingsTextV2.Episodes);
         AddBooleanPicker(SettingsTextV2.AutoPlay, AutoPlayButton, () => _client?.Settings.AutoPlayNext ?? new BooleanSetting(true),
             (client, id) => _autoPlayBusy ? Task.CompletedTask : ChangeAutoPlayAsync(client, () => id == SettingsChoice.UseProfileId
-                ? client.Settings.UseProfileSettingAsync() : client.Settings.SetAutoPlayNextAsync(id == SettingsTextV2.On)));
+                ? client.Settings.UseProfileSettingAsync() : client.Settings.SetAutoPlayNextAsync(id == "on")));
         Legacy(playback, SettingsTextV2.NextUp, NextUpButton, OnNextUpClick);
         Legacy(playback, SettingsTextV2.SkipIntros, IntroSkipButton, OnIntroSkipClick);
         AddBooleanPicker(SettingsTextV2.SkipCredits, SkipCreditsButton, () => _client?.Settings.AutoSkipCredits ?? new BooleanSetting(false),
             (client, id) => ChangeEpisodeSettingAsync(client, SettingsTextV2.SkipCredits, () => id == SettingsChoice.UseProfileId
-                ? client.Settings.UseProfileAutoSkipCreditsAsync() : client.Settings.SetAutoSkipCreditsAsync(id == SettingsTextV2.On)));
+                ? client.Settings.UseProfileAutoSkipCreditsAsync() : client.Settings.SetAutoSkipCreditsAsync(id == "on")));
         AddResult(playback, () => (PlaybackError.Text, PlaybackError.Visibility));
 
         Add(audio, SettingsTextV2.AudioLanguage, RowKindV2.Panel, select: ShowAudioLanguageV2,
@@ -171,10 +171,9 @@ public sealed partial class SettingsPage
         {
             if (_client is not { } client) return;
             var current = read();
-            var id = current.DeviceOverride ? OnOff(current.Value) : SettingsChoice.UseProfileId;
-            ShowChoicesV2(_legacyRowsV2[source].Button,
-                new(title, [SettingsChoice.UseProfile, new(SettingsTextV2.On, SettingsTextV2.On),
-                    new(SettingsTextV2.Off, SettingsTextV2.Off)], id),
+            var id = current.DeviceOverride ? current.Value ? "on" : "off" : SettingsChoice.UseProfileId;
+            SettingsChoice[] choices = [SettingsChoice.UseProfile, new("on", SettingsTextV2.On), new("off", SettingsTextV2.Off)];
+            ShowChoicesV2(_legacyRowsV2[source].Button, new(title, choices, id),
                 SettingsTextV2.ChoiceHint, async chosen => await save(client, chosen));
         }, () =>
         {
@@ -187,9 +186,9 @@ public sealed partial class SettingsPage
     {
         if (_returnTarget is not { } row) return;
         var current = AppSettings.AudioLanguage;
-        var choices = SettingsLanguages.SubtitleOptions(current, null).Skip(1);
-        ShowChoicesV2(row, new(SettingsTextV2.AudioLanguage,
-            [new(SettingsLanguages.Unset, SettingsTextV2.ProfileSetting), .. choices], current ?? SettingsLanguages.Unset),
+        SettingsChoice[] choices =
+            [new(SettingsLanguages.Unset, SettingsTextV2.ProfileSetting), .. SettingsLanguages.SubtitleOptions(current, null).Skip(1)];
+        ShowChoicesV2(row, new(SettingsTextV2.AudioLanguage, choices, current ?? SettingsLanguages.Unset),
             SettingsTextV2.ChoiceHint, id =>
             {
                 try { AppSettings.AudioLanguage = id == SettingsLanguages.Unset ? null : id; }
