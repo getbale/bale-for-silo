@@ -12,7 +12,7 @@
     <!-- TvLibraryBrowseControls.kt: centered, modal 55% black scrim. All direction keys stay here. -->
     <Grid x:Name="Modal" Background="{StaticResource SkylineLibraryBrowseScrim}" Visibility="Collapsed" PreviewKeyDown="OnPanelKeyDown">
       <controls:SkylinePanel x:Name="Panel" Style="{StaticResource SkylineLibraryBrowsePanelStyle}">
-        <Grid>
+        <Grid x:Name="PanelFrame">
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
           <StackPanel x:Name="PanelHeader" Spacing="3">
             <TextBlock x:Name="PanelEyebrow" Style="{StaticResource SkylineLibraryBrowseEyebrowStyle}" />

@@ -31,7 +31,8 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         PanelRows.ItemsSource = _rows;
         // ui-tokens §2.3 rule 4 (vertical lists): Sort and Filter scroll inside a fixed frame, so they take the shared
         // list fade on a side with more rows beyond it. Focus scrolling keeps the focused row clear of the fade band.
-        var frame = (Grid)PanelScroller.Parent;
+        // Use the named frame: PanelScroller.Parent is still null here inside the panel's content (crashed 0.2.1006).
+        var frame = PanelFrame;
         frame.Children.Remove(PanelScroller);
         var fade = VerticalListFadeHost.Wrap(PanelScroller, PanelRowPitch, new Thickness(0));
         Grid.SetRow(fade, 1);
