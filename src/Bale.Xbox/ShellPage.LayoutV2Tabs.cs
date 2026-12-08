@@ -18,6 +18,7 @@ public sealed partial class ShellPage
 {
     private static readonly HashSet<string> WarmedServerAccents = new(StringComparer.Ordinal);
     private readonly ConditionalWeakTable<ToggleButton, TabChrome> _tabChrome = new();
+    private PillRowMotion _topBarMotion = null!;
     private readonly UISettings _topBarSettings = new();
     private readonly AccessibilitySettings _topBarAccessibility = new();
     private readonly SolidColorBrush _topBarMark = new();
@@ -28,6 +29,8 @@ public sealed partial class ShellPage
         TopBar.Margin = new Thickness(tokens.ContentLeft, tokens.SafeTop,
             tokens.Platform.Width - tokens.ContentRight, 0);
         TopBar.Height = tokens.TopBarHeight;
+        _topBarMotion = new PillRowMotion(TopBar, () => TopBar,
+            () => _tabs.Select(ButtonFor).OfType<ToggleButton>());
         AvatarButton.Width = AvatarButton.Height = tokens.TopBarHeight;
         AvatarInitial.FontFamily = LayoutV2.Inter;
         AvatarInitial.FontSize = tokens.Body.Size;
@@ -81,7 +84,7 @@ public sealed partial class ShellPage
         if (!_tabChrome.TryGetValue(tab, out var chrome) || !ReferenceEquals(chrome.Item, item))
         {
             _tabChrome.Remove(tab);
-            chrome = new TabChrome(tab, item, _topBarMark);
+            chrome = new TabChrome(tab, _topBarMotion, item, _topBarMark);
             _tabChrome.Add(tab, chrome);
         }
 
@@ -111,8 +114,8 @@ public sealed partial class ShellPage
         }
     }
 
-    private sealed class TabChrome(ToggleButton tab, TabView item, Brush mark)
-        : TopBarChrome(tab, item.Title, IconPath(item.Destination), mark)
+    private sealed class TabChrome(ToggleButton tab, PillRowMotion row, TabView item, SolidColorBrush mark)
+        : TopBarChrome(tab, row, item.Title, IconPath(item.Destination), mark)
     {
         public TabView Item { get; } = item;
 

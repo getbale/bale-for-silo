@@ -7,7 +7,6 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Animation;
 
 namespace Bale.Xbox.Controls;
 
@@ -15,40 +14,27 @@ internal class TopBarChrome
 {
     private readonly LayoutTokens _tokens = LayoutV2.Tokens;
     private readonly ButtonBase _tab;
-    private readonly Border _fill;
-    private readonly Border _cursor;
-    private readonly Border _mark;
+    private readonly PillRowMotion _row;
+    private readonly PillMotion _pill;
+    private readonly SolidColorBrush? _mark;
     private readonly Viewbox _icon;
     private readonly TextBlock _label;
-    private readonly RectangleGeometry _labelClip = new();
     private readonly double _labelWidth;
-    private readonly double _labelHeight;
     private TopBarTabState? _state;
-    private Storyboard? _fade;
-    private Storyboard? _focusMotion;
 
-    internal TopBarChrome(ButtonBase tab, string title, string path, Brush? mark = null)
+    internal TopBarChrome(ButtonBase tab, PillRowMotion row, string title, string path, SolidColorBrush? mark = null)
     {
         _tab = tab;
+        _row = row;
+        _mark = mark;
         tab.Height = _tokens.TopBarHeight;
-        var radius = new CornerRadius(_tokens.TabRadius);
-        _fill = new Border
-        {
-            Background = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.TopBarPill)),
-            CornerRadius = radius,
-        };
-        _cursor = new Border
-        {
-            BorderBrush = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.TopBarCursor)),
-            BorderThickness = new Thickness(_tokens.TopBarCursor),
-            CornerRadius = radius,
-        };
+        _pill = new PillMotion(tab, _tokens.TopBarHeight, _tokens.TabRadius, _tokens.TopBarCursor,
+            _tokens.TopBarCursor / 2, LayoutV2.FromArgb(LayoutColors.TopBarCursor), hasMark: mark is not null);
+        _pill.SetFill(new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.TopBarPill)));
         _icon = LucideIcon.Create(path, _tokens.TopBarIconSize);
-        // Text on artwork shadow (owner 12-08): the icons sit over the page's backdrop; the pill is no surface for them.
         ArtworkTextShadow.Attach(_icon);
         double inset = TopBarLayout.IconInset(_tokens);
-        Canvas.SetLeft(_icon, inset);
-        Canvas.SetTop(_icon, inset);
+        _pill.AddInk(_icon, inset, inset);
 
         _label = new TextBlock
         {
@@ -57,118 +43,33 @@ internal class TopBarChrome
             FontSize = _tokens.Body.Size,
             FontWeight = FontWeights.Normal,
             Foreground = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.TopBarLabel)),
-            Clip = _labelClip,
         };
         _label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         _labelWidth = _label.DesiredSize.Width;
-        _labelHeight = _label.DesiredSize.Height;
-        Canvas.SetLeft(_label, TopBarLayout.LabelLeft(_tokens));
-        Canvas.SetTop(_label, (_tokens.TopBarHeight - _labelHeight) / 2);
-
-        _mark = new Border
-        {
-            Background = mark,
-            Height = _tokens.TopBarMarkHeight,
-            CornerRadius = new CornerRadius(_tokens.TopBarMarkHeight / 2),
-        };
-        var ink = new Canvas { Children = { _icon, _label } };
-        if (mark is not null) ink.Children.Add(_mark);
-        ink.SizeChanged += (_, args) =>
-        {
-            // Reveal the label with the pill, keeping its full advance for the mark and expansion.
-            double available = args.NewSize.Width - TopBarLayout.LabelLeft(_tokens) - _tokens.TopBarLabelEndPadding;
-            _labelClip.Rect = new Rect(0, 0, Math.Clamp(available, 0, _labelWidth), _labelHeight);
-        };
-        tab.Content = new Grid { IsHitTestVisible = false, Children = { _fill, ink, _cursor } };
+        double left = TopBarLayout.LabelLeft(_tokens);
+        _pill.AddInk(_label, left, (_tokens.TopBarHeight - _label.DesiredSize.Height) / 2);
+        _pill.ClipLabel(_label, left, _tokens.TopBarLabelEndPadding);
     }
 
     public void Update(TopBarTabState state, bool animate)
     {
         if (_tab is ToggleButton toggle) toggle.IsChecked = state.Current;
+        if (_mark is not null) _pill.SetMarkColor(state.Current ? _mark.Color : Windows.UI.Colors.Transparent);
         if (_state == state) return;
-        if (_state is not { } previous)
+        animate &= _state is not null;
+        if (_state?.PillOpacity != state.PillOpacity)
+            _pill.FadeFill(state.PillOpacity, animate);
+        if (_state?.IconOpacity != state.IconOpacity)
+            PillMotion.FadeInk(_icon, state.IconOpacity, animate, LayoutTokens.TopBarFadeMilliseconds);
+        if (_state?.Expanded != state.Expanded)
         {
-            ApplyOpacity(state);
-            ApplyFocus(state);
+            _row.Resize(_pill, TopBarLayout.Width(_tokens, state.Expanded, _labelWidth), animate);
+            _pill.ShowCursor(state.Expanded, animate);
+            PillMotion.FadeInk(_label, state.Expanded ? 1 : 0, animate);
+            var mark = TopBarLayout.Mark(_tokens, state.Expanded, _labelWidth);
+            _pill.MoveMark(mark.X, mark.Y, mark.Width, _tokens.TopBarMarkHeight, animate);
         }
-        else
-        {
-            if (previous.PillOpacity != state.PillOpacity || previous.IconOpacity != state.IconOpacity)
-                Fade(state, animate);
-            if (previous.Expanded != state.Expanded)
-                MoveFocus(state, animate);
-        }
-        _mark.Visibility = state.Current ? Visibility.Visible : Visibility.Collapsed;
         _state = state;
-    }
-
-    private void ApplyOpacity(TopBarTabState state)
-    {
-        _fill.Opacity = state.PillOpacity;
-        _icon.Opacity = state.IconOpacity;
-    }
-
-    private void Fade(TopBarTabState state, bool animate)
-    {
-        var motion = new Storyboard { FillBehavior = FillBehavior.Stop };
-        AddMotion(motion, _fill, "Opacity", _fill.Opacity, state.PillOpacity, LayoutTokens.TopBarFadeMilliseconds);
-        AddMotion(motion, _icon, "Opacity", _icon.Opacity, state.IconOpacity, LayoutTokens.TopBarFadeMilliseconds);
-        _fade?.Stop();
-        ApplyOpacity(state);
-        _fade = Start(motion, animate);
-    }
-
-    private void ApplyFocus(TopBarTabState state)
-    {
-        _tab.Width = TopBarLayout.Width(_tokens, state.Expanded, _labelWidth);
-        _label.Opacity = _cursor.Opacity = state.Expanded ? 1 : 0;
-        var mark = TopBarLayout.Mark(_tokens, state.Expanded, _labelWidth);
-        Canvas.SetLeft(_mark, mark.X);
-        Canvas.SetTop(_mark, mark.Y);
-        _mark.Width = mark.Width;
-    }
-
-    private void MoveFocus(TopBarTabState state, bool animate)
-    {
-        // The centered ItemsControl takes the sum of these animated widths, moving both outer
-        // edges together. The label's clip tracks the actual canvas width at each layout pass.
-        var motion = new Storyboard { FillBehavior = FillBehavior.Stop };
-        const int duration = TopBarLayout.FocusMilliseconds;
-        var mark = TopBarLayout.Mark(_tokens, state.Expanded, _labelWidth);
-        double opacity = state.Expanded ? 1 : 0;
-        AddMotion(motion, _tab, "Width", _tab.Width, TopBarLayout.Width(_tokens, state.Expanded, _labelWidth), duration, dependent: true);
-        AddMotion(motion, _cursor, "Opacity", _cursor.Opacity, opacity, duration);
-        AddMotion(motion, _label, "Opacity", _label.Opacity, opacity, duration);
-        AddMotion(motion, _mark, "Width", _mark.Width, mark.Width, duration, dependent: true);
-        AddMotion(motion, _mark, "(Canvas.Left)", Canvas.GetLeft(_mark), mark.X, duration, dependent: true);
-        AddMotion(motion, _mark, "(Canvas.Top)", Canvas.GetTop(_mark), mark.Y, duration, dependent: true);
-        _focusMotion?.Stop();
-        ApplyFocus(state);
-        _focusMotion = Start(motion, animate);
-    }
-
-    private static Storyboard? Start(Storyboard motion, bool animate)
-    {
-        if (!animate || motion.Children.Count == 0) return null;
-        motion.Begin();
-        return motion;
-    }
-
-    internal static void AddMotion(Storyboard motion, DependencyObject target,
-        string property, double from, double to, int milliseconds, bool dependent = false)
-    {
-        if (from == to) return;
-        var animation = new DoubleAnimation
-        {
-            From = from,
-            To = to,
-            Duration = new Duration(TimeSpan.FromMilliseconds(milliseconds)),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
-            EnableDependentAnimation = dependent,
-        };
-        Storyboard.SetTarget(animation, target);
-        Storyboard.SetTargetProperty(animation, property);
-        motion.Children.Add(animation);
     }
 
     internal static void ConfigureWordmark(TextBlock wordmark, Border shadow)

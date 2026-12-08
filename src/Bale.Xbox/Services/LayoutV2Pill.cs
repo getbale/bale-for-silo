@@ -23,21 +23,28 @@ internal sealed class LayoutV2Pill
 
     private readonly ButtonBase _button;
     private readonly TextBlock[] _labels;
+    private readonly Action<Brush>? _drawFill;
     private bool _active;
     private double _watchedFraction;
 
     internal static LayoutV2Pill Attach(ButtonBase button, ControlTemplate template, params TextBlock[] labels)
     {
+        return Attach(button, template, null, labels);
+    }
+
+    internal static LayoutV2Pill Attach(ButtonBase button, ControlTemplate template, Action<Brush>? drawFill, params TextBlock[] labels)
+    {
         if (Pills.TryGetValue(button, out var pill)) return pill;
-        pill = new LayoutV2Pill(button, template, labels);
+        pill = new LayoutV2Pill(button, template, drawFill, labels);
         Pills.Add(button, pill);
         return pill;
     }
 
-    private LayoutV2Pill(ButtonBase button, ControlTemplate template, TextBlock[] labels)
+    private LayoutV2Pill(ButtonBase button, ControlTemplate template, Action<Brush>? drawFill, TextBlock[] labels)
     {
         _button = button;
         _labels = labels;
+        _drawFill = drawFill;
         var tokens = LayoutV2.Tokens;
         LayoutV2.SizePill(button);
         button.MinWidth = 0;
@@ -108,7 +115,8 @@ internal sealed class LayoutV2Pill
 
     private void Update()
     {
-        _button.Background = Fill();
+        if (_drawFill is null) _button.Background = Fill();
+        else _drawFill(Fill());
         UpdateLabel(_button.FocusState != FocusState.Unfocused);
     }
 

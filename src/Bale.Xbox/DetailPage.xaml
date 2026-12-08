@@ -71,7 +71,6 @@
 
   <Grid x:Name="Root">
     <Button x:Name="V2ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
-    <Button x:Name="V2PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
     <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled" IsTabStop="False">
       <StackPanel x:Name="PageContent" Padding="0,0,0,70">
         <!-- TvDetailHero.kt reserves stable editorial slots for series episode focus changes. -->

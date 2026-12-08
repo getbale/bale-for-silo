@@ -10,7 +10,6 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Animation;
 
 namespace Bale.Xbox;
 
@@ -29,6 +28,7 @@ public sealed partial class DetailPage
     {
         var tokens = LayoutV2.Tokens;
         ConfigureV2Actions();
+        _seasonRowMotion = new PillRowMotion(Seasons, () => Seasons.ItemsPanelRoot, SeasonButtons, autoFlush: false);
         UseLayoutRounding = false;
         Background = null;
         // PM-Detail-Scroll: the last section needs room below it to reach the first-row line.
@@ -95,6 +95,7 @@ public sealed partial class DetailPage
     {
         var tokens = LayoutV2.Tokens;
         var settings = new UISettings();
+        var row = new PillRowMotion(Actions, () => Actions, () => Actions.Items.OfType<Button>());
         var template = V2ButtonTemplateSource.Template
             ?? throw new InvalidOperationException("Detail layout v2 button template is missing");
         _v2PlayLabel = Label("Play", V2PlayText);
@@ -121,49 +122,44 @@ public sealed partial class DetailPage
 
         Border Configure(Button button, UIElement content, Thickness padding, bool primary = false)
         {
-            button.Height = tokens.ButtonHeight;
-            button.Margin = primary ? new Thickness(0) : new Thickness(tokens.ButtonGap, 0, 0, 0);
-            button.Width = double.NaN;
-            button.VerticalAlignment = VerticalAlignment.Top;
+            SizeAction(button, primary);
             return LayoutV2.Button(button, template, content, tokens.ButtonRadius, primary ? LayoutV2.White : V2ActionFill,
                 padding);
         }
 
-        void Secondary(Button button, UIElement icon, string title)
+        void SizeAction(Button button, bool primary)
+        {
+            button.Height = tokens.ButtonHeight;
+            button.Margin = primary ? new Thickness(0) : new Thickness(tokens.ButtonGap, 0, 0, 0);
+            button.Width = double.NaN;
+            button.VerticalAlignment = VerticalAlignment.Top;
+        }
+
+        void Secondary(Button button, FrameworkElement icon, string title)
         {
             var label = Label(title, LayoutV2.White);
             label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var content = ActionContent(icon);
-            content.HorizontalAlignment = HorizontalAlignment.Left;
-            content.Children.Add(label);
             var circleInset = (tokens.ButtonHeight - tokens.ButtonIconSize) / 2;
-            var expandedWidth = circleInset + tokens.ButtonIconSize + label.DesiredSize.Width + tokens.GapMedium;
-            var chrome = Configure(button, content, new Thickness(circleInset, 0, 0, 0));
-            var clip = new RectangleGeometry();
-            content.Clip = clip;
-            chrome.SizeChanged += (_, args) =>
-            {
-                clip.Rect = new Rect(0, 0, Math.Max(0, args.NewSize.Width - circleInset), tokens.ButtonHeight);
-            };
+            var labelLeft = circleInset + tokens.ButtonIconSize;
+            var expandedWidth = labelLeft + label.DesiredSize.Width + tokens.GapMedium;
+            SizeAction(button, primary: false);
+            button.Template = template;
+            button.UseSystemFocusVisuals = false;
+            var pill = new PillMotion(button, tokens.ButtonHeight, tokens.ButtonRadius,
+                tokens.FocusLine, tokens.FocusLine / 2 - tokens.FocusReach, LayoutV2.White.Color);
+            pill.SetFill(V2ActionFill);
+            pill.AddInk(icon, circleInset, circleInset);
+            pill.AddInk(label, labelLeft, (tokens.ButtonHeight - label.DesiredSize.Height) / 2);
+            pill.ClipLabel(label, labelLeft + label.Margin.Left, 0);
             AutomationProperties.SetName(button, title);
-            Storyboard? motion = null;
             SetExpanded(false, animate: false);
-            void Focused(object sender, RoutedEventArgs args) => SetExpanded(true, settings.AnimationsEnabled);
-            void Blurred(object sender, RoutedEventArgs args) => SetExpanded(false, settings.AnimationsEnabled);
-            button.GotFocus += Focused;
-            button.LostFocus += Blurred;
+            button.GotFocus += (_, _) => SetExpanded(true, settings.AnimationsEnabled);
+            button.LostFocus += (_, _) => SetExpanded(false, settings.AnimationsEnabled);
+
             void SetExpanded(bool expanded, bool animate)
             {
-                var from = button.Width;
-                motion?.Stop();
-                label.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-                // Use explicit widths so UWP re-lays the following buttons as this pill moves.
-                button.Width = expanded ? expandedWidth : tokens.ButtonHeight;
-                if (!animate || from == button.Width) return;
-                motion = new Storyboard { FillBehavior = FillBehavior.Stop };
-                TopBarChrome.AddMotion(motion, button, "Width", from, button.Width,
-                    TopBarLayout.FocusMilliseconds, dependent: true);
-                motion.Begin();
+                row.Resize(pill, expanded ? expandedWidth : tokens.ButtonHeight, animate);
+                pill.ShowCursor(expanded, animate: false);
             }
         }
 

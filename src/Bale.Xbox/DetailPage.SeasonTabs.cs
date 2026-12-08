@@ -12,7 +12,6 @@ using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Animation;
 using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
@@ -25,6 +24,8 @@ public sealed partial class DetailPage
     private (ScrollViewer Scroller, double From, double To, long Started)? _seasonScroll;
 
     private readonly ConditionalWeakTable<ToggleButton, SeasonTabChrome> _seasonChrome = new();
+    private PillRowMotion _seasonRowMotion = null!;
+    private bool _seasonLayoutQueued;
 
     private void OnV2SeasonsLoaded(object sender, RoutedEventArgs e)
     {
@@ -33,46 +34,62 @@ public sealed partial class DetailPage
         EdgeFade.Attach(scroller, vertical: false);
     }
 
+    private IEnumerable<ToggleButton> SeasonButtons() =>
+        ((IEnumerable<UIElement>?)Seasons.ItemsPanelRoot?.Children ?? Array.Empty<UIElement>())
+            .Select(FindChild<ToggleButton>).OfType<ToggleButton>();
+
     private void ApplyV2SeasonTab(ToggleButton tab, SeasonView view)
     {
         var chrome = _seasonChrome.GetValue(tab, button =>
-            new SeasonTabChrome(button, V2PillTemplateSource.Template));
+            new SeasonTabChrome(button, _seasonRowMotion, V2ButtonTemplateSource.Template));
         chrome.Update(view);
-        if (Rail.HasFocusWithin(tab) && !_restoringDetailFocus) RevealV2Season(tab);
+        if (Rail.HasFocusWithin(tab) && !_restoringDetailFocus) QueueSeasonLayout();
     }
 
-    private void RevealV2Season(ToggleButton tab)
+    private void QueueSeasonLayout()
     {
-        // Wait for layout so ViewportWidth and every tab's measured widths are ready.
+        if (_seasonLayoutQueued) return;
+        _seasonLayoutQueued = true;
         _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
         {
-            if (!_active || _restoringDetailFocus || !Rail.HasFocusWithin(tab) ||
-                Rail.FindChild<ScrollViewer>(Seasons) is not { } scroller) return;
-
-            Seasons.UpdateLayout();
-            var tokens = LayoutV2.Tokens;
-            var widths = new List<SeasonTabWidths>();
-            var focusedIndex = -1;
-            foreach (var container in (IEnumerable<UIElement>?)Seasons.ItemsPanelRoot?.Children ?? Array.Empty<UIElement>())
-            {
-                if (FindChild<ToggleButton>(container) is not { } item) continue;
-                if (ReferenceEquals(item, tab)) focusedIndex = widths.Count;
-                widths.Add(_seasonChrome.TryGetValue(item, out var chrome)
-                    ? chrome.Widths
-                    : new(item.ActualWidth, item.ActualWidth));
-            }
-            if (focusedIndex < 0) return;
-
-            var target = SeasonTabRowScroll.Target(
-                widths,
-                focusedIndex,
-                scroller.HorizontalOffset,
-                scroller.ViewportWidth,
-                tokens.ContentLeft,
-                tokens.Platform.Width - tokens.ContentRight,
-                tokens.GapSmall);
-            ScrollSeasonTabs(scroller, target);
+            if (!_seasonLayoutQueued) return;
+            _seasonLayoutQueued = false;
+            if (_active && !_restoringDetailFocus) LayoutAndRevealSeason();
+            else _seasonRowMotion.Snap();
         });
+    }
+
+    private void LayoutAndRevealSeason()
+    {
+        if (Seasons.ItemsPanelRoot is not { } panel ||
+            Rail.FindChild<ScrollViewer>(Seasons) is not { ViewportWidth: > 0 } scroller)
+        {
+            _seasonRowMotion.Flush();
+            return;
+        }
+
+        var tokens = LayoutV2.Tokens;
+        var tabs = SeasonButtons().ToArray();
+        var widths = tabs.Select(tab => _seasonChrome.TryGetValue(tab, out var chrome)
+            ? chrome.Widths : new SeasonTabWidths(tab.ActualWidth, tab.ActualWidth)).ToArray();
+        int focused = Array.FindIndex(tabs, tab => Rail.HasFocusWithin(tab));
+        double destination = _seasonScroll is { } running && ReferenceEquals(running.Scroller, scroller)
+            ? running.To : scroller.HorizontalOffset;
+        double rightInset = tokens.Platform.Width - tokens.ContentRight;
+        double rowWidth = widths.Sum(width => width.Collapsed) + Math.Max(0, widths.Length - 1) * tokens.GapSmall;
+        if (focused >= 0) rowWidth += widths[focused].Expanded - widths[focused].Collapsed;
+        double maxOffset = Math.Max(0, tokens.ContentLeft + rowWidth + rightInset - scroller.ViewportWidth);
+        double target = focused < 0 ? Math.Min(destination, maxOffset)
+            : SeasonTabRowScroll.Target(widths, focused, destination, scroller.ViewportWidth,
+                tokens.ContentLeft, rightInset, tokens.GapSmall);
+
+        // A smaller final extent would make ScrollViewer clamp before the scroll could animate.
+        // Keep just enough range for the current offset, then release it once the slide settles.
+        if (_seasonScrollSettings.AnimationsEnabled && scroller.HorizontalOffset > maxOffset)
+            panel.MinWidth = Math.Max(panel.MinWidth, scroller.ViewportWidth + scroller.HorizontalOffset
+                - panel.Margin.Left - panel.Margin.Right);
+        _seasonRowMotion.Flush();
+        ScrollSeasonTabs(scroller, target);
     }
 
     private void ScrollSeasonTabs(ScrollViewer scroller, double target)
@@ -81,11 +98,16 @@ public sealed partial class DetailPage
         if (_seasonScrollSettings.AnimationsEnabled && _seasonScroll is { } running
             && ReferenceEquals(running.Scroller, scroller) && running.To == target) return;
 
-        StopSeasonScroll();
-        if (target == from) return;
+        StopSeasonScroll(releaseExtent: false);
+        if (target == from)
+        {
+            ReleaseSeasonScrollExtent();
+            return;
+        }
         if (!_seasonScrollSettings.AnimationsEnabled)
         {
             scroller.ChangeView(target, null, null, disableAnimation: true);
+            ReleaseSeasonScrollExtent();
             return;
         }
 
@@ -103,58 +125,54 @@ public sealed partial class DetailPage
         if (progress == 1) StopSeasonScroll();
     }
 
-    private void StopSeasonScroll()
+    private void StopSeasonScroll(bool releaseExtent = true)
     {
-        if (_seasonScroll is null) return;
-        CompositionTarget.Rendering -= OnSeasonScrollRendering;
-        _seasonScroll = null;
+        if (_seasonScroll is not null)
+        {
+            CompositionTarget.Rendering -= OnSeasonScrollRendering;
+            _seasonScroll = null;
+        }
+        if (releaseExtent) ReleaseSeasonScrollExtent();
+    }
+
+    private void ReleaseSeasonScrollExtent()
+    {
+        if (Seasons.ItemsPanelRoot is { } panel && panel.MinWidth != 0) panel.MinWidth = 0;
     }
 
     private void StopSeasonTabMotions()
     {
-        foreach (var container in (IEnumerable<UIElement>?)Seasons.ItemsPanelRoot?.Children ?? Array.Empty<UIElement>())
-        {
-            if (FindChild<ToggleButton>(container) is { } tab && _seasonChrome.TryGetValue(tab, out var chrome))
-                chrome.StopMotion();
-        }
+        _seasonLayoutQueued = false;
+        _seasonRowMotion.Snap();
     }
 
     private sealed class SeasonTabChrome
     {
         private readonly ToggleButton _tab;
+        private readonly PillRowMotion _row;
         private readonly TextBlock _title = new();
         private readonly TextBlock _count = new()
         {
             Foreground = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.TextTertiary)),
         };
-        private readonly RectangleGeometry _countClip = new();
+        private readonly PillMotion _motion;
         private readonly LayoutV2Pill _pill;
-        private Storyboard? _motion;
         private bool _initialized;
-        private double _collapsedWidth;
-        private double _expandedWidth;
 
-        internal SeasonTabWidths Widths => new(_collapsedWidth, _expandedWidth);
+        internal SeasonTabWidths Widths { get; private set; }
 
-        internal SeasonTabChrome(ToggleButton tab, ControlTemplate template)
+        internal SeasonTabChrome(ToggleButton tab, PillRowMotion row, ControlTemplate template)
         {
             _tab = tab;
+            _row = row;
             var tokens = LayoutV2.Tokens;
             LayoutV2.CenterButtonLabel(_count);
             _count.FontWeight = Windows.UI.Text.FontWeights.Normal;
-            _count.Clip = _countClip;
-            tab.Content = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = { _title, _count },
-            };
-            _pill = LayoutV2Pill.Attach(tab, template, _title);
-            // Left-align and omit right padding so the title stays fixed while the moving pill edge clips the count.
-            tab.HorizontalContentAlignment = HorizontalAlignment.Left;
-            tab.Padding = new Thickness(tokens.GapMedium, 0, 0, 0);
-            tab.SizeChanged += (_, args) => UpdateClip(args.NewSize.Width);
+            _motion = new PillMotion(tab, tokens.PillHeight, tokens.PillRadius, tokens.FocusLine,
+                tokens.FocusLine / 2, LayoutV2.FromArgb(LayoutColors.FocusRing));
+            _motion.AddInk(_title, 0, 0);
+            _motion.AddInk(_count, 0, 0);
+            _pill = LayoutV2Pill.Attach(tab, template, _motion.SetFill, _title);
         }
 
         internal void Update(SeasonView view)
@@ -164,13 +182,19 @@ public sealed partial class DetailPage
             _count.Text = $" · {presentation.CountLabel}";
             _title.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             _count.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var pad = LayoutV2.Tokens.GapMedium;
-            var collapsed = Math.Ceiling(_title.DesiredSize.Width + pad * 2);
-            var expanded = collapsed + Math.Ceiling(_count.DesiredSize.Width);
-            if (!_initialized || _collapsedWidth != collapsed || _expandedWidth != expanded)
+            var tokens = LayoutV2.Tokens;
+            var pad = tokens.GapMedium;
+            var countLeft = pad + _title.DesiredSize.Width;
+            var collapsed = Math.Ceiling(countLeft + pad);
+            var widths = new SeasonTabWidths(collapsed, collapsed + Math.Ceiling(_count.DesiredSize.Width));
+            Canvas.SetLeft(_title, pad);
+            Canvas.SetTop(_title, (tokens.PillHeight - _title.DesiredSize.Height) / 2);
+            Canvas.SetLeft(_count, countLeft);
+            Canvas.SetTop(_count, (tokens.PillHeight - _count.DesiredSize.Height) / 2);
+            _motion.ClipLabel(_count, countLeft, collapsed - countLeft);
+            if (!_initialized || Widths != widths)
             {
-                _collapsedWidth = collapsed;
-                _expandedWidth = expanded;
+                Widths = widths;
                 _initialized = true;
                 SetFocused(Rail.HasFocusWithin(_tab), animate: false);
             }
@@ -181,30 +205,9 @@ public sealed partial class DetailPage
         internal void SetFocused(bool focused, bool animate)
         {
             if (!_initialized) return;
-            var target = focused ? _expandedWidth : _collapsedWidth;
-            var from = double.IsNaN(_tab.Width) ? (_tab.ActualWidth > 0 ? _tab.ActualWidth : target) : _tab.Width;
-            StopMotion();
-            // Use explicit widths so UWP re-lays the following tabs as this pill grows or shrinks.
-            _tab.Width = target;
-            if (!animate || from == target)
-            {
-                UpdateClip(target);
-                return;
-            }
-            _motion = new Storyboard { FillBehavior = FillBehavior.Stop };
-            TopBarChrome.AddMotion(_motion, _tab, "Width", from, target,
-                TopBarLayout.FocusMilliseconds, dependent: true);
-            _motion.Begin();
+            _row.Resize(_motion, focused ? Widths.Expanded : Widths.Collapsed, animate);
+            _motion.ShowCursor(focused, animate: false);
         }
-
-        internal void StopMotion()
-        {
-            _motion?.Stop();
-            _motion = null;
-        }
-
-        private void UpdateClip(double width) =>
-            _countClip.Rect = new Rect(0, 0, Math.Max(0, width - _collapsedWidth), LayoutV2.Tokens.PillHeight);
     }
 
     private void OnSeasonFocus(object sender, RoutedEventArgs e)
@@ -212,7 +215,7 @@ public sealed partial class DetailPage
         if (sender is ToggleButton tab && _seasonChrome.TryGetValue(tab, out var chrome))
         {
             chrome.SetFocused(true, !_restoringDetailFocus && _seasonScrollSettings.AnimationsEnabled);
-            if (!_restoringDetailFocus) RevealV2Season(tab);
+            if (!_restoringDetailFocus) QueueSeasonLayout();
         }
         StopSeasonDwell();
         if (!_active || sender is not FrameworkElement { DataContext: SeasonView view }
@@ -228,7 +231,10 @@ public sealed partial class DetailPage
     {
         if (ReferenceEquals(sender, FocusManager.GetFocusedElement())) return;
         if (sender is ToggleButton tab && _seasonChrome.TryGetValue(tab, out var chrome))
+        {
             chrome.SetFocused(false, !_restoringDetailFocus && _seasonScrollSettings.AnimationsEnabled);
+            if (!_restoringDetailFocus) QueueSeasonLayout();
+        }
         StopSeasonDwell();
     }
 
