@@ -31,11 +31,13 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
     private bool _loading;
     private string? _error;
     private int _focusGeneration;
+    private readonly GridRowScroll _rowScroll;
 
     public LibraryCollectionsPage()
     {
         InitializeComponent();
         ConfigureAlignedGrid();
+        _rowScroll = new GridRowScroll(Scroller);
         Rows.ItemsSource = _rows;
         Rows.GettingFocus += OnGridGettingFocus;
         // theme/Layout.kt rememberTvGridBringIntoViewSpec owns scrolling, not UWP's geometric reveal.
@@ -288,9 +290,9 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
         var firstArt = tokens.GridFirstArtTop - tokens.GridTopFade.Top;
         var secondArt = tokens.GridSecondArtTop - tokens.GridTopFade.Top;
         var isFirstRow = _grid.Cells.Count > 0 && cell.Row == _grid.Cells[0].Row;
-        var target = LibraryCollectionsGrid.AlignedScrollOffset(artTop, firstArt, secondArt, Scroller.VerticalOffset, isFirstRow);
-        if (Math.Abs(Scroller.VerticalOffset - target) > tokens.Platform.Step / 2)
-            Scroller.ChangeView(null, target, null, disableAnimation: true);
+        // SC-1..3: slide through the shared row scroll owner; the target comes from the pending destination.
+        var target = LibraryCollectionsGrid.AlignedScrollOffset(artTop, firstArt, secondArt, _rowScroll.Anchor, isFirstRow);
+        _rowScroll.To(target);
     }
 
     private void OnGridGettingFocus(UIElement sender, GettingFocusEventArgs args)

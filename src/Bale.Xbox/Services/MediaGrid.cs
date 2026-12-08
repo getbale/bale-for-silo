@@ -37,7 +37,7 @@ internal sealed class MediaGrid
     private UIElement? _bringIntoViewSource;
     private CardView? _alignedFocus;
     private CardView? _realizingFocus;
-    private double? _rowDestination;
+    private GridRowScroll? _rowScroll;
 
     private double _alignedPitch;
     private bool _calendarRows;
@@ -242,7 +242,7 @@ internal sealed class MediaGrid
         CancelFocus();
         var generation = _focusGeneration;
         if (wanted?.Invoke() == false) return;
-        var originalOffset = UsesAlignedRows ? _rowDestination ?? Scroller?.VerticalOffset : null;
+        var originalOffset = UsesAlignedRows ? (Scroller is null ? null : _rowScroll?.Anchor) : null;
         if (TryFocus(target, index, animate, originalOffset)) return;
         if (UsesAlignedRows) _realizingFocus = target;
         else _view.ScrollIntoView(target);
@@ -290,13 +290,10 @@ internal sealed class MediaGrid
 
     private void AlignRow(int index, bool animate, double? originalOffset = null)
     {
-        if (Scroller is not { } scroller) return;
-        var current = scroller.VerticalOffset;
+        if (Scroller is not { } scroller || _rowScroll is not { } rows) return;
         var offset = CatalogGridLayout.RestingOffset(index, _items.Count, Columns, _alignedPitch,
-            AlignedLeadHeight, current, originalOffset ?? _rowDestination);
-        if (Math.Abs((_rowDestination ?? current) - offset) <= LayoutV2.Tokens.Platform.Step / 2) return;
-        _rowDestination = offset;
-        if (!scroller.ChangeView(null, offset, null, disableAnimation: !animate)) _rowDestination = null;
+            AlignedLeadHeight, scroller.VerticalOffset, originalOffset ?? rows.Destination);
+        rows.To(offset, animate);
     }
 
     private double CardHeight(MediaCard card) => UsesTokenRows ? Slot.CardHeight
@@ -341,11 +338,8 @@ internal sealed class MediaGrid
     {
         if (_scroller is not null || Rail.FindChild<ScrollViewer>(_view) is not { } scroller) return;
         _scroller = scroller;
-        scroller.ViewChanged += (_, e) =>
-        {
-            if (!e.IsIntermediate) _rowDestination = null;
-            ViewChanged?.Invoke();
-        };
+        _rowScroll = new GridRowScroll(scroller);
+        scroller.ViewChanged += (_, _) => ViewChanged?.Invoke();
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
