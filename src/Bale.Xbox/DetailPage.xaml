@@ -85,8 +85,6 @@
               <Button x:Name="PlayButton" Style="{StaticResource SkylinePlayButtonStyle}" Click="OnPlayClick" />
               <Button x:Name="StartOverButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnStartOverClick"
                       AutomationProperties.Name="Start Over" Visibility="Collapsed" />
-              <!-- TvPlaybackSelectorRow.kt: optional Layers (Edition), then Movie, VolumeUp and Chat. -->
-                      AutomationProperties.Name="Edition" Visibility="Collapsed" />
               <Button x:Name="WatchlistButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnWatchlistClick" AutomationProperties.Name="Watchlist" />
               <Button x:Name="MoreButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnMoreClick" AutomationProperties.Name="More" />
             </ItemsControl>
