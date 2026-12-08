@@ -44,9 +44,16 @@ Roku's step of 3 makes every position whole at 720p; the generator checks it. De
 | Aspects | posters 2:3, wide cards 16:9, cast photo square | |
 | Counts | hero synopsis 2 lines; one text line under every card (cast: name + role) | |
 
-**Font:** Inter (Inter Variable, bundled) for every text style, including text inside buttons (XAML buttons don't
-inherit the page font, so each one names it). Card badges alone use Plus Jakarta Sans (§2.3 rule 5). The BALE
-wordmark is artwork, not UI text. Mixed-case labels next to icons use the optical centre (§B.1).
+**Font:** Inter (Inter Variable, bundled) for every text style, including text inside buttons and text boxes. Inter is
+the app-wide default font, so a control that names no font still gets Inter and nothing falls back to a system font
+(owner 12-08). Only bundled fonts are used, never a system font such as Consolas or Segoe UI. Exceptions:
+- Card badges use Plus Jakarta Sans (§2.3 rule 5).
+- The title text shown when a title has no logo art (Detail hero, at most 2 lines in the logo box) uses Inter Tight
+  Black, as the official TV apps do (owner 12-08, after renders against Inter Black and ExtraBold).
+- Numbers that change in place use Inter with tabular figures: the player's skip readout (delta and landing time)
+  and the library toolbar's Filter count (owner 12-08; the official app uses a monospace font there).
+- Subtitles use the font the viewer picks in Settings.
+The BALE wordmark is artwork, not UI text. Mixed-case labels next to icons use the optical centre (§B.1).
 
 **Colours** (fixed values, one table):
 
