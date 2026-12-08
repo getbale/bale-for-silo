@@ -24,6 +24,19 @@ public class CatalogGridTests
     }
 
     [Theory]
+    [InlineData(17, 0, 188, 188)]   // Up during a glide keeps the focused card on its first resting line.
+    [InlineData(25, 188, 376, 376)] // The fourth row is realized while the viewport still reports the previous pitch.
+    [InlineData(33, 376, 564, 564)]
+    [InlineData(33, 470, 564, 564)] // A later animation frame produces the same destination.
+    public void GridFocusUsesTheRequestedPitchAcrossRealizationAndPageAppend(int index, double current,
+        double destination, double expected)
+    {
+        var pitch = Bale.Core.Layout.LayoutTokens.Xbox.GridRowPitch;
+        foreach (var count in new[] { 40, 80 })
+            Assert.Equal(expected, CatalogGridLayout.RestingOffset(index, count, 8, pitch, 0, current, destination));
+    }
+
+    [Theory]
     [InlineData(false, 1, true, true)]
     [InlineData(false, 20, true, true)]
     [InlineData(true, 1, true, false)]

@@ -114,13 +114,16 @@ public sealed class CatalogGridResults
 public readonly record struct CatalogGridLayout(double ItemWidth, double CardWidth)
 {
     /// <summary>Keep a focused card in one of the two resting rows using the nearest whole-pitch offset.</summary>
-    public static double RestingOffset(int index, int count, int columns, double pitch, double lead, double current)
+    public static double RestingOffset(int index, int count, int columns, double pitch, double lead, double current,
+        double? destination = null)
     {
         var row = index / columns;
         var lastRow = (count - 1) / columns;
         var first = Math.Max(0, row - 1);
         var last = Math.Min(row, Math.Max(0, lastRow - 1));
-        var currentRow = Math.Round((current - lead) / pitch, MidpointRounding.AwayFromZero);
+        // An in-flight row move already owns its resting line. Sampling the animation can put a new
+        // focus move on a different line depending on which frame was on screen when it arrived.
+        var currentRow = Math.Round(((destination ?? current) - lead) / pitch, MidpointRounding.AwayFromZero);
         return lead + Math.Clamp(currentRow, first, last) * pitch;
     }
 

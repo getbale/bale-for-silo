@@ -1,12 +1,15 @@
-using System.Diagnostics;
+using System.Numerics;
 using Bale.Core.Browse;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Windows.Foundation;
+using Windows.UI.Composition;
+using Windows.UI.ViewManagement;
 using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Media;
 using Path = Windows.UI.Xaml.Shapes.Path;
 
@@ -24,15 +27,14 @@ public sealed partial class LibraryBrowseOverlay
 
     private Grid? _azSurface;
     private Canvas? _azColumn;
-    private readonly List<(Border Border, TextBlock? Label, Viewbox? GlyphBox, Path? Glyph)> _azEntries = [];
+    private sealed record AzEntry(Visual Position, Border Chip, Visual ChipSize, Visual TextSize, TextBlock? Label, Path? Glyph);
+
+    private readonly List<AzEntry> _azEntries = [];
+    private readonly UISettings _azSettings = new();
     private int _azChosen;
     private int _azHighlight;
-    private AzColumnRow[]? _azFrom;
-    private AzColumnRow[]? _azTo;
-    private AzColumnRow[]? _azDisplayed;
-    private readonly Stopwatch _azResize = new();
-    private readonly Stopwatch _azFade = new();
-    private double _azFadeFrom;
+    private AzColumnRow[]? _azRows;
+    private CompositionScopedBatch? _azFade;
 
     internal event Action? AlphabetClosed;
     internal event Action<LibraryBrowseFilter>? AlphabetPicked;
@@ -50,7 +52,7 @@ public sealed partial class LibraryBrowseOverlay
         scrim.GradientStops.Add(new GradientStop { Color = black, Offset = tokens.AzColumnLeft / tokens.Platform.Width });
         scrim.GradientStops.Add(new GradientStop { Color = black, Offset = 1 });
 
-        _azSurface = new Grid { Background = scrim, Visibility = Visibility.Collapsed, Opacity = 0, IsHitTestVisible = false };
+        _azSurface = new Grid { Background = scrim, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         _azColumn = new Canvas
         {
             Width = tokens.AzColumnWidth,
@@ -58,6 +60,7 @@ public sealed partial class LibraryBrowseOverlay
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         _azSurface.Children.Add(_azColumn);
+        ElementCompositionPreview.GetElementVisual(_azSurface).Opacity = 0;
         return _azSurface;
     }
 
@@ -86,7 +89,13 @@ public sealed partial class LibraryBrowseOverlay
         var tokens = LayoutV2.Tokens;
         foreach (var letter in AzLetters)
         {
-            var entry = new Border { Width = tokens.AzColumnWidth };
+            var entry = new Grid { Width = tokens.AzColumnWidth, Height = tokens.AzHighlightText.LineHeight };
+            var chip = new Border { CornerRadius = new CornerRadius(tokens.AzChipRadius), Background = AzHighlightFill };
+            var text = new Grid();
+            entry.Children.Add(chip);
+            entry.Children.Add(text);
+            TextBlock? label = null;
+            Path? glyph = null;
             if (letter == "All")
             {
                 // Match the Browse glyph in ShellPage.xaml, including the margin in its 24-unit box.
@@ -95,36 +104,43 @@ public sealed partial class LibraryBrowseOverlay
                 geometry.Children.Add(new RectangleGeometry { Rect = new Rect(13, 3, 8, 8) });
                 geometry.Children.Add(new RectangleGeometry { Rect = new Rect(3, 13, 8, 8) });
                 geometry.Children.Add(new RectangleGeometry { Rect = new Rect(13, 13, 8, 8) });
-                var glyph = new Path { Data = geometry, Stretch = Stretch.None };
+                glyph = new Path { Data = geometry, Stretch = Stretch.None };
                 var canvas = new Canvas { Width = 24, Height = 24 };
                 canvas.Children.Add(glyph);
                 var glyphBox = new Viewbox
                 {
                     Child = canvas,
+                    Width = tokens.AzHighlightText.Size * LayoutTokens.AzGlyphBox,
+                    Height = tokens.AzHighlightText.Size * LayoutTokens.AzGlyphBox,
                     Stretch = Stretch.Uniform,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
-                entry.Child = glyphBox;
+                text.Children.Add(glyphBox);
                 AutomationProperties.SetName(entry, "All");
-                _azEntries.Add((entry, null, glyphBox, glyph));
             }
             else
             {
-                var label = new TextBlock
+                label = new TextBlock
                 {
                     Text = letter,
                     FontFamily = LayoutV2.Inter,
+                    FontSize = tokens.AzHighlightText.Size,
                     TextAlignment = TextAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                     TextLineBounds = TextLineBounds.Tight,
                 };
-                entry.Child = label;
-                _azEntries.Add((entry, label, null, null));
+                text.Children.Add(label);
             }
             column.Children.Add(entry);
+            ElementCompositionPreview.SetIsTranslationEnabled(entry, true);
+            var position = ElementCompositionPreview.GetElementVisual(entry);
+            var chipSize = ElementCompositionPreview.GetElementVisual(chip);
+            var textSize = ElementCompositionPreview.GetElementVisual(text);
+            chipSize.CenterPoint = textSize.CenterPoint =
+                new Vector3((float)(entry.Width / 2), (float)(entry.Height / 2), 0);
+            _azEntries.Add(new AzEntry(position, chip, chipSize, textSize, label, glyph));
         }
-        _azDisplayed = new AzColumnRow[_azEntries.Count];
     }
 
     private XamlFocusRouter.Binding RouterAzColumn() =>
@@ -139,41 +155,78 @@ public sealed partial class LibraryBrowseOverlay
 
     private void SetAzHighlight(int index, bool animate)
     {
+        var tokens = LayoutV2.Tokens;
+        var previous = _azHighlight;
+        var oldRows = _azRows;
         _azHighlight = index;
-        AzFocus.Content = AzLetters[index];
-        _azTo = AzColumnLayout.Rows(LayoutV2.Tokens, index);
+        AutomationProperties.SetName(AzFocus, AzLetters[index]);
+        var rows = _azRows = AzColumnLayout.Rows(tokens, index);
         var accent = new SolidColorBrush(LayoutV2.FromArgb(ProfileAccent.Text));
-        for (int row = 0; row < _azEntries.Count; row++)
+        var compositor = _azEntries[0].Position.Compositor;
+        using var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(1f / 3, 1), new Vector2(2f / 3, 1));
+        using var motion = compositor.CreateVector3KeyFrameAnimation();
+        motion.Duration = LayoutTokens.AzMagnificationDuration;
+        motion.InsertExpressionKeyFrame(0, "this.StartingValue");
+        animate &= _azSettings.AnimationsEnabled;
+
+        for (int row = 0; row < rows.Length; row++)
         {
-            var (entry, label, _, glyph) = _azEntries[row];
+            var entry = _azEntries[row];
+            var target = rows[row];
+            var size = target.Text;
+            var translation = new Vector3(0, (float)(target.Top + (size.LineHeight - tokens.AzHighlightText.LineHeight) / 2), 0);
+            if (!animate || oldRows is null || oldRows[row] != target)
+            {
+                // The XAML tree stays at one size. Composition interpolates from the displayed values
+                // if another key arrives during the 100 ms magnification.
+                if (animate)
+                {
+                    motion.InsertKeyFrame(1, translation, easing);
+                    entry.Position.Properties.StartAnimation("Translation", motion);
+                }
+                else
+                {
+                    entry.Position.Properties.StopAnimation("Translation");
+                    entry.Position.Properties.InsertVector3("Translation", translation);
+                }
+            }
+
+            if (animate && oldRows is not null && oldRows[row].Text == size && row != previous && row != index) continue;
             var highlighted = row == index;
             var chosen = row == _azChosen;
-            entry.Background = highlighted ? AzHighlightFill : null;
+            entry.Chip.Opacity = highlighted ? 1 : 0;
             var foreground = highlighted ? AzHighlightText : chosen ? accent : Math.Abs(row - index) switch
             {
                 1 => AzPrimary,
                 2 => AzSecondary,
                 _ => LayoutV2.CaptionColor,
             };
-            if (label is not null)
+            if (entry.Label is { } label)
             {
                 label.FontWeight = highlighted || chosen ? FontWeights.Bold : FontWeights.Medium;
                 label.Foreground = foreground;
             }
-            if (glyph is not null) glyph.Fill = foreground;
-        }
+            if (entry.Glyph is { } glyph) glyph.Fill = foreground;
 
+            var textScale = (float)(size.Size / tokens.AzHighlightText.Size);
+            var chipScale = (float)(size.LineHeight / tokens.AzHighlightText.LineHeight);
+            SetAzScale(entry.TextSize, new Vector3(textScale, textScale, 1), animate, motion, easing);
+            SetAzScale(entry.ChipSize, new Vector3(1, chipScale, 1), animate, motion, easing);
+        }
+    }
+
+    private static void SetAzScale(Visual visual, Vector3 scale, bool animate, Vector3KeyFrameAnimation motion,
+        CompositionEasingFunction easing)
+    {
         if (animate)
         {
-            _azFrom = _azDisplayed?.ToArray();
-            _azResize.Restart();
-            SubscribeAzMotion();
+            motion.InsertKeyFrame(1, scale, easing);
+            visual.StartAnimation(nameof(Visual.Scale), motion);
         }
         else
         {
-            _azResize.Reset();
-            _azFrom = null;
-            DrawAzRows(1);
+            visual.StopAnimation(nameof(Visual.Scale));
+            visual.Scale = scale;
         }
     }
 
@@ -197,71 +250,44 @@ public sealed partial class LibraryBrowseOverlay
 
     private void FadeAzSurface()
     {
-        _azFadeFrom = _azSurface?.Opacity ?? 0;
-        _azFade.Restart();
-        SubscribeAzMotion();
-    }
-
-    private void SubscribeAzMotion()
-    {
-        CompositionTarget.Rendering -= OnAzRendering;
-        CompositionTarget.Rendering += OnAzRendering;
-    }
-
-    private void OnAzRendering(object? sender, object args)
-    {
-        if (_azFade.IsRunning && _azSurface is { } surface)
+        if (_azSurface is not { } surface) return;
+        _azFade?.Dispose();
+        _azFade = null;
+        var visual = ElementCompositionPreview.GetElementVisual(surface);
+        var isOpen = IsAlphabetOpen;
+        if (!_azSettings.AnimationsEnabled)
         {
-            double fraction = Math.Min(1, _azFade.Elapsed / LayoutTokens.AzFadeDuration);
-            surface.Opacity = Lerp(_azFadeFrom, IsAlphabetOpen ? 1 : 0, fraction);
-            if (fraction >= 1)
-            {
-                _azFade.Reset();
-                if (!IsAlphabetOpen) surface.Visibility = Visibility.Collapsed;
-            }
+            visual.StopAnimation(nameof(Visual.Opacity));
+            visual.Opacity = isOpen ? 1 : 0;
+            if (!isOpen) surface.Visibility = Visibility.Collapsed;
+            return;
         }
 
-        if (_azResize.IsRunning)
+        var compositor = visual.Compositor;
+        using var fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertExpressionKeyFrame(0, "this.StartingValue");
+        fade.InsertKeyFrame(1, isOpen ? 1 : 0);
+        fade.Duration = LayoutTokens.AzFadeDuration;
+        var batch = _azFade = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        batch.Completed += (_, _) =>
         {
-            double fraction = Math.Min(1, _azResize.Elapsed / LayoutTokens.AzMagnificationDuration);
-            DrawAzRows(1 - Math.Pow(1 - fraction, 3));
-            if (fraction >= 1) _azResize.Reset();
-        }
-
-        if (!_azFade.IsRunning && !_azResize.IsRunning)
-            CompositionTarget.Rendering -= OnAzRendering;
-    }
-
-    private void DrawAzRows(double fraction)
-    {
-        if (_azTo is not { } target || _azDisplayed is not { } displayed) return;
-        var from = _azFrom ?? target;
-        for (int index = 0; index < target.Length; index++)
-        {
-            var top = Lerp(from[index].Top, target[index].Top, fraction);
-            var height = Lerp(from[index].Text.LineHeight, target[index].Text.LineHeight, fraction);
-            var size = Lerp(from[index].Text.Size, target[index].Text.Size, fraction);
-            var (entry, label, glyphBox, _) = _azEntries[index];
-            Canvas.SetTop(entry, top);
-            entry.Height = height;
-            if (index == _azHighlight)
-                entry.CornerRadius = new CornerRadius(Math.Min(height / 2, LayoutV2.Tokens.AzChipRadius));
-            if (label is not null) label.FontSize = size;
-            if (glyphBox is not null)
-                glyphBox.Width = glyphBox.Height = size * LayoutTokens.AzGlyphBox;
-            displayed[index] = new(top, new(size, height));
-        }
+            if (!ReferenceEquals(_azFade, batch)) return;
+            _azFade = null;
+            batch.Dispose();
+            if (!isOpen) surface.Visibility = Visibility.Collapsed;
+        };
+        visual.StartAnimation(nameof(Visual.Opacity), fade);
+        batch.End();
     }
 
     private void ResetAzMotion()
     {
-        CompositionTarget.Rendering -= OnAzRendering;
-        _azFade.Reset();
-        _azResize.Reset();
+        _azFade?.Dispose();
+        _azFade = null;
         if (_azSurface is not { } surface) return;
-        surface.Opacity = 0;
+        var visual = ElementCompositionPreview.GetElementVisual(surface);
+        visual.StopAnimation(nameof(Visual.Opacity));
+        visual.Opacity = 0;
         surface.Visibility = Visibility.Collapsed;
     }
-
-    private static double Lerp(double from, double to, double fraction) => from + (to - from) * fraction;
 }

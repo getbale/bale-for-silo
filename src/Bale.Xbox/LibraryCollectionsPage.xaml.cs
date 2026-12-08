@@ -105,6 +105,7 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
         else
         {
             BuildRows();
+            UpdateState();
             RestoreFocus();
         }
     }
@@ -122,12 +123,19 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
         if (_loading || !_active || !_entry.IsCurrent) return;
         _loading = true;
         _error = null;
+        var focusGeneration = _focusGeneration;
+        bool restoreFocus = false;
         UpdateState();
         try
         {
-            var sections = await _entry.Client.LibraryBrowse.CollectionsAsync(_entry.LibraryId, _lifetime.Token);
+            var read = _entry.Client.LibraryBrowse.CollectionsAsync(_entry.LibraryId, _lifetime.Token);
+            // The nested frame prepares the incoming page at zero opacity. A fast read can finish
+            // during that preparation, before any skeleton reaches the screen.
+            var transition = PageFrame.WhenPageTransitionsSettleAsync(Frame as PageFrame);
+            await Task.WhenAll(read, transition);
             if (_lifetime.IsCancellationRequested || !_entry.IsCurrent) return;
-            _entry.Sections = sections;
+            _entry.Sections = await read;
+            restoreFocus = focusGeneration == _focusGeneration;
             BuildRows();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
@@ -135,7 +143,10 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
         {
             Log.Error("Library collections", ex);
             if (!_lifetime.IsCancellationRequested && _entry.IsCurrent)
+            {
                 _error = string.IsNullOrWhiteSpace(ex.Message) ? "Failed to load collections" : ex.Message;
+                restoreFocus = focusGeneration == _focusGeneration;
+            }
         }
         finally
         {
@@ -143,7 +154,7 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
             if (!_lifetime.IsCancellationRequested && _entry.IsCurrent)
             {
                 UpdateState();
-                RestoreFocus();
+                if (restoreFocus) RestoreFocus();
             }
         }
     }
@@ -222,19 +233,13 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
         _rows.Clear();
         foreach (var row in _grid.Rows)
             _rows.Add(new LibraryCollectionRowView(row.Header, row.Cells.Select(cell => _cards[cell.Index]).ToList()));
-        UpdateState();
     }
 
     private void UpdateState()
     {
         bool loading = _loading && _cards.Count == 0;
-        LoadingSkeleton.Show(LoadingTiles, loading, tiles =>
-        {
-            var t = LayoutV2.Tokens;
-            LoadingSkeleton.Rows(tiles, LayoutV2.Poster, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);
-        });
+        LoadingSkeleton.Grid(LoadingTiles, _loadingTitle, loading, LayoutV2.Poster);
         _pageTitle.Opacity = loading ? 0 : 1;
-        LoadingSkeleton.Show(_loadingTitle, loading, tiles => LoadingSkeleton.Title(tiles, LayoutV2.Tokens.GridTitleLine.Top));
         var countText = !loading ? _grid.CountText : null;
         _collectionCount.Text = countText ?? string.Empty;
         _collectionCount.Visibility = countText is not null ? Visibility.Visible : Visibility.Collapsed;

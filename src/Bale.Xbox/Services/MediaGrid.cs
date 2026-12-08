@@ -35,7 +35,9 @@ internal sealed class MediaGrid
     private int _focusGeneration;
     private Func<double>? _leadHeight;
     private UIElement? _bringIntoViewSource;
-    private bool _movingFocus;
+    private CardView? _alignedFocus;
+    private CardView? _realizingFocus;
+    private double? _rowDestination;
 
     private double _alignedPitch;
     private bool _calendarRows;
@@ -88,6 +90,9 @@ internal sealed class MediaGrid
         Slot = slots;
         _view.UseLayoutRounding = false;
         var style = new Style(typeof(GridViewItem)) { BasedOn = _view.ItemContainerStyle };
+        // Give the virtualizing panel the same slot size even if WinRT projects it only as Panel.
+        style.Setters.Add(new Setter(FrameworkElement.WidthProperty, Slot.CardWidth));
+        style.Setters.Add(new Setter(FrameworkElement.HeightProperty, _alignedPitch));
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, Slot.Gap, 0)));
         _view.ItemContainerStyle = style;
         _view.ContainerContentChanging += PrepareAlignedCard;
@@ -106,6 +111,8 @@ internal sealed class MediaGrid
     private void PrepareAlignedCard(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.InRecycleQueue) return;
+        if (UsesAlignedRows && ScrollViewer.GetBringIntoViewOnFocusChange(args.ItemContainer))
+            ScrollViewer.SetBringIntoViewOnFocusChange(args.ItemContainer, false);
         if (args.ItemContainer.ContentTemplateRoot is FrameworkElement root)
         {
             LayoutV2.PrepareCard(root, Slot);
@@ -232,38 +239,50 @@ internal sealed class MediaGrid
     {
         if (index < 0 || index >= _items.Count) return;
         var target = _items[index];
-        var generation = ++_focusGeneration;
+        CancelFocus();
+        var generation = _focusGeneration;
         if (wanted?.Invoke() == false) return;
-        var originalOffset = UsesAlignedRows ? Scroller?.VerticalOffset : null;
-        if (TryFocus(target, animate, originalOffset)) return;
-        if (!UsesAlignedRows) _view.ScrollIntoView(target);
+        var originalOffset = UsesAlignedRows ? _rowDestination ?? Scroller?.VerticalOffset : null;
+        if (TryFocus(target, index, animate, originalOffset)) return;
+        if (UsesAlignedRows) _realizingFocus = target;
+        else _view.ScrollIntoView(target);
         var attempts = FocusAttempts;
         FocusRetry.Until(_view, () =>
         {
-            if (generation != _focusGeneration || wanted?.Invoke() == false) return true;
-            if (TryFocus(target, animate, originalOffset)) return true;
+            if (generation != _focusGeneration) return true;
+            // Containers recycle independently of the data. Appends keep this index, while a replaced
+            // or removed card must retire its deferred move.
+            if (wanted?.Invoke() == false || index >= _items.Count || !ReferenceEquals(_items[index], target)
+                || TryFocus(target, index, animate, originalOffset))
+            {
+                _realizingFocus = null;
+                return true;
+            }
             if (UsesAlignedRows) AlignRow(index, animate: false, originalOffset);
-            return --attempts <= 0 && (giveUp?.Invoke() ?? true);
+            if (--attempts > 0) return false;
+            _realizingFocus = null;
+            return giveUp?.Invoke() ?? true;
+        }, stopped: () =>
+        {
+            if (generation == _focusGeneration) _realizingFocus = null;
         });
     }
 
     /// <summary>Drops a pending <see cref="FocusAt"/>: the viewer or another focus request took over.</summary>
-    public void CancelFocus() => _focusGeneration++;
-
-    private bool TryFocus(CardView target, bool animate, double? originalOffset)
+    public void CancelFocus()
     {
-        if (Container(target) is not { } container) return false;
-        _movingFocus = true;
-        try
-        {
-            if (!container.Focus(FocusState.Programmatic)) return false;
-        }
-        finally
-        {
-            _movingFocus = false;
-        }
+        _focusGeneration++;
+        _realizingFocus = null;
+    }
 
-        if (UsesAlignedRows) AlignRow(_items.IndexOf(target), animate, originalOffset);
+    private bool TryFocus(CardView target, int index, bool animate, double? originalOffset)
+    {
+        if (Container(target) is not { } container || !container.Focus(FocusState.Programmatic)) return false;
+        if (UsesAlignedRows)
+        {
+            _alignedFocus = target;
+            AlignRow(index, animate, originalOffset);
+        }
         else if (animate) container.StartBringIntoView();
         else container.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
         return true;
@@ -272,10 +291,12 @@ internal sealed class MediaGrid
     private void AlignRow(int index, bool animate, double? originalOffset = null)
     {
         if (Scroller is not { } scroller) return;
+        var current = scroller.VerticalOffset;
         var offset = CatalogGridLayout.RestingOffset(index, _items.Count, Columns, _alignedPitch,
-            AlignedLeadHeight, originalOffset ?? scroller.VerticalOffset);
-        if (Math.Abs(scroller.VerticalOffset - offset) > LayoutV2.Tokens.Platform.Step / 2)
-            scroller.ChangeView(null, offset, null, disableAnimation: !animate);
+            AlignedLeadHeight, current, originalOffset ?? _rowDestination);
+        if (Math.Abs((_rowDestination ?? current) - offset) <= LayoutV2.Tokens.Platform.Step / 2) return;
+        _rowDestination = offset;
+        if (!scroller.ChangeView(null, offset, null, disableAnimation: !animate)) _rowDestination = null;
     }
 
     private double CardHeight(MediaCard card) => UsesTokenRows ? Slot.CardHeight
@@ -320,7 +341,11 @@ internal sealed class MediaGrid
     {
         if (_scroller is not null || Rail.FindChild<ScrollViewer>(_view) is not { } scroller) return;
         _scroller = scroller;
-        scroller.ViewChanged += (_, _) => ViewChanged?.Invoke();
+        scroller.ViewChanged += (_, e) =>
+        {
+            if (!e.IsIntermediate) _rowDestination = null;
+            ViewChanged?.Invoke();
+        };
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -347,11 +372,15 @@ internal sealed class MediaGrid
 
     private void OnGotFocus(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is not ContentControl { Content: CardView view } item) return;
+        if (e.OriginalSource is not ContentControl { Content: CardView view } item
+            || item.FocusState == FocusState.Unfocused) return;
         ApplyFocus(item, focused: true);
         var index = _items.IndexOf(view);
         if (index < 0) return;
-        if (UsesAlignedRows && !_movingFocus) AlignRow(index, animate: false);
+        // GotFocus is posted after Focus() returns. A routed move has already positioned this card.
+        if (_realizingFocus is not null && !ReferenceEquals(_realizingFocus, view)) return;
+        if (UsesAlignedRows && !ReferenceEquals(_alignedFocus, view)) AlignRow(index, animate: false);
+        _alignedFocus = null;
         CardFocused?.Invoke(index, view);
     }
 
@@ -369,6 +398,7 @@ internal sealed class MediaGrid
 
     private void OnLostFocus(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is ContentControl { Content: CardView } item) ApplyFocus(item, focused: false);
+        if (e.OriginalSource is ContentControl { Content: CardView } item && item.FocusState == FocusState.Unfocused)
+            ApplyFocus(item, focused: false);
     }
 }

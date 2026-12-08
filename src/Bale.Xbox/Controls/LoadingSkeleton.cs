@@ -22,6 +22,13 @@ internal static class LoadingSkeleton
         host.Visibility = Visibility.Visible;
     }
 
+    public static void Grid(Canvas cards, Canvas title, bool show, RailSlotLayout slots)
+    {
+        var tokens = Tokens;
+        Show(cards, show, host => Rows(host, slots, tokens.GridFirstArtTop, tokens.GridRowPitch, tokens.PosterRadius));
+        Show(title, show, host => Title(host, tokens.GridTitleLine.Top));
+    }
+
     public static void Shape(Canvas host, double x, double y, double width, double height, double radius)
     {
         if (width <= 0 || height <= 0) return;

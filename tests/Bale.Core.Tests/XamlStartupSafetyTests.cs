@@ -369,7 +369,7 @@ public sealed class XamlStartupSafetyTests
         var rows = File.ReadAllText(Path.Combine(XboxSrcRoot, "Views", "LibraryCollectionViews.cs"));
         Assert.Contains("public ObservableCollection<CardView> Cards { get; }", rows);
         var catalog = File.ReadAllText(Path.Combine(XboxSrcRoot, "CatalogGridPage.xaml.cs"));
-        Assert.Contains("LoadingSkeleton.Rows(tiles, _grid.Slots, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);", catalog);
+        Assert.Contains("LoadingSkeleton.Grid(LoadingTiles, _loadingTitle, initialLoading, _grid.Slots);", catalog);
     }
 
     [Fact]

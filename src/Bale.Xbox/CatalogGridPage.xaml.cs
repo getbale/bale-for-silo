@@ -213,13 +213,8 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
     {
         var state = _entry.Results;
         var initialLoading = state.IsLoading && !state.HasLoaded;
-        LoadingSkeleton.Show(LoadingTiles, initialLoading, tiles =>
-        {
-            var t = LayoutV2.Tokens;
-            LoadingSkeleton.Rows(tiles, _grid.Slots, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);
-        });
+        LoadingSkeleton.Grid(LoadingTiles, _loadingTitle, initialLoading, _grid.Slots);
         PageTitle.Opacity = initialLoading ? 0 : 1;
-        LoadingSkeleton.Show(_loadingTitle, initialLoading, tiles => LoadingSkeleton.Title(tiles, LayoutV2.Tokens.GridTitleLine.Top));
         ErrorPanel.Visibility = state.Error is not null && !state.Unavailable ? Visibility.Visible : Visibility.Collapsed;
         Cards.Visibility = state.Unavailable || state.Error is null ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Show(state.Unavailable ? MediaGridEmptyState.RowUnavailable
