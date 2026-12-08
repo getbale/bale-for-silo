@@ -71,6 +71,7 @@ pub mod saved_servers;
 pub mod seek_watchdog;
 pub mod segment_media;
 pub mod skip_markers;
+pub mod smoothness;
 pub mod software_decode;
 pub mod start_budget;
 pub mod subtitle_stage;

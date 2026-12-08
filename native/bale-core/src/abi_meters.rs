@@ -14,6 +14,9 @@ use crate::frames::{
     DeliveryMeter, DeliverySnapshot, Environment, FrameProcessor, FrameRecord, LateFrameTrace,
 };
 use crate::meters::{SpeedMeter, SpeedResult, ThroughputMeter};
+use crate::smoothness::{
+    NativePlaybackStall, NativeSmoothnessSnapshot, SmoothnessEvent, SmoothnessMeter,
+};
 
 pub const NONE: i64 = i64::MIN;
 
@@ -434,4 +437,92 @@ pub unsafe extern "C" fn bale_core_speed_window_kbps(
     let windows = unsafe { with(handle, Vec::new(), |m| m.window_kbps()) };
     let text = serde_json::to_string(&windows).unwrap_or_else(|_| "[]".to_owned());
     unsafe { give(text, output, output_len) }
+}
+
+// ---- Playback smoothness meter ----
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_core_smoothness_create() -> *mut Mutex<SmoothnessMeter> {
+    create(SmoothnessMeter::new())
+}
+
+/// # Safety
+/// A handle from `bale_core_smoothness_create`, released once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_smoothness_destroy(handle: *mut Mutex<SmoothnessMeter>) {
+    unsafe { destroy(handle) }
+}
+
+/// # Safety
+/// A live handle; `out_stall` writable when non-null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_smoothness_begin_mount(
+    handle: *mut Mutex<SmoothnessMeter>,
+    seconds: f64,
+    out_stall: *mut NativePlaybackStall,
+) -> u8 {
+    let closed = unsafe { with(handle, None, |m| m.begin_mount(seconds)) };
+    write(out_stall, closed)
+}
+
+/// # Safety
+/// A live handle; `out_stall` writable when non-null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_smoothness_observe(
+    handle: *mut Mutex<SmoothnessMeter>,
+    kind: i32,
+    seconds: f64,
+    network: u8,
+    out_stall: *mut NativePlaybackStall,
+) -> u8 {
+    let Some(event) = SmoothnessEvent::from_i32(kind) else {
+        return 0;
+    };
+    let closed = unsafe { with(handle, None, |m| m.observe(event, seconds, network != 0)) };
+    write(out_stall, closed)
+}
+
+/// # Safety
+/// A live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_smoothness_observe_dropped(
+    handle: *mut Mutex<SmoothnessMeter>,
+    dropped: u64,
+) {
+    unsafe { with(handle, (), |m| m.observe_dropped(dropped)) }
+}
+
+/// # Safety
+/// A live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_smoothness_observe_position(
+    handle: *mut Mutex<SmoothnessMeter>,
+    position: f64,
+) {
+    unsafe { with(handle, (), |m| m.observe_position(position)) }
+}
+
+/// # Safety
+/// A live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_smoothness_note_network_wait(
+    handle: *mut Mutex<SmoothnessMeter>,
+    network: u8,
+) {
+    unsafe { with(handle, (), |m| m.note_network_wait(network != 0)) }
+}
+
+/// # Safety
+/// A live handle; `out` writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_smoothness_read(
+    handle: *mut Mutex<SmoothnessMeter>,
+    seconds: f64,
+    frames_per_second: f64,
+    has_fps: u8,
+    out: *mut NativeSmoothnessSnapshot,
+) -> u8 {
+    let fps = (has_fps != 0).then_some(frames_per_second);
+    let snapshot = unsafe { with(handle, None, |m| Some(m.read(seconds, fps))) };
+    write(out, snapshot)
 }
