@@ -211,7 +211,11 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      their original language."). It shows for the focused row, secondary text, caption size, at most two lines
      (sized for the worst-case language, principle 8). On a locked row it says why and what unlocks it.
    - **Locked rows** (PM-Settings-4): 40 % opacity, 55 % with focus, so focus reads but the row still looks
-     locked. **Destructive rows** (Sign out, Reset look): label in the destructive red, confirm first.
+     locked. **Destructive rows** (Sign out, Reset look): label in the
+     Destructive colour (§2.2 table: #FF6B78 on the dark row, #D22F3F on the focused white row), confirm first.
+   - **Subtitle sample line** (Look group): drawn by the subtitle renderer's own preview with the current look
+     settings (size, font, outline as in playback, as Bale v1's preview), not with layout tokens; the box around
+     it is a row-width panel, 2 × BTN_H tall, radius BTN_H/2. The render's text size and shadow are stand-ins.
 
    Categories and rows (owner 12-07; from the tvOS app's panes and Bale v1, deviations below):
    - **Account:** Server name and address (info); Accounts ›; Profile ›; Profile at launch ›; Sign out.

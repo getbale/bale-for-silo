@@ -435,7 +435,7 @@ def settings_cat(cat, groups, focus, scroll=0, help_text="", locked=frozenset(),
                 chev = "<span style='opacity:.6'>›</span>" if panel else ""
                 destr = k == "Reset look"
                 bg = '#fff;color:#111' if f else 'rgba(255,255,255,.06)'
-                o.append(f"<div class='a t{' ring' if f else ''}' style='left:{x}px;top:{y}px;width:{rw}px;height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{C.BTN_H/2}px;display:flex;align-items:center;gap:{C.G_S}px;background:{bg};{('opacity:.55;' if f else 'opacity:.4;') if dim else ''}{'color:#f87171;' if destr and not f else ''}'><span style='flex:1;font-weight:{600 if f else 500}'>{k}</span><span style='color:{'#555' if f else '#8a8e96'}'>{v}</span>{chev}</div>")
+                o.append(f"<div class='a t{' ring' if f else ''}' style='left:{x}px;top:{y}px;width:{rw}px;height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{C.BTN_H/2}px;display:flex;align-items:center;gap:{C.G_S}px;background:{bg};{('opacity:.55;' if f else 'opacity:.4;') if dim else ''}{('color:#D22F3F;' if f else 'color:#FF6B78;') if destr else ''}'><span style='flex:1;font-weight:{600 if f else 500}'>{k}</span><span style='color:{'#555' if f else '#8a8e96'}'>{v}</span>{chev}</div>")
             y += C.BTN_H + C.G_S
     if help_text:
         o.append(f"<div class='a cap' style='left:{x}px;top:{help_top}px;width:{rw}px;color:{C.SECONDARY};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden'>{help_text}</div>")
