@@ -57,6 +57,8 @@ wordmark is artwork, not UI text. Mixed-case labels next to icons use the optica
 | Destructive | #D22F3F on light, #FF6B78 on dark |
 | Surfaces: dialog / panel | #1B1D22 / #1C1E23 |
 | Floating-surface shadow (dialog card, menu panel; as in the approved renders) | black 50 %, offset 6u down, 20u blur (Xbox 12 / 40 epx) |
+| Text on artwork shadow (owner 12-08) | black 25 %, offset 0.5u down, 1.5u blur, plus a contact shadow black 17.5 %, 0.5u blur, no offset. On every text and icon drawn straight on artwork or video with no surface of its own (hero and Detail lines, headings on the backdrop fade, top bar tabs and initial over a backdrop, player overlay text and the player start status). Not on surfaces (Settings, dialogs, menus, panels, pills, buttons). Stronger own rules stay: hero title, wordmark, card badges, subtitles |
+| Rating boxes (owner 12-08) | colors.rating: each known source's fill and ink (two-stop ink for TMDB and Letterboxd), outline in its contrast colour; unknown sources `other` |
 | Fills on dark: rest / pill / selected tab | white 6 % / 10 % / 14 %; focused = white with #111 text (buttons; pills and tabs follow B.4 Pills) |
 | Pills (B.4) | white 10 %, selected or active 20 %; labels white 60 %, selected, active or focused white; focus = white outline (focus line) inside the pill; no fill, bold or accent |
 | Top bar (B.4) | #2A2C31 pills 35 % / 70 % (focus in the page / in the bar), the current page's 45 % / 90 %; icons white, other tabs' 35 % at rest; focus = white outline 1u inside the pill; the current page's accent bar (accent mark) is the bar's only colour |

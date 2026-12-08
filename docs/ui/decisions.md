@@ -25,6 +25,10 @@ generator outputs (not in Git). Newest decisions are added under their area.
   (at 9 the badges cover too much); this lifts the first-row line to 314.5 so the hero synopsis is 2 lines (every
   synopsis opens in full) and the logo slot stays 66 tall (render v10-p8-pages). Labels stay in mixed case.
 - **Details line** (owner 12-02): one plain line replaces the VERSION/AUDIO/SUBTITLES strip and the TMDB pill.
+- **Rating boxes** (owner 12-08): scores in small boxes in each source's true colours with a contrast outline, so
+  sources stay distinguishable without the TMDB pill's width. Rejected: coloured star or number only (B, C; ambiguous with
+  several sources), short names in brand boxes (E; too close to the brands' logos, which Silo avoids).
+- **Text on artwork shadow** (owner 12-08): 25 % (compared 0–55 %); one shared token for all text on artwork or video.
 - **Resume progress** (owner 12-03, "Tint"): replaces the progress bar band under the button.
 - **Detail action row** (owner 12-06, option C): fully labelled buttons (A) overflowed in long languages (Ukrainian
   labels ~74 % wider than English, Inter measured; the row ran into the art and pushed "…" off screen). B (every

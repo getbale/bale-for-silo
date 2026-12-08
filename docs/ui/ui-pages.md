@@ -54,6 +54,14 @@ Row headings on Detail show a count after the title when the row holds more item
 full list is already loaded (cast, trailers): body size, tertiary colour, one S gap. More Like This asks for twelve
 titles and carries no total, so it shows no count. A count never costs an extra request.
 
+Ratings on the metadata line (owner 12-08, option 3; renders rating4–6 in the 12-08 session): each score sits in a
+box in its source's own two colours (tokens colors.rating; height 7u, padding 2u, radius 1.5u, outline 0.5u inset in
+the source's contrast colour), the score in bold badge text, no star and no source name, the box replacing the old
+"★ 7.9". At most two scores: the first two the server lists for the title, in the server's order (Silo's own are IMDb
+then TMDB). Sources Bale has no colours for use `other` and show the server's plain-text source name before the score
+inside the box; so do two shown sources that share colours (Rotten Tomatoes critic and audience). No third-party
+logos. Scores keep the server's scale (7.6, 95%).
+
 Details line, every page with the info box: "<credit> · <audio language> <channels> · Subtitles off|<language>
 · HD|4K", parts the page doesn't know are left out (a landing may not know the default audio or subtitle track); never
 codec names (EAC3, AC3, AAC…), which stay in the selectors and badges. Focus on landings: the info box (synopsis

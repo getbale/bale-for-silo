@@ -44,6 +44,10 @@ tokens:
   card_minimum: {poster: 44, wide: 96, cast: 44, calendar_wide: 72}
   menu_panel_width: 128
   shadow: {offset_y: 6, blur: 20}
+  # B.1 rating boxes (owner 12-08, option 3): one box per score on the metadata line; colours under colors.rating.
+  rating_box: {height: 7, padding_x: 2, radius: 1.5, outline: 0.5}
+  # Text and icons drawn straight on artwork or video (owner 12-08): a soft shadow plus a tight contact shadow.
+  artwork_text_shadow: {offset_y: 0.5, blur: 1.5, contact_blur: 0.5}
   aspect: {poster: "2 / 3", wide: "16 / 9", cast: "1"}
   count: {synopsis_lines: "2", card_caption_lines: "1"}
   badge_reference_width: "185" # From the server overlay contract (§2.3 rule 5).
@@ -84,6 +88,16 @@ colors:
   destructive: {light: "#D22F3F", dark: "#FF6B78"}
   surface: {dialog: "#1B1D22", panel: "#1C1E23"}
   shadow: {color: "#000000", alpha: 0.50}
+  artwork_text_shadow: {color: "#000000", alpha: 0.25, contact_alpha: 0.175}
+  rating: # B.1 rating boxes (owner 12-08): the source's own two colours; outline = its contrast colour.
+    imdb: {fill: "#F5C518", ink: "#000000", outline: "#000000"}
+    tmdb: {fill: "#0D253F", ink: "#90CEA1", ink_to: "#01B4E4", outline: "#01B4E4"}
+    rt_critic: {fill: "#FA320A", ink: "#FFFFFF", outline: "#FFFFFF", outline_alpha: 0.70}
+    rt_audience: {fill: "#FA320A", ink: "#FFFFFF", outline: "#FFFFFF", outline_alpha: 0.70}
+    metacritic: {fill: "#66CC33", ink: "#000000", outline: "#000000"}
+    letterboxd: {fill: "#14181C", ink: "#FF8000", ink_to: "#40BCF4", outline: "#40BCF4"}
+    trakt: {fill: "#ED1C24", ink: "#FFFFFF", outline: "#FFFFFF", outline_alpha: 0.70}
+    other: {fill: "#2A2C31", ink: "#FFFFFF", outline: "#FFFFFF", outline_alpha: 0.35}
   fill:
     rest: {color: "#FFFFFF", alpha: 0.06}
     pill: {color: "#FFFFFF", alpha: 0.10}
