@@ -159,6 +159,13 @@ Zones top to bottom. Entry rule in brackets. Edges not listed are `stop` (Left/R
   Back closes the reader onto the synopsis; Down returns to the remembered action. No synopsis: Up stops.
   (owner 12-02, twice)
 - **PM-Movie-3** The Details table is one focus stop. Placeholders and sections still loading take no focus.
+- **PM-Detail-Scroll Sections rest at the bottom** (all Detail pages, movie and series; owner 12-08, animation
+  `detail-scroll` compared with tvOS centring). Moving down from the actions, the focused section's top (its heading)
+  rests on the first-row line, the slot the first section takes on page entry; the page slides up (SC-1, TM-2) and the
+  sections above leave the top. A section taller than the space from that line to the safe bottom rests with its
+  bottom on the safe bottom instead (its heading may then sit higher, never above the top safe line). The page keeps
+  enough room below its last section for that section to reach the line. Up back to the actions returns the page to
+  its entry position. Never centred.
 
 ### Detail (series, season, episode)
 - **PM-Series-1** synopsis → actions → season tabs [selected] → episodes [remembered, else the next-up episode]
@@ -375,6 +382,7 @@ from Roku/tvOS where Left/Right skip with hidden controls)
 |---|---|---|---|
 | PM-Cal-* | day view: the strip selects one day, the grid shows only its releases; focus enters on the selected day | a week of day rows; the strip scrolls to a day; tvOS focus geometric | 12-02, 12-05 |
 | Detail action row | only Play/Resume is always labelled; Restart, Trailer, Watchlist show their label only while focused | every action labelled | 12-06 |
+| PM-Detail-Scroll | the focused section rests in the first section's entry slot near the bottom; the page slides up | tvOS centres the focused section (TVDetailFocusScroll) | 12-08 |
 | Season tabs | the focused tab expands with "N left" or "N episodes"; a started season's unwatched share is shaded; new Bale string `detail_episodesLeft` | plain season tabs; Android TV shows "N episodes" at the right of the Episodes header | 12-06 |
 | Wide card art | missing wide art falls back to logo over blurred poster, logo, or the whole poster over its edge colours; still-less episodes show the series logo over blurred series art | not checked in the official apps (Bale before: cropped portrait poster; still-less episodes empty) | 12-06 |
 | Calendar order | a "00:00" wall-clock entry sorts with the untimed entries at the end of the day, by title | kept in the server's order (first, as midnight), shown without a time | 12-05 |
