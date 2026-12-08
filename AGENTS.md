@@ -199,6 +199,13 @@ grids are `MediaGrid`, and focus restore, pinning and Back follow the shared bui
 `docs/ui/focus-building-blocks.md` (read it before changing any page's focus or keys). The focus router's rules are in
 `docs/ui/behavior-spec.md`.
 
+- "Use" means attached, not copied (owner 2026-12-08): a grid page runs on `MediaGrid.Attach` (ideally as a
+  `CatalogGridPage` source), a vertical list on `SettingsScroll` + `VerticalListFadeHost`, a row on `Rail`. Borrowing
+  their constants while keeping your own scrolling, focus, skeleton or fade code is a copy. Collections did that
+  (its 11-01 grouped grid) and missed every grid fix until 0.2.1002.
+- When the spec changes a page into a grid page or list, move the page onto the building block in the same change.
+  If the building block can't do what the page needs, extend it or ask; never fork it.
+
 ## Platform docs (check before guessing)
 
 Look up UWP media and Xbox app behavior in Microsoft's docs before guessing:
