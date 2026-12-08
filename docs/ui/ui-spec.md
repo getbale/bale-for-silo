@@ -112,7 +112,7 @@ reading only.
 |---|---|
 | Home, library landings, movie and series Detail | yes |
 | Grid pages (CatalogGrid), Search, Shell top bar | yes |
-| Library Collections | in progress: grid-page rules and header (B.2 item 2, owner 12-07) |
+| Library Collections | yes (B.2 item 2, owner 12-07; console-checked 0.2.989) |
 | Person | yes |
 | Overlays (§B.3) | yes |
 | Calendar | yes (provisional; always on, no preview gate) |
