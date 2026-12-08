@@ -1,3 +1,4 @@
+using Bale.Xbox.Controls;
 using System.Collections.ObjectModel;
 using Bale.Core.Browse;
 using Bale.Core.People;
@@ -33,7 +34,12 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         InitializeComponent();
         // PersonDetailView.swift:425-437: TVCatalogGrid's six columns of grid posters.
         _works = MediaGrid.Attach(Works, _cards, MediaGridSpec.Posters, routed: true);
-        if (LayoutV2.Enabled) ConfigureLayoutV2();
+        if (LayoutV2.Enabled)
+        {
+            ConfigureLayoutV2();
+            LoadingRing.IsActive = false;
+            LoadingRing.Visibility = Visibility.Collapsed;
+        }
         _cardMenu = new CardMenuHost(this, Works, OpenWork, restoreGridCard: RestoreCardMenuFocus);
         _cardMenu.Changed += item => { if (item is CardView view) _entry.Works.UpdateCard(view.Card); };
         _works.CardFocused += (index, _) => _lastFocusedIndex = index;
@@ -76,8 +82,16 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     private async Task LoadProfileAsync()
     {
         if (Session.Client is not { } client) return;
-        LoadingRing.IsActive = true;
-        LoadingRing.Visibility = Visibility.Visible;
+        LoadingRing.IsActive = !LayoutV2.Enabled;
+        LoadingRing.Visibility = LayoutV2.Enabled ? Visibility.Collapsed : Visibility.Visible;
+        LoadingSkeleton.Show(PersonLoadingTiles, LayoutV2.Enabled, tiles =>
+        {
+            var t = LayoutV2.Tokens;
+            var logo = t.InfoBox.Logo;
+            LoadingSkeleton.Shape(tiles, t.ContentLeft, logo.Top, logo.Height, logo.Height, logo.Height / 2);
+            LoadingSkeleton.Line(tiles, t.ContentLeft + logo.Height + t.GapMedium,
+                logo.Bottom - t.PageTitle.LineHeight, 60 * t.Unit, t.PageTitle);
+        });
         ErrorPanel.Visibility = Visibility.Collapsed;
         try
         {
@@ -103,6 +117,8 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         }
         finally
         {
+            PersonLoadingTiles.Children.Clear();
+            PersonLoadingTiles.Visibility = Visibility.Collapsed;
             LoadingRing.IsActive = false;
             LoadingRing.Visibility = Visibility.Collapsed;
         }
@@ -132,6 +148,8 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     private void ShowLoadedProfile()
     {
         Works.Visibility = Visibility.Visible;
+        PersonLoadingTiles.Children.Clear();
+        PersonLoadingTiles.Visibility = Visibility.Collapsed;
         LoadingRing.IsActive = false;
         LoadingRing.Visibility = ErrorPanel.Visibility = Visibility.Collapsed;
     }
@@ -248,8 +266,13 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         var state = _entry.Works;
         if (LayoutV2.Enabled) UpdateLayoutV2Counts(state);
         else Count.Text = state.CountLabel ?? string.Empty;
-        WorksLoading.IsActive = state.IsLoading;
-        WorksLoading.Visibility = state.IsLoading ? Visibility.Visible : Visibility.Collapsed;
+        WorksLoading.IsActive = state.IsLoading && !LayoutV2.Enabled;
+        WorksLoading.Visibility = WorksLoading.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        LoadingSkeleton.Show(WorksLoadingTiles, LayoutV2.Enabled && state.IsLoading && _cards.Count == 0, tiles =>
+        {
+            var t = LayoutV2.Tokens;
+            LoadingSkeleton.Rows(tiles, LayoutV2.Poster, t.PersonFirstArtTop, t.GridRowPitch, t.PosterRadius);
+        });
         EmptyWorks.Show(state.HasLoaded && !state.IsLoading && state.Error is null && _cards.Count == 0 ? MediaGridEmptyState.Filmography : null);
         WorksError.Text = state.Error ?? string.Empty;
         WorksError.Visibility = WorksRetryButton.Visibility = state.Error is null ? Visibility.Collapsed : Visibility.Visible;
@@ -312,7 +335,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         _entry.ReturnItemId = view.Card.ContentId;
         _entry.ReturnItemIndex = _cards.IndexOf(view);
         var frame = Frame;
-        if (frame.Navigate(typeof(DetailPage), view.Card.ContentId) && frame.BackStack.Count > 0)
+        if (frame.Navigate(typeof(DetailPage), new DetailLoadingEntry(view.Card.ContentId, view.Card.Type)) && frame.BackStack.Count > 0)
         {
             frame.BackStack[frame.BackStack.Count - 1] = new PageStackEntry(typeof(PersonPage), _entry, null);
         }

@@ -63,6 +63,8 @@ public sealed partial class SearchPage
         line.Children.Add(SearchFieldGroup);
         line.Children.Add(Status);
         line.Children.Add(Filters);
+        SearchRoot.Children.Remove(LoadingTiles);
+        SearchRoot.Children.Add(LoadingTiles);
         SearchRoot.Children.Add(line);
         SearchHeader.Children.Insert(0, new Grid { Height = MediaGrid.AlignedSlotsInset, IsHitTestVisible = false });
 

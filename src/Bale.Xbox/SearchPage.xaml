@@ -38,6 +38,7 @@
     The grid spans the page so a focused poster's lift and ring are never clipped.
   -->
   <Grid x:Name="SearchRoot">
+    <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
     <Button x:Name="V2PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
     <!-- Search shares the Calendar frame: six 124 epx posters, with 20 epx columns and 30 epx rows.
          The right padding excludes the last container's 20 epx gap. -->

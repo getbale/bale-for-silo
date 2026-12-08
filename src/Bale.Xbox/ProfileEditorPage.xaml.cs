@@ -1,3 +1,4 @@
+using Bale.Xbox.Controls;
 using Bale.Core.Api.Models;
 using Bale.Core.Auth;
 using Bale.Core.Profiles;
@@ -78,9 +79,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         _ = LoadLibrariesAsync();
         if (request.Profile is not null)
         {
-            EditorLayout.Visibility = Visibility.Collapsed;
-            LoadingRing.Visibility = Visibility.Visible;
-            LoadingRing.IsActive = true;
+            ShowLoadingFields(true);
         }
         try
         {
@@ -107,9 +106,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         {
             if (IsCurrent)
             {
-                EditorLayout.Visibility = Visibility.Visible;
-                LoadingRing.Visibility = Visibility.Collapsed;
-                LoadingRing.IsActive = false;
+                ShowLoadingFields(false);
                 FocusRetry.Until(Styles, () => !IsCurrent || _stylesRail.Focus());
             }
         }
@@ -123,6 +120,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         if (args.SourcePageType != typeof(ProfilesPage)) _household?.Repository.Management.End();
         TextPrompt.Hide(restoreFocus: false);
         PinPrompt.Hide(restoreFocus: false);
+        ShowLoadingFields(false);
         base.OnNavigatedFrom(args);
     }
 

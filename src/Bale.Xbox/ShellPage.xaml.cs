@@ -644,16 +644,16 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
     }
 
     /// <summary>Pushes a title's detail page full screen over the shell (Skyline: detail has no top bar).</summary>
-    internal void OpenDetail(string contentId)
+    internal void OpenDetail(string contentId, string? type = null)
     {
         ClosePanels();
-        Frame.Navigate(typeof(DetailPage), contentId);
+        Frame.Navigate(typeof(DetailPage), type is null ? contentId : new DetailLoadingEntry(contentId, type));
     }
 
-    internal void OpenLandingDetail(string contentId)
+    internal void OpenLandingDetail(string contentId, string? type = null)
     {
         ClosePanels();
-        Frame.Navigate(typeof(DetailPage), new LandingDetailEntry(contentId));
+        Frame.Navigate(typeof(DetailPage), new LandingDetailEntry(contentId, type));
     }
 
     /// <summary>TvCalendarScreen carries an exact episode selection into the combined Series page.</summary>

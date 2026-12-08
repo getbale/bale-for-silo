@@ -14,6 +14,7 @@ public sealed partial class CatalogGridPage
 #endif
 
     private readonly Grid _alignedHeader = new();
+    private readonly Canvas _loadingTitle = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly TextBlock _alignedCount = new() { Visibility = Visibility.Collapsed };
 
     private void ConfigureAlignedGrid()
@@ -87,6 +88,7 @@ public sealed partial class CatalogGridPage
         _alignedHeader.VerticalAlignment = VerticalAlignment.Top;
         titleLine.VerticalAlignment = VerticalAlignment.Top;
         _alignedHeader.Children.Add(titleLine);
+        _alignedHeader.Children.Add(_loadingTitle);
         _alignedHeader.Children.Add(SavedListCaption);
         ContentArea.Children.Insert(1, _alignedHeader);
         Cards.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => _alignedHeader.Visibility = Cards.Visibility);

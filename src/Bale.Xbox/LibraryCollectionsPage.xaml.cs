@@ -1,3 +1,4 @@
+using Bale.Xbox.Controls;
 using System.Collections.ObjectModel;
 using Bale.Core.Browse;
 using Bale.Xbox.Services;
@@ -138,7 +139,18 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
 
     private void UpdateState()
     {
-        LoadingRing.IsActive = _loading && _cards.Count == 0;
+        bool loading = _loading && _cards.Count == 0;
+        LoadingRing.IsActive = loading && !LayoutV2.Enabled;
+        LoadingSkeleton.Show(LoadingTiles, loading && LayoutV2.Enabled, tiles =>
+        {
+            var t = LayoutV2.Tokens;
+            var slots = Measure();
+            double left = Scroller.Padding.Left;
+            double top = Scroller.Padding.Top;
+            LoadingSkeleton.Line(tiles, left, top, 60 * t.Unit, t.Caption);
+            LoadingSkeleton.Rows(tiles, slots, top + t.Caption.LineHeight + t.GapSmall,
+                slots.CardHeight + t.Body.LineHeight + t.GapLarge, t.PosterRadius, left);
+        });
         LoadingRing.Visibility = LoadingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Show(!_loading && _error is null && _entry.Sections is not null && _cards.Count == 0 ? MediaGridEmptyState.LibraryCollections : null);
         ErrorPanel.Visibility = _error is not null && _cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

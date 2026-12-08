@@ -1,3 +1,4 @@
+using Bale.Xbox.Controls;
 using System.Collections.ObjectModel;
 using Bale.Core.Browse;
 using Bale.Xbox.Services;
@@ -240,18 +241,26 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         // TVLibraryGridView.swift:193-208: Library Browse shows poster placeholders there, not a spinner.
         var skeleton = initialLoading && (_entry.Source is SectionBrowseSource
             || inlineLoading && _librarySource is { IsPersonal: false, IsCollection: false });
-        LoadingRing.IsActive = initialLoading && !inlineLoading && !skeleton;
+        var alignedLoading = initialLoading && LayoutV2.Enabled;
+        LoadingRing.IsActive = !alignedLoading && initialLoading && !inlineLoading && !skeleton;
+        LoadingSkeleton.Show(LoadingTiles, alignedLoading, tiles =>
+        {
+            var t = LayoutV2.Tokens;
+            LoadingSkeleton.Rows(tiles, _grid.Slots, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);
+        });
+        PageTitle.Opacity = alignedLoading ? 0 : 1;
+        LoadingSkeleton.Show(_loadingTitle, alignedLoading, tiles => LoadingSkeleton.Title(tiles, LayoutV2.Tokens.GridTitleLine.Top));
         LoadingRing.Visibility = LoadingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
         UnavailablePanel.Visibility = state.Unavailable && !LayoutV2.Enabled ? Visibility.Visible : Visibility.Collapsed;
         ErrorPanel.Visibility = state.Error is not null && !state.Unavailable ? Visibility.Visible : Visibility.Collapsed;
-        Cards.Visibility = (!initialLoading || inlineLoading || skeleton) && !state.Unavailable && state.Error is null ? Visibility.Visible : Visibility.Collapsed;
+        Cards.Visibility = (!initialLoading || inlineLoading || skeleton || alignedLoading) && !state.Unavailable && state.Error is null ? Visibility.Visible : Visibility.Collapsed;
         if (LayoutV2.Enabled && state.Unavailable) Cards.Visibility = Visibility.Visible;
         EmptyState.Show(state.Unavailable ? MediaGridEmptyState.RowUnavailable
             : state.HasLoaded && !state.IsLoading && state.Error is null && _cards.Count == 0 ? EmptyStateFor(_entry.Source) : null);
         MoreErrorPanel.Visibility = state.LoadMoreError is not null ? Visibility.Visible : Visibility.Collapsed;
-        MoreLoading.IsActive = state.IsLoading && (state.HasLoaded || (inlineLoading && !skeleton));
+        MoreLoading.IsActive = state.IsLoading && (state.HasLoaded || (!alignedLoading && inlineLoading && !skeleton));
         MoreLoading.Visibility = MoreLoading.IsActive ? Visibility.Visible : Visibility.Collapsed;
-        ShowSkeleton(skeleton);
+        ShowSkeleton(skeleton && !alignedLoading);
         UpdateSourceState();
     }
 
@@ -296,7 +305,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         _entry.ReturnItemIndex = _cards.IndexOf(view);
         // A Library tab hosts this page in the shell's nested frame; details still cover the shell.
         // A pushed section grid has no current shell and uses its own (outer) PageFrame/journal.
-        (ShellPage.Current?.Frame ?? Frame).Navigate(typeof(DetailPage), view.Card.ContentId);
+        (ShellPage.Current?.Frame ?? Frame).Navigate(typeof(DetailPage), new DetailLoadingEntry(view.Card.ContentId, view.Card.Type));
     }
 
     public void RestoreFocus()

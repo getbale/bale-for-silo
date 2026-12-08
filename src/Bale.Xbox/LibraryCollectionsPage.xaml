@@ -34,5 +34,6 @@
         </StackPanel>
       </Grid>
     </ScrollViewer>
+    <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
   </Grid>
 </Page>

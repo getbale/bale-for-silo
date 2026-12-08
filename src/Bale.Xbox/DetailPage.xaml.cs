@@ -115,6 +115,16 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         UsesLayoutV2 = LayoutV2.Enabled && TryConfigureLayoutV2();
         if (UsesLayoutV2)
         {
+            LoadingRing.IsActive = false;
+            LoadingRing.Opacity = 0;
+            LoadingRing.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+            {
+                if (LoadingRing.Visibility == Visibility.Collapsed)
+                    LoadingSkeleton.Show(LoadingTiles, false, PopulateLoadingDetail);
+            });
+        }
+        if (UsesLayoutV2)
+        {
             _seasonsRail.Center = false;
             Seasons.Loaded += OnV2SeasonsLoaded;
         }
@@ -273,11 +283,30 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         _heroAction = null;
         _routeEntry = e.Parameter as SeriesDetailEntry;
         _openedFromRelated = e.Parameter is RelatedDetailEntry;
+        _loadingType = e.Parameter switch
+        {
+            LandingDetailEntry landing => landing.Type,
+            RelatedDetailEntry related => related.Type,
+            DetailLoadingEntry detail => detail.Type,
+            _ => null,
+        };
         _contentId = _routeEntry?.SeriesId ?? (e.Parameter as RelatedDetailEntry)?.ContentId
-            ?? (e.Parameter as LandingDetailEntry)?.ContentId ?? e.Parameter as string ?? string.Empty;
+            ?? (e.Parameter as LandingDetailEntry)?.ContentId ?? (e.Parameter as DetailLoadingEntry)?.ContentId ?? e.Parameter as string ?? string.Empty;
         Log.Info("Detail: navigated to " + _contentId);
         await LoadAsync();
     }
+
+    private void PopulateLoadingDetail(Canvas tiles)
+    {
+        LoadingSkeleton.Info(tiles, actions: true);
+        var tokens = LayoutV2.Tokens;
+        if (_routeEntry is not null || _loadingType is "series" or "episode")
+            LoadingSkeleton.Row(tiles, LayoutV2.Wide,
+                tokens.FirstRowLine + tokens.TabHeight + tokens.GapMedium, tokens.CardRadius);
+        else if (_loadingType is "movie") LoadingSkeleton.Cast(tiles);
+    }
+
+    private string? _loadingType;
 
     private async Task LoadAsync()
     {
@@ -287,6 +316,7 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         }
 
         LoadingRing.Visibility = Visibility.Visible;
+        LoadingSkeleton.Show(LoadingTiles, UsesLayoutV2, PopulateLoadingDetail);
 #if DEBUG_SERVER
         _debugLoadState = "loading";
         DebugDetailOpenTiming.Shared.At("loadStart");
@@ -1132,3 +1162,5 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         return null;
     }
 }
+
+internal sealed record DetailLoadingEntry(string ContentId, string Type);

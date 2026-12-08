@@ -44,7 +44,7 @@
         <VisualState x:Name="LoadingState">
           <VisualState.Setters>
             <Setter Target="LoadingRing.Visibility" Value="Visible" />
-            <Setter Target="LoadingRing.IsActive" Value="True" />
+
             <Setter Target="MarqueeRegion.Visibility" Value="Collapsed" />
             <Setter Target="RowsScroller.Visibility" Value="Collapsed" />
           </VisualState.Setters>
@@ -106,6 +106,7 @@
 
     <!-- TvHomeScreen.kt / StatusViews.kt: distinct centered loading, empty and error surfaces. -->
     <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylineHomeLoadingStyle}" IsActive="False" Visibility="Collapsed" />
+    <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
     <Grid x:Name="EmptyPanel" Visibility="Collapsed">
       <StackPanel x:Name="LegacyEmptyMessage" Style="{StaticResource SkylineHomeEmptyStyle}">
         <TextBlock x:Name="EmptyTitle" Text="Nothing to watch yet" Style="{StaticResource SkylineHomeStateTitleStyle}" />

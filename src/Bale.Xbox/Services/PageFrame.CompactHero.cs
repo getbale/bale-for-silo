@@ -125,4 +125,4 @@ public sealed partial class PageFrame
 }
 
 /// <summary>Data-only provenance for a Detail route initiated by a landing card.</summary>
-internal sealed record LandingDetailEntry(string ContentId);
+internal sealed record LandingDetailEntry(string ContentId, string? Type = null);

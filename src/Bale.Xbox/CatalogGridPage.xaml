@@ -143,6 +143,7 @@
       <!-- tvOS EmptyStateView, centred over the page; a source with controls moves it under them into the grid footer. -->
       <controls:EmptyStateView x:Name="EmptyState" />
       <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylinePersonLoadingStyle}" IsActive="False" Visibility="Collapsed" />
+      <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
       <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylineCatalogRetryPanelStyle}" Visibility="Collapsed">
         <TextBlock x:Name="ErrorMessage" Text="Couldn't load this row." Style="{StaticResource SkylineCatalogMessageStyle}" />
         <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineButtonStyle}" HorizontalAlignment="Center" Click="OnRetryClick" />

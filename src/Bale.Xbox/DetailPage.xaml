@@ -292,6 +292,7 @@
     </ScrollViewer>
 
     <ProgressRing x:Name="LoadingRing" Width="32" Height="32" IsActive="True" Foreground="{StaticResource SkylinePrimary}" />
+    <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
     <StackPanel x:Name="ErrorPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Visibility="Collapsed">
       <TextBlock x:Name="ErrorText" FontSize="{StaticResource SkylineBodySize}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
                  Foreground="{StaticResource SkylineSecondary}" />

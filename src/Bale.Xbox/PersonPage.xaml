@@ -66,6 +66,8 @@
       </GridView.Footer>
     </GridView>
     <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylinePersonLoadingStyle}" IsActive="True" />
+    <Canvas x:Name="PersonLoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
+    <Canvas x:Name="WorksLoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
     <Grid x:Name="ErrorPanel" Visibility="Collapsed">
       <StackPanel x:Name="LegacyProfileError" Style="{StaticResource SkylinePersonErrorPanelStyle}">
         <TextBlock x:Name="ProfileError" Text="Couldn't load this person. Try again." Style="{StaticResource SkylinePersonStatusStyle}" />

@@ -26,7 +26,7 @@ public sealed partial class BrowsePage
         // TvLibraryDetailViewModel.kt.loadRecommended cancels a superseded load and its refill cursors.
         previous?.Cancel();
         LibraryRefillWarning.Visibility = Visibility.Collapsed;
-        if (_rows.Count == 0) VisualStateManager.GoToState(this, "Loading", false);
+        if (_rows.Count == 0) VisualStateManager.GoToState(this, LayoutV2.Enabled ? "LoadingState" : "Loading", false);
 
         bool IsCurrent() => ReferenceEquals(_libraryRecommendedLoad, load) && !load.IsCancellationRequested
             && ReferenceEquals(client, Session.Client) && client.ProfileId == profileId

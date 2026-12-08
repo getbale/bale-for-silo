@@ -135,7 +135,7 @@ public sealed partial class DetailPage
         if (!_openedFromRelated)
         {
             RecordReturnRail(SimilarZone, _similarRail, item);
-            NavigateWithReturn(typeof(DetailPage), new RelatedDetailEntry(card.ContentId));
+            NavigateWithReturn(typeof(DetailPage), new RelatedDetailEntry(card.ContentId, card.Type));
             return;
         }
 
@@ -148,7 +148,7 @@ public sealed partial class DetailPage
         }
 
         // Replace this page: navigate, then drop the entry the navigation pushed for it.
-        if (frame.Navigate(typeof(DetailPage), new RelatedDetailEntry(card.ContentId)) && frame.BackStack.Count > 0)
+        if (frame.Navigate(typeof(DetailPage), new RelatedDetailEntry(card.ContentId, card.Type)) && frame.BackStack.Count > 0)
             frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
     }
 
@@ -398,4 +398,4 @@ public sealed partial class DetailPage
 }
 
 /// <summary>A detail route opened from another title's More Like This rail.</summary>
-internal sealed record RelatedDetailEntry(string ContentId);
+internal sealed record RelatedDetailEntry(string ContentId, string? Type = null);

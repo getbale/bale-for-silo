@@ -303,8 +303,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     {
         StateArea.Visibility = loading || error || empty ? Visibility.Visible : Visibility.Collapsed;
         Releases.Visibility = StateArea.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        LoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
-        LoadingRing.IsActive = loading;
+        LoadingSkeleton.Show(LoadingTiles, loading, tiles =>
+            LoadingSkeleton.Rows(tiles, LayoutV2.Wide, 0, Tokens.CalendarGridPitch,
+                Tokens.CardRadius, bottom: Tokens.SafeBottom - Tokens.CalendarGridTop));
         LoadError.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
         EmptyDay.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }

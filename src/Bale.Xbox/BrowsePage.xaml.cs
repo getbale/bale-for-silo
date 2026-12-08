@@ -88,6 +88,22 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
     public BrowsePage()
     {
         InitializeComponent();
+        LoadingRing.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
+        {
+            bool loading = LoadingRing.Visibility == Visibility.Visible;
+            LoadingRing.IsActive = loading && !LayoutV2.Enabled;
+            LoadingSkeleton.Show(LoadingTiles, loading && LayoutV2.Enabled, tiles =>
+            {
+                LoadingSkeleton.Info(tiles, actions: false);
+                if (_rows.FirstOrDefault() is not { } row) return;
+                var tokens = LayoutV2.Tokens;
+                LoadingSkeleton.Heading(tiles, tokens.FirstRowLine);
+                var slots = LayoutV2.LandingSlots(row.Row.Shape);
+                LoadingSkeleton.Row(tiles, slots, tokens.PersonFirstArtTop,
+                    row.Row.Shape == CardShape.Landscape ? tokens.CardRadius : tokens.PosterRadius);
+            });
+        });
+        if (LayoutV2.Enabled) LoadingRing.Opacity = 0;
         if (LayoutV2.Enabled)
         {
             UseLayoutRounding = false;
@@ -805,7 +821,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         else if (item is CardView { Card: var card })
         {
             PauseHomeForNavigation();
-            if (CompactMarquee) ShellPage.Current?.OpenLandingDetail(card.ContentId);
+            if (CompactMarquee) ShellPage.Current?.OpenLandingDetail(card.ContentId, card.Type);
             else ShellPage.Current?.OpenDetail(card.ContentId);
         }
     }

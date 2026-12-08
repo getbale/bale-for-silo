@@ -160,7 +160,7 @@
         </ScrollViewer>
       </Grid>
     </Grid>
-    <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylineProfileLoadingStyle}" IsActive="False" Visibility="Collapsed" />
+    <Canvas x:Name="LoadingTiles" IsHitTestVisible="False" Visibility="Collapsed" />
     <controls:ProfileTextDialog x:Name="TextPrompt" />
     <controls:ProfilePinDialog x:Name="PinPrompt" />
   </Grid>

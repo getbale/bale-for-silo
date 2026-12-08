@@ -1,3 +1,4 @@
+using Bale.Xbox.Controls;
 using System.Collections.ObjectModel;
 using Bale.Core.Browse;
 using Bale.Xbox.Services;
@@ -455,6 +456,11 @@ public sealed partial class SearchPage : Page, IRestoresFocus
     private void UpdatePresentation()
     {
         Status.Text = _state.Status ?? string.Empty;
+        LoadingSkeleton.Show(LoadingTiles, LayoutV2.Enabled && _state.IsSearching && _cards.Count == 0, tiles =>
+        {
+            var t = LayoutV2.Tokens;
+            LoadingSkeleton.Rows(tiles, LayoutV2.Poster, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);
+        });
         LoadingMoreRing.IsActive = _state.IsLoadingMore;
         LoadingMoreRing.Visibility = _state.IsLoadingMore ? Visibility.Visible : Visibility.Collapsed;
         var feedback = _state.Feedback(_filters);
@@ -562,7 +568,7 @@ public sealed partial class SearchPage : Page, IRestoresFocus
         {
             if (_cards.IndexOf(view) is var index and >= 0) _focus.RememberResult(card.ContentId, index);
             _focus.NoteOpened(FocusMap.SearchResults);
-            ShellPage.Current?.OpenDetail(card.Type == "episode" && card.SeriesId is { } series ? series : card.ContentId);
+            ShellPage.Current?.OpenDetail(card.Type == "episode" && card.SeriesId is { } series ? series : card.ContentId, card.Type);
         }
     }
 }

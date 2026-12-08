@@ -7,7 +7,7 @@
     <Grid x:Name="DayContent">
       <GridView x:Name="Releases" Style="{StaticResource SkylineMediaGridStyle}" ItemClick="OnReleaseClick" />
       <Grid x:Name="StateArea" Visibility="Collapsed">
-        <ProgressRing x:Name="LoadingRing" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Canvas x:Name="LoadingTiles" IsHitTestVisible="False" />
         <StackPanel x:Name="EmptyDay" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
           <Border x:Name="EmptyIcon" HorizontalAlignment="Center" />
           <TextBlock x:Name="EmptyLabel" TextAlignment="Center" />
