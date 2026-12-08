@@ -4,6 +4,7 @@ using Bale.Core.Browse;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.Foundation;
+using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -12,15 +13,20 @@ using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
 
-/// <summary>screens/library/TvLibraryDetailScreen.kt CollectionsTab, including saved card entry and grouped headers.</summary>
+/// <summary>screens/library/TvLibraryDetailScreen.kt CollectionsTab, on Bale's B.2 grid-page layout with a header.</summary>
 public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
 {
     private readonly ObservableCollection<LibraryCollectionRowView> _rows = [];
     private readonly List<CardView> _cards = [];
     private readonly Dictionary<CardView, LibraryCollectionCell> _cells = [];
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly Grid _alignedHeader = new() { VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+    private readonly TextBlock _pageTitle = new();
+    private readonly TextBlock _collectionCount = new() { Visibility = Visibility.Collapsed };
+    private readonly Canvas _loadingTitle = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private Style? _rowItemContainerStyle;
     private LibraryCollectionsEntry _entry = null!;
-    private LibraryCollectionsGrid _grid = new([]);
+    private LibraryCollectionsGrid _grid = new([], LayoutV2.Poster.VisibleSlots);
     private bool _active;
     private bool _loading;
     private string? _error;
@@ -29,9 +35,7 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
     public LibraryCollectionsPage()
     {
         InitializeComponent();
-        // Layout v2 (ui-spec §2.3 rule 4): the group grids scroll in this page scroller, so it carries the grid's edge fade.
-        EdgeFade.Attach(Scroller, vertical: true);
-        EmptyState.MoveToViewport(ScrollContent, Root);
+        ConfigureAlignedGrid();
         Rows.ItemsSource = _rows;
         Rows.GettingFocus += OnGridGettingFocus;
         // theme/Layout.kt rememberTvGridBringIntoViewSpec owns scrolling, not UWP's geometric reveal.
@@ -45,11 +49,57 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
         };
     }
 
+    private void ConfigureAlignedGrid()
+    {
+        var tokens = LayoutV2.Tokens;
+        UseLayoutRounding = false;
+
+        // Layout v2 (ui-spec §2.3 rule 4, B.2 item 2): fixed edge-fade mask with top stop at the header.
+        Scroller.Margin = LayoutV2.TopGap(tokens.GridTopFade.Top);
+        Scroller.Padding = new Thickness(0, MediaGrid.AlignedSlotsInset, 0,
+            Math.Max(0, tokens.Platform.Height - tokens.GridTopFade.Top - MediaGrid.AlignedSlotsInset - 2 * tokens.GridRowPitch));
+        EdgeFade.Attach(Scroller, vertical: true, topFade: tokens.GridTopFade);
+
+        var titleLine = new Grid
+        {
+            Height = tokens.PageTitle.LineHeight,
+            ColumnSpacing = tokens.GapMedium,
+            Margin = new Thickness(tokens.ContentLeft, tokens.GridTitleLine.Top,
+                tokens.Platform.Width - tokens.ContentRight, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        var title = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            ColumnSpacing = tokens.GapMedium,
+        };
+        title.ColumnDefinitions.Add(new ColumnDefinition());
+        title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        LayoutV2.TextLine(_pageTitle, tokens.PageTitle);
+        _pageTitle.FontFamily = LayoutV2.Inter;
+        _pageTitle.FontWeight = FontWeights.Bold;
+        _pageTitle.Foreground = LayoutV2.White;
+        LayoutV2.TextLine(_collectionCount, tokens.Body);
+        _collectionCount.FontFamily = LayoutV2.Inter;
+        _collectionCount.Foreground = LayoutV2.CaptionColor;
+        _collectionCount.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(_collectionCount, 1);
+        title.Children.Add(_pageTitle);
+        title.Children.Add(_collectionCount);
+        titleLine.Children.Add(title);
+
+        _alignedHeader.Height = tokens.GridTitleLine.Bottom;
+        _alignedHeader.Children.Add(titleLine);
+        _alignedHeader.Children.Add(_loadingTitle);
+        Root.Children.Insert(1, _alignedHeader);
+    }
+
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         if (e.Parameter is not LibraryCollectionsEntry entry || !entry.IsCurrent) return;
         _entry = entry;
+        _pageTitle.Text = entry.Title;
         _active = true;
         if (entry.Sections is null) await LoadAsync();
         else
@@ -98,33 +148,74 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
         }
     }
 
-    // TVLibraryCollectionsView.swift:93-104: the MediaGrid's six grid-poster columns (LibraryCollectionsGrid.Columns) in the
-    // scroller's padding; every group row is a SkylineMediaGridRowStyle GridView with the same slots.
-    private RailSlotLayout Measure() => MediaGridLayout.Measure(
-        (Root.ActualWidth > 0 ? Root.ActualWidth : Window.Current.Bounds.Width) - Scroller.Padding.Left - Scroller.Padding.Right,
-        MediaGridSpec.Posters);
-
-    private static void Size(CardView card, RailSlotLayout slot)
+    private void OnGroupHeaderLoading(FrameworkElement sender, object args)
     {
-        if (card.Width == slot.CardWidth) return;
-        card.Update(card.Card, string.Empty, slot.CardWidth, MediaGridLayout.CardHeight(slot.CardWidth, card.Card.PosterAspectRatio),
-            MediaGridSpec.Posters.Kind);
+        if (sender is not TextBlock header) return;
+        var tokens = LayoutV2.Tokens;
+        header.Foreground = LayoutV2.CaptionColor;
+        header.Margin = new Thickness(tokens.ContentLeft, tokens.FocusReach,
+            tokens.Platform.Width - tokens.ContentRight, Math.Max(0, tokens.GapSmall - tokens.FocusReach));
+    }
+
+    private void OnRowGridLoading(FrameworkElement sender, object args)
+    {
+        if (sender is GridView grid) ConfigureRowGrid(grid);
+    }
+
+    private void OnRowGridLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is GridView grid) ConfigureRowGrid(grid);
+    }
+
+    private void OnRowContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (sender is GridView grid) ConfigureRowGrid(grid);
+        if (args.InRecycleQueue) return;
+        if (args.ItemContainer.ContentTemplateRoot is FrameworkElement root)
+            LayoutV2.PrepareCard(root, LayoutV2.Poster);
+        else if (args.Phase == 0)
+            args.RegisterUpdateCallback(OnRowContainerContentChanging);
+    }
+
+    // ui-spec B.2 item 2: each row uses the rail's 8-column poster slots with full-width padding so column 1 and
+    // column 8 focus rings sit inside the GridView's internal scroller without left/right clipping.
+    private void ConfigureRowGrid(GridView grid)
+    {
+        var slot = LayoutV2.Poster;
+        var tokens = LayoutV2.Tokens;
+        grid.UseLayoutRounding = false;
+        var padding = new Thickness(slot.SideInset, 0, slot.TrailingInset, 0);
+        if (grid.Padding != padding) grid.Padding = padding;
+        if (_rowItemContainerStyle is null && grid.ItemContainerStyle is not null)
+        {
+            var style = new Style(typeof(GridViewItem)) { BasedOn = grid.ItemContainerStyle };
+            style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 0, slot.Gap, 0)));
+            _rowItemContainerStyle = style;
+        }
+        if (_rowItemContainerStyle is not null && !ReferenceEquals(grid.ItemContainerStyle, _rowItemContainerStyle))
+            grid.ItemContainerStyle = _rowItemContainerStyle;
+        if (grid.ItemsPanelRoot is ItemsWrapGrid panel)
+        {
+            if (panel.MaximumRowsOrColumns != slot.VisibleSlots) panel.MaximumRowsOrColumns = slot.VisibleSlots;
+            if (panel.ItemWidth != slot.Pitch) panel.ItemWidth = slot.Pitch;
+            if (panel.ItemHeight != tokens.GridRowPitch) panel.ItemHeight = tokens.GridRowPitch;
+        }
     }
 
     private void BuildRows()
     {
         _focusGeneration++;
-        _grid = new LibraryCollectionsGrid(_entry.Sections ?? []);
+        var slot = LayoutV2.Poster;
+        _grid = new LibraryCollectionsGrid(_entry.Sections ?? [], slot.VisibleSlots);
         _cards.Clear();
         _cells.Clear();
-        var slot = Measure();
         foreach (var cell in _grid.Cells)
         {
             var collection = cell.Collection;
             var item = new MediaCard(collection.Id, "collection", collection.Title, null, collection.Poster,
                 null, null, null, null, null, null, null, null, [], null, null, null);
-            var card = new CardView(item, string.Empty, slot.CardWidth, MediaGridLayout.CardHeight(slot.CardWidth, item.PosterAspectRatio),
-                MediaGridSpec.Posters.Kind);
+            var card = new CardView(item, string.Empty, slot.CardWidth, slot.CardHeight,
+                MediaGridSpec.Posters.Kind, owner: null, layout: LayoutV2.Tokens);
             _cards.Add(card);
             _cells[card] = cell;
         }
@@ -140,13 +231,13 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
         LoadingSkeleton.Show(LoadingTiles, loading, tiles =>
         {
             var t = LayoutV2.Tokens;
-            var slots = Measure();
-            double left = Scroller.Padding.Left;
-            double top = Scroller.Padding.Top;
-            LoadingSkeleton.Line(tiles, left, top, 60 * t.Unit, t.Caption);
-            LoadingSkeleton.Rows(tiles, slots, top + t.Caption.LineHeight + t.GapSmall,
-                slots.CardHeight + t.Body.LineHeight + t.GapLarge, t.PosterRadius, left);
+            LoadingSkeleton.Rows(tiles, LayoutV2.Poster, t.GridFirstArtTop, t.GridRowPitch, t.PosterRadius);
         });
+        _pageTitle.Opacity = loading ? 0 : 1;
+        LoadingSkeleton.Show(_loadingTitle, loading, tiles => LoadingSkeleton.Title(tiles, LayoutV2.Tokens.GridTitleLine.Top));
+        var countText = !loading ? _grid.CountText : null;
+        _collectionCount.Text = countText ?? string.Empty;
+        _collectionCount.Visibility = countText is not null ? Visibility.Visible : Visibility.Collapsed;
         EmptyState.Show(!_loading && _error is null && _entry.Sections is not null && _cards.Count == 0 ? MediaGridEmptyState.LibraryCollections : null);
         ErrorPanel.Visibility = _error is not null && _cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ErrorMessage.Text = _error ?? string.Empty;
@@ -178,17 +269,23 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
             if (!_active || generation != _focusGeneration || !_entry.IsCurrent || wanted?.Invoke() == false) return true;
             var container = Containers(Rows).FirstOrDefault(item => ReferenceEquals(item.Content, view));
             if (container?.Focus(FocusState.Programmatic) != true) return false;
-            Reveal(container);
+            if (_cells.TryGetValue(view, out var cell)) Reveal(container, cell);
             return true;
         });
     }
 
-    private void Reveal(ContentControl container)
+    private void Reveal(ContentControl container, LibraryCollectionCell cell)
     {
         if (container.ContentTemplateRoot is not FrameworkElement root || root.FindName("Art") is not FrameworkElement art) return;
-        var offset = art.TransformToVisual(Scroller).TransformPoint(new Point(0, 0)).Y;
-        var distance = LibraryCollectionsGrid.ScrollDistance(offset, art.ActualHeight, Scroller.ViewportHeight, Scroller.Padding.Top);
-        if (Math.Abs(distance) > 0.5) Scroller.ChangeView(null, Scroller.VerticalOffset + distance, null, true);
+        var tokens = LayoutV2.Tokens;
+        var artInScroller = art.TransformToVisual(Scroller).TransformPoint(new Point(0, 0)).Y;
+        var artTop = Scroller.VerticalOffset + artInScroller;
+        var firstArt = tokens.GridFirstArtTop - tokens.GridTopFade.Top;
+        var secondArt = tokens.GridSecondArtTop - tokens.GridTopFade.Top;
+        var isFirstRow = _grid.Cells.Count > 0 && cell.Row == _grid.Cells[0].Row;
+        var target = LibraryCollectionsGrid.AlignedScrollOffset(artTop, firstArt, secondArt, Scroller.VerticalOffset, isFirstRow);
+        if (Math.Abs(Scroller.VerticalOffset - target) > tokens.Platform.Step / 2)
+            Scroller.ChangeView(null, target, null, disableAnimation: true);
     }
 
     private void OnGridGettingFocus(UIElement sender, GettingFocusEventArgs args)
@@ -207,15 +304,21 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
     private void OnCollectionFocus(object sender, RoutedEventArgs e)
     {
         if (e.OriginalSource is not ContentControl { Content: CardView card } container || !_cells.TryGetValue(card, out var cell)) return;
-        CardFocus.Apply(container, true);
+        ApplyCardFocus(container, focused: true);
         _entry.LastFocusedId = cell.Collection.Id;
         _entry.LastFocusedIndex = cell.Index;
-        Reveal(container);
+        Reveal(container, cell);
     }
 
     private void OnCollectionBlur(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is ContentControl { Content: CardView } container) CardFocus.Apply(container, false);
+        if (e.OriginalSource is ContentControl { Content: CardView } container) ApplyCardFocus(container, focused: false);
+    }
+
+    private static void ApplyCardFocus(ContentControl container, bool focused)
+    {
+        if (container.ContentTemplateRoot is FrameworkElement root) LayoutV2.SetLandingCaptionFocus(root, focused);
+        CardFocus.ApplyRingOnly(container, focused);
     }
 
     private void OnCollectionClick(object sender, ItemClickEventArgs e)
@@ -237,13 +340,6 @@ public sealed partial class LibraryCollectionsPage : Page, IRestoresFocus
     }
 
     private async void OnRetryClick(object sender, RoutedEventArgs e) => await LoadAsync();
-
-    private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (_entry is null) return;
-        var slot = Measure();
-        foreach (var card in _cards) Size(card, slot);
-    }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {

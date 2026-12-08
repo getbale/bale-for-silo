@@ -7,9 +7,10 @@ using Windows.UI.Xaml.Controls;
 
 namespace Bale.Xbox.Views;
 
-internal sealed class LibraryCollectionsEntry(string libraryId, string? mediaScope, SiloClient client)
+internal sealed class LibraryCollectionsEntry(string libraryId, string title, string? mediaScope, SiloClient client)
 {
     public string LibraryId { get; } = libraryId;
+    public string Title { get; } = title;
     public string? MediaScope { get; } = mediaScope;
     public SiloClient Client { get; } = client;
     public string? ProfileId { get; } = client.ProfileId;

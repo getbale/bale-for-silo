@@ -93,7 +93,7 @@ public sealed partial class ShellPage
             existing.FocusContent();
             return;
         }
-        ShowContent(typeof(LibraryCollectionsPage), new LibraryCollectionsEntry(library.Id!, scope, Session.Client!));
+        ShowContent(typeof(LibraryCollectionsPage), new LibraryCollectionsEntry(library.Id!, library.Name ?? tab.Title, scope, Session.Client!));
     }
 
     private static string? LibraryMediaScope(LibraryTab tab) => tab.Type switch

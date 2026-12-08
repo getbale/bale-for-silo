@@ -7,32 +7,32 @@
     FontFamily="{StaticResource SkylineFont}"
     Background="{StaticResource SkylineBackground}">
   <Page.Resources>
-    <!-- D9, TVLibraryCollectionsView.swift:79-91: the group name as a mono eyebrow, 10 epx above its grid. -->
+    <!-- B.2 item 2: a grouped library keeps its group names in the mono eyebrow above each group's first row. -->
     <DataTemplate x:Key="CollectionHeaderTemplate" x:DataType="views:LibraryCollectionRowView">
-      <TextBlock Text="{x:Bind Eyebrow}" Style="{StaticResource SkylineCollectionsGroupHeaderStyle}" />
+      <TextBlock Text="{x:Bind Eyebrow}" Style="{StaticResource SkylineCollectionsGroupHeaderStyle}" Loading="OnGroupHeaderLoading" />
     </DataTemplate>
     <!-- Each visual row is a row of the shared MediaGrid (wrapping, never a horizontal rail); the page scrolls them. -->
     <DataTemplate x:Key="CollectionCardsTemplate" x:DataType="views:LibraryCollectionRowView">
       <GridView ItemsSource="{x:Bind Cards}" Style="{StaticResource SkylineMediaGridRowStyle}"
+                Loading="OnRowGridLoading" Loaded="OnRowGridLoaded" ContainerContentChanging="OnRowContainerContentChanging"
                 ItemClick="OnCollectionClick" GotFocus="OnCollectionFocus" LostFocus="OnCollectionBlur" />
     </DataTemplate>
     <views:LibraryCollectionRowTemplateSelector x:Key="CollectionRowsTemplate" HeaderTemplate="{StaticResource CollectionHeaderTemplate}" CardsTemplate="{StaticResource CollectionCardsTemplate}" />
   </Page.Resources>
 
-  <!-- TVLibraryCollectionsView.swift:31-158 / TvLibraryDetailScreen.kt CollectionsTab: full-span group eyebrows, the
-       MediaGrid's six columns with 20 / 30 epx gaps, groups 22 epx apart from 130 epx down, no title or Browse toolbar. -->
-  <Grid x:Name="Root" SizeChanged="OnRootSizeChanged">
+  <!-- ui-spec B.2 item 2: grid-page header (library name + count, no controls), 8-column rail poster slots,
+       fixed top/bottom edge-fade mask with top stop at the header. -->
+  <Grid x:Name="Root">
     <ScrollViewer x:Name="Scroller" Style="{StaticResource SkylineCollectionsScrollerStyle}">
       <Grid x:Name="ScrollContent">
         <ItemsControl x:Name="Rows" IsTabStop="False" ItemTemplateSelector="{StaticResource CollectionRowsTemplate}" />
-        <!-- TVLibraryCollectionsView.swift:139-151: tvOS EmptyStateView in a 400 pt frame. -->
-        <controls:EmptyStateView x:Name="EmptyState" Margin="{StaticResource SkylineCollectionsEmptyMargin}" VerticalAlignment="Top" />
-        <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylineCollectionsErrorStyle}" Visibility="Collapsed">
-          <TextBlock x:Name="ErrorMessage" Style="{StaticResource SkylineCollectionsErrorTextStyle}" />
-          <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineCollectionRetryStyle}" Click="OnRetryClick" />
-        </StackPanel>
       </Grid>
     </ScrollViewer>
+    <controls:EmptyStateView x:Name="EmptyState" />
     <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
+    <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylineCollectionsErrorStyle}" Visibility="Collapsed">
+      <TextBlock x:Name="ErrorMessage" Style="{StaticResource SkylineCollectionsErrorTextStyle}" />
+      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineCollectionRetryStyle}" Click="OnRetryClick" />
+    </StackPanel>
   </Grid>
 </Page>

@@ -1,5 +1,7 @@
+using System.Globalization;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
+using Bale.Core.Layout;
 
 namespace Bale.Core.Tests;
 
@@ -61,6 +63,75 @@ public class LibraryCollectionsTests
     [InlineData(300, 195, 540, 94, 73.8)]
     public void GridRevealRespectsTheTopBarAndOfficialGutters(double offset, double size, double viewport, double inset, double expected) =>
         Assert.Equal(expected, LibraryCollectionsGrid.ScrollDistance(offset, size, viewport, inset), precision: 6);
+
+    [Fact]
+    public void EightColumnGridMatchesRailPosterSlotsAndStartsEachNamedGroupOnANewRow()
+    {
+        var columns = LayoutTokens.Xbox.Poster.Count;
+        Assert.Equal(8, columns);
+
+        var grouped = new LibraryCollectionsGrid([
+            new("Library", Enumerable.Range(0, 10).Select(i => Collection(i.ToString())).ToList()),
+            new("Personal", Enumerable.Range(10, 9).Select(i => Collection(i.ToString())).ToList()),
+        ], columns);
+
+        Assert.Equal(columns, grouped.ColumnCount);
+        Assert.Equal(["Library", null, null, "Personal", null, null], grouped.Rows.Select(row => row.Header));
+        Assert.Equal([0, 8, 10, 18], grouped.FocusRowStarts);
+        Assert.Equal(7, grouped.Move(7, GridDirection.Right));
+        Assert.Equal(8, grouped.Move(8, GridDirection.Left));
+        Assert.Equal(9, grouped.Move(1, GridDirection.Down));
+        Assert.Equal(7, grouped.Move(7, GridDirection.Down)); // short row before group stops (PM-Grid-2)
+        Assert.Equal(11, grouped.Move(9, GridDirection.Down));
+        Assert.Equal(18, grouped.Move(10, GridDirection.Down));
+
+        var ungrouped = new LibraryCollectionsGrid([
+            new("", Enumerable.Range(0, 10).Select(i => Collection(i.ToString())).ToList()),
+        ], columns);
+        Assert.Equal([null, null], ungrouped.Rows.Select(row => row.Header));
+        Assert.Equal([0, 8], ungrouped.FocusRowStarts);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LibraryCollectionsGrid([], 0));
+    }
+
+    [Fact]
+    public void HeaderCountFormatsTotalCollectionsAcrossAllGroups()
+    {
+        var enUs = CultureInfo.GetCultureInfo("en-US");
+        Assert.Null(LibraryCollectionsGrid.CountLabel(0, enUs));
+        Assert.Equal("1 collection", LibraryCollectionsGrid.CountLabel(1, enUs));
+        Assert.Equal("84 collections", LibraryCollectionsGrid.CountLabel(84, enUs));
+        Assert.Equal("1,234 collections", LibraryCollectionsGrid.CountLabel(1234, enUs));
+
+        var empty = new LibraryCollectionsGrid([new("Empty", [])], LayoutTokens.Xbox.Poster.Count);
+        Assert.Null(empty.CountText);
+
+        var grouped = new LibraryCollectionsGrid([
+            new("Library", [Collection("1"), Collection("2")]),
+            new("Personal", [Collection("3")]),
+        ], LayoutTokens.Xbox.Poster.Count);
+        Assert.Equal("3 collections", grouped.CountText);
+    }
+
+    [Fact]
+    public void AlignedScrollOffsetRestsRowsOnGridLinesAndKeepsFirstGroupHeadingVisible()
+    {
+        var tokens = LayoutTokens.Xbox;
+        var firstArt = tokens.GridFirstArtTop - tokens.GridTopFade.Top;
+        var secondArt = tokens.GridSecondArtTop - tokens.GridTopFade.Top;
+        var pitch = tokens.GridRowPitch;
+
+        // Ungrouped rows sit at firstArt + r * pitch; moving down/up rests on the two grid lines by whole rows.
+        Assert.Equal(0, LibraryCollectionsGrid.AlignedScrollOffset(firstArt, firstArt, secondArt, 0, isFirstRow: true), precision: 6);
+        Assert.Equal(0, LibraryCollectionsGrid.AlignedScrollOffset(secondArt, firstArt, secondArt, 0, isFirstRow: false), precision: 6);
+        Assert.Equal(pitch, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + 2 * pitch, firstArt, secondArt, 0, isFirstRow: false), precision: 6);
+        Assert.Equal(2 * pitch, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + 3 * pitch, firstArt, secondArt, pitch, isFirstRow: false), precision: 6);
+        Assert.Equal(2 * pitch, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + 2 * pitch, firstArt, secondArt, 2 * pitch, isFirstRow: false), precision: 6);
+        Assert.Equal(pitch, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + pitch, firstArt, secondArt, 2 * pitch, isFirstRow: false), precision: 6);
+        Assert.Equal(0, LibraryCollectionsGrid.AlignedScrollOffset(firstArt, firstArt, secondArt, pitch, isFirstRow: true), precision: 6);
+
+        // Grouped first row starts below its heading (artTop > firstArt), yet returns 0 so the heading stays in view.
+        Assert.Equal(0, LibraryCollectionsGrid.AlignedScrollOffset(firstArt + 22, firstArt, secondArt, 22, isFirstRow: true), precision: 6);
+    }
 
     [Theory]
     [InlineData(false, null)]

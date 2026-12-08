@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Bale.Core.Browse;
+using Bale.Core.Layout;
 using Bale.Core.Connection;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
@@ -245,11 +246,14 @@ public sealed class MediaGridTests
         Assert.Equal(10, margin.Bottom + headroom);
 
         var code = File.ReadAllText(Path.Combine(SrcRoot, "LibraryCollectionsPage.xaml.cs"));
-        Assert.Contains("MediaGridLayout.Measure(", code);
-        Assert.Contains("MediaGridSpec.Posters", code);
-        Assert.Equal(LibraryCollectionsGrid.Columns, MediaGridSpec.Posters.Frame.VisibleSlots);
+        Assert.Contains("LayoutV2.Poster", code);
+        Assert.Contains("tokens.GridTitleLine.Top", code);
+        Assert.Contains("tokens.GridTopFade", code);
+        Assert.Contains("slot.SideInset, 0, slot.TrailingInset, 0", code);
+        Assert.Equal(8, LayoutTokens.Xbox.Poster.Count);
         Assert.Null(Named(xaml, "Rows").Attribute("PreviewKeyDown"));
         var routing = File.ReadAllText(Path.Combine(SrcRoot, "LibraryCollectionsPage.FocusRouter.cs"));
+        Assert.Contains("_grid.ColumnCount", routing);
         Assert.Contains("GridRowStarts = _grid.FocusRowStarts", routing);
         Assert.Contains("FocusMap.Grid(", routing);
     }

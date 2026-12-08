@@ -12,7 +12,7 @@ public sealed partial class LibraryCollectionsPage
     internal FocusRoute? RouteGridFocus(DependencyObject? source, XamlFocusRouter.Input input, XamlFocusRouter.Binding? shellTab = null)
     {
         var cards = new XamlFocusRouter.Binding(
-            new FocusZone("collections", _cards.Count, FocusEntryRule.Remembered, FocusZoneLayout.Grid, LibraryCollectionsGrid.Columns)
+            new FocusZone("collections", _cards.Count, FocusEntryRule.Remembered, FocusZoneLayout.Grid, _grid.ColumnCount)
             {
                 GridRowStarts = _grid.FocusRowStarts,
                 Remembered = _cards.Count > 0 ? RememberedCollection() : null,

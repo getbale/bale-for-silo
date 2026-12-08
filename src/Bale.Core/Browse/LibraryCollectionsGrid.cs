@@ -1,3 +1,6 @@
+using System.Globalization;
+using Bale.Core.Text;
+
 namespace Bale.Core.Browse;
 
 public sealed record LibraryCollectionCell(LibraryCollection Collection, int Index, int GridIndex, int Row, int Column);
@@ -10,12 +13,21 @@ public sealed record LibraryCollectionRow(string? Header, IReadOnlyList<LibraryC
 public sealed class LibraryCollectionsGrid
 {
     public const int Columns = 6;
+    public int ColumnCount { get; }
     public IReadOnlyList<LibraryCollectionRow> Rows { get; }
     public IReadOnlyList<LibraryCollectionCell> Cells { get; }
     public int[] FocusRowStarts { get; }
 
-    public LibraryCollectionsGrid(IReadOnlyList<LibraryCollectionSection> sections)
+    /// <summary>Total collections across all groups, formatted for the page header ("84 collections").</summary>
+    public string? CountText => CountLabel(Cells.Count);
+
+    public static string? CountLabel(int count, CultureInfo? culture = null) =>
+        count > 0 ? CountFormat.Noun(count, "collection", "collections", culture) : null;
+
+    public LibraryCollectionsGrid(IReadOnlyList<LibraryCollectionSection> sections, int columns = Columns)
     {
+        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
+        ColumnCount = columns;
         var rows = new List<LibraryCollectionRow>();
         var cells = new List<LibraryCollectionCell>();
         List<LibraryCollectionCell>? row = null;
@@ -32,7 +44,7 @@ public sealed class LibraryCollectionsGrid
 
             foreach (var collection in section.Collections)
             {
-                if (row is null || row.Count == Columns)
+                if (row is null || row.Count == ColumnCount)
                 {
                     row = [];
                     rows.Add(new LibraryCollectionRow(null, row));
@@ -57,6 +69,19 @@ public sealed class LibraryCollectionsGrid
         var start = Math.Max(viewport * 0.12, topInset);
         var end = viewport * 0.78;
         return offset < start ? offset - start : offset + size > end ? offset + size - end : 0;
+    }
+
+    /// <summary>
+    /// ui-spec B.2 item 2: keep a focused row's art on one of the two grid resting lines (first or second art top)
+    /// while holding the first row at offset 0 so any leading group heading stays visible.
+    /// </summary>
+    public static double AlignedScrollOffset(double artTop, double firstArtTop, double secondArtTop,
+        double currentOffset, bool isFirstRow)
+    {
+        if (isFirstRow) return 0;
+        var min = Math.Max(0, artTop - secondArtTop);
+        var max = Math.Max(0, artTop - firstArtTop);
+        return Math.Clamp(currentOffset, min, max);
     }
 
     public int Move(int index, GridDirection direction)
