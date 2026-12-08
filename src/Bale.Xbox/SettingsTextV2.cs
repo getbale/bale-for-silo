@@ -65,5 +65,45 @@ internal static class SettingsTextV2
     internal const string CaptionLock = "Turn off Use Xbox caption settings to adjust Bale’s subtitle look.";
     internal const string ChoiceHint = "Back closes without a change";
 
-    internal static string Description(string row) => string.Empty;
+    internal static string Description(string row) => row switch
+    {
+        Server => "Shows the name and address of the server Bale is connected to.",
+        Accounts => "Manage saved accounts and servers, or sign in to another one.",
+        Profile => "Switch to another profile on the current account.",
+        ProfileLaunch => "Choose whether Bale opens the last profile automatically or asks you to pick one at launch.",
+        SignOut => "Sign out of this account on this Xbox. You can choose whether to keep the server saved.",
+        BufferingQuality => "Choose when Bale asks the server for a lower quality stream if playback keeps pausing to buffer.",
+        ResetSpeed => "Clear the connection speed the server learned from past playback so it can learn it again.",
+        TestSpeed => "Measure the connection speed between this Xbox and the server. The result appears below.",
+        HardwareDecoding => "On uses the usual decoder selection. 4K Only prefers software decoding for supported video at 1080p or below.",
+        SdrBrightness => "Adjust how bright HDR video looks on an SDR TV. Default uses a reference white of 100 nits.",
+        AutoPlay => "On plays the next episode after a countdown. Off waits for you to choose it.",
+        NextUp => "Choose how early the Next up prompt appears near the end of an episode.",
+        SkipIntros => "Choose whether Bale skips an intro automatically, offers a skip button, or plays it through.",
+        SkipCredits => "On skips marked credits automatically. Off plays them through.",
+        AudioLanguage => "Prefer audio in this language when a matching track is available. Profile setting follows your profile’s language.",
+        SubtitleMode => "Choose when to show subtitles. Auto can show them when the audio language differs from your preferred subtitle language.",
+        SubtitleLanguage => "Prefer subtitles in this language when a matching track is available.",
+        ForcedSubtitles => "Show tracks marked as forced for foreign-language dialogue or on-screen text when available.",
+        XboxCaptions => "Use this Xbox’s Closed captions style from Accessibility settings.",
+        DeviceOnly => "On keeps this subtitle look on this Xbox. Off uses the look saved to your profile.",
+        FontSize => "Change how large subtitles appear during playback.",
+        Font => "Choose the typeface Bale uses for subtitles.",
+        Colour => "Choose the colour of the subtitle text.",
+        Opacity => "Change how solid the subtitle text looks. Lower values let more of the picture show through.",
+        Outline => "Draw a border around subtitle letters to make them easier to read against the picture.",
+        OutlineColour => "Choose the colour of the border around subtitle letters.",
+        BackgroundStyle => "Choose whether Bale draws a box, an outline, or no background for subtitles.",
+        BackgroundOpacity => "Change how solid the subtitle background looks when the Box style is selected.",
+        BackgroundColour => "Choose the colour behind subtitles when the Box style is selected.",
+        Position => "Place subtitles at the top, lower third, or bottom of the picture.",
+        ResetLook => "Restore the default subtitle look for the current profile or this Xbox, depending on where the look is saved.",
+        Accent => "Choose the colour that marks selections and progress for this profile on this Xbox. Server follows your server’s colour.",
+        HomeSections => "Choose which rows appear on Home and change their order on this Xbox.",
+        Audiobooks => "Show an Audiobooks tab in the top menu when your server has an audiobook library.",
+        Version => "Shows the version of Bale installed on this Xbox.",
+        Privacy => "Open a link to the privacy policy you can read on another device.",
+        Licences => "Open a link to Bale’s source code and to the licences for bundled software.",
+        _ => throw new ArgumentOutOfRangeException(nameof(row), row, "Unknown Settings row."),
+    };
 }
