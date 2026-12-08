@@ -293,6 +293,16 @@ What comes back when the viewer returns to a page (Back, end of playback, closin
   and playback. Ids and small numbers only.
 - **RT-7** The return shows the focus visual and does not animate the scroll (the page appears in place).
 
+### Scrolling (owner 12-08, after console 0.2.999–0.2.1002)
+
+- **SC-1 Focus scrolling always slides.** In every row, grid and list a focus move that scrolls animates (TM-2 timing).
+  The only jumps are a page's first frame and RT-7 returns. No other rule (a fade band, a focus-ring margin) may turn
+  the animation off; such a rule changes the target instead.
+- **SC-2 One owner per scroll.** A focus move issues exactly one scroll target for its container, from the code that
+  moved focus. Focus events, the platform's bring-into-view and other handlers must not start a second scroll.
+- **SC-3 Targets from destinations.** A new target is computed from the previous target (where a running slide will
+  end), never from the offset sampled mid-slide; a new move retargets the running slide without a jump.
+
 ## 8. Overlays
 
 - **OV-1 Opening** an overlay remembers its opener, makes everything behind it unfocusable, and focuses its entry
@@ -308,6 +318,10 @@ What comes back when the viewer returns to a page (Back, end of playback, closin
 - **ST-2** An empty page or zone offers an action (Refresh, Back); an error offers Retry. Focus goes to that action.
 - **ST-3** A row that fails to load is left out; the other rows stay usable.
 - **ST-4** Loading spinners never take focus and never trap it.
+- **ST-5 A placeholder is seen or not shown.** A page skeleton or loading card appears on the first frame the page is
+  visible (never only while the page is still transparent or off screen) and stays until real content replaces it in
+  place. Content already in memory shows at once with no placeholder. An interim image of another shape never stands
+  in for a placeholder (owner 12-08: Calendar showed posters in wide cards; Collections built its skeleton unseen).
 
 ## 10. Player
 

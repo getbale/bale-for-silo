@@ -25,7 +25,10 @@ This folder holds the UI specification and its tools. It is written to be platfo
 
 1. **Spec first.** Every layout or look change starts in the spec (`ui-spec.md` and its parts): a token, a formula or a rule. Never tune a
    number directly in code.
-2. **Render.** Re-render the affected pages with the generators and compare.
+2. **Render.** Re-render the affected pages with the generators and compare. Render every state the change can
+   show, not only the page at rest: loading, scrolled to the middle and to the end, empty, long and short text, and
+   the state after a value changes (owner 12-08: three console bugs showed only in states no render had drawn).
+   Check that the rule text and the render say the same thing before asking for approval.
 3. **Approve.** The owner approves the render.
 4. **Build.** Code reads every size from the token module (Bale: `LayoutTokens` in Bale.Core), computed from the
    platform inputs with the same formulas; tests compare it with the generators' numbers.
