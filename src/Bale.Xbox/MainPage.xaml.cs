@@ -2,6 +2,7 @@ using Bale.Core;
 using Bale.Core.Api.Models;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.System;
 using Windows.UI.Core;
@@ -14,7 +15,7 @@ using Windows.UI.Xaml.Navigation;
 namespace Bale.Xbox;
 
 /// <summary>TvServerSetupScreen.kt / TvLoginScreen.kt: public setup, origin consent, then phone or password sign-in.</summary>
-public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
 {
     public const string SessionExpired = "session-expired";
     public const string ServerEntry = "server-entry";
@@ -458,8 +459,11 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus
                 || (PasswordButton.Visibility == Visibility.Visible ? PasswordButton : ChangeServerButton).Focus(FocusState.Programmatic));
     }
 
+    public LeaveDialog LeavePrompt => LeavePromptHost;
+
     public bool OnBack()
     {
+        if (LeavePromptHost.IsOpen) return true;
         if (_keyboardVisible) { HideKeyboard(); return true; }
         if (HttpPrompt.Dismiss()) return true;
         if (CancelConnect()) return true;
@@ -474,7 +478,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus
         // TvAppNavigation.kt: Back from a sign-in started on Change Account or Settings › Accounts returns there.
         if (_fromAccounts && Frame.CanGoBack) Frame.GoBack();
         else if (ServerPanel.Visibility == Visibility.Visible && Frame.CanGoBack) Frame.GoBack();
-        else Application.Current.Exit();
+        else LeavePromptHost.Show();
         return true;
     }
 

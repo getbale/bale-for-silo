@@ -19,7 +19,7 @@ namespace Bale.Xbox;
 /// Search, Home, library types and the trailing destinations share a centered icon group (B.7).
 /// Tabs are ToggleButtons whose Checked state is the current destination.
 /// </summary>
-public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
 {
     // TvTopMenuBar.kt: the first preview waits 120ms; an open library/For You panel switches at once (OnTabFocus).
     private readonly DispatcherTimer _dwell = new() { Interval = TopMenuPreviewTiming.Delay(hasOpenPanel: false) };
@@ -370,6 +370,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
         _collectionProbe?.Cancel();
         _requestsProbe?.Cancel();
         SignOutPrompt.Hide();
+        LeavePromptHost.Hide();
         if (Current == this)
         {
             Current = null;
@@ -420,10 +421,14 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
         }
     }
 
+    public LeaveDialog LeavePrompt => LeavePromptHost;
+
     /// <summary>Back chain (guide §7): panel → close; content → top bar; another tab → Home; Home → leave the app.</summary>
     public bool OnBack()
     {
         if (SignOutPrompt.Dismiss()) return true;
+        // The dialog takes Back on release itself; a second Back while it opens must not reach Home (BK-2).
+        if (LeavePromptHost.IsOpen) return true;
         if (ProfilePanel.Visibility == Visibility.Visible)
         {
             DismissProfileMenu();

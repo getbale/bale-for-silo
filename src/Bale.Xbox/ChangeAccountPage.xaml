@@ -2,6 +2,7 @@
     x:Class="Bale.Xbox.ChangeAccountPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}">
   <Grid>
   <Rectangle x:Name="Aurora" Fill="{StaticResource SkylineAurora}" IsHitTestVisible="False" />
@@ -75,5 +76,6 @@
     <TextBlock x:Name="ErrorText" Grid.Row="3" Margin="0,8,0,0" FontSize="12.04" Foreground="{StaticResource SkylineAuthError}"
                Text="Couldn't change to that account. Try again." Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
   </Grid>
+  <controls:LeaveDialog x:Name="LeavePromptHost" />
   </Grid>
 </Page>

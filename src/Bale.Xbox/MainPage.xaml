@@ -226,5 +226,6 @@
     </Grid>
   </Grid>
   <controls:ConnectionDialog x:Name="HttpPrompt" />
+  <controls:LeaveDialog x:Name="LeavePromptHost" />
   </Grid>
 </Page>

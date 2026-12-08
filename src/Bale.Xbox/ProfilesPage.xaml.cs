@@ -1,6 +1,7 @@
 using System.Numerics;
 using Bale.Core.Auth;
 using Bale.Core.Profiles;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Microsoft.Kiota.Abstractions;
@@ -15,7 +16,7 @@ using Windows.UI.Xaml.Navigation;
 namespace Bale.Xbox;
 
 /// <summary>Who's watching, including the remote-first PIN and first-pick remember offer.</summary>
-public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
 {
     private readonly Rail _actions;
     private CancellationTokenSource? _loading;
@@ -97,10 +98,14 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus
         PinPrompt.Hide(restoreFocus: false);
         SignOutPrompt.Hide();
         DeletePrompt.Hide();
+        LeavePromptHost.Hide();
     }
+
+    public LeaveDialog LeavePrompt => LeavePromptHost;
 
     public bool OnBack()
     {
+        if (LeavePromptHost.IsOpen) return true;
         if (DeletePrompt.Dismiss() || _reverify.Dismiss() || SignOutPrompt.Dismiss()) return true;
         if (_pinProfile is not null)
         {
@@ -117,7 +122,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus
 #endif
             // ProfileSelectionView.swift: Back dismisses the switch only after its child prompts have had a turn.
             if (_leaving || _deleting || Session.TryCancelProfileSwitch(Frame)) return true;
-            Application.Current.Exit();
+            LeavePromptHost.Show();
         }
         return true;
     }

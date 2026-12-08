@@ -1,0 +1,9 @@
+<UserControl
+    x:Class="Bale.Xbox.Controls.LeaveDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Bale.Xbox.Controls"
+    FontFamily="{StaticResource SkylineFont}" IsTabStop="False" IsHitTestVisible="False">
+  <!-- behavior-spec BK-1 item 5: Back where it would close the app asks first (owner 12-08, render o-leave). -->
+  <controls:SkylineModalDialog x:Name="Dialog" />
+</UserControl>

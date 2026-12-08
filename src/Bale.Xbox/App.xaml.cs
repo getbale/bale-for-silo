@@ -225,7 +225,8 @@ public sealed partial class App : Application
     {
         // Names the source of an unexpected stop (a remote, HDMI-CEC or a controller).
         Log.Info("back: system");
-        args.Handled = GoBack(frame);
+        // Unhandled, the system would close the app at its root: ask first (BK-1 item 5).
+        args.Handled = GoBack(frame) || LeaveDialog.Request(frame);
     }
 
     /// <summary>Escape follows Back everywhere; Backspace does so only outside text fields.</summary>
@@ -251,7 +252,7 @@ public sealed partial class App : Application
                 return;
             }
             Log.Info($"back: key={args.Key} original={args.OriginalKey}");
-            args.Handled = GoBack(frame);
+            args.Handled = GoBack(frame) || LeaveDialog.Request(frame);
             if (args.Key == VirtualKey.Escape && !args.Handled)
             {
                 // Unhandled system Back leaves the app at its root; Escape has no OS fallback.

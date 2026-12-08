@@ -1,5 +1,6 @@
 using Bale.Core;
 using Bale.Core.Connection;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
@@ -19,7 +20,7 @@ namespace Bale.Xbox;
 /// with several accounts saved. While it is open every saved account's profile count is refreshed once in the
 /// background (AccountProfilesRefresher.kt), and an arrow under each column says when rows wait above or below.
 /// </summary>
-public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
 {
     private static readonly SolidColorBrush ShownFill = new(Windows.UI.Color.FromArgb(36, 255, 255, 255));
     private static readonly SolidColorBrush Transparent = new(Windows.UI.Colors.Transparent);
@@ -341,11 +342,14 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         Frame.Navigate(typeof(MainPage), MainPage.ServerEntry);
     }
 
+    public LeaveDialog LeavePrompt => LeavePromptHost;
+
     public bool OnBack()
     {
 #if DEBUG_SERVER
         if (IsAuthPreview && DebugServer.CloseAuthPreview(Frame)) return true;
 #endif
+        if (LeavePromptHost.IsOpen) return true;
         if (!IsRoot)
         {
             Frame.GoBack();
@@ -358,7 +362,7 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
             rail.Focus(FocusState.Keyboard);
             return true;
         }
-        Application.Current.Exit();
+        LeavePromptHost.Show();
         return true;
     }
 

@@ -114,6 +114,7 @@ public sealed partial class ShellPage
 
     private (XamlFocusRouter.Binding? Binding, bool Captures) RouterShellOverlay(DependencyObject? source)
     {
+        if (LeavePromptHost.IsOpen) return (LeavePromptHost.RouterZone(), true);
         if (SignOutPrompt.IsOpen) return (SignOutPrompt.RouterZone(), true);
         if (ProfilePanel.Visibility == Visibility.Visible)
         {

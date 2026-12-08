@@ -170,5 +170,6 @@
 
     <controls:SignOutDialog x:Name="SignOutPrompt" />
     <controls:ConnectionDialog x:Name="DeletePrompt" />
+    <controls:LeaveDialog x:Name="LeavePromptHost" />
   </Grid>
 </Page>
