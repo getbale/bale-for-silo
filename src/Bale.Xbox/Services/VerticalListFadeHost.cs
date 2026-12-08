@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 
 /// <summary>Uses one live viewport capture and one gradient for a scrolling list. The ScrollViewer
 /// owns layout, clipping and input. Only the two edge stop colors change during scrolling.</summary>
-internal sealed class VerticalListFadeHost : IUiResource, IDisposable
+internal sealed partial class VerticalListFadeHost : IUiResource, IDisposable
 {
     private static readonly ConditionalWeakTable<ScrollViewer, VerticalListFadeHost> Fades = new();
     private static readonly Color Clear = Color.FromArgb(0, 255, 255, 255);
