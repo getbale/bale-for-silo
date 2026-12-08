@@ -277,6 +277,75 @@ def settings():
         o.append(f"<div class='a t{' ring' if f else ''}' style='left:{x}px;top:{y0+i*(C.BTN_H+C.G_S)}px;width:{rw}px;height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{6*C.u}px;display:flex;align-items:center;background:{'#fff;color:#111' if f else 'rgba(255,255,255,.06)'}'><span style='flex:1;font-weight:{600 if f else 500}'>{k}</span><span style='color:{'#555' if f else '#8a8e96'};margin-right:{C.G_S}px'>{v}</span>{'›'}</div>")
     o.append(f"<div class='a cap' style='left:{x}px;top:{y0+len(rows)*(C.BTN_H+C.G_S)+C.G_S}px;width:{rw}px;font-size:{C.TXT['body'][0]}px'>Auto picks the best version your connection and TV can play.</div>")
     page("".join(o),'x-settings')
+# ---------- Settings → Accent colour (B.2 item 8; draft 12-07) ----------
+ACCENT_PRESETS = ["#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#8B5CF6", "#64748B"]
+# Custom palette: Tailwind's 18 hue families (Silo's presets are their 500s) in shades 400 / 500 / 600.
+ACCENT_CUSTOM = [
+    ("#F87171", "#EF4444", "#DC2626"), ("#FB923C", "#F97316", "#EA580C"), ("#FBBF24", "#F59E0B", "#D97706"),
+    ("#FACC15", "#EAB308", "#CA8A04"), ("#A3E635", "#84CC16", "#65A30D"), ("#4ADE80", "#22C55E", "#16A34A"),
+    ("#34D399", "#10B981", "#059669"), ("#2DD4BF", "#14B8A6", "#0D9488"), ("#22D3EE", "#06B6D4", "#0891B2"),
+    ("#38BDF8", "#0EA5E9", "#0284C7"), ("#60A5FA", "#3B82F6", "#2563EB"), ("#818CF8", "#6366F1", "#4F46E5"),
+    ("#A78BFA", "#8B5CF6", "#7C3AED"), ("#C084FC", "#A855F7", "#9333EA"), ("#E879F9", "#D946EF", "#C026D3"),
+    ("#F472B6", "#EC4899", "#DB2777"), ("#FB7185", "#F43F5E", "#E11D48"), ("#94A3B8", "#64748B", "#475569"),
+]
+SWATCH = C.TAB_H            # swatch = tab height (14u)
+
+
+def swatch(x, y, fill, selected=False, focused=False):
+    check = (f"<div class=a style='inset:0;display:grid;place-items:center'>{C.lucide('check', C.TOK['top_bar_icon_size'], stroke=3, color='#fff')}</div>"
+             if selected else "")
+    return (f"<div class='a{' ring' if focused else ''}' style='left:{x}px;top:{y}px;width:{SWATCH}px;height:{SWATCH}px;"
+            f"border-radius:50%;background:{fill}'>{check}</div>")
+
+
+def settings_frame(o, row_label):
+    C.backbar(o); title(o, 'Settings')
+    cats = ['Account', 'Playback', 'Audio', 'Subtitles', 'Appearance', 'About']
+    cw = (C.R - C.L)/4; y0 = HDR_TOP + TITLE[1] + C.G_L
+    for i, c in enumerate(cats):
+        sel = c == 'Appearance'
+        o.append(f"<div class='a t' style='left:{C.L}px;top:{y0+i*(C.BTN_H+C.G_S)}px;width:{cw}px;height:{C.BTN_H}px;line-height:{C.BTN_H}px;padding:0 {8*C.u}px;border-radius:{C.BTN_H/2}px;{'background:rgba(255,255,255,.14);font-weight:600' if sel else f'color:{C.TERTIARY}'}'>{c}</div>")
+    x = C.L + cw + C.G_L
+    o.append(f"<div class='a t' style='left:{x}px;top:{y0}px;color:{C.SECONDARY}'>{row_label}</div>")
+    return x, y0 + C.TXT['body'][1] + C.G_M
+
+
+def settings_accent(focus=9, stored="#0EA5E9", name="x-settings-accent"):
+    o = []
+    x, y = settings_frame(o, "Accent colour")
+    fills = ["conic-gradient(from 45deg,#4b4f57,#8a8e96,#4b4f57)"] + ACCENT_PRESETS + ["conic-gradient(#ef4444,#f59e0b,#84cc16,#06b6d4,#4f46e5,#d946ef,#ef4444)"]
+    custom = stored is not None and stored not in ACCENT_PRESETS
+    for i, f in enumerate(fills):
+        sel = (i == 0 and stored is None) or (0 < i < 9 and ACCENT_PRESETS[i-1] == stored) or (i == 9 and custom)
+        o.append(swatch(x + i*(SWATCH + C.G_M), y, f, sel, i == focus))
+    labels = ["Server · your server's colour"] + ACCENT_PRESETS + ["Custom"]
+    o.append(f"<div class='a cap' style='left:{x}px;top:{y+SWATCH+C.G_M}px;color:{C.TERTIARY}'>{C.E(labels[focus])}</div>")
+    page("".join(o), name)
+
+
+def settings_custom(focus=(7, 2), stored="#14B8A6"):
+    o = []
+    settings_frame(o, "Accent colour")
+    o.append(f"<div class=a style='inset:0;background:{C.rgba(C.COLORS['scrim']['dialog']['color'], C.COLORS['scrim']['dialog']['alpha'])}'></div>")
+    pad = C.G_L; cols = len(ACCENT_CUSTOM)
+    gw = cols*SWATCH + (cols-1)*C.G_S
+    w = gw + 2*pad
+    title_size, title_line = C.text("dialog_title")
+    h = pad + title_line + C.G_S + C.TXT['cap'][1] + C.G_M + 3*SWATCH + 2*C.G_S + C.G_M + C.TXT['cap'][1] + pad
+    px = C.fl((C.W - w)/2); py = C.fl((C.H - h)/2)
+    o.append(f"<div class=a style='left:{px}px;top:{py}px;width:{w}px;height:{h}px;border-radius:{C.TOK['radius']['dialog']}px;background:{C.color('surface.dialog')}'></div>")
+    o.append(f"<div class=a style='left:{px+pad}px;top:{py+pad}px;font-size:{title_size}px;line-height:{title_line}px;font-weight:700'>Custom accent</div>")
+    gy = py + pad + title_line + C.G_S
+    o.append(f"<div class='a cap' style='left:{px+pad}px;top:{gy}px;color:{C.TERTIARY}'>Left and Right change the colour, Up and Down the shade</div>")
+    gy += C.TXT['cap'][1] + C.G_M
+    for c, shades in enumerate(ACCENT_CUSTOM):
+        for r, hexv in enumerate(shades):
+            o.append(swatch(px + pad + c*(SWATCH + C.G_S), gy + r*(SWATCH + C.G_S), hexv, hexv == stored, (c, r) == focus))
+    fx = ACCENT_CUSTOM[focus[0]][focus[1]]
+    o.append(f"<div class='a cap' style='left:{px+pad}px;top:{gy+3*SWATCH+2*C.G_S+C.G_M}px;color:{C.TERTIARY}'>{fx}</div>")
+    page("".join(o), "x-settings-custom")
+
+
 # ---------- Polish: Person v2 (filmography fills the row; titles not in the library are text cards) ----------
 def person2():
     o=[]; C.backdrop(o,C.MOVIE); C.backbar(o)
@@ -345,6 +414,8 @@ if __name__ == "__main__":
     ):
         page(calendar_day(selected, top_focus=top_focus), name)
     settings()
+    settings_accent()
+    settings_custom()
     person2()
     personP1()
     personP2()

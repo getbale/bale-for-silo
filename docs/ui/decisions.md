@@ -210,7 +210,8 @@ rule into the spec).
   decided): skip a logo whose ink is too dark and fall through to the poster.
 - Accent override (ui-spec B.2 item 8): list plus Custom decided (owner 12-05); palette = Silo's eight admin
   presets (owner 12-05, replacing the default-blue + Okabe-Ito proposal; found late: the admin picker should have
-  been checked before the accent study); Custom = a colour picker (owner 12-05, not hex entry), layout to render.
+  been checked before the accent study); Custom = a colour picker (owner 12-05, not hex entry); 12-07: a 54-swatch panel (18 Tailwind hues × 400/500/600,
+  greys kept), like the preset grid a TV browser shows for the server's `<input type="color">`.
 - Concerns 2, 3, 5, 6, 14 (table below).
 
 **Known gaps** (spec decided, not done or not checked)
