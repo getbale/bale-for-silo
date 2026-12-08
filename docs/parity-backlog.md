@@ -328,6 +328,7 @@ Items from the upstream reviews in `docs/upstream-log.md` (Open items there has 
 - [ ] Demo sign-in (`GET /api/v2/auth/demo/capability`, `POST /api/v2/auth/demo`). Server `dfe6da931`, Roku `c4f2ddb`; waits until Android TV or tvOS offers it
 - [ ] Direct UDP media path (`media_transport: direct`, `/direct-connections/*`, `connection_receipt`). Server `73a6b7d9a`; needs a client UDP engine, take only if the TV apps adopt it
 - [ ] TrueHD in the progressive remux: the server now converts it to AAC (5.1 when TrueHD decode is claimed) instead of failing; add TrueHD to `PlaybackProgressive.AudioCodecs` once the server floor includes `255894331`
+- [ ] Silo Control receiver (when built; Cast standby waits for the player): animated loading and switching on the standby screen and player overlay until the first frame, and a launch from the TV's own server and profile skips the approval round trip (fenced by server, profile and launch generation). Apple `ba75d26e` (review 2026-12-08)
 - [ ] Watch Party (when built): the picker's series focus and Back keeping its shelves and focused card. Apple `8e2d5399`, `b4da090b`
 - [ ] DV8 base-layer claim: name `dv8_base_layer_compatibility_ids` (only when the server advertises `dv8_base_layer_compatibility_ids_v1`) if HLG base layers on an HDR display stay unverified; Bale's `tone_map.rs` takes 1, 2 and 4 today. Server `33d2291f2`
 - [ ] A "Finished" Up Next screen after a finale or movie (no On Deck title in the hero slot). Apple `199deab1`; waits until Android TV has it

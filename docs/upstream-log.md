@@ -17,8 +17,8 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 | Repo | Commit | Reviewed |
 |---|---|---|
 | silo-android | `c568e0df7620` | 2026-12-06 |
-| silo-apple | `e7a40904c3b0` | 2026-12-06 |
-| silo-server | `6df59a66e30c` | 2026-12-07 |
+| silo-apple | `baef1eab3eb6` | 2026-12-08 |
+| silo-server | `b121178c303e` | 2026-12-08 |
 | silo-roku | `be84365bd9e0` | 2026-12-06 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -308,6 +308,35 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   from Bale's rail and a route to it finds no row. Needs the contract bump.
 
 ## Reviews
+### 2026-12-08
+
+No act items. tvOS sped up and animated Silo Control handoffs (held until Bale builds a Cast/Control receiver), stopped
+calling an unreachable server's refresh a lost session (Bale already does that), and kept Watch Party guests in the
+room across an episode change. The server added live server-collection allowances for limited profiles, ratings in
+history imports and the Silo FFmpeg build for server tone mapping. The contract changes only admin paths, the new
+`/api/v2/profiles/{id}/allowed-collections` routes and history-import run fields, none of which Bale generates, so no
+bump is needed for this review.
+
+#### silo-apple (`e7a40904c3b0..baef1eab3eb6`, 3 commits, 2 none)
+
+- `ba75d26e` later (held): Silo Control. The tvOS standby screen and player overlay show animated loading and
+  switching feedback until the first frame, and launches skip the approval round trip when the phone acts as the TV's
+  own server and profile (fenced by server, profile and launch generation), with cached endpoints, a LAN
+  `handoff_approved` poll wakeup and immediate state pushes. Take these rules if Bale builds the receiver (Cast
+  standby waits for the player).
+- None for Bale: `feb21351` (a refresh that can't reach the server now surfaces a network error instead of "Session
+  expired"; Bale's `SiloClient.RejectsRefresh` already expires the session only on 400/401/403, as Android's
+  `AuthInterceptorImpl.kt`), `baef1eab` (Watch Party covers keyed so guests stay in the room; Bale has no Watch Party).
+
+#### silo-server (`6df59a66e30c..b121178c303e`, 6 commits, 6 none)
+
+None for Bale: 6 commits. Server collections can be allowed live for a limited profile, smart members included
+(`ed843611f`; admin and web, plus profile `allowed-collections` routes no TV app uses; what a profile may see reaches
+Bale through the catalog as it is). History imports bring the source account's ratings from Plex (`eaf3aef79`) and
+Jellyfin (`c7109911b`). Server transcodes use the Silo FFmpeg build for tone mapping, GPU text-subtitle burn-in and
+Dolby Vision scaling (`7d7e0b0ce`); Bale's v3 transcodes get it as it is. Chapter and marker thumbnails no longer
+time out on a two-thread decoder cap (`b121178c3`). Test suite cleanup (`4a74788ae`).
+
 ### 2026-12-07
 
 No act items. Only silo-server moved: server-side transcode and tone-map fixes, admin quotas and screens, and
