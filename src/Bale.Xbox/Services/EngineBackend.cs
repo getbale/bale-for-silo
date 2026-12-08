@@ -381,6 +381,9 @@ internal sealed partial class EngineBackend : PlaybackBackend
             Smoothness.Observe(kind, events[i].Seconds + _eventClockOffset.Value, network);
 #if DEBUG_SERVER
             if (FrameLog) (_frameEvents ??= []).Add(DebugFrameLog.Event(events[i].QpcMilliseconds, events[i].Kind, events[i].Position));
+            // Engine-side seeks and stalls (SEEKING/SEEKED/WAITING/PLAYING) with the engine's position at the poll.
+            if (events[i].Kind is 12 or 13 or 16 or 17)
+                Log.Info(FormattableString.Invariant($"engine: event {(events[i].Kind switch { 12 => "WAITING", 13 => "PLAYING", 16 => "SEEKING", _ => "SEEKED" })} qpc={events[i].QpcMilliseconds:F0} position={state.Position:F3}"));
 #endif
         }
         Smoothness.ObserveDropped(state.FramesDropped);
@@ -540,6 +543,10 @@ internal sealed partial class EngineBackend : PlaybackBackend
             {
                 var target = Math.Max(0, value.TotalSeconds);
                 var current = Position.TotalSeconds;
+#if DEBUG_SERVER
+                // Every app seek on the engine (wrapper switch diagnostics): who moved the engine, and from where.
+                Log.Info(FormattableString.Invariant($"engine: app seek target={target:F3} current={current:F3}{(Math.Abs(current - target) < 0.5 ? " (skipped, already there)" : "")}"));
+#endif
                 // Already there (the open landed at its start, or close to it): no engine seek, but report it like one.
                 if (Math.Abs(current - target) < 0.5)
                 {

@@ -870,6 +870,7 @@ public sealed partial class PlayerPage
                     media.SelectedAudioTrack = item.AudioTracks[index];
                     media.SelectedAudioTrack.OpenFailed += OnAudioTrackOpenFailed;
                 }
+                AnnounceAudioSwitch(attempt, ffmpeg);
                 player.SelectAudio(index);
                 // The HUD's audio rows follow the wrapper's current stream; never read it here (UI thread).
                 media.FfmpegStreams?.RequestRefresh();
@@ -885,6 +886,18 @@ public sealed partial class PlayerPage
             QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false,
                 new PlaybackAudioSelectionException(decoderUnsupported: true).Failure);
     });
+
+    /// <summary>
+    /// Wrapper bale.97 (ffmpeg-tune switchinplace=on): announce an audio switch right before the stream selection, so
+    /// the wrapper answers the next Startings without a reader seek. Debug builds only; release compiles the call away.
+    /// </summary>
+    [System.Diagnostics.Conditional("DEBUG_SERVER")]
+    private static void AnnounceAudioSwitch(Attempt attempt, FFmpegMediaSource? ffmpeg)
+    {
+#if DEBUG_SERVER
+        if (ffmpeg is not null && attempt.FfmpegTuning.AudioSwitchInPlace) FfmpegAudioSwitch.Announce(ffmpeg);
+#endif
+    }
 
     private void OnMediaFailed(PlaybackBackend sender, PlaybackBackendFailure failure)
     {
