@@ -254,7 +254,8 @@ public sealed partial class CatalogGridPage : IBackHandler
 
     internal void FocusLibraryContent()
     {
-        if (_entry?.Source is LibraryCollectionsSource)
+        if (_entry is null) return;
+        if (_entry.Source is LibraryCollectionsSource)
         {
             RestoreFocus();
             return;
