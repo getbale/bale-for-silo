@@ -1,0 +1,79 @@
+# Audio track switch on a direct play: decisions and dead ends
+
+Record of how a mid-play audio pick on a direct play of the original (`original_http`, FFmpeg wrapper + Media
+Foundation engine) became seamless (2026-12-08), so the failed routes aren't tried again. The current behaviour is
+summarised in `docs/player-plan.md` ("Local audio switch, in place"); the wrapper side lives in the fork's
+`bale/design-seamless-audio-switch.md`.
+
+## What ships (wrapper 2.1.0-bale.100, Bale 73dd03e7)
+
+- The open sets `bale_audio_ordinal` (the planned track, so no switch is needed right after open) and
+  `bale_audio_switch_in_place=1`.
+- The wrapper keeps about 15 s of every unused audio track demuxed (shadow buffers; a few MB each, sized against the
+  3328 MiB app memory limit).
+- A pick calls `bale_audio_switch_feed(source, containerAudioOrdinal)`:
+  - `0`: the new track has the playing track's decoded format (subtype, sample rate, channels, bits). The wrapper
+    feeds it into the stream MF already plays. MF sees no switch: seamless.
+  - `1`: the formats differ. Bale does a normal MF switch on the plain upstream path (about 1 s).
+  - `-1`: error; Bale falls back the same way.
+- Debug A/B: `ffmpeg-tune switchinplace=off` gives the plain upstream switch.
+
+Verified on the console with E-AC-3, AC-3, DTS 5.1, DTS 7.1, TrueHD and FLAC tracks, both feed and fallback.
+
+## Routes that failed
+
+| Try | What it did | What happened | Why |
+|---|---|---|---|
+| Switch right after open | Open on FFmpeg's best stream, switch to the planned track at once | Endless MF `Starting` at ~11 ms, start budget ran out, remux fallback | Engine path has no MediaPlaybackSession, so the wrapper's seek guards never apply; each Starting is a full demux seek and flush. Fixed by choosing the track at open (`bale_audio_ordinal`). |
+| bale.95 `bale_seek_actual_start` (`ffmpeg-tune seekstart=on`) | A normal seek reports the streams' real start to SetActualStartPosition | Same Starting loop | Changing the reported start didn't stop MF re-seeking. Removed (f3ee2831). |
+| bale.96 deferred seek | Wrapper guessed from the position that a Starting belonged to a switch and deferred it | The seek ran anyway, the shadow buffer emptied, endless deferred Startings | Guessing MF's intent from positions is unreliable. |
+| bale.97 `bale_audio_switch_next` | Bale announced the switch, wrapper answered MF's Startings from its buffers | Starting loop; long freeze that eventually recovered | Any in-place answer to MF's restart re-triggers it. Kept only as fork experiment value 2; not used. |
+| bale.98 diagnostics | Logged per-sample delivery, app seeks and engine events | The source delivered new samples within ms; no app seek, no engine SEEKING | The 1.3–2 s pause is MF's own pipeline restart on ApplyStreamSelections. No source-side change can remove it: the only fix is to not make MF switch. |
+| bale.99 feed (first version) | Feed into the playing stream | Seamless for the same format; a declined feed went through the bale.97 path and froze | A declined feed must use the plain upstream switch (bale.100). |
+
+## Rules learned
+
+- **Don't make MF switch streams if you want no pause.** The pause is inside MF, not in the wrapper or the network.
+- **Pass the container audio ordinal**, not Bale's list index: the wrapper lists the opened stream first in
+  `AudioStreams`, so the ordinal is the rank of the track's `StreamIndex` among the audio streams. (A list index made
+  the first console test pick the wrong track while the UI showed the new one.)
+- **Never call a locking wrapper function on the UI thread.** The feed takes the source mutex; Bale runs it via
+  `Task.Run` and re-checks that the mount, the source and the attempt are still current before applying the result.
+- **A declined feed uses the upstream path**, never an experimental one.
+- **Choose the track at open**, so no switch runs while MF starts.
+- A pick while a feed is in flight is refused, not queued (accepted trade-off).
+
+## Decoded formats (decide feed vs fallback)
+
+The feed compares the decoded format, so tracks of different codecs can feed each other when they decode alike, and
+tracks of one codec can decline:
+
+| Source track | Decoded as |
+|---|---|
+| DTS 5.1 | Float 32 |
+| DTS 7.1 | PCM 16 |
+| TrueHD | PCM 32 |
+| FLAC stereo | PCM 32 |
+| AC-3, E-AC-3 | compressed, decoded by the system |
+
+Seen on the console: DTS 5.1 ↔ DTS 5.1 feeds; DTS 7.1 ↔ TrueHD declines; E-AC-3 ↔ AC-3 declines (different subtype).
+
+## Background research (summary, 2026-12-08)
+
+The MF/MSS contract, read for the fork:
+
+- `SwitchStreamsRequested` is informational; no flush, seek or deferral is required.
+- MF turns the selection change into a restart (a `Starting` with a position is a seek), which flushes downstream video
+  whatever the source does. That matches the bale.98 measurement.
+- `SetActualStartPosition` must be ≤ every selected stream's first sample timestamp. The fork reported the requested
+  position on normal seeks and skipped the call on the first Starting at 0, which fits the open-time loop.
+
+How other players switch audio:
+
+- mpv: refresh seek about 1 s back; drops already-played packets; video not flushed.
+- VLC: starts a decoder for the new stream and uses the next demuxed packet; no seek, no video flush.
+- ExoPlayer: demuxes all tracks into queues; the new track seeks inside its own queue; only the changed renderer
+  resets.
+- Kodi: reopens the stream and seeks everything (video flushed).
+
+Bale's feed is closest to ExoPlayer's: the unused tracks stay demuxed, and only the audio decoder changes.

@@ -2172,7 +2172,7 @@ Bale lowers quality when playback keeps buffering, as silo-server's design
   depth is fed into the stream Media Foundation already plays (no MF switch, seamless on the console for E-AC-3, AC-3,
   DTS, TrueHD and FLAC); a different format falls back to the MF switch (about 1 s). The wrapper keeps about 15 s of
   each unused audio track (a few MB each, sized against the 3328 MiB app memory limit). Debug A/B:
-  `ffmpeg-tune switchinplace=off`.
+  `ffmpeg-tune switchinplace=off`. Decisions and failed routes: `docs/playback/audio-switch.md`.
 - **Throughput** (`PlanThroughput`, silo-apple's `UpstreamReadMeter`): the range/progressive transports' body bytes in
   windows of about a second, each window that saw bytes charged its whole length (a lower bound), per plan, once 1 s of
   receiving time has accumulated, 100–1,000,000 kbps. It is the summary's `throughput_kbps` and, off HLS, the
