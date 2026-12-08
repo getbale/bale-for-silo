@@ -23,6 +23,11 @@
         </Border.Background>
       </Border>
       <StackPanel x:Name="StartInfo" VerticalAlignment="Bottom">
+        <Grid x:Name="StartLogoBox" HorizontalAlignment="Left">
+          <TextBlock x:Name="StartTitle" VerticalAlignment="Bottom" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+          <Image x:Name="StartLogo" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                 Stretch="Uniform" ImageOpened="OnStartLogoOpened" />
+        </Grid>
         <TextBlock x:Name="StartEpisode" TextTrimming="CharacterEllipsis" />
         <TextBlock x:Name="StartStatus" />
       </StackPanel>

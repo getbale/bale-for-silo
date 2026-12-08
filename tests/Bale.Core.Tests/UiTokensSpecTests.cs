@@ -353,6 +353,7 @@ public sealed class UiTokensSpecTests
         Loading(nameof(LayoutTokens.PlayerStartTrackOpacity), @"border-radius:\{u\}px;background:rgba\(255,255,255,([\d.]+)\)", LayoutTokens.PlayerStartTrackOpacity);
         Loading(nameof(t.PlayerStartBarHeight), @"height:\{(\d+)\*u\}px;border-radius:\{u\}", t.PlayerStartBarHeight, t.Unit);
         Loading(nameof(t.PlayerStartBlur), @"filter:blur\(\{(\d+)\*u\}", t.PlayerStartBlur, t.Unit);
+        Loading(nameof(t.PlayerStartLogoHeight), @"logo_h = (\d+)\*u", t.PlayerStartLogoHeight, t.Unit);
 
         Loading(nameof(LayoutTokens.AppStartTrackOpacity), @"background:rgba\(255,255,255,(\.12)\)", LayoutTokens.AppStartTrackOpacity);
         Loading(nameof(LayoutTokens.AppStartSegmentFraction), @"width:(\d+)%;background:\{A\['mark'\]\}", LayoutTokens.AppStartSegmentFraction, 0.01);

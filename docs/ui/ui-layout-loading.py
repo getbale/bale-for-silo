@@ -123,9 +123,14 @@ def player():
     item = C.MOVIE
     o.append(C.artwork(item.get("backdrop"), f"left:0;top:0;width:{C.W}px;height:{C.H}px;object-fit:cover;filter:blur({4*u}px);transform:scale(1.04)", "a"))
     o.append(f"<div class=a style='inset:0;background:linear-gradient(0deg,rgba(0,0,0,.85) 0,rgba(0,0,0,.55) 45%,rgba(0,0,0,.45) 100%)'></div>")
+    lw = float(C.P["info"]["logo_max_width"])
     bar_y = C.B - 2*u
     status_top = bar_y - C.G_L - C.TXT["body"][1]
-    # No title art: backdrops often carry the title already (owner 12-07).
+    logo_bottom = status_top - C.G_M
+    logo_h = 40*u
+    image = item.get("logo")
+    size = f"max-width:{lw}px" if image else f"width:{lw}px;font-size:{12*u}px;font-weight:700;display:flex;align-items:flex-end"
+    o.append(C.artwork(image, f"left:{C.L}px;top:{logo_bottom - logo_h}px;{size};height:{logo_h}px;object-fit:contain;object-position:left bottom", "a", item["title"]))
     o.append(f"<div class='a t' style='left:{C.L}px;top:{status_top}px;color:{C.SECONDARY}'>Resuming at 14:20</div>")
     o.append(f"<div class=a style='left:{C.L}px;top:{bar_y}px;width:{C.R - C.L}px;height:{2*u}px;border-radius:{u}px;background:rgba(255,255,255,.2);overflow:hidden'>"
              f"<div class=a style='top:0;bottom:0;width:30%;border-radius:{u}px;background:#EDEDED;animation:bar 1400ms ease-in-out infinite'></div></div>")
