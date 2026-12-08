@@ -241,9 +241,15 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
 
     private static SolidColorBrush Brush(uint color) => new(LayoutV2.FromArgb(color));
 
-    public void RestoreFocus() => FocusRetry.Until(_rows, () => !_active || Prompt.IsOpen
-        || _buttons.FirstOrDefault(row => row.Key == _lastKey).Button is not { } button
-        || button.Focus(FocusState.Programmatic));
+    public void RestoreFocus()
+    {
+        FocusRetry.Until(_rows, () =>
+        {
+            if (!_active || Prompt.IsOpen) return true;
+            var button = _buttons.FirstOrDefault(row => row.Key == _lastKey).Button;
+            return button is null || button.Focus(FocusState.Programmatic);
+        });
+    }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
