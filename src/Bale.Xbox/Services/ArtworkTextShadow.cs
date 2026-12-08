@@ -1,7 +1,7 @@
 using Bale.Core.Layout;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Shapes;
+using Path = Windows.UI.Xaml.Shapes.Path;
 
 namespace Bale.Xbox.Services;
 
