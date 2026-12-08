@@ -249,7 +249,7 @@ def use_signin():
         o.append(f"<div class='a t' style='left:{x}px;top:{y + title_line + C.G_M + i*C.TXT['body'][1]}px;color:{C.SECONDARY}'>{t}</div>")
     o.append(f"<div class=a style='left:{x}px;top:{y + title_line + C.G_M + 3*C.TXT['body'][1] + C.G_M}px;font-size:{10*u}px;font-weight:700;letter-spacing:{2*u}px'>K7Q-2XM</div>")
     qs = 100*u; qx = C.R - 40*u - qs; qy = C.H/2 - qs/2 - 10*u
-    o.append(f"<div class=a style='left:{qx}px;top:{qy}px;width:{qs}px;height:{qs}px;border-radius:{C.TOK['radius']['panel']}px;background:#fff'>{mark(MARK_ZONE, (qs - MARK_ZONE)/2, (qs - MARK_ZONE)/2, outline='rgba(0,0,0,.35)', band_color='#111')}</div>")
+    o.append(f"<div class=a style='left:{qx}px;top:{qy}px;width:{qs}px;height:{qs}px;border-radius:{C.TOK['radius']['panel']}px;background:#fff'>{mark(MARK_ZONE, (qs - MARK_ZONE)/2, (qs - MARK_ZONE)/2, outline='rgba(17,17,17,.45)', band_color='#111')}</div>")
     o.append(f"<div class='a cap' style='left:{qx}px;top:{qy + qs + C.G_S}px;width:{qs}px;text-align:center;color:{C.QUATERNARY}'>QR code being fetched</div>")
     sy = qy + qs + C.G_L + C.G_M
     o.append(f"<div class=a style='left:{qx}px;top:{sy}px;width:{qs}px;display:flex;align-items:center;justify-content:center;gap:{C.G_S}px'>"

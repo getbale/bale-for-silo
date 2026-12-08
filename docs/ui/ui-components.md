@@ -60,13 +60,13 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
     on a page or section that has a skeleton.
   - **Bale mark** for everything still loading that has no shape to show: the next page of a grid or Search
     results (zone size, centred where the next row will start), a request or Follow being sent, and sign-in (the
-    QR code being fetched: zone size centred in the white QR box, bands and outline in dark ink; waiting for the
+    QR code being fetched: zone size centred in the white QR box, bands in dark ink #111, outline #111 at 45 %; waiting for the
     phone: inline before the status text). A rounded square
     (corners 24 % of its size, outline white 35 %) with three bands inside; the bands fill left to right in turn
     (180 ms apart), stay a moment, then fade together, 1.5 s per cycle (TM-15). Bands are accent mark (§2.2).
     Sizes: zone 20u (button height), centred in the space the content will take; inline 8u, in a button's icon
-    place before its label or alone in an icon button. Inside a focused (white) button the bands and outline take
-    the button's ink.
+    place before its label or alone in an icon button. Inside a focused (white) button the bands take the button's
+    ink and the outline the ink at 45 %.
   - **Player buffering** mid-play or after a seek: pending owner review (12-07); keeps the platform ring until
     then. Rendered option: the mark at zone size, centred, outline paper 60 % over a black 45 % backing.
   - **Player start** (before the first frame): the title's backdrop blurred and dimmed to black 45–85 % (darker at
