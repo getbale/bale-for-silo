@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 C = import_module("ui-layout-gen")
+PG = import_module("ui-layout-pages")
 A = C.ACC
 u, E, fl = C.u, C.E, C.fl
 
@@ -191,8 +192,76 @@ def marks():
     return o
 
 
+# ---------- The mark where it would be used (one page each) ----------
+def use_player():
+    o = []
+    o.append(C.artwork(C.MOVIE.get("backdrop"), f"left:0;top:0;width:{C.W}px;height:{C.H}px;object-fit:cover", "a"))
+    o.append(mark(MARK_ZONE, centre=(C.W/2, C.H/2), outline="rgba(237,237,237,.6)", backing="rgba(0,0,0,.45)"))
+    return o
+
+
+def use_grid_more():
+    o = []; C.topbar(o, 'Movies')
+    n, w, xs = C.fit("poster"); h = C.height("poster")
+    pitch = h + C.G_S + C.TXT["body"][1] + C.G_L
+    top = C.B - 2*pitch + C.G_L
+    rows = []
+    for r in range(-1, 2):
+        y = top + r*pitch
+        for c in range(n):
+            if r == 1: continue
+            item = PG.GRID[(r + 1)*n + c]
+            rows.append(C.artwork(item.get("image"), f"left:{xs[c]}px;top:{y}px;width:{w}px;height:{h}px;border-radius:{C.POSTER_RAD}px;object-fit:cover", "a ring" if (r, c) == (0, 3) else "a"))
+            rows.append(f"<div class='a t' style='left:{xs[c]}px;top:{y+h+C.G_S}px;width:{w}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;{'' if (r, c) == (0, 3) else f'color:{C.TERTIARY}'}'>{E(item['title'])}</div>")
+    C.masked(o, rows, C.grid_mask(C.T + C.BAR_H, C.T + C.BAR_H + C.G_L))
+    next_top = top + pitch
+    o.append(mark(MARK_ZONE, centre=(C.W/2, min(next_top + h/2, (next_top + C.B)/2 + MARK_ZONE/2))))
+    return o
+
+
+def use_person_works():
+    o = []; PG.person_head(o)
+    o.append(f"<div class='a t' style='left:{C.L}px;top:{C.IB['details'][0]}px;color:{C.QUATERNARY}'>Actor &nbsp;·&nbsp; 14 titles in your library</div>")
+    o.append(f"<div class='a h' style='left:{C.L}px;top:{C.LINE}px'>In Your Library</div>")
+    h = C.height("poster"); y = C.LINE + C.D["heading_to_art"]
+    o.append(mark(MARK_ZONE, C.L, y + (h - MARK_ZONE)/2))
+    return o
+
+
+def use_request():
+    o = []; C.backdrop(o, C.MOVIE); C.backbar(o)
+    C.info(o, C.MOVIE)
+    y = C.IB["buttons"][0]; bw = 72*u
+    o.append(f"<div class='a ring' style='left:{C.L}px;top:{y}px;width:{bw}px;height:{C.BTN_H}px;border-radius:{C.BTN_H/2}px;background:{C.FOCUSED_FILL};display:flex;align-items:center;justify-content:center;gap:{C.G_S}px;color:{C.INK};font-size:{C.TXT['body'][0]}px;font-weight:600'>"
+             f"<span style='position:relative;width:{MARK_INLINE}px;height:{MARK_INLINE}px'>{mark(MARK_INLINE, 0, 0, outline='rgba(0,0,0,.45)', band_color=C.INK)}</span>Requesting</div>")
+    o.append(f"<div class=a style='left:{C.L + bw + C.G_S}px;top:{y}px;width:{C.BTN_H}px;height:{C.BTN_H}px;border-radius:50%;background:{C.REST_FILL}'>{mark(MARK_INLINE, (C.BTN_H - MARK_INLINE)/2, (C.BTN_H - MARK_INLINE)/2)}</div>")
+    o.append(f"<div class='a cap' style='left:{C.L}px;top:{y + C.BTN_H + C.G_S}px;color:{C.QUATERNARY}'>Left: request being sent (focused). Right: Follow being saved (at rest).</div>")
+    return o
+
+
+def use_signin():
+    o = []
+    o.append(f"<div class=a style='inset:0;background:radial-gradient(120% 90% at 30% 20%,{A['backdrop']} 0,rgba(12,13,16,0) 70%)'></div>")
+    title_size, title_line = C.text("page_title")
+    x = C.L + 40*u; y = C.H/2 - 60*u
+    o.append(f"<div class=a style='left:{x}px;top:{y}px;font-size:{title_size}px;line-height:{title_line}px;font-weight:700'>Sign in to Silo</div>")
+    steps = ["Scan the code with your phone", "or go to your server and enter", "the code shown below"]
+    for i, t in enumerate(steps):
+        o.append(f"<div class='a t' style='left:{x}px;top:{y + title_line + C.G_M + i*C.TXT['body'][1]}px;color:{C.SECONDARY}'>{t}</div>")
+    o.append(f"<div class=a style='left:{x}px;top:{y + title_line + C.G_M + 3*C.TXT['body'][1] + C.G_M}px;font-size:{10*u}px;font-weight:700;letter-spacing:{2*u}px'>K7Q-2XM</div>")
+    qs = 100*u; qx = C.R - 40*u - qs; qy = C.H/2 - qs/2 - 10*u
+    o.append(f"<div class=a style='left:{qx}px;top:{qy}px;width:{qs}px;height:{qs}px;border-radius:{C.TOK['radius']['panel']}px;background:#fff'>{mark(MARK_ZONE, (qs - MARK_ZONE)/2, (qs - MARK_ZONE)/2, outline='rgba(0,0,0,.35)', band_color='#111')}</div>")
+    o.append(f"<div class='a cap' style='left:{qx}px;top:{qy + qs + C.G_S}px;width:{qs}px;text-align:center;color:{C.QUATERNARY}'>QR code being fetched</div>")
+    sy = qy + qs + C.G_L + C.G_M
+    o.append(f"<div class=a style='left:{qx}px;top:{sy}px;width:{qs}px;display:flex;align-items:center;justify-content:center;gap:{C.G_S}px'>"
+             f"<span style='position:relative;width:{MARK_INLINE}px;height:{MARK_INLINE}px'>{mark(MARK_INLINE, 0, 0)}</span><span class=t style='color:{C.SECONDARY}'>Waiting for approval</span></div>")
+    return o
+
+
 def main():
-    pages = {"home": home, "detail": detail, "grid": grid, "player": player, "start": start, "marks": marks}
+    pages = {"home": home, "detail": detail, "grid": grid, "player": player, "start": start, "marks": marks,
+             "use-player": use_player, "use-grid-more": use_grid_more, "use-person-works": use_person_works,
+             "use-request": use_request, "use-signin": use_signin}
     for name, fn in pages.items():
         Path(f"x-loading-{name}.html").write_text(
             f"<html><head><meta charset=utf-8><style>{C.css()}{anim_css()}</style></head><body><div id=c>{''.join(fn())}</div></body></html>",
