@@ -48,6 +48,20 @@ public sealed class LayoutTokens
     public const double WideAspect = 16.0 / 9;
     public const double CastAspect = 1;
 
+    public const int SkeletonSweepMilliseconds = 1600;
+    public const double SkeletonSweepOpacity = 0.07;
+    public const int LoadingMarkMilliseconds = 1500;
+    public const int LoadingMarkStaggerMilliseconds = 180;
+    public const double LoadingMarkOutlineOpacity = 0.35;
+    public const double LoadingMarkInkOutlineOpacity = 0.45;
+    public const double LoadingMarkCornerRatio = 0.24;
+    public const double LoadingMarkPaddingRatio = 0.20;
+    public const double LoadingMarkBandRatio = 1.0 / 9;
+    public double LoadingMarkZone => 20 * Unit;
+    public double LoadingMarkInline => 8 * Unit;
+    public double LoadingMarkZoneOutline => Unit;
+    public double LoadingMarkInlineOutline => Math.Max(Unit / 2, Snap(LoadingMarkInline / 20));
+
     // Inter Variable, the bundled UI font (src/Bale.Xbox/Assets/Fonts/InterVariable.ttf), in font units from its head,
     // hhea and OS/2 tables; LayoutTokensTests reads the file and checks them. The variable font's MVAR varies only the
     // x-height, and only along the optical-size axis above its default of 14, so these hold for every weight.

@@ -323,6 +323,31 @@ public sealed class UiTokensSpecTests
         Color(nameof(LayoutColors.CardCaption), "colors.text.primary", LayoutColors.CardCaption(true));
         Color(nameof(LayoutColors.CardCaption), "colors.text.tertiary", LayoutColors.CardCaption(false));
 
+        // Loading is rendered directly from these formulas in ui-layout-loading.py.
+        var loading = File.ReadAllText(FindUiSpecFile("ui-layout-loading.py"));
+        void Loading(string member, string pattern, double actual, double multiplier = 1)
+        {
+            var match = Regex.Match(loading, pattern);
+            Assert.True(match.Success, $"Could not read {member} from the loading render generator.");
+            Assert.Equal(double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) * multiplier, actual, 10);
+            tokens.Add(member);
+        }
+        Loading(nameof(t.LoadingMarkZone), @"MARK_ZONE = (\d+)\*u", t.LoadingMarkZone, t.Unit);
+        Loading(nameof(t.LoadingMarkInline), @"MARK_INLINE = (\d+)\*u", t.LoadingMarkInline, t.Unit);
+        Loading(nameof(LayoutTokens.SkeletonSweepMilliseconds), @"SWEEP_MS, MARK_MS, MARK_STEP_MS = (\d+)", LayoutTokens.SkeletonSweepMilliseconds);
+        Loading(nameof(LayoutTokens.LoadingMarkMilliseconds), @"SWEEP_MS, MARK_MS, MARK_STEP_MS = \d+, (\d+)", LayoutTokens.LoadingMarkMilliseconds);
+        Loading(nameof(LayoutTokens.LoadingMarkStaggerMilliseconds), @"SWEEP_MS, MARK_MS, MARK_STEP_MS = \d+, \d+, (\d+)", LayoutTokens.LoadingMarkStaggerMilliseconds);
+        Loading(nameof(LayoutTokens.SkeletonSweepOpacity), @"SWEEP = ""rgba\(255,255,255,([\d.]+)\)", LayoutTokens.SkeletonSweepOpacity);
+        Loading(nameof(LayoutTokens.LoadingMarkOutlineOpacity), @"outline=""rgba\(255,255,255,([\d.]+)\)", LayoutTokens.LoadingMarkOutlineOpacity);
+        Loading(nameof(LayoutTokens.LoadingMarkInkOutlineOpacity), @"outline='rgba\(0,0,0,([\d.]+)\)", LayoutTokens.LoadingMarkInkOutlineOpacity);
+        Loading(nameof(LayoutTokens.LoadingMarkCornerRatio), @"border-radius:\{size\*([\d.]+)", LayoutTokens.LoadingMarkCornerRatio);
+        Loading(nameof(LayoutTokens.LoadingMarkPaddingRatio), @"pad = size\*([\d.]+)", LayoutTokens.LoadingMarkPaddingRatio);
+        Loading(nameof(LayoutTokens.LoadingMarkBandRatio), @"band = max\(u/2, size/(\d+)\)", 1 / LayoutTokens.LoadingMarkBandRatio);
+        Assert.Contains("line = max(u/2, fl(size/20)) if size < 12*u else u", loading);
+        Assert.Equal(t.Unit, t.LoadingMarkZoneOutline);
+        Assert.Equal(t.Unit / 2, t.LoadingMarkInlineOutline);
+        tokens.UnionWith([nameof(t.LoadingMarkZoneOutline), nameof(t.LoadingMarkInlineOutline)]);
+
         AssertMembers(typeof(LayoutTokens), tokens.Concat(NotInSpec.Keys));
         AssertMembers(typeof(LayoutColors), colors);
         Assert.Empty(tokens.Intersect(NotInSpec.Keys));
