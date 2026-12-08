@@ -90,6 +90,10 @@ rather than leaving them transparent so they cost nothing while hidden.
    carries every track), as the official TV app does; packages (remux, transcode) still replan. The local
    switch still pauses briefly (the wrapper flushes and seeks; fork measuring since bale.92) and its wait never
    counts as a stall (2b324af2, 2026-12-08).
+   A direct play opens on the planned audio track (wrapper key `bale_audio_ordinal`, the catalog ordinal = the
+   N-th audio stream in container order; 1d628261), so no switch runs at open: a switch right after an open from
+   position 0 made Media Foundation restart at 11 ms forever and the start fell back to a remux (12-08). The
+   after-open selection only confirms the track by stream index, and switches only when the chosen stream did not open.
    Options panel verified on 0.1.577 (Blu-ray movie with chapters): Menu opens it with Info focused
    (MOVIE · 2016, title, 1:41:31, HDR10/1080p, Direct play · HEVC · DTS 5.1 · English · Chapter 02);
    Chapters lists 01-07 with times, Chapter 04 seeked to 25:55 and closed. Bumpers on the same
