@@ -402,11 +402,11 @@ def settings_choice_cycle():
 # ---------- Settings → Subtitles (B.2 item 8 rows, owner 12-07): groups, panels, dimmed locked rows ----------
 SUB_ROWS = [("", [("Language", "English", 1), ("Behaviour", "Auto", 1), ("Forced subtitles", "On", 0)]),
             ("Metadata", [("Metadata language", "Server default", 1)]),
-            ("Look", [("Use device settings", "On", 0), ("Only on this device", "Off", 0), ("Font size", "Medium", 1),
+            ("Look", [("Use Xbox caption settings", "On", 0), ("Keep look on this Xbox only", "Off", 0), ("Font size", "Medium", 1),
                       ("Font", "Default", 1), ("Colour", "White", 1), ("Opacity", "100 %", 1), ("Outline", "On", 0),
                       ("Outline colour", "Black", 1), ("Background style", "None", 1), ("Background opacity", "75 %", 1),
                       ("Background colour", "Black", 1), ("Position", "Bottom", 1), ("Reset look", "", 0)])]
-SUB_LOCKED = {"Only on this device", "Font size", "Font", "Colour", "Opacity", "Outline", "Outline colour",
+SUB_LOCKED = {"Keep look on this Xbox only", "Font size", "Font", "Colour", "Opacity", "Outline", "Outline colour",
               "Background style", "Background opacity", "Background colour", "Position"}
 
 
@@ -420,6 +420,11 @@ def settings_subtitles(focus="Language", scroll=0, help_text="", name="x-setting
             if y > y0 - cap:
                 o.append(f"<div class='a cap' style='left:{x+8*C.u}px;top:{y}px;color:{C.TERTIARY};letter-spacing:.06em;text-transform:uppercase'>{head}</div>")
             y += cap + C.G_S
+            if head == "Look":
+                sh = 2*C.BTN_H
+                if y >= y0 - 1 and y + sh <= C.B - cap - C.G_M:
+                    o.append(f"<div class=a style='left:{x}px;top:{y}px;width:{rw}px;height:{sh}px;border-radius:{C.BTN_H/2}px;background:linear-gradient(135deg,#3a4150,#1d222b);display:flex;align-items:flex-end;justify-content:center;padding-bottom:{C.G_M}px'><span style='font-size:{C.TXT['body'][0]*1.15}px;font-weight:600;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000'>Subtitles will look like this</span></div>")
+                y += sh + C.G_S
         for k, v, panel in rows:
             if y >= y0 - 1 and y + C.BTN_H <= C.B - cap - C.G_M:
                 f = k == focus; dim = k in SUB_LOCKED
@@ -507,7 +512,7 @@ if __name__ == "__main__":
     settings_choice_cycle()
     settings_subtitles(help_text="Used to pick a matching track when one is available.")
     settings_subtitles(focus="Font size", scroll=4*(C.BTN_H+C.G_S)+C.G_S+C.TXT['cap'][1]+C.G_S,
-                       help_text="Turn off Use device settings to change this.", name="x-settings-subtitles-look")
+                       help_text="Turn off Use Xbox caption settings to change this.", name="x-settings-subtitles-look")
     person2()
     personP1()
     personP2()

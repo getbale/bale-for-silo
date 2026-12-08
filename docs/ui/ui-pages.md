@@ -207,9 +207,11 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      Deinterlacing ›, Field rate ›; *Episodes* Auto-play next ›, Still watching ›, Next up ›, Skip intros ›, Skip
      credits ›; *Skip buttons* Back ›, Forward ›.
    - **Audio:** Audio language ›, Lossless audio, TrueHD / Atmos; passthrough rows join here later.
-   - **Subtitles:** Language ›, Behaviour ›, Forced subtitles; Metadata language ›; *Look* Use device settings, Only
-     on this device, Font size ›, Font ›, Colour ›, Opacity ›, Outline, Outline colour ›, Background style ›,
-     Background opacity ›, Background colour ›, Position › (dimmed while Use device settings is on,
+   - **Subtitles:** Language ›, Behaviour ›, Forced subtitles; Metadata language ›; *Look* a sample line that follows the
+     settings (as tvOS and Bale v1), Use Xbox caption settings (the console's caption style, Settings →
+     Accessibility → Closed captions; the label names the platform, e.g. "Use Apple TV caption settings"), Keep
+     look on this Xbox only (look not synced to the profile; locked while the platform style is used), Font size ›, Font ›, Colour ›, Opacity ›, Outline, Outline colour ›, Background style ›,
+     Background opacity ›, Background colour ›, Position › (dimmed while Use Xbox caption settings is on,
      PM-Settings-4: the row at 40 % opacity, 55 % with focus, so focus reads but the row still looks locked; the
      hint takes the help line), Reset look (confirms, label in the destructive red). Group headers are caption
      size, tertiary, upper case; the help line sits on the bottom safe edge and names the focused row's use
@@ -218,6 +220,8 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      rating; *Title pages* Title art ›; Theme music, Loop; App language ›.
    - **About:** App version (info); Diagnostics › (its own page); Privacy policy ›; Licences ›.
 
+   Labels say plainly what a row does; where tvOS's wording is vague, Bale renames (owner 12-07: "clean and
+   clear, not ambiguous"; "Use device settings" → "Use Xbox caption settings").
    Deviations from tvOS: Audio is its own category (passthrough will grow it; tvOS keeps it in Playback);
    Appearance replaces General, whose profile rows move to Account; Diagnostics is a row under About, not a
    category. Rows for features Bale has not built (theme music, app language, poster size, title art) stay hidden
