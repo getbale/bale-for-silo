@@ -72,6 +72,10 @@ public sealed class LayoutTokens
     public double PlayerStartBarHeight => _t.PlayerStartBarHeight;
     public double PlayerStartBlur => _t.PlayerStartBlur;
     public double PlayerStartLogoHeight => _t.PlayerStartLogoHeight;
+    // B.4 Loading, player buffering (owner 12-07): the start bar on the timeline's line over a bottom shade, black
+    // 55 % at the screen's bottom edge to clear 30u above the bar.
+    public const double PlayerBufferingShadeOpacity = 0.55;
+    public double PlayerBufferingShadeRise => 30 * Unit;
 
     public const double AppStartTrackOpacity = 0.12;
     public const double AppStartSegmentFraction = 0.40;
