@@ -36,6 +36,9 @@ generator outputs (not in Git). Newest decisions are added under their area.
 
 ## Pages (ui-spec B.2)
 
+- **Leave confirmation** (owner 12-08, render o-leave): Back on Home asks "Leave Bale?" (Stay / Leave, Stay
+  first, Back = Stay). A deliberate deviation: no official app confirms; stray Backs from a remote or a gamepad
+  closed the app too easily. Rejected: "Press Back again" notice (two quick Backs still quit).
 - **Top bar** everywhere the landing's bar, so it never moves between pages (12-04).
 - **Grid pages** (owner 12-04, option G1, render g1-aligned): replaces the bottom-anchored grid (v12-grids).
   Fade under the header instead of content behind it: owner-approved direction 12-04.

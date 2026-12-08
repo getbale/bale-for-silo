@@ -218,6 +218,11 @@ def main():
     body = f"<div class=t style='margin-top:{C.G_S}px;color:{C.TERTIARY}'>You'll need your server address and password to sign in again on this Xbox.</div>"
     page(background + dialog(C.sample("signout_title", "Sign out?"), body, [("Cancel", ""), ("Sign Out", "danger")]), "o-signout")
 
+    # Back on Home (owner 12-08, deviation: no official app confirms): Stay is focused first; Back = Stay.
+    home_background = "".join(C.home(False)).replace(" ring", "")
+    body = f"<div class=t style='margin-top:{C.G_S}px;color:{C.TERTIARY}'>Are you sure you want to leave the app?</div>"
+    page(home_background + dialog("Leave Bale?", body, [("Stay", ""), ("Leave", "")]), "o-leave")
+
     tracks = C.sample("long_subtitles", [("Off", "", "check")] + [(f"Track {i}", "SRT", "") for i in range(1, 14)])
     for name_, focus, first in (("o-subs-long-top", 0, 0), ("o-subs-long-mid", 7, 5)):
         html, fit, win = scroll_panel("Subtitles", tracks, focus, first)

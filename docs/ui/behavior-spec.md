@@ -125,7 +125,11 @@ Pages react to abstract inputs. Each platform maps its keys to them (§12).
 2. focus in the top bar or an opened menu → return focus to the page content (remembered place);
 3. on a pushed page (Detail, grid, Search, Settings, person) → pop to the previous page, which comes back as §7 says;
 4. on a landing page other than Home → Home (owner 12-02);
-5. on Home → leave the app. No exit confirmation (no official app has one).
+5. on Home → the **Leave Bale?** confirmation (owner 12-08, deviation: no official app confirms; render o-leave):
+   the standard dialog, title "Leave Bale?", message "Are you sure you want to leave the app?", buttons Stay
+   (focused first) and Leave (not destructive: nothing is lost). Back in the dialog = Stay, so repeated Backs never
+   quit. Leave closes the app. The same dialog stands in front of every other place where Back closes the app
+   (the profile picker and the account picker at start). The system's own exits (Xbox button, Guide) are untouched.
 
 - **BK-2 One press, one step.** Back never acts twice on one press, and a Back that arrives during a transition
   is dropped (FR-9).
