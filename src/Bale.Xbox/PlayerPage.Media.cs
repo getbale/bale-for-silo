@@ -67,6 +67,11 @@ public sealed partial class PlayerPage
         public long? PausedAt { get; set; }
         public FFmpegMediaSource? FfmpegSource { get; set; }
         /// <summary>
+        /// The audio track the wrapper feeds into Media Foundation's unchanged audio stream (bale.99 feed switch); MF's
+        /// own AudioTracks selection stays on the track it opened. Null when MF's selection is the playing track.
+        /// </summary>
+        public int? FedAudioIndex { get; set; }
+        /// <summary>
         /// The FFmpeg source's current streams for the UI thread (HUD, stats, debug readers): read at open, refreshed on
         /// the thread pool. The UI thread never calls the wrapper's locking members during playback (FfmpegStreamSnapshot).
         /// </summary>
@@ -863,6 +868,9 @@ public sealed partial class PlayerPage
             }).ToArray();
             PlaybackOriginalAudioSelection.Select(planIndex, catalog, mounted, ffmpeg is not null, index =>
             {
+                // Wrapper bale.99 (debug, switchinplace=on): feed the new track into the stream MF already plays, no MF switch.
+                if (TryFeedAudioSwitch(attempt, media, ffmpeg, index)) return;
+                media.FedAudioIndex = null;
                 // MediaPlayer reports a track it cannot open through the track itself (the engine through its state).
                 if (media.NativePlayer is not null && media.Item is { } item)
                 {
@@ -874,7 +882,7 @@ public sealed partial class PlayerPage
                 player.SelectAudio(index);
                 // The HUD's audio rows follow the wrapper's current stream; never read it here (UI thread).
                 media.FfmpegStreams?.RequestRefresh();
-            }, () => player.SelectedAudioIndex);
+            }, () => media.FedAudioIndex ?? player.SelectedAudioIndex);
         }
         catch (PlaybackAudioSelectionException) { throw; }
         catch (Exception) { throw new PlaybackAudioSelectionException(); }
@@ -891,6 +899,24 @@ public sealed partial class PlayerPage
     /// Wrapper bale.97 (ffmpeg-tune switchinplace=on): announce an audio switch right before the stream selection, so
     /// the wrapper answers the next Startings without a reader seek. Debug builds only; release compiles the call away.
     /// </summary>
+    /// <summary>
+    /// Wrapper bale.99 (ffmpeg-tune switchinplace=on): ask the wrapper to feed the picked track into the audio stream
+    /// Media Foundation already plays, so MF never switches streams (no Starting, no pipeline restart). True when the
+    /// wrapper switched; false (formats differ, key off, older wrapper, release build) leaves the normal MF switch.
+    /// The mounted index is the container audio ordinal: the mount lists every FFmpeg audio stream in container order.
+    /// </summary>
+    private static bool TryFeedAudioSwitch(Attempt attempt, Mount media, FFmpegMediaSource? ffmpeg, int index)
+    {
+#if DEBUG_SERVER
+        if (ffmpeg is null || !attempt.FfmpegTuning.AudioSwitchInPlace || !FfmpegAudioSwitch.Feed(ffmpeg, index)) return false;
+        media.FedAudioIndex = index;
+        media.FfmpegStreams?.RequestRefresh();
+        return true;
+#else
+        return false;
+#endif
+    }
+
     [System.Diagnostics.Conditional("DEBUG_SERVER")]
     private static void AnnounceAudioSwitch(Attempt attempt, FFmpegMediaSource? ffmpeg)
     {

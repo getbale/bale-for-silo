@@ -16,6 +16,27 @@ internal static class FfmpegAudioSwitch
     [DllImport("FFmpegInteropX.dll", ExactSpelling = true)]
     private static extern int bale_audio_switch_next(IntPtr source);
 
+    // Wrapper 2.1.0-bale.99: feed the audio stream Media Foundation already plays from the track with this container
+    // audio ordinal (needs bale_audio_switch_in_place=1). 0 = switched, 1 = not possible (formats differ, key off), -1 = error.
+    [DllImport("FFmpegInteropX.dll", ExactSpelling = true)]
+    private static extern int bale_audio_switch_feed(IntPtr source, int ordinal);
+
+    /// <summary>True when the wrapper now feeds that track; false means the caller does the normal MF switch.</summary>
+    internal static bool Feed(FFmpegMediaSource source, int ordinal)
+    {
+        try
+        {
+            var result = bale_audio_switch_feed(((WinRT.IWinRTObject)source).NativeObject.ThisPtr, ordinal);
+            Log.Info($"player: audio feed switch ordinal={ordinal} result={result}{(result == 0 ? "" : " (normal Media Foundation switch)")}");
+            return result == 0;
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
+        {
+            Log.Info("player: wrapper has no bale_audio_switch_feed (needs 2.1.0-bale.99)");
+            return false;
+        }
+    }
+
     internal static void Announce(FFmpegMediaSource source)
     {
         try
