@@ -459,7 +459,6 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
             selectedEditionId: selection.EditionId);
         _compactPlayback = values;
         SharedHero()?.ShowPlayback(values);
-        ShowSelectorDescriptions(values);
     }
 
     private void ShowFlags(ItemFlags flags)

@@ -116,10 +116,6 @@ public sealed partial class DetailPage
         Configure(MoreButton, ActionContent(Icon(LucidePaths.Ellipsis)), new Thickness(0));
         MoreButton.Width = tokens.ButtonHeight;
 
-        foreach (var selector in new[] { EditionSelector, VersionSelector, AudioSelector, SubtitleSelector })
-        {
-            Actions.Items.Remove(selector);
-        }
 
         Border Configure(Button button, UIElement content, Thickness padding, bool primary = false)
         {

@@ -4,11 +4,6 @@ using Bale.Core.Text;
 
 namespace Bale.Xbox.Views;
 
-public sealed partial class PersonBadgeView(string text)
-{
-    public string Text => text;
-}
-
 public sealed partial class PersonFilterView(PersonMediaFilter filter, bool selected) : INotifyPropertyChanged
 {
     private long? _count;

@@ -32,13 +32,9 @@ public sealed class MediaGridTests
     };
 
     [Theory]
-    [InlineData("SkylineLibraryBrowseGridPadding", "Posters", 6, 144, 124, 186)]
     [InlineData("SkylinePersonPagePadding", "Posters", 6, 144, 124, 186)]
     [InlineData("SkylineLibraryCollectionsInset", "Posters", 6, 144, 124, 186)]
     [InlineData("SkylineCatalogPagePadding", "Catalog", 8, 108, 88, 132)]
-    [InlineData("SkylinePersonalGridPadding", "Catalog", 8, 108, 88, 132)]
-    [InlineData("SkylinePersonalInlineGridPadding", "SavedList", 8, 108, 88, 132)]
-    [InlineData("SkylinePersonalGridPadding", "SavedList", 8, 108, 88, 132)]
     [InlineData("SkylineSearchResultsPadding", "Search", 6, 144, 124, 186)]
     public void EveryGridSharesTheRailFrameAndFitsItsFocus(string paddingKey, string preset,
         int columns, double pitch, double width, double height)
@@ -71,7 +67,6 @@ public sealed class MediaGridTests
         Assert.Equal(MediaCardKind.GridPoster, MediaGridSpec.Search.Kind);
         Assert.Equal(20, MediaGridLayout.ColumnGap);
         Assert.Equal(30, MediaGridLayout.RowGap);
-        Assert.Equal(MediaGridLayout.ColumnGap, Double("SkylineCardGap"));
     }
 
     [Theory]
@@ -263,17 +258,11 @@ public sealed class MediaGridTests
     public void HeadersSitAtTvosDistancesAboveTheirGrids()
     {
         var headroom = CardRailMetrics.GridTopInset;
-        // PersonDetailView.swift:403,408,493: portrait block → filmography 24, title → filters 10, filters → grid 14.
-        Assert.Equal(24, Double("SkylinePersonHeaderGap"));
-        Assert.Equal(10, Double("SkylinePersonFilmographyGap"));
-        Assert.Equal(14, Thickness("SkylinePersonHeaderMargin").Bottom + headroom);
-        // TVLibraryGridView.swift:166: Library Browse's controls 16 above the grid.
-        Assert.Equal(16, Thickness("SkylineLibraryBrowseControlsMargin").Bottom + headroom);
+        var person = File.ReadAllText(Path.Combine(SrcRoot, "PersonPage.LayoutV2.cs"));
+        Assert.Contains("Height = tokens.PersonFirstArtTop - tokens.FocusReach,", person);
+        Assert.Contains("PlaceHeaderElement(header, headingLine, tokens.PersonFilterTop);", person);
         // SiloTheme.padding 48 pt: a pushed page's title or controls 24 above its grid, History and secondary lists too.
         Assert.Equal(24, Thickness("SkylineCatalogHeaderMargin").Bottom + headroom);
-        Assert.Equal(24, Thickness("SkylinePersonalGridPadding").Top + headroom);
-        // WatchlistView.swift:193 / FavoritesView.swift:533: the saved lists' VStack spacing 40 pt.
-        Assert.Equal(20, Thickness("SkylinePersonalControlsMargin").Bottom + headroom);
         // FavoritesView.swift:568: the media kinds 14 pt apart.
         Assert.Equal(7, Double("SkylinePersonalMediaKindGap"));
     }

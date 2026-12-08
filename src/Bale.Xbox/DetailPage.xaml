@@ -39,7 +39,7 @@
     <DataTemplate x:Key="TrailerTemplate" x:DataType="views:TrailerView">
       <!-- The trailer shows a focus ring and keeps its resting size (TVTrailersRail.swift). -->
       <Grid>
-      <StackPanel x:Name="TrailerBody" Width="{x:Bind CardWidth}" Spacing="{StaticResource SkylineDetailPreviewTrailerGap}">
+      <StackPanel x:Name="TrailerBody" Width="{x:Bind CardWidth}">
         <Grid Width="{x:Bind CardWidth}" Height="{x:Bind CardHeight}">
           <Grid x:Name="CardSurface" CornerRadius="{StaticResource SkylineDetailCardRadius}" Background="{StaticResource SkylineCardPlaceholder}">
             <FontIcon Glyph="&#xE8B2;" Style="{StaticResource SkylineDetailTrailerPlaceholderStyle}" Visibility="{x:Bind PlaceholderVisibility}" />
@@ -86,11 +86,7 @@
               <Button x:Name="StartOverButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnStartOverClick"
                       AutomationProperties.Name="Start Over" Visibility="Collapsed" />
               <!-- TvPlaybackSelectorRow.kt: optional Layers (Edition), then Movie, VolumeUp and Chat. -->
-              <Button x:Name="EditionSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnEditionSelectorClick"
                       AutomationProperties.Name="Edition" Visibility="Collapsed" />
-              <Button x:Name="VersionSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnVersionSelectorClick" AutomationProperties.Name="Version" IsEnabled="False" />
-              <Button x:Name="AudioSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnAudioSelectorClick" AutomationProperties.Name="Audio" />
-              <Button x:Name="SubtitleSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnSubtitleSelectorClick" AutomationProperties.Name="Subtitles" />
               <Button x:Name="WatchlistButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnWatchlistClick" AutomationProperties.Name="Watchlist" />
               <Button x:Name="MoreButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnMoreClick" AutomationProperties.Name="More" />
             </ItemsControl>
@@ -141,20 +137,20 @@
 
         <StackPanel x:Name="SupportingSections" Margin="{StaticResource SkylineDetailLeafBodyInset}" Spacing="{StaticResource SkylineDetailSectionGap}">
           <controls:MediaRail x:Name="CastSection" Title="Cast &amp; Crew" Visibility="Collapsed"
-                              HeaderLayoutStyle="{StaticResource SkylineDetailRailHeaderLayoutStyle}" HeaderGap="{StaticResource SkylineDetailPreviewHeaderGap}" ListStyle="{StaticResource SkylineDetailCastRailStyle}"
+                              HeaderLayoutStyle="{StaticResource SkylineDetailRailHeaderLayoutStyle}" ListStyle="{StaticResource SkylineDetailCastRailStyle}"
                               ItemTemplate="{StaticResource CastTemplate}" />
 
           <controls:MediaRail x:Name="TrailersSection" Title="Trailers &amp; More" Visibility="Collapsed"
-                              HeaderLayoutStyle="{StaticResource SkylineDetailRailHeaderLayoutStyle}" HeaderGap="{StaticResource SkylineDetailPreviewHeaderGap}" ListStyle="{StaticResource SkylineDetailExtraRailStyle}"
+                              HeaderLayoutStyle="{StaticResource SkylineDetailRailHeaderLayoutStyle}" ListStyle="{StaticResource SkylineDetailExtraRailStyle}"
                               ItemTemplate="{StaticResource TrailerTemplate}" />
 
           <!-- The collection preview uses the same rail and adds an Explore-All end card. -->
-          <controls:MediaRail x:Name="CollectionsSection" HeaderLayoutStyle="{StaticResource SkylineDetailRailHeaderLayoutStyle}" HeaderGap="{StaticResource SkylineDetailPreviewHeaderGap}"
+          <controls:MediaRail x:Name="CollectionsSection" HeaderLayoutStyle="{StaticResource SkylineDetailRailHeaderLayoutStyle}"
                               ListStyle="{StaticResource SkylineDetailRelatedRailStyle}" ItemTemplateSelector="{StaticResource SkylineBrowseTileTemplates}"
                               />
 
           <controls:MediaRail x:Name="SimilarSection" Visibility="Collapsed"
-                              HeaderLayoutStyle="{StaticResource SkylineDetailRailHeaderLayoutStyle}" HeaderGap="{StaticResource SkylineDetailPreviewHeaderGap}" ListStyle="{StaticResource SkylineDetailRelatedRailStyle}"
+                              HeaderLayoutStyle="{StaticResource SkylineDetailRailHeaderLayoutStyle}" ListStyle="{StaticResource SkylineDetailRelatedRailStyle}"
                               ItemTemplate="{StaticResource SkylineMediaCardTemplate}"
                               />
           <Button x:Name="DetailsSection" Style="{StaticResource SkylineDetailFactsStopStyle}" Visibility="Collapsed"

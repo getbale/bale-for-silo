@@ -15,49 +15,15 @@ public sealed class Stage6DialogsAndPopoverTests
     private static readonly string XboxSrcRoot = Path.Combine(AppContext.BaseDirectory, "xbox-src");
 
     [Fact]
-    public void ActionPopoverPlacementPrefersTrailingSideAndClampsWithinInsets()
-    {
-        // Trigger near the left side of 960x540: opens on trailing side, top-aligned.
-        var trailing = ActionPopoverPlacement.Compute(
-            anchorLeft: 320, anchorTop: 220, anchorRight: 360,
-            panelWidth: ActionPopoverPlacement.PanelWidth, panelHeight: 160,
-            canvasWidth: 960, canvasHeight: 540);
-        Assert.Equal(368, trailing.X);
-        Assert.Equal(220, trailing.Y);
-        Assert.Equal(492, trailing.MaxHeight);
-        Assert.False(trailing.OpensLeft);
-
-        // Trigger near the right edge: falls back to leading side.
-        var leading = ActionPopoverPlacement.Compute(
-            anchorLeft: 700, anchorTop: 220, anchorRight: 740,
-            panelWidth: ActionPopoverPlacement.PanelWidth, panelHeight: 160,
-            canvasWidth: 960, canvasHeight: 540);
-        Assert.Equal(700 - ActionPopoverPlacement.AnchorGap - ActionPopoverPlacement.PanelWidth, leading.X);
-        Assert.Equal(220, leading.Y);
-        Assert.True(leading.OpensLeft);
-
-        // Trigger near the bottom: nudges upward to clear the 24 epx screen inset.
-        var nudged = ActionPopoverPlacement.Compute(
-            anchorLeft: 320, anchorTop: 440, anchorRight: 360,
-            panelWidth: ActionPopoverPlacement.PanelWidth, panelHeight: 160,
-            canvasWidth: 960, canvasHeight: 540);
-        Assert.Equal(540 - ActionPopoverPlacement.ScreenInset - 160, nudged.Y);
-        Assert.False(nudged.OpensLeft);
-    }
-
-    [Fact]
     public void SkylineModalDialogMatchesTvosConfirmationOverlayValues()
     {
         var theme = LoadXaml("Themes/Skyline.xaml");
         Assert.Equal("#9E000000", Resource(theme, "SkylineDialogScrim").Attribute("Color")?.Value);
         Assert.Equal("15", Resource(theme, "SkylineDialogRadius").Value);
         Assert.Equal("24,21,24,21", Resource(theme, "SkylineDialogInset").Value);
-        Assert.Equal("8", Resource(theme, "SkylineDialogActionGap").Value);
         Assert.Equal("130", Resource(theme, "SkylineDialogButtonWidth").Value);
-        Assert.Equal("160", Resource(theme, "SkylineDialogThreeButtonWidth").Value);
         Assert.Equal("410", Resource(theme, "SkylineDialogMessageMaxWidth").Value);
         Assert.Equal("11", Resource(theme, "SkylineDialogMessageSize").Value);
-        Assert.Equal("11", Resource(theme, "SkylineActionPopoverRowTextSize").Value);
 
         var card = Resource(theme, "SkylineDialogCardStyle");
         Assert.DoesNotContain(card.Elements(Ui + "Setter"), s => s.Attribute("Property")?.Value == "Width");
@@ -111,11 +77,6 @@ public sealed class Stage6DialogsAndPopoverTests
         var person = LoadXaml("PersonPage.xaml");
         Assert.DoesNotContain(person.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "BioButton" or "BioDialog" or "FullBio");
         Assert.Equal("SkylineModalDialog", Named(person, "BiographyReader").Name.LocalName);
-        var bio = Named(person, "Bio");
-        Assert.Equal("TextBlock", bio.Name.LocalName);
-        var bioStyle = Resource(LoadXaml("Themes/Skyline.xaml"), "SkylinePersonBioStyle");
-        Assert.Equal("7", Setter(bioStyle, "MaxLines"));
-
         var personV2 = File.ReadAllText(Path.Combine(XboxSrcRoot, "PersonPage.LayoutV2.cs"));
         Assert.Contains("LayoutV2.ConfigureSynopsisButton", personV2);
         Assert.Contains("BiographyReader.ShowReader", personV2);

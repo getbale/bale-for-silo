@@ -15,6 +15,8 @@ public sealed partial class TitleBlock : UserControl
 
     public TitleBlock() => InitializeComponent();
 
+    internal Grid TitleContainer => TitleSlot;
+    internal TextBlock Credit => CreditLine;
     internal StackPanel HeadingGroup => TextTitle;
     internal Image Logo => TitleLogo;
     internal TextBlock Overview => _v2Synopsis ?? Synopsis;

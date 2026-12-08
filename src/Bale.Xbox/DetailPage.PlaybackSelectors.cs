@@ -31,10 +31,6 @@ public sealed partial class DetailPage
     private Button? HeroButton(DetailHeroAction action) => action switch
     {
         DetailHeroAction.StartOver => StartOverButton,
-        DetailHeroAction.Edition => EditionSelector,
-        DetailHeroAction.Version => VersionSelector,
-        DetailHeroAction.Audio => AudioSelector,
-        DetailHeroAction.Subtitles => SubtitleSelector,
         DetailHeroAction.Watchlist => WatchlistButton,
         DetailHeroAction.More => MoreButton,
         DetailHeroAction.Trailer => _v2Trailer,
@@ -43,8 +39,7 @@ public sealed partial class DetailPage
 
     private static readonly DetailHeroAction[] HeroActions =
     [
-        DetailHeroAction.Play, DetailHeroAction.StartOver, DetailHeroAction.Edition, DetailHeroAction.Version,
-        DetailHeroAction.Audio, DetailHeroAction.Subtitles, DetailHeroAction.Watchlist, DetailHeroAction.More, DetailHeroAction.Trailer,
+        DetailHeroAction.Play, DetailHeroAction.StartOver, DetailHeroAction.Watchlist, DetailHeroAction.More, DetailHeroAction.Trailer,
     ];
 
     private DetailHeroAction? HeroActionOf(object? source)
@@ -61,10 +56,6 @@ public sealed partial class DetailPage
     private Button HeroEntry() => HeroButton(DetailHeroFocus.Entry(_heroAction,
         action => HeroButton(action) is { Visibility: Visibility.Visible, IsEnabled: true })) ?? PlayButton;
 
-    private void OnEditionSelectorClick(object sender, RoutedEventArgs e) => OpenSelectorMenu(PlaybackSelectorKind.Edition, EditionSelector, "Edition");
-    private void OnVersionSelectorClick(object sender, RoutedEventArgs e) => OpenSelectorMenu(PlaybackSelectorKind.Version, VersionSelector, "Version");
-    private void OnAudioSelectorClick(object sender, RoutedEventArgs e) => OpenSelectorMenu(PlaybackSelectorKind.Audio, AudioSelector, "Audio");
-    private void OnSubtitleSelectorClick(object sender, RoutedEventArgs e) => OpenSelectorMenu(PlaybackSelectorKind.Subtitles, SubtitleSelector, "Subtitles");
 
     private void OpenSelectorMenu(PlaybackSelectorKind kind, Button opener, string label, Controls.DetailMoreAction? parentRow = null)
     {
@@ -225,37 +216,5 @@ public sealed partial class DetailPage
         }
     }
 
-    private void ShowSelectorDescriptions(PlaybackSummaryValues values)
-    {
-        string? editionValue = null;
-        var versionValue = values.Version;
-        var versionChoice = false;
-        if (PlaybackDetail is { } detail)
-        {
-            // TVPlaybackSelectorRow.swift isVersionDisabled (owner, 2026-11-17; silo-android #906): Version stays in the
-            // row but is disabled, dimmed and skipped by focus without two files inside the edition. A series uses
-            // its Play episode; until that loads there is nothing to choose either.
-            versionChoice = PlaybackFormatting.SelectorIsInteractive(PlaybackSelectorKind.Version, detail, _playbackSelections.For(detail));
-            var selection = _playbackSelections.For(detail);
-            var version = PlaybackFormatting.SelectDisplayVersion(detail, selection);
-            var editions = PlaybackEditions.For(detail.Versions, detail.PlaybackVariants);
-            // TvPlaybackSelectorRow.kt: two or more edition keys and a resolved playable file show
-            // Edition. A series/season uses its identity-checked Play episode, never the container.
-            // Version keeps its Auto value: Auto picks inside the edition.
-            if (version is not null && PlaybackEditions.HasChoices(editions))
-                editionValue = PlaybackEditions.Current(editions, version)?.Label;
-        }
 
-        EditionSelector.Visibility = Visibility.Collapsed;
-        if (!versionChoice && SelectorMenu.IsOpen && _selectorOpener == VersionSelector) CloseSelectorMenu();
-        if (!versionChoice && VersionSelector.FocusState != FocusState.Unfocused) FocusAction(AudioSelector, FocusState.Keyboard);
-        VersionSelector.IsEnabled = versionChoice;
-        AutomationProperties.SetName(EditionSelector, SelectorDescription("Edition", editionValue));
-        AutomationProperties.SetName(VersionSelector, SelectorDescription("Version", versionValue));
-        AutomationProperties.SetName(AudioSelector, SelectorDescription("Audio", values.Audio));
-        AutomationProperties.SetName(SubtitleSelector, SelectorDescription("Subtitles", values.Subtitles));
-    }
-
-    private static string SelectorDescription(string label, string? value) =>
-        string.IsNullOrWhiteSpace(value) ? label : label + ", " + value;
 }

@@ -291,7 +291,7 @@ public sealed partial class RailView : UserControl
     }
 
     /// <summary>
-    /// Puts the row back on an offset saved when the page left (layout v1's tree restore): exactly that offset while the
+    /// Puts the row back on an offset saved when the page left: exactly that offset while the
     /// remembered card shows there (RailSlotLayout.RestoreOffset), else the nearest that shows it. No waits: the extent is exact.
     /// </summary>
     internal void PlaceSaved(double savedOffset, object? remembered)

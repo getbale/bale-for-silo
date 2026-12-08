@@ -2,7 +2,7 @@ using Windows.UI.Xaml;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>Restores Detail's XAML before the v1 layout is attached if the preview setup fails.</summary>
+/// <summary>Restores modal properties and detaches per-show handlers when the modal closes.</summary>
 internal sealed class LayoutV2Setup
 {
     private readonly Stack<Action> _undo = new();
@@ -27,7 +27,7 @@ internal sealed class LayoutV2Setup
         while (_undo.TryPop(out var undo))
         {
             try { undo(); }
-            catch (Exception ex) { Log.Error("Detail layout rollback", ex); }
+            catch (Exception ex) { Log.Error("Modal layout cleanup", ex); }
         }
     }
 }

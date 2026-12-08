@@ -54,7 +54,6 @@ public sealed class RailSlotLayoutTests
         Assert.Equal(width.ToString(CultureInfo.InvariantCulture), Token(prefix + "Width"));
         Assert.Equal(height.ToString(CultureInfo.InvariantCulture), Token(prefix + "Height"));
         var inset = HomeRowVirtualization.RailVerticalInset;
-        Assert.Equal(FormattableString.Invariant($"58,{inset},38,{inset}"), Token("SkylineBrowseSlotRailInset"));
         var (padding, margin) = CardRailMetrics.Layout(width, height, new RailInsets(58, inset, 38, inset));
         Assert.Equal(58, padding.Left);
         Assert.Equal(38, padding.Right);

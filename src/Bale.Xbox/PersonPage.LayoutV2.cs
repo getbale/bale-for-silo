@@ -48,11 +48,7 @@ public sealed partial class PersonPage
         Initials.VerticalAlignment = VerticalAlignment.Center;
         Initials.HorizontalAlignment = HorizontalAlignment.Center;
 
-        // Reparent the v1 text and filter controls so their handlers and bindings stay intact.
-        LegacyPortrait.Children.Remove(Initials);
-        LegacyIdentity.Children.Remove(PersonName);
-        LegacyWorksHeader.Children.Remove(Filters);
-
+        Header.Children.Clear();
         portrait.Children.Add(portraitBackground);
         portrait.Children.Add(Initials);
         portrait.Children.Add(_roundPhoto);

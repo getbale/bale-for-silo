@@ -86,7 +86,7 @@ internal static class DebugLayoutPreview
                 Override("SkylineTopBarInset", new Thickness(chrome, 28, chrome, 0));
                 OverrideInset("SkylineProfilePanelInset", new Thickness(0, 66, chrome, 0),
                     typeof(SkylinePanel), FrameworkElement.MarginProperty, "SkylineProfilePanelStyle");
-                Override("SkylineMarqueeInset", new Thickness(chrome, 0, 0, 0));
+
                 OverrideInset("SkylineBrowseRailInset", new Thickness(chrome, 7, content, 7),
                     typeof(ListView), RailLayout.ContentInsetProperty, "SkylineBrowseRailStyle");
                 OverrideInset("SkylineBrowseHeaderInset", new Thickness(chrome, 0, content, 0),
@@ -106,10 +106,10 @@ internal static class DebugLayoutPreview
                 OverrideInset("SkylineMediaRailHeaderInset", new Thickness(content, 0, content, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineMediaRailHeaderLayoutStyle");
                 // A grid container already contributes the final 20 epx horizontal gap.
-                Override("SkylineLibraryBrowseGridPadding", new Thickness(content, 108, 20, 40));
+
                 OverrideInset("SkylineLibraryCollectionsInset", new Thickness(content, 125, content - 20, 40),
                     typeof(ScrollViewer), Control.PaddingProperty, "SkylineCollectionsScrollerStyle");
-                Override("SkylinePersonalInlineGridPadding", new Thickness(content, 12, content - 20, 24));
+
                 OverrideInset("SkylinePersonalFallbackCaptionInset", new Thickness(content, 94, content, 0),
                     typeof(TextBlock), FrameworkElement.MarginProperty, "SkylinePersonalFallbackCaptionStyle");
                 Override("SkylinePersonPagePadding", new Thickness(content, 24, content - 20, 36));
@@ -117,14 +117,10 @@ internal static class DebugLayoutPreview
                 OverrideInset("SkylineProfileEditorInset", new Thickness(content, 30, content, 0),
                     typeof(Grid), FrameworkElement.MarginProperty, "SkylineProfileEditorLayoutStyle");
                 Override("SkylineCatalogPagePadding", new Thickness(pushed, 30, pushed - 20, 40));
-                Override("SkylinePersonalGridPadding", new Thickness(12, 11, 20, 40));
-                OverrideInset("SkylinePersonalHeaderInset", new Thickness(12, 94, content, 8),
-                    typeof(StackPanel), FrameworkElement.MarginProperty, "SkylinePersonalHeaderStyle");
+
                 OverrideInset("SkylineLibraryRefillWarningInset", new Thickness(content, 16, content, 16),
                     typeof(Border), Border.PaddingProperty, "SkylineLibraryRefillWarningStyle");
-                OverrideInset("SkylineLibraryAlphabetCollapsedMargin", new Thickness(0, 72, 16, 48),
-                    typeof(ScrollViewer), FrameworkElement.MarginProperty, "SkylineLibraryAlphabetRailStyle");
-                Override("SkylineLibraryAlphabetExpandedMargin", new Thickness(0, 110, 16, 80));
+
                 OverrideInset("SkylineAuthLayoutInset", new Thickness(auth, 30, auth, 30),
                     typeof(Grid), FrameworkElement.MarginProperty, "SkylineAuthLayoutStyle");
                 Override("SkylineSearchResultsPadding", new Thickness(content, 2, content - 20, 40));
@@ -138,8 +134,7 @@ internal static class DebugLayoutPreview
                 Override("SkylineDetailSeasonInset", new Thickness(detail, 4, detail, 4));
                 OverrideInset("SkylineDetailCastInset", new Thickness(detail, 6, detail, 6),
                     typeof(ListView), RailLayout.ContentInsetProperty, "SkylineDetailCastRailStyle");
-                OverrideInset("SkylineDetailEpisodeSkeletonInset", new Thickness(detail, 6, detail, 6),
-                    typeof(StackPanel), StackPanel.PaddingProperty, "SkylineDetailEpisodeSkeletonRailStyle");
+
                 OverrideInset("SkylineDetailNoEpisodesInset", new Thickness(detail, 8, detail, 8),
                     typeof(TextBlock), TextBlock.PaddingProperty, "SkylineDetailNoEpisodesStyle");
                 OverrideInset("SkylineDetailEpisodeRailInset", new Thickness(detail, 6, 0, 6),
@@ -156,7 +151,6 @@ internal static class DebugLayoutPreview
                     typeof(ListView), RailLayout.ContentInsetProperty, "SkylineRequestDetailRailStyle");
             }
 
-
             if (text == "floor")
             {
                 // D10 A/B comparison: tvOS sizes are now the default; "floor" restores Microsoft Xbox minimums (>=15 main, >=12 minor).
@@ -171,15 +165,8 @@ internal static class DebugLayoutPreview
                 const double trailerTitle = 15d;
                 const double trailerSecondary = 12d;
                 const double settingsHeader = 12.04d;
-                const double pickerSubtitle = 12.04d;
-                const double pickerSubtitleLine = 15.48d;
-                const double pickerHint = 12.04d;
-                const double pickerHintLine = 15.48d;
-                const double pickerDetail = 12.04d;
-                const double pickerDetailLine = 15.48d;
                 const double dialogMessage = 12.04d;
                 const double dialogMessageLine = 17d;
-                const double actionPopoverRow = 12d;
                 const double monoEyebrow = 12.04d;
                 const double collectionsEyebrow = 12.04d;
                 const double requestEyebrow = 12.04d;
@@ -213,26 +200,14 @@ internal static class DebugLayoutPreview
                     "SkylineDetailTrailerTitleStyle");
                 OverrideDouble("SkylineDetailTrailerSecondarySize", trailerSecondary, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineDetailTrailerSecondaryStyle");
+
+
                 OverrideDouble("SkylineSettingsGroupHeaderSize", settingsHeader, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineSettingsGroupHeaderStyle");
-                OverrideDouble("SkylineSettingsPickerSubtitleSize", pickerSubtitle, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineSettingsPickerSubtitleStyle");
-                OverrideDouble("SkylineSettingsPickerSubtitleLineHeight", pickerSubtitleLine, typeof(TextBlock), TextBlock.LineHeightProperty,
-                    "SkylineSettingsPickerSubtitleStyle");
-                OverrideDouble("SkylineSettingsPickerHintSize", pickerHint, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineSettingsPickerHintTextStyle");
-                OverrideDouble("SkylineSettingsPickerHintLineHeight", pickerHintLine, typeof(TextBlock), TextBlock.LineHeightProperty,
-                    "SkylineSettingsPickerHintTextStyle");
-                OverrideDouble("SkylineSettingsPickerDetailSize", pickerDetail, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineSettingsPickerDetailStyle");
-                OverrideDouble("SkylineSettingsPickerDetailLineHeight", pickerDetailLine, typeof(TextBlock), TextBlock.LineHeightProperty,
-                    "SkylineSettingsPickerDetailStyle");
                 OverrideDouble("SkylineDialogMessageSize", dialogMessage, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineDialogMessageStyle", "SkylineLinkQrAddressStyle");
                 OverrideDouble("SkylineDialogMessageLineHeight", dialogMessageLine, typeof(TextBlock), TextBlock.LineHeightProperty,
                     "SkylineDialogMessageStyle", "SkylineLinkQrAddressStyle");
-                OverrideDouble("SkylineActionPopoverRowTextSize", actionPopoverRow, typeof(Button), Control.FontSizeProperty,
-                    "SkylineActionPopoverRowStyle");
                 OverrideDouble("SkylineMonoEyebrowSize", monoEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineMonoEyebrowStyle", "SkylineLibraryCascadeHeaderStyle");
                 OverrideDouble("SkylineCollectionsEyebrowSize", collectionsEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,

@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal static class HomeRowVirtualization
 {
-    /// <summary>RowsScroller's viewport: the 540 epx canvas below SkylineLandingRowsInset's 270 epx marquee band.</summary>
+    /// <summary>Fallback viewport when a caller cannot measure its scroller.</summary>
     internal const double DefaultViewportHeight = 270.0;
 
     internal const double RailVerticalInset = 7.0;
