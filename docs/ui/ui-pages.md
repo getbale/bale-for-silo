@@ -60,7 +60,10 @@ the source's contrast colour), the score in bold badge text, no star and no sour
 "★ 7.9". At most two scores: the first two the server lists for the title, in the server's order (Silo's own are IMDb
 then TMDB). Sources Bale has no colours for use `other` and show the server's plain-text source name before the score
 inside the box; so do two shown sources that share colours (Rotten Tomatoes critic and audience). No third-party
-logos. Scores keep the server's scale (7.6, 95%).
+logos. Scores keep the server's scale (7.6, 95%). The list is always the server's: the title's `ratings` (IMDb, TMDB and the sources its administrator turned
+on), never one Bale picks (owner 12-08). Every hero (Home, library landings, Detail, episodes) shows the `ratings` of the
+title's detail once it has loaded; the raw IMDb/TMDB scores of a list row stand in only until then, and only on a server
+that sends no `ratings` at all.
 
 Details line, every page with the info box: "<credit> · <audio language> <channels> · Subtitles off|<language>
 · HD|4K", parts the page doesn't know are left out (a landing may not know the default audio or subtitle track); never
