@@ -21,4 +21,8 @@ internal static class LucidePaths
     internal const string Check = "M 20 6 9 17 l -5 -5";
     internal const string Ellipsis = "M 11 12 A 1 1 0 0 1 13 12 A 1 1 0 0 1 11 12 Z M 18 12 A 1 1 0 0 1 20 12 A 1 1 0 0 1 18 12 Z M 4 12 A 1 1 0 0 1 6 12 A 1 1 0 0 1 4 12 Z";
     internal const string Undo2 = "M 9 14 4 9 l 5 -5 M 4 9 h 10.5 a 5.5 5.5 0 0 1 5.5 5.5 a 5.5 5.5 0 0 1 -5.5 5.5 H 11";
+    internal const string GripVertical = "M 8 12 A 1 1 0 0 1 10 12 A 1 1 0 0 1 8 12 Z M 8 5 A 1 1 0 0 1 10 5 A 1 1 0 0 1 8 5 Z M 8 19 A 1 1 0 0 1 10 19 A 1 1 0 0 1 8 19 Z M 14 12 A 1 1 0 0 1 16 12 A 1 1 0 0 1 14 12 Z M 14 5 A 1 1 0 0 1 16 5 A 1 1 0 0 1 14 5 Z M 14 19 A 1 1 0 0 1 16 19 A 1 1 0 0 1 14 19 Z";
+    internal const string Eye = "M 2.062 12.348 a 1 1 0 0 1 0 -.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1 -19.876 0 M 9 12 A 3 3 0 0 1 15 12 A 3 3 0 0 1 9 12 Z";
+    internal const string EyeOff = "M 10.733 5.076 a 10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1 -1.444 2.49 M 14.084 14.158 a 3 3 0 0 1 -4.242 -4.242 M 17.479 17.499 a 10.75 10.75 0 0 1 -15.417 -5.151 1 1 0 0 1 0 -.696 10.75 10.75 0 0 1 4.446 -5.143 M 2 2 l 20 20";
+    internal const string ChevronsUpDown = "M 7 15 l 5 5 5 -5 M 7 9 l 5 -5 5 5";
 }

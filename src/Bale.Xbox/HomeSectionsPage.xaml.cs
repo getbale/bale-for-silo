@@ -1,248 +1,898 @@
 using Bale.Core;
 using Bale.Core.Browse;
-using Bale.Core.Settings;
+using Bale.Core.Layout;
+using Bale.Core.Settings.HomeSections;
+using Bale.Core.Text;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Windows.Foundation;
 using Windows.System;
+using Windows.UI.Text;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
+using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
+using Windows.UI.Xaml.Shapes;
 
 namespace Bale.Xbox;
 
-/// <summary>TvHomeSectionsEditor.kt: immediate local saves, same-row focus after moves, Done on entry.</summary>
+/// <summary>
+/// Customize Home (ui-pages.md B.2 item 8, Home sections; owner 12-08; tvOS TVHomeCustomizeOverlay.swift and
+/// HomeSectionsEditorModel.swift). The layout is the profile's, saved on the Silo server (scope home), so it follows the
+/// profile to every device; nothing is kept on this Xbox. One column of row cards, visible rows first, then the hidden
+/// group. At rest Up/Down move focus, Select grabs a row, Right opens its options; grabbed, Up/Down move it within the
+/// visible group, Select places it, Back puts it back. Back or Done saves once (ProfileHomeLayout's rule) and leaves; a
+/// failed save keeps the page open with an error on the hint line. Directions, Select and Back only.
+/// </summary>
 public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocus
 {
-    private readonly Rail _header;
-    private readonly Dictionary<string, HomeSectionEditorRow> _rows = new(StringComparer.Ordinal);
-    private IReadOnlyList<MediaRow> _available = [];
-    private HomeSectionLayout _layout = new();
+    private enum Mode { Loading, Rest, Grabbed, Options, Picker, Busy }
+
+    private const string RestHint = "Select to move this row · Right for row options · Back when done";
+    private const string GrabbedHint = "Up or Down to move · Select to place · Back to cancel";
+    private const string PanelHint = "Select to choose · Back to close";
+
+    private static readonly HomeSectionsLayout Layout = HomeSectionsLayout.Xbox;
+    private static LayoutTokens Tokens => Layout.Tokens;
+
+    private readonly Dictionary<string, RowCard> _cards = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MediaRow> _previews = new(StringComparer.Ordinal);
+    private readonly StackPanel _list = new();
+    private readonly ScrollViewer _scroller = new();
+    private readonly TextBlock _hiddenHeading = new();
+    private readonly TextBlock _message = new();
+    private readonly TextBlock _hint = new();
+    private readonly Button _addPill = new() { Content = "Add row" };
+    private readonly Button _optionsPill = new() { Content = "Options" };
+    private readonly Button _donePill = new() { Content = "Done" };
+    private readonly Border _panel = new();
+    private readonly StackPanel _panelItems = new();
+    private readonly ScrollViewer _panelScroller = new();
+
     private SiloClient? _client;
     private string? _profileId;
-    private CancellationTokenSource? _read;
-    private bool _editing;
+    private HomeSectionsEditor? _editor;
+    private CancellationTokenSource? _work;
+    private Mode _mode = Mode.Loading;
+    private IReadOnlyList<ProfileSectionRow>? _beforeGrab;
+    private string? _focusedId;
+    private Button? _lastPill;
+    private Button? _panelReturn;
+    private string? _error;
+    private bool _built;
     private bool _active;
-    private bool _closing;
     private bool _backPressed;
 
     public HomeSectionsPage()
     {
         InitializeComponent();
-        _header = Rail.Attach(HeaderActions);
-        _header.Pin = false;
-        _header.Remembered = DoneButton;
         Loaded += (_, _) => RestoreFocus();
+        ResetPrompt.Confirmed += () => _ = ResetAsync();
+        ResetPrompt.Dismissed += () => FocusPill(_optionsPill);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        Build();
         _active = true;
         _client = Session.Client;
         _profileId = _client?.ProfileId;
-        if (_client is not { } client || _profileId is null)
-        {
-            StatusMessage.Text = "Silo couldn’t refresh the Home rows. Try again when the server is reachable.";
-            return;
-        }
-        _layout = HomeSectionSettings.Load(client);
-        if (HomeSectionSettings.TryGetRows(client, out var rows) && rows.Count > 0)
-        {
-            _available = rows;
-            UpdateRows();
-        }
-        else _ = ReadRowsAsync(client, _profileId);
+        _ = LoadAsync();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         _active = false;
-        _read?.Cancel();
+        _work?.Cancel();
         base.OnNavigatedFrom(e);
     }
 
-    private bool OwnsEditor => _active && !_closing && ReferenceEquals(Frame?.Content, this)
-        && ReferenceEquals(_client, Session.Client) && _client?.ProfileId == _profileId;
+    private bool Owns => _active && ReferenceEquals(Frame?.Content, this) && _client is not null
+        && ReferenceEquals(_client, Session.Client) && _client.ProfileId == _profileId;
 
-    private async Task ReadRowsAsync(SiloClient client, string profileId)
+    // ---------- Building ----------
+
+    private void Build()
     {
-        using var read = new CancellationTokenSource();
-        _read = read;
+        if (_built) return;
+        _built = true;
+        UseLayoutRounding = false;
+        Root.Background = Brush(LayoutColors.PageBackground);
+
+        var title = Text("Customize Home", Tokens.PageTitle, LayoutColors.TextPrimary);
+        title.FontWeight = FontWeights.Bold;
+        title.VerticalAlignment = VerticalAlignment.Top;
+        title.HorizontalAlignment = HorizontalAlignment.Left;
+        title.Margin = new Thickness(Tokens.ContentLeft, Layout.TitleTop, 0, 0);
+        Root.Children.Insert(0, title);
+
+        var pills = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = Tokens.GapSmall,
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, Layout.PillsTop, Tokens.Platform.Width - Tokens.ContentRight, 0),
+        };
+        foreach (var pill in new[] { _addPill, _optionsPill, _donePill })
+        {
+            LayoutV2Pill.Attach(pill, V2PillTemplateSource.Template);
+            pill.GotFocus += (_, _) =>
+            {
+                _lastPill = pill;
+                ShowHint();
+            };
+            pills.Children.Add(pill);
+        }
+        _addPill.Click += (_, _) => _ = OpenPickerAsync();
+        _optionsPill.Click += (_, _) => OpenPageOptions();
+        _donePill.Click += (_, _) => OnBack();
+        Root.Children.Insert(1, pills);
+
+        // The list runs from the first art line to one medium gap above the hint; rows scroll inside it.
+        _scroller.VerticalAlignment = VerticalAlignment.Top;
+        _scroller.Margin = new Thickness(Tokens.ContentLeft - Tokens.FocusReach, Layout.ListTop - Tokens.FocusReach,
+            Tokens.Platform.Width - Tokens.ContentRight - Tokens.FocusReach, 0);
+        _scroller.Height = Layout.ListBottom - Layout.ListTop + 2 * Tokens.FocusReach;
+        _scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        _scroller.HorizontalScrollMode = ScrollMode.Disabled;
+        _scroller.IsTabStop = false;
+        _list.Padding = new Thickness(Tokens.FocusReach);
+        _list.Spacing = Layout.CardGap;
+        SettingsScroll.OwnBringIntoView(_list);
+        _scroller.Content = _list;
+        Root.Children.Insert(2, _scroller);
+
+        _hiddenHeading.FontFamily = LayoutV2.Inter;
+        LayoutV2.TextLine(_hiddenHeading, Tokens.Caption);
+        _hiddenHeading.Foreground = Brush(LayoutColors.TextTertiary);
+        _hiddenHeading.CharacterSpacing = 60; // the render's .06em letter spacing on the group heading
+        _hiddenHeading.Margin = new Thickness(Layout.HiddenHeadingInset, Tokens.GapSmall, 0, 0);
+
+        _message.FontFamily = LayoutV2.Inter;
+        LayoutV2.TextLine(_message, Tokens.Body);
+        _message.Foreground = Brush(LayoutColors.TextSecondary);
+        _message.VerticalAlignment = VerticalAlignment.Top;
+        _message.Margin = new Thickness(Tokens.ContentLeft, Layout.ListTop, Tokens.Platform.Width - Tokens.ContentRight, 0);
+        Root.Children.Insert(3, _message);
+
+        _hint.FontFamily = LayoutV2.Inter;
+        LayoutV2.TextLine(_hint, Tokens.Caption);
+        _hint.VerticalAlignment = VerticalAlignment.Top;
+        _hint.Margin = new Thickness(Tokens.ContentLeft, Layout.HintTop, Tokens.Platform.Width - Tokens.ContentRight, 0);
+        Root.Children.Insert(4, _hint);
+
+        // Row options and the Add row list: a panel on the page's overlay layer, at the row's (or pill's) right end.
+        _panel.Width = Layout.OptionsWidth;
+        _panel.Padding = new Thickness(Layout.OptionsPadding);
+        _panel.CornerRadius = new CornerRadius(Layout.OptionsRadius);
+        _panel.Background = Brush(LayoutColors.PanelSurface);
+        _panel.Visibility = Visibility.Collapsed;
+        _panelItems.Spacing = 0;
+        _panelItems.Padding = new Thickness(Tokens.FocusReach);
+        _panelScroller.Content = _panelItems;
+        _panelScroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        _panelScroller.IsTabStop = false;
+        _panelScroller.Margin = new Thickness(-Tokens.FocusReach);
+        SettingsScroll.OwnBringIntoView(_panelItems);
+        _panel.Child = _panelScroller;
+        Overlay.Children.Add(_panel);
+        UiShadow.Attach(_panel, _panel, LayoutV2.FloatingSurfaceShadow);
+        ShowHint();
+    }
+
+    // ---------- Loading ----------
+
+    private async Task LoadAsync()
+    {
+        if (_client is not { } client) return;
+        _work?.Cancel();
+        using var work = new CancellationTokenSource();
+        _work = work;
+        SetMode(Mode.Loading);
+        _message.Text = "Loading Home rows…";
+        _message.Visibility = Visibility.Visible;
+        if (HomeRowsSnapshot.TryGet(client, out var shown)) Preview(shown);
+        else _ = PreviewAsync(client, work.Token);
         try
         {
-            var rows = await client.Browse.LoadHomeAsync(ArtworkWidths.Tv1080, read.Token);
-            if (!OwnsEditor || read.IsCancellationRequested || client.ProfileId != profileId) return;
-            _available = rows;
-            HomeSectionSettings.Remember(client, profileId, rows);
-            UpdateRows();
+            var read = await client.HomeSections.LoadAsync(work.Token);
+            if (!Owns || work.IsCancellationRequested) return;
+            _editor = new HomeSectionsEditor(read.Rows, read.Saved);
+            _error = null;
+            _message.Visibility = Visibility.Collapsed;
+            SetMode(Mode.Rest);
+            Rebuild();
+            FocusFirstRow();
         }
-        catch (OperationCanceledException) when (read.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (work.IsCancellationRequested) { }
         catch (Exception error)
         {
-            if (!OwnsEditor || read.IsCancellationRequested) return;
-            Log.Error("Home section editor load", error);
-            StatusMessage.Text = "Silo couldn’t refresh the Home rows. Try again when the server is reachable.";
-            StatusMessage.Visibility = Visibility.Visible;
+            if (!Owns || work.IsCancellationRequested) return;
+            Log.Error("Home sections load", error);
+            _message.Text = "Couldn’t load your Home rows. Try again when the server is reachable.";
+            _message.Visibility = Visibility.Visible;
+            SetMode(Mode.Rest);
+            FocusPill(_donePill);
         }
-        finally { if (ReferenceEquals(_read, read)) _read = null; }
+        finally { if (ReferenceEquals(_work, work)) _work = null; }
     }
 
-    private void UpdateRows()
+    // Counts and thumbnails come from Home's own rows; the editor works without them.
+    private async Task PreviewAsync(SiloClient client, CancellationToken cancellation)
     {
-        var sections = _layout.Arrange(_available, includingHidden: true);
-        var ids = sections.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var id in _rows.Keys.Where(id => !ids.Contains(id)).ToList())
+        try
         {
-            SectionRows.Children.Remove(_rows[id]);
-            _rows.Remove(id);
+            var rows = await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, cancellation);
+            if (!Owns || cancellation.IsCancellationRequested) return;
+            HomeRowsSnapshot.Remember(client, _profileId, rows);
+            Preview(rows);
         }
-        for (var index = 0; index < sections.Count; index++)
+        catch (Exception error) when (error is not OperationCanceledException)
         {
-            var section = sections[index];
-            if (!_rows.TryGetValue(section.Id, out var row))
-            {
-                row = new HomeSectionEditorRow();
-                row.Activated += OnRowActivated;
-                row.GotFocus += OnRowFocused;
-                _rows.Add(section.Id, row);
-            }
-            if (SectionRows.Children.IndexOf(row) != index)
-            {
-                SectionRows.Children.Remove(row);
-                SectionRows.Children.Insert(index, row);
-            }
-            row.Update(section, _layout, _editing, index, sections.Count);
+            Log.Info($"Home sections preview read failed type={error.GetType().Name}");
         }
-        EditButton.IsEnabled = sections.Count > 1;
-        StatusMessage.Text = "Home has no populated rows to arrange yet.";
-        StatusMessage.Visibility = sections.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EditorFooter.Visibility = sections.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        catch (OperationCanceledException) { }
     }
 
-    private void OnRowActivated(HomeSectionEditorRow row, int action)
+    private void Preview(IReadOnlyList<MediaRow> rows)
     {
-        if (!OwnsEditor || _client is null || _profileId is null) return;
-        var next = action == 0 ? _layout.WithVisible(row.SectionId, _layout.HiddenSectionIds.Contains(row.SectionId))
-            : _layout.Move(_available, row.SectionId, action);
-        if (ReferenceEquals(next, _layout)) return;
-        if (!HomeSectionSettings.Save(_client, _profileId, next))
+        foreach (var row in rows) _previews[row.Id] = row;
+        foreach (var (id, card) in _cards)
+            if (_previews.TryGetValue(id, out var preview)) card.SetPreview(preview);
+    }
+
+    // ---------- Rows ----------
+
+    private void Rebuild()
+    {
+        if (_editor is not { } editor) return;
+        var display = editor.DisplayRows;
+        var visible = editor.VisibleRows.Count;
+        var ids = display.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in _cards.Keys.Where(id => !ids.Contains(id)).ToList()) _cards.Remove(gone);
+
+        _list.Children.Clear();
+        for (var index = 0; index < display.Count; index++)
         {
-            // Do not make an unsaved preference look persisted, or lose the current control's focus.
-            SaveError.Text = "Bale couldn’t save Home sections on this Xbox. Try again.";
-            SaveError.Visibility = Visibility.Visible;
+            var row = display[index];
+            if (index == visible)
+            {
+                _hiddenHeading.Text = $"HIDDEN ({display.Count - visible})";
+                _list.Children.Add(_hiddenHeading);
+            }
+            if (!_cards.TryGetValue(row.Id, out var card))
+            {
+                card = new RowCard(this, row.Id);
+                _cards[row.Id] = card;
+                if (_previews.TryGetValue(row.Id, out var preview)) card.SetPreview(preview);
+            }
+            card.Update(row);
+            _list.Children.Add(card.Button);
+        }
+        if (display.Count == 0)
+        {
+            _message.Text = "No rows on this page yet. Select Add row to add your first row.";
+            _message.Visibility = Visibility.Visible;
+        }
+        else if (_mode != Mode.Loading && _message.Visibility == Visibility.Visible && _editor is not null) _message.Visibility = Visibility.Collapsed;
+        PaintAll();
+    }
+
+    private void PaintAll()
+    {
+        foreach (var card in _cards.Values) card.Paint(_mode == Mode.Grabbed && card.Id == _focusedId);
+    }
+
+    private List<RowCard> OrderedCards() => _editor?.DisplayRows.Select(row => _cards[row.Id]).ToList() ?? [];
+
+    private void FocusFirstRow()
+    {
+        if (OrderedCards().FirstOrDefault() is { } first) FocusCard(first.Id);
+        else FocusPill(_addPill);
+    }
+
+    private void FocusCard(string id)
+    {
+        if (!_cards.TryGetValue(id, out var card)) return;
+        _focusedId = id;
+        FocusRetry.Until(this, () => !Owns || card.Button.Focus(FocusState.Keyboard) && card.Button.FocusState != FocusState.Unfocused);
+    }
+
+    private void FocusPill(Button pill)
+    {
+        _lastPill = pill;
+        FocusRetry.Until(this, () => !Owns || pill.Focus(FocusState.Keyboard) && pill.FocusState != FocusState.Unfocused);
+    }
+
+    private void OnCardFocused(RowCard card)
+    {
+        _focusedId = card.Id;
+        card.Paint(_mode == Mode.Grabbed);
+        Reveal(card.Button);
+        ShowHint();
+    }
+
+    private void Reveal(FrameworkElement element)
+    {
+        // Rows reveal vertically only, keeping the focus ring inside the list.
+        var top = element.TransformToVisual(_list).TransformPoint(new Point()).Y - Tokens.FocusReach;
+        var bottom = top + element.ActualHeight + 2 * Tokens.FocusReach;
+        var offset = _scroller.VerticalOffset;
+        if (top < offset) _scroller.ChangeView(null, top, null, disableAnimation: true);
+        else if (bottom > offset + _scroller.ViewportHeight)
+            _scroller.ChangeView(null, bottom - _scroller.ViewportHeight, null, disableAnimation: true);
+    }
+
+    private void OnCardSelected(RowCard card)
+    {
+        if (!Owns || _editor is null) return;
+        if (_mode == Mode.Grabbed)
+        {
+            Place();
             return;
         }
-        SaveError.Visibility = Visibility.Collapsed;
-        _layout = next;
-        UpdateRows();
-        if (action != 0)
+        if (_mode != Mode.Rest) return;
+        // A hidden row has no place in the visible order: Select opens its options (Show row, Move to top).
+        if (card.Row.Hidden)
         {
-            var arranged = _layout.Arrange(_available, includingHidden: true);
-            var index = arranged.ToList().FindIndex(section => section.Id == row.SectionId);
-            // TvHomeSectionsEditor.move: keep the same section; endpoints focus the enabled arrow.
-            action = index == 0 ? 1 : index == arranged.Count - 1 ? -1 : action;
+            OpenRowOptions(card);
+            return;
         }
-        FocusRow(row, action);
+        _beforeGrab = _editor.Rows;
+        SetMode(Mode.Grabbed);
+        PaintAll();
     }
 
-    private void OnEditClick(object sender, RoutedEventArgs e)
+    private void Place()
     {
-        _editing = !_editing;
-        EditButton.Content = _editing ? "Done Editing" : "Edit";
-        EditorDescription.Text = _editing ? "Move rows into your preferred order." : "Choose which rows appear on Home.";
-        EditorFooter.Text = _editing ? "Use the arrow buttons to move rows. The new order saves immediately."
-            : "Open eye: visible on Home. Closed eye: hidden. Hidden rows leave no gap.";
-        UpdateRows();
-        FocusHeader(EditButton);
+        _beforeGrab = null;
+        SetMode(Mode.Rest);
+        PaintAll();
     }
 
-    private void OnDoneClick(object sender, RoutedEventArgs e) => OnBack();
+    private void CancelGrab()
+    {
+        if (_beforeGrab is { } before) _editor?.Restore(before);
+        _beforeGrab = null;
+        SetMode(Mode.Rest);
+        var id = _focusedId;
+        Rebuild();
+        if (id is not null) FocusCard(id);
+    }
+
+    private void MoveGrabbed(int step)
+    {
+        if (_editor is null || _focusedId is not { } id || !_editor.Move(id, step)) return;
+        Rebuild();
+        FocusCard(id);
+    }
+
+    // ---------- Options panels ----------
+
+    private void OpenRowOptions(RowCard card)
+    {
+        if (_editor is null || _mode != Mode.Rest) return;
+        var row = card.Row;
+        var visible = _editor.VisibleRows;
+        var items = new List<(string Label, bool Destructive, Action Act)>
+        {
+            (row.Hidden ? "Show row" : "Hide row", false, () => Edit(row.Id, editor => editor.SetHidden(row.Id, !row.Hidden))),
+        };
+        if (row.Hidden || visible.FirstOrDefault()?.Id != row.Id)
+            items.Add(("Move to top", false, () => Edit(row.Id, editor => editor.MoveToTop(row.Id))));
+        if (!row.Hidden && visible.LastOrDefault()?.Id != row.Id)
+            items.Add(("Move to bottom", false, () => Edit(row.Id, editor => editor.MoveToBottom(row.Id))));
+        if (row.IsCustom)
+            items.Add(("Delete row", true, () => Edit(null, editor => editor.RemoveCustom(row.Id))));
+        ShowPanel(card.Button, items.Select(item => PanelItem(item.Label, item.Destructive, null, item.Act)).ToList(), Mode.Options);
+    }
+
+    private void OpenPageOptions()
+    {
+        if (_mode != Mode.Rest || _client is null) return;
+        ShowPanel(_optionsPill, (UIElement[])[PanelItem("Reset to server default", true, null, () =>
+        {
+            ClosePanel(focusReturn: false);
+            // TVHomeCustomizeOverlay: the reset confirms first (home.customize.resetConfirm*).
+            ResetPrompt.Show("Reset to Server Default?",
+                "This restores the server’s default rows and order for your profile.", "Reset Layout");
+        })], Mode.Options);
+    }
+
+    private async Task OpenPickerAsync()
+    {
+        if (_mode != Mode.Rest || _editor is null || _client is not { } client) return;
+        SetMode(Mode.Busy);
+        _hint.Text = "Loading rows you can add…";
+        AddRowCatalog catalog;
+        try { catalog = await client.HomeSections.AddRowCatalogAsync(); }
+        catch (Exception error)
+        {
+            Log.Error("Home sections picker", error);
+            catalog = new AddRowCatalog(HomeSectionsFeed.CuratedRecipes, [], []);
+        }
+        if (!Owns || _editor is not { } editor) return;
+        SetMode(Mode.Rest);
+
+        // TVHomeCustomizeOverlay's sources: the recipe gallery by category, then Your Collections, Server Collections.
+        var items = new List<UIElement>();
+        string? group = null;
+        foreach (var recipe in catalog.Recipes)
+        {
+            if (recipe.Group != group) items.Add(PanelHeading(group = recipe.Group));
+            var added = editor.IsRecipePresent(recipe.SectionType, recipe.Config);
+            items.Add(PanelItem(recipe.Title, false, added ? "Added" : recipe.Description,
+                added ? null : () => Add(editor => editor.AddRecipe(recipe.SectionType, recipe.Title, recipe.Config))));
+        }
+        AddCollections("Your Collections", catalog.Personal);
+        AddCollections("Server Collections", catalog.Server);
+        ShowPanel(_addPill, items, Mode.Picker, wide: true);
+
+        void AddCollections(string heading, IReadOnlyList<CollectionChoice> collections)
+        {
+            if (collections.Count == 0) return;
+            items.Add(PanelHeading(heading));
+            foreach (var collection in collections)
+            {
+                var added = editor.IsCollectionPresent(collection.CollectionId, collection.IsUserCollection);
+                items.Add(PanelItem(collection.Title, false, added ? "Added" : collection.Detail, added ? null : () =>
+                    Add(e => e.AddCollection(collection.CollectionId, collection.Title, collection.IsUserCollection))));
+            }
+        }
+    }
+
+    private void ShowPanel(FrameworkElement anchor, IReadOnlyList<UIElement> items, Mode mode, bool wide = false)
+    {
+        _panelItems.Children.Clear();
+        foreach (var item in items) _panelItems.Children.Add(item);
+        if (_panelItems.Children.OfType<Button>().FirstOrDefault() is not { } first) return;
+        _panelReturn = anchor as Button;
+        // Row options sit at the row's right end; the Add row list is the list's width, from the first art line.
+        var width = wide ? Tokens.ContentWidth : Layout.OptionsWidth;
+        var top = wide ? Layout.ListTop : anchor.TransformToVisual(Root).TransformPoint(new Point()).Y;
+        if (!wide && ReferenceEquals(anchor, _optionsPill)) top = Layout.ListTop;
+        _panel.Width = width;
+        _panel.MaxHeight = Layout.ListBottom - top;
+        _panelScroller.MaxHeight = _panel.MaxHeight - 2 * Layout.OptionsPadding + 2 * Tokens.FocusReach;
+        Canvas.SetLeft(_panel, Tokens.ContentRight - width);
+        Canvas.SetTop(_panel, top);
+        _panel.Visibility = Visibility.Visible;
+        _panel.UpdateLayout();
+        // A panel that would cross the list's bottom moves up to end on it.
+        var overflow = top + _panel.ActualHeight - Layout.ListBottom;
+        if (overflow > 0) Canvas.SetTop(_panel, Math.Max(Layout.ListTop, top - overflow));
+        SetMode(mode);
+        _panelScroller.ChangeView(null, 0, null, disableAnimation: true);
+        FocusRetry.Until(this, () => !Owns || first.Focus(FocusState.Keyboard) && first.FocusState != FocusState.Unfocused);
+    }
+
+    private void ClosePanel(bool focusReturn = true)
+    {
+        _panel.Visibility = Visibility.Collapsed;
+        _panelItems.Children.Clear();
+        SetMode(Mode.Rest);
+        if (!focusReturn) return;
+        if (_panelReturn is { } pill && (ReferenceEquals(pill, _addPill) || ReferenceEquals(pill, _optionsPill))) FocusPill(pill);
+        else if (_focusedId is { } id && _cards.ContainsKey(id)) FocusCard(id);
+        else FocusFirstRow();
+    }
+
+    private TextBlock PanelHeading(string text)
+    {
+        var heading = Text(text.ToUpperInvariant(), Tokens.Caption, LayoutColors.TextTertiary);
+        heading.Margin = new Thickness(Tokens.GapMedium, Tokens.GapSmall, 0, Tokens.GapSmall);
+        return heading;
+    }
+
+    private Button PanelItem(string label, bool destructive, string? detail, Action? act)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        var name = Text(label, Tokens.Body, destructive ? LayoutColors.DestructiveOnDark : LayoutColors.TextPrimary);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(name);
+        TextBlock? value = null;
+        if (!string.IsNullOrEmpty(detail))
+        {
+            value = Text(detail, Tokens.Body, LayoutColors.TextQuaternary);
+            value.VerticalAlignment = VerticalAlignment.Center;
+            value.HorizontalAlignment = HorizontalAlignment.Right;
+            value.Margin = new Thickness(Tokens.GapMedium, 0, 0, 0);
+            Grid.SetColumn(value, 1);
+            grid.Children.Add(value);
+        }
+        var button = new Button { Height = Tokens.ButtonHeight, HorizontalAlignment = HorizontalAlignment.Stretch, FontFamily = LayoutV2.Inter };
+        var surface = LayoutV2.Button(button, V2ButtonTemplateSource.Template, grid, Tokens.ButtonRadius, null,
+            new Thickness(8 * Tokens.Unit, 0, 8 * Tokens.Unit, 0));
+        AutomationProperties.SetName(button, detail is null ? label : label + ", " + detail);
+        void Paint()
+        {
+            var focused = button.FocusState != FocusState.Unfocused;
+            surface.Background = focused ? Brush(LayoutColors.FocusedFill) : null;
+            name.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Normal;
+            name.Foreground = Brush(destructive ? focused ? LayoutColors.DestructiveOnLight : LayoutColors.DestructiveOnDark
+                : focused ? LayoutColors.FocusedText : LayoutColors.TextPrimary);
+            if (value is not null) value.Foreground = Brush(focused ? LayoutColors.FocusedText : LayoutColors.TextQuaternary);
+        }
+        button.GotFocus += (_, _) =>
+        {
+            Paint();
+            Reveal(_panelScroller, _panelItems, button);
+        };
+        button.LostFocus += (_, _) => Paint();
+        button.Click += (_, _) =>
+        {
+            if (Owns && act is not null) act();
+        };
+        Paint();
+        return button;
+    }
+
+    private static void Reveal(ScrollViewer scroller, FrameworkElement content, FrameworkElement element)
+    {
+        var top = element.TransformToVisual(content).TransformPoint(new Point()).Y - Tokens.FocusReach;
+        var bottom = top + element.ActualHeight + 2 * Tokens.FocusReach;
+        if (top < scroller.VerticalOffset) scroller.ChangeView(null, top, null, disableAnimation: true);
+        else if (bottom > scroller.VerticalOffset + scroller.ViewportHeight)
+            scroller.ChangeView(null, bottom - scroller.ViewportHeight, null, disableAnimation: true);
+    }
+
+    private void Edit(string? focusId, Func<HomeSectionsEditor, bool> change)
+    {
+        if (_editor is not { } editor) return;
+        ClosePanel(focusReturn: false);
+        change(editor);
+        Rebuild();
+        if (focusId is not null && _cards.ContainsKey(focusId)) FocusCard(focusId);
+        else FocusFirstRow();
+    }
+
+    private void Add(Func<HomeSectionsEditor, string?> add)
+    {
+        if (_editor is not { } editor) return;
+        ClosePanel(focusReturn: false);
+        var id = add(editor);
+        Rebuild();
+        if (id is not null && _cards.ContainsKey(id)) FocusCard(id);
+        else FocusPill(_addPill);
+    }
+
+    // ---------- Saving and reset ----------
+
+    private async Task SaveAndLeaveAsync()
+    {
+        if (_client is not { } client) return;
+        if (_editor is not { HasChanges: true } editor)
+        {
+            Leave();
+            return;
+        }
+        SetMode(Mode.Busy);
+        _hint.Text = "Saving…";
+        var overrides = editor.Overrides();
+        try
+        {
+            await client.HomeSections.SaveAsync(overrides);
+            editor.MarkSaved(overrides);
+            if (!Owns) return;
+            Leave();
+        }
+        catch (Exception error)
+        {
+            Log.Error("Home sections save", error);
+            if (!Owns) return;
+            _error = "Couldn’t save your Home rows. Check the connection and try again.";
+            SetMode(Mode.Rest);
+            if (_focusedId is { } id && _cards.ContainsKey(id)) FocusCard(id);
+            else FocusPill(_donePill);
+        }
+    }
+
+    private void Leave()
+    {
+        _active = false;
+        if (Frame?.CanGoBack == true) Frame.GoBack();
+    }
+
+    private async Task ResetAsync()
+    {
+        if (_client is not { } client || _mode != Mode.Rest) return;
+        SetMode(Mode.Busy);
+        _hint.Text = "Resetting…";
+        try
+        {
+            await client.HomeSections.ResetAsync();
+            if (!Owns) return;
+            _editor = null;
+            _cards.Clear();
+            _list.Children.Clear();
+            await LoadAsync();
+        }
+        catch (Exception error)
+        {
+            Log.Error("Home sections reset", error);
+            if (!Owns) return;
+            _error = "Couldn’t reset your Home rows. Check the connection and try again.";
+            SetMode(Mode.Rest);
+            FocusPill(_optionsPill);
+        }
+    }
+
+    // ---------- Input ----------
 
     public bool OnBack()
     {
-        if (_closing) return true;
-        _closing = true;
-        if (Frame.CanGoBack) Frame.GoBack();
+        if (ResetPrompt.Dismiss()) return true;
+        switch (_mode)
+        {
+            case Mode.Grabbed: CancelGrab(); break;
+            case Mode.Options or Mode.Picker: ClosePanel(); break;
+            case Mode.Rest or Mode.Loading: _ = SaveAndLeaveAsync(); break;
+        }
         return true;
     }
 
     public void RestoreFocus()
     {
-        // TvHomeSectionsEditor.kt always enters on Done, not the first visibility control.
-        FocusHeader(DoneButton);
-    }
-
-    private void FocusHeader(Button button)
-    {
-        _header.Remembered = button;
-        FocusRetry.Until(this, () => !OwnsEditor || (button.Focus(FocusState.Programmatic) && button.FocusState != FocusState.Unfocused));
-    }
-
-    private void FocusRow(HomeSectionEditorRow row, int action)
-    {
-        FocusRetry.Until(this, () => !OwnsEditor || row.FocusAction(action));
-    }
-
-    private void OnRowFocused(object sender, RoutedEventArgs e)
-    {
-        if (sender is not HomeSectionEditorRow row) return;
-        // Rail intentionally suppresses bring-into-view. Reveal vertically, without moving sideways.
-        var top = row.TransformToVisual(SectionRows).TransformPoint(new Point()).Y;
-        var bottom = top + row.ActualHeight;
-        var offset = RowsScroller.VerticalOffset;
-        if (top < offset) RowsScroller.ChangeView(null, top, null, disableAnimation: true);
-        else if (bottom > offset + RowsScroller.ViewportHeight)
-            RowsScroller.ChangeView(null, bottom - RowsScroller.ViewportHeight, null, disableAnimation: true);
+        if (_mode is Mode.Options or Mode.Picker) return;
+        if (_focusedId is { } id && _cards.ContainsKey(id)) FocusCard(id);
+        else if (_editor is not null) FocusFirstRow();
+        else FocusPill(_lastPill ?? _donePill);
     }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (!OwnsEditor) return;
+        if (!Owns || ResetPrompt.IsOpen) return;
         if (SettingsInput.IsBack(e.Key))
         {
             _backPressed = true;
             e.Handled = true;
             return;
         }
-        if (e.Key == VirtualKey.Tab) { e.Handled = true; return; }
-        var step = SettingsInput.VerticalStep(e.Key);
-        var focused = FocusManager.GetFocusedElement() as DependencyObject;
-        if (SettingsInput.IsWithin(focused, HeaderActions))
+        if (e.Key == VirtualKey.Tab || _mode == Mode.Busy)
         {
-            var horizontal = SettingsInput.HorizontalStep(e.Key);
-            if (horizontal != 0)
-            {
-                var target = horizontal < 0 && EditButton.IsEnabled ? EditButton : DoneButton;
-                FocusHeader(target);
-                e.Handled = true;
-            }
-            if (step != 0)
-            {
-                if (step > 0 && SectionRows.Children.FirstOrDefault() is HomeSectionEditorRow first) FocusRow(first, 0);
-                e.Handled = true;
-            }
+            e.Handled = e.Key != VirtualKey.GamepadA && e.Key != VirtualKey.Enter || _mode == Mode.Busy;
             return;
         }
-        if (step == 0) return; // Each row's Rail/control contains Left/Right.
-        var rows = SectionRows.Children.OfType<HomeSectionEditorRow>().ToList();
-        var index = rows.FindIndex(row => SettingsInput.IsWithin(focused, row));
-        if (index < 0) return;
-        var action = rows[index].FocusedAction;
-        var targetIndex = index + step;
-        if (targetIndex < 0) FocusHeader(DoneButton);
-        else if (targetIndex < rows.Count && rows[targetIndex].CanFocusAction(action)) FocusRow(rows[targetIndex], action);
-        // No sideways fallback when that arrow is disabled, or Down reaches the last row.
+        var vertical = SettingsInput.VerticalStep(e.Key);
+        var horizontal = SettingsInput.HorizontalStep(e.Key);
+        if (vertical == 0 && horizontal == 0) return;
         e.Handled = true;
+        var focused = FocusManager.GetFocusedElement() as DependencyObject;
+
+        switch (_mode)
+        {
+            case Mode.Grabbed:
+                if (vertical != 0) MoveGrabbed(vertical);
+                return;
+            case Mode.Options or Mode.Picker:
+                if (horizontal < 0 && _mode == Mode.Options) ClosePanel();
+                else if (vertical != 0) Step(_panelItems.Children.OfType<Button>().ToList(), focused, vertical);
+                return;
+        }
+
+        var pills = new List<Button> { _addPill, _optionsPill, _donePill };
+        if (focused is Button pill && pills.Contains(pill))
+        {
+            if (horizontal != 0)
+            {
+                var next = pills[Math.Clamp(pills.IndexOf(pill) + horizontal, 0, pills.Count - 1)];
+                if (!ReferenceEquals(next, pill)) FocusPill(next);
+            }
+            else if (vertical < 0) BackBar.FocusFrom(pill);
+            else if (_focusedId is { } id && _cards.ContainsKey(id)) FocusCard(id);
+            else FocusFirstRow();
+            return;
+        }
+
+        var cards = OrderedCards();
+        var index = cards.FindIndex(card => SettingsInput.IsWithin(focused, card.Button));
+        if (index < 0)
+        {
+            RestoreFocus();
+            return;
+        }
+        if (horizontal > 0) OpenRowOptions(cards[index]);
+        else if (vertical < 0 && index == 0) FocusPill(_lastPill ?? _donePill);
+        else if (vertical != 0 && index + vertical < cards.Count) FocusCard(cards[index + vertical].Id);
+        // Left and Down at the last row stay put (no sideways fallback).
+    }
+
+    private void Step(List<Button> buttons, DependencyObject? focused, int step)
+    {
+        var index = buttons.FindIndex(button => SettingsInput.IsWithin(focused, button));
+        var target = Math.Clamp(index + step, 0, buttons.Count - 1);
+        if (index >= 0 && target != index)
+            FocusRetry.Until(this, () => !Owns || buttons[target].Focus(FocusState.Keyboard));
     }
 
     private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (!SettingsInput.IsBack(e.Key)) return;
+        if (!SettingsInput.IsBack(e.Key) || ResetPrompt.IsOpen) return;
         e.Handled = true;
         if (!_backPressed) return;
         _backPressed = false;
         OnBack();
+    }
+
+    private void SetMode(Mode mode)
+    {
+        _mode = mode;
+        ShowHint();
+    }
+
+    private void ShowHint()
+    {
+        if (_error is { } error && _mode == Mode.Rest)
+        {
+            _hint.Text = error;
+            _hint.Foreground = Brush(LayoutColors.DestructiveOnDark);
+            return;
+        }
+        _hint.Foreground = Brush(LayoutColors.TextSecondary);
+        _hint.Text = _mode switch
+        {
+            Mode.Grabbed => GrabbedHint,
+            Mode.Options or Mode.Picker => PanelHint,
+            Mode.Loading or Mode.Busy => _hint.Text,
+            _ => _editor is null ? "Back when done" : RestHint,
+        };
+    }
+
+    // ---------- Helpers ----------
+
+    private static TextBlock Text(string text, LayoutText font, uint color)
+    {
+        var block = new TextBlock { Text = text, FontFamily = LayoutV2.Inter, Foreground = Brush(color) };
+        LayoutV2.TextLine(block, font);
+        return block;
+    }
+
+    private static SolidColorBrush Brush(uint argb, double opacity = 1) => new(LayoutV2.FromArgb(argb)) { Opacity = opacity };
+
+    /// <summary>
+    /// One row card (render home_card): handle (grip, eye-off when hidden, up/down while grabbed), the row's name over its
+    /// tag (Server or Yours) and title count, three wide thumbnails and an eye (eye-off when hidden). White when
+    /// focused; a hidden row is dimmed unless focused; a grabbed row lifts with the floating-surface shadow.
+    /// </summary>
+    private sealed class RowCard
+    {
+        private readonly Border _surface;
+        private readonly Viewbox _grip = LucideIcon.Create(LucidePaths.GripVertical, Layout.IconSize);
+        private readonly Viewbox _handleHidden = LucideIcon.Create(LucidePaths.EyeOff, Layout.IconSize);
+        private readonly Viewbox _grabbed = LucideIcon.Create(LucidePaths.ChevronsUpDown, Layout.IconSize);
+        private readonly Viewbox _eye = LucideIcon.Create(LucidePaths.Eye, Layout.IconSize);
+        private readonly Viewbox _eyeOff = LucideIcon.Create(LucidePaths.EyeOff, Layout.IconSize);
+        private readonly TextBlock _name = Text(string.Empty, Tokens.Body, LayoutColors.TextPrimary);
+        private readonly TextBlock _badge = Text(string.Empty, Tokens.Caption, LayoutColors.TextQuaternary);
+        private readonly Border _badgeBox = new();
+        private readonly TextBlock _count = Text(string.Empty, Tokens.Caption, LayoutColors.TextQuaternary);
+        private readonly Border[] _thumbs = new Border[3];
+        private bool _lifted;
+
+        public RowCard(HomeSectionsPage page, string id)
+        {
+            Id = id;
+            Button = new Button { Height = Layout.CardHeight, HorizontalAlignment = HorizontalAlignment.Stretch, FontFamily = LayoutV2.Inter };
+            var grid = new Grid { ColumnSpacing = Tokens.GapMedium };
+            foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto })
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+
+            // One Path per icon, toggled by visibility (AGENTS.md: icons switch by state this way).
+            var handle = new Grid { Width = Layout.IconSize, Height = Layout.IconSize, VerticalAlignment = VerticalAlignment.Center };
+            handle.Children.Add(_grip);
+            handle.Children.Add(_handleHidden);
+            handle.Children.Add(_grabbed);
+            grid.Children.Add(handle);
+
+            var caption = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            _name.TextTrimming = TextTrimming.CharacterEllipsis;
+            caption.Children.Add(_name);
+            var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.GapSmall };
+            _badgeBox.Padding = new Thickness(Layout.BadgePadding, 0, Layout.BadgePadding, 0);
+            _badgeBox.CornerRadius = new CornerRadius(Layout.BadgeRadius);
+            _badgeBox.BorderThickness = new Thickness(Tokens.FocusLine / 2);
+            _badgeBox.VerticalAlignment = VerticalAlignment.Center;
+            _badgeBox.Child = _badge;
+            meta.Children.Add(_badgeBox);
+            meta.Children.Add(_count);
+            caption.Children.Add(meta);
+            Grid.SetColumn(caption, 1);
+            grid.Children.Add(caption);
+
+            var thumbs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.GapSmall, VerticalAlignment = VerticalAlignment.Center };
+            for (var index = 0; index < _thumbs.Length; index++)
+            {
+                _thumbs[index] = new Border
+                {
+                    Width = Layout.ThumbWidth,
+                    Height = Layout.ThumbHeight,
+                    CornerRadius = new CornerRadius(Layout.ThumbRadius),
+                    Background = Brush(LayoutColors.FillOnDark, LayoutColors.RestFillOpacity),
+                };
+                thumbs.Children.Add(_thumbs[index]);
+            }
+            Grid.SetColumn(thumbs, 2);
+            grid.Children.Add(thumbs);
+
+            var eye = new Grid { Width = Layout.IconSize, Height = Layout.IconSize, VerticalAlignment = VerticalAlignment.Center };
+            eye.Children.Add(_eye);
+            eye.Children.Add(_eyeOff);
+            Grid.SetColumn(eye, 3);
+            grid.Children.Add(eye);
+
+            _surface = LayoutV2.Button(Button, page.V2ButtonTemplateSource.Template, grid, Layout.CardRadius, null,
+                new Thickness(Layout.CardPadding, 0, Layout.CardPadding, 0));
+            Button.GotFocus += (_, _) => page.OnCardFocused(this);
+            Button.LostFocus += (_, _) => Paint(false);
+            Button.Click += (_, _) => page.OnCardSelected(this);
+            Row = new ProfileSectionRow(id, string.Empty, string.Empty);
+        }
+
+        public string Id { get; }
+        public Button Button { get; }
+        public ProfileSectionRow Row { get; private set; }
+
+        public void Update(ProfileSectionRow row)
+        {
+            Row = row;
+            _name.Text = row.DisplayTitle;
+            _badge.Text = row.IsCustom ? "Yours" : "Server";
+            AutomationProperties.SetName(Button, string.Join(", ", new[] { row.DisplayTitle, _badge.Text, _count.Text,
+                row.Hidden ? "Hidden" : null }.Where(part => !string.IsNullOrEmpty(part))));
+        }
+
+        public void SetPreview(MediaRow preview)
+        {
+            var count = preview.TotalCount > 0 ? preview.TotalCount : preview.Cards.Count;
+            _count.Text = count > 0 ? CountFormat.Noun(count, "title", "titles") : string.Empty;
+            var cards = preview.Cards.Where(card => (card.BackdropUrl ?? card.ImageUrl) is not null).Take(_thumbs.Length).ToList();
+            for (var index = 0; index < _thumbs.Length; index++)
+            {
+                _thumbs[index].Child = index < cards.Count ? new Image
+                {
+                    Stretch = Stretch.UniformToFill,
+                    Source = new BitmapImage(cards[index].BackdropUrl ?? cards[index].ImageUrl)
+                    {
+                        // Thumbnails are drawn at 1080p device pixels, twice the layout units.
+                        DecodePixelWidth = (int)Math.Ceiling(Layout.ThumbWidth * 2),
+                        DecodePixelType = DecodePixelType.Physical,
+                    },
+                } : null;
+            }
+        }
+
+        public void Paint(bool grabbed)
+        {
+            var focused = Button.FocusState != FocusState.Unfocused;
+            var ink = focused ? LayoutColors.FocusedText : LayoutColors.TextPrimary;
+            var sub = focused ? LayoutColors.FocusedText : LayoutColors.TextQuaternary;
+            _surface.Background = focused ? Brush(LayoutColors.FocusedFill) : Brush(LayoutColors.FillOnDark, LayoutColors.RestFillOpacity);
+            Button.Opacity = Row.Hidden && !focused ? Layout.HiddenOpacity : 1;
+            _name.Foreground = Brush(ink);
+            _name.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Medium;
+            _badge.Foreground = _count.Foreground = Brush(sub);
+            _badgeBox.BorderBrush = Brush(sub);
+            _grip.Visibility = !grabbed && !Row.Hidden ? Visibility.Visible : Visibility.Collapsed;
+            _handleHidden.Visibility = !grabbed && Row.Hidden ? Visibility.Visible : Visibility.Collapsed;
+            _grabbed.Visibility = grabbed ? Visibility.Visible : Visibility.Collapsed;
+            _eye.Visibility = Row.Hidden ? Visibility.Collapsed : Visibility.Visible;
+            _eyeOff.Visibility = Row.Hidden ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var icon in new[] { _grip, _handleHidden, _grabbed, _eye, _eyeOff })
+                if (icon.Child is Path path) path.Stroke = Brush(sub);
+            if (grabbed != _lifted)
+            {
+                _lifted = grabbed;
+                if (grabbed) UiShadow.Attach(Button, _surface, LayoutV2.FloatingSurfaceShadow);
+                else UiShadow.Detach(Button);
+            }
+        }
     }
 }

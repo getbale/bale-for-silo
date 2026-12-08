@@ -100,7 +100,7 @@ internal static class SettingsTextV2
         Position => "Place subtitles at the top, lower third, or bottom of the picture.",
         ResetLook => "Restore the default subtitle look for the current profile or this Xbox, depending on where the look is saved.",
         Accent => "Choose the colour that marks selections and progress for this profile on this Xbox. Server follows your server’s colour.",
-        HomeSections => "Choose which rows appear on Home and change their order on this Xbox.",
+        HomeSections => "Reorder, hide, and add rows on Home. Saved on the server for this profile, on every device.",
         Audiobooks => "Show an Audiobooks tab in the top menu when your server has an audiobook library.",
         Version => "Shows the version of Bale installed on this Xbox.",
         Privacy => "Open a link to the privacy policy you can read on another device.",

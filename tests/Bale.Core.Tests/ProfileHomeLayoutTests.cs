@@ -491,3 +491,30 @@ public class ProfileHomeLayoutTests
         }
     }
 }
+
+/// <summary>The editor's sizes match the generator's x-home-edit renders for Xbox (ui-layout-pages.py home_editor).</summary>
+public class HomeSectionsLayoutTests
+{
+    [Fact]
+    public void XboxSizesMatchTheRenders()
+    {
+        var layout = Bale.Core.Layout.HomeSectionsLayout.Xbox;
+        var tokens = layout.Tokens;
+
+        Assert.Equal(110.5, layout.TitleTop);
+        Assert.Equal(162.5, layout.ListTop);
+        Assert.Equal(60, layout.CardHeight);
+        Assert.Equal(8, layout.CardGap);
+        Assert.Equal(16, layout.CardPadding);
+        Assert.Equal(20, layout.CardRadius);
+        Assert.Equal((78, 44), (layout.ThumbWidth, layout.ThumbHeight));
+        Assert.Equal(6, layout.ThumbRadius);
+        Assert.Equal(497, layout.HintTop);
+        Assert.Equal(481, layout.ListBottom);
+        Assert.Equal(240, layout.OptionsWidth);
+        Assert.Equal(16, layout.OptionsRadius);
+        Assert.Equal(70, tokens.ContentLeft + layout.HiddenHeadingInset);
+        Assert.Equal(852, tokens.ContentWidth);
+        Assert.Equal(110.5 + (tokens.PageTitle.LineHeight - tokens.TabHeight) / 2, layout.PillsTop);
+    }
+}
