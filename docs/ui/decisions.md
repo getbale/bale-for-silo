@@ -218,6 +218,10 @@ rule into the spec).
   Left already returns to the rail.
 - Settings categories and rows (ui-pages B.2 item 8, owner 12-07): tvOS panes + Bale v1; Audio split out, General
   becomes Appearance, Diagnostics under About; unbuilt features hidden, not dimmed.
+- Settings labels and descriptions (owner 12-07): clear labels over tvOS wording (renames in ui-pages item 8);
+  every row gets a description line for the focused row, chosen over an info button (extra press per row, or a
+  gamepad-only key). Locked rows 40/55 %, destructive rows red, description on the bottom edge: approved with
+  the renders.
 - Concerns 2, 3, 5, 6, 14 (table below).
 
 **Known gaps** (spec decided, not done or not checked)

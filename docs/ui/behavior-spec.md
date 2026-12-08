@@ -258,7 +258,7 @@ Layout: `ui-spec.md` B.2 item 6.
 - **PM-Settings-3** A panel applies nothing until Select; Back closes it with nothing changed. Where a value's look
   matters (subtitle appearance, accent), the panel shows a sample that follows focus. (owner 12-07, tvOS picker sheet)
 - **PM-Settings-4** Rows that only matter when another setting allows them stay visible and focusable, dimmed;
-  Select on one shows a one-line hint naming the setting that unlocks them. They never appear or vanish. (owner
+  their description (ui-pages B.2 item 8) says why and names the setting that unlocks them; Select does nothing. They never appear or vanish. (owner
   12-07, tvOS TVSettingsNestedGroup; Bale v1 hid them)
 - **PM-Settings-5** When a panel or confirm dialog closes, focus returns to the row that opened it (RT-1). An action
   row (speed test, reset) shows its result under the row; a destructive one confirms first, focus on Cancel
