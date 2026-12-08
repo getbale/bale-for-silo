@@ -161,6 +161,9 @@ generator outputs (not in Git). Newest decisions are added under their area.
   preferred the bands). Renders: `ui-layout-loading.py` (home, detail, grid, player, start, marks).
   Approved 12-07 after animated renders of each use. A lone mark under a heading looked sparse, so a section whose
   shape is known (Person works) uses a skeleton too (owner). Player buffering left as is until the owner reviews it.
+  Console 0.2.980: the start screen waited for the spinner's 500 ms show delay (from Android TV's
+  PlayerSpinnerVisibility), so starts opened on black first. Owner 12-07: drop the delay for the start screen only;
+  buffering keeps it.
 
 ## Open items and ideas
 

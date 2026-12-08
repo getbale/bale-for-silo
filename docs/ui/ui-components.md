@@ -72,7 +72,8 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
     ink and the outline the ink at 45 %.
   - **Player buffering** mid-play or after a seek: pending owner review (12-07); keeps the platform ring until
     then. Rendered option: the mark at zone size, centred, outline paper 60 % over a black 45 % backing.
-  - **Player start** (before the first frame): the title's backdrop blurred and dimmed to black 45–85 % (darker at
+  - **Player start** (before the first frame; shown from the first loading frame, without the spinner's 500 ms show
+    delay, so a start never opens on plain black, owner 12-07): the title's backdrop blurred and dimmed to black 45–85 % (darker at
     the bottom); in the info box's place at the bottom left the title art as the logo slot (or the title in page
     title style), one status line in secondary ink ("Resuming at {time}" or "Starting"; for an episode the series
     logo and "{episode code} · {episode title}" above it, the code as everywhere else in the app), and on the timeline's line an indeterminate bar: white 20 % track,
