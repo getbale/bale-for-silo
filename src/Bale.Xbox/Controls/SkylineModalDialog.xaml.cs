@@ -41,6 +41,8 @@ public sealed partial class SkylineModalDialog : UserControl
     private bool _scrollMessageWithDirections;
     private bool _primaryDismisses = true;
     private bool _secondaryDismisses;
+    // The caller closes the dialog itself (Dismiss) once its action succeeds, so a failure can keep it open.
+    private bool _secondaryStaysOpen;
     private Control? _initialFocusButton;
 
     public SkylineModalDialog()
@@ -151,7 +153,8 @@ public sealed partial class SkylineModalDialog : UserControl
         bool secondaryDismisses = false,
         string? automationName = null,
         bool cancelLast = false,
-        bool scrollMessageWithDirections = false)
+        bool scrollMessageWithDirections = false,
+        bool secondaryStaysOpen = false)
     {
         Hide();
         TitleText.Text = title;
@@ -169,6 +172,7 @@ public sealed partial class SkylineModalDialog : UserControl
         _scrollMessageWithDirections = scrollMessageWithDirections;
         _primaryDismisses = primaryDismisses;
         _secondaryDismisses = secondaryDismisses;
+        _secondaryStaysOpen = secondaryStaysOpen;
 
         PrimaryButton.Content = primaryLabel;
         PrimaryButton.Visibility = Visibility.Visible;
@@ -367,6 +371,11 @@ public sealed partial class SkylineModalDialog : UserControl
     private void OnSecondaryClick(object sender, RoutedEventArgs args)
     {
         if (!IsOpen || SecondaryButton.Visibility != Visibility.Visible) return;
+        if (_secondaryStaysOpen)
+        {
+            SecondaryClicked?.Invoke();
+            return;
+        }
         if (_secondaryDismisses)
         {
             Dismiss();
