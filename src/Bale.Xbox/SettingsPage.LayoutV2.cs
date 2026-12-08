@@ -25,6 +25,7 @@ public sealed partial class SettingsPage
     private readonly Dictionary<CategoryV2, StackPanel> _panesV2 = [];
     private readonly Dictionary<CategoryV2, Button> _rememberedV2 = [];
     private readonly Dictionary<Control, RowV2> _rowsV2 = [];
+    private Grid? _contentV2;
     private ScrollViewer? _scrollV2;
     private TextBlock? _descriptionV2;
     private CategoryV2 _categoryV2;
@@ -36,7 +37,6 @@ public sealed partial class SettingsPage
         {
             Margin = new Thickness(Metrics.ContentLeft, Metrics.SearchHeaderTop,
                 Metrics.Platform.Width - Metrics.ContentRight, Metrics.Platform.Height - Metrics.SafeBottom),
-            Background = BrushV2(LayoutColors.PageBackground),
         };
         _frameV2 = frame;
         Root.Children.Insert(0, frame);
@@ -70,7 +70,7 @@ public sealed partial class SettingsPage
             rail.Children.Add(button);
         }
 
-        var content = new Grid();
+        var content = _contentV2 = new Grid();
         content.RowDefinitions.Add(new RowDefinition());
         content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Metrics.GapMedium) });
         content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Metrics.SettingsDescriptionHeight) });

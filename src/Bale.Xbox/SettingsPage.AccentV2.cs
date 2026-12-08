@@ -12,6 +12,7 @@ namespace Bale.Xbox;
 public sealed partial class SettingsPage
 {
     private Control? _accentOriginV2;
+    private StackPanel? _accentPanelV2;
     private Button[] _swatchesV2 = [];
     private Button[] _customSwatchesV2 = [];
     private int _swatchIndexV2;
@@ -19,9 +20,8 @@ public sealed partial class SettingsPage
 
     private void ShowAccentV2()
     {
-        if (_scrollV2 is not { } scroll || _returnTarget is not { } origin) return;
-        _accentOriginV2 = origin;
-        var panel = new StackPanel { Spacing = Metrics.GapMedium, Padding = SettingsViewportInsetsV2 };
+        if (_contentV2 is not { } host || _scrollV2 is not { } scroll || _returnTarget is not { } origin) return;
+        var panel = new StackPanel { Spacing = Metrics.GapMedium };
         panel.Children.Add(TextV2(SettingsTextV2.Accent, Metrics.Body, LayoutColors.TextSecondary));
         // rail-layout: non-card — the swatch chooser is a short, fixed horizontal focus strip.
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Metrics.GapMedium };
@@ -61,10 +61,15 @@ public sealed partial class SettingsPage
             strip.Children.Add(button);
         }
 
-        scroll.Content = panel;
         name.Text = labels[selected];
         _swatchIndexV2 = selected;
+        // Keep the opening row attached and its scroll position intact while the chooser owns focus.
+        _accentOriginV2 = origin;
+        _accentPanelV2 = panel;
+        host.Children.Add(panel);
         FocusTarget(_swatchesV2[selected]);
+        scroll.Opacity = 0;
+        scroll.IsHitTestVisible = false;
     }
 
     private void ShowCustomAccentV2(Button opener)
@@ -106,7 +111,7 @@ public sealed partial class SettingsPage
             };
             button.Click += (_, _) =>
             {
-                CloseCustomAccentV2(restore: false);
+                CloseCustomAccentV2();
                 SaveAccentV2(color);
             };
             _customSwatchesV2[index] = button;
@@ -135,8 +140,15 @@ public sealed partial class SettingsPage
         if (_accentOriginV2 is not { } origin) return false;
         _accentOriginV2 = null;
         _swatchesV2 = [];
-        if (_scrollV2 is { } scroll) scroll.Content = _panesV2[_categoryV2];
+        var panel = _accentPanelV2;
+        _accentPanelV2 = null;
+        if (_scrollV2 is { } scroll)
+        {
+            scroll.Opacity = 1;
+            scroll.IsHitTestVisible = true;
+        }
         if (restore) FocusTarget(origin);
+        if (panel is not null) _contentV2?.Children.Remove(panel);
         return true;
     }
 

@@ -137,9 +137,11 @@ public sealed partial class SettingsPage
         _modalV2 = null;
         _modalFocusV2 = null;
         _choicesV2 = [];
-        Root.Children.Remove(layer);
-        if (restore && _modalReturnV2 is { } origin) FocusTarget(origin);
+        var origin = _modalReturnV2;
         _modalReturnV2 = null;
+        // Moving focus while both targets are attached avoids XAML's automatic move to Account.
+        if (restore && origin is not null) FocusTarget(origin);
+        Root.Children.Remove(layer);
         return true;
     }
 }

@@ -191,6 +191,12 @@ public sealed partial class PageFrame : Frame
         _debugCut = reentry && !DebugReentry.Switches.Enabled("fade");
 #endif
         incoming.Child = e.Content as UIElement;
+        // Settings v2 is an opaque screen. A crossfade would show the outgoing page through it.
+        if (LayoutV2.Enabled && e.Content is SettingsPage)
+        {
+            FinishTransition();
+            return;
+        }
 
         _preparing = new CancellationTokenSource();
         _ = PrepareFadeAsync((FrameworkElement)e.Content, e.NavigationMode == NavigationMode.Back,

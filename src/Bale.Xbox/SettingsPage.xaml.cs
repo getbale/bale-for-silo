@@ -400,7 +400,14 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             ClosePicker();
             return true;
         }
-        if (CloseCustomAccentV2() || CloseAccentV2() || CloseModalV2()) return true;
+        if (CloseCustomAccentV2() || CloseAccentV2()) return true;
+        if (CloseModalV2())
+        {
+            _sheet = null;
+            _subtitlePicker = null;
+            _sheetRow = null;
+            return true;
+        }
         if (UsingSettingsV2) return BackV2();
         // TvSettingsScreen.kt's BackHandler: detail -> category; category/account/sign-out -> Home.
         if (SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, DetailPane)) FocusTarget(SelectedCategory);
@@ -506,6 +513,11 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             if (OwnsSettings && _modalV2 is { } modal && !SettingsInput.IsWithin(e.NewFocusedElement, modal))
             {
                 if (_modalFocusV2 is not { } choice || !e.TrySetNewFocusedElement(choice)) e.Cancel = true;
+            }
+            if (OwnsSettings && _modalV2 is null && _accentPanelV2 is { } palette &&
+                !SettingsInput.IsWithin(e.NewFocusedElement, palette))
+            {
+                if (!e.TrySetNewFocusedElement(_swatchesV2[_swatchIndexV2])) e.Cancel = true;
             }
             if (OwnsSettings && OptionSheet.IsOpen && !SettingsInput.IsWithin(e.NewFocusedElement, OptionSheet))
             {

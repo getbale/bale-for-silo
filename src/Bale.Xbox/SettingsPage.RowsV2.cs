@@ -28,6 +28,7 @@ public sealed partial class SettingsPage
         if (_frameV2 is not { } frame) return;
         frame.Visibility = Shown(LayoutV2.Enabled);
         SettingsContent.Visibility = Shown(!LayoutV2.Enabled);
+        Root.Background = LayoutV2.Enabled ? BrushV2(LayoutColors.PageBackground) : null;
     }
 
     private void BuildRowsV2()
@@ -59,9 +60,10 @@ public sealed partial class SettingsPage
         AddHeaderV2(playback, SettingsTextV2.Connection);
         var connectionHeader = (FrameworkElement)quality.Children[^1];
         Legacy(playback, SettingsTextV2.TestSpeed, ConnectionSpeedButton, OnTestSpeedClick, RowKindV2.Action,
-            visible: () => ConnectionSpeedButton.Visibility);
+            value: () => string.Empty, visible: () => ConnectionSpeedButton.Visibility);
         Add(playback, SettingsTextV2.TestSpeed, RowKindV2.Info, value: () => ConnectionSkipped.Text,
             visible: () => ConnectionSpeedInfoRow.Visibility);
+        AddResult(playback, () => (ConnectionSettings.Testing, Shown(_testing)));
         foreach (var result in new[] { ConnectionSpeedLine, ConnectionNotice, ConnectionBudget })
             AddResult(playback, () => (result.Text, result.Visibility));
         _refreshRowsV2.Add(() => connectionHeader.Visibility = ConnectionGroup.Visibility);

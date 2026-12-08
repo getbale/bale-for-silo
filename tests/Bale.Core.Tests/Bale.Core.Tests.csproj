@@ -108,6 +108,11 @@
     <!-- Exercise device-local preferences with a minimal LocalSettings/vault stand-in. -->
     <Compile Include="../../src/Bale.Xbox/Services/AppSettings.cs" Link="AppSettings.cs" />
     <None Include="../../src/Bale.Xbox/SettingsPage.xaml" Link="SettingsPage.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/SettingsPage.ChoiceV2.cs" Link="SettingsChoiceV2.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/SettingsPage.AccentV2.cs" Link="SettingsAccentV2.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/SettingsPage.LayoutV2.cs" Link="SettingsLayoutV2.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/SettingsPage.RowsV2.cs" Link="SettingsRowsV2.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/Services/PageFrame.xaml.cs" Link="SettingsPageFrame.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/SettingsPage.xaml.cs" Link="SettingsPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
     <None Include="../../src/Bale.Xbox/Controls/SettingsPickerSheet.xaml" Link="SettingsPickerSheet.xaml" CopyToOutputDirectory="PreserveNewest" />
