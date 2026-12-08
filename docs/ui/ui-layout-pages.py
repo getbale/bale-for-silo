@@ -148,6 +148,68 @@ def settings_accounts():
     row(y+C.G_M,"Add a server","",True,False,False)
     o.append(f"<div class='a cap' style='left:{x}px;top:{C.B-2*capl}px;width:{w}px;color:{C.SECONDARY}'>Sign out of this account. It and its settings leave this Xbox; signing out of a server's only account removes the server too.</div>")
     page("".join(o),'x-accounts')
+# ---------- Settings → Home sections editor (B.2 item 8, owner 12-08: tvOS TVHomeCustomizeOverlay, server-saved) ----------
+# Icons: lucide grip-vertical, eye, eye-off, chevrons-up-down (ISC, icons/lucide/LICENSE), inlined.
+u = C.u
+HOME_ICON = {
+ "grip": "<circle cx='9' cy='12' r='1'/><circle cx='9' cy='5' r='1'/><circle cx='9' cy='19' r='1'/><circle cx='15' cy='12' r='1'/><circle cx='15' cy='5' r='1'/><circle cx='15' cy='19' r='1'/>",
+ "eye": "<path d='M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0'/><circle cx='12' cy='12' r='3'/>",
+ "eye-off": "<path d='M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49'/><path d='M14.084 14.158a3 3 0 0 1-4.242-4.242'/><path d='M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143'/><path d='m2 2 20 20'/>",
+ "updown": "<path d='m7 15 5 5 5-5'/><path d='m7 9 5-5 5 5'/>",
+}
+def home_icon(n, size, color):
+    return f"<svg width='{size}' height='{size}' viewBox='0 0 24 24' fill='none' stroke='{color}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='display:block;flex:none'>{HOME_ICON[n]}</svg>"
+HOME_ROWS = [("Continue Watching","Server","12 titles",False),("Next Up","Server","8 titles",False),("Weekend Picks","Yours","24 titles",False),
+        ("Recently Added Movies","Server","40 titles",False),("Recently Added Series","Server","40 titles",False),("Top Rated","Server","30 titles",False)]
+HOME_HIDDEN = [("Trending","Server","20 titles",True),("Documentaries","Server","16 titles",True)]
+RH = C.fl(1.5*C.BTN_H)   # row card height
+def home_card(o, x, y, w, r, i, focus=False, grabbed=False):
+    name, badge, count, hidden = r
+    ink = '#111' if focus else '#fff'
+    sub = '#555' if focus else '#8a8e96'
+    bg = '#fff' if focus else 'rgba(255,255,255,.06)'
+    op = 'opacity:.42;' if hidden and not focus else ''
+    lift = f"box-shadow:0 {4*u}px {12*u}px rgba(0,0,0,.6);" if grabbed else ''
+    isz = C.TOK['top_bar_icon_size']
+    handle = home_icon('updown' if grabbed else ('eye-off' if hidden else 'grip'), isz, sub)
+    th = RH - 2*C.G_S; tw = C.fl(th*16/9)
+    thumbs = "".join(C.artwork((C.POST[(i*3+k) % len(C.POST)] or {}).get('image'), f"width:{tw}px;height:{th}px;border-radius:{C.RAD/2}px;object-fit:cover;flex:none;display:block", "") for k in range(3))
+    b = f"<span style='font-size:{C.TXT['cap'][0]}px;padding:0 {3*u}px;border-radius:{3*u}px;border:1px solid {sub};color:{sub}'>{badge}</span>"
+    o.append(f"<div class='a{' ring' if focus else ''}' style='left:{x}px;top:{y}px;width:{w}px;height:{RH}px;box-sizing:border-box;padding:0 {8*u}px;border-radius:{C.BTN_H/2}px;background:{bg};color:{ink};display:flex;align-items:center;gap:{C.G_M}px;{op}{lift}'>"
+             f"{handle}<div style='flex:1;min-width:0'><div class=t style='font-weight:{600 if focus else 500};color:{ink}'>{name}</div>"
+             f"<div class=cap style='display:flex;gap:{C.G_S}px;align-items:center;color:{sub}'>{b}<span>{count}</span></div></div>"
+             f"<div style='display:flex;gap:{C.G_S}px'>{thumbs}</div>{home_icon('eye-off' if hidden else 'eye', isz, sub)}</div>")
+def home_editor(focus_i=None, grab=None, options=False):
+    o=[]; C.backbar(o); title(o, 'Customize Home', None, y=GRID_HDR)
+    pills(o, ['Add row', 'Options', 'Done'], -1, GRID_HDR+(TITLE[1]-C.TAB_H)/2, right=True)
+    x=C.L; w=C.R-C.L; y0=GRID_ROW1; capl=C.TXT['cap'][1]
+    rows = list(HOME_ROWS)
+    if grab is not None:
+        r = rows.pop(grab[0]); rows.insert(grab[1], r)
+    inner=[]; y=y0
+    for i, r in enumerate(rows):
+        f = (grab is not None and i == grab[1]) or (grab is None and i == focus_i)
+        home_card(inner, x, y, w, r, i, focus=f, grabbed=grab is not None and i == grab[1]); y += RH + C.G_S
+    y += C.G_S
+    inner.append(f"<div class='a cap' style='left:{x+8*u}px;top:{y}px;color:{C.TERTIARY};letter-spacing:.06em'>HIDDEN (2)</div>"); y += capl + C.G_S
+    for j, r in enumerate(HOME_HIDDEN):
+        home_card(inner, x, y, w, r, 6+j); y += RH + C.G_S
+    hint_top = C.B - capl
+    stop = hint_top - C.G_M
+    C.masked(o, inner, f"-webkit-mask-image:linear-gradient(180deg,{C.FADE_CLEAR} {C.IB['logo'][1]}px,{C.FADE_OPAQUE} {GRID_ROW1}px,{C.FADE_OPAQUE} {stop - C.G_L}px,{C.FADE_CLEAR} {stop}px);")
+    hint = ("Up or Down to move · Select to place · Back to cancel" if grab is not None else
+            "Select to move this row · Right for row options · Back when done")
+    o.append(f"<div class='a cap' style='left:{x}px;top:{hint_top}px;width:{w}px;color:{C.SECONDARY}'>{hint}</div>")
+    if options:
+        pw = 120*u; px = C.R - pw; py = y0 + focus_i*(RH+C.G_S)
+        items = ['Hide row', 'Move to top', 'Move to bottom', 'Delete row']
+        body = "".join(f"<div class='t{' ring' if k==0 else ''}' style='height:{C.BTN_H}px;line-height:{C.BTN_H}px;padding:0 {8*u}px;border-radius:{C.BTN_H/2}px;background:{'#fff;color:#111;font-weight:600' if k==0 else 'transparent'};{'color:#FF6B78;' if t=='Delete row' else ''}'>{t}</div>" for k,t in enumerate(items))
+        o.append(f"<div class=a style='left:{px}px;top:{py}px;width:{pw}px;padding:{C.G_S}px;box-sizing:border-box;border-radius:{C.TOK['radius']['panel']}px;background:#1C1E23;box-shadow:0 {4*u}px {16*u}px rgba(0,0,0,.6)'>{body}</div>")
+    return o
+def settings_home_sections():
+    page(''.join(home_editor(focus_i=2)),'x-home-edit')
+    page(''.join(home_editor(grab=(2, 1))),'x-home-edit-grab')
+    page(''.join(home_editor(focus_i=2, options=True)),'x-home-edit-options')
 # ---------- Search ----------
 def search():
     o=[]
@@ -522,6 +584,7 @@ if __name__ == "__main__":
     collection()
     library_collections()
     settings_accounts()
+    settings_home_sections()
     favorites_empty()
     search()
     person()

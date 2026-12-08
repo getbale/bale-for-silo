@@ -26,7 +26,7 @@ approved. Pending = waiting on an owner decision. Open questions, known gaps and
 | B.2 item 3 A–Z column | Approved (12-04), built; All as grid glyph built, console-checked 12-05 |
 | B.2 item 6 Calendar (day view, sliding strip, month picker) | Approved 12-05 as **provisional** (upstream calendar unsettled); generators updated and renders approved (12-05); built, day dwell TM-14 console-checked 12-07 |
 | B.2 item 7 Person | Concept approved (12-02); on v2 behind the preview (12-07) |
-| B.2 item 8 Settings | Approved 12-07 (categories, rows, panels, descriptions, accent); sub-pages: Accounts and Diagnostics approved 12-07; Home sections editor in progress |
+| B.2 item 8 Settings | Approved 12-07 (categories, rows, panels, descriptions, accent); sub-pages: Accounts and Diagnostics approved 12-07; Home sections approved 12-08 (to build) |
 | B.3 Overlays | Approved (12-02/12-03); on v2 (12-07) |
 | B.4 Components, B.5 State and memory | Approved (12-03); B.4 Pills built, console-checked 12-05 (fade timing not checked) |
 | B.4 Top bar (icon bar), B.4 Icons | Approved (12-05, renders); generators updated (12-05); built (replaces the 12-04 text bar) |

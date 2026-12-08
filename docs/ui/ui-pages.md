@@ -282,3 +282,25 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      user's own Silo server (`/api/v2/diagnostics`), with consent and nothing sent automatically, in debug
      builds first; spec its page when it is built. Until then release builds collect and send nothing (Store
      privacy declarations stay "none").
+   - **Home sections** (Appearance › Home sections ›; owner 12-08, renders x-home-edit, -grab, -options: tvOS
+     TVHomeCustomizeOverlay). The layout is the **profile's, saved on the server** (`/api/v2/profile/sections`,
+     scope home): the same layout the web app and an admin's per-profile Home card edit, so it follows the
+     profile to every device. Nothing is kept on this Xbox; Home renders `/api/v2/home/sections` in server order.
+     A pushed page with the Back bar, the title "Customize Home" and the pills Add row, Options, Done on the
+     title line (right-aligned). One column of row cards (1.5 button heights): grip, the row's name, a tag
+     **Server** (from the server's default layout) or **Yours** (added by this profile), its title count, three
+     wide thumbnails, and an eye (eye-off when hidden). Hidden rows sit dimmed under a "HIDDEN (N)" group heading
+     after the visible ones. A hint line on the bottom line names the keys of the current state.
+     - Rest: Up/Down move focus; Select grabs the row; Right opens its row options; Back or Done saves and leaves.
+     - Grabbed: the grip becomes an up/down chevron and the card lifts; Up/Down move the row one place (never
+       past the visible group's ends); Select places it; Back puts it back where it was.
+     - Row options (a panel at the row's right end, focus on the first item): Hide row (Show row when hidden),
+       Move to top, Move to bottom, Delete row (destructive, only on Yours rows). Back closes it.
+     - Add row: the server's recipe gallery (`/api/v2/sections/recipes`, grouped by category) plus the
+       profile's and the server's collections; the new row is a Yours row at the end of the visible group.
+     - Options: "Reset to server default" (confirms first) deletes the profile's saved layout.
+     - Saving follows the official rule (silo-apple ProfileHomeLayout, upstream PR 878): positions are written
+       only once the profile reorders; until then a show/hide stores only visibility, so admin changes to the
+       order keep reaching the profile. A failed save keeps the page open with an error notice.
+     Focus enters on the first row. Directions, Select and Back only (no bumpers or triggers). Library page
+     layouts (scope library) use the same page later.
