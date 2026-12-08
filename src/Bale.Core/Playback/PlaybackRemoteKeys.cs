@@ -7,9 +7,9 @@ public enum PlaybackKeyAction
 {
     /// <summary>Not a player key: focus navigation and other handlers get it.</summary>
     None,
-    /// <summary>Media Play/Pause or Space: toggle.</summary>
+    /// <summary>Media Play/Pause, or Space on clean playback: toggle.</summary>
     PlayPause,
-    /// <summary>A / Enter on clean playback: pause (and show the controls) or, when paused, resume.</summary>
+    /// <summary>A / Enter on clean playback: reveal the controls or activate the timed intro pill.</summary>
     Select,
     /// <summary>The D-pad on clean playback: show the controls; the press does nothing else.</summary>
     RevealControls,
@@ -26,8 +26,8 @@ public enum PlaybackKeyAction
 
 /// <summary>
 /// The player's key map. Media keys follow TvPlayerRemoteKeyAction.kt (first press acts, repeats and
-/// key-up are swallowed). The controller map is Bale's own (AGENTS.md, deviations): the D-pad
-/// reveals the controls, A pauses/resumes, triggers skip 10 s back / 30 s forward, bumpers move
+/// key-up are swallowed). The controller map is Bale's own (AGENTS.md, deviations): the D-pad and A
+/// reveal the controls, triggers skip 10 s back / 30 s forward, bumpers move
 /// between chapters. While the controls (or another focus-owning surface) are up, the D-pad and A
 /// belong to focus navigation; the dedicated transport keys act in every state.
 /// </summary>

@@ -257,7 +257,7 @@ pub fn remote_key_action(
     match key {
         KEY_SPACE if modifier => KeyAction::None,
         KEY_SPACE if !clean_playback => KeyAction::None,
-        KEY_SPACE => first_press(KeyAction::Select),
+        KEY_SPACE => first_press(KeyAction::PlayPause),
         KEY_MEDIA_PLAY_PAUSE => first_press(KeyAction::PlayPause),
         KEY_MEDIA_STOP => first_press(KeyAction::Stop),
         KEY_GAMEPAD_LEFT_TRIGGER | KEY_J | KEY_MEDIA_PREVIOUS_TRACK => {
@@ -436,7 +436,7 @@ mod tests {
     fn remote_keys_clean_vs_controls_and_modifiers() {
         assert_eq!(
             remote_key_action(KEY_SPACE, true, true, true, false),
-            KeyAction::Select
+            KeyAction::PlayPause
         );
         assert_eq!(
             remote_key_action(KEY_SPACE, true, true, true, true),

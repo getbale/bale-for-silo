@@ -111,7 +111,7 @@ internal static class PlaybackRemoteKeysReference
         {
             PlaybackRemoteKeys.Space when modifier => PlaybackKeyAction.None,
             PlaybackRemoteKeys.Space when !cleanPlayback => PlaybackKeyAction.None,
-            PlaybackRemoteKeys.Space => FirstPress(PlaybackKeyAction.Select),
+            PlaybackRemoteKeys.Space => FirstPress(PlaybackKeyAction.PlayPause),
             PlaybackRemoteKeys.MediaPlayPause => FirstPress(PlaybackKeyAction.PlayPause),
             PlaybackRemoteKeys.MediaStop => FirstPress(PlaybackKeyAction.Stop),
             PlaybackRemoteKeys.GamepadLeftTrigger or PlaybackRemoteKeys.J or PlaybackRemoteKeys.MediaPreviousTrack => FirstPress(PlaybackKeyAction.SkipBack),

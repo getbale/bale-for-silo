@@ -184,7 +184,7 @@ public sealed partial class App : Application
         if (!PageFrame.IsTransitioning && sender is Frame { Content: ShellPage shell }) shell.NoteLandingFocusInput();
         if (PageFrame.IsTransitioning)
             e.Handled = true;
-        else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(e.Key, keyDown: true, firstDown: !e.KeyStatus.WasKeyDown))
+        else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: true, firstDown: !e.KeyStatus.WasKeyDown))
             e.Handled = true;
         else if (sender is Frame { Content: ShellPage calendarShell }
             && e.Key is VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder
@@ -212,13 +212,17 @@ public sealed partial class App : Application
     {
         // A Select released after navigation must not activate the incoming page's first control.
         if (PageFrame.IsTransitioning) e.Handled = true;
-        else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(e.Key, keyDown: false, firstDown: false))
+        else if (sender is Frame { Content: PlayerPage transport } && transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: false, firstDown: false))
             e.Handled = true;
 #if DEBUG_SERVER
         else if (sender is Frame { Content: PlayerPage } && e.Key is VirtualKey.GamepadView or VirtualKey.I)
             e.Handled = true;
 #endif
     }
+
+    // XAML can map controller Select to Space. Keep the original Select distinct from keyboard Space.
+    private static VirtualKey PlayerTransportKey(KeyRoutedEventArgs e) =>
+        e.OriginalKey is VirtualKey.GamepadA or VirtualKey.NavigationAccept ? VirtualKey.GamepadA : e.Key;
 
     /// <summary>Routes system Back through the same policy as keyboard Escape and Backspace.</summary>
     private static void OnBackRequested(Frame frame, BackRequestedEventArgs args)

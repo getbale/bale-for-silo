@@ -20,6 +20,7 @@ public sealed partial class PlayerPage
     private readonly PlaybackControlsState _controls = new();
     private readonly PlaybackScrub _scrub = new();
     private readonly PlaybackHoldScan _holdScan = new();
+    private readonly HashSet<VirtualKey> _handledSelectKeys = [];
     private VirtualKey? _holdKey;
     private long _lastControlsUpdate;
 
@@ -35,6 +36,9 @@ public sealed partial class PlayerPage
             // Any key keeps visible controls up; with them (or the error panel) up the D-pad and A
             // belong to focus navigation.
             if (keyDown) _controls.Input(Environment.TickCount64);
+            // A press handled while the controls were hidden still owns its repeat and release.
+            if (firstDown) _handledSelectKeys.Remove(key);
+            else if (keyDown ? _handledSelectKeys.Contains(key) : _handledSelectKeys.Remove(key)) return true;
             // Releasing a held skip key ends its scan (a scan commits as one seek).
             if (!keyDown && _holdKey == key) EndHold(commit: true);
             var action = PlaybackRemoteKeys.Action((int)key, keyDown, firstDown,
@@ -53,19 +57,13 @@ public sealed partial class PlayerPage
                     if (_transportDedup.AcceptKey(Environment.TickCount64)) _ = RunPlaybackControlAsync(PlaybackControlRequest.Toggle, "key");
                     break;
                 case PlaybackKeyAction.Select:
-                    // The timed intro pill takes A / Enter while the controls are hidden, wherever focus is
-                    // (TvPlayerScreen.kt's root handler), so the viewer needs no first press to reveal it. Deviation: the
-                    // untimed recap/credits pill does not. It can stay up for minutes, and A stays pause/resume (owner's
-                    // controller map); it is reached with Up from the controls. Not while a held trigger scans.
+                    _handledSelectKeys.Add(key);
+                    // The timed intro pill takes hidden A / Enter (TvPlayerScreen.kt's root handler),
+                    // except during a trigger scan. Up from the controls reaches recap and credits.
                     if (!_holdScan.Held && _skipMarkers.Pill is { TakesFocus: true } && SelectSkipPill()) break;
-                    // A on clean playback (owner's map): pause and show the controls, or resume a pause
-                    // whose controls have hidden, without bringing them back.
-                    var paused = _attempt?.Media?.Player?.PlaybackSession.PlaybackState == MediaPlaybackState.Paused;
-                    _ = RunPlaybackControlAsync(paused ? PlaybackControlRequest.Play : PlaybackControlRequest.Pause, "select");
-                    if (!paused) ShowControls();
-                    break;
+                    goto case PlaybackKeyAction.RevealControls;
                 case PlaybackKeyAction.RevealControls:
-                    // The first D-pad press only brings up the controls.
+                    // The first D-pad or Select press only brings up the controls.
                     ShowControls();
                     break;
                 case PlaybackKeyAction.OpenOptions:

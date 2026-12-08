@@ -7,7 +7,7 @@ public class PlaybackRemoteKeysTests
 {
     [Theory]
     [InlineData(PlaybackRemoteKeys.MediaPlayPause, PlaybackKeyAction.PlayPause)]
-    [InlineData(PlaybackRemoteKeys.Space, PlaybackKeyAction.Select)]
+    [InlineData(PlaybackRemoteKeys.Space, PlaybackKeyAction.PlayPause)]
     [InlineData(PlaybackRemoteKeys.MediaStop, PlaybackKeyAction.Stop)]
     [InlineData(PlaybackRemoteKeys.GamepadLeftTrigger, PlaybackKeyAction.SkipBack)]
     [InlineData(PlaybackRemoteKeys.J, PlaybackKeyAction.SkipBack)]
@@ -38,11 +38,21 @@ public class PlaybackRemoteKeysTests
     {
         Assert.Equal(PlaybackKeyAction.None, PlaybackRemoteKeys.Action(PlaybackRemoteKeys.GamepadDPadLeft, true, true, cleanPlayback: false));
         Assert.Equal(PlaybackKeyAction.None, PlaybackRemoteKeys.Action(PlaybackRemoteKeys.GamepadA, true, true, cleanPlayback: false));
+        Assert.Equal(PlaybackKeyAction.None, PlaybackRemoteKeys.Action(PlaybackRemoteKeys.Enter, true, true, cleanPlayback: false));
         Assert.Equal(PlaybackKeyAction.None, PlaybackRemoteKeys.Action(PlaybackRemoteKeys.Space, true, true, cleanPlayback: false));
         Assert.Equal(PlaybackKeyAction.None, PlaybackRemoteKeys.Action(PlaybackRemoteKeys.Right, false, false, cleanPlayback: false));
         Assert.Equal(PlaybackKeyAction.SkipForward, PlaybackRemoteKeys.Action(PlaybackRemoteKeys.GamepadRightTrigger, true, true, cleanPlayback: false));
         Assert.Equal(PlaybackKeyAction.NextChapter, PlaybackRemoteKeys.Action(PlaybackRemoteKeys.GamepadRightShoulder, true, true, cleanPlayback: false));
         Assert.Equal(PlaybackKeyAction.PlayPause, PlaybackRemoteKeys.Action(PlaybackRemoteKeys.MediaPlayPause, true, true, cleanPlayback: false));
+    }
+
+    [Fact]
+    public void XamlMappedControllerSelectKeepsItsIdentityOnBothKeyEvents()
+    {
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App.cs.txt"));
+        Assert.Contains("HandlePlayerKey(PlayerTransportKey(e), keyDown: true", app);
+        Assert.Contains("HandlePlayerKey(PlayerTransportKey(e), keyDown: false", app);
+        Assert.Contains("e.OriginalKey is VirtualKey.GamepadA or VirtualKey.NavigationAccept ? VirtualKey.GamepadA : e.Key", app);
     }
 
     [Fact]

@@ -165,9 +165,10 @@ public class SkipMarkersWiringTests
     public void TheControllerReachesThePillAsTheOfficialRootHandlerDoes()
     {
         var controls = Read("PlayerPage.Controls.cs.txt");
-        // With the controls hidden, A / Enter press a visible pill before the owner's pause.
+        // With the controls hidden, the timed intro pill gets A / Enter before the reveal.
         InOrder(Section(controls, "case PlaybackKeyAction.Select:", "case PlaybackKeyAction.RevealControls:"),
-            "if (!_holdScan.Held && _skipMarkers.Pill is { TakesFocus: true } && SelectSkipPill()) break;", "var paused =");
+            "if (!_holdScan.Held && _skipMarkers.Pill is { TakesFocus: true } && SelectSkipPill()) break;",
+            "goto case PlaybackKeyAction.RevealControls;");
         // Back: a scrub preview first, then the intro pill, then the buffering pill, then the controls.
         InOrder(Section(controls, "private bool BackClosesControls()", "private float _subtitleLift"),
             "if (_controls.Visible && _scrub.Active)", "if (BackDismissesSkipPill()) return true;",
