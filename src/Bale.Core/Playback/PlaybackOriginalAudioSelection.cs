@@ -31,13 +31,28 @@ public static class PlaybackOriginalAudioSelection
         {
             var index = ResolveIndex(planIndex, catalog, mounted, ffmpeg);
             if (index < 0) return index; // A proven video-only file.
-            select(index);
+            // The open already chose it (bale_audio_ordinal): switching again from position 0 makes Media Foundation
+            // re-seek forever (12-08). AudioTracks order differs, but the index was mapped by stream index above.
+            if (selectedIndex() != index) select(index);
             if (selectedIndex() != index) throw new PlaybackAudioSelectionException();
             return index;
         }
         catch (PlaybackAudioSelectionException) { throw; }
         catch (Exception) { throw new PlaybackAudioSelectionException(); }
     }
+
+    /// <summary>The FFmpeg option that opens a direct play with the planned audio as its default track.</summary>
+    public const string OpenOrdinalKey = "bale_audio_ordinal";
+
+    /// <summary>
+    /// The catalog ordinal to pass as <see cref="OpenOrdinalKey"/>, or null to keep FFmpeg's best stream. Only an
+    /// untouched original carries every audio stream; Silo's catalog lists them in container order, which the
+    /// wrapper's ordinal counts too. The after-open <see cref="Select"/> still proves the identity by stream index.
+    /// </summary>
+    public static int? OpenOrdinal(string? delivery, long? planIndex, int? catalogCount) =>
+        string.Equals(delivery, "original_http", StringComparison.Ordinal) && planIndex is { } ordinal
+            && ordinal >= 0 && catalogCount is { } count && ordinal < count && ordinal <= 65535
+            ? (int)ordinal : null;
 
     /// <summary>
     /// The mounted index to select, or -1 for a proven video-only file. FFmpeg mounts map by stream

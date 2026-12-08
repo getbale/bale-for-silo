@@ -174,7 +174,8 @@ public class PlaybackOriginalAudioSelectionTests
             [Catalog("en"), Catalog("nl")], [Mounted(1), Mounted(4, "nl")], true,
             _ => { if (throws) throw new InvalidOperationException("private native diagnostic"); },
             () => { read = true; return 0; }));
-        Assert.Equal(!throws, read);
+        // The current index is read first (an already-selected track is not switched again), so both paths read it.
+        Assert.True(read);
         Assert.Null(failure.InnerException);
         Assert.DoesNotContain("private", failure.Message);
     }
@@ -188,4 +189,29 @@ public class PlaybackOriginalAudioSelectionTests
         Assert.Equal(1, PlaybackOriginalAudioSelection.Select(0, catalog, mounted, true, i => selected = i, () => selected));
         Assert.Equal(0, PlaybackOriginalAudioSelection.Select(1, catalog, mounted, true, i => selected = i, () => selected));
     }
+
+    [Fact]
+    public void OpenedOnThePlannedTrackAfterReorderDoesNotSwitch()
+    {
+        // bale_audio_ordinal=2 opened stream 7 first: AudioTracks order changed, the selection is already right.
+        AudioTrack[] catalog = [Catalog("en"), Catalog("nl"), Catalog("ja")];
+        MountedPlaybackAudioTrack[] mounted = [Mounted(7, "ja"), Mounted(1, "en"), Mounted(4, "nl")];
+        var calls = 0;
+        Assert.Equal(0, PlaybackOriginalAudioSelection.Select(2, catalog, mounted, true, _ => calls++, () => 0));
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData("original_http", 2L, 3, 2)]
+    [InlineData("original_http", 0L, 1, 0)]
+    [InlineData("original_http", null, 3, null)]
+    [InlineData("original_http", -1L, 3, null)]
+    [InlineData("original_http", 3L, 3, null)]
+    [InlineData("original_http", 1L, null, null)]
+    [InlineData("original_http", 70000L, 80000, null)]
+    [InlineData("progressive_remux", 1L, 3, null)]
+    [InlineData("hls_transcode", 1L, 3, null)]
+    [InlineData(null, 1L, 3, null)]
+    public void OpenOrdinalIsSetOnlyForAResolvableDirectPlay(string? delivery, long? planIndex, int? count, int? expected) =>
+        Assert.Equal(expected, PlaybackOriginalAudioSelection.OpenOrdinal(delivery, planIndex, count));
 }

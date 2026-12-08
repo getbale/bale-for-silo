@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
@@ -375,6 +376,18 @@ public sealed partial class PlayerPage
                 // The engine gives FFmpegInteropX no MediaPlayer session; wrapper bale.30's opt-in FastSeek lands on
                 // the keyframe without one (reported via SetActualStartPosition).
                 if (engineSource) config.FFmpegOptions["bale_fast_seek_without_session"] = "1";
+                // Open a direct play on its planned audio: a switch right after open hits a wrapper re-seek loop (12-08).
+                // A debug play-url has no catalog (OpenOrdinal is null) and keeps FFmpeg's best stream.
+                {
+                    var audioFile = attempt.Plan?.Source?.MediaFileId ?? attempt.Plan?.EffectiveMediaFileId;
+                    var planAudio = attempt.Plan?.SelectedTracks?.Audio?.Index;
+                    if (PlaybackOriginalAudioSelection.OpenOrdinal(attempt.Plan?.Delivery, planAudio, attempt.Request.Detail.Versions
+                            .FirstOrDefault(version => version.FileId == audioFile)?.AudioTracks?.Count) is { } audioOrdinal)
+                    {
+                        config.FFmpegOptions[PlaybackOriginalAudioSelection.OpenOrdinalKey] = audioOrdinal.ToString(CultureInfo.InvariantCulture);
+                        Log.Info($"player: open with audio ordinal={audioOrdinal} (catalog ordinal; the wrapper logs its stream)");
+                    }
+                }
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward
