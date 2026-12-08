@@ -43,6 +43,16 @@ Verified on the console with E-AC-3, AC-3, DTS 5.1, DTS 7.1, TrueHD and FLAC tra
 - **Choose the track at open**, so no switch runs while MF starts.
 - A pick while a feed is in flight is refused, not queued (accepted trade-off).
 
+## Known issue: rare restart loop on a declined switch (2026-12-08)
+
+Once in about ten declined switches (wrapper bale.101, the first switch after open, E-AC-3 5.1 → 7.1), MF asked for a
+restart at the same position every ~100 ms for over a minute; the wrapper answered each with the same normal seek.
+Repeating the exact case on bale.101 and bale.102 did not reproduce it. The fork's reading: upstream reports the
+requested position as the actual start while the first video sample is earlier (621.579 s for 621.630 s), and
+upstream's guard against repeated identical seeks needs a MediaPlaybackSession, which the engine path doesn't have.
+Planned fix if it recurs: after a few identical Startings in a row, answer without seeking again. Send the fork the
+log (from the `after_switch=1` seek line).
+
 ## Decoded formats (decide feed vs fallback)
 
 The feed compares the decoded format, so tracks of different codecs can feed each other when they decode alike, and
