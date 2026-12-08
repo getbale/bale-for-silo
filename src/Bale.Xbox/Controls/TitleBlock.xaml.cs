@@ -41,6 +41,9 @@ public sealed partial class TitleBlock : UserControl
         MetadataRow.Margin = TopGap(info.Metadata.Top - info.Logo.Bottom);
         MetadataRow.Height = info.Metadata.Height;
         LayoutV2.TextLine(MetadataTail, tokens.Body);
+        LayoutV2.TextLine(RatingSeparator1, tokens.Body);
+        LayoutV2.TextLine(RatingSeparator2, tokens.Body);
+        RatingSeparator1.TextTrimming = RatingSeparator2.TextTrimming = TextTrimming.None;
 
         SynopsisButton.Margin = TopGap(info.Synopsis.Top - info.Metadata.Bottom);
         _v2Synopsis = LayoutV2.ConfigureSynopsisButton(SynopsisButton, V2ButtonTemplateSource.Template, Synopsis.Foreground);
@@ -65,32 +68,38 @@ public sealed partial class TitleBlock : UserControl
     internal void SetMetadata(HeroMetadata? metadata)
     {
         MetadataTail.Text = LayoutV2Editorial.Metadata(metadata);
-        MetadataRatings.Children.Clear();
+        var boxes = LayoutV2Editorial.RatingBoxes(metadata);
         var tokens = LayoutV2.Tokens;
-        foreach (var box in LayoutV2Editorial.RatingBoxes(metadata))
+        double boxesWidth = 0;
+        for (int i = 0; i < 2; i++)
         {
+            var (separator, slot) = i == 0 ? (RatingSeparator1, RatingSlot1) : (RatingSeparator2, RatingSlot2);
+            var box = i < boxes.Count ? boxes[i] : null;
+            slot.Child = box is null ? null : RatingBoxView.Create(box, tokens);
+            slot.Visibility = box is null ? Visibility.Collapsed : Visibility.Visible;
             // The boxes replace the old "★ 7.9" part, so the line's own separator stays between the parts.
-            if (MetadataTail.Text.Length > 0 || MetadataRatings.Children.Count > 0)
-                MetadataRatings.Children.Add(Separator());
-            MetadataRatings.Children.Add(RatingBoxView.Create(box, tokens));
+            separator.Visibility = box is not null && (i > 0 || MetadataTail.Text.Length > 0) ? Visibility.Visible : Visibility.Collapsed;
+            foreach (FrameworkElement part in new FrameworkElement[] { separator, slot })
+            {
+                if (part.Visibility != Visibility.Visible) continue;
+                part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                boxesWidth += part.DesiredSize.Width;
+            }
         }
         // The boxes never truncate; the text before them gives way (ellipsis) when the line is full.
-        MetadataRatings.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double row = double.IsNaN(Width) ? ActualWidth : Width;
-        MetadataTail.MaxWidth = row > 0 ? Math.Max(0, row - MetadataRatings.DesiredSize.Width) : double.PositiveInfinity;
+        MetadataTail.MaxWidth = row > 0 ? Math.Max(0, row - boxesWidth) : double.PositiveInfinity;
     }
 
-    private TextBlock Separator() => new()
+    /// <summary>
+    /// Text on artwork shadow (owner 12-08): the metadata, synopsis and details lines sit straight on the backdrop.
+    /// The title keeps its own stronger shadow (AttachTitleShadows); the rating boxes are surfaces.
+    /// </summary>
+    internal void AttachArtworkTextShadows()
     {
-        Text = " · ",
-        FontFamily = MetadataTail.FontFamily,
-        FontSize = MetadataTail.FontSize,
-        FontWeight = MetadataTail.FontWeight,
-        Foreground = MetadataTail.Foreground,
-        LineHeight = MetadataTail.LineHeight,
-        LineStackingStrategy = MetadataTail.LineStackingStrategy,
-        VerticalAlignment = VerticalAlignment.Center,
-    };
+        foreach (var text in new[] { MetadataTail, RatingSeparator1, RatingSeparator2, Overview, CreditLine })
+            ArtworkTextShadow.Attach(text);
+    }
 
     internal void SetTitle(string title, string? episodeTitle = null)
     {

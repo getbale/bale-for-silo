@@ -31,6 +31,7 @@ public sealed partial class ShellPage
         AvatarButton.Width = AvatarButton.Height = tokens.TopBarHeight;
         AvatarInitial.FontFamily = LayoutV2.Inter;
         AvatarInitial.FontSize = tokens.Body.Size;
+        ArtworkTextShadow.Attach(AvatarInitial);
         TopBarChrome.ConfigureWordmark(Wordmark, WordmarkShadow);
         Root.LostFocus += (_, _) => UpdateTopBarFocus();
         Tabs.LayoutUpdated += (_, _) => RepositionTopBarMenu();

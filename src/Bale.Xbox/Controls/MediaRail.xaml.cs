@@ -107,6 +107,12 @@ public sealed partial class MediaRail : UserControl
             HeaderGap = tokens.RowHeaderToViewport;
             Leading.Visibility = Visibility.Collapsed;
             LayoutV2.TextLine(HeaderTitle, tokens.Heading);
+            // Text on artwork shadow (owner 12-08): layout v2 rails (landing and Detail) scroll over the backdrop fade.
+            if (firstConfiguration)
+            {
+                ArtworkTextShadow.Attach(HeaderTitle);
+                ArtworkTextShadow.Attach(HeaderCount);
+            }
         }
 
         _v2ItemStyle ??= new Style(typeof(ListViewItem))

@@ -143,6 +143,9 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.PanelRadius), "tokens.radius.panel", t.PanelRadius);
         Token(nameof(t.FloatingSurfaceShadowOffsetY), "tokens.shadow.offset_y", t.FloatingSurfaceShadowOffsetY);
         Token(nameof(t.FloatingSurfaceShadowBlur), "tokens.shadow.blur", t.FloatingSurfaceShadowBlur);
+        Token(nameof(t.ArtworkTextShadowOffsetY), "tokens.artwork_text_shadow.offset_y", t.ArtworkTextShadowOffsetY);
+        Token(nameof(t.ArtworkTextShadowBlur), "tokens.artwork_text_shadow.blur", t.ArtworkTextShadowBlur);
+        Token(nameof(t.ArtworkTextShadowContactBlur), "tokens.artwork_text_shadow.contact_blur", t.ArtworkTextShadowContactBlur);
         Token(nameof(t.RatingBoxHeight), "tokens.rating_box.height", t.RatingBoxHeight);
         Token(nameof(t.RatingBoxPaddingX), "tokens.rating_box.padding_x", t.RatingBoxPaddingX);
         Token(nameof(t.RatingBoxRadius), "tokens.rating_box.radius", t.RatingBoxRadius);
@@ -324,6 +327,9 @@ public sealed class UiTokensSpecTests
         Color(nameof(LayoutColors.EdgeFadeClearOpacity), "colors.edge_fade.clear_alpha", LayoutColors.EdgeFadeClearOpacity);
         Color(nameof(LayoutColors.BackdropMiddleScrimOpacity), "colors.backdrop.middle_alpha", LayoutColors.BackdropMiddleScrimOpacity);
         Color(nameof(LayoutColors.BackdropFirstRowScrimOpacity), "colors.backdrop.row_alpha", LayoutColors.BackdropFirstRowScrimOpacity);
+        Color(nameof(LayoutColors.ArtworkTextShadow), "colors.artwork_text_shadow.color", LayoutColors.ArtworkTextShadow);
+        Color(nameof(LayoutColors.ArtworkTextShadowOpacity), "colors.artwork_text_shadow.alpha", LayoutColors.ArtworkTextShadowOpacity);
+        Color(nameof(LayoutColors.ArtworkTextShadowContactOpacity), "colors.artwork_text_shadow.contact_alpha", LayoutColors.ArtworkTextShadowContactOpacity);
         // colors.rating: every source the spec names, and only those, has its own colours; ink_to and outline_alpha
         // are optional (a plain ink, a fully opaque outline).
         var ratingSources = Read(spec, "colors.rating").EnumerateObject().Select(source => source.Name).ToList();

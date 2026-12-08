@@ -62,6 +62,11 @@ public static class LayoutColors
     public const double BackdropMiddleScrimOpacity = 0.60;
     public const double BackdropFirstRowScrimOpacity = 0.85;
 
+    // Text on artwork shadow (owner 12-08): a soft shadow plus a tight contact shadow, both black.
+    public const uint ArtworkTextShadow = 0xFF000000;
+    public const double ArtworkTextShadowOpacity = 0.25;
+    public const double ArtworkTextShadowContactOpacity = 0.175;
+
     /// <summary>The sources with their own colours (colors.rating), every other source uses <c>other</c>.</summary>
     public static IReadOnlyList<string> RatingSources { get; } =
         ["imdb", "tmdb", "rt_critic", "rt_audience", "metacritic", "letterboxd", "trakt"];

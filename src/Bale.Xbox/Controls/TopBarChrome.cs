@@ -44,6 +44,8 @@ internal class TopBarChrome
             CornerRadius = radius,
         };
         _icon = LucideIcon.Create(path, _tokens.TopBarIconSize);
+        // Text on artwork shadow (owner 12-08): the icons sit over the page's backdrop; the pill is no surface for them.
+        ArtworkTextShadow.Attach(_icon);
         double inset = TopBarLayout.IconInset(_tokens);
         Canvas.SetLeft(_icon, inset);
         Canvas.SetTop(_icon, inset);

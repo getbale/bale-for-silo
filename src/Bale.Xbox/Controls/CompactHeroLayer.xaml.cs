@@ -191,6 +191,7 @@ public sealed partial class CompactHeroLayer : UserControl
         try
         {
             Editorial.AttachTitleShadows();
+            Editorial.AttachArtworkTextShadows();
             _art = new MaskedArt(ArtBox, detail: true, layoutV2: LayoutV2.Tokens);
             ShowBackdrop();
         }

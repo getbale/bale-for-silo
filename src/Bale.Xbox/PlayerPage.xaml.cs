@@ -158,9 +158,24 @@ public sealed partial class PlayerPage : Page, IBackHandler
         InitializeControls();
         InitializeTracks();
         InitializeSkipPill();
+        AttachArtworkTextShadows();
         _timer.Tick += OnTick;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+    }
+
+    /// <summary>
+    /// Text on artwork shadow (owner 12-08): the overlay's text drawn straight on the video, and the start screen's
+    /// title, episode and status line over its backdrop. Chips, pills and panels are surfaces and keep none.
+    /// </summary>
+    private void AttachArtworkTextShadows()
+    {
+        foreach (var text in new[]
+        {
+            StartTitle, StartEpisode, StartStatus, ControlsEyebrow, ControlsTitle, ControlsElapsed, ControlsRemaining,
+            TransportElapsed, TransportRemaining,
+        })
+            ArtworkTextShadow.Attach(text);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

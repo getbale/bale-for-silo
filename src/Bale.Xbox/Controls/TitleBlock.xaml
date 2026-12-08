@@ -20,11 +20,17 @@
         <Image x:Name="TitleLogo" MaxHeight="80" MaxWidth="325" HorizontalAlignment="Left" VerticalAlignment="Bottom" Stretch="Uniform" Opacity="0" />
       </Grid>
       <Grid x:Name="MetadataRow" Margin="0,7,0,0" Height="18">
-        <!-- B.1 rating boxes follow the text, each after a " · " (TitleBlock.SetMetadata). -->
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+        <!-- B.1 rating boxes follow the text, each after a " · " (TitleBlock.SetMetadata). The separators stay in the
+             tree so their text-on-artwork shadows are made once. -->
+        <StackPanel x:Name="MetadataLine" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
           <TextBlock x:Name="MetadataTail" FontSize="12" FontWeight="Medium" Foreground="#E0FFFFFF"
                        VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-          <StackPanel x:Name="MetadataRatings" Orientation="Horizontal" VerticalAlignment="Center" />
+          <TextBlock x:Name="RatingSeparator1" Text=" · " FontSize="12" FontWeight="Medium" Foreground="#E0FFFFFF"
+                     VerticalAlignment="Center" Visibility="Collapsed" />
+          <Border x:Name="RatingSlot1" VerticalAlignment="Center" Visibility="Collapsed" />
+          <TextBlock x:Name="RatingSeparator2" Text=" · " FontSize="12" FontWeight="Medium" Foreground="#E0FFFFFF"
+                     VerticalAlignment="Center" Visibility="Collapsed" />
+          <Border x:Name="RatingSlot2" VerticalAlignment="Center" Visibility="Collapsed" />
         </StackPanel>
       </Grid>
       <!-- TVHeroSynopsis.swift:4-22 supplies the three-line preview. Detail alone can activate its reader. -->
