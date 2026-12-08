@@ -213,8 +213,9 @@ rule into the spec).
   been checked before the accent study); Custom = a colour picker (owner 12-05, not hex entry); 12-07, render approved: a 36-swatch panel (12 Tailwind hues × 400/500/600,
   no greys; chosen over all 18 hues with greys), like the preset grid a TV browser shows for the server's `<input type="color">`.
 - Settings value rows (behavior-spec PM-Settings-2..5, owner 12-07): on/off flips in place, panels preview inside
-  and apply on Select, locked rows dimmed but focusable (all as tvOS). Choice rows: panel vs inline cycle
-  compared in renders x-settings-choice-panel / -cycle, owner to pick.
+  and apply on Select, locked rows dimmed but focusable (all as tvOS). Choice rows: panel (PM-Settings-6),
+  picked over inline cycling (renders x-settings-choice-panel / -cycle): long lists, every step would apply,
+  Left already returns to the rail.
 - Concerns 2, 3, 5, 6, 14 (table below).
 
 **Known gaps** (spec decided, not done or not checked)

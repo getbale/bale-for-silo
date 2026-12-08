@@ -249,6 +249,10 @@ Layout: `ui-spec.md` B.2 item 6.
 ### Settings
 - **PM-Settings-1** category rail [selected] ↔ content rows: Right enters the content, Left returns to the rail
   (named exception to FR-2).
+- **PM-Settings-6** A row with several values opens a panel over the dialog scrim: title, one hint line, the values as
+  a list; the current value carries the check and focus enters on it. Up/Down move (no wrap), Select stores and
+  closes, Back closes. A list longer than the panel scrolls with focus. (owner 12-07, render
+  x-settings-choice-panel; inline cycling rejected)
 - **PM-Settings-2** An on/off row flips on Select; its value reads On or Off. No panel. (owner 12-07, tvOS
   TVSettingsToggleRow)
 - **PM-Settings-3** A panel applies nothing until Select; Back closes it with nothing changed. Where a value's look
