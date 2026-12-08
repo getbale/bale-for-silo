@@ -1,5 +1,5 @@
 {
-  "descriptionHash": "46B949AA4BB9529965BD7973C0C00AF04AAA32CFEEB45D11308E71EB5EE09FD9533AA64ADB8C30AA9F2FFD741000EC3204868890BA25D9DCA5F6648E04CCF12B",
+  "descriptionHash": "636CA3EB6D855DC29C7089643DB28A2AA4DD830D9259B7E4E0BBBBEA14A57E583BBFEAD489DA4F811C002E93940818EC66AD82164D9D045C2F754A626BC0E3BD",
   "descriptionLocation": "../../../.cache/silo-openapi-faa406d9246fde64767bc0d350d59278a8317812.json",
   "lockFileVersion": "1.0.0",
   "kiotaVersion": "1.36.1",
@@ -88,7 +88,11 @@
     "/api/v2/settings/contract/capabilities",
     "/api/v2/settings/values/effective",
     "/api/v2/settings/values/{key}",
-    "/api/v2/requests/follows/{media_type}/{tmdb_id}"
+    "/api/v2/requests/follows/{media_type}/{tmdb_id}",
+    "/api/v2/profile/sections",
+    "/api/v2/profile/sections/settings",
+    "/api/v2/sections/recipes",
+    "/api/v2/collections#GET"
   ],
   "excludePatterns": [],
   "disabledValidationRules": [],

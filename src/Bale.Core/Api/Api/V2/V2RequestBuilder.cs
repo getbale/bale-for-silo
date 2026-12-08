@@ -6,6 +6,7 @@ using Bale.Core.Api.Api.V2.Auth;
 using Bale.Core.Api.Api.V2.Calendar;
 using Bale.Core.Api.Api.V2.Capabilities;
 using Bale.Core.Api.Api.V2.Catalog;
+using Bale.Core.Api.Api.V2.Collections;
 using Bale.Core.Api.Api.V2.Events;
 using Bale.Core.Api.Api.V2.Favorites;
 using Bale.Core.Api.Api.V2.History;
@@ -13,9 +14,11 @@ using Bale.Core.Api.Api.V2.Home;
 using Bale.Core.Api.Api.V2.Library;
 using Bale.Core.Api.Api.V2.Markers;
 using Bale.Core.Api.Api.V2.Playback;
+using Bale.Core.Api.Api.V2.Profile;
 using Bale.Core.Api.Api.V2.Profiles;
 using Bale.Core.Api.Api.V2.Recommendations;
 using Bale.Core.Api.Api.V2.Requests;
+using Bale.Core.Api.Api.V2.Sections;
 using Bale.Core.Api.Api.V2.Settings;
 using Bale.Core.Api.Api.V2.SubtitlePrefs;
 using Bale.Core.Api.Api.V2.User;
@@ -65,6 +68,11 @@ namespace Bale.Core.Api.Api.V2
         {
             get => new global::Bale.Core.Api.Api.V2.Catalog.CatalogRequestBuilder(PathParameters, RequestAdapter);
         }
+        /// <summary>The collections property</summary>
+        public global::Bale.Core.Api.Api.V2.Collections.CollectionsRequestBuilder Collections
+        {
+            get => new global::Bale.Core.Api.Api.V2.Collections.CollectionsRequestBuilder(PathParameters, RequestAdapter);
+        }
         /// <summary>The events property</summary>
         public global::Bale.Core.Api.Api.V2.Events.EventsRequestBuilder Events
         {
@@ -100,6 +108,11 @@ namespace Bale.Core.Api.Api.V2
         {
             get => new global::Bale.Core.Api.Api.V2.Playback.PlaybackRequestBuilder(PathParameters, RequestAdapter);
         }
+        /// <summary>The profile property</summary>
+        public global::Bale.Core.Api.Api.V2.Profile.ProfileRequestBuilder Profile
+        {
+            get => new global::Bale.Core.Api.Api.V2.Profile.ProfileRequestBuilder(PathParameters, RequestAdapter);
+        }
         /// <summary>The profiles property</summary>
         public global::Bale.Core.Api.Api.V2.Profiles.ProfilesRequestBuilder Profiles
         {
@@ -114,6 +127,11 @@ namespace Bale.Core.Api.Api.V2
         public global::Bale.Core.Api.Api.V2.Requests.RequestsRequestBuilder Requests
         {
             get => new global::Bale.Core.Api.Api.V2.Requests.RequestsRequestBuilder(PathParameters, RequestAdapter);
+        }
+        /// <summary>The sections property</summary>
+        public global::Bale.Core.Api.Api.V2.Sections.SectionsRequestBuilder Sections
+        {
+            get => new global::Bale.Core.Api.Api.V2.Sections.SectionsRequestBuilder(PathParameters, RequestAdapter);
         }
         /// <summary>The settings property</summary>
         public global::Bale.Core.Api.Api.V2.Settings.SettingsRequestBuilder Settings

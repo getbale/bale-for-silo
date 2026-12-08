@@ -85,6 +85,10 @@ dotnet kiota generate \
   --include-path '/api/v2/settings/contract/capabilities' \
   --include-path '/api/v2/settings/values/effective' \
   --include-path '/api/v2/settings/values/{key}' \
-  --include-path '/api/v2/requests/follows/{media_type}/{tmdb_id}'
+  --include-path '/api/v2/requests/follows/{media_type}/{tmdb_id}' \
+  --include-path '/api/v2/profile/sections' \
+  --include-path '/api/v2/profile/sections/settings' \
+  --include-path '/api/v2/sections/recipes' \
+  --include-path '/api/v2/collections#GET'
 
 echo "Generated client from Silo-Server/silo-server@$SILO_REF"
