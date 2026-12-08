@@ -37,6 +37,10 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
     private CatalogGridEntry _entry = null!;
     private bool _active;
     private bool _pagingCheckQueued;
+    private readonly GridPrefetch _prefetch = new();
+    private int _pageSize = LibraryBrowseFeed.PageSize;
+    // The running page read; a newer read or Unloaded cancels it (stale results are also fenced by generation).
+    private CancellationTokenSource? _pageRead;
     private int _lastFocusedIndex;
 
     public CatalogGridPage()
@@ -47,7 +51,14 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         ConfigureAlignedGrid();
         _cardMenu = new CardMenuHost(this, Cards, OpenCard, restoreGridCard: RestoreCardMenuFocus);
         _cardMenu.Changed += item => { if (item is CardView view) _entry.Results.UpdateCard(view.Card); };
-        _grid.CardFocused += (index, _) => _lastFocusedIndex = index;
+        _grid.CardFocused += (index, _) =>
+        {
+            _lastFocusedIndex = index;
+            _prefetch.Focus(index / Math.Max(1, _grid.Columns), Environment.TickCount64);
+            if (_entry is null) return;
+            UpdateMoreLoading();
+            QueuePagingCheck();
+        };
         _grid.ViewChanged += QueuePagingCheck;
         _grid.ViewChanged += QueueSectionArtwork;
         Cards.LayoutUpdated += (_, _) => QueueSectionArtwork();
@@ -83,6 +94,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         _grid.CancelFocus();
         // Do not cancel the page lifetime here: a nested grid must still load pages after Back.
         _entry?.Results.StopLoading();
+        _pageRead?.Cancel();
         if (IsSectionGrid) _ = ReleaseSectionArtworkAsync();
     }
 
@@ -133,6 +145,9 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         if (!_entry.IsCurrent(Session.Client)) return;
         var focusGeneration = _focusGeneration;
         UpdateState();
+        _pageRead?.Cancel();
+        var read = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _pageRead = read;
         try
         {
 #if DEBUG_SERVER
@@ -141,8 +156,9 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
             // A Section fits the same poster variant as Home. Keep its encoded disk keys
             // shared with the originating row.
             var artwork = IsSectionGrid ? ArtworkWidths.Tv1080 : GridArtwork;
-            var page = await _entry.Source.LoadPageAsync(_entry.Client.Browse, artwork, request.Continuation, _lifetime.Token);
+            var page = await _entry.Source.LoadPageAsync(_entry.Client.Browse, artwork, request.Continuation, read.Token);
             if (!_active || _lifetime.IsCancellationRequested || !_entry.IsCurrent(Session.Client) || !_entry.Results.Apply(request, page)) return;
+            if (!request.Append && page.Cards.Count > 0) _pageSize = page.Cards.Count;
             SyncCards();
             UpdateState();
             // TvSectionBrowseScreen: only first entry/retry restores; later pages never take focus.
@@ -151,7 +167,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
                 RestoreFocus();
             QueuePagingCheck();
         }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested || read.IsCancellationRequested)
         {
         }
         catch (Exception ex)
@@ -178,6 +194,11 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
                     else RestoreWhenReady(ErrorPanel, () => RetryButton.Focus(FocusState.Programmatic));
                 }
             }
+        }
+        finally
+        {
+            if (ReferenceEquals(_pageRead, read)) _pageRead = null;
+            read.Dispose();
         }
     }
 
@@ -220,9 +241,19 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         EmptyState.Show(state.Unavailable ? MediaGridEmptyState.RowUnavailable
             : state.HasLoaded && !state.IsLoading && state.Error is null && _cards.Count == 0 ? EmptyStateFor(_entry.Source) : null);
         MoreErrorPanel.Visibility = state.LoadMoreError is not null ? Visibility.Visible : Visibility.Collapsed;
-        MoreLoading.IsActive = state.IsLoading && state.HasLoaded;
-        MoreLoading.Visibility = MoreLoading.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        UpdateMoreLoading();
         UpdateSourceState();
+    }
+
+    // ui-components Loading: the mark shows only when focus has reached the last loaded row while the next page
+    // loads; a prefetch running ahead of focus stays invisible.
+    private void UpdateMoreLoading()
+    {
+        var state = _entry.Results;
+        var show = state.IsLoading && state.HasLoaded && GridPrefetch.FocusAtLoadedEnd(_lastFocusedIndex, _cards.Count, _grid.Columns);
+        if (MoreLoading.IsActive == show) return;
+        MoreLoading.IsActive = show;
+        MoreLoading.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static MediaGridEmptyState EmptyStateFor(ICatalogGridSource source) => source switch
@@ -243,7 +274,9 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
             try
             {
                 if (!_active || _personalRefreshing || !_entry.IsCurrent(Session.Client)) return;
-                if (SearchResults.IsNearEnd(_grid.LastVisibleIndex(), _cards.Count) && _entry.Results.BeginMore() is { } request)
+                var results = _entry.Results;
+                if (_prefetch.ShouldRequest(_lastFocusedIndex, _grid.LastVisibleIndex(), _cards.Count, _grid.Columns, _pageSize,
+                        results.HasMore, results.IsLoading) && results.BeginMore() is { } request)
                 {
                     await LoadAsync(request);
                 }
@@ -296,6 +329,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         _entry.ReturnItemId = null;
         _entry.ReturnItemIndex = 0;
         _lastFocusedIndex = 0;
+        _prefetch.Reset();
         _grid.Scroller?.ChangeView(null, 0, null, true);
         _cards.Clear();
         return LoadAsync(_entry.Results.Begin());
