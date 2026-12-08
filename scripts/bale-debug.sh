@@ -95,7 +95,7 @@
 #   scripts/bale-debug.sh image-cache [on|off]       inspect or switch the decoded Home card cache
 #   scripts/bale-debug.sh artwork-loads               image I/O and stream decode counts for recent page loads
 #   scripts/bale-debug.sh focus-memory                show Home's remembered row/item ids and hints
-#   scripts/bale-debug.sh reentry [reset|<name>=on|off ...]   Home re-entry memory ablations (cached shell coming back on Back): each name=off drops one piece of the return work; art-reuse=off brings back the old signed-URL art comparison everywhere; shell-cache=off builds a fresh shell and Home on every Back instead of putting the cached one back; home-tree=off (default in every build) drops Home's rails while covered and rebuilds them on return; home-tree=on retains the old cached tree; playback-teardown=off keeps cached menu trees during video; memory only, home-tree off and all others on after a restart; reset = production defaults; no args = status; names: read apply notify art-reuse watch marquee backdrop tint shadows fade overlap focus rail residency shell-cache home-tree playback-teardown (docs/ui-memory.md, "Home re-entry bisect", "Fresh shell and Home tree")
+#   scripts/bale-debug.sh reentry [reset|<name>=on|off ...]   Home re-entry memory ablations (cached shell coming back on Back): each name=off drops one piece of the return work; art-reuse=off brings back the old signed-URL art comparison everywhere; shell-cache=off builds a fresh shell and Home on every Back instead of putting the cached one back; home-tree=off (default in every build) drops Home's rails while covered and rebuilds them on return; home-tree=on retains the old cached tree; playback-teardown=off keeps cached menu trees during video; memory only, home-tree off and all others on after a restart; reset = production defaults; no args = status; names: read apply notify art-reuse watch marquee shadows fade overlap focus rail residency shell-cache home-tree playback-teardown (docs/ui-memory.md, "Home re-entry bisect", "Fresh shell and Home tree")
 #   scripts/bale-debug.sh output-depth [display|source]   next engine mount's output: display (default, as in release) caps SDR P010 at HDMI depth (AV1 too since 11-26), keeps HDR passthrough at rgb10; source always gives P010 rgb10; NV12/unknown stay bgra; memory only; no args = status
 #   scripts/bale-debug.sh av1-decoder [dav1d|rav1g]   next playback attempt's software AV1 decoder: rav1g (default, as in release since 11-26) = GPU decode on the fork's provider (bale_av1_decoder=1, 250 ms BufferTime, dav1d remount once at <=1080p on failure), only with a usable rav1g.dll | dav1d = CPU buffers/grain on D3D11, capped at 1080p; memory only; no args = status (+ whether rav1g.dll is packaged and usable)
 #   scripts/bale-debug.sh rav1g-tune [inflight=1-8|default] [perf=on|frames|off|default] [parse=1|2|default] [outtex=0-64|default] [images=0-16|default] [display=on|off|default] [flush=on|off|default]   rav1g provider knobs (fork bale.87: flush=off drains only after a seek; fork bale.52: feeder units in flight, rav1g CPU/GPU ms in the delivery line, frames in parse; bale.56: player-side texture cap, 0 = none); rav1g route only; memory only; no args = status
@@ -691,7 +691,7 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 5 "$BASE/focus-memory"
     ;;
   reentry)
-    reentry_usage='usage: scripts/bale-debug.sh reentry [reset|<name>=on|off ...]; names: read apply notify art-reuse watch marquee backdrop tint shadows fade overlap focus rail residency shell-cache home-tree playback-teardown'
+    reentry_usage='usage: scripts/bale-debug.sh reentry [reset|<name>=on|off ...]; names: read apply notify art-reuse watch marquee shadows fade overlap focus rail residency shell-cache home-tree playback-teardown'
     if [[ "$#" -eq 1 ]]; then
       curl --fail-with-body -sS --max-time 5 "$BASE/reentry"
     elif [[ "$#" -eq 2 && "$2" == reset ]]; then
@@ -700,7 +700,7 @@ case "${1:-}" in
       reentry_args=()
       declare -A reentry_seen=()
       for reentry_arg in "${@:2}"; do
-        if [[ ! "$reentry_arg" =~ ^(read|apply|notify|art-reuse|watch|marquee|backdrop|tint|shadows|fade|overlap|focus|rail|residency|shell-cache|home-tree|playback-teardown)=(on|off)$ ]]; then
+        if [[ ! "$reentry_arg" =~ ^(read|apply|notify|art-reuse|watch|marquee|shadows|fade|overlap|focus|rail|residency|shell-cache|home-tree|playback-teardown)=(on|off)$ ]]; then
           echo "$reentry_usage" >&2; exit 2
         fi
         reentry_name=${reentry_arg%%=*}

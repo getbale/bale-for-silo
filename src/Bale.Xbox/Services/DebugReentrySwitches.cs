@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed class DebugReentrySwitches
 {
-    internal const string Names = "read|apply|notify|art-reuse|watch|marquee|backdrop|tint|shadows|fade|overlap|focus|rail|residency|shell-cache|home-tree|playback-teardown";
+    internal const string Names = "read|apply|notify|art-reuse|watch|marquee|shadows|fade|overlap|focus|rail|residency|shell-cache|home-tree|playback-teardown";
     private static readonly string[] Keys = Names.Split('|');
     private static readonly int DefaultDisabled = 1 << Array.IndexOf(Keys, "home-tree");
     private int _disabled = DefaultDisabled;
