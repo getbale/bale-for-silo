@@ -476,9 +476,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 a.user_override_name.as_deref(),
             )
         }),
-        "server_address.host_label" => {
-            with_json(name, input, |a: UrlArg| saved_servers::host_label(&a.url))
-        }
         "saved_servers.account_display_name" => with_json(name, input, |a: OptStringArg| {
             saved_servers::account_display_name(a.input.as_deref())
         }),
@@ -525,9 +522,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         "saved_servers.update_active" => with_json(name, input, |a: UpdateActiveArg| {
             saved_servers::update_active(a.state, a.updated)
-        }),
-        "saved_servers.rename" => with_json(name, input, |a: RenameArg| {
-            saved_servers::rename(a.state, &a.server_id, a.name.as_deref())
         }),
         "saved_servers.update_account" => with_json(name, input, |a: UpdateAccountArg| {
             saved_servers::update_account(a.state, &a.account_id, a.updated)
@@ -775,13 +769,6 @@ struct ActivateAccountArg {
 struct UpdateActiveArg {
     state: crate::saved_servers::SavedServerState,
     updated: crate::saved_servers::SavedServer,
-}
-
-#[derive(serde::Deserialize)]
-struct RenameArg {
-    state: crate::saved_servers::SavedServerState,
-    server_id: String,
-    name: Option<String>,
 }
 
 #[derive(serde::Deserialize)]

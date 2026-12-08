@@ -32,17 +32,6 @@ public class ConnectionChromeTests
         Assert.Equal("Add server", (string?)Named(page, "AddServerLabel").Attribute("Text"));
     }
 
-    [Fact]
-    public void AccountsPageUsesSettingsPaneCopy()
-    {
-        // TvAccountsScreen.kt: the settings pane header, not the old two-column server list.
-        var page = Document("ServerListPage.xaml").Root!;
-        var texts = page.Descendants(Ui + "TextBlock").Select(element => (string?)element.Attribute("Text")).ToArray();
-        Assert.Contains("Accounts", texts);
-        Assert.Contains("Servers and the accounts signed in to them on this TV.", texts);
-        Assert.DoesNotContain("Manage Servers", texts);
-    }
-
     [Theory]
     [InlineData("SkylineCredentialFieldStyle", "TextBox")]
     [InlineData("SkylineCredentialPasswordStyle", "PasswordBox")]
@@ -154,9 +143,11 @@ public class ConnectionChromeTests
     [Fact]
     public void ConsentAndRemovalUseSharedSkylineModalDialog()
     {
-        // Stage 6: ConnectionDialog delegates HTTP consent, server removal, account actions and profile deletion to SkylineModalDialog.
+        // HTTP consent, profile deletion and Accounts confirmations use the shared modal.
         var dialog = Document("ConnectionDialog.xaml").Root!;
         Assert.Equal("SkylineModalDialog", Named(dialog, "Dialog").Name.LocalName);
+        var accounts = Document("ServerListPage.xaml").Root!;
+        Assert.Equal("SkylineModalDialog", Named(accounts, "Prompt").Name.LocalName);
         var shared = Document("SkylineModalDialog.xaml").Root!;
         Assert.Equal("Collapsed", Attribute(Named(shared, "ModalLayer"), "Visibility"));
     }

@@ -44,10 +44,6 @@ internal static class ReferenceServerAddress
     public static string DisplayName(SavedServer s) => !string.IsNullOrWhiteSpace(s.UserOverrideName) ? s.UserOverrideName
         : !string.IsNullOrWhiteSpace(s.FetchedName) ? s.FetchedName : new Uri(s.Url).Authority;
 
-    public static string HostLabel(SavedServer s) => s.Url.Contains("://", StringComparison.Ordinal)
-        ? s.Url[(s.Url.IndexOf("://", StringComparison.Ordinal) + 3)..].TrimEnd('/')
-        : s.Url.TrimEnd('/');
-
     public static string AccountDisplayName(SavedAccount a) =>
         string.IsNullOrWhiteSpace(a.Username) ? "Account" : a.Username;
 }
@@ -216,14 +212,6 @@ internal sealed class ReferenceSavedServerRegistry
             ActiveServerId = serverId,
             ActiveAccountId = accountId,
         });
-    }
-
-    public bool Rename(string serverId, string? name)
-    {
-        var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        if (!_state.Entries.Any(s => s.Id == serverId)) return false;
-        Commit(_state with { Entries = [.. _state.Entries.Select(s => s.Id == serverId ? s with { UserOverrideName = trimmed } : s)] });
-        return true;
     }
 
     public bool RecordProfileCount(string accountId, int count)

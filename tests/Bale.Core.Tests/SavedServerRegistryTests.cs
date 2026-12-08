@@ -395,48 +395,19 @@ public class SavedServerRegistryTests
         Assert.DoesNotContain("example.com", storage.Json!);
     }
     [Fact]
-    public void RenameOverridesTheServersNameAndBlankGoesBackToIt()
+    public void EarlierServerNamesSurviveReloadAndBrandingUpdates()
     {
-        var storage = new Storage();
+        var id = SavedServerRegistry.IdFor(new Uri("https://example.com"));
+        var storage = new Storage
+        {
+            Json = $$"""{"Entries":[{"Id":"{{id}}","Url":"https://example.com","FetchedName":"Home","UserOverrideName":"Custom label"}],"Accounts":[],"ActiveServerId":"{{id}}","ActiveAccountId":null,"ApprovedHttpOrigins":[]}""",
+        };
         var registry = new SavedServerRegistry(storage);
-        registry.AddAndActivate(new Uri("https://example.com/silo"), "Example server");
-        var id = registry.Active!.Id;
-        Assert.Equal("example.com/silo", registry.Active.HostLabel);
-
-        Assert.True(registry.Rename(id, "  Living room  "));
-        Assert.Equal("Living room", registry.Active!.UserOverrideName);
-        Assert.Equal("Living room", registry.Active.DisplayName);
-        Assert.Equal("Example server", registry.Active.FetchedName);
-        Assert.Equal("Living room", Assert.Single(registry.Groups).Server.DisplayName);
-
-        // The name survives a reload, a new branding name and reconnecting to the same server.
+        Assert.Equal("Custom label", Assert.Single(registry.Groups).Server.DisplayName);
+        registry.UpdateActive(server => server with { FetchedName = "Rebranded" });
+        registry.AddAndActivate(new Uri("https://example.com"), "New branding");
         var reloaded = new SavedServerRegistry(storage);
-        Assert.Equal("Living room", reloaded.Active!.DisplayName);
-        reloaded.UpdateActive(s => s with { FetchedName = "Rebranded" });
-        reloaded.AddAndActivate(new Uri("https://example.com/silo"), "Rebranded again");
-        Assert.Equal("Living room", reloaded.Active!.DisplayName);
-
-        Assert.True(reloaded.Rename(id, "   "));
-        Assert.Null(reloaded.Active!.UserOverrideName);
-        Assert.Equal("Rebranded again", reloaded.Active.DisplayName);
-        Assert.True(reloaded.Rename(id, null));
-        Assert.Equal("Rebranded again", reloaded.Active!.DisplayName);
-        Assert.False(reloaded.Rename("missing", "Name"));
-    }
-
-    [Fact]
-    public void RenameWritesNothingWhenTheServerIsGoneOrStorageFails()
-    {
-        var storage = new Storage();
-        var registry = new SavedServerRegistry(storage);
-        registry.AddAndActivate(new Uri("https://example.com"), "Home");
-        var writes = storage.Writes;
-        Assert.False(registry.Rename("missing", "Name"));
-        Assert.Equal(writes, storage.Writes);
-
-        storage.FailWrites = true;
-        Assert.Throws<IOException>(() => registry.Rename(registry.Active!.Id, "Cabin"));
-        Assert.Equal("Home", registry.Active!.DisplayName);
+        Assert.Equal("Custom label", reloaded.Active!.DisplayName);
     }
 
     [Fact]
@@ -451,7 +422,6 @@ public class SavedServerRegistryTests
         var registry = new SavedServerRegistry(storage);
         Assert.Null(registry.Active!.UserOverrideName);
         Assert.Equal("Home", registry.Active.DisplayName);
-        Assert.Equal("example.com", registry.Active.HostLabel);
     }
 
     [Fact]

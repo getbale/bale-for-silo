@@ -40,12 +40,6 @@ internal static class BaleCoreConnection
             writer.Text("user_override_name", userOverrideName);
         }, BaleCoreJson.Default.String);
 
-    public static string HostLabel(string url) =>
-        BaleCoreNative.Call("server_address.host_label", writer =>
-        {
-            writer.WriteString("url", url);
-        }, BaleCoreJson.Default.String);
-
     public static string AccountDisplayName(string? username) =>
         BaleCoreNative.Call("saved_servers.account_display_name", writer =>
         {
@@ -174,18 +168,6 @@ internal static class BaleCoreConnection
             writer.WritePropertyName("updated");
             WriteServer(writer, updated);
         }, BaleCoreJson.Default.SavedServerStateDto));
-
-    public static SavedServerState? Rename(SavedServerState state, string serverId, string? name)
-    {
-        var dto = BaleCoreNative.Call("saved_servers.rename", writer =>
-        {
-            writer.WritePropertyName("state");
-            WriteState(writer, state);
-            writer.WriteString("server_id", serverId);
-            writer.Text("name", name);
-        }, BaleCoreJson.Default.SavedServerStateDto);
-        return dto is null ? null : FromDto(dto);
-    }
 
     public static SavedServerState? UpdateAccount(SavedServerState state, string accountId, SavedAccount updated)
     {

@@ -1,27 +1,43 @@
 using Bale.Core.Connection;
+using Bale.Core.Layout;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// Settings › Accounts (TvAccountsScreen.kt / TvAccountsViewModel.kt, multi-account spec §4.5), where the server list
-/// was: each saved server with its accounts, Add an account on it, Rename Server and Remove Server, then Add a server. An account's
-/// page offers Sign in again and Sign Out. Switching accounts happens on Change Account, not here. Merely opening this
-/// page never signs out.
+/// Settings › Accounts (ui-pages.md B.2 item 8 and TVAccountsSettingsView.swift). A single column grouped by server,
+/// with sign-out and removal confirmations. Switching saved accounts happens on the Change Account page.
 /// </summary>
 public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
 {
+    private static LayoutTokens Tokens => LayoutV2.Tokens;
+    private static double RowPadding => 8 * Tokens.Unit;
+    private static readonly SolidColorBrush RestFill = new(LayoutV2.FromArgb(LayoutColors.FillOnDark))
+        { Opacity = LayoutColors.RestFillOpacity };
+    private static readonly SolidColorBrush FocusedFill = Brush(LayoutColors.FocusedFill);
+    private static readonly SolidColorBrush PrimaryText = Brush(LayoutColors.TextPrimary);
+    private static readonly SolidColorBrush FocusedText = Brush(LayoutColors.FocusedText);
+    private static readonly SolidColorBrush ValueText = Brush(LayoutColors.TextQuaternary);
+    private static readonly SolidColorBrush FocusedValueText = Brush(0xFF555555); // x-accounts focused value
+    private static readonly SolidColorBrush DestructiveText = Brush(LayoutColors.DestructiveOnDark);
+    private static readonly SolidColorBrush FocusedDestructiveText = Brush(LayoutColors.DestructiveOnLight);
+
     private readonly List<(Button Button, string Key)> _buttons = [];
-    private SavedAccount? _pageAccount;
-    private SavedServer? _removing;
-    private SavedServer? _renaming;
+    private readonly StackPanel _rows = new();
+    private readonly ScrollViewer _scroller = new();
+    private readonly TextBlock _description = new();
+    private Action? _confirm;
+    private Action? _signInAgain;
     private string? _lastKey;
+    private string? _error;
     private bool _active;
     private bool _busy;
 #if DEBUG_SERVER
@@ -36,12 +52,20 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     public ServerListPage()
     {
         InitializeComponent();
-        RemovePrompt.Confirmed += OnPromptConfirmed;
-        RemovePrompt.Alternate += OnAccountSignOut;
-        RemovePrompt.Dismissed += () => { _removing = null; _pageAccount = null; RestoreFocus(); };
-        SignOutPrompt.SignOutRequested += OnSignOutRequested;
-        SignOutPrompt.Dismissed += () => { _pageAccount = null; RestoreFocus(); };
-        RenamePrompt.Confirmed += OnRenameConfirmed;
+        Build();
+        Prompt.Confirmed += () =>
+        {
+            var confirm = _confirm;
+            ClearPrompt();
+            confirm?.Invoke();
+        };
+        Prompt.SecondaryClicked += () =>
+        {
+            var signInAgain = _signInAgain;
+            ClearPrompt();
+            signInAgain?.Invoke();
+        };
+        Prompt.Dismissed += () => { ClearPrompt(); RestoreFocus(); };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)
@@ -56,142 +80,219 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
 #endif
             _lastKey = null;
         }
-        ErrorText.Visibility = Visibility.Collapsed;
         Populate();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs args)
     {
         _active = false;
-        RemovePrompt.Hide();
-        SignOutPrompt.Hide();
-        RenamePrompt.Hide(restoreFocus: false);
-        _renaming = null;
+        Prompt.Hide();
+        ClearPrompt();
         base.OnNavigatedFrom(args);
+    }
+
+    private void Build()
+    {
+        UseLayoutRounding = false;
+        Root.Background = Brush(LayoutColors.PageBackground);
+        var width = Tokens.Snap(Tokens.ContentWidth * 0.6); // x-accounts: 60% of the content span.
+        var rightInset = Tokens.Platform.Width - Tokens.ContentLeft - width;
+        var title = Text("Accounts", Tokens.PageTitle, PrimaryText);
+        title.FontWeight = FontWeights.Bold;
+        title.VerticalAlignment = VerticalAlignment.Top;
+        title.Margin = new Thickness(Tokens.ContentLeft, Tokens.GridTitleLine.Top, rightInset, 0);
+        Root.Children.Insert(0, title);
+
+        var reach = Tokens.FocusReach;
+        var descriptionTop = Tokens.SafeBottom - Tokens.SettingsDescriptionHeight;
+        _scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        _scroller.HorizontalScrollMode = ScrollMode.Disabled;
+        _scroller.IsTabStop = false;
+        _scroller.Width = width + 2 * reach;
+        _scroller.HorizontalAlignment = HorizontalAlignment.Left;
+        _scroller.Content = _rows;
+        _rows.Spacing = Tokens.GapSmall;
+        _rows.Padding = new Thickness(reach);
+        SettingsScroll.OwnBringIntoView(_rows);
+        Root.Children.Insert(1, _scroller);
+
+        _description.FontFamily = LayoutV2.Inter;
+        _description.FontSize = Tokens.Caption.Size;
+        _description.LineHeight = Tokens.Caption.LineHeight;
+        _description.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        _description.Foreground = Brush(LayoutColors.TextSecondary);
+        _description.VerticalAlignment = VerticalAlignment.Top;
+        _description.TextWrapping = TextWrapping.Wrap;
+        _description.TextTrimming = TextTrimming.WordEllipsis;
+        _description.MaxLines = LayoutTokens.SettingsDescriptionLines;
+        _description.Margin = new Thickness(Tokens.ContentLeft, descriptionTop, rightInset, 0);
+        AutomationProperties.SetLiveSetting(_description, AutomationLiveSetting.Polite);
+        Root.Children.Insert(2, _description);
     }
 
     private void Populate()
     {
-        Rows.Children.Clear();
+        _error = null;
+        _description.Text = string.Empty;
+        _rows.Children.Clear();
         _buttons.Clear();
-        var openId = Servers.ActiveAccount?.Id;
-        foreach (var group in Servers.Groups)
+
+        var groups = Servers.Groups;
+        var listTop = Tokens.GridFirstArtTop - (groups.Count == 0 ? 0 : Tokens.Caption.LineHeight + Tokens.GapSmall);
+        var reach = Tokens.FocusReach;
+        _scroller.Margin = new Thickness(Tokens.ContentLeft - reach, listTop - reach, 0,
+            Tokens.Platform.Height - Tokens.SafeBottom + Tokens.SettingsDescriptionHeight + Tokens.GapMedium - reach);
+        foreach (var group in groups)
         {
             var server = group.Server;
-            Rows.Children.Add(new TextBlock
-            {
-                Text = server.DisplayName.ToUpperInvariant(), MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis,
-                Style = (Style)Application.Current.Resources["SkylineSettingsGroupHeaderStyle"],
-            });
+            var header = Text(server.DisplayName.ToUpperInvariant(), Tokens.Caption, Brush(LayoutColors.TextTertiary));
+            header.CharacterSpacing = 60; // .06 em in x-accounts.
+            header.Margin = new Thickness(RowPadding, _buttons.Count > 0 ? Tokens.GapMedium : 0, 0, 0);
+            _rows.Children.Add(header);
+
             foreach (var account in group.Accounts)
-            {
-                // "2 profiles" or "Sign in again", led by "Current" on the open account (TvAccountsScreen.kt accountValue).
-                var profiles = account.ProfileCount is int count and > 0 ? $"{count} {(count == 1 ? "profile" : "profiles")}" : null;
-                var value = account.NeedsSignIn ? "Sign in again"
-                    : string.Join(" · ", new[] { account.Id == openId ? "Current" : null, profiles }.Where(part => part is not null));
-                Add(Row(account.DisplayName, value), $"account/{account.Id}", () => OpenAccount(account));
-            }
-            Add(Row($"Add an account on {server.DisplayName}"), $"add-account/{server.Id}", () => AddAccount(server));
-            // TvAccountsScreen.kt AccountsRow.Rename: the address without its scheme as the value.
-            Add(Row("Rename Server", server.HostLabel), $"rename/{server.Id}", () => ConfirmRename(server));
-            Add(RemoveRow("Remove Server"), $"remove/{server.Id}", () => ConfirmRemove(server));
+                Add(AccountsSettings.AccountKey(account), account.DisplayName, AccountsSettings.AccountValue(account),
+                    AccountsSettings.AccountDescription, () => SelectAccount(account));
+
+            Add(AccountsSettings.AddAccountKey(server), AccountsSettings.AddAccountLabel(server), string.Empty,
+                AccountsSettings.AddAccountDescription, () => AddAccount(server));
+            Add(AccountsSettings.RemoveServerKey(server), AccountsSettings.RemoveServer, string.Empty,
+                AccountsSettings.RemoveServerDescription, () => ConfirmRemove(server), destructive: true);
         }
-        // TVAccountsSettingsView.swift:45-55: Add a server 18 pt further down, then the footer 14 pt below it, at the rows'
-        // text (24 pt in, as every Settings footer).
-        var addServer = Row("Add a server");
-        addServer.Margin = new Thickness(0, 9, 0, 0);
-        Add(addServer, "add-server", OnAddServer);
-        Rows.Children.Add(new TextBlock
-        {
-            Text = "Signing out of an account removes it and its settings from this TV. Its server stays saved.",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 7, 12, 0),
-            Style = (Style)Application.Current.Resources["SkylineSettingsFooterStyle"],
-        });
-        // Focus starts on the first account, else the first "Add an account", else Add a server.
-        if (_lastKey is null || !_buttons.Any(b => b.Key == _lastKey))
-            _lastKey = (_buttons.FirstOrDefault(b => b.Key.StartsWith("account/", StringComparison.Ordinal)).Key
-                ?? _buttons.FirstOrDefault(b => b.Key.StartsWith("add-account/", StringComparison.Ordinal)).Key) ?? "add-server";
+
+        var addServer = Add(AccountsSettings.AddServerKey, AccountsSettings.AddServer, string.Empty,
+            AccountsSettings.AddServerDescription, OnAddServer);
+        if (groups.Count > 0) addServer.Margin = LayoutV2.TopGap(Tokens.GapMedium);
+
+        if (!_buttons.Any(row => row.Key == _lastKey)) _lastKey = AccountsSettings.EntryKey(groups);
         RestoreFocus();
     }
 
-    private void Add(Button button, string key, Action action)
+    private Button Add(string key, string label, string value, string description, Action select, bool destructive = false)
     {
-        button.Click += (_, _) =>
+        var content = new Grid();
+        content.ColumnDefinitions.Add(new ColumnDefinition());
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var labelText = RowText(label, 0);
+        if (value.Length != 0) labelText.Margin = new Thickness(0, 0, Tokens.GapSmall, 0);
+        var valueText = RowText(value, 1);
+        var chevron = RowText(destructive ? string.Empty : "›", 2);
+        if (value.Length != 0) chevron.Margin = new Thickness(Tokens.GapSmall, 0, 0, 0);
+
+        var button = new Button
         {
-            if (_active && !_busy && !RemovePrompt.IsOpen && !SignOutPrompt.IsOpen && !RenamePrompt.IsOpen) action();
+            Height = Tokens.ButtonHeight,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            FontFamily = LayoutV2.Inter,
         };
+        var surface = LayoutV2.Button(button, RowTemplateSource.Template, content, Tokens.ButtonRadius,
+            RestFill, new Thickness(RowPadding, 0, RowPadding, 0));
+        AutomationProperties.SetName(button, value.Length == 0 ? label : $"{label}, {value}");
+        AutomationProperties.SetHelpText(button, description);
+
+        Paint(false);
         button.GotFocus += (_, _) =>
         {
             _lastKey = key;
-            button.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            _description.Text = _error ?? description;
+            Paint(true);
+            FocusRetry.Until(this, () => !_active || button.FocusState == FocusState.Unfocused ||
+                SettingsScroll.Reveal(_scroller, _rows, button, animate: true));
+        };
+        button.LostFocus += (_, _) => Paint(false);
+        button.Click += (_, _) =>
+        {
+            if (!_active || _busy || Prompt.IsOpen) return;
+            _error = null;
+            _description.Text = description;
+            select();
         };
         _buttons.Add((button, key));
-        Rows.Children.Add(button);
-    }
+        _rows.Children.Add(button);
+        return button;
 
-    /// <summary>Settings' shared value row: Narrator reads "label, value"; without a value it is the plain action row.</summary>
-    private static Button Row(string label, string? value = null) => new SettingsValueRow { Label = label, Value = value ?? string.Empty };
-
-    /// <summary>
-    /// Remove Server: the destructive action row, red and without a chevron (TvAccountsScreen.kt SettingsActionRow(destructive =
-    /// true); TVAccountsSettingsView.swift:139,165-172), as Settings' Reset Appearance.
-    /// </summary>
-    private static Button RemoveRow(string label)
-    {
-        var row = new Button
+        TextBlock RowText(string text, int column)
         {
-            Style = (Style)Application.Current.Resources["SkylineSettingsDestructiveRowStyle"],
-            Content = new TextBlock { Text = label, Style = (Style)Application.Current.Resources["SkylineSettingsRowTextStyle"] },
-        };
-        AutomationProperties.SetName(row, label);
-        return row;
+            var block = Text(text, Tokens.Body, ValueText);
+            block.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(block, column);
+            content.Children.Add(block);
+            return block;
+        }
+
+        void Paint(bool focused)
+        {
+            surface.Background = focused ? FocusedFill : RestFill;
+            labelText.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Medium;
+            labelText.Foreground = destructive
+                ? focused ? FocusedDestructiveText : DestructiveText
+                : focused ? FocusedText : PrimaryText;
+            chevron.Foreground = valueText.Foreground = focused ? FocusedValueText : ValueText;
+        }
     }
 
-    public void RestoreFocus() => FocusRetry.Until(Rows, () => !_active || RemovePrompt.IsOpen || SignOutPrompt.IsOpen || RenamePrompt.IsOpen
-        || (_buttons.FirstOrDefault(b => b.Key == _lastKey).Button ?? _buttons.LastOrDefault().Button) is not { } button
+    private static TextBlock Text(string text, LayoutText font, Brush foreground)
+    {
+        var block = new TextBlock { Text = text, FontFamily = LayoutV2.Inter, Foreground = foreground };
+        LayoutV2.TextLine(block, font);
+        return block;
+    }
+
+    private static SolidColorBrush Brush(uint color) => new(LayoutV2.FromArgb(color));
+
+    public void RestoreFocus() => FocusRetry.Until(_rows, () => !_active || Prompt.IsOpen
+        || _buttons.FirstOrDefault(row => row.Key == _lastKey).Button is not { } button
         || button.Focus(FocusState.Programmatic));
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (RemovePrompt.IsOpen || SignOutPrompt.IsOpen || RenamePrompt.IsOpen) return;
+        if (Prompt.IsOpen) return;
         var vertical = SettingsInput.VerticalStep(args.Key);
         if (vertical == 0 && SettingsInput.HorizontalStep(args.Key) == 0) return;
         args.Handled = true;
-        if (vertical == 0) return; // One column: Left/Right never move focus sideways.
+        if (_busy || vertical == 0) return;
         var focused = FocusManager.GetFocusedElement() as Button;
-        var index = _buttons.FindIndex(b => ReferenceEquals(b.Button, focused));
+        var index = _buttons.FindIndex(row => ReferenceEquals(row.Button, focused));
         if (index < 0) { RestoreFocus(); return; }
-        _buttons[Math.Clamp(index + vertical, 0, _buttons.Count - 1)].Button.Focus(FocusState.Keyboard);
-    }
-
-    /// <summary>An account's page: its server and profiles, with Sign in again and Sign Out.</summary>
-    private void OpenAccount(SavedAccount account)
-    {
-        _pageAccount = account;
-        var server = Servers.Snapshot.Entries.FirstOrDefault(s => s.Id == account.ServerId)?.DisplayName ?? string.Empty;
-        var lines = new List<string> { server };
-        if (account.ProfileCount is int count and > 0) lines.Add($"{count} {(count == 1 ? "profile" : "profiles")}");
-        if (account.NeedsSignIn) lines.Add("This account needs to sign in again.");
-        RemovePrompt.ShowAccount(account.DisplayName, string.Join("\n", lines));
-    }
-
-    private void OnPromptConfirmed()
-    {
-        if (_removing is { } server)
+        if (index == 0 && vertical < 0 && BackBar.FocusFrom(_buttons[index].Button))
         {
-            _removing = null;
-            RemoveServer(server);
+            _description.Text = string.Empty;
+            return;
         }
-        else if (_pageAccount is { } account)
-        {
-            _pageAccount = null;
-            SignInAgain(account);
-        }
+        var next = Math.Clamp(index + vertical, 0, _buttons.Count - 1);
+        if (next == index) return;
+        _error = null;
+        _buttons[next].Button.Focus(FocusState.Keyboard);
     }
 
-    private void OnAccountSignOut()
+    private void SelectAccount(SavedAccount account)
     {
-        if (_pageAccount is { } account) SignOutPrompt.Show(account);
+        if (!account.NeedsSignIn)
+        {
+            ConfirmSignOut(account);
+            return;
+        }
+
+        // TVAccountsSettingsView offers renewal or the same removal confirmation used for a signed-in account.
+        _signInAgain = () => SignInAgain(account);
+        _confirm = () => ConfirmSignOut(account);
+        Prompt.ShowModal(AccountsSettings.ExpiredTitle(account), AccountsSettings.ExpiredAccountDescription,
+            secondaryLabel: AccountsSettings.SignInAgain, destructiveLabel: AccountsSettings.SignOut,
+            initialFocus: SkylineModalDialogAction.Secondary, cancelLast: true);
+    }
+
+    private void ConfirmSignOut(SavedAccount account)
+    {
+        var onlyAccount = AccountsSettings.IsOnlyAccount(account, Servers.AccountsOn(account.ServerId));
+        _confirm = () => _ = SignOutAsync(account, onlyAccount);
+        Prompt.Show(AccountsSettings.SignOutTitle(account), AccountsSettings.SignOutMessage(onlyAccount), AccountsSettings.SignOut);
+    }
+
+    private void ClearPrompt()
+    {
+        _confirm = null;
+        _signInAgain = null;
     }
 
     /// <summary>Sign in again: the account becomes the open one and its sign-in shows with its username.</summary>
@@ -205,6 +306,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         }
 #endif
         if (Switch(account.ServerId, account.Id)) OpenSignIn();
+        else RestoreFocus();
     }
 
     /// <summary>"Add an account on {server}": a sign-in there with no account selected.</summary>
@@ -243,10 +345,20 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         Frame.Navigate(typeof(MainPage), MainPage.AccountSignIn);
     }
 
-    private async void OnSignOutRequested(bool removeServer)
+    private async Task SignOutAsync(SavedAccount account, bool removeServer)
     {
-        if (!_active || _pageAccount is not { } account) return;
-        _pageAccount = null;
+        if (!_active || _busy) return;
+        var accounts = Servers.AccountsOn(account.ServerId);
+        if (!accounts.Any(saved => saved.Id == account.Id))
+        {
+            Populate();
+            return;
+        }
+        if (removeServer != AccountsSettings.IsOnlyAccount(account, accounts))
+        {
+            ConfirmSignOut(account);
+            return;
+        }
         _busy = true;
         try
         {
@@ -254,7 +366,6 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
             if (_preview is not null)
             {
                 Servers.RemoveAccount(account.Id, removeServer);
-                _busy = false;
                 Populate();
                 return;
             }
@@ -262,54 +373,32 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
             var wasOpen = Servers.ActiveAccount?.Id == account.Id;
             await Session.SignOutAccountAsync(account, removeServer);
             if (!_active) return;
-            _busy = false;
-            // Signing out of the open account leaves no profile behind: resolve what opens next.
             if (wasOpen) ResolveActive();
             else Populate();
         }
         catch (Exception ex)
         {
-            _busy = false;
             Log.Info($"Account sign-out failed type={ex.GetType().Name}");
-            ShowError("Silo couldn't sign out of that account. Please try again.");
-            RestoreFocus();
+            if (_active)
+            {
+                ShowError("Silo couldn't sign out of that account. Please try again.");
+                RestoreFocus();
+            }
         }
-    }
-
-    /// <summary>
-    /// Rename Server (TvAccountsScreen.kt renameServer): TvTextInputDialog with the current name filled in. Blank is
-    /// allowed and goes back to the name the server gives itself.
-    /// </summary>
-    private void ConfirmRename(SavedServer server)
-    {
-        _renaming = server;
-        RenamePrompt.ShowText("Rename Server", "Name", "Rename", server.DisplayName, allowBlank: true);
-    }
-
-    private void OnRenameConfirmed(string name)
-    {
-        if (_renaming is not { } server || !_active) return;
-        _renaming = null;
-        try
+        finally
         {
-            // The fixture registry in previews, the saved list otherwise; only the local name changes.
-            Servers.Rename(server.Id, name);
+            _busy = false;
         }
-        catch (Exception ex)
-        {
-            // TvAccountsViewModel.kt onRename ignores a failed save; the list keeps the old name.
-            Log.Info($"Server rename failed type={ex.GetType().Name}");
-        }
-        Populate();
     }
 
     private void ConfirmRemove(SavedServer server)
     {
-        _removing = server;
-        RemovePrompt.ShowRemove(server.DisplayName);
+        var accounts = Servers.AccountsOn(server.Id);
+        _confirm = () => RemoveServer(server);
+        Prompt.ShowModal(AccountsSettings.RemoveServerTitle(server), AccountsSettings.RemoveServerMessage(accounts),
+            destructiveLabel: AccountsSettings.RemoveServer, scrollMessageWithDirections: true);
     }
 
-    /// <summary>Remove Server signs out of every account on it, then forgets the server.</summary>
     private void RemoveServer(SavedServer server)
     {
         try
@@ -327,7 +416,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
                 ResolveActive();
                 return;
             }
-            Populate(); // Removing a server not in use is a list edit; the live session stays.
+            Populate();
         }
         catch (Exception ex)
         {
@@ -358,13 +447,13 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
 
     private void ShowError(string message)
     {
-        ErrorText.Text = message;
-        ErrorText.Visibility = Visibility.Visible;
+        _error = message;
+        _description.Text = message;
     }
 
     public bool OnBack()
     {
-        if (RemovePrompt.Dismiss() || SignOutPrompt.Dismiss() || RenamePrompt.Dismiss()) return true;
+        if (Prompt.Dismiss() || _busy) return true;
 #if DEBUG_SERVER
         if (IsAuthPreview && DebugServer.CloseAuthPreview(Frame)) return true;
 #endif

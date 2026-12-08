@@ -8,8 +8,7 @@ namespace Bale.Core.Connection;
 /// <remarks>
 /// <see cref="LegacyDataUnclaimed"/>: the server had no session when accounts were introduced, so the next
 /// account to sign in here adopts its pre-account local data (ServerEntry.kt legacyDataUnclaimed).
-/// <see cref="UserOverrideName"/> is what the viewer typed in Rename Server (ServerEntry.kt userOverrideName); it wins
-/// over the name the server gives itself. Lists saved before renaming existed read it as null.
+/// <see cref="UserOverrideName"/> keeps names saved by earlier versions. It wins over the name the server gives itself.
 /// </remarks>
 public sealed record SavedServer(
     string Id, string Url, string? FetchedName = null, long LastUsedAtEpochMs = 0, string? VerifiedServerId = null,
@@ -17,9 +16,6 @@ public sealed record SavedServer(
 {
     /// <summary>ServerEntry.kt displayName: the viewer's name, else the server's own, else the host.</summary>
     public string DisplayName => BaleCoreConnection.ServerDisplayName(Url, FetchedName, UserOverrideName);
-
-    /// <summary>TvAccountsScreen.kt serverHost: the address without its scheme, as Rename Server's value shows it.</summary>
-    public string HostLabel => BaleCoreConnection.HostLabel(Url);
 }
 
 /// <summary>
@@ -181,20 +177,6 @@ public sealed class SavedServerRegistry
             {
                 Commit(_state);
             }
-        }
-    }
-
-    /// <summary>
-    /// Rename Server (AndroidServerRegistry.kt rename): only the viewer's name changes. A blank name goes back to the
-    /// name the server gives itself. False when the server is no longer saved.
-    /// </summary>
-    public bool Rename(string serverId, string? name)
-    {
-        lock (_gate)
-        {
-            if (BaleCoreConnection.Rename(_state, serverId, name) is not { } next) return false;
-            Commit(next);
-            return true;
         }
     }
 

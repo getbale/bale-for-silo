@@ -17,7 +17,6 @@ public sealed partial class ProfileTextDialog : UserControl
     private Control? _opener;
     private InputPane? _keyboard;
     private bool _pin;
-    private bool _allowBlank;
 
     public bool IsOpen => Dialog.IsOpen;
     public event Action<string>? Confirmed;
@@ -33,18 +32,13 @@ public sealed partial class ProfileTextDialog : UserControl
     }
 
     public void Show(string value, bool pin) =>
-        Open(pin ? "Profile PIN" : "Profile Name", "Profile name", "Done", value, pin, allowBlank: false);
+        Open(pin ? "Profile PIN" : "Profile Name", "Profile name", "Done", value, pin);
 
-    /// <summary>A one-line text entry; <paramref name="allowBlank"/> lets Confirm send an empty value.</summary>
-    public void ShowText(string title, string label, string confirmLabel, string value, bool allowBlank) =>
-        Open(title, label, confirmLabel, value, pin: false, allowBlank);
-
-    private void Open(string title, string label, string confirmLabel, string value, bool pin, bool allowBlank)
+    private void Open(string title, string label, string confirmLabel, string value, bool pin)
     {
         Hide(restoreFocus: false);
         _opener = FocusManager.GetFocusedElement() as Control;
         _pin = pin;
-        _allowBlank = allowBlank;
         NameInput.Header = label;
         NameInput.Visibility = pin ? Visibility.Collapsed : Visibility.Visible;
         PinInput.Visibility = pin ? Visibility.Visible : Visibility.Collapsed;
@@ -114,7 +108,7 @@ public sealed partial class ProfileTextDialog : UserControl
 
     private void UpdateConfirm()
     {
-        Dialog.SecondaryActionEnabled = _pin || _allowBlank || !string.IsNullOrWhiteSpace(NameInput.Text);
+        Dialog.SecondaryActionEnabled = _pin || !string.IsNullOrWhiteSpace(NameInput.Text);
     }
 
     private void OnFieldPreviewKeyDown(object sender, KeyRoutedEventArgs args)

@@ -36,7 +36,7 @@ public sealed partial class BackBar : UserControl
     {
         // Inline catalog and collection pages live in the shell's frame, beneath its own top bar.
         if (content is not (DetailPage or PersonPage or CatalogGridPage
-            or LibraryCollectionsPage or RequestDetailPage or SettingsPage or HomeSectionsPage)
+            or LibraryCollectionsPage or RequestDetailPage or SettingsPage or HomeSectionsPage or ServerListPage)
             || content is not Page { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;
 
         var bar = new BackBar { _frame = frame };
@@ -46,7 +46,7 @@ public sealed partial class BackBar : UserControl
         {
             SettingsPage => 1,
             DetailPage => root.Children.ToList().FindIndex(child => child is DetailActionPopover),
-            PersonPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
+            PersonPage or ServerListPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
             _ => root.Children.Count,
         };
         root.Children.Insert(index < 0 ? root.Children.Count : index, bar);

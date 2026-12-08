@@ -3486,7 +3486,6 @@
   <!-- TVSettingsView.swift:428-432: the pane header, then the pane's rows 8 pt + 18 pt below it. -->
   <Style x:Key="SkylineSettingsPaneHeaderStyle" TargetType="Grid"><Setter Property="Margin" Value="0,0,0,13" /></Style>
   <!-- TVAccountsSettingsView.swift:37-39: Settings › Accounts' header sits 10 pt + 8 pt above its first server. -->
-  <Style x:Key="SkylineAccountsPaneHeaderStyle" TargetType="Grid" BasedOn="{StaticResource SkylineSettingsPaneHeaderStyle}"><Setter Property="Margin" Value="0,0,0,9" /></Style>
   <Style x:Key="SkylineSettingsPaneTileStyle" TargetType="Border">
     <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="CornerRadius" Value="9" />
     <Setter Property="Background" Value="{StaticResource SkylineSettingsTile}" /><Setter Property="VerticalAlignment" Value="Center" />

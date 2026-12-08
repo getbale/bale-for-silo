@@ -148,7 +148,9 @@ public sealed partial class SkylineModalDialog : UserControl
         SkylineModalDialogAction initialFocus = SkylineModalDialogAction.Primary,
         bool primaryDismisses = true,
         bool secondaryDismisses = false,
-        string? automationName = null)
+        string? automationName = null,
+        bool cancelLast = false,
+        bool scrollMessageWithDirections = false)
     {
         Hide();
         TitleText.Text = title;
@@ -158,6 +160,12 @@ public sealed partial class SkylineModalDialog : UserControl
         MessageScroller.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
         MessageScroller.ChangeView(null, 0, null, disableAnimation: true);
 
+        if (cancelLast)
+        {
+            Actions.Items.Remove(PrimaryButton);
+            Actions.Items.Add(PrimaryButton);
+        }
+        _scrollMessageWithDirections = scrollMessageWithDirections;
         _primaryDismisses = primaryDismisses;
         _secondaryDismisses = secondaryDismisses;
 
@@ -212,6 +220,11 @@ public sealed partial class SkylineModalDialog : UserControl
         _focusRoot = null;
         _layoutV2?.RollBack();
         _layoutV2 = null;
+        if (Actions.Items.IndexOf(PrimaryButton) > 0)
+        {
+            Actions.Items.Remove(PrimaryButton);
+            Actions.Items.Insert(0, PrimaryButton);
+        }
     }
 
     public bool Dismiss()
@@ -246,10 +259,7 @@ public sealed partial class SkylineModalDialog : UserControl
     }
 
     private Button[] VisibleButtons() =>
-    [
-        .. new[] { PrimaryButton, SecondaryButton, DestructiveButton, AdditionalDestructiveButton }
-            .Where(button => button.Visibility == Visibility.Visible)
-    ];
+        Actions.Items.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).ToArray();
 
     private Control FocusFallback() => CustomInitialFocus ?? _initialFocusButton ?? PrimaryButton;
 

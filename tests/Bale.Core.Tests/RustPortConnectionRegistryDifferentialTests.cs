@@ -51,7 +51,6 @@ public class RustPortConnectionRegistryDifferentialTests
                 Assert.Equal(ReferenceServerAddress.IdFor(expectedUri), SavedServerRegistry.IdFor(actualUri));
                 var server = new SavedServer(SavedServerRegistry.IdFor(actualUri), ServerAddress.ToBaseUrl(actualUri));
                 Assert.Equal(ReferenceServerAddress.DisplayName(server), server.DisplayName);
-                Assert.Equal(ReferenceServerAddress.HostLabel(server), server.HostLabel);
             }
         }
     }
@@ -148,7 +147,7 @@ public class RustPortConnectionRegistryDifferentialTests
             refTime.Advance(advance);
             actTime.Advance(advance);
 
-            var op = rng.Next(10);
+            var op = rng.Next(9);
             var snap = refReg.Snapshot;
 
             switch (op)
@@ -177,14 +176,7 @@ public class RustPortConnectionRegistryDifferentialTests
                     actReg.ActivateAccount(srv.Id, acctId);
                     break;
                 }
-                case 3 when snap.Entries.Length > 0:
-                {
-                    var srv = snap.Entries[rng.Next(snap.Entries.Length)];
-                    var name = names[rng.Next(names.Length)];
-                    Assert.Equal(refReg.Rename(srv.Id, name), actReg.Rename(srv.Id, name));
-                    break;
-                }
-                case 4 when snap.ActiveServerId is not null:
+                case 3 when snap.ActiveServerId is not null:
                 {
                     var uid = userIds[rng.Next(userIds.Length)];
                     var uname = usernames[rng.Next(usernames.Length)];
@@ -193,34 +185,34 @@ public class RustPortConnectionRegistryDifferentialTests
                     Assert.Equal(refAcct, actAcct);
                     break;
                 }
-                case 5 when snap.Accounts.Length > 0:
+                case 4 when snap.Accounts.Length > 0:
                 {
                     var acct = snap.Accounts[rng.Next(snap.Accounts.Length)];
                     refReg.MarkNeedsSignIn(acct.Id);
                     actReg.MarkNeedsSignIn(acct.Id);
                     break;
                 }
-                case 6 when snap.Accounts.Length > 0:
+                case 5 when snap.Accounts.Length > 0:
                 {
                     var acct = snap.Accounts[rng.Next(snap.Accounts.Length)];
                     var count = rng.Next(0, 5);
                     Assert.Equal(refReg.RecordProfileCount(acct.Id, count), actReg.RecordProfileCount(acct.Id, count));
                     break;
                 }
-                case 7 when snap.Accounts.Length > 0:
+                case 6 when snap.Accounts.Length > 0:
                 {
                     var acct = snap.Accounts[rng.Next(snap.Accounts.Length)];
                     var removeSrv = rng.Next(3) == 0;
                     Assert.Equal(refReg.RemoveAccount(acct.Id, removeSrv), actReg.RemoveAccount(acct.Id, removeSrv));
                     break;
                 }
-                case 8 when snap.Entries.Length > 0:
+                case 7 when snap.Entries.Length > 0:
                 {
                     var srv = snap.Entries[rng.Next(snap.Entries.Length)];
                     Assert.Equal(refReg.Remove(srv.Id), actReg.Remove(srv.Id));
                     break;
                 }
-                case 9:
+                case 8:
                 {
                     Assert.Equal(refReg.RemoveAccountlessServers(), actReg.RemoveAccountlessServers());
                     break;

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     IsTabStop="False" IsHitTestVisible="False">
-  <!-- Text entry modal (profile name/PIN, rename server) over the shared SkylineModalDialog shell. -->
+  <!-- Text entry modal (profile name/PIN) over the shared SkylineModalDialog shell. -->
   <controls:SkylineModalDialog x:Name="Dialog">
     <controls:SkylineModalDialog.BodyContent>
       <StackPanel Width="280">

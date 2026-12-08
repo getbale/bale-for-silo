@@ -5,8 +5,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// Settings' shared value row, Controls/SettingsValueRow (TVSettingsComponents.swift:306-330 TVSettingsPickerRow;
-/// TvSettingsScreen.kt SettingsValueRow): the control, its implicit Skyline style, and its use by Settings and Settings ›
-/// Accounts. The Xbox app compiles only on Windows, so the source and XAML are pinned here; this does not render UWP.
+/// TvSettingsScreen.kt SettingsValueRow): the control and its implicit Skyline style.
 /// </summary>
 public class SettingsValueRowTests
 {
@@ -16,8 +15,6 @@ public class SettingsValueRowTests
 
     private static string Source(params string[] path) =>
         File.ReadAllText(Path.Combine([AppContext.BaseDirectory, "xbox-src", .. path])).ReplaceLineEndings("\n");
-
-    private static XDocument Page(string file) => XDocument.Load(Path.Combine(AppContext.BaseDirectory, "xbox-xaml", file));
 
     private static XElement Theme => XDocument.Load(Path.Combine(AppContext.BaseDirectory, "xbox-xaml", "Themes", "Skyline.xaml")).Root!;
 
@@ -85,28 +82,5 @@ public class SettingsValueRowTests
         // AGENTS.md Native AOT rules: no implicit transitions in a template; text, not presented element content.
         Assert.DoesNotContain(template.Descendants(), element => element.Name.LocalName is "BrushTransition" or "ScalarTransition");
         Assert.Empty(template.Descendants(Ui + "ContentPresenter"));
-    }
-
-    [Fact]
-    public void AccountsBuildsItsRowsFromTheSharedRow()
-    {
-        var code = Source("ServerListPage.xaml.cs");
-        Assert.Contains("private static Button Row(string label, string? value = null) => new SettingsValueRow { Label = label, Value = value ?? string.Empty };", code);
-        // Accounts, Add an account, Rename Server and Add a server; Remove Server is the destructive action row without a
-        // chevron (TvAccountsScreen.kt SettingsActionRow(destructive = true); TVAccountsSettingsView.swift:139,165-172).
-        foreach (var call in new[] { "Add(Row(account.DisplayName, value), ", "Add(Row($\"Add an account on {server.DisplayName}\"), ",
-            "Add(Row(\"Rename Server\", server.HostLabel), ", "var addServer = Row(\"Add a server\");" })
-            Assert.Contains(call, code);
-        Assert.Contains("Add(RemoveRow(\"Remove Server\"), $\"remove/{server.Id}\", () => ConfirmRemove(server));", code);
-        Assert.Contains("Style = (Style)Application.Current.Resources[\"SkylineSettingsDestructiveRowStyle\"],", code);
-        // The hand-built grid, its value text and the red brush lookup are gone.
-        foreach (var key in new[] { "SkylineSettingsValueRowStyle", "SkylineSettingsValueTextStyle", "SkylineSettingsDestructive\"" })
-            Assert.DoesNotContain(key, code);
-        Assert.DoesNotContain("ColumnDefinitions", code);
-        // TVAccountsSettingsView.swift:45-55: Add a server 18 pt down, the footer 14 pt below at the rows' text.
-        Assert.Contains("addServer.Margin = new Thickness(0, 9, 0, 0);", code);
-        Assert.Contains("Margin = new Thickness(12, 7, 12, 0),", code);
-        Assert.Equal("{StaticResource SkylineAccountsPaneHeaderStyle}",
-            (string?)Page("ServerListPage.xaml").Root!.Descendants(Ui + "Grid").Single(grid => ((string?)grid.Attribute("Style"))?.Contains("PaneHeader", StringComparison.Ordinal) == true).Attribute("Style"));
     }
 }

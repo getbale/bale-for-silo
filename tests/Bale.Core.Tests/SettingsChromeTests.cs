@@ -10,7 +10,7 @@ public class SettingsChromeTests
     private static readonly XDocument Theme = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Skyline.xaml"));
 
     [Fact]
-    public void AccountsKeepTitleSafeSidesAndPaneGeometry()
+    public void SettingsKeepTitleSafeSidesAndPaneGeometry()
     {
         // TvSettingsScreen.kt: 40dp vertical padding, 245dp rail, 26dp gap, 540dp detail rows.
         Assert.Equal("{ThemeResource SkylineSettingsLayoutInset}", Value(Style("SkylineSettingsLayoutStyle"), "Padding"));
@@ -39,12 +39,7 @@ public class SettingsChromeTests
         Assert.Equal("4", Value(Style("SkylineSettingsGroupsStyle"), "Spacing"));
         Assert.Equal("4", Value(Style("SkylineSettingsGroupStyle"), "Spacing"));
         Assert.Equal("12,13,0,3", Value(Style("SkylineSettingsGroupHeaderStyle"), "Margin"));
-        // The pane header sits 8 + 18 pt above the rows in Settings (TVSettingsView.swift:428-432), 10 + 8 pt in Settings ›
-        // Accounts (TVAccountsSettingsView.swift:37-39).
         Assert.Equal("0,0,0,13", Value(Style("SkylineSettingsPaneHeaderStyle"), "Margin"));
-        var accounts = Style("SkylineAccountsPaneHeaderStyle");
-        Assert.Equal("{StaticResource SkylineSettingsPaneHeaderStyle}", Attribute(accounts, "BasedOn"));
-        Assert.Equal("0,0,0,9", Value(accounts, "Margin"));
     }
 
     [Theory]

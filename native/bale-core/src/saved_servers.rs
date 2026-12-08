@@ -223,8 +223,8 @@ pub fn server_display_name(
     authority(url).unwrap_or_else(|| host_label(url))
 }
 
-/// `SavedServer.HostLabel`: the address without its scheme and without trailing slashes.
-pub fn host_label(url: &str) -> String {
+/// Fallback display address without its scheme and trailing slashes.
+fn host_label(url: &str) -> String {
     match url.find("://") {
         Some(pos) => url[pos + 3..].trim_end_matches('/').to_owned(),
         None => url.trim_end_matches('/').to_owned(),
@@ -735,25 +735,6 @@ pub fn update_active(mut state: SavedServerState, updated: SavedServer) -> Saved
         }
     }
     state
-}
-
-pub fn rename(
-    mut state: SavedServerState,
-    server_id: &str,
-    name: Option<&str>,
-) -> Option<SavedServerState> {
-    if !state.entries.iter().any(|s| s.id == server_id) {
-        return None;
-    }
-    let trimmed = name
-        .filter(|s| !is_whitespace(s))
-        .map(|s| s.trim().to_owned());
-    for entry in &mut state.entries {
-        if entry.id == server_id {
-            entry.user_override_name = trimmed.clone();
-        }
-    }
-    Some(state)
 }
 
 fn pin_account(old: &SavedAccount, mut updated: SavedAccount) -> SavedAccount {
