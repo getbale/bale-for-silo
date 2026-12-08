@@ -223,8 +223,7 @@ def use_person_works():
     o = []; PG.person_head(o)
     o.append(f"<div class='a t' style='left:{C.L}px;top:{C.IB['details'][0]}px;color:{C.QUATERNARY}'>Actor &nbsp;·&nbsp; 14 titles in your library</div>")
     o.append(f"<div class='a h' style='left:{C.L}px;top:{C.LINE}px'>In Your Library</div>")
-    h = C.height("poster"); y = C.LINE + C.D["heading_to_art"]
-    o.append(mark(MARK_ZONE, C.L, y + (h - MARK_ZONE)/2))
+    row_skeleton(o, 'poster', C.LINE + C.D["heading_to_art"], heading=False)   # works: real heading, skeleton posters
     return o
 
 

@@ -159,6 +159,8 @@ generator outputs (not in Git). Newest decisions are added under their area.
   skeleton, app start) the owner chose: page skeletons for pages, the player start screen, the app start screen, and
   the bale bands as the one symbol for everything else. Rejected: rings and dots (generic), card trace (owner
   preferred the bands). Renders: `ui-layout-loading.py` (home, detail, grid, player, start, marks).
+  Approved 12-07 after animated renders of each use. A lone mark under a heading looked sparse, so a section whose
+  shape is known (Person works) uses a skeleton too (owner). Player buffering left as is until the owner reviews it.
 
 ## Open items and ideas
 

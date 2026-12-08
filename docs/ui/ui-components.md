@@ -45,7 +45,7 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
   shape (wide rows wide, poster rows poster), at its corner radius, filled flat with the panel surface (#1C1E23);
   rows keep their final height from the first frame, and nothing changes size or position when the image arrives.
   Never a placeholder of another shape, never a row built as posters and re-laid as wide cards.
-- **Loading** (Draft 12-07, owner chose the ideas; renders: `ui-layout-loading.py`). Replaces the platform's
+- **Loading** (Approved 12-07, renders `ui-layout-loading.py`; player buffering pending, below). Replaces the platform's
   progress ring everywhere. When a loading state shows, and for how long, stays as behavior-spec says (ST-1–ST-4
   and the player's spinner timing); this entry only sets its look.
   - **Page skeleton.** A page whose content hasn't arrived draws its final layout at once, as placeholders: the
@@ -55,14 +55,20 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
     buttons keep their own corners. Fill = the card rest fill. One light sweep runs across every placeholder at
     once, aligned to the screen (white 7 % at its centre, 1.6 s per pass, TM-15), so the page reads as one surface.
     Real content replaces each placeholder in place; nothing moves. Grid pages: the page title and the first
-    screen of cards. No mark on a page that has a skeleton.
-  - **Bale mark** for everything still loading that has no shape to show: more grid pages, a section of a page
-    (Person works, a season's episodes), a request being sent, the player buffering mid-play. A rounded square
+    screen of cards. A section that arrives after its page (Person works, a Calendar day after a day change, the
+    profile editor's fields) shows the same way: its real heading, its cards or fields as placeholders. No mark
+    on a page or section that has a skeleton.
+  - **Bale mark** for everything still loading that has no shape to show: the next page of a grid or Search
+    results (zone size, centred where the next row will start), a request or Follow being sent, and sign-in (the
+    QR code being fetched: zone size centred in the white QR box, bands and outline in dark ink; waiting for the
+    phone: inline before the status text). A rounded square
     (corners 24 % of its size, outline white 35 %) with three bands inside; the bands fill left to right in turn
     (180 ms apart), stay a moment, then fade together, 1.5 s per cycle (TM-15). Bands are accent mark (§2.2).
     Sizes: zone 20u (button height), centred in the space the content will take; inline 8u, in a button's icon
     place before its label or alone in an icon button. Inside a focused (white) button the bands and outline take
-    the button's ink. In the player: zone size, centred, outline paper 60 % over a black 45 % backing, accent bands.
+    the button's ink.
+  - **Player buffering** mid-play or after a seek: pending owner review (12-07); keeps the platform ring until
+    then. Rendered option: the mark at zone size, centred, outline paper 60 % over a black 45 % backing.
   - **Player start** (before the first frame): the title's backdrop blurred and dimmed to black 45–85 % (darker at
     the bottom); in the info box's place at the bottom left the title art as the logo slot (or the title in page
     title style), one status line in secondary ink ("Resuming at {time}" or "Starting"; for an episode the series
