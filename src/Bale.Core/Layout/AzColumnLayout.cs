@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Layout;
 
 public readonly record struct AzColumnRow(double Top, LayoutText Text);
@@ -7,30 +9,6 @@ public static class AzColumnLayout
 {
     public const int EntryCount = 28;
 
-    public static AzColumnRow[] Rows(LayoutTokens tokens, int highlight)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(highlight);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(highlight, EntryCount);
-        var rows = new AzColumnRow[EntryCount];
-        double height = 0;
-        for (int index = 0; index < rows.Length; index++)
-        {
-            var text = Math.Abs(index - highlight) switch
-            {
-                0 => tokens.AzHighlightText,
-                1 => tokens.AzAdjacentText,
-                2 => tokens.AzNearText,
-                _ => tokens.AzRestText,
-            };
-            rows[index] = new(height, text);
-            height += text.LineHeight;
-        }
-
-        var band = tokens.AzColumnBand;
-        // Snap the centred stack to the platform grid (ui-spec §2.3 rule 6).
-        double top = tokens.Snap(band.Top + (band.Height - height) / 2);
-        for (int index = 0; index < rows.Length; index++)
-            rows[index] = rows[index] with { Top = rows[index].Top + top };
-        return rows;
-    }
+    public static AzColumnRow[] Rows(LayoutTokens tokens, int highlight) =>
+        BaleCoreLayout.AzColumnRows(tokens, highlight);
 }

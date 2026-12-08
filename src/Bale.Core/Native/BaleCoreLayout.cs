@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Bale.Core.Browse;
 using Bale.Core.Layout;
 
 namespace Bale.Core.Native;
@@ -40,6 +41,8 @@ internal struct NativeLayoutBand
     public double Bottom;
 
     public readonly LayoutBand ToManaged() => new(Top, Bottom);
+
+    public static NativeLayoutBand From(LayoutBand band) => new() { Top = band.Top, Bottom = band.Bottom };
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -267,6 +270,127 @@ internal struct NativeLayoutTokensTable
     public NativeLayoutText AzRestText;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeEdgeRamp
+{
+    public double Opaque;
+    public double Clear;
+    public double BandStart;
+    public double BandEnd;
+    public byte HasValue;
+    private byte _pad0;
+    private byte _pad1;
+    private byte _pad2;
+    private byte _pad3;
+    private byte _pad4;
+    private byte _pad5;
+    private byte _pad6;
+
+    public readonly EdgeRamp? ToManaged() =>
+        HasValue != 0 ? new EdgeRamp(Opaque, Clear, BandStart, BandEnd) : null;
+
+    public static NativeEdgeRamp From(EdgeRamp? ramp) => ramp is { } r
+        ? new() { Opaque = r.Opaque, Clear = r.Clear, BandStart = r.BandStart, BandEnd = r.BandEnd, HasValue = 1 }
+        : default;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeEdgeFadeMask
+{
+    public double Extent;
+    public NativeEdgeRamp Start;
+    public NativeEdgeRamp End;
+    public byte Vertical;
+    private byte _pad0;
+    private byte _pad1;
+    private byte _pad2;
+    private byte _pad3;
+    private byte _pad4;
+    private byte _pad5;
+    private byte _pad6;
+
+    public readonly EdgeFadeMask ToManaged() =>
+        new(Vertical != 0, Extent, Start.ToManaged(), End.ToManaged());
+
+    public static NativeEdgeFadeMask From(EdgeFadeMask mask) => new()
+    {
+        Extent = mask.Extent,
+        Start = NativeEdgeRamp.From(mask.Start),
+        End = NativeEdgeRamp.From(mask.End),
+        Vertical = Convert.ToByte(mask.Vertical),
+    };
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeOverlayMenuLayout
+{
+    public double Left;
+    public double Top;
+    public double Width;
+    public double Height;
+    public double RowsHeight;
+    public int WholeRows;
+    public byte IsCapped;
+    private byte _pad0;
+    private byte _pad1;
+    private byte _pad2;
+
+    public readonly OverlayMenuLayout ToManaged() =>
+        new(Left, Top, Width, Height, RowsHeight, WholeRows, IsCapped != 0);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeOverlayMenuViewport
+{
+    public double Offset;
+    public double Height;
+    public double HintAbove;
+    public double HintBelow;
+    public int FirstRow;
+    private int _pad;
+
+    public readonly OverlayMenuViewport ToManaged() =>
+        new(FirstRow, Offset, Height, HintAbove, HintBelow);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeAzColumnRow
+{
+    public double Top;
+    public NativeLayoutText Text;
+
+    public readonly AzColumnRow ToManaged() => new(Top, Text.ToManaged());
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeTopBarTabState
+{
+    public double PillOpacity;
+    public double IconOpacity;
+    public byte Current;
+    public byte Expanded;
+    private byte _pad0;
+    private byte _pad1;
+    private byte _pad2;
+    private byte _pad3;
+    private byte _pad4;
+    private byte _pad5;
+
+    public readonly TopBarTabState ToManaged() =>
+        new(Current != 0, Expanded != 0, PillOpacity, IconOpacity);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeTopBarMark
+{
+    public double X;
+    public double Y;
+    public double Width;
+    public double Height;
+
+    public readonly TopBarMark ToManaged() => new(X, Y, Width, Height);
+}
+
 internal static unsafe class BaleCoreLayout
 {
     private const string Library = "bale_core";
@@ -323,6 +447,181 @@ internal static unsafe class BaleCoreLayout
         throw new InvalidOperationException($"bale_core rejected dialog button width computation ({status}).");
     }
 
+    internal static uint? AccentParse(string? value)
+    {
+        if (value is null) return null;
+        uint argb = 0;
+        fixed (char* ptr = value)
+        {
+            return bale_core_layout_accent_parse(ptr, value.Length, &argb) != 0 ? argb : null;
+        }
+    }
+
+    internal static uint AccentFromServerColor(string? value)
+    {
+        if (value is null) return bale_core_layout_accent_from_server_color(null, -1);
+        fixed (char* ptr = value)
+            return bale_core_layout_accent_from_server_color(ptr, value.Length);
+    }
+
+    internal static uint AccentTextFromServerColor(string? value)
+    {
+        if (value is null) return bale_core_layout_accent_text_from_server_color(null, -1);
+        fixed (char* ptr = value)
+            return bale_core_layout_accent_text_from_server_color(ptr, value.Length);
+    }
+
+    internal static double EdgeRampOpacity(double opaque, double clear, double position) =>
+        bale_core_layout_edge_ramp_opacity(opaque, clear, position);
+
+    internal static double EdgeFadeOpacity(EdgeFadeMask mask, double position)
+    {
+        var native = NativeEdgeFadeMask.From(mask);
+        return bale_core_layout_edge_fade_opacity(&native, position);
+    }
+
+    internal static EdgeFadeMask EdgeFadeForRow(LayoutTokens tokens, double left, double width)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        var native = tokens.Native;
+        return bale_core_layout_edge_fade_for_row(&native, left, width).ToManaged();
+    }
+
+    internal static EdgeFadeMask EdgeFadeForGrid(LayoutTokens tokens, double top, double height, bool alignedGrid)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        var native = tokens.Native;
+        return bale_core_layout_edge_fade_for_grid(&native, top, height, Convert.ToByte(alignedGrid)).ToManaged();
+    }
+
+    internal static EdgeFadeMask EdgeFadeForGrid(LayoutTokens tokens, double top, double height, LayoutBand topFade)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        var native = tokens.Native;
+        return bale_core_layout_edge_fade_for_grid_band(&native, top, height, NativeLayoutBand.From(topFade)).ToManaged();
+    }
+
+    internal static OverlayMenuLayout OverlayForDetail(
+        LayoutTokens tokens, double openerBottom, IReadOnlyList<double> rowHeights, bool hasHeader, double dividerHeight)
+    {
+        var native = tokens.Native;
+        var count = rowHeights.Count;
+        if (rowHeights is double[] array)
+        {
+            fixed (double* ptr = array)
+                return bale_core_layout_overlay_for_detail(&native, openerBottom, ptr, count, Convert.ToByte(hasHeader), dividerHeight).ToManaged();
+        }
+        Span<double> buffer = count <= 64 ? stackalloc double[count] : new double[count];
+        for (int i = 0; i < count; i++) buffer[i] = rowHeights[i];
+        fixed (double* ptr = buffer)
+            return bale_core_layout_overlay_for_detail(&native, openerBottom, ptr, count, Convert.ToByte(hasHeader), dividerHeight).ToManaged();
+    }
+
+    internal static OverlayMenuLayout OverlayForCalendarFilter(
+        LayoutTokens tokens, double openerBottom, IReadOnlyList<double> rowHeights)
+    {
+        var native = tokens.Native;
+        var count = rowHeights.Count;
+        if (rowHeights is double[] array)
+        {
+            fixed (double* ptr = array)
+                return bale_core_layout_overlay_for_calendar_filter(&native, openerBottom, ptr, count).ToManaged();
+        }
+        Span<double> buffer = count <= 64 ? stackalloc double[count] : new double[count];
+        for (int i = 0; i < count; i++) buffer[i] = rowHeights[i];
+        fixed (double* ptr = buffer)
+            return bale_core_layout_overlay_for_calendar_filter(&native, openerBottom, ptr, count).ToManaged();
+    }
+
+    internal static OverlayMenuLayout OverlayForCard(
+        LayoutTokens tokens, double cardLeft, double cardTop, double cardWidth, IReadOnlyList<double> rowHeights)
+    {
+        var native = tokens.Native;
+        var count = rowHeights.Count;
+        if (rowHeights is double[] array)
+        {
+            fixed (double* ptr = array)
+                return bale_core_layout_overlay_for_card(&native, cardLeft, cardTop, cardWidth, ptr, count).ToManaged();
+        }
+        Span<double> buffer = count <= 64 ? stackalloc double[count] : new double[count];
+        for (int i = 0; i < count; i++) buffer[i] = rowHeights[i];
+        fixed (double* ptr = buffer)
+            return bale_core_layout_overlay_for_card(&native, cardLeft, cardTop, cardWidth, ptr, count).ToManaged();
+    }
+
+    internal static OverlayMenuViewport OverlayViewport(
+        bool isCapped, double rowsHeight, LayoutTokens tokens, IReadOnlyList<double> rowHeights, int previousFirst, int focusedRow)
+    {
+        var step = tokens.Platform.Step;
+        var count = rowHeights.Count;
+        if (rowHeights is double[] array)
+        {
+            fixed (double* ptr = array)
+                return bale_core_layout_overlay_viewport(Convert.ToByte(isCapped), rowsHeight, step, ptr, count, previousFirst, focusedRow).ToManaged();
+        }
+        Span<double> buffer = count <= 64 ? stackalloc double[count] : new double[count];
+        for (int i = 0; i < count; i++) buffer[i] = rowHeights[i];
+        fixed (double* ptr = buffer)
+            return bale_core_layout_overlay_viewport(Convert.ToByte(isCapped), rowsHeight, step, ptr, count, previousFirst, focusedRow).ToManaged();
+    }
+
+    internal static AzColumnRow[] AzColumnRows(LayoutTokens tokens, int highlight)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(highlight);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(highlight, AzColumnLayout.EntryCount);
+        var native = tokens.Native;
+        Span<NativeAzColumnRow> buffer = stackalloc NativeAzColumnRow[AzColumnLayout.EntryCount];
+        fixed (NativeAzColumnRow* ptr = buffer)
+        {
+            var status = bale_core_layout_az_column_rows(&native, highlight, ptr);
+            if (status != LayoutOk)
+                throw new InvalidOperationException($"bale_core rejected A-Z column layout ({status}).");
+        }
+        var rows = new AzColumnRow[AzColumnLayout.EntryCount];
+        for (int i = 0; i < rows.Length; i++) rows[i] = buffer[i].ToManaged();
+        return rows;
+    }
+
+    internal static TopBarTabState TopBarTabStateResolve(TopBarTab tab, TopBarTab? current, TopBarTab? focused, bool barFocused) =>
+        bale_core_layout_top_bar_tab_state_resolve(
+            (int)tab,
+            current is { } c ? (int)c : -1,
+            focused is { } f ? (int)f : -1,
+            Convert.ToByte(barFocused)).ToManaged();
+
+    internal static TopBarTab TopBarDestination(string? page, LibraryTabType? library)
+    {
+        int lib = library is { } l ? (int)l : -1;
+        if (page is null)
+            return (TopBarTab)bale_core_layout_top_bar_destination(null, -1, lib);
+        fixed (char* ptr = page)
+            return (TopBarTab)bale_core_layout_top_bar_destination(ptr, page.Length, lib);
+    }
+
+    internal static double TopBarIconInset(LayoutTokens tokens)
+    {
+        var native = tokens.Native;
+        return bale_core_layout_top_bar_icon_inset(&native);
+    }
+
+    internal static double TopBarLabelLeft(LayoutTokens tokens)
+    {
+        var native = tokens.Native;
+        return bale_core_layout_top_bar_label_left(&native);
+    }
+
+    internal static double TopBarWidth(LayoutTokens tokens, bool expanded, double labelWidth)
+    {
+        var native = tokens.Native;
+        return bale_core_layout_top_bar_width(&native, Convert.ToByte(expanded), labelWidth);
+    }
+
+    internal static TopBarMark TopBarMark(LayoutTokens tokens, bool expanded, double labelWidth)
+    {
+        var native = tokens.Native;
+        return bale_core_layout_top_bar_mark(&native, Convert.ToByte(expanded), labelWidth).ToManaged();
+    }
+
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern uint bale_core_layout_abi_version();
 
@@ -338,4 +637,67 @@ internal static unsafe class BaleCoreLayout
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern int bale_core_layout_dialog_button_width(
         double dialogInnerWidth, double gapMedium, double step, int buttonCount, double* output);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern byte bale_core_layout_accent_parse(char* chars, int length, uint* outArgb);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern uint bale_core_layout_accent_from_server_color(char* chars, int length);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern uint bale_core_layout_accent_text_from_server_color(char* chars, int length);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern double bale_core_layout_edge_ramp_opacity(double opaque, double clear, double position);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern double bale_core_layout_edge_fade_opacity(NativeEdgeFadeMask* mask, double position);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeEdgeFadeMask bale_core_layout_edge_fade_for_row(NativeLayoutTokensTable* tokens, double left, double width);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeEdgeFadeMask bale_core_layout_edge_fade_for_grid(NativeLayoutTokensTable* tokens, double top, double height, byte alignedGrid);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeEdgeFadeMask bale_core_layout_edge_fade_for_grid_band(NativeLayoutTokensTable* tokens, double top, double height, NativeLayoutBand topFade);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeOverlayMenuLayout bale_core_layout_overlay_for_detail(
+        NativeLayoutTokensTable* tokens, double openerBottom, double* rowHeights, int rowCount, byte hasHeader, double dividerHeight);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeOverlayMenuLayout bale_core_layout_overlay_for_calendar_filter(
+        NativeLayoutTokensTable* tokens, double openerBottom, double* rowHeights, int rowCount);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeOverlayMenuLayout bale_core_layout_overlay_for_card(
+        NativeLayoutTokensTable* tokens, double cardLeft, double cardTop, double cardWidth, double* rowHeights, int rowCount);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeOverlayMenuViewport bale_core_layout_overlay_viewport(
+        byte isCapped, double rowsHeight, double step, double* rowHeights, int rowCount, int previousFirst, int focusedRow);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern int bale_core_layout_az_column_rows(
+        NativeLayoutTokensTable* tokens, int highlight, NativeAzColumnRow* outRows);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeTopBarTabState bale_core_layout_top_bar_tab_state_resolve(
+        int tab, int current, int focused, byte barFocused);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern int bale_core_layout_top_bar_destination(char* pageChars, int pageLen, int library);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern double bale_core_layout_top_bar_icon_inset(NativeLayoutTokensTable* tokens);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern double bale_core_layout_top_bar_label_left(NativeLayoutTokensTable* tokens);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern double bale_core_layout_top_bar_width(NativeLayoutTokensTable* tokens, byte expanded, double labelWidth);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern NativeTopBarMark bale_core_layout_top_bar_mark(NativeLayoutTokensTable* tokens, byte expanded, double labelWidth);
 }

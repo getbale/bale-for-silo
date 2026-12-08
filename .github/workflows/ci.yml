@@ -718,7 +718,18 @@ jobs:
               'bale_core_subtitle_stage_font', 'bale_core_subtitle_stage_destroy',
               'bale_core_layout_abi_version', 'bale_core_layout_tokens_compute',
               'bale_core_layout_fill_positions', 'bale_core_layout_snap',
-              'bale_core_layout_dialog_button_width')
+              'bale_core_layout_dialog_button_width',
+              'bale_core_layout_accent_parse', 'bale_core_layout_accent_from_server_color',
+              'bale_core_layout_accent_text_from_server_color',
+              'bale_core_layout_edge_ramp_opacity', 'bale_core_layout_edge_fade_opacity',
+              'bale_core_layout_edge_fade_for_row', 'bale_core_layout_edge_fade_for_grid',
+              'bale_core_layout_edge_fade_for_grid_band',
+              'bale_core_layout_overlay_for_detail', 'bale_core_layout_overlay_for_calendar_filter',
+              'bale_core_layout_overlay_for_card', 'bale_core_layout_overlay_viewport',
+              'bale_core_layout_az_column_rows',
+              'bale_core_layout_top_bar_tab_state_resolve', 'bale_core_layout_top_bar_destination',
+              'bale_core_layout_top_bar_icon_inset', 'bale_core_layout_top_bar_label_left',
+              'bale_core_layout_top_bar_width', 'bale_core_layout_top_bar_mark')
             # Frame delivery/trace is debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',

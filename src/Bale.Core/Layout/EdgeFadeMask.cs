@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Layout;
 
 /// <summary>
@@ -12,8 +14,7 @@ public readonly record struct EdgeRamp(double Opaque, double Clear, double BandS
     public double BandLength => BandEnd - BandStart;
 
     /// <summary>The ramp's opacity at <paramref name="position"/>: linear from 0 at the clear end to 1 at the opaque end.</summary>
-    public double Opacity(double position) =>
-        Length == 0 ? 1 : Math.Clamp((position - Clear) / (Opaque - Clear), 0, 1);
+    public double Opacity(double position) => BaleCoreLayout.EdgeRampOpacity(Opaque, Clear, position);
 }
 
 /// <summary>
@@ -34,53 +35,17 @@ public readonly record struct EdgeFadeMask(bool Vertical, double Extent, EdgeRam
     public double OpaqueEnd => End?.BandStart ?? Extent;
 
     /// <summary>The mask's opacity at <paramref name="position"/> along the axis.</summary>
-    public double Opacity(double position)
-    {
-        if (Start is { } start && position < start.BandEnd) return start.Opacity(position);
-        if (End is { } end && position > end.BandStart) return end.Opacity(position);
-        return 1;
-    }
+    public double Opacity(double position) => BaleCoreLayout.EdgeFadeOpacity(this, position);
 
     /// <summary>A horizontal row viewport <paramref name="width"/> wide whose left edge sits at canvas x <paramref name="left"/>.</summary>
-    public static EdgeFadeMask ForRow(LayoutTokens tokens, double left, double width)
-    {
-        ArgumentNullException.ThrowIfNull(tokens);
-        return Along(false, left, width, tokens.SafeLeft, tokens.SafeRight, tokens.Platform.Width);
-    }
+    public static EdgeFadeMask ForRow(LayoutTokens tokens, double left, double width) =>
+        BaleCoreLayout.EdgeFadeForRow(tokens, left, width);
 
     /// <summary>A vertical grid viewport <paramref name="height"/> tall whose top edge sits at canvas y <paramref name="top"/>.</summary>
-    public static EdgeFadeMask ForGrid(LayoutTokens tokens, double top, double height, bool alignedGrid = false)
-    {
-        ArgumentNullException.ThrowIfNull(tokens);
-        if (!alignedGrid) return Along(true, top, height, tokens.SafeTop, tokens.SafeBottom, tokens.Platform.Height);
-
-        return ForGrid(tokens, top, height, tokens.GridTopFade);
-    }
+    public static EdgeFadeMask ForGrid(LayoutTokens tokens, double top, double height, bool alignedGrid = false) =>
+        BaleCoreLayout.EdgeFadeForGrid(tokens, top, height, alignedGrid);
 
     /// <summary>A vertical viewport with a fixed header's top fade and the standard bottom fade.</summary>
-    public static EdgeFadeMask ForGrid(LayoutTokens tokens, double top, double height, LayoutBand topFade)
-    {
-        ArgumentNullException.ThrowIfNull(tokens);
-        var extent = Math.Max(0, height);
-        return new(true, extent, Ramp(topFade.Bottom, topFade.Top, top, extent),
-            Ramp(tokens.SafeBottom, tokens.Platform.Height, top, extent));
-    }
-
-    // The two margins lie at opposite ends of the canvas, so their bands never overlap in any viewport.
-    private static EdgeFadeMask Along(bool vertical, double origin, double length, double safeStart, double safeEnd, double edge)
-    {
-        var extent = Math.Max(0, length);
-        return new(vertical, extent, Ramp(safeStart, 0, origin, extent), Ramp(safeEnd, edge, origin, extent));
-    }
-
-    // The ramp from the canvas position where the mask is opaque to the one where it is clear, in the coordinates of a viewport
-    // that starts at canvas `origin` and is `extent` long; null when no part of it lies inside the viewport.
-    private static EdgeRamp? Ramp(double opaque, double clear, double origin, double extent)
-    {
-        var o = opaque - origin;
-        var c = clear - origin;
-        var start = Math.Max(0, Math.Min(o, c));
-        var end = Math.Min(extent, Math.Max(o, c));
-        return end > start ? new EdgeRamp(o, c, start, end) : null;
-    }
+    public static EdgeFadeMask ForGrid(LayoutTokens tokens, double top, double height, LayoutBand topFade) =>
+        BaleCoreLayout.EdgeFadeForGrid(tokens, top, height, topFade);
 }
