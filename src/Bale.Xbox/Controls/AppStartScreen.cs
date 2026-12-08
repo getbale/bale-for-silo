@@ -44,9 +44,8 @@ public sealed partial class AppStartScreen : UserControl
         }
         if (_bar is not null) return;
         var tokens = LayoutV2.Tokens;
-        string? accent = Session.Client is { } client ? AppSettings.GetServerBranding(client.Server).AccentColor : null;
         _bar = new LoadingSweepBar(tokens.AppStartBarWidth, tokens.AppStartBarHeight, LayoutTokens.AppStartSegmentFraction,
-            LayoutTokens.AppStartTrackOpacity, new SolidColorBrush(LayoutV2.FromArgb(AccentMark.FromServerColor(accent))))
+            LayoutTokens.AppStartTrackOpacity, new SolidColorBrush(LayoutV2.FromArgb(ProfileAccent.Mark)))
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,

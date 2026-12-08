@@ -23,7 +23,6 @@ namespace Bale.Xbox;
 /// <summary>The provisional day-view Calendar (UI spec B.2.6).</summary>
 public sealed partial class CalendarPage : Page, IRestoresFocus
 {
-    private static readonly Dictionary<Uri, SolidColorBrush> LaunchAccentText = new();
     private static LayoutTokens Tokens => LayoutV2.Tokens;
     private static CultureInfo UiCulture => CultureInfo.CurrentUICulture;
     private readonly ObservableCollection<CardView> _cards = new();
@@ -36,7 +35,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     private Storyboard? _stripMotion;
     private Panel? _overlayHome;
     private readonly AccessibilitySettings _accessibility = new();
-    private readonly SolidColorBrush _accentText;
+    private readonly SolidColorBrush _accentText = new();
     private readonly TextBlock _month = new();
     private readonly TextBlock _filterLabel = new();
     private CalendarFilter _filter = CalendarFilters.FromPreference(AppSettings.CalendarFilter);
@@ -53,7 +52,6 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     {
         InitializeComponent();
         _selectedDay = _today;
-        _accentText = CacheAccentText();
         ApplyLayout();
         _grid = MediaGrid.Attach(Releases, _cards, MediaGridSpec.Calendar, routed: true);
         _grid.UseCalendarRows();
@@ -160,23 +158,12 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         ? new SolidColorBrush(_uiSettings.UIElementColor(UIElementType.WindowText))
         : _accentText;
 
-    private static SolidColorBrush CacheAccentText()
-    {
-        if (Session.Client is not { } client) return new(LayoutV2.FromArgb(AccentMark.TextFromServerColor(null)));
-        if (!LaunchAccentText.TryGetValue(client.Server, out var brush))
-        {
-            string? value = AppSettings.GetServerBranding(client.Server).AccentColor;
-            brush = new(LayoutV2.FromArgb(AccentMark.TextFromServerColor(value)));
-            LaunchAccentText.Add(client.Server, brush);
-        }
-        return brush;
-    }
-
     private void UpdateStrip()
     {
         _month.Text = CalendarLocale.MonthYear(_selectedDay, UiCulture);
         AutomationProperties.SetName(MonthButton, _month.Text);
         var strip = CalendarDayViewState.Strip(_selectedDay);
+        _accentText.Color = LayoutV2.FromArgb(ProfileAccent.Text);
         var accent = ReleaseInk();
         for (int index = 0; index < _dayPills.Count; index++)
         {
@@ -379,6 +366,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
 
     public void RestoreFocus()
     {
+        UpdateStrip();
         if (_returnId is null)
         {
             if (_grid.IndexAtSource(FocusManager.GetFocusedElement() as DependencyObject) is null) FocusContent();

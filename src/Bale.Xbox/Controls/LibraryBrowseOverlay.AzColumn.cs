@@ -139,7 +139,7 @@ public sealed partial class LibraryBrowseOverlay
         _azHighlight = index;
         AzFocus.Content = _letters[index].Letter;
         _azTo = AzColumnLayout.Rows(LayoutV2.Tokens, index);
-        var accent = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.AccentText));
+        var accent = new SolidColorBrush(LayoutV2.FromArgb(ProfileAccent.Text));
         for (int row = 0; row < _azEntries.Count; row++)
         {
             var (entry, label, _, glyph) = _azEntries[row];

@@ -16,12 +16,11 @@ namespace Bale.Xbox;
 
 public sealed partial class ShellPage
 {
-    private static readonly Dictionary<string, uint> LaunchAccentMarks = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> WarmedServerAccents = new(StringComparer.Ordinal);
     private readonly ConditionalWeakTable<ToggleButton, TabChrome> _tabChrome = new();
     private readonly UISettings _topBarSettings = new();
     private readonly AccessibilitySettings _topBarAccessibility = new();
     private readonly SolidColorBrush _topBarMark = new();
-    private uint _serverAccentMark = LayoutColors.Accent;
 
     private void ConfigureTopBar()
     {
@@ -42,12 +41,8 @@ public sealed partial class ShellPage
         if (Session.Client is { } client)
         {
             string server = ServerAddress.ToBaseUrl(client.Server);
-            if (!LaunchAccentMarks.TryGetValue(server, out _serverAccentMark))
-            {
-                _serverAccentMark = AccentMark.FromServerColor(AppSettings.GetServerBranding(client.Server).AccentColor);
-                LaunchAccentMarks.Add(server, _serverAccentMark);
-                if (!AppSettings.HasCachedServerAccent(server)) _ = WarmServerAccentAsync(client.Server, server);
-            }
+            if (!AppSettings.HasCachedServerAccent(server) && WarmedServerAccents.Add(server))
+                _ = WarmServerAccentAsync(client.Server, server);
         }
         UpdateTopBarAccent();
     }
@@ -71,7 +66,7 @@ public sealed partial class ShellPage
     {
         _topBarMark.Color = _topBarAccessibility.HighContrast
             ? _topBarSettings.UIElementColor(UIElementType.WindowText)
-            : LayoutV2.FromArgb(_serverAccentMark);
+            : LayoutV2.FromArgb(ProfileAccent.Mark);
     }
 
     private void OnTabPanelLoaded(object sender, RoutedEventArgs e)

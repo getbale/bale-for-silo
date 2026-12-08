@@ -76,7 +76,7 @@ public sealed partial class SettingsPage
             {
                 Glyph = "\uE73E",
                 FontSize = Metrics.TopBarIconSize,
-                Foreground = BrushV2(LayoutColors.Accent),
+                Foreground = BrushV2(ProfileAccent.Mark),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 Visibility = Shown(selected),
             };
@@ -99,7 +99,7 @@ public sealed partial class SettingsPage
             {
                 surface.Background = null;
                 label.Foreground = BrushV2(LayoutColors.TextPrimary);
-                check.Foreground = BrushV2(LayoutColors.Accent);
+                check.Foreground = BrushV2(ProfileAccent.Mark);
                 label.FontWeight = FontWeights.Normal;
             };
             button.Click += (_, _) =>

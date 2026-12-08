@@ -37,7 +37,7 @@ public static class AccentMark
         return LayoutColors.TextPrimary;
     }
 
-    private static uint? Parse(string? value)
+    internal static uint? Parse(string? value)
     {
         if (value is not { Length: 4 or 7 } || value[0] != '#'
             || !uint.TryParse(value.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint rgb))

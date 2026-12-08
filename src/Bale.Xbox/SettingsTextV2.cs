@@ -45,6 +45,13 @@ internal static class SettingsTextV2
     internal const string BackgroundColour = "Background colour";
     internal const string Position = "Position";
     internal const string ResetLook = "Reset look";
+    internal const string Accent = "Accent colour";
+    internal const string ServerAccent = "Server";
+    internal const string ServerAccentHint = "Server · your server’s colour";
+    internal const string Custom = "Custom";
+    internal const string CustomAccent = "Custom accent";
+    internal const string CustomAccentHint = "Left and Right change the colour, Up and Down the shade";
+    internal const string AccentSaveError = "Bale couldn’t save the accent colour on this Xbox. Try again.";
     internal const string HomeSections = "Home sections";
     internal const string TopMenu = "Top menu";
     internal const string Audiobooks = "Show audiobooks";

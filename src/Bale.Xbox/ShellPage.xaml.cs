@@ -221,6 +221,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
 #endif
         Log.Info("Shell: navigated to " + (e.Parameter as string ?? ""));
         Current = this;
+        CacheTopBarAccent();
         _signingOut = false;
         // Recovery runs after the saved login and acting profile have both been restored.
         _ = PlaybackSessions.ReplayAsync();
@@ -293,7 +294,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus
         if (_audiobooksShown == showAudiobooks) return;
         _audiobooksShown = showAudiobooks;
         var visible = LibraryTabs.Visible(_rootTabs.Select(tab => tab.LibraryTab).OfType<LibraryTab>().ToList(), showAudiobooks);
-        if (_tabs.Count == 0) CacheTopBarAccent();
         _tabs.Clear();
         _tabs.AddRange(_rootTabs.Where(tab => tab.LibraryTab is null || visible.Contains(tab.LibraryTab))
             .Append(_searchTab).OrderBy(tab => tab.Destination));

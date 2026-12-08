@@ -80,8 +80,7 @@ public sealed partial class BaleLoadingMark : UserControl
         _outline.BorderThickness = new Thickness(line);
         _bands.Margin = new Thickness(padding, 0, padding, 0);
 
-        string? accent = Session.Client is { } client ? AppSettings.GetServerBranding(client.Server).AccentColor : null;
-        var brush = Ink ?? new SolidColorBrush(LayoutV2.FromArgb(AccentMark.FromServerColor(accent)));
+        var brush = Ink ?? new SolidColorBrush(LayoutV2.FromArgb(ProfileAccent.Mark));
         var outline = Ink is SolidColorBrush ink ? ink.Color : Colors.White;
         _outline.BorderBrush = new SolidColorBrush(outline) { Opacity = Ink is null ? LayoutTokens.LoadingMarkOutlineOpacity : LayoutTokens.LoadingMarkInkOutlineOpacity };
 

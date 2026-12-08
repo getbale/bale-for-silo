@@ -106,6 +106,12 @@ public sealed partial class SettingsPage
         Add(subtitles, SettingsTextV2.ResetLook, RowKindV2.Destructive, ResetAppearanceButton, () => OnResetAppearanceClick(ResetAppearanceButton, new()));
         AddResult(subtitles, () => (SubtitlesError.Text, SubtitlesError.Visibility));
 
+        Add(appearance, SettingsTextV2.Accent, RowKindV2.Panel, select: ShowAccentV2, value: () =>
+        {
+            int index = SettingsAccent.SelectedSwatch(ProfileAccent.Override);
+            return index == 0 ? SettingsTextV2.ServerAccent :
+                index <= SettingsAccent.Presets.Count ? SettingsAccent.Presets[index - 1] : SettingsTextV2.Custom;
+        });
         Legacy(appearance, SettingsTextV2.HomeSections, HomeSectionsButton, OnHomeSectionsClick);
         AddHeaderV2(appearance, SettingsTextV2.TopMenu);
         Legacy(appearance, SettingsTextV2.Audiobooks, ShowAudiobooksButton, OnShowAudiobooksClick, RowKindV2.Toggle);

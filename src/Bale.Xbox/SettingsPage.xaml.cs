@@ -139,6 +139,8 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         ConnectionSpeedService.Changed -= OnConnectionChanged;
         _connectionClock.Stop();
         DetachFocusBoundary();
+        CloseCustomAccentV2(restore: false);
+        CloseAccentV2(restore: false);
         CloseModalV2(restore: false);
         OptionSheet.Hide();
         _sheet = null;
@@ -398,7 +400,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             ClosePicker();
             return true;
         }
-        if (CloseModalV2()) return true;
+        if (CloseCustomAccentV2() || CloseAccentV2() || CloseModalV2()) return true;
         if (UsingSettingsV2) return BackV2();
         // TvSettingsScreen.kt's BackHandler: detail -> category; category/account/sign-out -> Home.
         if (SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, DetailPane)) FocusTarget(SelectedCategory);
@@ -420,7 +422,18 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         var focused = FocusManager.GetFocusedElement() as DependencyObject;
         if (_modalV2 is not null)
         {
-            if (vertical != 0) MoveChoiceV2(vertical);
+            if (_customSwatchesV2.Length > 0 && (vertical != 0 || horizontal != 0)) MoveCustomAccentV2(horizontal, vertical);
+            else if (vertical != 0) MoveChoiceV2(vertical);
+            e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;
+            return;
+        }
+        if (_swatchesV2.Length > 0)
+        {
+            if (horizontal != 0)
+            {
+                int index = Math.Clamp(_swatchIndexV2 + horizontal, 0, _swatchesV2.Length - 1);
+                FocusTarget(_swatchesV2[index]);
+            }
             e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;
             return;
         }
