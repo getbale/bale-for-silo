@@ -234,6 +234,7 @@
         </ScrollViewer>
       </Grid>
     </Grid>
+    <Button x:Name="V2ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
     <!-- TvSettingsPickerSheet / TVSettingsPickerSheet: every picker of every pane (Profile Selection, Lower quality when
          buffering, Show Next Up, Skip Intros, Hardware Decoding, SDR Brightness and the Subtitles sheets), its rows from a
          Bale.Core SettingsPickerModel; then Reset Appearance's confirmation and the dialogs. -->

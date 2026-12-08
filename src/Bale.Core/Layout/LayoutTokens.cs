@@ -293,6 +293,14 @@ public sealed class LayoutTokens
     public double EmptyCentreX => Platform.Width / 2;
     public double EmptyCentreY => Platform.Height / 2;
     public double SearchHeaderTop => TopBarBottom + GapLarge;
+    // B.2.8, settings_frame and settings_cat in ui-layout-pages.py.
+    public double SettingsCategoryWidth => ContentWidth / 4;
+    public const int SettingsDescriptionLines = 2;
+    public double SettingsDescriptionHeight => SettingsDescriptionLines * Caption.LineHeight;
+    public double SettingsSubtitlePreviewHeight => 2 * ButtonHeight;
+    public const double SettingsLockedOpacity = 0.40;
+    public const double SettingsLockedFocusedOpacity = 0.55;
+
     public double SearchFieldWidth => Snap(ContentWidth / 2);
 
     public double LandingViewportHeight => Platform.Height - FirstRowLine;
