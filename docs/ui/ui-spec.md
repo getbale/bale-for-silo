@@ -107,6 +107,8 @@ take rules from there.
 `LayoutTokens` (Bale.Core) computes every token and derived value above from the platform inputs, with tests that
 match the generator's numbers for Xbox, tvOS and Roku. Pages move to it behind layout v2 one at a time; until a page
 has moved, its code still follows the v1 rules kept in `docs/ui/archive/ui-spec-v1.md` (for reading only).
+Since 12-07 every page has a v2 version and v2 is the default in every build (debug `layout v2=off` shows
+v1 for comparison); next: a console pass over every page, then deleting the v1 code.
 
 | Page | On layout v2 |
 |---|---|

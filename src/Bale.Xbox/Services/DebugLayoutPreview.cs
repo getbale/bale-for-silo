@@ -26,7 +26,7 @@ internal static class DebugLayoutPreview
     private static string _activeDetailLayout = "default";
     internal static bool UseV2 { get; private set; }
     internal static bool UseSharedHero => UseV2 || CompactDetail is not null;
-    private static string SavedV2 => ReadSaved(V2Key, "off");
+    private static string SavedV2 => ReadSaved(V2Key, "on");
     internal static DetailPreviewLayout? CompactDetail { get; private set; }
     internal static bool UseArtDetailScrim => _activeDetailScrim == "art";
     private static string SavedMargin => ReadSaved(MarginKey, "default");

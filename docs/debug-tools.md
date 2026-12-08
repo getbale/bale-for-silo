@@ -60,8 +60,8 @@ a rail redirects entry to its remembered item, and exits non-zero on no match or
 elsewhere, so chain the next keys with `&&`. Drive the behavior under test with real `key`/`press` input,
 not `goto`.
 
-Debug `layout v2=on|off` previews the token-based Home, library landing and Detail layout on the
-next launch. It defaults to off. `layout` shows the active and saved values, and `layout reset` clears
+Layout v2 is the default in every build since 12-07. Debug `layout v2=off` brings back the v1 layout on
+the next launch, for comparison until the v1 code is deleted; `v2=on` (the default) returns to v2. `layout` shows the active and saved values, and `layout reset` clears
 the saved preview switches.
 
 Card badges have no layout previews: they follow the server's card-overlays settings (see `overlays` below).
