@@ -45,7 +45,7 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
   shape (wide rows wide, poster rows poster), at its corner radius, filled flat with the panel surface (#1C1E23);
   rows keep their final height from the first frame, and nothing changes size or position when the image arrives.
   Never a placeholder of another shape, never a row built as posters and re-laid as wide cards.
-- **Loading** (Approved 12-07, renders `ui-layout-loading.py`; player buffering pending, below). Replaces the platform's
+- **Loading** (Approved 12-07, renders `ui-layout-loading.py`). Replaces the platform's
   progress ring everywhere. When a loading state shows, and for how long, stays as behavior-spec says (ST-1–ST-4
   and the player's spinner timing); this entry only sets its look.
   - **Page skeleton.** A page whose content hasn't arrived draws its final layout at once, as placeholders: the
@@ -70,8 +70,11 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
     Sizes: zone 20u (button height), centred in the space the content will take; inline 8u, in a button's icon
     place before its label or alone in an icon button. Inside a focused (white) button the bands take the button's
     ink and the outline the ink at 45 %.
-  - **Player buffering** mid-play or after a seek: pending owner review (12-07); keeps the platform ring until
-    then. Rendered option: the mark at zone size, centred, outline paper 60 % over a black 45 % backing.
+  - **Player buffering** mid-play or after a seek (owner 12-07, render x-loading-use-player, option B of two): the
+    last frame stays; on the timeline's line the player start's indeterminate bar (white 20 % track, 30 % paper
+    segment, 1.4 s) over a bottom shade (black 55 % at the bottom edge to clear, 30u above the bar). Nothing in the
+    middle of the picture, no mark, no ring. Shown after the spinner's show delay (behavior-spec); with the player's
+    controls up, the bar takes the timeline's place under them.
   - **Player start** (before the first frame; shown from the first loading frame, without the spinner's 500 ms show
     delay, so a start never opens on plain black, owner 12-07): the title's backdrop blurred and dimmed to black 45–85 % (darker at
     the bottom); in the info box's place at the bottom left the title art as the logo slot (or the title in page

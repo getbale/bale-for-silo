@@ -33,7 +33,7 @@ approved. Pending = waiting on an owner decision. Open questions, known gaps and
 | B.4 Back bar | Approved (12-05, renders); generators updated (12-05); built |
 | B.1 Detail action row (Play labelled, other actions expand on focus), B.4 Season tabs (scroll, expanding count, progress shade) | Approved (12-06, renders); generators updated (12-06); built, season tab scroll and expand console-checked 12-07 |
 | B.4 Wide card art (Home/library progress rows, episode rail) | Approved (12-06, renders); built |
-| B.4 Loading (page skeletons, Bale mark, player and app start) | Approved (12-07, animated renders); player buffering pending owner review |
+| B.4 Loading (page skeletons, Bale mark, player start, buffering and app start) | Approved (12-07, animated renders; buffering option B 12-07); built except buffering |
 | B.7 Information architecture | Draft |
 
 The specification is split into an index (this file) and four parts. Section IDs are stable across files;
@@ -118,8 +118,8 @@ reading only.
 | Calendar | yes (provisional; always on, no preview gate) |
 | Settings | yes (console-checked 0.2.985) |
 
-Loading (B.4 Loading, approved 12-07): built. The platform ring is left only in the player's buffering (pending owner
-review) and, until Request Detail is specced, a Bale mark stands in for its page skeleton.
+Loading (B.4 Loading, approved 12-07): built. The platform ring is left only in the player's buffering (bar approved 12-07,
+to build) and, until Request Detail is specced, a Bale mark stands in for its page skeleton.
 
 Once every page reads `LayoutTokens`, a build check fails on literal layout sizes in XAML.
 

@@ -178,7 +178,7 @@ def marks():
     o.append(mark(MARK_ZONE, x2, mark_y))
     # 4 player buffering
     py = yy + h + 2*C.G_L + MARK_ZONE + C.G_L
-    lab(x1, py, "Player: buffering mid-play over the last frame (zone size, paper outline, dark backing)")
+    lab(x1, py, "Player buffering: see x-loading-use-player (bar on the timeline, owner 12-07)")
     ph = C.B - py - C.TXT["cap"][1] - C.G_S
     pw = fl(ph*16/9)
     tile_y = py + C.TXT["cap"][1] + C.G_S
@@ -194,9 +194,13 @@ def marks():
 
 # ---------- The mark where it would be used (one page each) ----------
 def use_player():
+    # Player buffering (owner 12-07, option B): the start screen's bar on the timeline's line, over a bottom shade.
     o = []
     o.append(C.artwork(C.MOVIE.get("backdrop"), f"left:0;top:0;width:{C.W}px;height:{C.H}px;object-fit:cover", "a"))
-    o.append(mark(MARK_ZONE, centre=(C.W/2, C.H/2), outline="rgba(237,237,237,.6)", backing="rgba(0,0,0,.45)"))
+    bar_y = C.B - 2*u
+    o.append(f"<div class=a style='left:0;top:{bar_y - 30*u}px;width:{C.W}px;height:{C.H - bar_y + 30*u}px;background:linear-gradient(0deg,rgba(0,0,0,.55),rgba(0,0,0,0))'></div>")
+    o.append(f"<div class=a style='left:{C.L}px;top:{bar_y}px;width:{C.R - C.L}px;height:{2*u}px;border-radius:{u}px;background:rgba(255,255,255,.2);overflow:hidden'>"
+             f"<div class=a style='top:0;bottom:0;width:30%;border-radius:{u}px;background:#EDEDED;animation:bar 1400ms ease-in-out infinite'></div></div>")
     return o
 
 
