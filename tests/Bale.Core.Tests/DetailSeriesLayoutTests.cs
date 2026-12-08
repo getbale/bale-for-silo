@@ -29,7 +29,7 @@ public class DetailSeriesLayoutTests
     public void ThePrimaryViewportStaysPinnedWhileSupportingSectionsCentre()
     {
         // TVSeriesDetailView enterPrimary and TvItemDetailScreen.kt's fixed first viewport: the hero, season tabs and
-        // episodes never move the page; supporting sections centre within the safe lines.
+        // episodes never move the page; supporting sections rest on the first-row line (PM-Detail-Scroll).
         var code = Source("DetailPage.xaml.cs");
         Assert.Contains("_seasonsRail.Entered += () => ScrollTo(0);", code);
         Assert.Contains("_episodesRail = AttachDetailRail(EpisodeShelf, FocusMap.Episodes", code);

@@ -348,8 +348,9 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
     private void PinRecommendations()
     {
         var top = RecommendationsSection.TransformToVisual(PageContent).TransformPoint(new Point(0, 0)).Y;
-        var target = DetailFocusScroll.Target(top, RecommendationsSection.ActualHeight, PageScroller.ViewportHeight,
-            PageScroller.ScrollableHeight);
+        var tokens = LayoutV2.Tokens;
+        var target = DetailFocusScroll.Target(top, RecommendationsSection.ActualHeight, tokens.FirstRowLine, tokens.SafeTop,
+            tokens.SafeBottom, PageScroller.ScrollableHeight);
         PageScroller.ChangeView(null, target, null);
     }
 

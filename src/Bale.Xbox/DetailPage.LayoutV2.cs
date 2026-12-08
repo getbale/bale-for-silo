@@ -31,7 +31,9 @@ public sealed partial class DetailPage
         ConfigureV2Actions();
         UseLayoutRounding = false;
         Background = null;
-        PageContent.Padding = new Thickness(0, 0, 0, tokens.SafeTop + tokens.GapLarge);
+        // PM-Detail-Scroll: the last section needs room below it to reach the first-row line.
+        PageContent.Padding = new Thickness(0, 0, 0,
+            DetailFocusScroll.BottomRoom(tokens.Platform.Height, tokens.FirstRowLine, tokens.SafeTop + tokens.GapLarge));
         Hero.Margin = new Thickness(tokens.ContentLeft, tokens.InfoBox.Buttons.Top,
             tokens.Platform.Width - tokens.ContentRight, 0);
         Hero.HorizontalAlignment = HorizontalAlignment.Stretch;

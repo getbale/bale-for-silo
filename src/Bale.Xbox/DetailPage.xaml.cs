@@ -635,13 +635,14 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
     private void ScrollTo(double offset) => PageScroller.ChangeView(null, Math.Max(0, offset), null);
 
     /// <summary>
-    /// Centre the body section on entry (TVDetailFocusScroll.swift:76–82). Lateral steps belong to Rail.
+    /// Rest the body section's heading on the first-row line (PM-Detail-Scroll). Lateral steps belong to Rail.
     /// </summary>
     private void AnchorSection(FrameworkElement section)
     {
+        var tokens = LayoutV2.Tokens;
         var top = section.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
-        ScrollTo(DetailFocusScroll.Target(top, section.ActualHeight, PageScroller.ViewportHeight,
-            PageScroller.ScrollableHeight));
+        ScrollTo(DetailFocusScroll.Target(top, section.ActualHeight, tokens.FirstRowLine, tokens.SafeTop,
+            tokens.SafeBottom, PageScroller.ScrollableHeight));
     }
 
     private void ApplyCardFocus(ContentControl? item, bool focused)

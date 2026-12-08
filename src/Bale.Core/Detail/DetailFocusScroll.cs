@@ -1,21 +1,28 @@
 namespace Bale.Core.Detail;
 
-/// <summary>Where a supporting section settles when focus enters it on Detail or Request Detail.</summary>
+/// <summary>Where a supporting section settles when focus enters it on Detail or Request Detail (PM-Detail-Scroll).</summary>
 public static class DetailFocusScroll
 {
-    /// <summary>Microsoft's TV title-safe inset at the top and bottom of Bale's 960×540 layout (5%).</summary>
-    public const double TitleSafeInset = 27;
-
     /// <summary>
-    /// Centre the entire section, including its heading and captions (TVDetailFocusScroll.swift:76–82).
-    /// A section taller than the safe band starts at the top safe line so the heading stays visible.
-    /// Use the same top alignment until layout has measured both the section and the viewport.
+    /// The section's top (its heading) rests on <paramref name="restLine"/>, the first-row line where the first section
+    /// sits on page entry; never centred (owner 12-08, deviation from TVDetailFocusScroll). A section taller than the
+    /// space from that line to <paramref name="safeBottom"/> rests with its bottom on the safe bottom instead, but its top
+    /// never goes above <paramref name="safeTop"/>. An unmeasured section uses the rest line. The target is computed from
+    /// layout positions only, never from the current offset, and clamps to [0, <paramref name="maxOffset"/>].
     /// </summary>
-    public static double Target(double sectionTop, double sectionHeight, double viewport, double maxOffset)
+    public static double Target(double sectionTop, double sectionHeight, double restLine, double safeTop,
+        double safeBottom, double maxOffset)
     {
-        var topInset = sectionHeight > 0
-            ? Math.Max(TitleSafeInset, (viewport - sectionHeight) / 2)
-            : TitleSafeInset;
-        return Math.Clamp(sectionTop - topInset, 0, Math.Max(0, maxOffset));
+        var target = sectionTop - restLine;
+        if (sectionHeight > safeBottom - restLine)
+        {
+            target = Math.Min(sectionTop + sectionHeight - safeBottom, sectionTop - safeTop);
+        }
+
+        return Math.Clamp(target, 0, Math.Max(0, maxOffset));
     }
+
+    /// <summary>Room below the last section so it can reach the rest line on a page of <paramref name="viewport"/>.</summary>
+    public static double BottomRoom(double viewport, double restLine, double minimum) =>
+        Math.Max(minimum, viewport - restLine);
 }

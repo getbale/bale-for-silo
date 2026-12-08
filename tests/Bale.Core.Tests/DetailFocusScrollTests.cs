@@ -4,49 +4,59 @@ namespace Bale.Core.Tests;
 
 public class DetailFocusScrollTests
 {
-    private const double Viewport = 540;
+    private const double Rest = 314.5;
+    private const double SafeTop = 27;
+    private const double SafeBottom = 513;
 
     [Theory]
-    [InlineData(196)] // Cast & Crew.
-    [InlineData(304)] // Poster rail with heading and both caption lines.
-    [InlineData(486)] // Fills the title-safe band exactly.
-    public void MeasuredSectionsCentreInsideTheTitleSafeBand(double height)
+    [InlineData(150)]
+    [InlineData(196)]
+    [InlineData(198.5)] // Fills the rest line to the safe bottom exactly.
+    public void SectionsRestTheirHeadingOnTheFirstRowLine(double height)
     {
         const double top = 1000;
-        var target = DetailFocusScroll.Target(top, height, Viewport, 2000);
-        Assert.Equal(Viewport / 2, top + height / 2 - target);
-        Assert.True(top - target >= DetailFocusScroll.TitleSafeInset);
-        Assert.True(top + height - target <= Viewport - DetailFocusScroll.TitleSafeInset);
+        var target = DetailFocusScroll.Target(top, height, Rest, SafeTop, SafeBottom, 2000);
+        Assert.Equal(Rest, top - target);
+    }
+
+    [Fact]
+    public void TallSectionsRestTheirBottomOnTheSafeBottom()
+    {
+        const double top = 1000;
+        const double height = 304;
+        var target = DetailFocusScroll.Target(top, height, Rest, SafeTop, SafeBottom, 2000);
+        Assert.Equal(SafeBottom, top + height - target);
+        Assert.True(top - target >= SafeTop);
     }
 
     [Theory]
-    [InlineData(500)]
+    [InlineData(486)]
     [InlineData(800)]
-    public void TallSectionsKeepTheirHeadingAtTheTopSafeLine(double height)
+    public void VeryTallSectionsNeverLiftTheirHeadingAboveTheTopSafeLine(double height)
     {
         const double top = 1000;
-        var target = DetailFocusScroll.Target(top, height, Viewport, 2000);
-        Assert.Equal(27, top - target);
+        Assert.Equal(top - SafeTop, DetailFocusScroll.Target(top, height, Rest, SafeTop, SafeBottom, 2000));
     }
 
     [Fact]
-    public void TheLastSectionStopsAtThePageEndWhoseBottomPaddingClearsTheSafeLine()
+    public void TheLastSectionReachesTheLineWithTheBottomRoom()
     {
+        const double viewport = 540;
         const double top = 1200;
-        const double height = 270;
-        const double maximum = top + height + 70 - Viewport;
-        var target = DetailFocusScroll.Target(top, height, Viewport, maximum);
-        Assert.Equal(maximum, target);
-        Assert.True(top + height - target <= Viewport - DetailFocusScroll.TitleSafeInset);
+        const double height = 150;
+        var room = DetailFocusScroll.BottomRoom(viewport, Rest, 51);
+        var maximum = top + height + room - viewport;
+        var target = DetailFocusScroll.Target(top, height, Rest, SafeTop, SafeBottom, maximum);
+        Assert.Equal(Rest, top - target);
+        Assert.Equal(51, DetailFocusScroll.BottomRoom(viewport, 500, 51));
     }
 
     [Fact]
-    public void UnmeasuredSectionsUseTheTopSafeLineAndTargetsStayOnThePage()
+    public void UnmeasuredSectionsUseTheLineAndTargetsStayOnThePage()
     {
-        Assert.Equal(973, DetailFocusScroll.Target(1000, 0, Viewport, 2000));
-        Assert.Equal(973, DetailFocusScroll.Target(1000, 300, 0, 2000));
-        Assert.Equal(0, DetailFocusScroll.Target(0, 300, Viewport, 2000));
-        Assert.Equal(0, DetailFocusScroll.Target(1000, 300, Viewport, -10));
-        Assert.Equal(2000, DetailFocusScroll.Target(3000, 300, Viewport, 2000));
+        Assert.Equal(1000 - Rest, DetailFocusScroll.Target(1000, 0, Rest, SafeTop, SafeBottom, 2000));
+        Assert.Equal(0, DetailFocusScroll.Target(200, 150, Rest, SafeTop, SafeBottom, 2000));
+        Assert.Equal(0, DetailFocusScroll.Target(1000, 150, Rest, SafeTop, SafeBottom, -10));
+        Assert.Equal(2000, DetailFocusScroll.Target(3000, 150, Rest, SafeTop, SafeBottom, 2000));
     }
 }
