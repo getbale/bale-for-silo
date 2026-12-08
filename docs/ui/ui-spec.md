@@ -118,8 +118,8 @@ reading only.
 | Calendar | yes (provisional; always on, no preview gate) |
 | Settings | yes (console-checked 0.2.985) |
 
-Loading (B.4 Loading, approved 12-07): until it is built, pages still use the platform ring in six hand-set sizes
-(64, 32, 28, 14, 13 epx and Calendar's default).
+Loading (B.4 Loading, approved 12-07): built. The platform ring is left only in the player's buffering (pending owner
+review) and, until Request Detail is specced, a Bale mark stands in for its page skeleton.
 
 Once every page reads `LayoutTokens`, a build check fails on literal layout sizes in XAML.
 
