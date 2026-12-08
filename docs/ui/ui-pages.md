@@ -208,8 +208,9 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    presets need no translated names), or "Custom". Bale's own default #2BB3E8 is what "Server" shows when the
    server has none, not a swatch. Custom: the server uses the browser's colour dialog, which on a
    TV-class browser is a preset grid; Bale opens a dialog panel of its own with the same idea (owner 12-07,
-   render x-settings-custom): 18 Tailwind hues (red to rose, then slate) × shades 400/500/600, 54 round swatches
-   of tab height with gap S, the title "Custom accent", one hint line, and the focused swatch's hex under the
+   render x-settings-custom): 12 Tailwind hues about evenly round the wheel (red, orange, amber, yellow, lime,
+   green, teal, cyan, blue, indigo, purple, pink; no greys) × shades 400/500/600, 36 round swatches of tab height
+   with gap S, the title "Custom accent", one hint line, and the focused swatch's hex under the
    grid. Left/Right change the hue, Up/Down the shade (vertical never wraps or shifts sideways); Select stores
    the colour and closes, Back closes without change. Focus enters on the stored colour, else the 500 of the
    first hue; the stored colour carries the check, focus the focus line. No hex entry. The contrast derivation

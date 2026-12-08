@@ -279,14 +279,13 @@ def settings():
     page("".join(o),'x-settings')
 # ---------- Settings → Accent colour (B.2 item 8; draft 12-07) ----------
 ACCENT_PRESETS = ["#4F46E5", "#0EA5E9", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#8B5CF6", "#64748B"]
-# Custom palette: Tailwind's 18 hue families (Silo's presets are their 500s) in shades 400 / 500 / 600.
+# Custom palette (owner 12-07): 12 of Tailwind's hue families, about evenly round the wheel, no greys,
+# in shades 400 / 500 / 600.
 ACCENT_CUSTOM = [
     ("#F87171", "#EF4444", "#DC2626"), ("#FB923C", "#F97316", "#EA580C"), ("#FBBF24", "#F59E0B", "#D97706"),
     ("#FACC15", "#EAB308", "#CA8A04"), ("#A3E635", "#84CC16", "#65A30D"), ("#4ADE80", "#22C55E", "#16A34A"),
-    ("#34D399", "#10B981", "#059669"), ("#2DD4BF", "#14B8A6", "#0D9488"), ("#22D3EE", "#06B6D4", "#0891B2"),
-    ("#38BDF8", "#0EA5E9", "#0284C7"), ("#60A5FA", "#3B82F6", "#2563EB"), ("#818CF8", "#6366F1", "#4F46E5"),
-    ("#A78BFA", "#8B5CF6", "#7C3AED"), ("#C084FC", "#A855F7", "#9333EA"), ("#E879F9", "#D946EF", "#C026D3"),
-    ("#F472B6", "#EC4899", "#DB2777"), ("#FB7185", "#F43F5E", "#E11D48"), ("#94A3B8", "#64748B", "#475569"),
+    ("#2DD4BF", "#14B8A6", "#0D9488"), ("#22D3EE", "#06B6D4", "#0891B2"), ("#60A5FA", "#3B82F6", "#2563EB"),
+    ("#818CF8", "#6366F1", "#4F46E5"), ("#C084FC", "#A855F7", "#9333EA"), ("#F472B6", "#EC4899", "#DB2777"),
 ]
 SWATCH = C.TAB_H            # swatch = tab height (14u)
 
@@ -323,7 +322,7 @@ def settings_accent(focus=9, stored="#0EA5E9", name="x-settings-accent"):
     page("".join(o), name)
 
 
-def settings_custom(focus=(7, 2), stored="#14B8A6"):
+def settings_custom(focus=(6, 2), stored="#14B8A6"):
     o = []
     settings_frame(o, "Accent colour")
     o.append(f"<div class=a style='inset:0;background:{C.rgba(C.COLORS['scrim']['dialog']['color'], C.COLORS['scrim']['dialog']['alpha'])}'></div>")
