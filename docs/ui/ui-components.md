@@ -54,7 +54,10 @@ SettingsPickerSheet, SettingsValueRow, DetailActionPopover, EmptyStateView; play
     slots (the card loading state above). Text lines are body-text height with half-height corners; cards and
     buttons keep their own corners. Fill = the card rest fill. One light sweep runs across every placeholder at
     once, aligned to the screen (white 7 % at its centre, 1.6 s per pass, TM-15), so the page reads as one surface.
-    Real content replaces each placeholder in place; nothing moves. Grid pages: the page title and the first
+    Only shapes that are known get a placeholder, never one of another shape: the action row only where the page
+    has controls (not on a passive landing hero); series Detail shows its episode tiles, movie Detail its cast; a
+    row whose shape nothing in memory says yet (section kind, the last visit) gets no placeholders and appears in
+    place. Real content replaces each placeholder in place; nothing moves. Grid pages: the page title and the first
     screen of cards. A section that arrives after its page (Person works, a Calendar day after a day change, the
     profile editor's fields) shows the same way: its real heading, its cards or fields as placeholders. No mark
     on a page or section that has a skeleton.
