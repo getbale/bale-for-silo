@@ -149,6 +149,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         InitializeComponent();
         ConfigureStartScreen();
+        ConfigureBufferingLook();
 #if DEBUG_SERVER
         StatsPanel.Visibility = Visibility.Visible;
         ResetStats();
@@ -725,8 +726,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         else if (_startFade is null && StartScreen.Visibility == Visibility.Visible) ClearStartScreen();
         if (!visible || _loading && _playbackHasStarted) _finishingStartupSpinner = false;
         bool buffering = visible && !start && !_finishingStartupSpinner;
-        LoadingRing.IsActive = buffering;
-        LoadingRing.Visibility = buffering ? Visibility.Visible : Visibility.Collapsed;
+        _buffering = buffering;
+        UpdateBufferingLook();
     }
 
     private void SetDisplayActive(bool active)

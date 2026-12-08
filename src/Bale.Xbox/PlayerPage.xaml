@@ -36,6 +36,13 @@
     <!-- Bale draws subtitles itself (Services/SubtitleOverlay.cs): above the video, below every player panel.
          Empty and deviceless until a track loads. -->
     <SwapChainPanel x:Name="SubtitleLayer" IsHitTestVisible="False" />
+    <!-- B.4 Loading, player buffering (owner 12-07): mid-play or after a seek the last frame stays and the start
+         screen's bar runs on the timeline's line over a bottom shade; nothing in the middle of the picture. With the
+         controls up the bar moves into the timeline's place instead (ScrubberBufferingSlot). -->
+    <Grid x:Name="BufferingScreen" Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.Name="Loading">
+      <Border x:Name="BufferingShade" VerticalAlignment="Bottom" />
+      <Border x:Name="BufferingBarSlot" VerticalAlignment="Bottom" />
+    </Grid>
     <!-- TvSkipSeekIndicator.kt / TvPlayerScrubber.kt: passive feedback, never a focus surface.
          Keep the resting scrubber's geometry, reserving the official transport row below for later. -->
     <Grid x:Name="TransportFeedback" Visibility="Collapsed" IsHitTestVisible="False">
@@ -88,6 +95,7 @@
               <!-- TvPlayerScrubber.kt: chapter starts are 2 px gaps in the bar. -->
               <Canvas x:Name="ScrubberChapters" IsHitTestVisible="False" />
             </Grid>
+            <Border x:Name="ScrubberBufferingSlot" VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="Collapsed" />
             <!-- Outside the 4 px track so it is not clipped to the track's height. -->
             <Ellipse x:Name="ScrubberPuck" Width="15" Height="15" Fill="White" HorizontalAlignment="Left" VerticalAlignment="Center">
               <Ellipse.RenderTransform><TranslateTransform x:Name="ScrubberPuckShift" /></Ellipse.RenderTransform>
@@ -261,9 +269,6 @@
       </Grid>
       </ScrollViewer>
     </Border>
-    <!-- TvPlayerScreen.kt TvPlayerLoadingSpinner: one plain, centered 64dp paper spinner. -->
-    <ProgressRing x:Name="LoadingRing" Style="{StaticResource SkylinePlayerLoadingStyle}"
-                  AutomationProperties.Name="Loading" Visibility="Collapsed" IsActive="False" />
     <!-- StatusViews.kt TvErrorScreen: keep the shared 24dp arrangement around its 8dp spacer. -->
     <Grid x:Name="ErrorPanel" Style="{StaticResource SkylineProfileErrorScreenStyle}" Visibility="Collapsed">
       <StackPanel Style="{StaticResource SkylineProfileErrorContentStyle}">

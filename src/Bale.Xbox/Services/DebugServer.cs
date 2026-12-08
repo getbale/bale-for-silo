@@ -1340,8 +1340,9 @@ internal sealed partial class DebugServer
 
     private static string? StatusKind(FrameworkElement element)
     {
-        if (element is ProgressRing ring) return ring.IsActive ? "loading" : null;
-        // The Bale loading look (B.4 Loading) replaced most rings: count an active mark and a shown placeholder too.
+        // B.4 Loading replaced the platform rings: an active mark, a shown placeholder and the player's buffering bar.
+        if (element.Name == "BufferingScreen" || element.Name == "ScrubberBufferingSlot")
+            return element.Visibility == Visibility.Visible ? "loading" : null;
         if (element is BaleLoadingMark mark) return mark.IsActive && mark.Visibility == Visibility.Visible ? "loading" : null;
         if (element is SkeletonPlaceholder placeholder) return placeholder.Visibility == Visibility.Visible ? "loading" : null;
         var name = element.Name ?? string.Empty;
@@ -1402,7 +1403,7 @@ internal sealed partial class DebugServer
                 || Ancestors(element).Skip(1).Any(parent => statusRoots.GetValueOrDefault(parent) == kind)) continue;
             statusRoots[element] = kind;
             statuses.Add($"{kind}: {ElementName(element)} \"{EscapeText(DebugScreenText.Compact(TextOf(element, 4, visibleOnly: true)))}\""
-                + (element is ProgressRing or BaleLoadingMark or SkeletonPlaceholder ? " [active]" : string.Empty));
+                + (element is BaleLoadingMark or SkeletonPlaceholder || element.Name is "BufferingScreen" or "ScrubberBufferingSlot" ? " [active]" : string.Empty));
         }
         builder.Append(statuses.Count == 0 ? "Status: none\n" : "Status:\n");
         foreach (var status in statuses.Take(12)) builder.Append("  ").Append(status).Append('\n');

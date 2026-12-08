@@ -14,6 +14,7 @@ internal sealed partial class LoadingSweepBar : UserControl
 {
     private readonly UISettings _settings = new();
     private readonly Border _segment;
+    private readonly RectangleGeometry _clip;
     private readonly TranslateTransform _translation = new();
     private Storyboard? _motion;
     private bool _active;
@@ -38,7 +39,8 @@ internal sealed partial class LoadingSweepBar : UserControl
             CornerRadius = track.CornerRadius,
             RenderTransform = _translation,
         };
-        var root = new Grid { Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, height) } };
+        _clip = new RectangleGeometry { Rect = new Rect(0, 0, width, height) };
+        var root = new Grid { Clip = _clip };
         root.Children.Add(track);
         root.Children.Add(_segment);
         Content = root;
@@ -54,6 +56,16 @@ internal sealed partial class LoadingSweepBar : UserControl
             _motion?.Stop();
             _motion = null;
         };
+    }
+
+    /// <summary>Follows a slot whose width is known only after layout (the player's timeline under its controls).</summary>
+    public void SetWidth(double width)
+    {
+        if (width <= 0 || width == Width) return;
+        Width = width;
+        _segment.Width = width * SegmentFraction;
+        _clip.Rect = new Rect(0, 0, width, Height);
+        UpdateMotion();
     }
 
     public void SetActive(bool active)

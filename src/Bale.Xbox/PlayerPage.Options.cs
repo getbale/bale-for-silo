@@ -47,6 +47,7 @@ public sealed partial class PlayerPage
                 _scrub.Cancel();
                 _controls.Hide();
                 TransportControls.Visibility = Visibility.Collapsed;
+                UpdateBufferingLook();
             }
             FillInfo(attempt.Request.Detail, plan);
             var chapters = PlayingChapters();

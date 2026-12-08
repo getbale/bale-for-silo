@@ -260,6 +260,7 @@ public sealed partial class PlayerPage
             ControlsEyebrow.Visibility = ControlsEyebrow.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             ControlsTitle.Text = PlaybackControlsText.Title(detail);
             TransportControls.Visibility = Visibility.Visible;
+            UpdateBufferingLook();
             HideTransport();
             DrawChapterGaps();
             UpdateTrackValues();
@@ -278,6 +279,7 @@ public sealed partial class PlayerPage
         _scrub.Cancel();
         _controls.Hide();
         TransportControls.Visibility = Visibility.Collapsed;
+        UpdateBufferingLook();
         UpdateSkipPillLift();
         // A focused skip pill keeps focus (it is not part of the controls); a buffering pill on screen takes focus back;
         // otherwise, clean playback: the page holds focus so the next key reaches the player again.
@@ -416,6 +418,7 @@ public sealed partial class PlayerPage
     private void OnScrubberSizeChanged(object sender, SizeChangedEventArgs e)
     {
         DrawChapterGaps();
+        _scrubberBufferingBar?.SetWidth(ScrubberTrack.ActualWidth);
         UpdateControls(force: true);
     }
 
