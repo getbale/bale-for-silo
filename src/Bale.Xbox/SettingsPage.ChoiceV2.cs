@@ -59,12 +59,12 @@ public sealed partial class SettingsPage
         {
             Content = list,
             IsTabStop = false,
-            Margin = SettingsViewportMarginV2,
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            MaxHeight = Metrics.DialogInnerMaxHeight + 2 * Metrics.FocusReach - Metrics.DialogTitle.LineHeight - Metrics.Caption.LineHeight
+            MaxHeight = Metrics.DialogInnerMaxHeight + Metrics.GapSmall - Metrics.DialogTitle.LineHeight - Metrics.Caption.LineHeight
                 - Metrics.GapSmall - Metrics.GapMedium - (sample is null ? 0 : sample.Height + Metrics.GapMedium),
         };
-        panel.Children.Add(scroller);
+        panel.Children.Add(VerticalListFadeHost.Wrap(scroller, Metrics.ButtonHeight + Metrics.GapSmall,
+            new Thickness(-Metrics.FocusReach, -Metrics.GapSmall, -Metrics.FocusReach, 0)));
         var buttons = new List<Button>(model.Options.Count);
         for (int index = 0; index < model.Options.Count; index++)
         {

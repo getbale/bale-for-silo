@@ -110,15 +110,15 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         _scroller.HorizontalScrollMode = ScrollMode.Disabled;
         _scroller.IsTabStop = false;
         _scroller.Width = width + 2 * reach;
-        _scroller.HorizontalAlignment = HorizontalAlignment.Left;
-        // The ScrollViewer clips its content to the grid line so scrolling cannot cover the title.
-        _scroller.Margin = new Thickness(Tokens.ContentLeft - reach, Tokens.GridFirstArtTop, 0,
-            Tokens.Platform.Height - descriptionTop + Tokens.GapMedium - reach);
         _scroller.Content = _rows;
         _rows.Spacing = Tokens.GapSmall;
-        _rows.Padding = new Thickness(reach, 0, reach, reach);
+        _rows.Padding = new Thickness(reach, Tokens.GapSmall, reach, reach);
         SettingsScroll.OwnBringIntoView(_rows);
-        Root.Children.Insert(1, _scroller);
+        var viewport = VerticalListFadeHost.Wrap(_scroller, Tokens.ButtonHeight + Tokens.GapSmall,
+            new Thickness(Tokens.ContentLeft - reach, Tokens.GridFirstArtTop - Tokens.GapSmall, 0,
+                Tokens.Platform.Height - descriptionTop + Tokens.GapSmall));
+        viewport.HorizontalAlignment = HorizontalAlignment.Left;
+        Root.Children.Insert(1, viewport);
 
         _description.FontFamily = LayoutV2.Inter;
         _description.FontSize = Tokens.Caption.Size;

@@ -135,19 +135,19 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _donePill.Click += (_, _) => OnBack();
         Root.Children.Insert(1, pills);
 
-        // The list runs from the first art line to one medium gap above the hint; rows scroll inside it.
-        _scroller.VerticalAlignment = VerticalAlignment.Top;
-        _scroller.Margin = new Thickness(Tokens.ContentLeft - Tokens.FocusReach, Layout.ListTop - Tokens.FocusReach,
-            Tokens.Platform.Width - Tokens.ContentRight - Tokens.FocusReach, 0);
-        _scroller.Height = Layout.ListBottom - Layout.ListTop + 2 * Tokens.FocusReach;
         _scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
         _scroller.HorizontalScrollMode = ScrollMode.Disabled;
         _scroller.IsTabStop = false;
-        _list.Padding = new Thickness(Tokens.FocusReach);
+        _list.Padding = new Thickness(Tokens.FocusReach, Tokens.GapSmall, Tokens.FocusReach, Tokens.GapSmall);
         _list.Spacing = Layout.CardGap;
         SettingsScroll.OwnBringIntoView(_list);
         _scroller.Content = _list;
-        Root.Children.Insert(2, _scroller);
+        var viewport = VerticalListFadeHost.Wrap(_scroller, Layout.CardHeight + Tokens.GapSmall,
+            new Thickness(Tokens.ContentLeft - Tokens.FocusReach, Layout.ListTop - Tokens.GapSmall,
+                Tokens.Platform.Width - Tokens.ContentRight - Tokens.FocusReach, 0));
+        viewport.VerticalAlignment = VerticalAlignment.Top;
+        viewport.Height = Layout.HintTop - Layout.ListTop;
+        Root.Children.Insert(2, viewport);
 
         _hiddenHeading.FontFamily = LayoutV2.Inter;
         LayoutV2.TextLine(_hiddenHeading, Tokens.Caption);
@@ -174,13 +174,13 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _panel.CornerRadius = new CornerRadius(Layout.OptionsRadius);
         _panel.Background = Brush(LayoutColors.PanelSurface);
         _panelItems.Spacing = 0;
-        _panelItems.Padding = new Thickness(Tokens.FocusReach);
+        _panelItems.Padding = new Thickness(Tokens.FocusReach, Tokens.GapSmall, Tokens.FocusReach, Tokens.GapSmall);
         _panelScroller.Content = _panelItems;
         _panelScroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
         _panelScroller.IsTabStop = false;
-        _panelScroller.Margin = new Thickness(-Tokens.FocusReach);
         SettingsScroll.OwnBringIntoView(_panelItems);
-        _panel.Child = _panelScroller;
+        _panel.Child = VerticalListFadeHost.Wrap(_panelScroller, Tokens.ButtonHeight + Tokens.GapSmall,
+            new Thickness(-Tokens.FocusReach, -Tokens.GapSmall, -Tokens.FocusReach, -Tokens.GapSmall));
         // Floating surfaces cast their shadow from a separate host with a Shape mask of the same size and corners
         // (UiShadow accepts only Shape or TextBlock masks), as CalendarPage's picker and OverlayMenuPanel do.
         var (shadowHost, shadowMask) = ShadowHost(Layout.OptionsRadius);
@@ -319,19 +319,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     {
         _focusedId = card.Id;
         card.Paint(_mode == Mode.Grabbed);
-        Reveal(card.Button);
+        FocusRetry.Until(this, () => !Owns || card.Button.FocusState == FocusState.Unfocused
+            || SettingsScroll.Reveal(_scroller, _list, card.Button, animate: false, pivot: false));
         ShowHint();
-    }
-
-    private void Reveal(FrameworkElement element)
-    {
-        // Rows reveal vertically only, keeping the focus ring inside the list.
-        var top = element.TransformToVisual(_list).TransformPoint(new Point()).Y - Tokens.FocusReach;
-        var bottom = top + element.ActualHeight + 2 * Tokens.FocusReach;
-        var offset = _scroller.VerticalOffset;
-        if (top < offset) _scroller.ChangeView(null, top, null, disableAnimation: true);
-        else if (bottom > offset + _scroller.ViewportHeight)
-            _scroller.ChangeView(null, bottom - _scroller.ViewportHeight, null, disableAnimation: true);
     }
 
     private void OnCardSelected(RowCard card)
@@ -464,7 +454,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         if (!wide && ReferenceEquals(anchor, _optionsPill)) top = Layout.ListTop;
         _panel.Width = width;
         _panel.MaxHeight = Layout.ListBottom - top;
-        _panelScroller.MaxHeight = _panel.MaxHeight - 2 * Layout.OptionsPadding + 2 * Tokens.FocusReach;
+        _panelScroller.MaxHeight = _panel.MaxHeight - 2 * Layout.OptionsPadding + 2 * Tokens.GapSmall;
         Canvas.SetLeft(_panelFrame, Tokens.ContentRight - width);
         Canvas.SetTop(_panelFrame, top);
         _panelFrame.Visibility = Visibility.Visible;
@@ -529,7 +519,8 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         button.GotFocus += (_, _) =>
         {
             Paint();
-            Reveal(_panelScroller, _panelItems, button);
+            FocusRetry.Until(this, () => !Owns || button.FocusState == FocusState.Unfocused
+                || SettingsScroll.Reveal(_panelScroller, _panelItems, button, animate: false, pivot: false));
         };
         button.LostFocus += (_, _) => Paint();
         button.Click += (_, _) =>
@@ -538,15 +529,6 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         };
         Paint();
         return button;
-    }
-
-    private static void Reveal(ScrollViewer scroller, FrameworkElement content, FrameworkElement element)
-    {
-        var top = element.TransformToVisual(content).TransformPoint(new Point()).Y - Tokens.FocusReach;
-        var bottom = top + element.ActualHeight + 2 * Tokens.FocusReach;
-        if (top < scroller.VerticalOffset) scroller.ChangeView(null, top, null, disableAnimation: true);
-        else if (bottom > scroller.VerticalOffset + scroller.ViewportHeight)
-            scroller.ChangeView(null, bottom - scroller.ViewportHeight, null, disableAnimation: true);
     }
 
     private void Edit(string? focusId, Func<HomeSectionsEditor, bool> change)

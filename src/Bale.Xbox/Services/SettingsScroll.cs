@@ -1,3 +1,4 @@
+using Bale.Core.Layout;
 using Bale.Core.Settings;
 using Windows.Foundation;
 using Windows.UI.Xaml;
@@ -18,16 +19,28 @@ internal static class SettingsScroll
 
     /// <summary>
     /// Scrolls <paramref name="scroller"/> so <paramref name="row"/>, inside its <paramref name="content"/>, settles at the
-    /// pivot: a glide, or a jump when <paramref name="animate"/> is false. False while the row isn't in the list or either
-    /// isn't measured yet.
+    /// pivot or stays at the current offset where possible. The focus ring must clear the list fade.
+    /// False while the row isn't in the list or either isn't measured yet.
     /// </summary>
-    public static bool Reveal(ScrollViewer scroller, UIElement content, FrameworkElement row, bool animate)
+    public static bool Reveal(ScrollViewer scroller, UIElement content, FrameworkElement row, bool animate, bool pivot = true)
     {
         try
         {
             if (!SettingsInput.IsWithin(row, content)) return false;
             var top = row.TransformToVisual(content).TransformPoint(new Point(0, 0)).Y;
-            if (SettingsFocusScroll.Target(top, row.ActualHeight, scroller.ViewportHeight, scroller.ScrollableHeight) is not { } offset) return false;
+            var viewport = scroller.ViewportHeight;
+            if (row.ActualHeight <= 0 || viewport <= 0) return false;
+            var maxOffset = scroller.ScrollableHeight;
+            var current = scroller.VerticalOffset;
+            var preferred = pivot ? SettingsFocusScroll.Target(top, row.ActualHeight, viewport, maxOffset)!.Value : current;
+            var ringTop = top - LayoutV2.Tokens.FocusReach;
+            var ringBottom = top + row.ActualHeight + LayoutV2.Tokens.FocusReach;
+            var fade = VerticalListFade.Measure(VerticalListFadeHost.RowPitch(scroller), viewport, current, maxOffset);
+            var offset = fade.FocusOffset(preferred, ringTop, ringBottom, viewport, maxOffset);
+
+            // Glide only when the newly focused ring clears both bands along the path.
+            if (maxOffset > 0 && (ringTop - current < fade.Depth || current + viewport - ringBottom < fade.Depth))
+                animate = false;
             // Always issued, even onto the current offset: a newer focus must retarget a glide still running.
             scroller.ChangeView(null, offset, null, disableAnimation: !animate);
             return true;

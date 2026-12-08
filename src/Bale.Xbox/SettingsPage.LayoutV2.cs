@@ -79,9 +79,9 @@ public sealed partial class SettingsPage
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             IsTabStop = false,
-            Margin = SettingsViewportMarginV2,
         };
-        content.Children.Add(_scrollV2);
+        content.Children.Add(VerticalListFadeHost.Wrap(_scrollV2, Metrics.ButtonHeight + Metrics.GapSmall,
+            new Thickness(-Metrics.FocusReach, -Metrics.GapSmall, -Metrics.FocusReach, Metrics.GapSmall - Metrics.GapMedium)));
         _descriptionV2 = TextV2(string.Empty, Metrics.Caption, LayoutColors.TextSecondary);
         _descriptionV2.MaxLines = LayoutTokens.SettingsDescriptionLines;
         _descriptionV2.TextWrapping = TextWrapping.Wrap;
@@ -257,9 +257,7 @@ public sealed partial class SettingsPage
     }
 
     private static Thickness SettingsViewportInsetsV2 =>
-        new(Metrics.FocusReach, Metrics.FocusReach, Metrics.FocusReach, Metrics.FocusReach);
-    private static Thickness SettingsViewportMarginV2 =>
-        new(-Metrics.FocusReach, -Metrics.FocusReach, -Metrics.FocusReach, -Metrics.FocusReach);
+        new(Metrics.FocusReach, Metrics.GapSmall, Metrics.FocusReach, Metrics.GapSmall);
 
     private static TextBlock TextV2(string text, LayoutText font, uint color) => new()
     {
