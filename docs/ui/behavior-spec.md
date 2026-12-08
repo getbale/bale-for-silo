@@ -339,7 +339,8 @@ The player keeps its own input handling; only Back and overlay rules come from t
 from Roku/tvOS where Left/Right skip with hidden controls)
 
 - **PL-1** Controls hidden: any direction or Select reveals the controls with Play/Pause focused; Select never
-  pauses or resumes on its own (owner 12-08), so pausing is a second Select on Play/Pause. Media Play/Pause keys still toggle at once.
+  pauses or resumes on its own (owner 12-08), so pausing is a second Select on Play/Pause. Exception: while the timed skip-intro pill shows,
+  Select presses it. Media Play/Pause keys, and Space on clean playback, still toggle at once.
 - **PL-2** Triggers: tap = 10 s back / 30 s forward, applied on release; hold longer than TM-8 = steady
   rewind/fast-forward.
 - **PL-3** Shoulders: previous/next chapter.
