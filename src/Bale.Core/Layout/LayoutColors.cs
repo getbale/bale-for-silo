@@ -1,5 +1,12 @@
 namespace Bale.Core.Layout;
 
+/// <summary>A rating box's colours (ui-tokens.yaml colors.rating): <see cref="InkTo"/> equals <see cref="Ink"/> unless
+/// the source's ink is a two-stop gradient.</summary>
+public readonly record struct RatingColors(uint Fill, uint Ink, uint InkTo, uint Outline, double OutlineOpacity)
+{
+    public bool InkGradient => InkTo != Ink;
+}
+
 /// <summary>Shared palette as ARGB values and scrim/fill opacities from docs/ui/ui-spec.md.</summary>
 public static class LayoutColors
 {
@@ -54,4 +61,26 @@ public static class LayoutColors
     public const double EdgeFadeClearOpacity = 0;
     public const double BackdropMiddleScrimOpacity = 0.60;
     public const double BackdropFirstRowScrimOpacity = 0.85;
+
+    /// <summary>The sources with their own colours (colors.rating), every other source uses <c>other</c>.</summary>
+    public static IReadOnlyList<string> RatingSources { get; } =
+        ["imdb", "tmdb", "rt_critic", "rt_audience", "metacritic", "letterboxd", "trakt"];
+
+    public const string OtherRatingSource = "other";
+
+    /// <summary>colors.rating for a server source id; unknown ids get <c>other</c>.</summary>
+    public static RatingColors Rating(string? source) => source switch
+    {
+        "imdb" => new(0xFFF5C518, 0xFF000000, 0xFF000000, 0xFF000000, 1),
+        "tmdb" => new(0xFF0D253F, 0xFF90CEA1, 0xFF01B4E4, 0xFF01B4E4, 1),
+        "rt_critic" or "rt_audience" => new(0xFFFA320A, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0.70),
+        "metacritic" => new(0xFF66CC33, 0xFF000000, 0xFF000000, 0xFF000000, 1),
+        "letterboxd" => new(0xFF14181C, 0xFFFF8000, 0xFF40BCF4, 0xFF40BCF4, 1),
+        "trakt" => new(0xFFED1C24, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0.70),
+        _ => new(0xFF2A2C31, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0.35),
+    };
+
+    /// <summary>The colours key a source id draws with: itself when known, else <c>other</c>.</summary>
+    public static string RatingKey(string? source) =>
+        source is not null && RatingSources.Contains(source) ? source : OtherRatingSource;
 }

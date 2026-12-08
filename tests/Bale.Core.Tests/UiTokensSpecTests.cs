@@ -143,6 +143,10 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.PanelRadius), "tokens.radius.panel", t.PanelRadius);
         Token(nameof(t.FloatingSurfaceShadowOffsetY), "tokens.shadow.offset_y", t.FloatingSurfaceShadowOffsetY);
         Token(nameof(t.FloatingSurfaceShadowBlur), "tokens.shadow.blur", t.FloatingSurfaceShadowBlur);
+        Token(nameof(t.RatingBoxHeight), "tokens.rating_box.height", t.RatingBoxHeight);
+        Token(nameof(t.RatingBoxPaddingX), "tokens.rating_box.padding_x", t.RatingBoxPaddingX);
+        Token(nameof(t.RatingBoxRadius), "tokens.rating_box.radius", t.RatingBoxRadius);
+        Token(nameof(t.RatingBoxOutline), "tokens.rating_box.outline", t.RatingBoxOutline);
         Token(nameof(t.PillRadius), "derived.pill_radius", t.PillRadius);
         Token(nameof(t.TabRadius), "derived.tab_radius", t.TabRadius);
         Token(nameof(t.ButtonRadius), "derived.button_radius", t.ButtonRadius);
@@ -320,6 +324,26 @@ public sealed class UiTokensSpecTests
         Color(nameof(LayoutColors.EdgeFadeClearOpacity), "colors.edge_fade.clear_alpha", LayoutColors.EdgeFadeClearOpacity);
         Color(nameof(LayoutColors.BackdropMiddleScrimOpacity), "colors.backdrop.middle_alpha", LayoutColors.BackdropMiddleScrimOpacity);
         Color(nameof(LayoutColors.BackdropFirstRowScrimOpacity), "colors.backdrop.row_alpha", LayoutColors.BackdropFirstRowScrimOpacity);
+        // colors.rating: every source the spec names, and only those, has its own colours; ink_to and outline_alpha
+        // are optional (a plain ink, a fully opaque outline).
+        var ratingSources = Read(spec, "colors.rating").EnumerateObject().Select(source => source.Name).ToList();
+        Assert.Equal(ratingSources.Where(source => source != LayoutColors.OtherRatingSource).Order(StringComparer.Ordinal),
+            LayoutColors.RatingSources.Order(StringComparer.Ordinal));
+        Assert.Contains(LayoutColors.OtherRatingSource, ratingSources);
+        foreach (var source in ratingSources)
+        {
+            var rating = LayoutColors.Rating(source);
+            string path = "colors.rating." + source;
+            var entry = Read(spec, path);
+            Color(nameof(LayoutColors.Rating), path + ".fill", rating.Fill);
+            Color(nameof(LayoutColors.Rating), path + ".ink", rating.Ink);
+            Color(nameof(LayoutColors.Rating), entry.TryGetProperty("ink_to", out _) ? path + ".ink_to" : path + ".ink", rating.InkTo);
+            Color(nameof(LayoutColors.Rating), path + ".outline", rating.Outline);
+            if (entry.TryGetProperty("outline_alpha", out _)) Color(nameof(LayoutColors.Rating), path + ".outline_alpha", rating.OutlineOpacity);
+            else Assert.Equal(1, rating.OutlineOpacity);
+        }
+        Assert.Equal(LayoutColors.Rating(LayoutColors.OtherRatingSource), LayoutColors.Rating("not_a_source"));
+        colors.UnionWith([nameof(LayoutColors.RatingSources), nameof(LayoutColors.OtherRatingSource), nameof(LayoutColors.RatingKey)]);
         Color(nameof(LayoutColors.CardCaption), "colors.text.primary", LayoutColors.CardCaption(true));
         Color(nameof(LayoutColors.CardCaption), "colors.text.tertiary", LayoutColors.CardCaption(false));
 

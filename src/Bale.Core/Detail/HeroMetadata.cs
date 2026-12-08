@@ -6,11 +6,12 @@ namespace Bale.Core.Detail;
 
 /// <summary>
 /// The compact hero's metadata line (TVDetailHero.factsRow): the outlined content rating, then the
-/// <paramref name="Leading"/> facts (year, runtime or season count, or air date), the TMDB score and the
-/// <paramref name="Trailing"/> type and genres, dot-separated.
+/// <paramref name="Leading"/> facts (year, runtime or season count, or air date), the external
+/// <paramref name="Ratings"/> in the server's order and the <paramref name="Trailing"/> type and genres, dot-separated.
+/// The metadata line shows the first two ratings as boxes (<see cref="RatingBoxes"/>).
 /// </summary>
 public sealed record HeroMetadata(
-    string? ContentRating, IReadOnlyList<string> Leading, DisplayRating? Tmdb, IReadOnlyList<string> Trailing)
+    string? ContentRating, IReadOnlyList<string> Leading, IReadOnlyList<DisplayRating> Ratings, IReadOnlyList<string> Trailing)
 {
     /// <summary>The line after the rating badge, as read.</summary>
     public string Text
@@ -18,16 +19,16 @@ public sealed record HeroMetadata(
         get
         {
             var parts = new List<string>(Leading);
-            if (Tmdb is not null) parts.Add($"TMDB {Tmdb.Display}");
+            parts.AddRange(Ratings.Select(rating => $"{rating.Name} {rating.Display}"));
             parts.AddRange(Trailing);
             return string.Join(" · ", parts);
         }
     }
 
-    public bool Equals(HeroMetadata? other) => other is not null && ContentRating == other.ContentRating && Tmdb == other.Tmdb
-        && Leading.SequenceEqual(other.Leading) && Trailing.SequenceEqual(other.Trailing);
+    public bool Equals(HeroMetadata? other) => other is not null && ContentRating == other.ContentRating
+        && Ratings.SequenceEqual(other.Ratings) && Leading.SequenceEqual(other.Leading) && Trailing.SequenceEqual(other.Trailing);
 
-    public override int GetHashCode() => HashCode.Combine(ContentRating, Tmdb, Text);
+    public override int GetHashCode() => HashCode.Combine(ContentRating, Text);
 
     public override string ToString() => ContentRating is null ? Text : $"[{ContentRating}] {Text}";
 
@@ -35,15 +36,23 @@ public sealed record HeroMetadata(
         Format(item.ContentRating,
             Facts(item.Type, item.Year, BrowseFeed.LengthMinutes(item.Runtime, item.DurationSeconds),
                 airDate: item.Type == "episode" ? item.ReleaseDate : null),
-            DetailFeed.OutOfTen("tmdb", "TMDB", item.RatingTmdb), SourceTokens(item.Type, item.Genres));
+            CardRatings(item), SourceTokens(item.Type, item.Genres));
+
+    /// <summary>
+    /// List rows carry no server-chosen ratings list, only the raw IMDb and TMDB scores, so a card shows the list an
+    /// older server implies: IMDb then TMDB, never Rotten Tomatoes (DisplayRating.swift fallback).
+    /// </summary>
+    internal static IReadOnlyList<DisplayRating> CardRatings(CatalogItem item) =>
+        new[] { DetailFeed.OutOfTen("imdb", "IMDb", item.RatingImdb), DetailFeed.OutOfTen("tmdb", "TMDB", item.RatingTmdb) }
+            .OfType<DisplayRating>().ToList();
 
     public static HeroMetadata FromDetail(ItemDetail detail, EpisodeCard? episode = null) =>
-        Format(detail.ContentRating, episode?.HeroFacts ?? detail.CompactEpisodeFacts ?? detail.Facts, TmdbRating(detail),
+        Format(detail.ContentRating, episode?.HeroFacts ?? detail.CompactEpisodeFacts ?? detail.Facts, detail.Ratings,
             episode is null && detail.Type != "episode" ? detail.SourceTokens : SourceTokens("episode", detail.Genres));
 
     public static HeroMetadata FromEpisode(ItemDetail episode, ItemDetail? series) =>
         Format(series?.ContentRating ?? episode.ContentRating, episode.CompactEpisodeFacts ?? episode.Facts,
-            (series is null ? null : TmdbRating(series)) ?? TmdbRating(episode),
+            series is { Ratings.Count: > 0 } ? series.Ratings : episode.Ratings,
             SourceTokens("episode", series?.Genres ?? episode.Genres));
 
     internal HeroMetadata FillMissing(HeroMetadata loaded)
@@ -58,7 +67,7 @@ public sealed record HeroMetadata(
 
         var type = Trailing.FirstOrDefault() ?? loaded.Trailing.FirstOrDefault();
         var genres = Trailing.Skip(1).Concat(loaded.Trailing.Skip(1)).Distinct(StringComparer.OrdinalIgnoreCase).Take(2);
-        return new(ContentRating ?? loaded.ContentRating, leading, Tmdb ?? loaded.Tmdb,
+        return new(ContentRating ?? loaded.ContentRating, leading, Ratings.Count > 0 ? Ratings : loaded.Ratings,
             type is null ? [] : [type, .. genres]);
     }
 
@@ -69,11 +78,8 @@ public sealed record HeroMetadata(
     public static string EpisodeSynopsis(string? title, string? overview) =>
         string.Join(" · ", new[] { title, overview }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
-    private static DisplayRating? TmdbRating(ItemDetail detail) =>
-        detail.Ratings.FirstOrDefault(rating => string.Equals(rating.Source, "tmdb", StringComparison.OrdinalIgnoreCase));
-
-    private static HeroMetadata Format(string? rating, IReadOnlyList<string> facts, DisplayRating? tmdb, IReadOnlyList<string> tokens) =>
-        new(string.IsNullOrWhiteSpace(rating) ? null : rating.Trim().ToUpperInvariant(), facts, tmdb, tokens);
+    private static HeroMetadata Format(string? rating, IReadOnlyList<string> facts, IReadOnlyList<DisplayRating> ratings, IReadOnlyList<string> tokens) =>
+        new(string.IsNullOrWhiteSpace(rating) ? null : rating.Trim().ToUpperInvariant(), facts, ratings, tokens);
 
     /// <summary>TVDetailHero.sourceTokens: type and up to two genres.</summary>
     internal static IReadOnlyList<string> SourceTokens(string? type, IEnumerable<string>? genres)

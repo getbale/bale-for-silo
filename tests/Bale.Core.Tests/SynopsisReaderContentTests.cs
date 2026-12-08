@@ -11,17 +11,18 @@ public class SynopsisReaderContentTests
         "1", "movie", "Title", null, null, null, null, "Card overview.\nSecond paragraph.", null, null, null, null, null,
         [], null, null, null)
     {
-        CompactMetadata = new("PG", ["2026", "1h 30m"], Rating, ["Movie", "Genre A", "Genre B"]),
+        CompactMetadata = new("PG", ["2026", "1h 30m"], [Rating], ["Movie", "Genre A", "Genre B"]),
     };
 
     private static readonly ItemDetail Detail = new(
         "1", "movie", "Title", null, null, null, " Tagline ", "Detail overview.", ["Movie", "Genre A", "Genre B"], "PG",
         ["2026", "1h 30m"], [], null, [], null, "1", null, null, new(false, false, false), Ratings: [Rating]);
 
+    // The reader draws no rating boxes, so it names each shown score's source as plain text ("TMDB 7.5").
     [Fact]
     public void CardReaderUsesExistingEditorialAndAddsTheTagline()
     {
-        Assert.Equal(new("Title", "2026 · 1h 30m · PG · Genre A · Genre B · ★ 7.5", "Tagline", "Card overview.\nSecond paragraph."),
+        Assert.Equal(new("Title", "2026 · 1h 30m · PG · Genre A · Genre B · TMDB 7.5", "Tagline", "Card overview.\nSecond paragraph."),
             SynopsisReaderContent.FromCard(Card, Detail));
     }
 
@@ -29,7 +30,7 @@ public class SynopsisReaderContentTests
     public void DetailReaderUsesTheHeroFactsOrderWithSeasonCount()
     {
         var series = Detail with { Type = "series", Facts = ["2026", "2 Seasons"], SourceTokens = ["TV Show", "Genre A"] };
-        Assert.Equal("2026 · 2 Seasons · PG · Genre A · ★ 7.5", SynopsisReaderContent.FromDetail(series).Facts);
+        Assert.Equal("2026 · 2 Seasons · PG · Genre A · TMDB 7.5", SynopsisReaderContent.FromDetail(series).Facts);
     }
 
     [Fact]
@@ -46,7 +47,7 @@ public class SynopsisReaderContentTests
         var card = Card with
         {
             Type = "series",
-            CompactMetadata = new(null, ["2025"], null, ["TV Show", "Genre A"]),
+            CompactMetadata = new(null, ["2025"], [], ["TV Show", "Genre A"]),
         };
         var detail = Detail with
         {
@@ -55,15 +56,15 @@ public class SynopsisReaderContentTests
             SourceTokens = ["TV Show", "Genre A", "Genre B"],
         };
 
-        Assert.Equal("2025 · 2 Seasons · PG · Genre A · Genre B · ★ 7.5", SynopsisReaderContent.FromCard(card, detail).Facts);
+        Assert.Equal("2025 · 2 Seasons · PG · Genre A · Genre B · TMDB 7.5", SynopsisReaderContent.FromCard(card, detail).Facts);
         Assert.Equal("2025 · Genre A", SynopsisReaderContent.FromCard(card, detail, fillPartialFacts: false).Facts);
     }
 
     [Fact]
     public void CardReaderInsertsMissingYearAndKeepsTheExistingRuntime()
     {
-        var card = Card with { CompactMetadata = new("PG", ["50 min"], Rating, ["Movie"]) };
-        Assert.Equal("2026 · 50 min · PG · Genre A · Genre B · ★ 7.5", SynopsisReaderContent.FromCard(card, Detail).Facts);
+        var card = Card with { CompactMetadata = new("PG", ["50 min"], [Rating], ["Movie"]) };
+        Assert.Equal("2026 · 50 min · PG · Genre A · Genre B · TMDB 7.5", SynopsisReaderContent.FromCard(card, Detail).Facts);
     }
 
     [Fact]

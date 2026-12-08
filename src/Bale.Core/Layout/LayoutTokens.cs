@@ -208,6 +208,11 @@ public sealed class LayoutTokens
     public double PanelRadius => _t.PanelRadius;
     public double FloatingSurfaceShadowOffsetY => _t.FloatingSurfaceShadowOffsetY;
     public double FloatingSurfaceShadowBlur => _t.FloatingSurfaceShadowBlur;
+    // ui-tokens.yaml tokens.rating_box, B.1 "Ratings on the metadata line" (owner 12-08); colours in LayoutColors.Rating.
+    public double RatingBoxHeight => Snap(7 * Unit);
+    public double RatingBoxPaddingX => Snap(2 * Unit);
+    public double RatingBoxRadius => Snap(1.5 * Unit);
+    public double RatingBoxOutline => Snap(0.5 * Unit);
     public double PillRadius => _t.PillRadius;
     // A tab pill's radius is exactly half its height: UWP turns a larger radius into an oval.
     public double TabRadius => _t.TabRadius;

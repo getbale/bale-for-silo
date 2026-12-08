@@ -72,14 +72,16 @@ public class DetailFeedTests
             Crew = [new CrewCredit { Name = "Director A", Job = "Director" }],
         });
 
-        // The TMDB score stays its own part, drawn as RatingMark's mark between the facts and the type and genres.
-        var expected = new HeroMetadata("G", ["2008", "8 min"], new DisplayRating("tmdb", "TMDB", "6.5"), ["Movie", "Animation", "Comedy"]);
+        // The ratings stay their own part (IMDb then TMDB from the raw scores), drawn as boxes after the facts.
+        var expected = new HeroMetadata("G", ["2008", "8 min"],
+            [new DisplayRating("imdb", "IMDb", "8.1"), new DisplayRating("tmdb", "TMDB", "6.5")], ["Movie", "Animation", "Comedy"]);
         Assert.Equal(expected, HeroMetadata.FromCard(card));
         Assert.Equal(expected, HeroMetadata.FromDetail(detail));
         Assert.Equal(expected.GetHashCode(), HeroMetadata.FromDetail(detail).GetHashCode());
-        Assert.Equal("2008 · 8 min · TMDB 6.5 · Movie · Animation · Comedy", expected.Text);
+        Assert.Equal("2008 · 8 min · IMDb 8.1 · TMDB 6.5 · Movie · Animation · Comedy", expected.Text);
         Assert.NotEqual(expected, expected with { Trailing = ["Movie", "Animation"] });
-        Assert.NotEqual(expected, expected with { Tmdb = null });
+        Assert.NotEqual(expected, expected with { Ratings = [] });
+        Assert.NotEqual(expected, expected with { Ratings = [.. expected.Ratings.Reverse()] });
         Assert.Equal("Directed by Director A", detail.CreditLine);
     }
 
@@ -93,9 +95,9 @@ public class DetailFeedTests
             Cast = [new CastCredit { Name = "Actor A" }],
         });
 
-        Assert.Equal(new HeroMetadata(null, ["2025"], null, ["TV Show", "Drama"]), landing);
+        Assert.Equal(new HeroMetadata(null, ["2025"], [], ["TV Show", "Drama"]), landing);
         Assert.Equal("2025 · TV Show · Drama", landing.Text);
-        var expectedDetail = new HeroMetadata(null, ["2025", "1 Season"], null, ["TV Show", "Drama"]);
+        var expectedDetail = new HeroMetadata(null, ["2025", "1 Season"], [], ["TV Show", "Drama"]);
         Assert.Equal(expectedDetail, HeroMetadata.FromDetail(detail));
         Assert.Equal("2025 · 1 Season · TV Show · Drama", expectedDetail.Text);
         Assert.Equal("Starring Actor A", detail.CreditLine);
@@ -114,7 +116,7 @@ public class DetailFeedTests
             Type = "episode", Year = episode.Year, Runtime = 22, SeasonNumber = 0, EpisodeNumber = 2,
             AirDate = episode.ReleaseDate, Genres = episode.Genres, RatingTmdb = episode.RatingTmdb,
         });
-        Assert.Equal(new DisplayRating("tmdb", "TMDB", "7.5"), HeroMetadata.FromCard(episode).Tmdb);
+        Assert.Equal([new DisplayRating("tmdb", "TMDB", "7.5")], HeroMetadata.FromCard(episode).Ratings);
         Assert.Equal("Mar 12, 2026 · 22 min · TMDB 7.5 · TV Show · Comedy · Drama", HeroMetadata.FromCard(episode).Text);
         Assert.Equal(HeroMetadata.FromCard(episode), HeroMetadata.FromDetail(leaf));
         Assert.Null(leaf.CreditLine);
@@ -125,7 +127,7 @@ public class DetailFeedTests
         });
         var focused = new EpisodeCard("e", 0, 2, "Episode title", null, null, new DateOnly(2026, 3, 12), 22, null, false);
         var expected = new HeroMetadata("TV-14", ["Mar 12, 2026", "22 min"],
-            new DisplayRating("tmdb", "TMDB", "7.5"), ["TV Show", "Drama", "Mystery"]);
+            [new DisplayRating("tmdb", "TMDB", "7.5")], ["TV Show", "Drama", "Mystery"]);
         Assert.Equal(expected, HeroMetadata.FromDetail(parent, focused));
         Assert.Equal(expected, HeroMetadata.FromEpisode(leaf, parent));
         Assert.Equal("Episode title", focused.HeroSynopsis);
@@ -392,5 +394,24 @@ public class DetailFeedTests
         var older = new CatalogItemDetail { RatingImdb = 7.85, RatingTmdb = 8.25, RatingRtCritic = 90 };
         Assert.Equal([new DisplayRating("imdb", "IMDb", "7.9"), new DisplayRating("tmdb", "TMDB", "8.3")], DetailFeed.Ratings(older));
         Assert.Empty(DetailFeed.Ratings(new CatalogItemDetail { RatingTmdb = 0 }));
+    }
+
+    [Fact]
+    public void DetailMetadataKeepsTheServersRatingOrderAndEpisodesUseTheSeries()
+    {
+        var detail = Feed().ToDetail(new CatalogItemDetail
+        {
+            Type = "series", RatingImdb = 7.0,
+            Ratings =
+            [
+                new CatalogRating { Source = "rt_critic", Name = "RT", Display = "95%" },
+                new CatalogRating { Source = "imdb", Name = "IMDb", Display = "7.0" },
+            ],
+        });
+        Assert.Equal(["rt_critic", "imdb"], HeroMetadata.FromDetail(detail).Ratings.Select(rating => rating.Source));
+
+        var leaf = Feed().ToDetail(new CatalogItemDetail { Type = "episode", RatingTmdb = 6.0 });
+        Assert.Equal(detail.Ratings, HeroMetadata.FromEpisode(leaf, detail).Ratings);
+        Assert.Equal(leaf.Ratings, HeroMetadata.FromEpisode(leaf, Feed().ToDetail(new CatalogItemDetail { Type = "series" })).Ratings);
     }
 }

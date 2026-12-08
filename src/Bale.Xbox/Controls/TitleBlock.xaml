@@ -20,8 +20,12 @@
         <Image x:Name="TitleLogo" MaxHeight="80" MaxWidth="325" HorizontalAlignment="Left" VerticalAlignment="Bottom" Stretch="Uniform" Opacity="0" />
       </Grid>
       <Grid x:Name="MetadataRow" Margin="0,7,0,0" Height="18">
-        <TextBlock x:Name="MetadataTail" FontSize="12" FontWeight="Medium" Foreground="#E0FFFFFF"
-                     VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        <!-- B.1 rating boxes follow the text, each after a " · " (TitleBlock.SetMetadata). -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+          <TextBlock x:Name="MetadataTail" FontSize="12" FontWeight="Medium" Foreground="#E0FFFFFF"
+                       VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          <StackPanel x:Name="MetadataRatings" Orientation="Horizontal" VerticalAlignment="Center" />
+        </StackPanel>
       </Grid>
       <!-- TVHeroSynopsis.swift:4-22 supplies the three-line preview. Detail alone can activate its reader. -->
       <Button x:Name="SynopsisButton" Height="56" Margin="0,4,0,0" Style="{StaticResource SkylineDetailSynopsisButtonStyle}"

@@ -1,6 +1,7 @@
 using Bale.Core.Detail;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
+using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -61,7 +62,35 @@ public sealed partial class TitleBlock : UserControl
         if (CreditLine.Text != (credit ?? string.Empty)) CreditLine.Text = credit ?? string.Empty;
     }
 
-    internal void SetMetadata(HeroMetadata? metadata) => MetadataTail.Text = LayoutV2Editorial.Metadata(metadata);
+    internal void SetMetadata(HeroMetadata? metadata)
+    {
+        MetadataTail.Text = LayoutV2Editorial.Metadata(metadata);
+        MetadataRatings.Children.Clear();
+        var tokens = LayoutV2.Tokens;
+        foreach (var box in LayoutV2Editorial.RatingBoxes(metadata))
+        {
+            // The boxes replace the old "★ 7.9" part, so the line's own separator stays between the parts.
+            if (MetadataTail.Text.Length > 0 || MetadataRatings.Children.Count > 0)
+                MetadataRatings.Children.Add(Separator());
+            MetadataRatings.Children.Add(RatingBoxView.Create(box, tokens));
+        }
+        // The boxes never truncate; the text before them gives way (ellipsis) when the line is full.
+        MetadataRatings.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double row = double.IsNaN(Width) ? ActualWidth : Width;
+        MetadataTail.MaxWidth = row > 0 ? Math.Max(0, row - MetadataRatings.DesiredSize.Width) : double.PositiveInfinity;
+    }
+
+    private TextBlock Separator() => new()
+    {
+        Text = " · ",
+        FontFamily = MetadataTail.FontFamily,
+        FontSize = MetadataTail.FontSize,
+        FontWeight = MetadataTail.FontWeight,
+        Foreground = MetadataTail.Foreground,
+        LineHeight = MetadataTail.LineHeight,
+        LineStackingStrategy = MetadataTail.LineStackingStrategy,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
 
     internal void SetTitle(string title, string? episodeTitle = null)
     {
