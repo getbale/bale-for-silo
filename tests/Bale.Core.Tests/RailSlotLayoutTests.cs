@@ -62,12 +62,12 @@ public sealed class RailSlotLayoutTests
     }
 
     [Theory]
-    [InlineData("_castRail", "SkylineDetailCastRailStyle", false, 88, 6)]
-    [InlineData("_episodesRail", "SkylineDetailEpisodeRailStyle", true, 109, 0)]
-    [InlineData("_trailersRail", "SkylineDetailExtraRailStyle", true, 109, 0)]
-    [InlineData("_similarRail", "SkylineDetailRelatedRailStyle", false, 132, 6)]
-    [InlineData("_collectionsRail", "SkylineDetailRelatedRailStyle", false, 132, 6)]
-    public void CompactDetailRailsExtendAndRestoreOnTheirPreset(string rail, string style, bool landscape, double height, double outset)
+    [InlineData("_castRail", false, 88, 6)]
+    [InlineData("_episodesRail", true, 109, 0)]
+    [InlineData("_trailersRail", true, 109, 0)]
+    [InlineData("_similarRail", false, 132, 6)]
+    [InlineData("_collectionsRail", false, 132, 6)]
+    public void CompactDetailRailsExtendAndRestoreOnTheirPreset(string rail, bool landscape, double height, double outset)
     {
         var layout = landscape ? RailSlotLayout.HomeLandscape : RailSlotLayout.HomePoster;
         var trailer = rail == "_trailersRail";
@@ -93,9 +93,6 @@ public sealed class RailSlotLayoutTests
         string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
         Assert.Contains($"{rail} = AttachDetailRail(", Source("DetailPage.xaml.cs"));
         Assert.Contains("var rail = section.UseModelView(slots)!;", Source("DetailPage.Memory.cs"));
-        var heightMember = rail == "_castRail" ? "CardWidth" : "CardHeight";
-        var token = landscape ? "landscape" : "poster";
-        Assert.Contains($"SlotStyle(\"{style}\", {token}, {token}.{heightMember});", Source("Services/RailSlotTokens.cs"));
         Assert.Contains("rail.PlaceAt(position", Source("DetailPage.Memory.cs"));
         Assert.Contains("rail.FocusItem(target, FocusState.Programmatic)", Source("DetailPage.Sections.cs"));
     }

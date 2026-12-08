@@ -143,29 +143,4 @@ public class SettingsPickerWiringTests
         InOrder(Section(code, "protected override void OnNavigatedFrom(", "private void OnLoaded("), "CloseModalV2(restore: false);", "_sheet = null;");
         Assert.Contains("Math.Clamp(_choiceIndexV2 + step, 0, _choicesV2.Length - 1)", Read("SettingsChoiceV2.txt"));
     }
-
-    [Fact]
-    public void TheSheetShowsAChoicesDetailUnderItsLabel()
-    {
-        var sheet = XDocument.Parse(Read("SettingsPickerSheet.xaml"));
-        var template = sheet.Descendants(Ui + "DataTemplate").Single();
-        var button = template.Element(Ui + "Button")!;
-        Assert.Equal("{x:Bind Label}", (string?)button.Attribute("AutomationProperties.Name"));
-        Assert.Equal("{x:Bind Detail}", (string?)button.Attribute("AutomationProperties.HelpText"));
-        var texts = button.Element(Ui + "StackPanel")!.Elements(Ui + "TextBlock").ToList();
-        Assert.Equal(2, texts.Count);
-        Assert.Equal("{x:Bind Label}", (string?)texts[0].Attribute("Text"));
-        Assert.Equal("{StaticResource SkylineSettingsPickerOptionTextStyle}", (string?)texts[0].Attribute("Style"));
-        Assert.Equal("{x:Bind Detail}", (string?)texts[1].Attribute("Text"));
-        Assert.Equal("{x:Bind DetailVisibility}", (string?)texts[1].Attribute("Visibility"));
-        Assert.Equal("{StaticResource SkylineSettingsPickerDetailStyle}", (string?)texts[1].Attribute("Style"));
-        // The title is the tvOS sheet title (21 epx Bold), the header the shared one.
-        var title = sheet.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == "TitleText");
-        Assert.Equal("{StaticResource SkylineSettingsPickerTitleTextStyle}", (string?)title.Attribute("Style"));
-        Assert.Contains("new SettingsPickerOptionView(option.Id, option.Label, option.Detail, option.Id == model.SelectedId, index)",
-            Regex.Replace(Read("SettingsPickerSheet.cs.txt"), @"\s+", " "));
-        var view = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Views", "SettingsViews.cs"));
-        Assert.Contains("public string Detail { get; } = detail ?? string.Empty;", view);
-        Assert.Contains("public Visibility DetailVisibility => string.IsNullOrEmpty(Detail) ? Visibility.Collapsed : Visibility.Visible;", view);
-    }
 }

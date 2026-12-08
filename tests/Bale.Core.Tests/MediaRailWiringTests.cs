@@ -63,13 +63,6 @@ public sealed class MediaRailWiringTests
         Assert.Equal("{x:Bind RailVisibility, Mode=OneWay}", (string?)home.Attribute("CardsVisibility"));
         Assert.Equal(Resource("SkylineRowHeaderGap"), (string?)home.Attribute("HeaderGap"));
         Assert.Contains("shelf.UseLayoutV2(LayoutV2.LandingSlots(row.Row.Shape));", Source("BrowsePage.xaml.cs"));
-        var theme = Document("Themes/Skyline.xaml");
-        Assert.Equal(HomeRowVirtualization.HeaderToRailGap.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Token(theme, "SkylineRowHeaderGap").Value);
-        Assert.Equal(HomeRowVirtualization.HeaderTitleLineHeight.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Token(theme, "SkylineSectionHeaderLineHeight").Value);
-        Assert.Equal($"0,0,0,{HomeRowVirtualization.RowBottomMargin}", Token(theme, "SkylineRowGap").Value);
-
         Assert.Contains("AttachRail(shelf, row);", Source("BrowsePage.xaml.cs"));
         Assert.Contains("AttachRail(shelf, row);", Source("BrowsePage.Tree.cs"));
         // Every Browse row is a rail view (phase 6): no ListView Rail is attached on Browse any more.

@@ -27,9 +27,7 @@
     <None Include="../../src/Bale.Xbox/PlayerPage.DebugUrl.cs" Link="PlayerPage.DebugUrl.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Exercise Xbox's pure layout math on Linux without referencing UWP/XAML. -->
     <Compile Include="../../src/Bale.Xbox/Services/CardRailMetrics.cs" Link="CardRailMetrics.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DetailPreviewLayout.cs" Link="DetailPreviewLayout.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/MediaGridLayout.cs" Link="MediaGridLayout.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/CardMenuPlacement.cs" Link="CardMenuPlacement.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/RailScrollState.cs" Link="RailScrollState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/UiResidencyState.cs" Link="UiResidencyState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/PlaybackMenuState.cs" Link="PlaybackMenuState.cs" />
@@ -114,8 +112,6 @@
     <None Include="../../src/Bale.Xbox/Services/PageFrame.xaml.cs" Link="SettingsPageFrame.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/SettingsPage.xaml.cs" Link="SettingsPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
-    <None Include="../../src/Bale.Xbox/Controls/SettingsPickerSheet.xaml" Link="SettingsPickerSheet.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/SettingsPickerSheet.xaml.cs" Link="SettingsPickerSheet.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.xaml" Link="SkylineModalDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.xaml.cs" Link="SkylineModalDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/DetailActionPopover.xaml" Link="DetailActionPopover.xaml" CopyToOutputDirectory="PreserveNewest" />

@@ -506,7 +506,7 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Fact]
-    public void BothPreviewsUseTheSameTitleAndVideoDetailsControls()
+    public void LandingsAndDetailUseTheSameTitleAndPlaybackPresentation()
     {
         XElement Find(XDocument page, string name) =>
             page.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == name);
@@ -514,46 +514,26 @@ public sealed class XamlStartupSafetyTests
 
         var layer = XDocument.Load(Path.Combine(XboxXamlRoot, "Controls", "CompactHeroLayer.xaml"));
         Assert.Equal("TitleBlock", Find(layer, "Editorial").Name.LocalName);
-        Assert.Equal("VideoDetailsStrip", Find(layer, "VideoDetails").Name.LocalName);
         Assert.Equal("Grid", Find(layer, "ArtBox").Name.LocalName);
 
         var hero = Source("Controls", "CompactHeroLayer.xaml.cs");
-        Assert.Contains("layout.HeroTop", hero);
-        Assert.Contains("Info.Spacing = layout.SectionGap;", hero);
-        Assert.Contains("VideoDetails.ShowBadges(card.SpecBadges);", hero);
-        Assert.Contains("VideoDetails.ShowPlayback(values);", hero);
         Assert.Contains("if (!keepLandingArt)\n            SetArtwork(", hero);
         Assert.Contains("if (_metadata == metadata) return;", hero);
         Assert.Contains("DebugUiCounter.HeroLayerRebuild", hero);
         Assert.Contains("UiResidency.RetirePage(this);", hero);
         var title = Source("Controls", "TitleBlock.xaml.cs");
-        Assert.Contains("Height = layout.TitleBlockHeight;", title);
-        Assert.Contains("TitleSlot.Height = layout.TitleHeight;", title);
-        Assert.Contains("TitleText.LineHeight = layout.Type.TitleLine;", title);
         Assert.Contains("TitleText.MaxLines = SubtitleSlot.Visibility == Visibility.Visible ? 1 : 2;", title);
-        Assert.Contains("MetadataRow.Margin = TopGap(layout.SectionGap);", title);
-        Assert.Contains("Synopsis.MaxHeight = layout.SynopsisHeight;", title);
-        Assert.Contains("CreditLine.Margin = TopGap(layout.Unit);", title);
-        // The shared metadata line keeps the outlined rating badge and the TMDB mark (not plain "TMDB 6.5" text), with
-        // dimmed dots, and only its last token trims.
-        var metadata = ExtractMethodBody(title, "internal void SetMetadata(HeroMetadata? metadata)");
-        Assert.Contains("MetadataLead.Children.Add(Chip(rating));", metadata);
-        Assert.Contains("Add(RatingMark.Build(tmdb, DetailPreviewLayout.MetadataFontSize));", metadata);
-        Assert.Contains("MetadataLead.Children.Add(Fact(\"·\", dotColor));", metadata);
-        Assert.Contains("MetadataTail.Text = metadata.Trailing[^1];", metadata);
-        Assert.DoesNotContain("TMDB ", metadata);
-        Assert.Contains("MetadataLead.Spacing = 2 * layout.Unit;", title);
+        Assert.Contains("MetadataTail.Text = LayoutV2Editorial.Metadata(metadata);", title);
+        Assert.Contains("Editorial.SetCredit(LayoutV2Editorial.Details(_detailCredit, values));", hero);
         var titleXaml = XDocument.Load(Path.Combine(XboxXamlRoot, "Controls", "TitleBlock.xaml"));
-        Assert.Equal("Horizontal", (string?)Find(titleXaml, "MetadataLead").Attribute("Orientation"));
         Assert.Equal("NoWrap", (string?)Find(titleXaml, "MetadataTail").Attribute("TextWrapping"));
         Assert.Equal("CharacterEllipsis", (string?)Find(titleXaml, "MetadataTail").Attribute("TextTrimming"));
-        Assert.Equal("1", (string?)Find(titleXaml, "MetadataTail").Attribute("Grid.Column"));
 
         var landing = Source("BrowsePage.xaml.cs");
         Assert.Contains("if (LandingHero(create: true) is { } hero)", landing);
         Assert.Contains("hero.ShowLanding(card);", landing);
         Assert.Contains("OpenLandingDetail(card.ContentId, card.Type);", landing);
-        Assert.Contains("layout: LayoutV2.Tokens, deferArtwork: IsHome", landing);
+        Assert.Contains("new RowView(row, realize: !deferNew, deferArtwork: IsHome)", landing);
         Assert.Contains("RowPinOffset(index)", landing);
         var detail = Source("DetailPage.xaml.cs");
         Assert.Contains("SharedHero()?.ShowPlayback(values);", detail);
@@ -586,9 +566,6 @@ public sealed class XamlStartupSafetyTests
         var castName = cast.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == "CastName");
         Assert.Equal("{StaticResource SkylineDetailCastCardNameStyle}", (string?)castName.Attribute("Style"));
 
-        var tokens = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "RailSlotTokens.cs"));
-        Assert.Contains("(TextBlock.MaxLinesProperty, 1)", tokens);
-        Assert.Contains("(TextBlock.TextWrappingProperty, TextWrapping.NoWrap)", tokens);
         var views = File.ReadAllText(Path.Combine(XboxSrcRoot, "Views", "DetailViews.cs"));
         Assert.Contains("Artwork.Load(member.PhotoUrl, width: (int)CardWidth, owner: owner)", views);
         var artwork = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "Artwork.cs"));

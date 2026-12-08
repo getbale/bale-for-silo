@@ -171,8 +171,7 @@ public sealed partial class BrowsePage
         if (shown.Count == 0) return false;
         // Home's focus memory owns the return position (§6.7); the snapshot keeps row heights only.
         var focused = _homeFocusMemory.ResolveZone(shown);
-        var heights = HomeRowVirtualization.ResolveInnerRowHeights(shown, view.RowHeights,
-            LayoutV2.Tokens);
+        var heights = HomeRowVirtualization.ResolveInnerRowHeights(shown, view.RowHeights);
         var pinsRow = true;
 #if DEBUG_SERVER
         // Re-entry ablation "rail" (docs/ui-memory.md): nothing re-pins, so the page stays at the offset it was left at.
@@ -187,7 +186,7 @@ public sealed partial class BrowsePage
         try
         {
             for (var i = 0; i < shown.Count; i++) _rows.Add(new RowView(shown[i], realize: build.Contains(i), placeholderHeight: heights[i],
-                layout: LayoutV2.Tokens, deferArtwork: true));
+                deferArtwork: true));
         }
         finally
         {

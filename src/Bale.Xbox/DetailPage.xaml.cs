@@ -707,10 +707,8 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
             ShowSeriesInfo: showSeriesInfo,
             IsFavorite: detail.Flags.IsFavorite,
             WatchedLabel: DetailActions.WatchedLabel(detail.Type, detail.Flags.Played),
-            IsWatched: detail.Flags.Played,
             ShowSeasonWatched: showSeasonWatched,
             SeasonWatchedLabel: season is null ? string.Empty : $"Mark {season.Title} {(season.Played ? "Unwatched" : "Watched")}",
-            IsSeasonWatched: season?.Played == true,
             ShowGoToSeason: showGoToSeason,
             GoToSeasonLabel: $"Go to Season {detail.SeasonNumber}",
             ShowGoToSeries: hasSeries);

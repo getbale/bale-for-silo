@@ -129,16 +129,10 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.Equal("DetailActionPopover", Named(detail, "MorePopover").Name.LocalName);
 
         var popover = LoadXaml("Controls/DetailActionPopover.xaml");
-        Assert.Equal("Transparent", Named(popover, "ModalLayer").Attribute("Background")?.Value);
-        Assert.Equal("{StaticResource SkylineActionPopoverPanelStyle}", Named(popover, "MenuPanel").Attribute("Style")?.Value);
-        var actions = Named(popover, "Options").Elements(Ui + "Button").Select(b => (string?)b.Attribute(Xaml + "Name") ?? string.Empty).ToArray();
-        Assert.Equal(["ShowSeriesInfoItem", "FavoriteItem", "WatchedItem", "SeasonWatchedItem", "SeasonItem", "SeriesItem"], actions);
-
-        var theme = LoadXaml("Themes/Skyline.xaml");
-        var panelStyle = Resource(theme, "SkylineActionPopoverPanelStyle");
-        Assert.Equal("280", Setter(panelStyle, "Width"));
-        Assert.Equal("11", Setter(panelStyle, "CornerRadius"));
-        Assert.Equal("7", Setter(panelStyle, "Padding"));
+        Assert.Equal("OverlayMenuPanel", Named(popover, "V2Menu").Name.LocalName);
+        var code = File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "DetailActionPopover.xaml.cs"));
+        Assert.Contains("V2Menu.Show(\"More\", actions.Select(entry => entry.Row).ToArray(),", code);
+        Assert.Contains("dividerBefore: playbackActions.Count", code);
 
         var detailSrc = File.ReadAllText(Path.Combine(XboxSrcRoot, "DetailPage.xaml.cs"));
         Assert.Contains("MorePopover.ShowV2(state, MoreButton, V2PlaybackActions(), preferred);", detailSrc);

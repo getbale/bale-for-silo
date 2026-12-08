@@ -16,7 +16,6 @@
         <Grid>
           <StackPanel x:Name="Info" VerticalAlignment="Top" HorizontalAlignment="Left">
             <controls:TitleBlock x:Name="Editorial" HorizontalAlignment="Left" />
-            <controls:VideoDetailsStrip x:Name="VideoDetails" HorizontalAlignment="Left" />
           </StackPanel>
         </Grid>
       </Border>

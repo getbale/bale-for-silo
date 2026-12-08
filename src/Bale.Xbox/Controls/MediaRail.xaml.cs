@@ -73,14 +73,6 @@ public sealed partial class MediaRail : UserControl
         return view;
     }
 
-    /// <summary>V1 geometry from the applied rail and item styles, before the first layout (FR-8).</summary>
-    internal RailSlotLayout FixedCardSlots(double canvasWidth)
-    {
-        var container = new ListViewItem { Style = Cards.ItemContainerStyle };
-        return RailSlotLayout.FromFixedCards(canvasWidth, Cards.Padding.Left, Cards.Padding.Right,
-            container.Margin.Left + container.Margin.Right, CardWidth, CardHeight);
-    }
-
     /// <summary>The rail view when this rail uses one (<see cref="UseModelView"/>), else null.</summary>
     internal RailView? ModelView => _view;
 
@@ -97,21 +89,11 @@ public sealed partial class MediaRail : UserControl
     internal IEnumerable<UIElement> CardContainers =>
         _view is { } view ? view.Containers : (IEnumerable<UIElement>?)Cards.ItemsPanelRoot?.Children ?? [];
 
-    internal void UseLayoutV2(RailSlotLayout slots, bool hasHeading = true, LayoutV2Setup? setup = null)
+    internal void UseLayoutV2(RailSlotLayout slots, bool hasHeading = true)
     {
         var firstConfiguration = _v2Slots is null;
         var slotsChanged = _v2Slots != slots;
         var tokens = LayoutV2.Tokens;
-        setup?.Remember(this, UseLayoutRoundingProperty);
-        setup?.Remember(Cards, UseLayoutRoundingProperty, RailLayout.IsEnabledProperty, RailLayout.CardWidthProperty,
-            RailLayout.CardHeightProperty, Control.PaddingProperty, MarginProperty, ItemsControl.ItemContainerStyleProperty);
-        if (hasHeading)
-        {
-            setup?.Remember(Header, MarginProperty, StackPanel.PaddingProperty);
-            setup?.Remember(Leading, VisibilityProperty);
-        }
-
-        setup?.OnRollback(() => _v2Slots = null);
         _v2Slots = slots;
         UseLayoutRounding = Cards.UseLayoutRounding = false;
         RailLayout.SetIsEnabled(Cards, false);
@@ -124,7 +106,7 @@ public sealed partial class MediaRail : UserControl
             Header.Margin = new Thickness(tokens.ContentLeft, 0, tokens.Platform.Width - tokens.ContentRight, 0);
             HeaderGap = tokens.RowHeaderToViewport;
             Leading.Visibility = Visibility.Collapsed;
-            LayoutV2.TextLine(HeaderTitle, tokens.Heading, setup);
+            LayoutV2.TextLine(HeaderTitle, tokens.Heading);
         }
 
         _v2ItemStyle ??= new Style(typeof(ListViewItem))
@@ -136,13 +118,6 @@ public sealed partial class MediaRail : UserControl
             _v2ItemStyle.Setters.Add(new Setter(MarginProperty, new Thickness(0, 0, slots.Gap, 0)));
             // ui-spec §2.3 rule 4: one fixed mask over the row, opaque between the safe lines and linear to 0 at both screen edges.
             _v2Fade = EdgeFade.Attach(_view is null ? Cards : _view, vertical: false);
-            setup?.OnRollback(() =>
-            {
-                Cards.ContainerContentChanging -= PrepareV2Container;
-                _v2Fade?.Dispose();
-                _v2Fade = null;
-                _v2ItemStyle = null;
-            });
             Cards.ContainerContentChanging += PrepareV2Container;
         }
         Cards.ItemContainerStyle = _v2ItemStyle;

@@ -312,8 +312,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
                 var existing = _rows.Skip(index).FirstOrDefault(view => view.Row.Id == row.Id);
                 if (existing is null)
                 {
-                    _rows.Insert(index, new RowView(row, realize: !deferNew,
-                        layout: LayoutV2.Tokens, deferArtwork: IsHome));
+                    _rows.Insert(index, new RowView(row, realize: !deferNew, deferArtwork: IsHome));
                 }
                 else
                 {

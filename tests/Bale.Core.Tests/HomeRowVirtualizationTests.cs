@@ -25,48 +25,18 @@ public sealed class HomeRowVirtualizationTests
     private static readonly double[] RailTops = Enumerable.Repeat(32d, 12).ToArray();
 
     [Fact]
-    public void RowHeightsFollowSkylineGeometryAndMeasuredHeightsWin()
+    public void ARebuiltRowKeepsItsCurrentShapeAndPitchWhenCardsRealize()
     {
-        var poster = Row("recent", CardShape.Poster, false, Card("p1"));
-        var noSubtitle = Row("nosub", CardShape.Poster, false, Card("n1", null));
-        var landscape = Row("continue", CardShape.Landscape, false, Card("c1", "Pilot", "episode"));
-        var square = Row("books", CardShape.Poster, false, Card("b1", type: "audiobook"));
-
-        // Header line 22, gap 10, rail insets 7 + 7, 132 art, 11 caption gap, caption 15 + 2 + 13 (D10 tvOS sizes).
-        Assert.Equal(32, HomeRowVirtualization.EstimateRailTop, 3);
-        Assert.Equal(219, HomeRowVirtualization.EstimateInnerRowHeight(poster), 3);
-        // StackPanel.Spacing keeps the 2 epx line gap for a collapsed subtitle (AGENTS.md).
-        Assert.Equal(206, HomeRowVirtualization.EstimateInnerRowHeight(noSubtitle), 3);
-        // The progress icon fits the shared title line; 109 epx art and a 7 epx caption gap.
-        Assert.Equal(192, HomeRowVirtualization.EstimateInnerRowHeight(landscape), 3);
-        // Square audiobook covers are 88 epx.
-        Assert.Equal(175, HomeRowVirtualization.EstimateInnerRowHeight(square), 3);
-
-        var resolved = HomeRowVirtualization.ResolveInnerRowHeights([landscape, poster, noSubtitle],
-            new Dictionary<string, HomeRowHeight>
-            {
-                ["continue"] = new(HomeRowVirtualization.Geometry(landscape), 199.5),
-                ["recent"] = new(HomeRowVirtualization.Geometry(poster), 0),
-            });
-        Assert.Equal([199.5, 219, 206], resolved.Select(height => Math.Round(height, 2)));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ARebuiltRowKeepsItsCurrentShapeAndPitchWhenCardsRealize(bool v2)
-    {
-        var tokens = v2 ? LayoutTokens.Xbox : null;
+        var tokens = LayoutTokens.Xbox;
         var poster = Row("row", CardShape.Poster);
         var wide = poster with { Shape = CardShape.Landscape };
         var old = new Dictionary<string, HomeRowHeight>
         {
-            ["row"] = new(HomeRowVirtualization.Geometry(poster, layout: tokens), 400),
+            ["row"] = new(HomeRowVirtualization.Geometry(poster), 400),
         };
-        var height = Assert.Single(HomeRowVirtualization.ResolveInnerRowHeights([wide], old, tokens));
-        var model = new RowView(wide, realize: false, placeholderHeight: height, layout: tokens);
-        var slots = tokens is null ? RailSlotLayout.HomeLandscape
-            : RailSlotLayout.FromTokens(tokens, tokens.Wide);
+        var height = Assert.Single(HomeRowVirtualization.ResolveInnerRowHeights([wide], old));
+        var model = new RowView(wide, realize: false, placeholderHeight: height);
+        var slots = RailSlotLayout.FromTokens(tokens, tokens.Wide);
         Assert.Equal(slots.CardWidth, model.CardWidth);
         Assert.Equal(slots.CardHeight, model.CardHeight);
         Assert.Equal(height, model.MinimumHeight);
@@ -83,24 +53,25 @@ public sealed class HomeRowVirtualizationTests
     }
 
     [Theory]
-    [InlineData(CardShape.Poster, 88, 132)]
-    [InlineData(CardShape.Landscape, 196, 109)]
-    public void ExploreAllOccupiesTheLastSlotAndArtworkDecodesAtCardWidth(CardShape shape, int width, double height)
+    [InlineData(CardShape.Poster)]
+    [InlineData(CardShape.Landscape)]
+    public void ExploreAllOccupiesTheLastSlotAndArtworkDecodesAtCardWidth(CardShape shape)
     {
-        var layout = HomeRowVirtualization.SlotLayout(shape);
+        var tokens = LayoutTokens.Xbox;
+        var layout = RailSlotLayout.FromTokens(tokens, shape == CardShape.Landscape ? tokens.Wide : tokens.Poster);
         var cards = Enumerable.Range(1, layout.VisibleSlots)
             .Select(i => Card($"item-{i}") with { ImageUrl = new Uri("art", UriKind.Relative) })
             .ToArray();
         var row = new RowView(Row("section", shape, seeAll: true, cards));
         Assert.Equal(layout.VisibleSlots + 1, row.Cards.Count);
         var card = Assert.IsType<CardView>(row.Cards[0]);
-        Assert.Equal(width, card.Width);
-        Assert.Equal(height, card.Height);
-        Assert.Equal(width, card.Image?.Width);
+        Assert.Equal(layout.CardWidth, card.Width);
+        Assert.Equal(layout.CardHeight, card.Height);
+        Assert.Equal((int)Math.Ceiling(layout.CardWidth), card.Image?.Width);
 
         var end = Assert.IsType<ExploreAllView>(row.Cards[^1]);
-        Assert.Equal(width, end.Width);
-        Assert.Equal(height, end.Height);
+        Assert.Equal(layout.CardWidth, end.Width);
+        Assert.Equal(layout.CardHeight, end.Height);
         Assert.Equal(0, layout.ScrollOffset(layout.VisibleSlots - 1, row.Cards.Count, currentOffset: 0));
         var offset = layout.ScrollOffset(row.Cards.IndexOf(end), row.Cards.Count, currentOffset: 0);
         Assert.Equal(layout.Pitch, offset);
@@ -113,7 +84,8 @@ public sealed class HomeRowVirtualizationTests
     public void AReturnPutsTheRowBackOnItsSavedEndWithExploreAllCounted(CardShape shape)
     {
         // 0.2.882: 20 cards and Explore all, focus on card 18 with Explore all in the last slot.
-        var layout = HomeRowVirtualization.SlotLayout(shape);
+        var tokens = LayoutTokens.Xbox;
+        var layout = RailSlotLayout.FromTokens(tokens, shape == CardShape.Landscape ? tokens.Wide : tokens.Poster);
         var cards = Enumerable.Range(1, 20).Select(i => Card($"item-{i}")).ToArray();
         var source = Row("picks", shape, seeAll: true, cards);
         var saved = layout.MaxOffset(21);
@@ -175,56 +147,6 @@ public sealed class HomeRowVirtualizationTests
         Assert.Equal(HomeRowVirtualization.EstimateRowTop(Heights, 11), HomeRowVirtualization.ReturnVerticalOffset(Heights, 40, 0));
         // The re-entry "rail" ablation keeps the saved offset as it was.
         Assert.Equal(412, HomeRowVirtualization.ReturnVerticalOffset(Heights, 3, savedOffset: 412, keepSavedOffset: true));
-    }
-
-    [Fact]
-    public void CompactLandingAlignsEveryHeadingAndKeepsNeighboursOutAtEveryPinAndReturn()
-    {
-        // The compact preview's landing page (docs/design-review.md, "Detail first screen"): every pinned row, the first
-        // screen's included, puts its heading on the landing line with its neighbours off screen. Home's lazy return builds
-        // just that row first. Heights are the Skyline estimates the return falls back to.
-        var preview = DetailSeriesLayoutTests.CompactPreview();
-        var screen = preview.Screen;
-        MediaRow[] rows =
-        [
-            Row("continue", CardShape.Landscape, false, Card("c1", "S01E02 • Pilot", "episode")),
-            Row("recent", CardShape.Poster, true, Card("r1"), Card("r2")),
-            Row("books", CardShape.Poster, false, Card("b1", type: "audiobook")),
-            Row("collections", CardShape.Poster, false, Card("k1", null, "collection")),
-            Row("next", CardShape.Landscape, false, Card("n1", null, "episode")),
-            Row("picks", CardShape.Poster, false, Card("p1")),
-        ];
-        var heights = rows.Select(row => HomeRowVirtualization.EstimateInnerRowHeight(row)).ToArray();
-        var leads = rows.Select(preview.LandingLeadGap).ToArray();
-        var railTops = Enumerable.Repeat(HomeRowVirtualization.EstimateRailTop, rows.Length).ToArray();
-        var gap = preview.LandingRowGap;
-        var viewport = screen.CanvasHeight - screen.LandingRowsTop;
-        Assert.All(leads, lead => Assert.Equal(screen.LandingHeadingTop - screen.LandingRowsTop, lead));
-
-        for (var i = 0; i < rows.Length; i++)
-        {
-            var offset = HomeRowVirtualization.ReturnVerticalOffset(heights, i, savedOffset: 0, keepSavedOffset: false,
-                gap, leads[0], leads[i]);
-            double ScreenTop(int row) => screen.LandingRowsTop + HomeRowVirtualization.EstimateRowTop(heights, row, gap, leads[0]) - offset;
-
-            Assert.Equal(screen.LandingHeadingTop, ScreenTop(i));
-            Assert.True(ScreenTop(i) + heights[i] <= screen.FirstRowBottom);
-            // The next row's heading stays below the canvas; the row above ends at the viewport's top or above it.
-            if (i + 1 < rows.Length) Assert.True(ScreenTop(i + 1) >= screen.CanvasHeight);
-            if (i > 0) Assert.True(ScreenTop(i - 1) + heights[i - 1] <= screen.LandingRowsTop);
-
-            Assert.Equal(new RowRealizationWindow(i, i),
-                HomeRowVirtualization.VisibleRails(heights, railTops, offset, viewport, gap, leads[0]));
-            Assert.Equal([i], HomeRowVirtualization.RowsToBuild(heights, railTops, offset, viewport, i, buffer: 0, gap, leads[0]));
-            Assert.Equal(new[] { i, i + 1, i - 1 }.Where(row => row >= 0 && row < rows.Length),
-                HomeRowVirtualization.RowsToBuild(heights, railTops, offset, viewport, i, buffer: 1, gap, leads[0]));
-        }
-
-        // The first screen is offset 0, and the last row pins without any trailing padding: its own gap holds it.
-        Assert.Equal(0, HomeRowVirtualization.ReturnVerticalOffset(heights, 0, 0, false, gap, leads[0], leads[0]));
-        var extent = HomeRowVirtualization.EstimateRowTop(heights, rows.Length, gap, leads[0]);
-        Assert.True(HomeRowVirtualization.ReturnVerticalOffset(heights, rows.Length - 1, 0, false, gap, leads[0], leads[^1])
-            <= extent - viewport);
     }
 
     [Fact]

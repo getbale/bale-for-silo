@@ -14,9 +14,6 @@ namespace Bale.Xbox.Views;
 public sealed partial class RowView : INotifyPropertyChanged
 {
     private readonly bool _deferArtwork;
-    private readonly LayoutTokens? _layout;
-    private readonly RailSlotLayout? _posterSlots;
-    private readonly RailSlotLayout? _wideSlots;
     private Services.HomeRowGeometry _geometry;
     private double _placeholderHeight;
     private double _measuredHeight;
@@ -25,20 +22,13 @@ public sealed partial class RowView : INotifyPropertyChanged
     /// A row Home's return does not show yet (<paramref name="realize"/> false) has no cards: its rail is collapsed and
     /// it holds <paramref name="placeholderHeight"/> until <see cref="Realize"/> (docs/ui-memory.md, "Virtualized Home return").
     /// </summary>
-    public RowView(MediaRow row, bool realize = true, double placeholderHeight = 0, LayoutTokens? layout = null,
-        bool deferArtwork = false)
+    public RowView(MediaRow row, bool realize = true, double placeholderHeight = 0, bool deferArtwork = false)
     {
 #if DEBUG_SERVER
         Services.DebugUiMemory.State.Track(this, Services.DebugUiObjectKind.Row);
 #endif
         _deferArtwork = deferArtwork;
-        _layout = layout;
-        if (layout is not null)
-        {
-            _posterSlots = RailSlotLayout.FromTokens(layout, layout.Poster);
-            _wideSlots = RailSlotLayout.FromTokens(layout, layout.Wide);
-        }
-        _geometry = Services.HomeRowVirtualization.Geometry(row, layout: _layout);
+        _geometry = Services.HomeRowVirtualization.Geometry(row);
         _placeholderHeight = Math.Max(placeholderHeight, _geometry.InnerHeight);
         IsRealized = realize;
         if (realize)
@@ -96,9 +86,9 @@ public sealed partial class RowView : INotifyPropertyChanged
     public string Title => Row.Title;
 
     // The shared rail layout follows the same dimensions as its cards, including quiet refreshes.
-    internal RailSlotLayout SlotLayout => _layout is not null
-        ? Row.Shape == CardShape.Landscape ? _wideSlots! : _posterSlots!
-        : Services.HomeRowVirtualization.SlotLayout(Row.Shape);
+    private static readonly RailSlotLayout PosterSlots = RailSlotLayout.FromTokens(LayoutTokens.Xbox, LayoutTokens.Xbox.Poster);
+    private static readonly RailSlotLayout WideSlots = RailSlotLayout.FromTokens(LayoutTokens.Xbox, LayoutTokens.Xbox.Wide);
+    internal RailSlotLayout SlotLayout => Row.Shape == CardShape.Landscape ? WideSlots : PosterSlots;
 
     public double CardWidth => _geometry.CardWidth;
     public double CardHeight => _geometry.CardHeight;
@@ -119,7 +109,7 @@ public sealed partial class RowView : INotifyPropertyChanged
 #if DEBUG_SERVER
         Services.DebugUiMemory.State.Count(Services.DebugUiCounter.RowUpdate);
 #endif
-        var geometry = Services.HomeRowVirtualization.Geometry(row, layout: _layout);
+        var geometry = Services.HomeRowVirtualization.Geometry(row);
         if (_geometry != geometry)
         {
             _geometry = geometry;
@@ -154,13 +144,12 @@ public sealed partial class RowView : INotifyPropertyChanged
         // TvMediaRow.kt deduplicates by its card key (contentId, or the series on a progress row) before displaying the rail.
         foreach (var card in row.Cards.DistinctBy(card => BrowseFocus.CardKey(row, card)))
         {
-            var artHeight = landscape || _layout is not null ? height : width / card.PosterAspectRatio;
             var key = BrowseFocus.CardKey(row, card);
             var existing = Cards.Skip(index).OfType<CardView>().FirstOrDefault(view => view.Key == key);
             if (existing is null)
             {
-                Cards.Insert(index, new CardView(card, row.Title, width, artHeight,
-                    landscape ? MediaCardKind.HomeLandscape : MediaCardKind.HomePoster, owner: null, layout: _layout,
+                Cards.Insert(index, new CardView(card, row.Title, width, height,
+                    landscape ? MediaCardKind.HomeLandscape : MediaCardKind.HomePoster, owner: null, layout: LayoutTokens.Xbox,
                     deferArtwork: _deferArtwork, artworkRow: row.Id) { FocusKey = key });
             }
             else
@@ -171,7 +160,7 @@ public sealed partial class RowView : INotifyPropertyChanged
                     Cards.Move(oldIndex, index);
                 }
 
-                existing.Update(card, row.Title, width, artHeight, landscape);
+                existing.Update(card, row.Title, width, height, landscape);
             }
 
             index++;

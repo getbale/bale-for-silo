@@ -53,7 +53,6 @@ public class SubtitleSettingsWiringTests
 
     [Theory]
     [InlineData("SettingsPage.xaml", "SettingsPage.cs.txt")]
-    [InlineData("SettingsPickerSheet.xaml", "SettingsPickerSheet.cs.txt")]
     [InlineData("SkylineModalDialog.xaml", "SkylineModalDialog.cs.txt")]
     public void EveryResourceAndHandlerTheXamlNamesExists(string xaml, string code)
     {
@@ -109,19 +108,8 @@ public class SubtitleSettingsWiringTests
     }
 
     [Fact]
-    public void ThePickerSheetAndDialogAreTheTvSheets()
+    public void TheResetDialogUsesTheSharedModal()
     {
-        var sheet = XDocument.Parse(Read("SettingsPickerSheet.xaml"));
-        Assert.Equal("{StaticResource SkylineSettingsPickerCardStyle}", sheet.Descendants(Ui + "Border").First().Attribute("Style")?.Value);
-        Assert.Equal("Collapsed", Named(sheet, "ModalLayer").Attribute("Visibility")?.Value);
-        // The rows scroll inside the card; the header does not.
-        Assert.Equal("ScrollViewer", Named(sheet, "Options").Parent!.Name.LocalName);
-        var template = sheet.Descendants(Ui + "DataTemplate").Single();
-        Assert.Equal("views:SettingsPickerOptionView", template.Attribute(Xaml + "DataType")?.Value);
-        Assert.Equal("{StaticResource SkylineSettingsPickerOptionStyle}", template.Element(Ui + "Button")?.Attribute("Style")?.Value);
-        var sheetCode = Read("SettingsPickerSheet.cs.txt");
-        Assert.Contains("VisualStateManager.GoToState(row, view.Selected ? \"Selected\" : \"Unselected\", false);", sheetCode);
-
         var dialog = XDocument.Parse(Read("SkylineModalDialog.xaml"));
         Assert.Equal(["PrimaryButton", "SecondaryButton", "DestructiveButton", "AdditionalDestructiveButton"],
             Named(dialog, "Actions").Elements(Ui + "Button").Select(element => (string?)element.Attribute(Xaml + "Name")));

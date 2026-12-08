@@ -14,74 +14,14 @@ internal static class HomeRowVirtualization
     /// <summary>RowsScroller's viewport: the 540 epx canvas below SkylineLandingRowsInset's 270 epx marquee band.</summary>
     internal const double DefaultViewportHeight = 270.0;
 
+    internal const double RailVerticalInset = 7.0;
+
     /// <summary>SkylineRowGap: each row's bottom margin, outside its measured height.</summary>
     internal const double RowBottomMargin = 5.0;
 
-    /// <summary>SkylineRowHeaderGap: MediaRail.HeaderGap on Browse rows.</summary>
-    internal const double HeaderToRailGap = 10.0;
-
-    /// <summary>SkylineBrowseSlotRailInset top and bottom; RailLayout keeps that net sum around the focus envelope.</summary>
-    internal const double RailVerticalInset = 7.0;
-
-    /// <summary>SkylineSectionHeaderStyle's LineHeight (BlockLineHeight), taller than the 16 epx progress icon.</summary>
-    internal const double HeaderTitleLineHeight = 22.0;
-
-    /// <summary>SkylineCaptionTitleLineHeight.</summary>
-    internal const double CaptionTitleLineHeight = 15.0;
-
-    /// <summary>SkylineCaptionLineGap. StackPanel.Spacing counts a collapsed subtitle too (AGENTS.md), so it is always there.</summary>
-    internal const double CaptionLineGap = 2.0;
-
-    /// <summary>SkylineCaptionSubtitleLineHeight.</summary>
-    internal const double CaptionSubtitleLineHeight = 13.0;
-
-    internal static RailSlotLayout SlotLayout(CardShape shape) =>
-        shape == CardShape.Landscape ? RailSlotLayout.HomeLandscape : RailSlotLayout.HomePoster;
-
-    internal static double CardWidth(CardShape shape) => SlotLayout(shape).CardWidth;
-
-    internal static double CardHeight(MediaRow row)
+    internal static HomeRowGeometry Geometry(MediaRow row)
     {
-        if (row.Shape == CardShape.Landscape)
-        {
-            return RailSlotLayout.HomeLandscape.CardHeight;
-        }
-
-        // Audiobook and album covers remain square within the same horizontal slots.
-        var poster = RailSlotLayout.HomePoster;
-        return row.Cards.Count > 0 ? row.Cards.Max(card => poster.CardWidth / card.PosterAspectRatio) : poster.CardHeight;
-    }
-
-    /// <summary>MediaCardKind.HomePoster / HomeLandscape caption spacing (CardView.CaptionSpacing).</summary>
-    internal const double PosterCaptionSpacing = 11.0;
-    internal const double LandscapeCaptionSpacing = 7.0;
-
-    /// <summary>Where the rail's resting box starts below the row's top; the header is drawn while the row waits.</summary>
-    internal static double EstimateRailTop => HeaderTitleLineHeight + HeaderToRailGap;
-
-    /// <summary>
-    /// A built row's height without its bottom margin, from Skyline.xaml and MediaCards.xaml (BrowsePage's RowTemplate).
-    /// Only for rows never measured: a measured height (BrowseTreeView.RowHeights) always wins.
-    /// </summary>
-    internal static double EstimateInnerRowHeight(MediaRow row) =>
-        RestingHeight(row, CardHeight(row));
-
-    private static double RestingHeight(MediaRow row, double art)
-    {
-        var captionSpacing = row.Shape == CardShape.Landscape ? LandscapeCaptionSpacing : PosterCaptionSpacing;
-        var caption = CaptionTitleLineHeight + CaptionLineGap
-            + (row.Cards.Any(card => !string.IsNullOrEmpty(card.Subtitle)) ? CaptionSubtitleLineHeight : 0);
-        return EstimateRailTop + 2 * RailVerticalInset + art + captionSpacing + caption;
-    }
-
-    internal static HomeRowGeometry Geometry(MediaRow row, LayoutTokens? layout = null)
-    {
-        if (layout is null)
-        {
-            var art = CardHeight(row);
-            return new(CardWidth(row.Shape), art, RestingHeight(row, art));
-        }
-
+        var layout = LayoutTokens.Xbox;
         var wide = row.Shape == CardShape.Landscape;
         var slots = wide ? layout.Wide : layout.Poster;
         var height = layout.LandingRowInnerHeight(wide ? layout.Rows.Wide : layout.Rows.Poster);
@@ -90,11 +30,11 @@ internal static class HomeRowVirtualization
 
     /// <summary>Carry a measurement across a rebuild only while the row has the geometry it was measured with.</summary>
     internal static double[] ResolveInnerRowHeights(IReadOnlyList<MediaRow> rows,
-        IReadOnlyDictionary<string, HomeRowHeight>? measured, LayoutTokens? layout = null)
+        IReadOnlyDictionary<string, HomeRowHeight>? measured)
     {
         return rows.Select(row =>
         {
-            var geometry = Geometry(row, layout: layout);
+            var geometry = Geometry(row);
             return measured is not null && measured.TryGetValue(row.Id, out var previous) && previous.Geometry == geometry
                 ? Math.Max(geometry.InnerHeight, previous.Height) : geometry.InnerHeight;
         }).ToArray();
