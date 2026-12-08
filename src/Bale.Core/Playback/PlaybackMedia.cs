@@ -16,17 +16,15 @@ public sealed partial class PlaybackMedia
     private readonly PlaybackRequestScope? _scope;
     private readonly IReadOnlyDictionary<string, string> _headers;
     private readonly HeaderCapture? _captureHeaders;
-    private readonly bool _hasCustomTransport;
 
     /// <summary>The client's request headers for a URL and profile, without sending (SiloClient.CaptureHeadersAsync).</summary>
     internal delegate Task<IReadOnlyList<KeyValuePair<string, string>>> HeaderCapture(Uri uri, ProfileRequestOption profile,
         string? rejectedAccessToken, CancellationToken cancellationToken);
 
     internal PlaybackMedia(HttpClient http, Uri server, PlaybackRequestScope scope, PlaybackPlan plan, Uri uri,
-        HeaderCapture? captureHeaders = null, bool hasCustomTransport = false)
+        HeaderCapture? captureHeaders = null)
     {
         _captureHeaders = captureHeaders;
-        _hasCustomTransport = hasCustomTransport;
         _http = http;
         _server = server;
         _scope = scope;
@@ -182,11 +180,6 @@ public sealed partial class PlaybackMedia
         CancellationToken ct, int timeoutSeconds = 30)
     {
         if (!source.IsBitmap) throw new ArgumentException("A PGS source is required.", nameof(source));
-        if (_hasCustomTransport)
-        {
-            var bytes = await GetPgsSubtitlesAsync(source, range, ct).ConfigureAwait(false);
-            return BaleCoreSubtitleStage.StageRawBytes(bytes);
-        }
         var requestUri = range.RequestUri(source.Uri);
         var headers = await NativeSubtitleHeadersAsync(requestUri, ct).ConfigureAwait(false);
         var url = requestUri.AbsoluteUri;

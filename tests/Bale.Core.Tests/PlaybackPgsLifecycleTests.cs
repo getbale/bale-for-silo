@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using Bale.Core.Api.Models;
+using Bale.Core.Connection;
 using Bale.Core.Playback;
 using Bale.Xbox;
 using Bale.Xbox.Services;
@@ -31,11 +34,21 @@ public class PlaybackPgsLifecycleTests
         CanSeek = true, Ranges = [(0, 3600)], PlaybackState = MediaPlaybackState.Paused,
     };
 
+    private static SiloClient CreateClient(PgsServer server)
+    {
+        var client = new SiloClient(server.BaseUri, new ClientIdentity("test", "Test", "test", "Bale"));
+        client.SignIn(new TokenPair
+        {
+            AccessToken = "test-access", ExpiresIn = 3600, User = new Account { Id = "account" },
+        }, profileId: "profile", profileToken: "test-profile-proof");
+        return client;
+    }
+
     [Fact]
     public async Task WindowsFollowMountedSourceTimeWhenPausedSeekingAndStartingOver()
     {
-        using var handler = new PgsHandler();
-        using var client = Create(handler);
+        using var server = new PgsServer();
+        using var client = CreateClient(server);
         var installation = new Installation();
         var reporter = client.Playback.CreateProgressReporter(installation, new InMemoryPlaybackJournal(), "login");
         using var player = new PlayerPage(client, Start(), Plan(), installation, reporter, Session(8));
@@ -46,9 +59,9 @@ public class PlaybackPgsLifecycleTests
         Assert.True(player.IsPaused);
         player.Session.Position = TimeSpan.FromSeconds(38); player.TickPgs();
         await player.WaitPgsAsync();
-        Assert.Single(handler.Requests); // A covered forward seek needs no fetch.
+        Assert.Single(server.Requests); // A covered forward seek needs no fetch.
         player.Session.Position = TimeSpan.FromSeconds(0); player.TickPgs();
-        Assert.Single(handler.Requests); // Covered backward seek retains its cue history.
+        Assert.Single(server.Requests); // Covered backward seek retains its cue history.
         var clears = player.PgsClears;
         player.Session.Position = TimeSpan.FromSeconds(113); player.TickPgs(); // Source 1605: prefetch.
         await player.WaitPgsAsync();
@@ -70,8 +83,8 @@ public class PlaybackPgsLifecycleTests
     [Fact]
     public async Task ADecodeSupersededByASeekCannotCommitItsWindow()
     {
-        using var handler = new PgsHandler();
-        using var client = Create(handler);
+        using var server = new PgsServer();
+        using var client = CreateClient(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(),new InMemoryPlaybackJournal(),"login");
         using var player = new PlayerPage(client,Start(),Plan(),new Installation(),reporter,Session(8));
         var decoding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -97,8 +110,8 @@ public class PlaybackPgsLifecycleTests
     [Fact]
     public async Task SeekingBackIntoRetainedCoverageRetiresAnIrrelevantPrefetch()
     {
-        using var handler = new PgsHandler();
-        using var client = Create(handler);
+        using var server = new PgsServer();
+        using var client = CreateClient(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(),new InMemoryPlaybackJournal(),"login");
         using var player = new PlayerPage(client,Start(),Plan(),new Installation(),reporter,Session(8));
         player.BeginPgs(); await player.WaitPgsAsync();
@@ -127,25 +140,71 @@ public class PlaybackPgsLifecycleTests
     [Fact]
     public async Task ClearingAMountCancelsItsFetchAndNextMountGetsAFreshToken()
     {
-        using var handler = new PgsHandler();
-        using var client = Create(handler);
+        using var server = new PgsServer();
+        using var client = CreateClient(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(),new InMemoryPlaybackJournal(),"login");
         using var player = new PlayerPage(client,Start(),Plan(),new Installation(),reporter,Session(8));
         player.BeginPgs(); await player.WaitPgsAsync();
         var first = player.PgsBoundToken;
         player.ClearPgsForTest(); player.BeginPgs(); await player.WaitPgsAsync();
         Assert.NotEqual(first,player.PgsBoundToken);
-        Assert.Equal(2,handler.Requests.Count);
+        Assert.Equal(2,server.Requests.Count);
         Assert.Equal(2,player.PgsCommits.Count);
     }
 
-    private sealed class PgsHandler : HttpMessageHandler
+    private sealed class PgsServer : IDisposable
     {
-        internal ConcurrentQueue<Uri> Requests { get; } = new();
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _loop;
+
+        internal Uri BaseUri { get; }
+        internal ConcurrentQueue<string> Requests { get; } = new();
+
+        internal PgsServer()
         {
-            Requests.Enqueue(request.RequestUri!);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) });
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            BaseUri = new Uri($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}");
+            _loop = Task.Run(AcceptAsync);
+        }
+
+        private async Task AcceptAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { break; }
+                catch (SocketException) { break; }
+                _ = Task.Run(() => HandleAsync(client));
+            }
+        }
+
+        private async Task HandleAsync(TcpClient client)
+        {
+            using var _ = client;
+            try
+            {
+                using var stream = client.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                var requestLine = await reader.ReadLineAsync(_cts.Token).ConfigureAwait(false);
+                if (string.IsNullOrEmpty(requestLine)) return;
+                var parts = requestLine.Split(' ');
+                if (parts.Length >= 2) Requests.Enqueue(parts[1]);
+                while (await reader.ReadLineAsync(_cts.Token).ConfigureAwait(false) is { Length: > 0 }) { }
+                var response = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                await stream.WriteAsync(response, _cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception) { }
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            _listener.Stop();
+            try { _loop.Wait(TimeSpan.FromSeconds(2)); } catch (Exception) { }
+            _cts.Dispose();
         }
     }
 }
