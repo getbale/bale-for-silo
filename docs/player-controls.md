@@ -86,8 +86,10 @@ rather than leaving them transparent so they cost nothing while hidden.
    "Audio · English", "Subtitles · Off" on focus) open the Detail page's track lists for the playing
    file; a pick sends a `track_change` replan of the same session at the current position
    (`PlaybackReplan.ForTrackChange`) and remounts like a seek reanchor; a refused change keeps
-   playback as it was. Always a replan for now; the official local switch (a track the mounted
-   stream already carries) is a later optimisation.
+   playback as it was. Since 2026-11-17 (d74061d7) direct play switches audio locally (the mounted file
+   carries every track), as the official TV app does; packages (remux, transcode) still replan. The local
+   switch still pauses briefly (the wrapper flushes and seeks; fork measuring since bale.92) and its wait never
+   counts as a stall (2b324af2, 2026-12-08).
    Options panel verified on 0.1.577 (Blu-ray movie with chapters): Menu opens it with Info focused
    (MOVIE · 2016, title, 1:41:31, HDR10/1080p, Direct play · HEVC · DTS 5.1 · English · Chapter 02);
    Chapters lists 01-07 with times, Chapter 04 seeked to 25:55 and closed. Bumpers on the same

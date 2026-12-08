@@ -2163,7 +2163,8 @@ Bale lowers quality when playback keeps buffering, as silo-server's design
 - **Signals** (`BufferingSignals`, a port of silo-apple's BufferingSignalMapper): both backends report Playing /
   Buffering / Paused / Opening; the page hands the state over on every state change and on the 100 ms tick. Only a
   network wait is a stall: buffering after a seek (until playback runs), a pause, a remount of a plan that played (a
-  quality or track change, a reconnect) and the end of the media never count; a start wait counts only with evidence
+  quality or track change, a reconnect), a direct play's local audio switch (from the pick until playback runs
+  again, at most 15 s; silo-apple, 12-08) and the end of the media never count; a start wait counts only with evidence
   (below). An outage (a broken progressive body, or a wait while no media byte arrived for 4 s, 15 s on HLS) is no stall
   and ends only when media data arrives or playback runs.
 - **Throughput** (`PlanThroughput`, silo-apple's `UpstreamReadMeter`): the range/progressive transports' body bytes in
