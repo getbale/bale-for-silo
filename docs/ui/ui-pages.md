@@ -252,7 +252,9 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
      on), Reset look. Look panels show a sample line (PM-Settings-3).
    - **Appearance:** Accent colour ›; Home sections ›; *Top menu* Show audiobooks; *Cards* Poster size ›, Show age
      rating; *Title pages* Title art ›; Theme music, Loop; *Language* App language ›, Description language ›.
-   - **About:** App version (info); Diagnostics › (its own page; hidden in release builds, see below); Privacy policy ›; Licences ›.
+   - **About:** App version (info); Diagnostics › (its own page; hidden in release builds, see below); Privacy policy ›; Licences ›. Each opens its link sheet (QR code and address) with two buttons side by side:
+     "Done" (focused first) and "Open in Edge", which launches the page in the system browser (Microsoft Edge on
+     Xbox; the platform's browser elsewhere) and closes the sheet. Owner 12-08.
 
    Deviations from tvOS: Audio is its own category (passthrough will grow it; tvOS keeps it in Playback);
    Appearance replaces General, whose profile rows move to Account; Diagnostics is a row under About, not a
