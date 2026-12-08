@@ -713,7 +713,7 @@ files and can run in parallel. Parity tests listed exist today.
 | 17 | Closed caption channel state | ~190 | Playback/PlaybackClosedCaptions.cs | ClosedCaptionsTests, PlayerClosedCaptionsWiringTests | `#[repr(C)]` state owned by C# |
 | 18 | Subtitle appearance schema | ~185 | Settings/SubtitleAppearance.cs | SubtitleAppearanceTests, SubtitleSettingsFeedTests, SubtitleSettingsWiringTests | JSON on load/save |
 | 19 | Catalog sort and grid paging state | ~450 | Browse/CatalogSort.cs, CatalogGrid.cs, LibraryBrowseState.cs | CatalogSortTests, CatalogGridTests, LibraryBrowseTests, LibraryBrowseErrorTests, SectionBrowseTests | JSON + `SafeHandle`; pass ids and paging flags, never `MediaCard` payloads (lower value per boundary: after 13–18 and 20) |
-| 20 | Rail realization and home sections | ~190 | Browse/RailRealization.cs, Settings/HomeSectionLayout.cs | RailRealizationTests, HomeSectionLayoutTests | `#[repr(C)]` with caller `stackalloc` spans (per scroll step, allocation-free); JSON for the layout |
+| 20 | Rail realization (home sections part dropped 12-08: the device-local HomeSectionLayout.cs is gone; Home follows the server's profile layout. The new Settings/HomeSections/ProfileHomeLayout.cs override rule is a later candidate) | ~100 | Browse/RailRealization.cs | RailRealizationTests | `#[repr(C)]` with caller `stackalloc` spans (per scroll step, allocation-free) |
 
 Possible later: Detail/PlaybackSelection.cs and PlaybackAudioSelection.cs (pure rules over Kiota model graphs).
 
