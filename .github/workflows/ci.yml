@@ -712,7 +712,8 @@ jobs:
               'bale_core_pgs_video_dimension', 'bale_core_pgs_retry_after_ms',
               'bale_core_subtitle_stage_abi_version', 'bale_core_subtitle_cancel_create',
               'bale_core_subtitle_cancel_trigger', 'bale_core_subtitle_cancel_destroy',
-              'bale_core_subtitle_stage_fetch', 'bale_core_subtitle_stage_from_bytes',
+              'bale_core_subtitle_stage_fetch', 'bale_core_subtitle_stage_fetch_binary',
+              'bale_core_subtitle_stage_from_bytes', 'bale_core_subtitle_stage_from_raw_bytes',
               'bale_core_subtitle_stage_text', 'bale_core_subtitle_stage_font_count',
               'bale_core_subtitle_stage_font', 'bale_core_subtitle_stage_destroy')
             # Frame delivery/trace is debug-server code only (Cargo feature debug-probes).

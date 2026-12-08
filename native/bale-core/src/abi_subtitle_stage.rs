@@ -15,8 +15,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 
 use crate::subtitle_stage::{
-    NormalizedText, StageError, StageStatus, StagedSubtitle, SubtitleCancel, fetch_staged,
-    normalize_text, normalize_text_owned, parse_font_bundle,
+    NormalizedText, StageError, StageStatus, StagedSubtitle, SubtitleCancel, fetch_binary_staged,
+    fetch_staged, normalize_text, normalize_text_owned, parse_font_bundle,
 };
 
 pub const SUBTITLE_STAGE_ABI_VERSION: u32 = 1;
@@ -188,6 +188,122 @@ pub unsafe extern "C" fn bale_core_subtitle_stage_fetch(
         },
         Ok(Err(err)) => SubtitleFetchResult::error(err),
         Err(_) => SubtitleFetchResult::error(StageError::new(StageStatus::Network)),
+    };
+    // SAFETY: checked non-null.
+    unsafe { *out_result = res };
+    res.status
+}
+
+/// Fetches a raw binary subtitle payload (such as a windowed PGS `.sup` track) capped at
+/// `max_bytes` directly into native memory with no BOM stripping or text conversion.
+///
+/// # Safety
+/// `url` and `headers_json` must point to readable UTF-8 bytes of the given lengths; `cancel` is
+/// null or a live handle; `out_result` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_subtitle_stage_fetch_binary(
+    url: *const u8,
+    url_len: usize,
+    headers_json: *const u8,
+    headers_len: usize,
+    max_bytes: usize,
+    timeout_ms: u32,
+    cancel: *const SubtitleCancel,
+    out_result: *mut SubtitleFetchResult,
+) -> u32 {
+    if out_result.is_null() {
+        return StageStatus::InvalidArg as u32;
+    }
+    // SAFETY: caller guarantees readable slices.
+    let (Some(url), Some(headers_json)) = (unsafe { bytes(url, url_len) }, unsafe {
+        bytes(headers_json, headers_len)
+    }) else {
+        let res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
+        unsafe { *out_result = res };
+        return res.status;
+    };
+    let Ok(url) = std::str::from_utf8(url) else {
+        let res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
+        unsafe { *out_result = res };
+        return res.status;
+    };
+    if url.is_empty() || max_bytes == 0 {
+        let res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
+        unsafe { *out_result = res };
+        return res.status;
+    }
+    let headers: Vec<(String, String)> = if headers_json.is_empty() {
+        Vec::new()
+    } else {
+        match serde_json::from_slice(headers_json) {
+            Ok(h) => h,
+            Err(_) => {
+                let res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
+                unsafe { *out_result = res };
+                return res.status;
+            }
+        }
+    };
+    // SAFETY: caller guarantees `cancel` is null or live during the fetch.
+    let cancel = unsafe { cancel.as_ref() };
+
+    let res = match catch_unwind(AssertUnwindSafe(|| {
+        fetch_binary_staged(url, &headers, max_bytes, timeout_ms, cancel)
+    })) {
+        Ok(Ok(staged)) => SubtitleFetchResult {
+            handle: Box::into_raw(Box::new(staged)),
+            status: StageStatus::Ok as u32,
+            font_status: StageStatus::Ok as u32,
+            http_status: 0,
+            font_http_status: 0,
+            text_unchanged: 1,
+            _pad0: 0,
+            _pad1: 0,
+            _pad2: 0,
+        },
+        Ok(Err(err)) => SubtitleFetchResult::error(err),
+        Err(_) => SubtitleFetchResult::error(StageError::new(StageStatus::Network)),
+    };
+    // SAFETY: checked non-null.
+    unsafe { *out_result = res };
+    res.status
+}
+
+/// Stages raw binary bytes into a `StagedSubtitle` handle with no BOM stripping or text conversion.
+///
+/// # Safety
+/// `data` must point to `data_len` readable bytes unless `data_len == 0`; `out_result` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_subtitle_stage_from_raw_bytes(
+    data: *const u8,
+    data_len: usize,
+    out_result: *mut SubtitleFetchResult,
+) -> u32 {
+    if out_result.is_null() {
+        return StageStatus::InvalidArg as u32;
+    }
+    // SAFETY: caller guarantees a readable slice.
+    let Some(data) = (unsafe { bytes(data, data_len) }) else {
+        let res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
+        unsafe { *out_result = res };
+        return res.status;
+    };
+
+    let res = match catch_unwind(AssertUnwindSafe(|| {
+        StagedSubtitle::new(data.to_vec(), 0, Vec::new())
+    })) {
+        Ok(staged) => SubtitleFetchResult {
+            handle: Box::into_raw(Box::new(staged)),
+            status: StageStatus::Ok as u32,
+            font_status: StageStatus::Ok as u32,
+            http_status: 0,
+            font_http_status: 0,
+            text_unchanged: 1,
+            _pad0: 0,
+            _pad1: 0,
+            _pad2: 0,
+        },
+        Err(_) => SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg)),
     };
     // SAFETY: checked non-null.
     unsafe { *out_result = res };
@@ -415,5 +531,43 @@ mod tests {
         );
 
         unsafe { bale_core_subtitle_stage_destroy(res.handle) };
+    }
+
+    #[test]
+    fn from_raw_bytes_preserves_binary_bom_and_empty_slices() {
+        let raw = [0xFFu8, 0xFE, 0x00, 0x01, 0xEF, 0xBB, 0xBF];
+        let mut res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
+        let status =
+            unsafe { bale_core_subtitle_stage_from_raw_bytes(raw.as_ptr(), raw.len(), &mut res) };
+        assert_eq!(status, StageStatus::Ok as u32);
+        assert_eq!(res.text_unchanged, 1);
+        assert!(!res.handle.is_null());
+
+        let mut slice = SubtitleSlice {
+            ptr: ptr::null(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { bale_core_subtitle_stage_text(res.handle, &mut slice) },
+            StageStatus::Ok as u32
+        );
+        assert_eq!(
+            unsafe { std::slice::from_raw_parts(slice.ptr, slice.len) },
+            &raw
+        );
+        unsafe { bale_core_subtitle_stage_destroy(res.handle) };
+
+        let mut empty_res = SubtitleFetchResult::error(StageError::new(StageStatus::InvalidArg));
+        assert_eq!(
+            unsafe { bale_core_subtitle_stage_from_raw_bytes(ptr::null(), 0, &mut empty_res) },
+            StageStatus::Ok as u32
+        );
+        assert!(!empty_res.handle.is_null());
+        assert_eq!(
+            unsafe { bale_core_subtitle_stage_text(empty_res.handle, &mut slice) },
+            StageStatus::Ok as u32
+        );
+        assert_eq!(slice.len, 0);
+        unsafe { bale_core_subtitle_stage_destroy(empty_res.handle) };
     }
 }

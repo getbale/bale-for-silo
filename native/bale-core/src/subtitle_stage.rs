@@ -29,6 +29,9 @@ use crate::http::{Retried, call_with_retry};
 /// Mirrors `PlaybackSubtitleText.MaxBytes`.
 pub const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
+/// Maximum PGS `.sup` window payload accepted (`PgsSubtitleRange.MaxBytes`).
+pub const MAX_PGS_BYTES: usize = 16 * 1024 * 1024;
+
 /// Maximum embedded fonts accepted from one font bundle (`SubtitleFontBundle.MaxFonts`).
 pub const MAX_FONTS: usize = 32;
 
@@ -271,6 +274,28 @@ pub fn fetch_staged(
         staged: StagedSubtitle::new(text_buf, text_offset, fonts),
         font_error,
     })
+}
+
+/// Fetches a raw binary payload (such as a windowed PGS `.sup` subtitle) capped at `max_bytes`
+/// directly into native memory with no BOM stripping or text conversion.
+pub fn fetch_binary_staged(
+    url: &str,
+    headers: &[(String, String)],
+    max_bytes: usize,
+    timeout_ms: u32,
+    cancel: Option<&SubtitleCancel>,
+) -> Result<StagedSubtitle, StageError> {
+    if url.is_empty() || max_bytes == 0 {
+        return Err(StageError::new(StageStatus::InvalidArg));
+    }
+    let deadline = if timeout_ms > 0 {
+        Some(Instant::now() + Duration::from_millis(u64::from(timeout_ms)))
+    } else {
+        None
+    };
+
+    let raw = fetch_capped_bytes(url, headers, max_bytes, deadline, cancel)?;
+    Ok(StagedSubtitle::new(raw, 0, Vec::new()))
 }
 
 fn check_active(
@@ -1365,5 +1390,85 @@ mod tests {
         let json = br#"{"items":[]}"#;
         let err = parse_font_bundle_reader(json.as_slice(), 4, None, None).unwrap_err();
         assert_eq!(err.status, StageStatus::TooLarge);
+    }
+
+    #[test]
+    fn fetch_binary_preserves_bom_like_bytes_and_enforces_cap() {
+        use crate::test_http::{Reply, TestServer};
+
+        let bom_like = vec![0xFF, 0xFE, 0x00, 0x01, 0xEF, 0xBB, 0xBF, 0x50, 0x47];
+        let payload = bom_like.clone();
+        let server = TestServer::start(move |req| match req.path() {
+            "/ok.sup" => Reply::ok(payload.clone()),
+            "/big.sup" => Reply::ok(vec![0xAA; 32]),
+            "/unauth.sup" => Reply::status(401),
+            "/missing.sup" => Reply::status(404),
+            _ => Reply::status(500),
+        });
+
+        let staged = fetch_binary_staged(
+            &format!("{}/ok.sup", server.base),
+            &[],
+            MAX_PGS_BYTES,
+            5_000,
+            None,
+        )
+        .unwrap();
+        assert_eq!(staged.text(), bom_like.as_slice());
+        assert!(staged.fonts().is_empty());
+
+        let too_large =
+            fetch_binary_staged(&format!("{}/big.sup", server.base), &[], 16, 5_000, None)
+                .unwrap_err();
+        assert_eq!(too_large.status, StageStatus::TooLarge);
+
+        let unauth = fetch_binary_staged(
+            &format!("{}/unauth.sup", server.base),
+            &[],
+            MAX_PGS_BYTES,
+            5_000,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(unauth.status, StageStatus::Unauthorized);
+
+        let not_found = fetch_binary_staged(
+            &format!("{}/missing.sup", server.base),
+            &[],
+            MAX_PGS_BYTES,
+            5_000,
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(not_found.status, StageStatus::HttpError);
+        assert_eq!(not_found.http_status, 404);
+    }
+
+    #[test]
+    fn fetch_binary_respects_pre_triggered_cancel_and_invalid_args() {
+        let cancel = SubtitleCancel::new();
+        cancel.trigger();
+        let err = fetch_binary_staged(
+            "http://127.0.0.1:1/never.sup",
+            &[],
+            MAX_PGS_BYTES,
+            5_000,
+            Some(&cancel),
+        )
+        .unwrap_err();
+        assert_eq!(err.status, StageStatus::Cancelled);
+
+        assert_eq!(
+            fetch_binary_staged("", &[], MAX_PGS_BYTES, 5_000, None)
+                .unwrap_err()
+                .status,
+            StageStatus::InvalidArg
+        );
+        assert_eq!(
+            fetch_binary_staged("http://127.0.0.1:1/a.sup", &[], 0, 5_000, None)
+                .unwrap_err()
+                .status,
+            StageStatus::InvalidArg
+        );
     }
 }
