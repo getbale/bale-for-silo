@@ -715,7 +715,10 @@ jobs:
               'bale_core_subtitle_stage_fetch', 'bale_core_subtitle_stage_fetch_binary',
               'bale_core_subtitle_stage_from_bytes', 'bale_core_subtitle_stage_from_raw_bytes',
               'bale_core_subtitle_stage_text', 'bale_core_subtitle_stage_font_count',
-              'bale_core_subtitle_stage_font', 'bale_core_subtitle_stage_destroy')
+              'bale_core_subtitle_stage_font', 'bale_core_subtitle_stage_destroy',
+              'bale_core_layout_abi_version', 'bale_core_layout_tokens_compute',
+              'bale_core_layout_fill_positions', 'bale_core_layout_snap',
+              'bale_core_layout_dialog_button_width')
             # Frame delivery/trace is debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',

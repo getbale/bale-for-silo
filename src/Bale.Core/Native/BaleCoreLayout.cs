@@ -1,0 +1,341 @@
+using System.Runtime.InteropServices;
+using Bale.Core.Layout;
+
+namespace Bale.Core.Native;
+
+// Allocation-free C ABI for TV layout tokens and formulas (native/bale-core/src/abi_layout.rs).
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeLayoutPlatform
+{
+    public double Width;
+    public double Height;
+    public double SafeSide;
+    public double SafeTop;
+    public double Step;
+
+    public static NativeLayoutPlatform From(LayoutPlatform platform) => new()
+    {
+        Width = platform.Width,
+        Height = platform.Height,
+        SafeSide = platform.SafeSide,
+        SafeTop = platform.SafeTop,
+        Step = platform.Step,
+    };
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeLayoutText
+{
+    public double Size;
+    public double LineHeight;
+
+    public readonly LayoutText ToManaged() => new(Size, LineHeight);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeLayoutBand
+{
+    public double Top;
+    public double Bottom;
+
+    public readonly LayoutBand ToManaged() => new(Top, Bottom);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeInfoBoxLayout
+{
+    public NativeLayoutBand Logo;
+    public NativeLayoutBand Metadata;
+    public NativeLayoutBand Synopsis;
+    public NativeLayoutBand Details;
+    public NativeLayoutBand Buttons;
+    public double SynopsisWidth;
+
+    public readonly InfoBoxLayout ToManaged() => new(
+        Logo.ToManaged(),
+        Metadata.ToManaged(),
+        Synopsis.ToManaged(),
+        Details.ToManaged(),
+        Buttons.ToManaged(),
+        SynopsisWidth);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeCardSlots
+{
+    public double MinimumWidth;
+    public double Width;
+    public double Height;
+    public double Pitch;
+    public double ArtworkWidth;
+    public double ArtworkLeftOffset;
+    public double FirstLeft;
+    public int Count;
+    private int _pad;
+
+    public readonly CardSlots ToManaged()
+    {
+        double[] positions = new double[Count];
+        BaleCoreLayout.FillCardPositions(FirstLeft, Pitch, positions);
+        return new CardSlots(MinimumWidth, Width, Height, Pitch, ArtworkWidth, ArtworkLeftOffset, Array.AsReadOnly(positions));
+    }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeFirstRowHeights
+{
+    public double Poster;
+    public double Wide;
+    public double Episodes;
+    public double Cast;
+
+    public readonly FirstRowHeights ToManaged() => new(Poster, Wide, Episodes, Cast);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeBackdropLayout
+{
+    public double Height;
+    public double OpaqueThroughX;
+    public double MiddleScrimX;
+    public double ClearFromX;
+    public double ClearThroughY;
+    public double RowScrimY;
+
+    public readonly BackdropLayout ToManaged() => new(
+        Height, OpaqueThroughX, MiddleScrimX, ClearFromX, ClearThroughY, RowScrimY);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeLayoutTokensTable
+{
+    public NativeLayoutPlatform Platform;
+    public double Unit;
+
+    public double LoadingMarkZone;
+    public double LoadingMarkInline;
+    public double LoadingMarkZoneOutline;
+    public double LoadingMarkInlineOutline;
+    public double PlayerStartBarHeight;
+    public double PlayerStartBlur;
+    public double PlayerStartLogoHeight;
+    public double AppStartBarWidth;
+    public double AppStartBarHeight;
+    public double AppStartWordmarkOffset;
+    public double AppStartBarOffset;
+
+    public double SafeLeft;
+    public double SafeRight;
+    public double SafeTop;
+    public double SafeBottom;
+    public double ContentLeft;
+    public double ContentRight;
+    public double ContentWidth;
+
+    public double GapSmall;
+    public double GapMedium;
+    public double GapLarge;
+    public NativeLayoutText Caption;
+    public NativeLayoutText Body;
+    public NativeLayoutText Heading;
+    public NativeLayoutText PageTitle;
+    public NativeLayoutText DialogTitle;
+
+    public double ButtonHeight;
+    public double MenuRowHeight;
+    public double MenuDetailRowHeight;
+    public double TabHeight;
+    public double PillHeight;
+    public double TopBarHeight;
+    public double TopBarIconSize;
+    public double TopBarLabelGap;
+    public double TopBarLabelEndPadding;
+    public double TopBarMarkHeight;
+    public double TopBarCursor;
+    public double TopBarWordmarkShadowBlur;
+    public double TopBarBottom;
+
+    public double LogoSlotMaxHeight;
+    public double FocusLine;
+    public double FocusOffset;
+    public double FocusReach;
+    public double CardRadius;
+    public double PosterRadius;
+    public double DialogWidth;
+    public double DialogPadding;
+    public double DialogInnerWidth;
+    public double DialogInnerMaxHeight;
+    public double DialogRadius;
+    public double PanelRadius;
+    public double FloatingSurfaceShadowOffsetY;
+    public double FloatingSurfaceShadowBlur;
+    public double PillRadius;
+    public double TabRadius;
+    public double ButtonRadius;
+    public double RingRadius;
+    public double PosterRingRadius;
+
+    public double MenuPanelWidth;
+    public double MenuPanelPadding;
+    public double MenuPanelInnerWidth;
+    public double MenuHeaderHeight;
+    public double MenuHeaderTopInset;
+    public double MenuPanelLeft;
+    public double MenuPanelBottom;
+
+    public NativeCardSlots Poster;
+    public NativeCardSlots Wide;
+    public NativeCardSlots Cast;
+    public NativeCardSlots CalendarWide;
+    public double CalendarRowHeight;
+    public NativeFirstRowHeights Rows;
+    public double FirstRowLine;
+    public NativeInfoBoxLayout InfoBox;
+    public NativeLayoutBand InfoBoxTopFade;
+    public NativeBackdropLayout Backdrop;
+
+    public double LogoMaxWidth;
+    public double BackdropLeft;
+    public double BackdropWidth;
+    public double ProgressHeight;
+    public double ProgressInset;
+    public double LabelOpticalCentreAboveBaseline;
+    public double LabelBoxLift;
+    public double ButtonLabelMarginBottom;
+    public double ButtonIconSize;
+    public double WatchBadgeSize;
+    public double WatchCheckSize;
+    public double ButtonGap;
+    public double SeasonRailGap;
+    public double HeadingRailTop;
+    public double DetailLeadGap;
+    public double EpisodeRailHeight;
+    public double RowHeaderToViewport;
+
+    public double CalendarHeaderTop;
+    public double CalendarStripTop;
+    public double CalendarGridTop;
+    public double CalendarGridPitch;
+    public double CalendarDayWidth;
+    public double CalendarDayHeight;
+    public double CalendarTodayWidth;
+    public double CalendarTodayHeight;
+    public double CalendarTodayBottom;
+    public double CalendarEmptyIconSize;
+    public double CalendarPickerCellWidth;
+    public double CalendarPickerCellGap;
+    public double CalendarPickerWidth;
+    public double CalendarTriangleWidth;
+    public double CalendarTriangleHeight;
+    public double CalendarTriangleOffset;
+    public double CalendarLogoShadowBlur;
+
+    public NativeLayoutBand GridTitleLine;
+    public double GridFirstArtTop;
+    public NativeLayoutBand GridTopFade;
+    public double GridSecondArtTop;
+    public double GridRowPitch;
+    public double GridRowGap;
+
+    public double PersonFilterTop;
+    public double PersonFirstArtTop;
+
+    public double EmptyMessageHeight;
+    public double EmptyCentreX;
+    public double EmptyCentreY;
+
+    public double SearchHeaderTop;
+    public double SearchFieldWidth;
+
+    public double SettingsChoicePanelWidth;
+    public double SettingsCategoryWidth;
+    public double SettingsDescriptionHeight;
+    public double SettingsSubtitlePreviewHeight;
+
+    public double LandingViewportHeight;
+    public double PinnedRowMinimumHeight;
+
+    public double AzColumnWidth;
+    public double AzColumnLeft;
+    public NativeLayoutBand AzColumnBand;
+    public double AzScrimStart;
+    public double AzChipRadius;
+    public NativeLayoutText AzHighlightText;
+    public NativeLayoutText AzAdjacentText;
+    public NativeLayoutText AzNearText;
+    public NativeLayoutText AzRestText;
+}
+
+internal static unsafe class BaleCoreLayout
+{
+    private const string Library = "bale_core";
+    private const uint AbiVersion = 1;
+
+    private const int LayoutOk = 0;
+    private const int ErrInvalidWidth = 1;
+    private const int ErrInvalidHeight = 2;
+    private const int ErrInvalidStep = 3;
+    private const int ErrInvalidSafeSide = 4;
+    private const int ErrInvalidSafeTop = 5;
+    private const int ErrNonFinite = 6;
+    private const int ErrTooLittleRoom = 7;
+
+    static BaleCoreLayout()
+    {
+        if (bale_core_layout_abi_version() != AbiVersion)
+            throw new InvalidOperationException("bale_core layout ABI does not match Bale.Core.");
+    }
+
+    internal static NativeLayoutTokensTable ComputeTokens(LayoutPlatform platform)
+    {
+        NativeLayoutTokensTable table = default;
+        var status = bale_core_layout_tokens_compute(NativeLayoutPlatform.From(platform), &table);
+        return status switch
+        {
+            LayoutOk => table,
+            ErrInvalidWidth => throw new ArgumentOutOfRangeException("platform.Width", platform.Width, "Width must be positive."),
+            ErrInvalidHeight => throw new ArgumentOutOfRangeException("platform.Height", platform.Height, "Height must be positive."),
+            ErrInvalidStep => throw new ArgumentOutOfRangeException("platform.Step", platform.Step, "Step must be positive."),
+            ErrInvalidSafeSide => throw new ArgumentOutOfRangeException("platform.SafeSide", platform.SafeSide, "SafeSide must be non-negative."),
+            ErrInvalidSafeTop => throw new ArgumentOutOfRangeException("platform.SafeTop", platform.SafeTop, "SafeTop must be non-negative."),
+            ErrNonFinite => throw new ArgumentException("Canvas dimensions, insets and step must be finite.", nameof(platform)),
+            ErrTooLittleRoom => throw new ArgumentException("Canvas and safe insets leave too little room for a card."),
+            _ => throw new InvalidOperationException($"bale_core rejected layout token computation ({status})."),
+        };
+    }
+
+    internal static void FillCardPositions(double firstLeft, double pitch, double[] positions)
+    {
+        if (positions.Length == 0) return;
+        fixed (double* ptr = positions)
+            bale_core_layout_fill_positions(firstLeft, pitch, ptr, positions.Length);
+    }
+
+    internal static double Snap(double value, double step) => bale_core_layout_snap(value, step);
+
+    internal static double DialogButtonWidth(double dialogInnerWidth, double gapMedium, double step, int buttonCount)
+    {
+        double result = 0;
+        var status = bale_core_layout_dialog_button_width(dialogInnerWidth, gapMedium, step, buttonCount, &result);
+        if (status == LayoutOk) return result;
+        if (status == 1) throw new ArgumentOutOfRangeException(nameof(buttonCount), buttonCount, "buttonCount must be positive.");
+        throw new InvalidOperationException($"bale_core rejected dialog button width computation ({status}).");
+    }
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern uint bale_core_layout_abi_version();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern int bale_core_layout_tokens_compute(NativeLayoutPlatform platform, NativeLayoutTokensTable* output);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern void bale_core_layout_fill_positions(double firstLeft, double pitch, double* output, int count);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern double bale_core_layout_snap(double value, double step);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern int bale_core_layout_dialog_button_width(
+        double dialogInnerWidth, double gapMedium, double step, int buttonCount, double* output);
+}
