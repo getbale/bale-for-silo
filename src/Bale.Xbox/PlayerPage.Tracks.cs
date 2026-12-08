@@ -225,6 +225,8 @@ public sealed partial class PlayerPage
             Log.Info("player: local audio switch unavailable; replanning");
             return false;
         }
+        // The decoder flushes and refills: that wait is the switch's, never a network stall (BufferingSignals).
+        _bufferingSignals.NoteLocalTrackSwitch(Environment.TickCount64);
         attempt.Start = PlaybackReplan.WithLocalAudio(attempt.Start!, attempt.Plan!, index);
         Log.Info($"player: audio switched locally audio={index}");
         // TvPlayerViewModel.kt confirmDesiredAudio: the player is on the picked track, so now it is the viewer's choice.

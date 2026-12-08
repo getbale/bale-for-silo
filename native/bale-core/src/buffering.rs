@@ -1416,6 +1416,9 @@ pub struct Signals {
     state: Option<Signal>,
     trouble: bool,
     seek_since_playing: bool,
+    /// A local track switch (a direct play's audio pick, applied on the player without a replan) waits for
+    /// playback to run again: its decoder flush is the switch's wait, never the network's.
+    track_switch: Option<TrackSwitch>,
     start_pending: bool,
     plan_has_run: bool,
     media_request_failed: bool,
@@ -1429,6 +1432,12 @@ impl Default for Signals {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct TrackSwitch {
+    /// Playback waited since the switch; the next Playing ends it.
+    waited: bool,
+}
+
 /// At most two calls: a change of transport trouble, then the media call.
 pub type SignalCalls = ([Option<Signal>; 2], usize);
 
@@ -1438,6 +1447,7 @@ impl Signals {
             state: None,
             trouble: false,
             seek_since_playing: false,
+            track_switch: None,
             start_pending: false,
             plan_has_run: true,
             media_request_failed: false,
@@ -1461,6 +1471,23 @@ impl Signals {
         self.media_data_arrived = true;
     }
 
+    /// A track switch was applied on the player without a replan (silo-apple: the wait after a viewer's audio
+    /// change is a reload's, never a network stall). Until playback runs again after a wait, waiting maps to the
+    /// seek kind, so a stall that starts there ends uncounted.
+    pub fn note_local_track_switch(&mut self) {
+        self.track_switch = Some(TrackSwitch { waited: false });
+    }
+
+    /// The switch's safety limit passed (C# `BufferingSignals.LocalTrackSwitchTimeoutMs`): normal rules resume.
+    pub fn end_local_track_switch(&mut self) {
+        self.track_switch = None;
+    }
+
+    /// A local track switch is still waiting for playback to run again.
+    pub fn local_track_switch_in_flight(&self) -> bool {
+        self.track_switch.is_some()
+    }
+
     /// Forgets the state last reported, so the next update reports it again.
     pub fn invalidate(&mut self) {
         self.state = None;
@@ -1472,6 +1499,7 @@ impl Signals {
         self.start_pending = true;
         self.plan_has_run = false;
         self.seek_since_playing = false;
+        self.track_switch = None;
         self.outage_awaits_data = false;
         self.media_request_failed = false;
         self.media_data_arrived = false;
@@ -1493,6 +1521,14 @@ impl Signals {
         // Buffering after a seek stays the seek's until playback runs, even once the seek has landed.
         if next == Signal::WaitingNetwork && self.seek_since_playing {
             next = Signal::WaitingSeek;
+        }
+        if let Some(switch) = &mut self.track_switch {
+            if next == Signal::WaitingNetwork {
+                next = Signal::WaitingSeek;
+                switch.waited = true;
+            } else if next == Signal::Playing && switch.waited {
+                self.track_switch = None;
+            }
         }
         if next == Signal::Playing {
             self.seek_since_playing = false;

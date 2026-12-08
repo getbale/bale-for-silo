@@ -748,3 +748,74 @@ fn snapshot_bits() {
         }
     );
 }
+
+#[test]
+fn a_local_track_switch_waits_as_its_own_until_playback_runs_again() {
+    let mut s = Signals::new();
+    s.plan_adopted();
+    calls(&mut s, PLAYING);
+    s.note_local_track_switch();
+    // Still playing before the decoder flushes: the switch stays in flight.
+    assert_eq!(calls(&mut s, PLAYING), []);
+    assert!(s.local_track_switch_in_flight());
+    assert_eq!(calls(&mut s, BUFFERING), [Signal::WaitingSeek]);
+    assert_eq!(calls(&mut s, PLAYING), [Signal::Playing]);
+    assert!(!s.local_track_switch_in_flight());
+    // A real network wait after playback resumed still is one.
+    assert_eq!(calls(&mut s, BUFFERING), [Signal::WaitingNetwork]);
+}
+
+#[test]
+fn a_local_track_switch_ends_at_its_safety_limit_and_with_a_new_plan() {
+    let mut s = Signals::new();
+    s.plan_adopted();
+    calls(&mut s, PLAYING);
+    s.note_local_track_switch();
+    assert_eq!(calls(&mut s, BUFFERING), [Signal::WaitingSeek]);
+    s.end_local_track_switch();
+    assert_eq!(calls(&mut s, BUFFERING), [Signal::WaitingNetwork]);
+    s.note_local_track_switch();
+    s.plan_adopted();
+    assert!(!s.local_track_switch_in_flight());
+}
+
+/// Feeds `signals`' calls for `snapshot` to the harness's controller, as the page's BufferingSignals.Apply does.
+fn feed(h: &mut Harness, signals: &mut Signals, snapshot: Snapshot) {
+    for call in calls(signals, snapshot) {
+        match call {
+            Signal::TroubleStarted => h.call(|c| c.transport_trouble_changed(true)),
+            Signal::TroubleEnded => h.call(|c| c.transport_trouble_changed(false)),
+            Signal::Playing => h.call(Controller::playing),
+            Signal::WaitingNetwork => h.call(|c| c.waiting(WaitCause::Network, 0)),
+            Signal::WaitingSeek => h.call(|c| c.waiting(WaitCause::Seek, 0)),
+            Signal::WaitingReload => h.call(|c| c.waiting(WaitCause::Reload, 0)),
+            Signal::Paused => h.call(Controller::paused),
+        }
+    }
+}
+
+#[test]
+fn local_track_switches_never_lower_but_a_network_stall_after_them_counts() {
+    let mut h = Harness::new(Mode::Always, true);
+    h.measured_kbps = Some(1);
+    let mut s = Signals::new();
+    h.call(|c| c.plan_adopted(ladder_plan("p1", Some(63_000), "auto"), true));
+    s.plan_adopted();
+    feed(&mut h, &mut s, PLAYING);
+    h.advance_to(125_000);
+    // Two switches within 120 s, the second with a wait past the long-stall limit.
+    for (wait_from, resume_at) in [(125_000, 127_000), (130_000, 140_000)] {
+        h.advance_to(wait_from);
+        s.note_local_track_switch();
+        feed(&mut h, &mut s, PLAYING);
+        feed(&mut h, &mut s, BUFFERING);
+        h.advance_to(resume_at);
+        feed(&mut h, &mut s, PLAYING);
+    }
+    h.advance_to(150_000);
+    assert!(h.replans().is_empty());
+    // A network wait after playback resumed counts as before: alone and long, it lowers.
+    feed(&mut h, &mut s, BUFFERING);
+    h.advance_to(156_000);
+    assert_eq!(h.replans().len(), 1);
+}

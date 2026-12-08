@@ -262,6 +262,20 @@ pub unsafe extern "C" fn bale_core_signals_plan_adopted(handle: *mut Mutex<Signa
 /// # Safety
 /// A live handle.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_signals_note_track_switch(handle: *mut Mutex<Signals>) {
+    unsafe { with(handle, (), Signals::note_local_track_switch) }
+}
+
+/// # Safety
+/// A live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_signals_end_track_switch(handle: *mut Mutex<Signals>) {
+    unsafe { with(handle, (), Signals::end_local_track_switch) }
+}
+
+/// # Safety
+/// A live handle.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_invalidate(handle: *mut Mutex<Signals>) {
     unsafe { with(handle, (), Signals::invalidate) }
 }

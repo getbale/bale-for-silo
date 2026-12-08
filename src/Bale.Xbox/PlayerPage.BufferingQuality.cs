@@ -170,6 +170,7 @@ public sealed partial class PlayerPage
             ReachedEnd = _bufferingEnded,
             UpstreamSilent = _mediaSilence.Silent(now, media?.Transport.IsHls == true),
         };
+        _bufferingSignals.ExpireLocalTrackSwitch(now);
         BufferingSignals.Apply(controller, _bufferingSignals.Update(snapshot));
     }
 

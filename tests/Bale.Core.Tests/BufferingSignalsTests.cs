@@ -38,6 +38,33 @@ public sealed class BufferingSignalsTests
     }
 
     [Fact]
+    public void ALocalTrackSwitchsWaitIsItsOwnUntilPlaybackRunsAgain()
+    {
+        var signals = new BufferingSignals();
+        signals.PlanAdopted();
+        signals.Update(Playing);
+        signals.NoteLocalTrackSwitch(1_000);
+        Assert.Empty(signals.Update(Playing));
+        Assert.Equal([BufferingSignal.WaitingSeek], signals.Update(Buffering));
+        Assert.Equal([BufferingSignal.Playing], signals.Update(Playing));
+        // Played again: a later wait is the network's.
+        Assert.Equal([BufferingSignal.WaitingNetwork], signals.Update(Buffering));
+    }
+
+    [Fact]
+    public void ALocalTrackSwitchEndsAtItsSafetyLimit()
+    {
+        var signals = new BufferingSignals();
+        signals.PlanAdopted();
+        signals.Update(Playing);
+        signals.NoteLocalTrackSwitch(1_000);
+        signals.ExpireLocalTrackSwitch(1_000 + BufferingSignals.LocalTrackSwitchTimeoutMs - 1);
+        Assert.Equal([BufferingSignal.WaitingSeek], signals.Update(Buffering));
+        signals.ExpireLocalTrackSwitch(1_000 + BufferingSignals.LocalTrackSwitchTimeoutMs);
+        Assert.Equal([BufferingSignal.WaitingNetwork], signals.Update(Buffering));
+    }
+
+    [Fact]
     public void ASeekBeforeTheFirstFrameIsStillTheStartsWait()
     {
         var signals = new BufferingSignals();

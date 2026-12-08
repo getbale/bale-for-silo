@@ -40,7 +40,14 @@ public enum BufferingSignal { TroubleStarted, TroubleEnded, Playing, WaitingNetw
 /// </summary>
 public sealed class BufferingSignals
 {
+    /// <summary>
+    /// LOCAL_TRACK_SWITCH_TIMEOUT_MS: how long a local track switch may hold waits as its own before normal rules
+    /// resume, in case playback never reports Playing again after it.
+    /// </summary>
+    public const long LocalTrackSwitchTimeoutMs = 15_000;
+
     private readonly SignalsHandle _handle;
+    private long? _trackSwitchDeadline;
 
     public BufferingSignals()
     {
@@ -56,6 +63,25 @@ public sealed class BufferingSignals
 
     /// <summary>The plan's media received bytes: an outage ends once nothing else holds it.</summary>
     public void NoteMediaDataArrived() => BaleCoreBuffering.bale_core_signals_note_data_arrived(_handle);
+
+    /// <summary>
+    /// A track switch was applied on the player without a replan (a direct play's audio pick): the decoder's flush is the
+    /// switch's wait, never a network stall (silo-apple). It lasts until playback runs again after a wait, or
+    /// <see cref="LocalTrackSwitchTimeoutMs"/> from <paramref name="nowMs"/>.
+    /// </summary>
+    public void NoteLocalTrackSwitch(long nowMs)
+    {
+        _trackSwitchDeadline = nowMs + LocalTrackSwitchTimeoutMs;
+        BaleCoreBuffering.bale_core_signals_note_track_switch(_handle);
+    }
+
+    /// <summary>Ends a local track switch whose safety limit passed by <paramref name="nowMs"/>; call before <see cref="Update"/>.</summary>
+    public void ExpireLocalTrackSwitch(long nowMs)
+    {
+        if (_trackSwitchDeadline is not { } deadline || nowMs < deadline) return;
+        _trackSwitchDeadline = null;
+        BaleCoreBuffering.bale_core_signals_end_track_switch(_handle);
+    }
 
     /// <summary>Forgets the state last reported, so the next update reports it again.</summary>
     public void Invalidate() => BaleCoreBuffering.bale_core_signals_invalidate(_handle);

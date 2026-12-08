@@ -35,6 +35,8 @@ internal static unsafe class BaleCoreBuffering
     [DllImport(Library, ExactSpelling = true)] public static extern uint bale_core_signals_update(SignalsHandle handle, uint bits);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_signals_plan_adopted(SignalsHandle handle);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_signals_invalidate(SignalsHandle handle);
+    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_signals_note_track_switch(SignalsHandle handle);
+    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_signals_end_track_switch(SignalsHandle handle);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_signals_note_request_failed(SignalsHandle handle);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_signals_note_data_arrived(SignalsHandle handle);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_signals_plan_has_run(SignalsHandle handle);
