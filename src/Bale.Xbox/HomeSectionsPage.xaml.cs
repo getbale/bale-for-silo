@@ -16,7 +16,6 @@ using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
-using Windows.UI.Xaml.Shapes;
 
 namespace Bale.Xbox;
 
@@ -886,7 +885,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             _eye.Visibility = Row.Hidden ? Visibility.Collapsed : Visibility.Visible;
             _eyeOff.Visibility = Row.Hidden ? Visibility.Visible : Visibility.Collapsed;
             foreach (var icon in new[] { _grip, _handleHidden, _grabbed, _eye, _eyeOff })
-                if (icon.Child is Path path) path.Stroke = Brush(sub);
+                if (icon.Child is Windows.UI.Xaml.Shapes.Path path) path.Stroke = Brush(sub);
             if (grabbed != _lifted)
             {
                 _lifted = grabbed;
