@@ -127,6 +127,11 @@ def collection():
     pills(o,['Sort: Release date','Filter'],-1,GRID_HDR+(TITLE[1]-C.TAB_H)/2,right=True)
     grid(o,GRID[2:]+GRID[:2])
     page("".join(o),'x-collection')
+def library_collections():
+    # A library's Collections list (B.2 item 2, owner 12-07 option A): grid-page rules, title = library, count, no controls.
+    o=[]; C.topbar(o,'Movies'); title(o,'Movies','84 collections',y=GRID_HDR)
+    grid(o,GRID[4:]+GRID[:4],badges=False)
+    page("".join(o),'x-collections')
 # ---------- Search ----------
 def search():
     o=[]
@@ -499,6 +504,7 @@ if __name__ == "__main__":
     library_az()
     library_az(True)
     collection()
+    library_collections()
     favorites_empty()
     search()
     person()

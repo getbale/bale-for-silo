@@ -67,7 +67,7 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    bar never moves between pages. Page header = title (12u on a 14u line) one L gap under the top bar, with the
    page's controls (sort/filter pills, search filters) right-aligned on the same line. Grid pages place the line as
    in item 2.
-2. **Grid pages** (Explore all, Watchlist, Favorites, History, Collection). Grids use the rail's card size
+2. **Grid pages** (Explore all, Watchlist, Favorites, History, Collection, a library's Collections). Grids use the rail's card size
    (8×92.5 posters, badges on). The header's title line ends on the landing's logo-slot bottom (Xbox 138.5),
    controls centred on that line. The first row's art starts one L gap below it (Xbox 162.5); the second row's art
    top sits on the landing row's art top (first-row line + heading line + M; Xbox 350.5), so the focused row keeps
@@ -76,6 +76,11 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    safe area and the next row starts in the bottom margin under the grid's edge fade. Nothing scrolls behind the
    header or the bar: the grid's one fixed mask (§2.3 rule 4) takes its top stop from the header, clear at the
    header line's bottom (Xbox 138.5) and opaque at row 1's art top (162.5), linear across that L gap.
+   A library's **Collections** list (library menu › Collections) is a grid page too (owner 12-07, render
+   x-collections; replaces tvOS's six larger collection posters): title = the library's name, count "N collections"
+   (all groups together), no controls; the collection posters take the rail's card size, captions as the other grids,
+   no badges. A grouped library keeps its group names in tvOS's small mono heading (uppercase, text quaternary) on
+   their own line above each group's first row; every group starts a new row.
 3. **A–Z column.** Nothing at rest, so grids keep the rail size; the header carries a "Jump to letter" control, and
    Right from a row's last card opens the same column (behavior-spec PM-Grid-3). The column (All, #, A–Z) fades in
    at the right edge over the grid, as on the other clients. Column 20u wide, right edge on the content edge

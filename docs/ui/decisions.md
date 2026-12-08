@@ -276,3 +276,4 @@ Add each concern as the owner raises it. Once decided, put the rule in the spec 
 | 14 | 12-02 | Detail cast rail (movie) | At rest the cast rail's role line falls below the bottom safe line | open: check on v2 | |
 | 15 | 12-02 | Parity process | D8 copied a tvOS removal that upstream made only as a side fix for touch-remote stray Up (silo-apple 89c015ca) | Rule: read the upstream commit before copying a removal (ui-spec §0) | §0 |
 | 16 | 12-02 | Home and library cards | No way to read a title's full details without opening its page | Owner 12-02: "Details" entry in the card menu opening the synopsis reader. A Y shortcut is a possible later step | B.3 |
+| 17 | 12-07 | Library Collections (console 0.2.988) | No page header, tvOS's six larger posters, and the first card's focus ring cut off at the left edge | Owner 12-07 chose option A of renders x-collections-a/b: grid-page rules with the header "<library> · N collections" | B.2 |
