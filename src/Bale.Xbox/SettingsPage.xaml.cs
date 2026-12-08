@@ -18,6 +18,7 @@ namespace Bale.Xbox;
 public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 {
     private Control? _returnTarget;
+    private Control? _subPageReturn;
     private SiloClient? _client;
     private string? _profileId;
     private CancellationTokenSource? _accountRead;
@@ -174,6 +175,21 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     public void RestoreFocus()
     {
         if (!OwnsSettings) return;
+        // A sub-page's row lives in its own category's pane. Coming back, Windows first focuses the top category,
+        // which shows Account's pane; show the row's category again before focusing it (Home sections is under
+        // Appearance).
+        if (_subPageReturn is { } row)
+        {
+            _subPageReturn = null;
+            var source = _sourceRows.TryGetValue(row, out var v2) ? v2.Button : row;
+            foreach (var (category, pane) in _panesV2)
+            {
+                if (!pane.Children.Contains(source)) continue;
+                SelectCategoryV2(category);
+                break;
+            }
+            _returnTarget = row;
+        }
         FocusTarget(_returnTarget ?? _categoriesV2[_categoryV2].Button);
     }
 
@@ -327,6 +343,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     {
         if (!OwnsSettings) return;
         _returnTarget = HomeSectionsButton;
+        _subPageReturn = HomeSectionsButton;
         Frame.Navigate(typeof(HomeSectionsPage));
     }
 

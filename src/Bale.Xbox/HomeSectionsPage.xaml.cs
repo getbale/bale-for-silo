@@ -789,6 +789,11 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         private readonly TextBlock _count = Text(string.Empty, Tokens.Caption, LayoutColors.TextQuaternary);
         private readonly Border[] _thumbs = new Border[3];
         private readonly Grid _shadowHost;
+        private string _homeTitle = string.Empty;
+
+        // TVHomeCustomizeOverlay.effectiveTitle: the title Home shows for the row (its resolved section, e.g. a seasonal
+        // row's in-season name), else the layout's title.
+        private string Title => _homeTitle.Length > 0 ? _homeTitle : Row.DisplayTitle;
 
         public RowCard(HomeSectionsPage page, string id)
         {
@@ -862,14 +867,16 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         public void Update(ProfileSectionRow row)
         {
             Row = row;
-            _name.Text = row.DisplayTitle;
+            _name.Text = Title;
             _badge.Text = row.IsCustom ? "Yours" : "Server";
-            AutomationProperties.SetName(Button, string.Join(", ", new[] { row.DisplayTitle, _badge.Text, _count.Text,
+            AutomationProperties.SetName(Button, string.Join(", ", new[] { Title, _badge.Text, _count.Text,
                 row.Hidden ? "Hidden" : null }.Where(part => !string.IsNullOrEmpty(part))));
         }
 
         public void SetPreview(MediaRow preview)
         {
+            _homeTitle = preview.Title.Trim();
+            _name.Text = Title;
             var count = preview.TotalCount > 0 ? preview.TotalCount : preview.Cards.Count;
             _count.Text = count > 0 ? CountFormat.Noun(count, "title", "titles") : string.Empty;
             var cards = preview.Cards.Where(card => (card.BackdropUrl ?? card.ImageUrl) is not null).Take(_thumbs.Length).ToList();
