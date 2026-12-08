@@ -25,12 +25,6 @@ public sealed partial class PlayerPage
         var t = LayoutV2.Tokens;
         double barTop = t.SafeBottom - t.PlayerStartBarHeight;
         StartInfo.Margin = new Thickness(t.ContentLeft, 0, t.Platform.Width - t.ContentRight, t.Platform.Height - barTop);
-        StartLogoBox.Width = t.LogoMaxWidth;
-        StartLogoBox.Height = t.PlayerStartLogoHeight;
-        StartLogoBox.Margin = new Thickness(0, 0, 0, t.GapMedium);
-        LayoutV2.TextLine(StartTitle, t.PageTitle);
-        StartTitle.FontFamily = LayoutV2.Inter;
-        StartTitle.Foreground = LayoutV2.White;
         LayoutV2.TextLine(StartEpisode, t.Body);
         LayoutV2.TextLine(StartStatus, t.Body);
         foreach (var label in new[] { StartEpisode, StartStatus })
@@ -53,8 +47,6 @@ public sealed partial class PlayerPage
         if (_request is not { } request) return;
         var detail = request.Detail;
         bool isEpisode = detail.Type == "episode";
-        StartTitle.Text = detail.Title;
-        StartTitle.Visibility = Visibility.Visible;
         StartEpisode.Visibility = isEpisode ? Visibility.Visible : Visibility.Collapsed;
         StartEpisode.Text = detail.EpisodeNumber is { } episode
             ? string.Join(" · ", new[] { EpisodeCode.Format(detail.SeasonNumber, episode), detail.Subtitle }
@@ -68,7 +60,6 @@ public sealed partial class PlayerPage
 
         _startArtwork = new CancellationTokenSource();
         _ = ShowStartBackdropAsync(detail.BackdropUrl, _startArtwork.Token);
-        _ = ShowStartLogoAsync(detail, _startArtwork.Token);
     }
 
     private async Task ShowStartBackdropAsync(Uri? backdrop, CancellationToken cancellation)
@@ -82,28 +73,6 @@ public sealed partial class PlayerPage
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) { LogFailure("start backdrop", ex); }
-    }
-
-    private async Task ShowStartLogoAsync(ItemDetail detail, CancellationToken cancellation)
-    {
-        try
-        {
-            Uri? logo = detail.LogoUrl;
-            if (detail.Type == "episode" && detail.SeriesId is { } id && Session.Client is { } client)
-                logo = (await client.Detail.GetAsync(id).WaitAsync(cancellation)).LogoUrl;
-            if (logo is null || cancellation.IsCancellationRequested) return;
-
-            var t = LayoutV2.Tokens;
-            StartLogo.Source = Artwork.Load(logo, width: (int)Math.Ceiling(t.LogoMaxWidth * 2), priority: true);
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception ex) { LogFailure("start logo", ex); }
-    }
-
-    private void OnStartLogoOpened(object sender, RoutedEventArgs args)
-    {
-        if (StartLogo.Source is not null && _startArtwork is { IsCancellationRequested: false })
-            StartTitle.Visibility = Visibility.Collapsed;
     }
 
     private void FinishStartScreen(bool fade)
@@ -134,7 +103,6 @@ public sealed partial class PlayerPage
         _startArtwork = null;
         _startBar?.SetActive(false);
         StartScreen.Visibility = Visibility.Collapsed;
-        StartLogo.Source = null;
         WideCardArt.ClearSource(StartBackdrop);
     }
 }

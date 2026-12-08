@@ -67,7 +67,6 @@ public sealed class LayoutTokens
     public const double PlayerStartTrackOpacity = 0.20;
     public double PlayerStartBarHeight => 2 * Unit;
     public double PlayerStartBlur => 4 * Unit;
-    public double PlayerStartLogoHeight => 40 * Unit;
 
     public const double AppStartTrackOpacity = 0.12;
     public const double AppStartSegmentFraction = 0.40;
