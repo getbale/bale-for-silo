@@ -13,6 +13,7 @@ public sealed partial class SettingsPage
     private readonly Dictionary<Control, RowV2> _legacyRowsV2 = [];
     private readonly List<Action> _refreshRowsV2 = [];
     private Grid? _frameV2;
+    private bool _speedResetV2;
     private Action<SubtitleAppearance>? _updateSampleV2;
     private bool UsingSettingsV2 => _frameV2?.Visibility == Visibility.Visible;
 
@@ -50,9 +51,10 @@ public sealed partial class SettingsPage
         Legacy(playback, SettingsTextV2.BufferingQuality, BufferingQualityButton, OnBufferingQualityClick, visible: () => BufferingQualityButton.Visibility);
         Legacy(playback, SettingsTextV2.ResetSpeed, LearnedLimitButton, OnLearnedLimitResetClick, RowKindV2.Action,
             visible: () => LearnedLimitButton.Visibility, value: () => LearnedLimitButton.Label);
-        AddResult(playback, () => (LearnedLimitError.Text, LearnedLimitError.Visibility));
+        AddResult(playback, () => _speedResetV2 ? (SettingsTextV2.SpeedResetResult, Visibility.Visible) :
+            (LearnedLimitError.Text, LearnedLimitError.Visibility));
         _refreshRowsV2.Add(() => qualityHeader.Visibility = Shown(BufferingQualityButton.Visibility == Visibility.Visible ||
-            LearnedLimitButton.Visibility == Visibility.Visible));
+            LearnedLimitButton.Visibility == Visibility.Visible || _speedResetV2));
 
         AddHeaderV2(playback, SettingsTextV2.Connection);
         var connectionHeader = (FrameworkElement)quality.Children[^1];
@@ -208,7 +210,7 @@ public sealed partial class SettingsPage
         var box = new Border { HorizontalAlignment = HorizontalAlignment.Center };
         var letters = new Grid();
         TextBlock[] outlines = [MakeOutline(-1, -1), MakeOutline(-1, 1), MakeOutline(1, -1), MakeOutline(1, 1)];
-        var text = TextV2(SettingsTextV2.Sample, Metrics.Body, LayoutColors.TextPrimary);
+        var text = SampleText();
         foreach (var outline in outlines) letters.Children.Add(outline);
         letters.Children.Add(text);
         box.Child = letters;
@@ -216,9 +218,15 @@ public sealed partial class SettingsPage
         update = appearance => PaintSubtitlePreview(appearance, text, outlines, box);
         return sample;
 
+        TextBlock SampleText() => new()
+        {
+            Text = SettingsTextV2.Sample,
+            FontWeight = Windows.UI.Text.FontWeights.SemiBold,
+        };
+
         TextBlock MakeOutline(double x, double y)
         {
-            var outline = TextV2(SettingsTextV2.Sample, Metrics.Body, LayoutColors.TextPrimary);
+            var outline = SampleText();
             outline.RenderTransform = new TranslateTransform { X = x, Y = y };
             return outline;
         }

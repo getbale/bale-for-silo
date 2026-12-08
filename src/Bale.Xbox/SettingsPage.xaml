@@ -10,6 +10,7 @@
   <Grid x:Name="Root" PreviewKeyDown="OnPreviewKeyDown" PreviewKeyUp="OnPreviewKeyUp">
     <Grid x:Name="SettingsContent" Style="{StaticResource SkylineSettingsLayoutStyle}">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+      <Button x:Name="V2ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
       <Grid x:Name="CategoryRail" Style="{StaticResource SkylineSettingsRailStyle}">
         <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <StackPanel Style="{StaticResource SkylineSettingsRailTopStyle}">
@@ -234,7 +235,6 @@
         </ScrollViewer>
       </Grid>
     </Grid>
-    <Button x:Name="V2ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
     <!-- TvSettingsPickerSheet / TVSettingsPickerSheet: every picker of every pane (Profile Selection, Lower quality when
          buffering, Show Next Up, Skip Intros, Hardware Decoding, SDR Brightness and the Subtitles sheets), its rows from a
          Bale.Core SettingsPickerModel; then Reset Appearance's confirmation and the dialogs. -->

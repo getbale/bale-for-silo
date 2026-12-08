@@ -21,7 +21,7 @@ public sealed partial class SettingsPage
     {
         if (_scrollV2 is not { } scroll || _returnTarget is not { } origin) return;
         _accentOriginV2 = origin;
-        var panel = new StackPanel { Spacing = Metrics.GapMedium };
+        var panel = new StackPanel { Spacing = Metrics.GapMedium, Padding = SettingsViewportInsetsV2 };
         panel.Children.Add(TextV2(SettingsTextV2.Accent, Metrics.Body, LayoutColors.TextSecondary));
         // rail-layout: non-card — the swatch chooser is a short, fixed horizontal focus strip.
         var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Metrics.GapMedium };

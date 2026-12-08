@@ -364,6 +364,26 @@ public sealed class UiTokensSpecTests
         Loading(nameof(t.AppStartWordmarkOffset), @"cy - (\d+)\*u", t.AppStartWordmarkOffset, t.Unit);
         Loading(nameof(t.AppStartBarOffset), @"cy \+ (\d+)\*u", t.AppStartBarOffset, t.Unit);
 
+        // B.2.8 formulas are applied in ui-layout-pages.py using these resolved foundation tokens.
+        var settings = File.ReadAllText(FindUiSpecFile("ui-layout-pages.py"));
+        Assert.Contains("cw = (C.R - C.L)/4", settings);
+        Assert.Contains("w = C.fl((C.R - C.L)/3)", settings);
+        Assert.Contains("help_top = C.B - 2*cap", settings);
+        Assert.Contains("sh = 2*C.BTN_H", settings);
+        Assert.Contains("'opacity:.55;' if f else 'opacity:.4;'", settings);
+        var bounds = spec.GetProperty("derived");
+        double width = bounds.GetProperty("content_right").GetDouble() - bounds.GetProperty("content_left").GetDouble();
+        Assert.Equal(width / 4, t.SettingsCategoryWidth, 10);
+        Assert.Equal(t.Snap(width / 3), t.SettingsChoicePanelWidth, 10);
+        Assert.Equal(2, LayoutTokens.SettingsDescriptionLines);
+        Assert.Equal(2 * t.Caption.LineHeight, t.SettingsDescriptionHeight, 10);
+        Assert.Equal(2 * t.ButtonHeight, t.SettingsSubtitlePreviewHeight, 10);
+        Assert.Equal(0.40, LayoutTokens.SettingsLockedOpacity, 10);
+        Assert.Equal(0.55, LayoutTokens.SettingsLockedFocusedOpacity, 10);
+        tokens.UnionWith([nameof(t.SettingsCategoryWidth), nameof(t.SettingsChoicePanelWidth), nameof(t.SettingsDescriptionHeight),
+            nameof(t.SettingsSubtitlePreviewHeight), nameof(LayoutTokens.SettingsDescriptionLines),
+            nameof(LayoutTokens.SettingsLockedOpacity), nameof(LayoutTokens.SettingsLockedFocusedOpacity)]);
+
         AssertMembers(typeof(LayoutTokens), tokens.Concat(NotInSpec.Keys));
         AssertMembers(typeof(LayoutColors), colors);
         Assert.Empty(tokens.Intersect(NotInSpec.Keys));

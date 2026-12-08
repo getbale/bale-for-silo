@@ -102,7 +102,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         PlaybackError.Visibility = Visibility.Collapsed;
         SubtitlesError.Visibility = Visibility.Collapsed;
         _notice = null;
-        _resetFailed = false;
+        _resetFailed = _speedResetV2 = false;
         ConnectionSpeedService.Changed -= OnConnectionChanged;
         ConnectionSpeedService.Changed += OnConnectionChanged;
         _connectionClock.Start();
@@ -529,11 +529,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         Frame.Navigate(typeof(HomeSectionsPage));
     }
 
-    private void UpdateShowAudiobooks()
-    {
-        ShowAudiobooksButton.Value = TopMenuSettings.ShowAudiobooks(_client) ? "On" : "Off";
-        RefreshRowsV2();
-    }
+    private void UpdateShowAudiobooks() => ShowAudiobooksButton.Value = TopMenuSettings.ShowAudiobooks(_client) ? "On" : "Off";
 
     /// <summary>
     /// TvSettingsScreen.kt:1130 Show Audiobooks (TvSettingsViewModel.kt onShowAudiobooksTabChanged): stored on this Xbox for
@@ -553,6 +549,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             SettingsError.Visibility = Visibility.Visible;
         }
         UpdateShowAudiobooks();
+        RefreshRowsV2();
     }
 
     private void UpdatePolicy()
@@ -1119,6 +1116,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         if (OwnsSettings && client.ProfileId == profileId)
         {
             _resetFailed = !reset;
+            _speedResetV2 = UsingSettingsV2 && reset;
             UpdateConnection();
         }
         if (reset) await ReadConnectionAsync(client, profileId);

@@ -53,14 +53,15 @@ public sealed partial class SettingsPage
             panel.Children.Add(sample);
         }
 
-        var list = new StackPanel { Spacing = Metrics.GapSmall };
+        var list = new StackPanel { Spacing = Metrics.GapSmall, Padding = SettingsViewportInsetsV2 };
         SettingsScroll.OwnBringIntoView(list);
         var scroller = new ScrollViewer
         {
             Content = list,
             IsTabStop = false,
+            Margin = SettingsViewportMarginV2,
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            MaxHeight = Metrics.DialogInnerMaxHeight - Metrics.DialogTitle.LineHeight - Metrics.Caption.LineHeight
+            MaxHeight = Metrics.DialogInnerMaxHeight + 2 * Metrics.FocusReach - Metrics.DialogTitle.LineHeight - Metrics.Caption.LineHeight
                 - Metrics.GapSmall - Metrics.GapMedium - (sample is null ? 0 : sample.Height + Metrics.GapMedium),
         };
         panel.Children.Add(scroller);

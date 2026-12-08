@@ -17,6 +17,7 @@ internal static class SettingsTextV2
     internal const string Quality = "Quality";
     internal const string BufferingQuality = "Buffering quality";
     internal const string ResetSpeed = "Reset learned connection speed";
+    internal const string SpeedResetResult = "Learned connection speed cleared.";
     internal const string Connection = "Connection";
     internal const string TestSpeed = "Test speed";
     internal const string Video = "Video";

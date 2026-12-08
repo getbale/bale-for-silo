@@ -61,7 +61,7 @@ public sealed partial class SettingsPage
             var (button, surface) = ButtonV2(label);
             AutomationProperties.SetName(button, label.Text);
             _categoriesV2.Add(category, (button, surface, label));
-            var pane = new StackPanel();
+            var pane = new StackPanel { Padding = SettingsViewportInsetsV2 };
             SettingsScroll.OwnBringIntoView(pane);
             _panesV2.Add(category, pane);
             button.GotFocus += (_, _) => SelectCategoryV2(category);
@@ -77,7 +77,12 @@ public sealed partial class SettingsPage
         Grid.SetRow(content, 1);
         Grid.SetColumn(content, 2);
         frame.Children.Add(content);
-        _scrollV2 = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, IsTabStop = false };
+        _scrollV2 = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            IsTabStop = false,
+            Margin = SettingsViewportMarginV2,
+        };
         content.Children.Add(_scrollV2);
         _descriptionV2 = TextV2(string.Empty, Metrics.Caption, LayoutColors.TextSecondary);
         _descriptionV2.MaxLines = LayoutTokens.SettingsDescriptionLines;
@@ -252,6 +257,11 @@ public sealed partial class SettingsPage
 
         e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;
     }
+
+    private static Thickness SettingsViewportInsetsV2 =>
+        new(Metrics.FocusReach, Metrics.FocusReach, Metrics.FocusReach, Metrics.FocusReach);
+    private static Thickness SettingsViewportMarginV2 =>
+        new(-Metrics.FocusReach, -Metrics.FocusReach, -Metrics.FocusReach, -Metrics.FocusReach);
 
     private static TextBlock TextV2(string text, LayoutText font, uint color) => new()
     {
