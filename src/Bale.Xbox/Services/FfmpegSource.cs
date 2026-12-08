@@ -298,12 +298,6 @@ internal static class FfmpegSource
         config.FFmpegOptions["bale_d3d11va_pool_from_stream"] = pool ? "1" : "0";
         // Wrapper bale.82: logs "Bale d3d12va probe" per hardware video stream (D3D12 video decode support); decodes as before.
         if (tuning.D3d12Probe) config.FFmpegOptions["bale_d3d12va_probe"] = "1";
-        // Wrapper bale.95: a normal seek reports the streams' real start to SetActualStartPosition (ffmpeg-tune seekstart=on).
-        if (tuning.SeekActualStart)
-        {
-            config.FFmpegOptions["bale_seek_actual_start"] = "1";
-            Log.Info("player: ffmpeg-tune seekstart=on sets bale_seek_actual_start=1");
-        }
         if (softwareVideo)
         {
             ApplyDecodeTuning(config, new(tuning.DecodeAheadFrames, tuning.Dav1dMaxFrameDelay));

@@ -67,8 +67,6 @@ namespace Bale.Xbox.Services;
 ///   POST /ffmpeg-tune?decoder=auto&readahead=on&readsize=65536&prefetch=8  next FFmpeg player attempt; each key accepts default
 ///                         optional buffer=0–5000, ahead=0–64, delay=0–64, prio=0–2, maxres=0|1|default, dpb=0–16|default (system video only)
 ///                         threads=0..16|default (software video decoder threads; 0/default = logical CPU count)
-///                         seekstart=on|off|default (wrapper 2.1.0-bale.95+: on sets bale_seek_actual_start=1; off/default leave it unset)
-///                         audioordinal=off|default (off skips bale_audio_ordinal: direct play opens on FFmpeg's best audio, switch after open)
 ///                         switchinplace=on|off|default (release sets bale_audio_switch_in_place=1 on direct plays of the original and feeds same-format audio picks; off leaves it unset, no feed; on/default = release)
 ///                         swfallback=on|off|default (H.264/HEVC/VP9 past the hardware decoder decode in FFmpeg software even outside
 ///                         the release envelope, through the route's console stage; decoder=software implies it without the stage;

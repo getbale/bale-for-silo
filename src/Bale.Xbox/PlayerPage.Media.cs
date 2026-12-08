@@ -385,11 +385,6 @@ public sealed partial class PlayerPage
                 if (engineSource) config.FFmpegOptions["bale_fast_seek_without_session"] = "1";
                 // Open a direct play on its planned audio: a switch right after open hits a wrapper re-seek loop (12-08).
                 // A debug play-url has no catalog (OpenOrdinal is null) and keeps FFmpeg's best stream.
-#if DEBUG_SERVER
-                if (attempt.FfmpegTuning.AudioOrdinalOff)
-                    Log.Info("player: ffmpeg-tune audioordinal=off skips bale_audio_ordinal (switch after open)");
-                else
-#endif
                 {
                     var audioFile = attempt.Plan?.Source?.MediaFileId ?? attempt.Plan?.EffectiveMediaFileId;
                     var planAudio = attempt.Plan?.SelectedTracks?.Audio?.Index;
