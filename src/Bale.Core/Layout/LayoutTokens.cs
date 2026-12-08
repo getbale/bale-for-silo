@@ -294,6 +294,7 @@ public sealed class LayoutTokens
     public double EmptyCentreY => Platform.Height / 2;
     public double SearchHeaderTop => TopBarBottom + GapLarge;
     // B.2.8, settings_frame and settings_cat in ui-layout-pages.py.
+    public double SettingsChoicePanelWidth => Snap(ContentWidth / 3);
     public double SettingsCategoryWidth => ContentWidth / 4;
     public const int SettingsDescriptionLines = 2;
     public double SettingsDescriptionHeight => SettingsDescriptionLines * Caption.LineHeight;
