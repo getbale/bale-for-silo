@@ -1,6 +1,6 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Bale.Core.Native;
 
 namespace Bale.Core.Connection;
 
@@ -16,11 +16,10 @@ public sealed record SavedServer(
     bool LegacyDataUnclaimed = false, string? UserOverrideName = null)
 {
     /// <summary>ServerEntry.kt displayName: the viewer's name, else the server's own, else the host.</summary>
-    public string DisplayName => !string.IsNullOrWhiteSpace(UserOverrideName) ? UserOverrideName
-        : !string.IsNullOrWhiteSpace(FetchedName) ? FetchedName : new Uri(Url).Authority;
+    public string DisplayName => BaleCoreConnection.ServerDisplayName(Url, FetchedName, UserOverrideName);
 
     /// <summary>TvAccountsScreen.kt serverHost: the address without its scheme, as Rename Server's value shows it.</summary>
-    public string HostLabel => Url.Contains("://", StringComparison.Ordinal) ? Url[(Url.IndexOf("://", StringComparison.Ordinal) + 3)..].TrimEnd('/') : Url.TrimEnd('/');
+    public string HostLabel => BaleCoreConnection.HostLabel(Url);
 }
 
 /// <summary>
@@ -35,7 +34,7 @@ public sealed record SavedAccount(
     long LastUsedAtEpochMs = 0, bool NeedsSignIn = false, bool AdoptsLegacyData = false)
 {
     /// <summary>Management screens say "Account", never "User" (multi-account spec §2).</summary>
-    public string DisplayName => string.IsNullOrWhiteSpace(Username) ? "Account" : Username;
+    public string DisplayName => BaleCoreConnection.AccountDisplayName(Username);
 
     /// <summary>
     /// The key scope for this account's device-local data on its server. The account migrated from the
@@ -101,7 +100,7 @@ public sealed class SavedServerRegistry
         if (storage.Read() is { } json)
         {
             // An unreadable blob is NOT an empty install: never remigrate or overwrite it.
-            _state = Validate(JsonSerializer.Deserialize(json, SavedServerJson.Default.SavedServerState));
+            _state = BaleCoreConnection.Validate(JsonSerializer.Deserialize(json, SavedServerJson.Default.SavedServerState));
             return;
         }
 
@@ -127,27 +126,18 @@ public sealed class SavedServerRegistry
     public SavedAccount? ActiveAccount { get { lock (_gate) return _state.Accounts.FirstOrDefault(a => a.Id == _state.ActiveAccountId); } }
 
     /// <summary>Active server first, then by last use (TvServerListViewModel.kt / AccountGroups.kt).</summary>
-    public IReadOnlyList<SavedServer> Sorted => Order(Snapshot);
+    public IReadOnlyList<SavedServer> Sorted => BaleCoreConnection.Sorted(Snapshot);
 
     /// <summary>A server's accounts in the order they were added.</summary>
     public IReadOnlyList<SavedAccount> AccountsOn(string serverId)
     {
-        lock (_gate) return [.. _state.Accounts.Where(a => a.ServerId == serverId).OrderBy(a => a.AddedAtEpochMs)];
+        lock (_gate) return BaleCoreConnection.AccountsOn(_state, serverId);
     }
 
     /// <summary>buildAccountGroups: the Change Account and Settings › Accounts order.</summary>
-    public IReadOnlyList<AccountServerGroup> Groups
-    {
-        get
-        {
-            var state = Snapshot;
-            return [.. Order(state).Select(server => new AccountServerGroup(server,
-                [.. state.Accounts.Where(a => a.ServerId == server.Id).OrderBy(a => a.AddedAtEpochMs)]))];
-        }
-    }
+    public IReadOnlyList<AccountServerGroup> Groups => BaleCoreConnection.Groups(Snapshot);
 
-    public static string IdFor(Uri server) => Convert.ToBase64String(Encoding.UTF8.GetBytes(ServerAddress.ToBaseUrl(server)))
-        .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    public static string IdFor(Uri server) => BaleCoreConnection.IdFor(server.ToString());
 
     public SavedServer? Find(Uri server)
     {
@@ -161,29 +151,13 @@ public sealed class SavedServerRegistry
     /// </summary>
     public void AddAndActivate(Uri server, string? name = null, string? verifiedServerId = null)
     {
-        lock (_gate)
-        {
-            var id = IdFor(server);
-            var old = _state.Entries.FirstOrDefault(s => s.Id == id);
-            var entry = (old ?? new SavedServer(id, ServerAddress.ToBaseUrl(server))) with
-            {
-                FetchedName = name ?? old?.FetchedName,
-                VerifiedServerId = verifiedServerId ?? old?.VerifiedServerId,
-                LastUsedAtEpochMs = Now(),
-            };
-            var state = _state with { Entries = [.. _state.Entries.Where(s => s.Id != id), entry], ActiveServerId = id };
-            Commit(state with { ActiveAccountId = CurrentAccountOf(state, id)?.Id });
-        }
+        lock (_gate) Commit(BaleCoreConnection.AddAndActivate(_state, server.ToString(), name, verifiedServerId, Now()));
     }
 
     /// <summary>Makes a saved server active with its current account (its most recently used one).</summary>
     public void Activate(string id)
     {
-        lock (_gate)
-        {
-            if (!_state.Entries.Any(s => s.Id == id)) throw new ArgumentException("Saved server was not found.");
-            ActivateLocked(id, CurrentAccountOf(_state, id)?.Id);
-        }
+        lock (_gate) Commit(BaleCoreConnection.Activate(_state, id, Now()));
     }
 
     /// <summary>
@@ -192,35 +166,21 @@ public sealed class SavedServerRegistry
     /// </summary>
     public void ActivateAccount(string serverId, string? accountId)
     {
-        lock (_gate)
-        {
-            if (!_state.Entries.Any(s => s.Id == serverId)) throw new ArgumentException("Saved server was not found.");
-            if (accountId is not null && !_state.Accounts.Any(a => a.Id == accountId && a.ServerId == serverId))
-                throw new ArgumentException("Saved account was not found.");
-            ActivateLocked(serverId, accountId);
-        }
-    }
-
-    private void ActivateLocked(string serverId, string? accountId)
-    {
-        var now = Now();
-        Commit(_state with
-        {
-            Entries = [.. _state.Entries.Select(s => s.Id == serverId ? s with { LastUsedAtEpochMs = now } : s)],
-            Accounts = [.. _state.Accounts.Select(a => a.Id == accountId ? a with { LastUsedAtEpochMs = now } : a)],
-            ActiveServerId = serverId,
-            ActiveAccountId = accountId,
-        });
+        lock (_gate) Commit(BaleCoreConnection.ActivateAccount(_state, serverId, accountId, Now()));
     }
 
     public void UpdateActive(Func<SavedServer, SavedServer> update)
     {
         lock (_gate)
         {
-            Commit(_state with
+            if (_state.Entries.FirstOrDefault(s => s.Id == _state.ActiveServerId) is { } current)
             {
-                Entries = [.. _state.Entries.Select(s => s.Id == _state.ActiveServerId ? Pin(s, update(s)) : s)],
-            });
+                Commit(BaleCoreConnection.UpdateActive(_state, update(current)));
+            }
+            else
+            {
+                Commit(_state);
+            }
         }
     }
 
@@ -230,11 +190,10 @@ public sealed class SavedServerRegistry
     /// </summary>
     public bool Rename(string serverId, string? name)
     {
-        var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         lock (_gate)
         {
-            if (!_state.Entries.Any(s => s.Id == serverId)) return false;
-            Commit(_state with { Entries = [.. _state.Entries.Select(s => s.Id == serverId ? s with { UserOverrideName = trimmed } : s)] });
+            if (BaleCoreConnection.Rename(_state, serverId, name) is not { } next) return false;
+            Commit(next);
             return true;
         }
     }
@@ -244,8 +203,8 @@ public sealed class SavedServerRegistry
     {
         lock (_gate)
         {
-            if (_state.ActiveAccountId is not { } id) return;
-            Commit(_state with { Accounts = [.. _state.Accounts.Select(a => a.Id == id ? Pin(a, update(a)) : a)] });
+            if (_state.ActiveAccountId is not { } id || _state.Accounts.FirstOrDefault(a => a.Id == id) is not { } current) return;
+            if (BaleCoreConnection.UpdateAccount(_state, id, update(current)) is { } next) Commit(next);
         }
     }
 
@@ -254,8 +213,9 @@ public sealed class SavedServerRegistry
     {
         lock (_gate)
         {
-            if (!_state.Accounts.Any(a => a.Id == accountId)) return false;
-            Commit(_state with { Accounts = [.. _state.Accounts.Select(a => a.Id == accountId ? Pin(a, update(a)) : a)] });
+            if (_state.Accounts.FirstOrDefault(a => a.Id == accountId) is not { } current) return false;
+            if (BaleCoreConnection.UpdateAccount(_state, accountId, update(current)) is not { } next) return false;
+            Commit(next);
             return true;
         }
     }
@@ -268,8 +228,8 @@ public sealed class SavedServerRegistry
     {
         lock (_gate)
         {
-            if (_state.Accounts.FirstOrDefault(a => a.Id == accountId) is not { } account || account.ProfileCount == count) return false;
-            Commit(_state with { Accounts = [.. _state.Accounts.Select(a => a.Id == accountId ? a with { ProfileCount = count } : a)] });
+            if (BaleCoreConnection.RecordProfileCount(_state, accountId, count) is not { } next) return false;
+            Commit(next);
             return true;
         }
     }
@@ -283,40 +243,8 @@ public sealed class SavedServerRegistry
     {
         lock (_gate)
         {
-            var server = _state.Entries.FirstOrDefault(s => s.Id == _state.ActiveServerId)
-                ?? throw new InvalidOperationException("Sign-in needs an active server.");
-            var accounts = _state.Accounts.Where(a => a.ServerId == server.Id).ToArray();
-            var open = accounts.FirstOrDefault(a => a.Id == _state.ActiveAccountId);
-            var match = accounts.FirstOrDefault(a => SameUser(a, serverUserId, username) == true)
-                ?? (open is not null && SameUser(open, serverUserId, username) != false ? open : null);
-            var now = Now();
-            SavedAccount account;
-            var entries = _state.Entries;
-            if (match is not null)
-            {
-                account = match with
-                {
-                    ServerUserId = serverUserId ?? match.ServerUserId,
-                    Username = string.IsNullOrWhiteSpace(username) ? match.Username : username,
-                    NeedsSignIn = false,
-                    LastUsedAtEpochMs = now,
-                };
-            }
-            else
-            {
-                var id = Guid.NewGuid().ToString("N");
-                account = new SavedAccount(id, server.Id, $"{server.Url}#{id}", serverUserId,
-                    string.IsNullOrWhiteSpace(username) ? null : username, AddedAtEpochMs: now, LastUsedAtEpochMs: now,
-                    AdoptsLegacyData: server.LegacyDataUnclaimed);
-                if (server.LegacyDataUnclaimed)
-                    entries = [.. entries.Select(s => s.Id == server.Id ? s with { LegacyDataUnclaimed = false } : s)];
-            }
-            Commit(_state with
-            {
-                Entries = [.. entries.Select(s => s.Id == server.Id ? s with { LastUsedAtEpochMs = now } : s)],
-                Accounts = [.. _state.Accounts.Where(a => a.Id != account.Id), account],
-                ActiveAccountId = account.Id,
-            });
+            var (next, account) = BaleCoreConnection.AdoptSignIn(_state, serverUserId, username, Now(), Guid.NewGuid().ToString("N"));
+            Commit(next);
             return account;
         }
     }
@@ -324,13 +252,7 @@ public sealed class SavedServerRegistry
     /// <summary>The server refused this account's credentials. Not a sign-out: the account stays (AccountEntry.kt).</summary>
     public void MarkNeedsSignIn(string accountId)
     {
-        lock (_gate)
-        {
-            Commit(_state with
-            {
-                Accounts = [.. _state.Accounts.Select(a => a.Id == accountId ? a with { NeedsSignIn = true, AccessTokenExpiresAt = null } : a)],
-            });
-        }
+        lock (_gate) Commit(BaleCoreConnection.MarkNeedsSignIn(_state, accountId));
     }
 
     /// <summary>
@@ -342,14 +264,9 @@ public sealed class SavedServerRegistry
     {
         lock (_gate)
         {
-            var account = _state.Accounts.FirstOrDefault(a => a.Id == accountId) ?? throw new ArgumentException("Saved account was not found.");
-            if (removeServer) return RemoveLocked(account.ServerId);
-            Commit(_state with
-            {
-                Accounts = [.. _state.Accounts.Where(a => a.Id != accountId)],
-                ActiveAccountId = _state.ActiveAccountId == accountId ? null : _state.ActiveAccountId,
-            });
-            return [account];
+            var (next, removed) = BaleCoreConnection.RemoveAccount(_state, accountId, removeServer);
+            Commit(next);
+            return removed;
         }
     }
 
@@ -359,24 +276,12 @@ public sealed class SavedServerRegistry
     /// </summary>
     public IReadOnlyList<SavedAccount> Remove(string id)
     {
-        lock (_gate) return RemoveLocked(id);
-    }
-
-    private SavedAccount[] RemoveLocked(string id)
-    {
-        var removed = _state.Accounts.Where(a => a.ServerId == id).ToArray();
-        var state = _state with
+        lock (_gate)
         {
-            Entries = [.. _state.Entries.Where(s => s.Id != id)],
-            Accounts = [.. _state.Accounts.Where(a => a.ServerId != id)],
-        };
-        if (_state.ActiveServerId == id)
-        {
-            var next = state.Entries.OrderByDescending(s => s.LastUsedAtEpochMs).FirstOrDefault()?.Id;
-            state = state with { ActiveServerId = next, ActiveAccountId = next is null ? null : CurrentAccountOf(state, next)?.Id };
+            var (next, removed) = BaleCoreConnection.Remove(_state, id);
+            Commit(next);
+            return removed;
         }
-        Commit(state);
-        return removed;
     }
 
     /// <summary>
@@ -387,9 +292,8 @@ public sealed class SavedServerRegistry
     {
         lock (_gate)
         {
-            var keep = _state.Entries.Where(s => s.Id == _state.ActiveServerId || _state.Accounts.Any(a => a.ServerId == s.Id)).ToArray();
-            var removed = _state.Entries.Length - keep.Length;
-            if (removed > 0) Commit(_state with { Entries = keep });
+            var (next, removed) = BaleCoreConnection.RemoveAccountlessServers(_state);
+            if (removed > 0) Commit(next);
             return removed;
         }
     }
@@ -402,114 +306,42 @@ public sealed class SavedServerRegistry
     public AccountRoute Route(bool selectionRequired, Func<SavedAccount, bool> hasSession)
     {
         var state = Snapshot;
-        if (state.Entries.Length == 0 || state.ActiveServerId is null) return AccountRoute.ServerEntry;
-        var open = state.Accounts.FirstOrDefault(a => a.Id == state.ActiveAccountId);
-        if (open is not null && !open.NeedsSignIn && hasSession(open))
-            return selectionRequired && state.Accounts.Length >= 2 ? AccountRoute.ChangeAccount : AccountRoute.Restore;
-        return state.Accounts.Any(a => a.Id != open?.Id && !a.NeedsSignIn && hasSession(a)) ? AccountRoute.ChangeAccount : AccountRoute.SignIn;
+        var sessionIds = state.Accounts.Where(a => !a.NeedsSignIn && hasSession(a)).Select(a => a.Id).ToArray();
+        return BaleCoreConnection.Route(state, selectionRequired, sessionIds);
     }
 
     public bool RequiresHttpApproval(Uri server)
     {
         var digest = ServerSetupAddress.OriginDigest(server);
-        lock (_gate) return digest is not null && !_state.ApprovedHttpOrigins.Contains(digest, StringComparer.Ordinal);
+        lock (_gate) return BaleCoreConnection.RequiresHttpApproval(_state, digest);
     }
 
     public void ApproveHttp(Uri server)
     {
         var digest = ServerSetupAddress.OriginDigest(server) ?? throw new ArgumentException("Cleartext approval requires a valid HTTP origin.");
-        lock (_gate) Commit(_state with { ApprovedHttpOrigins = [.. _state.ApprovedHttpOrigins.Append(digest).Distinct()] });
+        lock (_gate) Commit(BaleCoreConnection.ApproveHttp(_state, digest));
     }
 
-    /// <summary>Identity: true when provably the same user, false when provably different, null when unknown.</summary>
-    private static bool? SameUser(SavedAccount account, string? serverUserId, string? username)
-    {
-        if (!string.IsNullOrEmpty(account.ServerUserId) && !string.IsNullOrEmpty(serverUserId))
-            return string.Equals(account.ServerUserId, serverUserId, StringComparison.Ordinal);
-        if (!string.IsNullOrWhiteSpace(account.Username) && !string.IsNullOrWhiteSpace(username))
-            return string.Equals(account.Username, username, StringComparison.OrdinalIgnoreCase);
-        return null;
-    }
-
-    /// <summary>ServerEntry.kt accountId: the active account on the active server, otherwise the most recently used.</summary>
-    private static SavedAccount? CurrentAccountOf(SavedServerState state, string serverId) =>
-        state.Accounts.Where(a => a.ServerId == serverId).OrderBy(a => a.NeedsSignIn).ThenByDescending(a => a.LastUsedAtEpochMs).FirstOrDefault();
-
-    private static SavedServer[] Order(SavedServerState state) =>
-        [.. state.Entries.OrderByDescending(s => s.Id == state.ActiveServerId).ThenByDescending(s => s.LastUsedAtEpochMs)];
-
-    /// <summary>Identity fields never change through an update.</summary>
-    private static SavedServer Pin(SavedServer old, SavedServer updated) => updated with { Id = old.Id, Url = old.Url };
-    private static SavedAccount Pin(SavedAccount old, SavedAccount updated) =>
-        updated with { Id = old.Id, ServerId = old.ServerId, CredentialKey = old.CredentialKey, AdoptsLegacyData = old.AdoptsLegacyData };
-
-    /// <summary>
-    /// Spec §5.2: each server with a saved session becomes one account that keeps its EXACT vault slot and adopts the
-    /// server's existing local data, offline and with no new sign-in. A server without a session keeps its legacy data
-    /// for the next account that signs in there.
-    /// </summary>
     private SavedServerState Migrate(SavedServerMigration migration)
     {
-        V1Server[] entries;
-        string? active;
-        string[] approved;
+        V1StateDto? v1;
         if (migration.V1Json is { } json)
         {
-            var v1 = JsonSerializer.Deserialize(json, SavedServerJson.Default.V1State) ?? throw new JsonException("Saved server list is unreadable.");
-            if (v1.Entries is null || v1.ApprovedHttpOrigins is null
-                || v1.Entries.Any(s => s is null || !IsCanonical(s.Url, s.Id) || string.IsNullOrWhiteSpace(s.CredentialKey))
-                || v1.Entries.Select(s => s.Id).Distinct().Count() != v1.Entries.Length
-                || (v1.Entries.Length == 0 ? v1.ActiveServerId is not null : !v1.Entries.Any(s => s.Id == v1.ActiveServerId)))
-            {
-                throw new JsonException("Saved server list is unreadable.");
-            }
-            (entries, active, approved) = (v1.Entries, v1.ActiveServerId, v1.ApprovedHttpOrigins);
+            v1 = BaleCoreConnection.MigrateParseV1(json);
         }
-        else if (migration.Legacy is { ServerUrl: { } url } legacy && ServerAddress.TryParse(url, out var address))
+        else if (migration.Legacy is { } legacy)
         {
-            // Keep the EXACT old vault username even if normalization changes the spelling.
-            var entry = new V1Server(IdFor(address), ServerAddress.ToBaseUrl(address), url, legacy.FetchedName, legacy.ProfileId,
-                legacy.ProfileName, legacy.ProfileAvatar, legacy.AccountName, legacy.AccessTokenExpiresAt, Now());
-            (entries, active, approved) = ([entry], entry.Id, []);
+            v1 = BaleCoreConnection.MigrateFromLegacy(legacy, Now());
         }
         else
         {
             return Empty;
         }
 
-        var servers = new List<SavedServer>();
-        var accounts = new List<SavedAccount>();
-        foreach (var entry in entries)
-        {
-            var signedIn = migration.HasCredentials(entry.CredentialKey);
-            servers.Add(new SavedServer(entry.Id, entry.Url, entry.FetchedName, entry.LastUsedAtEpochMs, entry.VerifiedServerId,
-                LegacyDataUnclaimed: !signedIn));
-            if (!signedIn) continue;
-            accounts.Add(new SavedAccount(Guid.NewGuid().ToString("N"), entry.Id, entry.CredentialKey, null, entry.AccountName,
-                entry.ProfileId, entry.ProfileName, entry.ProfileAvatar, entry.AccessTokenExpiresAt, null,
-                entry.LastUsedAtEpochMs, entry.LastUsedAtEpochMs, AdoptsLegacyData: true));
-        }
-        return new SavedServerState([.. servers], [.. accounts], active, accounts.FirstOrDefault(a => a.ServerId == active)?.Id, approved);
-    }
-
-    private static bool IsCanonical(string? url, string? id) =>
-        url is not null && ServerAddress.TryParse(url, out var server) && url == ServerAddress.ToBaseUrl(server) && id == IdFor(server);
-
-    private static SavedServerState Validate(SavedServerState? state)
-    {
-        if (state is null || state.Entries is null || state.Accounts is null || state.ApprovedHttpOrigins is null
-            || state.Entries.Any(s => s is null || !IsCanonical(s.Url, s.Id))
-            || state.Entries.Select(s => s.Id).Distinct().Count() != state.Entries.Length
-            || (state.Entries.Length == 0 ? state.ActiveServerId is not null : !state.Entries.Any(s => s.Id == state.ActiveServerId))
-            || state.Accounts.Any(a => a is null || string.IsNullOrWhiteSpace(a.Id) || string.IsNullOrWhiteSpace(a.CredentialKey)
-                || !state.Entries.Any(s => s.Id == a.ServerId))
-            || state.Accounts.Select(a => a.Id).Distinct().Count() != state.Accounts.Length
-            || state.Accounts.Select(a => a.CredentialKey).Distinct(StringComparer.Ordinal).Count() != state.Accounts.Length
-            || (state.ActiveAccountId is { } open && !state.Accounts.Any(a => a.Id == open && a.ServerId == state.ActiveServerId)))
-        {
-            throw new JsonException("Saved server list is unreadable.");
-        }
-        return state;
+        if (v1 is null) return Empty;
+        var signedIn = v1.Entries.Select(e => migration.HasCredentials(e.CredentialKey)).ToArray();
+        var newIds = signedIn.Where(static s => s).Select(_ => Guid.NewGuid().ToString("N")).ToArray();
+        return BaleCoreConnection.MigrateFinish(v1, signedIn, newIds);
     }
 
     private long Now() => _time.GetUtcNow().ToUnixTimeMilliseconds();
@@ -519,14 +351,6 @@ public sealed class SavedServerRegistry
         _storage.Write(Serialize(state));
         _state = state;
     }
-
-    /// <summary>The one-account-per-server layout (servers.v1.json), read only by migration.</summary>
-    internal sealed record V1Server(
-        string Id, string Url, string CredentialKey, string? FetchedName = null, string? ProfileId = null,
-        string? ProfileName = null, string? ProfileAvatar = null, string? AccountName = null,
-        DateTimeOffset? AccessTokenExpiresAt = null, long LastUsedAtEpochMs = 0, string? VerifiedServerId = null);
-
-    internal sealed record V1State(V1Server[] Entries, string? ActiveServerId, string[] ApprovedHttpOrigins);
 }
 
 /// <summary>A same-directory replace keeps a failed write from destroying the previous list.</summary>
@@ -542,5 +366,4 @@ public sealed class FileSavedServerStorage(string path) : ISavedServerStorage
 }
 
 [JsonSerializable(typeof(SavedServerState))]
-[JsonSerializable(typeof(SavedServerRegistry.V1State))]
 internal partial class SavedServerJson : JsonSerializerContext;

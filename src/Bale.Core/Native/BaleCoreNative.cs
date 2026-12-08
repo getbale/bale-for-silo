@@ -150,6 +150,23 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(PlayerTrackPreferenceWriteDto))]
 [JsonSerializable(typeof(PlayerTrackSettleResultDto))]
 [JsonSerializable(typeof(PlayerTrackChoiceReturnDto))]
+[JsonSerializable(typeof(SavedServerDto))]
+[JsonSerializable(typeof(SavedServerDto[]))]
+[JsonSerializable(typeof(SavedAccountDto))]
+[JsonSerializable(typeof(SavedAccountDto[]))]
+[JsonSerializable(typeof(SavedServerStateDto))]
+[JsonSerializable(typeof(BaleCoreChecked<SavedServerStateDto>))]
+[JsonSerializable(typeof(V1ServerDto))]
+[JsonSerializable(typeof(V1StateDto))]
+[JsonSerializable(typeof(BaleCoreChecked<V1StateDto>))]
+[JsonSerializable(typeof(AccountServerGroupDto[]))]
+[JsonSerializable(typeof(AdoptSignInResultDto))]
+[JsonSerializable(typeof(BaleCoreChecked<AdoptSignInResultDto>))]
+[JsonSerializable(typeof(RemoveResultDto))]
+[JsonSerializable(typeof(BaleCoreChecked<RemoveResultDto>))]
+[JsonSerializable(typeof(RemoveAccountlessResultDto))]
+[JsonSerializable(typeof(ConnectionSpeedNoticeDto))]
+[JsonSerializable(typeof(ConnectionSettingsViewDto))]
 internal sealed partial class BaleCoreJson : JsonSerializerContext;
 
 internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] FfmpegVideoCodecs, string[] PackagedVideoCodecs,

@@ -87,9 +87,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         Checked, DeviceCapabilities, DisplayMode, FileVersion, HdrCapabilities, PlaybackPlan,
     };
     use crate::{
-        audio_selection, buffering, display, dolby_vision7, evidence, formatting, hardware,
-        language, reanchor, route, software_decode, subtitles, tone_map, track_preferences,
-        version_notice,
+        audio_selection, buffering, connection_settings, display, dolby_vision7, evidence,
+        formatting, hardware, language, reanchor, route, saved_servers, software_decode, subtitles,
+        tone_map, track_preferences, version_notice,
     };
     use serde::Deserialize;
 
@@ -460,6 +460,163 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "tracks.choice_return_with" => with_json(name, input, |a: ChoiceReturnWithArgs| {
             track_preferences::choice_return_with(a.pending.as_ref(), &a.owner_id, a.kind)
         }),
+        "server_address.try_parse" => with_json(name, input, |a: OptStringArg| {
+            saved_servers::try_parse_server_address(a.input.as_deref())
+        }),
+        "server_address.to_base_url" => {
+            with_json(name, input, |a: UrlArg| saved_servers::to_base_url(&a.url))
+        }
+        "server_address.id_for" => {
+            with_json(name, input, |a: UrlArg| saved_servers::id_for(&a.url))
+        }
+        "server_address.display_name" => with_json(name, input, |a: ServerDisplayNameArg| {
+            saved_servers::server_display_name(
+                &a.url,
+                a.fetched_name.as_deref(),
+                a.user_override_name.as_deref(),
+            )
+        }),
+        "server_address.host_label" => {
+            with_json(name, input, |a: UrlArg| saved_servers::host_label(&a.url))
+        }
+        "saved_servers.account_display_name" => with_json(name, input, |a: OptStringArg| {
+            saved_servers::account_display_name(a.input.as_deref())
+        }),
+        "saved_servers.validate" => with_json(name, input, |a: ValidateStateArg| {
+            Checked::from(saved_servers::validate(a.state))
+        }),
+        "saved_servers.migrate_parse_v1" => with_json(name, input, |a: V1JsonArg| {
+            Checked::from(saved_servers::migrate_parse_v1(&a.v1_json))
+        }),
+        "saved_servers.migrate_from_legacy" => with_json(name, input, |a: MigrateLegacyArg| {
+            saved_servers::migrate_from_legacy(&a.legacy, a.now_ms)
+        }),
+        "saved_servers.migrate_finish" => with_json(name, input, |a: MigrateFinishArg| {
+            saved_servers::migrate_finish(a.v1, &a.signed_in, &a.new_account_ids)
+        }),
+        "saved_servers.sorted" => {
+            with_json(name, input, |a: StateArg| saved_servers::sorted(&a.state))
+        }
+        "saved_servers.accounts_on" => with_json(name, input, |a: StateIdArg| {
+            saved_servers::accounts_on(&a.state, &a.id)
+        }),
+        "saved_servers.groups" => {
+            with_json(name, input, |a: StateArg| saved_servers::groups(&a.state))
+        }
+        "saved_servers.add_and_activate" => with_json(name, input, |a: AddAndActivateArg| {
+            saved_servers::add_and_activate(
+                a.state,
+                &a.base_url,
+                a.name,
+                a.verified_server_id,
+                a.now_ms,
+            )
+        }),
+        "saved_servers.activate" => with_json(name, input, |a: ActivateArg| {
+            Checked::from(saved_servers::activate(a.state, &a.id, a.now_ms))
+        }),
+        "saved_servers.activate_account" => with_json(name, input, |a: ActivateAccountArg| {
+            Checked::from(saved_servers::activate_account(
+                a.state,
+                &a.server_id,
+                a.account_id,
+                a.now_ms,
+            ))
+        }),
+        "saved_servers.update_active" => with_json(name, input, |a: UpdateActiveArg| {
+            saved_servers::update_active(a.state, a.updated)
+        }),
+        "saved_servers.rename" => with_json(name, input, |a: RenameArg| {
+            saved_servers::rename(a.state, &a.server_id, a.name.as_deref())
+        }),
+        "saved_servers.update_account" => with_json(name, input, |a: UpdateAccountArg| {
+            saved_servers::update_account(a.state, &a.account_id, a.updated)
+        }),
+        "saved_servers.record_profile_count" => {
+            with_json(name, input, |a: RecordProfileCountArg| {
+                saved_servers::record_profile_count(a.state, &a.account_id, a.count)
+            })
+        }
+        "saved_servers.adopt_sign_in" => with_json(name, input, |a: AdoptSignInArg| {
+            Checked::from(saved_servers::adopt_sign_in(
+                a.state,
+                a.server_user_id,
+                a.username,
+                a.now_ms,
+                a.new_account_id,
+            ))
+        }),
+        "saved_servers.mark_needs_sign_in" => with_json(name, input, |a: StateIdArg| {
+            saved_servers::mark_needs_sign_in(a.state, &a.id)
+        }),
+        "saved_servers.remove_account" => with_json(name, input, |a: RemoveAccountArg| {
+            Checked::from(saved_servers::remove_account(
+                a.state,
+                &a.account_id,
+                a.remove_server,
+            ))
+        }),
+        "saved_servers.remove" => with_json(name, input, |a: StateIdArg| {
+            saved_servers::remove_server(a.state, &a.id)
+        }),
+        "saved_servers.remove_accountless_servers" => with_json(name, input, |a: StateArg| {
+            saved_servers::remove_accountless_servers(a.state)
+        }),
+        "saved_servers.route" => with_json(name, input, |a: RouteArg| {
+            saved_servers::route(&a.state, a.selection_required, &a.session_account_ids)
+        }),
+        "saved_servers.requires_http_approval" => with_json(name, input, |a: HttpApprovalArg| {
+            saved_servers::requires_http_approval(&a.state, a.origin_digest.as_deref())
+        }),
+        "saved_servers.approve_http" => with_json(name, input, |a: ApproveHttpArg| {
+            saved_servers::approve_http(a.state, &a.origin_digest)
+        }),
+        "connection_settings.notice_for_test" => with_json(name, input, |a: NoticeForTestArg| {
+            connection_settings::notice_for_test(
+                a.media_active,
+                a.has_outcome,
+                a.retry_after_ticks,
+                a.has_result,
+                a.report_accepted,
+                a.now_ticks,
+            )
+        }),
+        "connection_settings.notice_text" => with_json(name, input, |a: NoticeTextArg| {
+            connection_settings::notice_text(a.kind, a.retry_until_ticks, a.now_ticks)
+        }),
+        "connection_settings.build" => with_json(name, input, |a: ConnectionSettingsBuildArg| {
+            connection_settings::build(
+                a.mode_supported,
+                &a.mode_value,
+                a.connection.as_ref(),
+                a.offered,
+                a.metered,
+                a.testing,
+                a.notice.as_ref(),
+                a.now_ticks,
+            )
+        }),
+        "connection_settings.speed_line" => with_json(name, input, |a: SpeedLineArg| {
+            connection_settings::speed_line(
+                a.probe.as_ref(),
+                a.playback_sample.as_ref(),
+                a.now_ticks,
+            )
+        }),
+        "connection_settings.learned_limit_label" => {
+            with_json(name, input, |a: connection_settings::LearnedLimitInput| {
+                connection_settings::learned_limit_label(&a)
+            })
+        }
+        "connection_settings.age" => with_json(name, input, |a: AgeArg| {
+            connection_settings::age(a.measured_at_ticks, a.now_ticks)
+        }),
+        "connection_settings.transport" => with_json(name, input, |a: OptStringArg| {
+            connection_settings::transport(a.input.as_deref())
+        }),
+        "connection_settings.count" => with_json(name, input, |a: CountArg| {
+            connection_settings::count(a.count, &a.one, &a.other)
+        }),
         _ => Err(format!("unknown function {name}")),
     }
 }
@@ -524,6 +681,192 @@ struct ChoiceReturnWithArgs {
     pending: Option<crate::track_preferences::PlayerTrackChoiceReturn>,
     owner_id: String,
     kind: crate::track_preferences::PlayerTrackKind,
+}
+
+#[derive(serde::Deserialize)]
+struct OptStringArg {
+    input: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct UrlArg {
+    url: String,
+}
+
+#[derive(serde::Deserialize)]
+struct ServerDisplayNameArg {
+    url: String,
+    fetched_name: Option<String>,
+    user_override_name: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct ValidateStateArg {
+    state: Option<crate::saved_servers::RawSavedServerState>,
+}
+
+#[derive(serde::Deserialize)]
+struct V1JsonArg {
+    v1_json: String,
+}
+
+#[derive(serde::Deserialize)]
+struct MigrateLegacyArg {
+    legacy: crate::saved_servers::LegacyServerSession,
+    now_ms: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct MigrateFinishArg {
+    v1: crate::saved_servers::V1State,
+    signed_in: Vec<bool>,
+    new_account_ids: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct StateArg {
+    state: crate::saved_servers::SavedServerState,
+}
+
+#[derive(serde::Deserialize)]
+struct StateIdArg {
+    state: crate::saved_servers::SavedServerState,
+    id: String,
+}
+
+#[derive(serde::Deserialize)]
+struct AddAndActivateArg {
+    state: crate::saved_servers::SavedServerState,
+    base_url: String,
+    name: Option<String>,
+    verified_server_id: Option<String>,
+    now_ms: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct ActivateArg {
+    state: crate::saved_servers::SavedServerState,
+    id: String,
+    now_ms: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct ActivateAccountArg {
+    state: crate::saved_servers::SavedServerState,
+    server_id: String,
+    account_id: Option<String>,
+    now_ms: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct UpdateActiveArg {
+    state: crate::saved_servers::SavedServerState,
+    updated: crate::saved_servers::SavedServer,
+}
+
+#[derive(serde::Deserialize)]
+struct RenameArg {
+    state: crate::saved_servers::SavedServerState,
+    server_id: String,
+    name: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct UpdateAccountArg {
+    state: crate::saved_servers::SavedServerState,
+    account_id: String,
+    updated: crate::saved_servers::SavedAccount,
+}
+
+#[derive(serde::Deserialize)]
+struct RecordProfileCountArg {
+    state: crate::saved_servers::SavedServerState,
+    account_id: String,
+    count: i32,
+}
+
+#[derive(serde::Deserialize)]
+struct AdoptSignInArg {
+    state: crate::saved_servers::SavedServerState,
+    server_user_id: Option<String>,
+    username: Option<String>,
+    now_ms: i64,
+    new_account_id: String,
+}
+
+#[derive(serde::Deserialize)]
+struct RemoveAccountArg {
+    state: crate::saved_servers::SavedServerState,
+    account_id: String,
+    remove_server: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct RouteArg {
+    state: crate::saved_servers::SavedServerState,
+    selection_required: bool,
+    session_account_ids: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct HttpApprovalArg {
+    state: crate::saved_servers::SavedServerState,
+    origin_digest: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct ApproveHttpArg {
+    state: crate::saved_servers::SavedServerState,
+    origin_digest: String,
+}
+
+#[derive(serde::Deserialize)]
+struct NoticeForTestArg {
+    media_active: bool,
+    has_outcome: bool,
+    retry_after_ticks: Option<i64>,
+    has_result: bool,
+    report_accepted: bool,
+    now_ticks: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct NoticeTextArg {
+    kind: crate::connection_settings::ConnectionSpeedNoticeKind,
+    retry_until_ticks: Option<i64>,
+    now_ticks: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct ConnectionSettingsBuildArg {
+    mode_supported: bool,
+    mode_value: String,
+    connection: Option<crate::connection_settings::ConnectionStateInput>,
+    offered: bool,
+    metered: bool,
+    testing: bool,
+    notice: Option<crate::connection_settings::ConnectionSpeedNoticeDto>,
+    now_ticks: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct SpeedLineArg {
+    probe: Option<crate::connection_settings::ProbeInput>,
+    playback_sample: Option<crate::connection_settings::PlaybackSampleInput>,
+    now_ticks: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct AgeArg {
+    measured_at_ticks: Option<i64>,
+    now_ticks: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct CountArg {
+    count: i32,
+    one: String,
+    other: String,
 }
 
 fn with_json<I: DeserializeOwned, O: Serialize>(

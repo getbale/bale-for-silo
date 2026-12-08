@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Connection;
 
 /// <summary>Turns what a user typed into a Silo server base address.</summary>
@@ -10,29 +12,15 @@ public static class ServerAddress
     public static bool TryParse(string? input, out Uri address)
     {
         address = null!;
-        var text = input?.Trim();
-        if (string.IsNullOrEmpty(text))
+        if (BaleCoreConnection.TryParseServerAddress(input) is not { } normalized
+            || !Uri.TryCreate(normalized, UriKind.Absolute, out var parsed))
         {
             return false;
         }
-
-        if (!text!.Contains("://"))
-        {
-            text = "https://" + text;
-        }
-
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var parsed)
-            || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)
-            || string.IsNullOrEmpty(parsed.Host))
-        {
-            return false;
-        }
-
-        var path = parsed.AbsolutePath.TrimEnd('/');
-        address = new Uri(parsed.GetLeftPart(UriPartial.Authority) + path);
+        address = parsed;
         return true;
     }
 
     /// <summary>The Kiota base URL form: no trailing slash.</summary>
-    public static string ToBaseUrl(Uri address) => address.ToString().TrimEnd('/');
+    public static string ToBaseUrl(Uri address) => BaleCoreConnection.ToBaseUrl(address.ToString());
 }
