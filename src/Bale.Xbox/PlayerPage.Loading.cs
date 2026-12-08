@@ -94,7 +94,6 @@ public sealed partial class PlayerPage
         var detail = request.Detail;
         bool isEpisode = detail.Type == "episode";
         StartTitle.Text = detail.Title;
-        StartTitle.Visibility = Visibility.Visible;
         StartEpisode.Visibility = isEpisode ? Visibility.Visible : Visibility.Collapsed;
         StartEpisode.Text = detail.EpisodeNumber is { } episode
             ? string.Join(" · ", new[] { EpisodeCode.Format(detail.SeasonNumber, episode), detail.Subtitle }
@@ -145,10 +144,14 @@ public sealed partial class PlayerPage
                 return;
             }
             StartLogo.Source = image;
-            StartTitle.Visibility = Visibility.Collapsed;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) { LogFailure("start logo", ex); }
+        finally
+        {
+            if (!cancellation.IsCancellationRequested && !_startScreen.LogoShown)
+                StartTitle.Visibility = Visibility.Visible;
+        }
     }
 
     private void FinishStartScreen(bool fade)
@@ -180,6 +183,7 @@ public sealed partial class PlayerPage
         _startBar?.SetActive(false);
         StartScreen.Visibility = Visibility.Collapsed;
         StartLogo.Source = null;
+        StartTitle.Visibility = Visibility.Collapsed;
         _startScreen.Reset();
         WideCardArt.ClearSource(StartBackdrop);
     }

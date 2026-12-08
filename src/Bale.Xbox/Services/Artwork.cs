@@ -3,6 +3,7 @@ using Bale.Core.Browse;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage;
+using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
@@ -94,16 +95,20 @@ internal static class Artwork
     internal static async Task<BitmapImage?> LoadUnmanagedAsync(Uri uri, int width, CancellationToken cancellation)
     {
         var image = new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = width };
-        if (!IsRemote(uri))
+        RandomAccessStreamReference source;
+        if (IsRemote(uri))
         {
-            image.UriSource = uri;
-            return image;
+            if (await FileAsync(uri, priority: true).WaitAsync(cancellation) is not { } path) return null;
+            var file = await StorageFile.GetFileFromPathAsync(path).AsTask(cancellation);
+            source = RandomAccessStreamReference.CreateFromFile(file);
         }
-        if (await FileAsync(uri, priority: true).WaitAsync(cancellation) is not { } path) return null;
-        var file = await StorageFile.GetFileFromPathAsync(path).AsTask(cancellation);
-        using var stream = await file.OpenReadAsync().AsTask(cancellation);
+        else
+        {
+            source = RandomAccessStreamReference.CreateFromUri(uri);
+        }
+        using var stream = await source.OpenReadAsync().AsTask(cancellation);
         await image.SetSourceAsync(stream).AsTask(cancellation);
-        return image;
+        return image.PixelWidth > 0 ? image : null;
     }
 
     internal static BitmapImage? LoadMenuCard(Uri uri, int width, int height, double scale, string kind, string? row, bool diskOnly)
