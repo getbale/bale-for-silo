@@ -92,8 +92,16 @@ Generator: `docs/ui/ui-layout-pages.py` (imports the tokens).
    A library's **Collections** list (library menu › Collections) is a grid page too (owner 12-07, render
    x-collections; replaces tvOS's six larger collection posters): title = the library's name, count "N collections"
    (all groups together), no controls; the collection posters take the rail's card size, captions as the other grids,
-   no badges. A grouped library keeps its group names in tvOS's small mono heading (uppercase, text quaternary) on
-   their own line above each group's first row; every group starts a new row.
+   no badges. **Shelves** (owner 12-08, render x-collections-shelves): an admin may put a library's collections on
+   named shelves (the server's groups; web admin › Collections › Arrange › New shelf); collections on no shelf form
+   one unnamed section. The grid keeps every grid-page rule above (same rows, lines and resting, so two full rows
+   show): no heading lines between rows. Each section starts a new row, in the server's order. While focus is in
+   the grid, the title line names the focused card's shelf, right-aligned in the controls slot (where Browse has
+   Sort), in the eyebrow style (ui-tokens), one line, ending in an ellipsis past 40 % of the content width; the
+   unnamed section shows no name. Rows of the other sections take the grid section dim (ui-tokens), so the
+   focused shelf stands out. Focus outside the grid (top bar): no name, nothing dimmed. A library with no shelves
+   looks exactly like this page without them. Replaces the tvOS headings on their own line (owner chose this over
+   them 12-08: those headings broke the two-full-rows rule and disappeared into the top fade).
 3. **A–Z column.** Nothing at rest, so grids keep the rail size; the header carries a "Jump to letter" control, and
    Right from a row's last card opens the same column (behavior-spec PM-Grid-3). The column (All, #, A–Z) fades in
    at the right edge over the grid, as on the other clients. Column 20u wide, right edge on the content edge

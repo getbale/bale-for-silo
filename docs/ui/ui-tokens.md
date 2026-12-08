@@ -31,6 +31,7 @@ Roku's step of 3 makes every position whole at 720p; the generator checks it. De
 | Gaps S / M / L | 4u / 8u / 12u | 8 / 16 / 24 |
 | Text caption / body / heading / page title / dialog title | 5u / 6u / 8u / 12u / 10u | 10 / 12 / 16 / 24 / 20 |
 | Line heights caption, body / heading / page title / dialog title | 8u / 10u / 14u / 12u | 16 / 20 / 28 / 24 |
+| Eyebrow (small all-caps label: shelf name, Sort/Filter panel "FILTER BY", library menu headers; owner 12-08) | Inter regular, caption size, uppercase, tracking 0.26 em, text quaternary; each label keeps its own size where a page says so. Only shipped fonts: Consolas, named before, is not on the console and fell back to Segoe UI | 10 |
 | Button, menu row | 20u | 40 |
 | Button icon box (= body text, so the glyph sits near the cap height) | 6u | 12 |
 | Tab, pill, top bar | 14u | 28 |
@@ -59,6 +60,7 @@ wordmark is artwork, not UI text. Mixed-case labels next to icons use the optica
 | Floating-surface shadow (dialog card, menu panel; as in the approved renders) | black 50 %, offset 6u down, 20u blur (Xbox 12 / 40 epx) |
 | Text on artwork shadow (owner 12-08) | black 25 %, offset 0.5u down, 1.5u blur, plus a contact shadow black 17.5 %, 0.5u blur, no offset. On every text and icon drawn straight on artwork or video with no surface of its own (hero and Detail lines, headings on the backdrop fade, top bar tabs and initial over a backdrop, player overlay text and the player start status). Not on surfaces (Settings, dialogs, menus, panels, pills, buttons). Stronger own rules stay: hero title, wordmark, card badges, subtitles |
 | Rating boxes (owner 12-08) | colors.rating: each known source's fill and ink (two-stop ink for TMDB and Letterboxd), outline in its contrast colour; unknown sources `other` |
+| Grid section dim (Collections shelves, owner 12-08) | rows of the sections other than the focused card's at 35 % opacity, only while focus is in the grid |
 | Fills on dark: rest / pill / selected tab | white 6 % / 10 % / 14 %; focused = white with #111 text (buttons; pills and tabs follow B.4 Pills) |
 | Pills (B.4) | white 10 %, selected or active 20 %; labels white 60 %, selected, active or focused white; focus = white outline (focus line) inside the pill; no fill, bold or accent |
 | Top bar (B.4) | #2A2C31 pills 35 % / 70 % (focus in the page / in the bar), the current page's 45 % / 90 %; icons white, other tabs' 35 % at rest; focus = white outline 1u inside the pill; the current page's accent bar (accent mark) is the bar's only colour |

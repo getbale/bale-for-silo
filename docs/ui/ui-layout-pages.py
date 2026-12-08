@@ -132,6 +132,38 @@ def library_collections():
     o=[]; C.topbar(o,'Movies'); title(o,'Movies','84 collections',y=GRID_HDR)
     grid(o,GRID[4:]+GRID[:4],badges=False)
     page("".join(o),'x-collections')
+SECTION_DIM = 0.35   # ui-tokens: grid section dim
+def eyebrow(o, text, y, right=True, max_w=None):
+    # ui-tokens Eyebrow: Inter regular, caption size, uppercase, tracking 0.26 em, text quaternary, one line.
+    pos = f"right:{C.W-C.R}px" if right else f"left:{C.L}px"
+    o.append(f"<div class=a style='{pos};top:{y}px;height:{TITLE[1]}px;line-height:{TITLE[1]}px;font-size:{C.TXT['cap'][0]}px;"
+             f"letter-spacing:.26em;text-transform:uppercase;color:{C.QUATERNARY};white-space:nowrap;overflow:hidden;"
+             f"text-overflow:ellipsis;{f'max-width:{max_w}px;' if max_w else ''}'>{C.E(text)}</div>")
+def library_collections_shelves():
+    # Collections with shelves (B.2 item 2, owner 12-08 render d): grid-page rules unchanged, each section starts a new
+    # row, the focused card's shelf named on the title line, the other sections dimmed.
+    names = C.sample('shelf_names', ['Shelf 1', 'Shelf 2'])
+    sections = [(names[0], 3), (names[1], 6), (None, 20)]
+    n, w, xs = C.fit('poster'); h = C.height('poster'); pitch = GRID_ROW2 - GRID_ROW1
+    rows, k = [], 0
+    for s, (_, count) in enumerate(sections):
+        rows += [(s, list(range(k + r0, k + min(count, r0 + n)))) for r0 in range(0, count, n)]
+        k += count
+    focus_row = 1                                     # first row of the second shelf, resting on the second line
+    items = GRID[4:] + GRID[:4]
+    o = []; C.topbar(o, 'Movies'); title(o, 'Movies', '29 collections', y=GRID_HDR)
+    eyebrow(o, sections[rows[focus_row][0]][0], GRID_HDR, max_w=C.fl((C.R - C.L) * 0.4))
+    g = []
+    for r, (sec, cells) in enumerate(rows[:3]):
+        part = []
+        for c, i in enumerate(cells):
+            f = r == focus_row and c == 0; it = items[i % len(items)]; y = GRID_ROW1 + r * pitch
+            part.append(C.artwork(it.get("image"), f"left:{xs[c]}px;top:{y}px;width:{w}px;height:{h}px;border-radius:{C.POSTER_RAD}px;object-fit:cover", f"a{' ring' if f else ''}"))
+            part.append(f"<div class='a t' style='left:{xs[c]}px;top:{y+h+C.G_S}px;width:{w}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;{'' if f else f'color:{C.TERTIARY}'}'>{C.E(it['title'])}</div>")
+        dim = '' if sec == rows[focus_row][0] else f'opacity:{SECTION_DIM};'
+        g.append(f"<div class=a style='left:0;top:0;{dim}'>{''.join(part)}</div>")
+    C.masked(o, g, C.grid_mask(C.IB["logo"][1], GRID_ROW1))
+    page("".join(o), 'x-collections-shelves')
 # ---------- Settings → Accounts (B.2 item 8, owner 12-07 option B: tvOS) ----------
 def settings_accounts():
     o=[]; C.backbar(o); title(o,'Accounts',y=GRID_HDR)
@@ -621,6 +653,7 @@ if __name__ == "__main__":
     library_az(True)
     collection()
     library_collections()
+    library_collections_shelves()
     settings_accounts()
     settings_accounts_scrolled(); settings_accounts_scrolled(False)
     settings_accounts_scrolled(depth=(C.BTN_H+C.G_S)*0.75, name='-deep')
