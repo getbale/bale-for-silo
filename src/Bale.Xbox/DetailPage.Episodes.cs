@@ -73,7 +73,7 @@ public sealed partial class DetailPage
             ? _episodesRail.CardAt(_episodeStart + cards.Start.Value) as EpisodeView : null;
     }
 
-    private async Task SelectTabAsync(SeasonView tab, string? preferredEpisodeId = null, bool focusEntry = false,
+    private async Task SelectTabAsync(SeasonView tab, string? preferredEpisodeId = null,
         bool reload = false, bool firstEpisode = false, bool playbackReturn = false)
     {
         var index = _tabs.IndexOf(tab);
@@ -149,7 +149,7 @@ public sealed partial class DetailPage
                 var slot = playbackReturn && anchor is not null && _episodesRail.IndexOf(anchor) is var anchorIndex && anchorIndex >= 0
                     ? RailRealization.SlotOf(anchorIndex, _episodesRail.Offset, _episodesRail.Layout.Pitch)
                     : firstEpisode ? 0 : (_episodesRail.Layout.VisibleSlots - 1) / 2;
-                var focus = !playbackReturn && (focused is not null || focusEntry && target.Episode.ContentId == preferredEpisodeId)
+                var focus = !playbackReturn && focused is not null
                     && focusGeneration == _focusGeneration;
                 PlaceEpisode(target, slot, focus);
             }
@@ -170,8 +170,7 @@ public sealed partial class DetailPage
         UpdateLayout();
         if (_episodesRail.FocusItem(target, FocusState.Keyboard)) return;
 
-        // An episode route can resolve before the incoming page's first layout. The offset is already
-        // placed; only the initial XAML focus waits for the page to be connected (PM-Series-1, FR-10).
+        // The offset is already placed. Retry focus when the rail has realized the replacement card.
         var generation = _focusGeneration;
         var version = _episodeLoadVersion;
         FocusRetry.Until(_episodesRail, () => !_active || generation != _focusGeneration

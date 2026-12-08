@@ -486,7 +486,6 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         // fails. Only the title request owns the full-page error panel. The route's entry (a
         // season or an episode) takes the hero once; otherwise a series opens on its overview.
         _seriesOverview = seriesOverview ?? entry is null;
-        var openingFocusGeneration = _focusGeneration;
         _tabs = [];
         Seasons.ItemsSource = _tabs;
         EpisodesSection.Visibility = Visibility.Visible;
@@ -524,9 +523,7 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         var selected = _tabs.FirstOrDefault(tab => tab.Season?.Number == entrySeason) ?? PlaySeasonTab();
         if (selected is not null)
         {
-            var focusEntry = entry?.EpisodeId is not null;
-            focusEntry &= openingFocusGeneration == _focusGeneration;
-            await SelectTabAsync(selected, preferredEpisodeId: entry?.EpisodeId, focusEntry: focusEntry);
+            await SelectTabAsync(selected, preferredEpisodeId: entry?.EpisodeId);
         }
         else
         {
