@@ -18,8 +18,8 @@ Most focus bugs so far were the same few, re-solved page by page. Don't hand-rol
   `<!-- rail-layout: non-card — reason -->` comment (a `//` comment for code-built non-card lists).
   Declare card lists in XAML so they can use the style without Native AOT resource lookups.
 - **Every vertical media grid is the shared MediaGrid** (Stage 4, docs/ui-structure-audit.md): a GridView
-  with `SkylineMediaGridStyle` (Themes/MediaCards.xaml; Library Collections' group rows use
-  `SkylineMediaGridRowStyle`) and `Services/MediaGrid.Attach(grid, cards, MediaGridSpec.X)`. The page sets
+  with `SkylineMediaGridStyle` (Themes/MediaCards.xaml; Library Collections too, its shelves
+  start new rows inside the same grid) and `Services/MediaGrid.Attach(grid, cards, MediaGridSpec.X)`. The page sets
   only its padding and picks a preset (`MediaGridSpec`: columns, card kind, fixed card width);
   `MediaGridLayout` sizes the slots (CatalogGridLayout), the 20/30 epx gaps and the 13 epx focus headroom
   inside each card, so a header above a grid sets its tvOS gap less that headroom. Never give a grid a
