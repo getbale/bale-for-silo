@@ -134,8 +134,8 @@ public class PlaybackSeekTests
     public void RealInputAndDebugInputShareFirstDownAndAbsoluteSeekPaths()
     {
         var app = Read("App.cs.txt");
-        Assert.Contains("transport.HandlePlayerKey(e.Key, keyDown: true, firstDown: !e.KeyStatus.WasKeyDown)", app);
-        Assert.Contains("transport.HandlePlayerKey(e.Key, keyDown: false, firstDown: false)", app);
+        Assert.Contains("transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: true, firstDown: !e.KeyStatus.WasKeyDown)", app);
+        Assert.Contains("transport.HandlePlayerKey(PlayerTransportKey(e), keyDown: false, firstDown: false)", app);
         var seek = Read("PlayerPage.Seek.cs.txt");
         Assert.Contains("await SeekAsync(new PlaybackSeek(target))", seek);
         Assert.Contains("_skipTarget ?? SourcePosition(attempt)", seek);

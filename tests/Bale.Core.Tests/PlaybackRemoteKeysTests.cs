@@ -47,11 +47,9 @@ public class PlaybackRemoteKeysTests
     }
 
     [Fact]
-    public void XamlMappedControllerSelectKeepsItsIdentityOnBothKeyEvents()
+    public void XamlMappedControllerSelectKeepsItsIdentity()
     {
         var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App.cs.txt"));
-        Assert.Contains("HandlePlayerKey(PlayerTransportKey(e), keyDown: true", app);
-        Assert.Contains("HandlePlayerKey(PlayerTransportKey(e), keyDown: false", app);
         Assert.Contains("e.OriginalKey is VirtualKey.GamepadA or VirtualKey.NavigationAccept ? VirtualKey.GamepadA : e.Key", app);
     }
 
