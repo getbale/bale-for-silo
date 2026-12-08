@@ -111,9 +111,12 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         _scroller.IsTabStop = false;
         _scroller.Width = width + 2 * reach;
         _scroller.HorizontalAlignment = HorizontalAlignment.Left;
+        // The ScrollViewer clips its content to the grid line so scrolling cannot cover the title.
+        _scroller.Margin = new Thickness(Tokens.ContentLeft - reach, Tokens.GridFirstArtTop, 0,
+            Tokens.Platform.Height - descriptionTop + Tokens.GapMedium - reach);
         _scroller.Content = _rows;
         _rows.Spacing = Tokens.GapSmall;
-        _rows.Padding = new Thickness(reach);
+        _rows.Padding = new Thickness(reach, 0, reach, reach);
         SettingsScroll.OwnBringIntoView(_rows);
         Root.Children.Insert(1, _scroller);
 
@@ -139,10 +142,6 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         _buttons.Clear();
 
         var groups = Servers.Groups;
-        var listTop = Tokens.GridFirstArtTop - (groups.Count == 0 ? 0 : Tokens.Caption.LineHeight + Tokens.GapSmall);
-        var reach = Tokens.FocusReach;
-        _scroller.Margin = new Thickness(Tokens.ContentLeft - reach, listTop - reach, 0,
-            Tokens.Platform.Height - Tokens.SafeBottom + Tokens.SettingsDescriptionHeight + Tokens.GapMedium - reach);
         foreach (var group in groups)
         {
             var server = group.Server;
@@ -163,7 +162,8 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
 
         var addServer = Add(AccountsSettings.AddServerKey, AccountsSettings.AddServer, string.Empty,
             AccountsSettings.AddServerDescription, OnAddServer);
-        if (groups.Count > 0) addServer.Margin = LayoutV2.TopGap(Tokens.GapMedium);
+        // With no header, leave room for the only row's focus ring at the top of the clip.
+        addServer.Margin = LayoutV2.TopGap(groups.Count > 0 ? Tokens.GapMedium : Tokens.FocusReach);
 
         if (!_buttons.Any(row => row.Key == _lastKey)) _lastKey = AccountsSettings.EntryKey(groups);
         RestoreFocus();
