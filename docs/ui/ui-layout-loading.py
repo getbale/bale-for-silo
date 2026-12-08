@@ -20,9 +20,10 @@ SWEEP_MS, MARK_MS, MARK_STEP_MS = 1600, 1500, 180
 
 
 def anim_css():
-    return (f"@keyframes sweep{{0%{{background-position:{C.W}px 0}}100%{{background-position:-{C.W}px 0}}}}"
-            f".sk{{position:absolute;background-color:{SKELETON};background-image:linear-gradient(90deg,rgba(255,255,255,0) 0,{SWEEP} 50%,rgba(255,255,255,0) 100%);"
-            f"background-size:{C.W}px 100%;background-repeat:no-repeat;background-attachment:fixed;animation:sweep {SWEEP_MS}ms linear infinite}}"
+    # One light across the screen: each placeholder offsets the gradient by its own left edge (--x).
+    return (f"@keyframes sweep{{0%{{background-position:calc({C.W}px - var(--x)) 0}}100%{{background-position:calc(-{C.W/2}px - var(--x)) 0}}}}"
+            f".sk{{position:absolute;--x:0px;background-color:{SKELETON};background-image:linear-gradient(90deg,rgba(255,255,255,0) 0,{SWEEP} 50%,rgba(255,255,255,0) 100%);"
+            f"background-size:{C.W/2}px 100%;background-repeat:no-repeat;animation:sweep {SWEEP_MS}ms linear infinite}}"
             f"@keyframes band{{0%{{transform:scaleX(0);opacity:1}}45%{{transform:scaleX(1);opacity:1}}80%,100%{{transform:scaleX(1);opacity:0}}}}"
             f".band{{display:block;border-radius:999px;background:{A['mark']};transform-origin:left;animation:band {MARK_MS}ms ease-in-out infinite}}"
             f"@keyframes bar{{0%{{left:-30%}}100%{{left:100%}}}}")
@@ -42,7 +43,7 @@ def mark(size, x=None, y=None, centre=None, outline="rgba(255,255,255,.35)", ban
 
 
 def sk(o, x, y, w, h, r=None):
-    o.append(f"<div class=sk style='left:{x}px;top:{y}px;width:{w}px;height:{h}px;border-radius:{C.TXT['body'][0]/2 if r is None else r}px'></div>")
+    o.append(f"<div class=sk style='--x:{x}px;left:{x}px;top:{y}px;width:{w}px;height:{h}px;border-radius:{C.TXT['body'][0]/2 if r is None else r}px'></div>")
 
 
 def text_line(o, x, top, w, kind="body"):
@@ -76,7 +77,7 @@ def row_skeleton(o, kind, y, heading=True):
     parts = []
     for j in range(n + (1 if C.PEEK else 0)):
         x = xs[0] + j*C.pitch(kind)
-        parts.append(f"<div class=sk style='left:{x}px;top:{y}px;width:{w}px;height:{h}px;border-radius:{C.POSTER_RAD if kind == 'poster' else C.RAD}px'></div>")
+        parts.append(f"<div class=sk style='--x:{x}px;left:{x}px;top:{y}px;width:{w}px;height:{h}px;border-radius:{C.POSTER_RAD if kind == 'poster' else C.RAD}px'></div>")
     C.masked(o, parts, C.row_mask())
 
 
@@ -95,9 +96,9 @@ def detail():
     parts = []
     for i in range(n + (1 if C.PEEK else 0)):
         x = xs[0] + i*C.pitch("cast")
-        parts.append(f"<div class=sk style='left:{x + C.D['art']['cast_left_offset']}px;top:{y}px;width:{p}px;height:{p}px;border-radius:50%'></div>")
+        parts.append(f"<div class=sk style='--x:{x + C.D['art']['cast_left_offset']}px;left:{x + C.D['art']['cast_left_offset']}px;top:{y}px;width:{p}px;height:{p}px;border-radius:50%'></div>")
         size, line = C.TXT["body"]
-        parts.append(f"<div class=sk style='left:{x + w*0.2}px;top:{y + p + C.G_S + (line - size)/2}px;width:{w*0.6}px;height:{size}px;border-radius:{size/2}px'></div>")
+        parts.append(f"<div class=sk style='--x:{x + w*0.2}px;left:{x + w*0.2}px;top:{y + p + C.G_S + (line - size)/2}px;width:{w*0.6}px;height:{size}px;border-radius:{size/2}px'></div>")
     C.masked(o, parts, C.row_mask())
     return o
 
