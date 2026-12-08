@@ -16,7 +16,7 @@ public sealed partial class DetailPage
     /// </summary>
     internal DebugLayoutCheckParts? DebugLayoutCheckParts()
     {
-        if (!UsesLayoutV2 || _detail is null) return null;
+        if (_detail is null) return null;
         var sections = SupportingSections.Children.OfType<FrameworkElement>()
             .Where(section => section.Visibility == Visibility.Visible).ToList();
         var candidates = sections.Select(section => section is MediaRail sectionRail

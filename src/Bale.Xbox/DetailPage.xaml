@@ -70,114 +70,29 @@
   </Page.Resources>
 
   <Grid x:Name="Root">
-    <VisualStateManager.VisualStateGroups>
-      <!-- A series page's hero gives up top inset so the pinned first screen holds the whole episode rail
-           (TvDetailHero.kt seriesLift, TVDetailLayout.seriesHeroLift; SkylineDetailSeriesHeroInset). -->
-      <VisualStateGroup x:Name="DetailBodyStates">
-        <VisualState x:Name="LeafBody">
-          <VisualState.Setters>
-            <Setter Target="Hero.Margin" Value="{StaticResource SkylineDetailHeroInset}" />
-            <Setter Target="SupportingSections.Margin" Value="{StaticResource SkylineDetailLeafBodyInset}" />
-          </VisualState.Setters>
-        </VisualState>
-        <VisualState x:Name="SeriesBody">
-          <VisualState.Setters>
-            <Setter Target="Hero.Margin" Value="{StaticResource SkylineDetailSeriesHeroInset}" />
-            <Setter Target="SupportingSections.Margin" Value="{StaticResource SkylineDetailSeriesBodyInset}" />
-          </VisualState.Setters>
-        </VisualState>
-      </VisualStateGroup>
-    </VisualStateManager.VisualStateGroups>
     <Button x:Name="V2ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
     <Button x:Name="V2PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
-    <!-- TvItemDetailScreen.kt composites one sampled tint over black into an opaque page surface. -->
-    <Rectangle x:Name="Wash" Fill="#FF040D0F" IsHitTestVisible="False" />
-    <Grid x:Name="ArtBox" Style="{StaticResource SkylineDetailArtBoxStyle}" />
-
     <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled" IsTabStop="False">
       <StackPanel x:Name="PageContent" Padding="0,0,0,70">
         <!-- TvDetailHero.kt reserves stable editorial slots for series episode focus changes. -->
         <StackPanel x:Name="Hero" Margin="{StaticResource SkylineDetailHeroInset}" HorizontalAlignment="Left">
-          <Grid x:Name="PlaybackBlock" Margin="0,4,0,0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-          </Grid>
-
           <StackPanel x:Name="ActionsRow" Margin="0,13,0,0">
             <!-- rail-layout: non-card — TvItemDetailScreen.kt's horizontal hero actions, not media cards. -->
             <ItemsControl x:Name="Actions" HorizontalAlignment="Left" IsTabStop="False" XYFocusKeyboardNavigation="Enabled">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="{StaticResource SkylineDetailActionGap}" Loaded="OnActionPanelLoaded" /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
-              <Button x:Name="PlayButton" Style="{StaticResource SkylinePlayButtonStyle}" Click="OnPlayClick">
-                <StackPanel Orientation="Horizontal" Spacing="9">
-                  <FontIcon Glyph="&#xF5B0;" FontSize="18" />
-                  <TextBlock x:Name="PlayLabel" Text="Play" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
+              <Button x:Name="PlayButton" Style="{StaticResource SkylinePlayButtonStyle}" Click="OnPlayClick" />
               <Button x:Name="StartOverButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnStartOverClick"
-                      AutomationProperties.Name="Start Over" Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <FontIcon Glyph="&#xE892;" FontSize="19" />
-                  <TextBlock Text="Start Over" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
+                      AutomationProperties.Name="Start Over" Visibility="Collapsed" />
               <!-- TvPlaybackSelectorRow.kt: optional Layers (Edition), then Movie, VolumeUp and Chat. -->
               <Button x:Name="EditionSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnEditionSelectorClick"
-                      AutomationProperties.Name="Edition" Visibility="Collapsed">
-                <StackPanel Style="{StaticResource SkylineDetailActionContentStyle}">
-                  <Viewbox Style="{StaticResource SkylineDetailActionIconStyle}">
-                    <Path Width="{StaticResource SkylineMaterialIconCanvas}" Height="{StaticResource SkylineMaterialIconCanvas}" Fill="{StaticResource SkylineFocusRing}"
-                          Data="M12,2 L3,9 L12,16 L21,9 Z M11.99,18.54 L4.62,12.81 L3,14.07 L12,21.07 L21,14.07 L19.37,12.8 Z" />
-                  </Viewbox>
-                  <TextBlock Text="Edition" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button x:Name="VersionSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnVersionSelectorClick" AutomationProperties.Name="Version" IsEnabled="False">
-                <StackPanel Style="{StaticResource SkylineDetailActionContentStyle}">
-                  <Viewbox Style="{StaticResource SkylineDetailActionIconStyle}">
-                    <Path Width="{StaticResource SkylineMaterialIconCanvas}" Height="{StaticResource SkylineMaterialIconCanvas}" Fill="{StaticResource SkylineFocusRing}"
-                          Data="M18,4 L20,8 H17 L15,4 H13 L15,8 H12 L10,4 H8 L10,8 H7 L5,4 H4 C2.9,4 2.01,4.9 2.01,6 L2,18 C2,19.1 2.9,20 4,20 H20 C21.1,20 22,19.1 22,18 V4 Z" />
-                  </Viewbox>
-                  <TextBlock Text="Version" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button x:Name="AudioSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnAudioSelectorClick" AutomationProperties.Name="Audio">
-                <StackPanel Style="{StaticResource SkylineDetailActionContentStyle}">
-                  <Viewbox Style="{StaticResource SkylineDetailActionIconStyle}">
-                    <Path Width="{StaticResource SkylineMaterialIconCanvas}" Height="{StaticResource SkylineMaterialIconCanvas}" Fill="{StaticResource SkylineFocusRing}"
-                          Data="M3,9 V15 H7 L12,20 V4 L7,9 Z M16.5,12 C16.5,10.23 15.48,8.71 14,7.97 V16.02 C15.48,15.29 16.5,13.77 16.5,12 Z M14,3.23 V5.29 C16.89,6.15 19,8.83 19,12 C19,15.17 16.89,17.85 14,18.71 V20.77 C18.01,19.86 21,16.28 21,12 C21,7.72 18.01,4.14 14,3.23 Z" />
-                  </Viewbox>
-                  <TextBlock Text="Audio" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button x:Name="SubtitleSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnSubtitleSelectorClick" AutomationProperties.Name="Subtitles">
-                <StackPanel Style="{StaticResource SkylineDetailActionContentStyle}">
-                  <Viewbox Style="{StaticResource SkylineDetailActionIconStyle}">
-                    <Path Width="{StaticResource SkylineMaterialIconCanvas}" Height="{StaticResource SkylineMaterialIconCanvas}" Fill="{StaticResource SkylineFocusRing}"
-                          Data="M20,2 H4 C2.9,2 2.01,2.9 2.01,4 L2,22 L6,18 H20 C21.1,18 22,17.1 22,16 V4 C22,2.9 21.1,2 20,2 Z M6,9 H18 V11 H6 Z M14,14 H6 V12 H14 Z M18,8 H6 V6 H18 Z" />
-                  </Viewbox>
-                  <TextBlock Text="Subtitles" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button x:Name="WatchlistButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnWatchlistClick" AutomationProperties.Name="Watchlist">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <Grid Width="19" Height="19">
-                    <!-- Icons.Filled.BookmarkBorder / Bookmark, inside a 19dp icon box. -->
-                    <Path x:Name="WatchlistIcon" Width="14.25" Height="19" Stretch="Fill" Stroke="#FFFFFFFF" StrokeThickness="1.6" StrokeLineJoin="Round"
-                          Data="M 0,0 L 10,0 L 10,14 L 5,10.5 L 0,14 Z" />
-                  </Grid>
-                  <TextBlock Text="Watchlist" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button x:Name="MoreButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnMoreClick" AutomationProperties.Name="More">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <FontIcon Glyph="&#xE712;" FontSize="19" />
-                  <TextBlock Text="More" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
+                      AutomationProperties.Name="Edition" Visibility="Collapsed" />
+              <Button x:Name="VersionSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnVersionSelectorClick" AutomationProperties.Name="Version" IsEnabled="False" />
+              <Button x:Name="AudioSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnAudioSelectorClick" AutomationProperties.Name="Audio" />
+              <Button x:Name="SubtitleSelector" Style="{StaticResource SkylineActionButtonStyle}" Click="OnSubtitleSelectorClick" AutomationProperties.Name="Subtitles" />
+              <Button x:Name="WatchlistButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnWatchlistClick" AutomationProperties.Name="Watchlist" />
+              <Button x:Name="MoreButton" Style="{StaticResource SkylineActionButtonStyle}" Click="OnMoreClick" AutomationProperties.Name="More" />
             </ItemsControl>
             <TextBlock x:Name="ActionStatus" Margin="0,6,0,0" FontSize="10.3" Foreground="{StaticResource SkylineCaptionSubtitle}" />
           </StackPanel>
@@ -220,43 +135,6 @@
             <!-- TvDetailEpisodeRail.kt clips its five non-interactive skeleton cards to the rail,
                  not the page, so the last placeholder cannot spill into supporting sections. -->
             <Grid x:Name="EpisodesLoading" IsHitTestVisible="False" Visibility="Collapsed" SizeChanged="OnEpisodesLoadingSizeChanged">
-              <StackPanel Style="{StaticResource SkylineDetailEpisodeSkeletonRailStyle}">
-                <StackPanel Style="{StaticResource SkylineDetailEpisodeCardStyle}">
-                  <Border Style="{StaticResource SkylineDetailEpisodeSkeletonStillStyle}" />
-                  <StackPanel Style="{StaticResource SkylineDetailEpisodeCaptionStyle}">
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonTitleStyle}" />
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonMetadataStyle}" />
-                  </StackPanel>
-                </StackPanel>
-                <StackPanel Style="{StaticResource SkylineDetailEpisodeCardStyle}">
-                  <Border Style="{StaticResource SkylineDetailEpisodeSkeletonStillStyle}" />
-                  <StackPanel Style="{StaticResource SkylineDetailEpisodeCaptionStyle}">
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonTitleStyle}" />
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonMetadataStyle}" />
-                  </StackPanel>
-                </StackPanel>
-                <StackPanel Style="{StaticResource SkylineDetailEpisodeCardStyle}">
-                  <Border Style="{StaticResource SkylineDetailEpisodeSkeletonStillStyle}" />
-                  <StackPanel Style="{StaticResource SkylineDetailEpisodeCaptionStyle}">
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonTitleStyle}" />
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonMetadataStyle}" />
-                  </StackPanel>
-                </StackPanel>
-                <StackPanel Style="{StaticResource SkylineDetailEpisodeCardStyle}">
-                  <Border Style="{StaticResource SkylineDetailEpisodeSkeletonStillStyle}" />
-                  <StackPanel Style="{StaticResource SkylineDetailEpisodeCaptionStyle}">
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonTitleStyle}" />
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonMetadataStyle}" />
-                  </StackPanel>
-                </StackPanel>
-                <StackPanel Style="{StaticResource SkylineDetailEpisodeCardStyle}">
-                  <Border Style="{StaticResource SkylineDetailEpisodeSkeletonStillStyle}" />
-                  <StackPanel Style="{StaticResource SkylineDetailEpisodeCaptionStyle}">
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonTitleStyle}" />
-                    <Border Style="{StaticResource SkylineDetailEpisodeSkeletonMetadataStyle}" />
-                  </StackPanel>
-                </StackPanel>
-              </StackPanel>
             </Grid>
           </Grid>
         </StackPanel>
@@ -291,7 +169,6 @@
       </StackPanel>
     </ScrollViewer>
 
-    <ProgressRing x:Name="LoadingRing" Width="32" Height="32" IsActive="True" Foreground="{StaticResource SkylinePrimary}" />
     <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
     <StackPanel x:Name="ErrorPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Visibility="Collapsed">
       <TextBlock x:Name="ErrorText" FontSize="{StaticResource SkylineBodySize}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"

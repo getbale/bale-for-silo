@@ -87,8 +87,7 @@ public sealed partial class DetailPage
         PageScroller.IsEnabled = false;
         var options = PlaybackFormatting.SelectorOptions(kind, detail, selection);
         _selectorParentRow = parentRow;
-        if (UsesLayoutV2) SelectorMenu.ShowV2(label, options, opener, drillIn: parentRow is not null);
-        else SelectorMenu.Show(label, options, opener);
+        SelectorMenu.ShowV2(label, options, opener, drillIn: parentRow is not null);
     }
 
     private async void OnPlaybackOptionChosen(PlaybackSelectorOption option)
@@ -247,7 +246,7 @@ public sealed partial class DetailPage
                 editionValue = PlaybackEditions.Current(editions, version)?.Label;
         }
 
-        EditionSelector.Visibility = UsesLayoutV2 || editionValue is null ? Visibility.Collapsed : Visibility.Visible;
+        EditionSelector.Visibility = Visibility.Collapsed;
         if (!versionChoice && SelectorMenu.IsOpen && _selectorOpener == VersionSelector) CloseSelectorMenu();
         if (!versionChoice && VersionSelector.FocusState != FocusState.Unfocused) FocusAction(AudioSelector, FocusState.Keyboard);
         VersionSelector.IsEnabled = versionChoice;

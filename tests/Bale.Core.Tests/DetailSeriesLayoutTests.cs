@@ -27,36 +27,6 @@ public class DetailSeriesLayoutTests
     private const double InterLine = 2478d / 2048;
 
     [Fact]
-    public void TheSeriesHeroLiftEndsTheEpisodeRailAtTheBottomSafeLine()
-    {
-        var hero = Thickness(Resource("SkylineDetailHeroInset"));
-        var series = Thickness(Resource("SkylineDetailSeriesHeroInset"));
-        Assert.Equal((48d, 58d, 48d, 0d), hero); // TvDetailHero.kt HERO_TOP_INSET.
-        Assert.Equal((hero.Left, hero.Right, hero.Bottom), (series.Left, series.Right, series.Bottom));
-
-        // The 0.2.838 title-safe pass: unlifted, the focused card's title and air date sit in the bottom 27 epx.
-        Assert.True(EpisodeBottoms(hero.Top).Caption > SafeLine);
-
-        // TVDetailLayout.heroTopInset lands the first rail, its vertical padding included, just above the safe area.
-        var (caption, rail) = EpisodeBottoms(series.Top);
-        Assert.True(rail <= SafeLine);
-        Assert.True(caption <= SafeLine - 6);
-        // The smallest whole lift that does it, and the hero stays inside the top title-safe line.
-        Assert.True(EpisodeBottoms(series.Top + 1).Rail > SafeLine);
-        Assert.True(series.Top >= DetailFocusScroll.TitleSafeInset);
-    }
-
-    [Fact]
-    public void OnlyASeriesPageLiftsItsHero()
-    {
-        Assert.Equal("{StaticResource SkylineDetailHeroInset}", Attribute(Named("Hero"), "Margin"));
-        Assert.Equal("{StaticResource SkylineDetailHeroInset}", StateSetter("LeafBody", "Hero.Margin"));
-        Assert.Equal("{StaticResource SkylineDetailSeriesHeroInset}", StateSetter("SeriesBody", "Hero.Margin"));
-        // Android passes compactSeries = isSeriesDetail; Bale's body state follows the same title type.
-        Assert.Contains("UsesSeriesLayout(ItemDetail detail) => CompactLayout ? detail.PlaysEpisodes : detail.IsSeries;", Source("DetailPage.xaml.cs"));
-    }
-
-    [Fact]
     public void CastHasBothDetailSideInsetsWhileEpisodesBleedAtTheEnd()
     {
         Assert.Equal((48d, 6d, 48d, 6d), Thickness(StyleSetter("SkylineDetailCastRailStyle", "services:RailLayout.ContentInset")));
@@ -198,12 +168,9 @@ public class DetailSeriesLayoutTests
         Assert.Contains("var target = afterCast ? children.IndexOf(CastSection) + 1 : children.IndexOf(SimilarSection);",
             Source("DetailPage.Collections.cs"));
         Assert.Contains("var afterCast = _detail?.IsSeries == true;", Source("DetailPage.Collections.cs"));
-        // The first visible section takes its placement: the shared line for cast and trailers, the risen poster row else.
-        var gaps = Source("DetailPage.Sections.cs");
-        Assert.Contains("ReferenceEquals(section, CastSection) ? (compact.Cast, compact.CastPlacement)", gaps);
-        Assert.Contains("ReferenceEquals(section, TrailersSection) ? (compact.Trailers, compact.TrailersPlacement)", gaps);
-        Assert.Contains(": (compact.Posters, compact.PosterFallbackPlacement);", gaps);
-        Assert.Contains("var leaf = !UsesSeriesLayout(detail);", gaps);
+        var gaps = Source("DetailPage.LayoutV2.cs");
+        Assert.Contains("var episodesFirst = _detail?.PlaysEpisodes == true;", gaps);
+        Assert.Contains("rail.MinHeight = visible && first && !episodesFirst ? tokens.PinnedRowMinimumHeight : 0;", gaps);
     }
 
     [Fact]

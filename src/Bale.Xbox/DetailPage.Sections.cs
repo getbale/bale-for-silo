@@ -22,19 +22,17 @@ public sealed partial class DetailPage
     private bool _openedFromRelated;
     private int _focusGeneration;
     private bool _openingPerson;
-    private readonly double _supportingSectionGap;
-    private readonly Thickness _detailFactsInset;
 
     private void ShowSupportingSections(ItemDetail detail)
     {
         TrailersSection.ItemsSource = detail.Trailers.Select(card => new TrailerView(card, _artworkOwner,
-            TrailersSection.CardWidth, UsesLayoutV2 ? LayoutV2.Wide.CardHeight : CompactLayout ? RailSlotLayout.HomeLandscape.CardHeight : 132)).ToList();
+            TrailersSection.CardWidth, LayoutV2.Wide.CardHeight)).ToList();
         TrailersSection.Visibility = detail.ShowsSupportingSections && detail.Trailers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TrailersSection.SetLayoutV2ItemCount(detail.Trailers.Count);
         DetailFacts.ItemsSource = detail.Details.Select((fact, index) => new DetailFactView(fact, index)).ToList();
         DetailsSection.Visibility = detail.ShowsSupportingSections && detail.Details.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SimilarSection.Title = detail.SimilarTitle;
-        UpdateCompactSupportingGaps();
+        UpdateV2SupportingGaps();
     }
 
     private async Task LoadSimilarAsync(ItemDetail detail)
@@ -81,44 +79,7 @@ public sealed partial class DetailPage
         SimilarSection.ItemsSource = cards.Select(card => DetailPoster(card, SimilarSection.Title ?? string.Empty)).ToList();
         SimilarSection.Visibility = cards.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         // No heading count: SimilarAsync asks for twelve titles and the response carries no total (ui-spec §B.1).
-        UpdateCompactSupportingGaps();
-    }
-
-    private void UpdateCompactSupportingGaps()
-    {
-        if (UsesLayoutV2)
-        {
-            UpdateV2SupportingGaps();
-            return;
-        }
-        if (CompactDetail is not { } compact || _detail is not { } detail) return;
-
-        // StackPanel.Spacing counts collapsed sections. Apply it only between visible rows. A series page opens on its
-        // episode band (kept for an empty season), so its supporting rows always follow it. A leaf page's sections come
-        // in the owner's first-row order (cast, trailers, then the poster rows) and the first visible one hangs from the
-        // Detail line; a poster row comes first only without cast and trailers, risen to end on the bottom line.
-        var leaf = !UsesSeriesLayout(detail);
-        var nextGap = leaf ? compact.Screen.Unit
-            : compact.DetailSecondSectionGap(compact.Episodes, compact.EpisodePlacement, _supportingSectionGap);
-        var firstLeafSection = leaf;
-        foreach (var child in SupportingSections.Children)
-        {
-            if (child is not FrameworkElement { Visibility: Visibility.Visible } section) continue;
-
-            var gap = nextGap;
-            nextGap = _supportingSectionGap;
-            if (firstLeafSection && !ReferenceEquals(section, DetailsSection))
-            {
-                var (row, placement) = ReferenceEquals(section, CastSection) ? (compact.Cast, compact.CastPlacement)
-                    : ReferenceEquals(section, TrailersSection) ? (compact.Trailers, compact.TrailersPlacement)
-                    : (compact.Posters, compact.PosterFallbackPlacement);
-                gap = placement.Gap;
-                nextGap = compact.DetailSecondSectionGap(row, placement, _supportingSectionGap);
-            }
-            var inset = ReferenceEquals(section, DetailsSection) ? _detailFactsInset : default;
-            section.Margin = new Thickness(inset.Left, inset.Top + gap, inset.Right, inset.Bottom);
-            firstLeafSection = false;
-        }
+        UpdateV2SupportingGaps();
     }
 
     private void OnDetailsFocus(object sender, RoutedEventArgs e) => AnchorSection(DetailsSection);
@@ -316,7 +277,7 @@ public sealed partial class DetailPage
         }
 
         RestoreDetailRailPositions(saved.TreeView.Cards);
-        LoadingRing.Visibility = Visibility.Collapsed;
+        LoadingSkeleton.Show(LoadingTiles, false, PopulateLoadingDetail);
         _ = RefreshRowsAsync();
         if (rebuilt)
         {
@@ -386,7 +347,6 @@ public sealed partial class DetailPage
         StopSeasonDwell();
         StopSeasonScroll();
         StopSeasonTabMotions();
-        _logoGrace.Stop();
         HideSelectorMenu(restoreFocus: false);
         HideMorePopover(restoreFocus: false);
         _playbackLoadVersion++;

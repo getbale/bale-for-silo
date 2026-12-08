@@ -92,7 +92,7 @@ public sealed class RailSlotLayoutTests
 
         string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
         Assert.Contains($"{rail} = AttachDetailRail(", Source("DetailPage.xaml.cs"));
-        Assert.Contains("UsesLayoutV2 ? v2 : CompactLayout ? compact", Source("DetailPage.Memory.cs"));
+        Assert.Contains("var rail = section.UseModelView(slots)!;", Source("DetailPage.Memory.cs"));
         var heightMember = rail == "_castRail" ? "CardWidth" : "CardHeight";
         var token = landscape ? "landscape" : "poster";
         Assert.Contains($"SlotStyle(\"{style}\", {token}, {token}.{heightMember});", Source("Services/RailSlotTokens.cs"));

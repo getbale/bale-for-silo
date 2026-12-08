@@ -18,15 +18,15 @@ public sealed partial class PageFrame
     private void PrepareCompactHero(NavigationEventArgs navigation)
     {
 #if DEBUG_SERVER
-        if (!DebugLayoutPreview.UseSharedHero || !ReferenceEquals(Window.Current?.Content, this)) return;
+        if (!LayoutV2.Enabled || !ReferenceEquals(Window.Current?.Content, this)) return;
 
         Background ??= new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Black);
         var previous = _current?.Child;
-        _compactFade = (previous is ShellPage && navigation.Content is DetailPage { CompactLayout: true })
-            || (previous is DetailPage { CompactLayout: true } && navigation.Content is ShellPage);
-        if (navigation.Content is DetailPage { CompactLayout: true } detail)
+        _compactFade = (previous is ShellPage && navigation.Content is DetailPage)
+            || (previous is DetailPage && navigation.Content is ShellPage);
+        if (navigation.Content is DetailPage detail)
         {
-            if (_heroOwner is BrowsePage browse && detail.UsesLayoutV2 == LayoutV2.Enabled
+            if (_heroOwner is BrowsePage browse
                 && navigation.Parameter is LandingDetailEntry entry
                 && HeroLayerHandoff.CanReuse(_heroLayer?.ContentId, entry.ContentId,
                     fromVisibleLanding: previous is ShellPage shell && shell.HasLandingPage(browse)))
@@ -99,13 +99,10 @@ public sealed partial class PageFrame
     private CompactHeroLayer? GetCompactHero(bool create)
     {
 #if DEBUG_SERVER
-        if (create && _heroLayer is null && _heroHost is { } host && DebugLayoutPreview.UseSharedHero)
+        if (create && _heroLayer is null && _heroHost is { } host && LayoutV2.Enabled)
         {
             var hero = new CompactHeroLayer();
-            if (_heroOwner is DetailPage detail ? detail.UsesLayoutV2 : LayoutV2.Enabled)
-                hero.ConfigureV2(LayoutV2.Tokens);
-            else if (DebugLayoutPreview.CompactDetail is { } compact)
-                hero.Configure(compact.Screen);
+            hero.ConfigureV2(LayoutV2.Tokens);
             host.Child = hero;
             _heroLayer = hero;
         }

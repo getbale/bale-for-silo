@@ -141,7 +141,7 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.Equal("7", Setter(panelStyle, "Padding"));
 
         var detailSrc = File.ReadAllText(Path.Combine(XboxSrcRoot, "DetailPage.xaml.cs"));
-        Assert.Contains("MorePopover.Show(state, MoreButton);", detailSrc);
+        Assert.Contains("MorePopover.ShowV2(state, MoreButton, V2PlaybackActions(), preferred);", detailSrc);
         Assert.Contains("return MorePopover.Dismiss();", detailSrc);
         Assert.Contains("FocusAction(MoreButton)", detailSrc);
     }

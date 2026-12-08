@@ -24,32 +24,12 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
     internal string DebugRoute => $"content={_contentId}";
 #endif
 
-    private readonly TitleBlock? _defaultEditorial;
-    private readonly VideoDetailsStrip? _defaultVideoDetails;
-    private TitleBlock Editorial => _defaultEditorial!;
-    private Image TitleLogo => Editorial.Logo;
-    private StackPanel TextTitle => Editorial.HeadingGroup;
-    private TextBlock CreditLine => Editorial.Credit;
-
-    private DetailPreviewLayout? CompactDetail { get; } =
-#if DEBUG_SERVER
-        DebugLayoutPreview.CompactDetail;
-#else
-        null;
-#endif
-
     private ItemDetail? _routedEpisode;
     private PlaybackSummaryValues _compactPlayback = PlaybackSummaryValues.Empty;
 
     private CompactHeroLayer? SharedHero(bool create = false) => (Frame as PageFrame)?.GetDetailHero(this, create);
 
-    internal bool UsesLayoutV2 { get; }
-    internal bool CompactLayout => UsesLayoutV2 || CompactDetail is not null;
-
-    private bool UsesSeriesLayout(ItemDetail detail) => CompactLayout ? detail.PlaysEpisodes : detail.IsSeries;
-
-    /// <summary>TvDetailHero's 0.42 sampled-tint strength over black.</summary>
-    private const double TintStrength = 0.42;
+    private static bool UsesSeriesLayout(ItemDetail detail) => detail.PlaysEpisodes;
 
     private readonly Rail _seasonsRail;
     private readonly RailView _episodesRail;
@@ -66,7 +46,6 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
     private SeriesDetailEntry? _routeEntry;
     private Control? _lastFocused;
     private int _episodeLoadVersion;
-    private MaskedArt? _art;
     private List<SeasonView> _tabs = new();
     private SeasonView? _selectedTab;
     // TvItemDetailScreen.kt's isShowingSeriesOverview: a series page's hero shows the series until an
@@ -112,91 +91,24 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
 #if DEBUG_SERVER
         var debugV2 = DebugDetailOpenTiming.Shared.Now();
 #endif
-        UsesLayoutV2 = LayoutV2.Enabled && TryConfigureLayoutV2();
-        if (UsesLayoutV2)
-        {
-            LoadingRing.IsActive = false;
-            LoadingRing.Opacity = 0;
-            LoadingRing.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
-            {
-                if (LoadingRing.Visibility == Visibility.Collapsed)
-                    LoadingSkeleton.Show(LoadingTiles, false, PopulateLoadingDetail);
-            });
-        }
-        if (UsesLayoutV2)
-        {
-            _seasonsRail.Center = false;
-            Seasons.Loaded += OnV2SeasonsLoaded;
-        }
+        ConfigureLayoutV2();
+        _seasonsRail.Center = false;
+        Seasons.Loaded += OnV2SeasonsLoaded;
 #if DEBUG_SERVER
         DebugDetailOpenTiming.Shared.Span("v2setup", debugV2);
 #endif
-        if (!UsesLayoutV2 && CompactDetail is { } compact)
-        {
-            var screen = compact.Screen;
-            Background = null;
-            Wash.Visibility = ArtBox.Visibility = Visibility.Collapsed;
-            Hero.HorizontalAlignment = HorizontalAlignment.Stretch;
-            PlaybackBlock.Height = 0;
-            PlaybackBlock.Margin = new Thickness(0);
-            ActionsRow.Margin = new Thickness(0);
-            Actions.Height = screen.Type.Actions;
-            // The status uses the free space beside the shared strip. Reserve no height in the stack.
-            ActionsRow.Children.Remove(ActionStatus);
-            ActionStatus.Margin = new Thickness(0, screen.StripTop, RailSlotLayout.XboxSafeInset, 0);
-            ActionStatus.Height = screen.Type.VideoDetails;
-            ActionStatus.VerticalAlignment = VerticalAlignment.Top;
-            ActionStatus.HorizontalAlignment = HorizontalAlignment.Right;
-            ActionStatus.TextTrimming = TextTrimming.CharacterEllipsis;
-            ActionStatus.IsHitTestVisible = false;
-            Root.Children.Insert(Root.Children.IndexOf(PageScroller) + 1, ActionStatus);
-            PageScroller.ViewChanged += (_, _) => UpdateCompactHeroScroll();
 
-            // The season band heads the episode row on the Detail line; the rail follows it by the heading gap.
-            EpisodesSection.Margin = new Thickness(0, compact.EpisodePlacement.Gap, 0, 0);
-            SeasonBand.Height = screen.SeasonBandHeight;
-            EpisodeRailBand.Margin = new Thickness(0, screen.HeaderGap, 0, 0);
-            // An empty season keeps the heading and the band with its message inside, as TvItemDetailScreen.kt keeps the
-            // rail footprint and tabs mounted on empty or failed loads: the first screen never changes with the season.
-            _supportingSectionGap = SupportingSections.Spacing;
-            _detailFactsInset = DetailsSection.Margin;
-            SupportingSections.Spacing = 0;
-        }
-
-        _episodesRail = AttachDetailRail(EpisodeShelf, FocusMap.Episodes, LayoutV2.Wide, RailSlotLayout.HomeLandscape,
+        _episodesRail = AttachDetailRail(EpisodeShelf, FocusMap.Episodes, LayoutV2.Wide,
             item => { if (item is EpisodeView episode) _ = PlayEpisodeAsync(episode); }, () => ScrollTo(0));
         _episodesRail.ItemFocused += (_, item) => OnEpisodeFocused(item as EpisodeView);
         _episodesRail.ReleaseUnboundCard = item => (item as EpisodeView)?.ReleaseStill();
         _episodesRail.EdgeReached += RetryEpisodeNeighbour;
-        var compactCast = RailSlotLayout.HomePoster with { CardHeight = RailSlotLayout.HomePoster.CardWidth };
-        _castRail = AttachDetailRail(CastSection, CastZone, LayoutV2.Cast, compactCast, item => _ = OpenCastAsync(item));
-        _trailersRail = AttachDetailRail(TrailersSection, TrailersZone, LayoutV2.Wide, RailSlotLayout.HomeLandscape,
+        _castRail = AttachDetailRail(CastSection, CastZone, LayoutV2.Cast, item => _ = OpenCastAsync(item));
+        _trailersRail = AttachDetailRail(TrailersSection, TrailersZone, LayoutV2.Wide,
             item => { if (item is TrailerView view) _ = PlayTrailerAsync(view.Card, view); });
-        _similarRail = AttachDetailRail(SimilarSection, SimilarZone, LayoutV2.Poster, RailSlotLayout.HomePoster, OpenSimilar);
-        _collectionsRail = AttachDetailRail(CollectionsSection, CollectionsZone, LayoutV2.Poster, RailSlotLayout.HomePoster, OpenCollectionsItem);
+        _similarRail = AttachDetailRail(SimilarSection, SimilarZone, LayoutV2.Poster, OpenSimilar);
+        _collectionsRail = AttachDetailRail(CollectionsSection, CollectionsZone, LayoutV2.Poster, OpenCollectionsItem);
 
-        if (!CompactLayout)
-        {
-            _defaultEditorial = new TitleBlock { HorizontalAlignment = HorizontalAlignment.Left };
-            _defaultVideoDetails = new VideoDetailsStrip();
-            Hero.Children.Insert(0, _defaultEditorial);
-            AttachSynopsis(_defaultEditorial);
-            PlaybackBlock.Children.Add(_defaultVideoDetails);
-            _defaultVideoDetails.UsePlaybackSummary();
-            TitleLogo.ImageOpened += OnLogoOpened;
-            TitleLogo.ImageFailed += OnLogoFailed;
-            _logoGrace.Tick += OnLogoGrace;
-        }
-        if (!UsesLayoutV2)
-        {
-            ActionButton.Attach(StartOverButton);
-            ActionButton.Attach(EditionSelector);
-            ActionButton.Attach(VersionSelector);
-            ActionButton.Attach(AudioSelector);
-            ActionButton.Attach(SubtitleSelector);
-            ActionButton.Attach(WatchlistButton);
-            ActionButton.Attach(MoreButton);
-        }
         SynopsisReader.Dismissed += RestoreSynopsisFocus;
         SelectorMenu.Chosen += OnPlaybackOptionChosen;
         SelectorMenu.Dismissed += DismissSelectorMenu;
@@ -315,8 +227,7 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
             return;
         }
 
-        LoadingRing.Visibility = Visibility.Visible;
-        LoadingSkeleton.Show(LoadingTiles, UsesLayoutV2, PopulateLoadingDetail);
+        LoadingSkeleton.Show(LoadingTiles, true, PopulateLoadingDetail);
 #if DEBUG_SERVER
         _debugLoadState = "loading";
         DebugDetailOpenTiming.Shared.At("loadStart");
@@ -355,7 +266,7 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
                     if (!_active) return;
                     if (parent.IsSeries)
                     {
-                        if (CompactLayout && detail.Type == "episode") _routedEpisode = detail;
+                        if (detail.Type == "episode") _routedEpisode = detail;
                         detail = parent;
                         entry = redirect;
                     }
@@ -384,7 +295,7 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
             ShowSupportingSections(detail);
 #endif
             // TvItemDetailViewModel loads recommendations after publishing the hero, never in its critical path.
-            LoadingRing.Visibility = Visibility.Collapsed;
+            LoadingSkeleton.Show(LoadingTiles, false, PopulateLoadingDetail);
             _ = LoadSimilarAsync(detail);
             // A new load shows no collections row until its own read answers (TvItemDetailViewModel.loadDetail).
             ShowCollections(null);
@@ -417,53 +328,14 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         }
         finally
         {
-            LoadingRing.Visibility = Visibility.Collapsed;
+            LoadingSkeleton.Show(LoadingTiles, false, PopulateLoadingDetail);
         }
     }
 
     private void ShowHero(ItemDetail detail)
     {
-        if (CompactLayout)
-        {
-            PublishCompactHero(detail);
-        }
-        else
-        {
-            _logoGrace.Stop();
-            Editorial.SetTitle(detail.Title, detail.Subtitle);
-            TitleLogo.Opacity = 0;
-            TextTitle.Opacity = detail.LogoUrl is null ? 1 : 0;
-            if (detail.LogoUrl is { } logo)
-            {
-                TitleLogo.Source = Artwork.Load(logo, width: (int)TitleLogo.MaxWidth, height: (int)TitleLogo.MaxHeight,
-                    priority: true, owner: _artworkOwner, kind: "logo");
-#if DEBUG_SERVER
-                DebugDetailOpenTiming.Shared.ArtRequested(logo: true);
-#endif
-                _logoGrace.Start();
-            }
-
-            // Only a series fixes the slots in the default layout.
-            Editorial.OverviewButton.Height = detail.IsSeries ? 56 : double.NaN;
-            CreditLine.Margin = new Thickness(0, detail.IsSeries ? 13 : 6, 0, 0);
-            PlaybackBlock.Margin = new Thickness(0, detail.IsSeries ? 4 : 6, 0, 0);
-            ActionsRow.Margin = new Thickness(0, detail.IsSeries ? 13 : 19, 0, 0);
-            ShowEditorial(detail, null);
-            Editorial.SetCredit(detail.CreditLine);
-            SetPageTint(null);
-            if (detail.BackdropUrl is { } backdrop)
-            {
-                _art?.Show(backdrop);
-                _ = TintFromAsync(backdrop);
-            }
-#if DEBUG_SERVER
-            DebugDetailOpenTiming.Shared.MarkHero();
-#endif
-        }
-
+        PublishCompactHero(detail);
         ShowPlayback();
-        // TvItemDetailScreen.kt reserves 170dp so episode labels never shift the round actions.
-        if (!UsesLayoutV2) PlayButton.Width = detail.IsSeries ? 170 : double.NaN;
         ShowFlags(detail.Flags);
     }
 
@@ -505,18 +377,9 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
     /// </summary>
     private void ShowEditorial(ItemDetail detail, EpisodeCard? episode)
     {
-        if (CompactLayout)
-        {
-            var routedEpisode = episode is null ? _routedEpisode : null;
-            UpdateSynopsisReader(detail, episode, routedEpisode);
-            SharedHero()?.ShowEditorial(detail, episode, routedEpisode);
-            RefreshSynopsisFocus();
-            return;
-        }
-        Editorial.SetMetadata(detail.ContentRating, episode?.HeroFacts ?? detail.Facts, detail.Ratings, episode?.HeroTokens ?? detail.SourceTokens);
-        UpdateSynopsisReader(detail, episode);
-        Editorial.SetOverview(episode is null ? detail.Overview
-            : string.IsNullOrWhiteSpace(episode.Overview) ? null : episode.HeroSynopsis);
+        var routedEpisode = episode is null ? _routedEpisode : null;
+        UpdateSynopsisReader(detail, episode, routedEpisode);
+        SharedHero()?.ShowEditorial(detail, episode, routedEpisode);
         RefreshSynopsisFocus();
     }
 
@@ -531,8 +394,7 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
             return;
         }
 
-        if (UsesLayoutV2) ShowV2Play(detail);
-        else PlayLabel.Text = Core.Detail.PlayLabel.For(detail, _playEpisode);
+        ShowV2Play(detail);
         StartOverButton.Visibility = Core.Detail.PlayLabel.ResumeFor(detail, _playEpisode) is > 0 ? Visibility.Visible : Visibility.Collapsed;
         var targetId = detail.PlaysEpisodes ? _playEpisode?.ContentId : null;
         if (_nextUpPlaybackTargetId != targetId)
@@ -595,49 +457,18 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
             automaticAudioResolutionKnown: _audioSelectionCapabilities is not null,
             automaticAudioTrackOrdinal: automaticAudio, subtitleAutoContext: _subtitleAutoContext,
             selectedEditionId: selection.EditionId);
-        if (CompactLayout)
-        {
-            _compactPlayback = values;
-            SharedHero()?.ShowPlayback(values);
-        }
-        else _defaultVideoDetails!.ShowPlayback(values);
+        _compactPlayback = values;
+        SharedHero()?.ShowPlayback(values);
         ShowSelectorDescriptions(values);
     }
 
     private void ShowFlags(ItemFlags flags)
     {
-        if (UsesLayoutV2)
+        if (_v2WatchlistAdd is { } add && _v2WatchlistAdded is { } added)
         {
-            if (_v2WatchlistAdd is { } add && _v2WatchlistAdded is { } added)
-            {
-                add.Visibility = flags.InWatchlist ? Visibility.Collapsed : Visibility.Visible;
-                added.Visibility = flags.InWatchlist ? Visibility.Visible : Visibility.Collapsed;
-            }
+            add.Visibility = flags.InWatchlist ? Visibility.Collapsed : Visibility.Visible;
+            added.Visibility = flags.InWatchlist ? Visibility.Visible : Visibility.Collapsed;
         }
-        else
-        {
-            WatchlistIcon.Fill = flags.InWatchlist ? new SolidColorBrush(WatchlistButton.FocusState == FocusState.Unfocused ? Colors.White : Colors.Black) : null;
-            AutomationProperties.SetName(WatchlistButton, flags.InWatchlist ? "Remove from watchlist" : "Add to watchlist");
-        }
-    }
-
-    private Task TintFromAsync(Uri backdrop)
-    {
-        AmbientTint.Apply(Wash, backdrop, tint =>
-        {
-            if (_detail?.BackdropUrl == backdrop) SetPageTint(tint);
-        });
-        return Task.CompletedTask;
-    }
-
-    private void SetPageTint(Color? sampled)
-    {
-        // TvItemDetailScreen.tvDetailPageSurfaceColor: one opaque tint * 0.42, never a gradient.
-        byte Channel(double value) => (byte)Math.Round(value * TintStrength * 255);
-        var color = sampled is { } tint
-            ? Color.FromArgb(255, Channel(tint.R / 255d), Channel(tint.G / 255d), Channel(tint.B / 255d))
-            : Color.FromArgb(255, Channel(0.04), Channel(0.12), Channel(0.14));
-        Wash.Fill = new SolidColorBrush(color);
     }
 
     private async Task LoadSeasonsAsync(DetailFeed feed, ItemDetail detail, SeriesDetailEntry? entry, bool? seriesOverview = null)
@@ -768,17 +599,15 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
     private void ApplySeasonTab(ToggleButton tab, SeasonView view)
     {
         tab.IsChecked = ReferenceEquals(view, _selectedTab);
-        if (UsesLayoutV2) ApplyV2SeasonTab(tab, view);
-        else tab.Content = view.Title;
+        ApplyV2SeasonTab(tab, view);
     }
 
     private void ShowCast(ItemDetail detail)
     {
         CastSection.Visibility = detail.ShowsSupportingSections && detail.Cast.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         // TvCastCrewSection.kt caps the rail at 24 people, preserving the server's cast order.
-        CastSection.ItemsSource = detail.Cast.Take(24).Select(member => new CastView(member, _artworkOwner, CastSection.CardWidth, CompactLayout)).ToList();
+        CastSection.ItemsSource = detail.Cast.Take(24).Select(member => new CastView(member, _artworkOwner, CastSection.CardWidth, true)).ToList();
         CastSection.SetLayoutV2ItemCount(_castRail.Count);
-        if (!UsesLayoutV2) VisualStateManager.GoToState(this, UsesSeriesLayout(detail) ? "SeriesBody" : "LeafBody", useTransitions: false);
     }
 
     private static bool IsWithin(DependencyObject? element, DependencyObject ancestor)
@@ -815,41 +644,10 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         }
 
         if (item.Content is TrailerView) CardCaptionScroll.FocusChanged(item, root, focused);
-        if (UsesLayoutV2)
-        {
-            if (item.Content is TrailerView) ApplyTrailerFocus(root, focused);
-            else CardFocus.ApplyRingOnly(item, focused);
-            if (root.FindName("ExploreAll") is Control surface)
-                VisualStateManager.GoToState(surface, focused ? "Focused" : "Resting", false);
-            return;
-        }
-
-        if (item.Content is EpisodeView)
-        {
-            CardFocus.Apply(item, focused);
-        }
-        else if (item.Content is TrailerView)
-        {
-            ApplyTrailerFocus(root, focused);
-        }
-        else if (item.Content is CollectionExploreAllView)
-        {
-            // SectionExploreAllCard.swift:39 uses the shared poster lift.
-            CardFocus.Apply(item, focused);
-            if (root.FindName("ExploreAll") is Control surface) VisualStateManager.GoToState(surface, focused ? "Focused" : "Resting", false);
-        }
-        else if (item.Content is CardView)
-        {
-            CardFocus.Apply(item, focused);
-        }
-        else if (item.Content is CastView)
-        {
-            CardFocus.Apply(item, focused);
-            if (root.FindName("CastName") is TextBlock name)
-            {
-                name.Foreground = new SolidColorBrush(Color.FromArgb(focused ? (byte)255 : (byte)0xE0, 255, 255, 255));
-            }
-        }
+        if (item.Content is TrailerView) ApplyTrailerFocus(root, focused);
+        else CardFocus.ApplyRingOnly(item, focused);
+        if (root.FindName("ExploreAll") is Control surface)
+            VisualStateManager.GoToState(surface, focused ? "Focused" : "Resting", false);
     }
 
     private async void OnPlayClick(object sender, RoutedEventArgs e)
@@ -918,8 +716,7 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
             ShowGoToSeries: hasSeries);
         _lastFocused = MoreButton;
         PageScroller.IsEnabled = false;
-        if (UsesLayoutV2) MorePopover.ShowV2(state, MoreButton, V2PlaybackActions(), preferred);
-        else MorePopover.Show(state, MoreButton);
+        MorePopover.ShowV2(state, MoreButton, V2PlaybackActions(), preferred);
     }
 
     private void OnMoreActionSelected(Controls.DetailMoreAction action)
@@ -1131,11 +928,8 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
 
     private void ShowError(string message)
     {
-        if (CompactLayout)
-        {
-            AttachSynopsis(null);
-            (Frame as PageFrame)?.ClearDetailHero(this);
-        }
+        AttachSynopsis(null);
+        (Frame as PageFrame)?.ClearDetailHero(this);
         ErrorText.Text = message;
         PageScroller.Visibility = Visibility.Collapsed;
         ErrorPanel.Visibility = Visibility.Visible;

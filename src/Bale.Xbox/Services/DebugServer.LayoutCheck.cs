@@ -83,7 +83,6 @@ internal sealed partial class DebugServer
                 parts = browse.DebugLayoutCheckParts(landing);
                 break;
             case DetailPage detail:
-                if (!detail.UsesLayoutV2) return ("409 Conflict", "this Detail page fell back to layout v1 (see the log)\n");
                 if (forced is LayoutCheckPage.Home or LayoutCheckPage.Library or LayoutCheckPage.ForYou)
                     return ("409 Conflict", $"page={requested}, but the app shows Detail\n");
                 parts = detail.DebugLayoutCheckParts();

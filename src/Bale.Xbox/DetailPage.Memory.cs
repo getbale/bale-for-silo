@@ -29,10 +29,9 @@ public sealed partial class DetailPage
         finally { _artworkOwner.PreparingFromDisk = false; }
     }
 
-    private RailView AttachDetailRail(MediaRail section, string zone, RailSlotLayout v2, RailSlotLayout compact,
+    private RailView AttachDetailRail(MediaRail section, string zone, RailSlotLayout slots,
         Action<object> invoke, Action? enter = null)
     {
-        var slots = UsesLayoutV2 ? v2 : CompactLayout ? compact : section.FixedCardSlots(LayoutV2.Tokens.Platform.Width);
         var rail = section.UseModelView(slots)!;
         section.AttachModel();
         rail.SuppressEntryRedirect = () => true;
@@ -139,7 +138,7 @@ public sealed partial class DetailPage
         if (_active || _playbackTreeTornDown || _playbackTreeReturn is not { } receipt) return;
         // Close artwork and remove every rail ItemsSource, then sever the remaining hero/section/root
         // trees before decoder allocation. Usually Unloaded has already retired the page; repeat safely.
-        RetireDetail(); // Also handles a deferred Unloaded after PageFrame removed its fade slot.
+        if (!_active) RetireDetail(); // Also handles a deferred Unloaded after PageFrame removed its fade slot.
         Hero.Children.Clear();
         SupportingSections.Children.Clear();
         PageContent.Children.Clear();
@@ -158,7 +157,6 @@ public sealed partial class DetailPage
         Log.Info($"Detail art release hr=0x{unchecked((uint)ex.HResult):X8}"));
     private readonly CancellationTokenSource _pageWork = new();
     private readonly CancellationToken _pageCancellation;
-    private readonly DispatcherTimer _logoGrace = new() { Interval = TimeSpan.FromMilliseconds(350) };
 
     private void OnDetailLoaded(object sender, RoutedEventArgs args)
     {
@@ -166,43 +164,7 @@ public sealed partial class DetailPage
         DebugDetailOpenTiming.Shared.At("loaded");
 #endif
         if (_artworkOwner.IsClosed) return;
-        if (CompactLayout)
-        {
-            if (_detail is { } detail) PublishCompactHero(detail);
-            return;
-        }
-        try
-        {
-            Editorial.AttachTitleShadows();
-            _art ??= new MaskedArt(ArtBox, detail: true);
-            if (_detail?.BackdropUrl is { } pending) _art.Show(pending);
-        }
-        catch (Exception ex) { Log.Error("Detail art", ex); }
-    }
-
-    private void OnLogoGrace(object? sender, object args)
-    {
-        _logoGrace.Stop();
-        if (TitleLogo.Opacity == 0) TextTitle.Opacity = 1;
-    }
-
-    private void OnLogoOpened(object sender, RoutedEventArgs args)
-    {
-#if DEBUG_SERVER
-        DebugDetailOpenTiming.Shared.MarkArt(logo: true);
-#endif
-        _logoGrace.Stop();
-        TitleLogo.Opacity = 1;
-        TextTitle.Opacity = 0;
-    }
-
-    private void OnLogoFailed(object sender, ExceptionRoutedEventArgs args)
-    {
-#if DEBUG_SERVER
-        DebugDetailOpenTiming.Shared.MarkArt(logo: true);
-#endif
-        _logoGrace.Stop();
-        TextTitle.Opacity = 1;
+        if (_detail is { } detail) PublishCompactHero(detail);
     }
 
     private void OnDetailUnloaded(object sender, RoutedEventArgs args)
@@ -211,12 +173,6 @@ public sealed partial class DetailPage
         StopSeasonTabMotions();
         // Unloaded follows PageFrame's outgoing fade. A temporary unload of the active page is
         // reversible; navigation away is terminal because Detail uses data-only return entries.
-        if (_active)
-        {
-            _art?.Dispose();
-            _art = null;
-            return;
-        }
         RetireDetail();
     }
 
@@ -224,15 +180,6 @@ public sealed partial class DetailPage
     {
         if (_artworkOwner.IsClosed) return;
         var released = _artworkOwner.Close() + UiResidency.RetirePage(this);
-        _art = null;
-        if (!CompactLayout)
-        {
-            _logoGrace.Stop();
-            _logoGrace.Tick -= OnLogoGrace;
-            TitleLogo.ImageOpened -= OnLogoOpened;
-            TitleLogo.ImageFailed -= OnLogoFailed;
-            TitleLogo.Source = null;
-        }
 
         // Retire the bounded pools and their bound artwork before the decoder allocates.
         Seasons.ItemsSource = null;

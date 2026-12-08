@@ -21,7 +21,7 @@ public sealed partial class DetailPage
 
     private CardView DetailPoster(MediaCard card, string title, bool hasCardMenu = true) =>
         new(card, title, DetailPosterWidth, DetailPosterHeight, MediaCardKind.DetailPoster, owner: _artworkOwner,
-            layout: UsesLayoutV2 ? LayoutV2.Tokens : null) { HasCardMenu = hasCardMenu };
+            layout: LayoutV2.Tokens) { HasCardMenu = hasCardMenu };
 
     private readonly RailView _collectionsRail;
     private List<BrowseTileView> _collectionTiles = [];
@@ -130,7 +130,7 @@ public sealed partial class DetailPage
             if (index >= 0)
             {
                 children.RemoveAt(index);
-                UpdateCompactSupportingGaps();
+                UpdateV2SupportingGaps();
             }
             return;
         }
@@ -143,7 +143,7 @@ public sealed partial class DetailPage
         if (index >= 0) children.RemoveAt(index);
         var target = afterCast ? children.IndexOf(CastSection) + 1 : children.IndexOf(SimilarSection);
         children.Insert(target, CollectionsSection);
-        UpdateCompactSupportingGaps();
+        UpdateV2SupportingGaps();
     }
 
     private bool IsCollectionsItem(object item) =>

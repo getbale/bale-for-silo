@@ -36,7 +36,7 @@ public sealed partial class DetailPage
 
     private List<EpisodeView> MakeEpisodeViews(IEnumerable<EpisodeCard> episodes) =>
         episodes.Select(episode => new EpisodeView(episode, episode.ContentId == _playEpisode?.ContentId, _artworkOwner,
-            _episodesRail.Layout.CardWidth, _episodesRail.Layout.CardHeight, UsesLayoutV2, _detail, _episodeTitleArt, _episodeImages)).ToList();
+            _episodesRail.Layout.CardWidth, _episodesRail.Layout.CardHeight, true, _detail, _episodeTitleArt, _episodeImages)).ToList();
 
     private void PublishEpisodeWindow(int shown, EpisodeView? anchor)
     {

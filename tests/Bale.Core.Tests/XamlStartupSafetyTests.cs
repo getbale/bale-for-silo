@@ -458,8 +458,8 @@ public sealed class XamlStartupSafetyTests
         var gradientBitmap = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "GradientBitmap.cs"));
         Assert.Contains("enum Mode : uint { Gradient, Opaque, Mask, RadialMask }", gradientBitmap);
 
-        // Movie/Series Detail and Request Detail share SkylineDetailArtBoxStyle; Requests hub and Person are untouched.
-        foreach (var page in new[] { "DetailPage.xaml", "RequestDetailPage.xaml" })
+        // The shared Detail hero and Request Detail use SkylineDetailArtBoxStyle.
+        foreach (var page in new[] { "Controls/CompactHeroLayer.xaml", "RequestDetailPage.xaml" })
         {
             var xaml = XDocument.Load(Path.Combine(XboxXamlRoot, page));
             var artBox = xaml.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == "ArtBox");
@@ -563,9 +563,10 @@ public sealed class XamlStartupSafetyTests
         var detail = Source("DetailPage.xaml.cs");
         Assert.Contains("SharedHero()?.ShowPlayback(values);", detail);
         Assert.Contains("keepLandingArt: (Frame as PageFrame)?.KeepsLandingArt(this) == true", detail);
-        Assert.Contains("EpisodesSection.Margin = new Thickness(0, compact.EpisodePlacement.Gap, 0, 0);", detail);
-        Assert.Contains("EpisodeRailBand.Margin = new Thickness(0, screen.HeaderGap, 0, 0);", detail);
-        Assert.Contains("SupportingSections.Spacing = 0;", detail);
+        var layout = Source("DetailPage.LayoutV2.cs");
+        Assert.Contains("EpisodesSection.Margin = LayoutV2.TopGap(tokens.DetailLeadGap);", layout);
+        Assert.Contains("EpisodeRailBand.Margin = LayoutV2.TopGap(tokens.SeasonRailGap);", layout);
+        Assert.Contains("SupportingSections.Spacing = 0;", layout);
         // The season band heads the episode row (no "Episodes" text). An empty season keeps the band, its message inside
         // (TvItemDetailScreen.kt), so a series page's supporting rows always follow it and only a leaf page's first row
         // takes the Detail line.
@@ -573,13 +574,9 @@ public sealed class XamlStartupSafetyTests
         Assert.DoesNotContain(XDocument.Load(Path.Combine(XboxXamlRoot, "DetailPage.xaml")).Descendants(),
             element => (string?)element.Attribute(Xaml + "Name") == "EpisodeHeading");
         Assert.DoesNotContain("SeasonBand.Children.Add(NoEpisodes);", detail);
-        Assert.Contains("AttachDetailRail(EpisodeShelf, FocusMap.Episodes, LayoutV2.Wide, RailSlotLayout.HomeLandscape", detail);
-        Assert.Contains("AttachDetailRail(TrailersSection, TrailersZone, LayoutV2.Wide, RailSlotLayout.HomeLandscape", detail);
-        var sections = Source("DetailPage.Sections.cs");
-        Assert.Contains("var leaf = !UsesSeriesLayout(detail);", sections);
-        Assert.Contains("var firstLeafSection = leaf;", sections);
-        Assert.Contains("gap = placement.Gap;", sections);
-        Assert.Contains("RailSlotLayout.HomeLandscape.CardHeight", sections);
+        Assert.Contains("AttachDetailRail(EpisodeShelf, FocusMap.Episodes, LayoutV2.Wide,", detail);
+        Assert.Contains("AttachDetailRail(TrailersSection, TrailersZone, LayoutV2.Wide,", detail);
+        Assert.Contains("UpdateV2SupportingGaps();", Source("DetailPage.Sections.cs"));
         Assert.DoesNotContain("TitleScale", title);
     }
 
