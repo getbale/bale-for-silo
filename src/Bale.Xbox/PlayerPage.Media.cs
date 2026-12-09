@@ -399,32 +399,40 @@ public sealed partial class PlayerPage
                 // playing track's format is fed into the stream Media Foundation already plays (SwitchOriginalAudioAsync).
                 // Packaged deliveries (remux, HLS, transcode) carry one audio stream and never set it.
                 media.AudioSwitchInPlace = attempt.Plan?.Delivery == "original_http";
+                var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;
+                var pcmUniformType = true;
+                var trueHdDecoder = true;
 #if DEBUG_SERVER
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
                     media.AudioSwitchInPlace = false;
                     Log.Info("player: ffmpeg-tune switchinplace=off leaves bale_audio_switch_in_place unset (no feed switch)");
                 }
-                if (media.AudioSwitchInPlace && attempt.FfmpegTuning.DolbyUniformType > 0)
+                if (attempt.FfmpegTuning.DolbyUniformType is { } dolbyOverride)
                 {
-                    // Wrapper bale.103: every Dolby track declares one type, so Dolby picks pass the feed's format check.
-                    config.FFmpegOptions["bale_dolby_uniform_type"] = attempt.FfmpegTuning.DolbyUniformType.ToString(CultureInfo.InvariantCulture);
-                    Log.Info($"player: ffmpeg-tune dolbytype={attempt.FfmpegTuning.DolbyUniformType} sets bale_dolby_uniform_type");
+                    dolbyUniformType = dolbyOverride;
+                    Log.Info($"player: ffmpeg-tune dolbytype={(dolbyOverride > 0 ? dolbyOverride.ToString(CultureInfo.InvariantCulture) : "off")}");
                 }
-                if (media.AudioSwitchInPlace && attempt.FfmpegTuning.PcmUniformType)
+                if (attempt.FfmpegTuning.PcmUniformTypeOff)
                 {
-                    // Wrapper bale.104: every decoded track is output as one PCM type, so decoded picks pass the feed's check.
-                    config.FFmpegOptions["bale_pcm_uniform_type"] = "1";
-                    Log.Info("player: ffmpeg-tune pcmtype=on sets bale_pcm_uniform_type=1");
+                    pcmUniformType = false;
+                    Log.Info("player: ffmpeg-tune pcmtype=off leaves bale_pcm_uniform_type unset");
                 }
-                if (attempt.FfmpegTuning.TrueHdDecoder)
+                if (attempt.FfmpegTuning.TrueHdDecoderOff)
                 {
-                    // Wrapper bale.108: TrueHD goes through bale_gpu's decoder (bale_truehd) instead of FFmpeg's.
-                    config.FFmpegOptions["bale_truehd_decoder"] = "1";
-                    Log.Info("player: ffmpeg-tune truehd=on sets bale_truehd_decoder=1");
+                    trueHdDecoder = false;
+                    Log.Info("player: ffmpeg-tune truehd=off leaves bale_truehd_decoder unset (FFmpeg's TrueHD decoder)");
                 }
 #endif
-                if (media.AudioSwitchInPlace) config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
+                if (media.AudioSwitchInPlace)
+                {
+                    config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
+                    // Every Dolby track declares one type and every decoded track one PCM type, so picks stay feed switches.
+                    if (dolbyUniformType > 0)
+                        config.FFmpegOptions[FfmpegAudioSwitch.DolbyUniformTypeKey] = dolbyUniformType.ToString(CultureInfo.InvariantCulture);
+                    if (pcmUniformType) config.FFmpegOptions[FfmpegAudioSwitch.PcmUniformTypeKey] = "1";
+                }
+                if (trueHdDecoder) config.FFmpegOptions[FfmpegAudioSwitch.TrueHdDecoderKey] = "1";
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward

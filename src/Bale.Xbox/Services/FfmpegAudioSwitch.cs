@@ -14,6 +14,19 @@ internal static class FfmpegAudioSwitch
     /// <summary>The FFmpeg option that enables the feed switch (set at open; ffmpeg-tune switchinplace=off leaves it unset).</summary>
     internal const string InPlaceKey = "bale_audio_switch_in_place";
 
+    /// <summary>Wrapper bale.103 key, release value 2 with the feed: every Dolby track is declared as E-AC-3 at the file's
+    /// largest Dolby channel count, so Dolby picks (AC-3/E-AC-3, 5.1/7.1) stay feed switches (owner, 2026-12-09).</summary>
+    internal const string DolbyUniformTypeKey = "bale_dolby_uniform_type";
+    internal const int ReleaseDolbyUniformType = 2;
+
+    /// <summary>Wrapper bale.104 key, release value 1 with the feed: decoded audio (TrueHD, DTS, FLAC, PCM) is output as
+    /// float 48 kHz 7.1, so decoded picks stay feed switches (owner, 2026-12-09).</summary>
+    internal const string PcmUniformTypeKey = "bale_pcm_uniform_type";
+
+    /// <summary>Wrapper bale.108 key, release value 1 on every FFmpeg open: TrueHD is decoded by bale_gpu's own decoder
+    /// (bale_truehd) instead of FFmpeg's (owner, 2026-12-09).</summary>
+    internal const string TrueHdDecoderKey = "bale_truehd_decoder";
+
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's
     // mutex and stops the packet reader synchronously, so callers run it off the UI thread.
     // Feed the audio stream Media Foundation already plays from the track with this container audio ordinal.

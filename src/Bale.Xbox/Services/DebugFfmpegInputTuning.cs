@@ -12,8 +12,8 @@ internal sealed record DebugFfmpegInputTuning(bool? ReadAhead = null, int? ReadS
     int? DecoderUseMaxResolution = null, int? DecoderMaxDpbCount = null, DebugFilmGrain? FilmGrain = null, bool? HdrSupport = null,
     DebugFfmpegDecoder? Decoder = null, DebugToneMap? ToneMap = null, bool? ColorInfo = null, bool? FastSeek = null,
     bool? DecoderPoolFromStream = null, int? SdrWhiteNits = null, int? DecoderThreads = null, bool SoftwareFallback = false,
-    bool D3d12Probe = false, bool AudioSwitchInPlaceOff = false, int DolbyUniformType = 0, bool PcmUniformType = false,
-    bool TrueHdDecoder = false)
+    bool D3d12Probe = false, bool AudioSwitchInPlaceOff = false, int? DolbyUniformType = null, bool PcmUniformTypeOff = false,
+    bool TrueHdDecoderOff = false)
 {
     internal const int MinimumReadSize = 16 * 1024;
     internal const int MaximumReadSize = 1024 * 1024;
@@ -29,7 +29,7 @@ internal sealed record DebugFfmpegInputTuning(bool? ReadAhead = null, int? ReadS
     // Keep the extra native packet queue below its 100 MB / 60 s defaults on Xbox.
     internal const long ReadAheadCapBytes = 64L * 1024 * 1024;
     internal static readonly TimeSpan ReadAheadCapDuration = TimeSpan.FromSeconds(30);
-    internal const string Usage = "expected [decoder=auto|system|software|default] (debug-only FFmpeg route; auto=FFmpeg D3D11 or software fallback; default=production decoder; software also takes H.264/HEVC/VP9 past the hardware decoder) [switchinplace=on|off|default] (wrapper 2.1.0-bale.100: release sets bale_audio_switch_in_place=1 on direct plays of the original and a mid-play audio pick of the same format feeds the playing stream without a Media Foundation switch; off leaves the key unset and skips the feed; on=default=release) [truehd=on|off|default] (wrapper 2.1.0-bale.108: bale_truehd_decoder=1, Dolby TrueHD decoded by bale_gpu instead of FFmpeg; off=default=release, key unset) [pcmtype=on|off|default] (wrapper 2.1.0-bale.104: bale_pcm_uniform_type=1 on direct plays of the original; decoded audio output as float 48 kHz 7.1, so decoded audio picks feed without a Media Foundation switch; off=default=release, key unset) [dolbytype=1|2|off|default] (wrapper 2.1.0-bale.103: bale_dolby_uniform_type on direct plays of the original; 1 = AC-3 declared as E-AC-3, 2 = also at the largest Dolby channel count, so Dolby audio picks feed without a Media Foundation switch; off=default=release, key unset) [d3d12probe=on|off|default] (wrapper 2.1.0-bale.82+, own 11_0 device since bale.83: log per hardware video stream whether D3D12 video decode supports it; decoding unchanged; off=default) [swfallback=on|off|default] (H.264/HEVC/VP9 the console's decoder can't take (size, H.264 High 10/4:2:2/4:4:4, HEVC RExt/12-bit, VP9 profile 1/3) decode in FFmpeg software even past the release bounds (the claimed envelopes; 4:2:2/4:4:4 up to 30 fps), which release refuses, through the route's console stage; off=default) [threads=0..16|default] (software video: FFmpeg decoder threads; 0=default=logical CPU count) [tonemap=off|bt2390|hable|default] (requires decoder=auto in the same tuning and wrapper 2.1.0-bale.25+) [colorinfo=on|off|default] (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+) [readahead=on|off|default] [readsize=16384..1048576|default] [prefetch=2..16|default] [buffer=0..5000|default] (MediaStreamSource.BufferTime ms) [ahead=0..64|default] [delay=0..64|default] [prio=0..2|default] (0=off, 1=above normal, 2=highest) [maxres=0|1|default] [dpb=0..16|default] (system video only; 0=unset) [hdr=on|off|default] (default=Automatic) [fastseek=on|off|default] (wrapper General.FastSeek; default=on, off=upstream backward seek) [pool=stream|ffmpeg|default] (d3d11va pool sized from the stream: HEVC 2.1.0-bale.68+, H.264/VP9 bale.69+; debug default on for HEVC only; ffmpeg = FFmpeg's pool) [white=80..400|default] (SDR white in nits for the console tone map and rav1g's display pass, wrapper 2.1.0-bale.77+; wins over the device's SDR Brightness; default = that setting) [grain=dav1d|d3d11|off|on|default] (software video only; default=GPU (d3d11), on/dav1d=dav1d, off=export-only; wrapper 2.1.0-bale.10+); software AV1 uses D3D11 CPU output; omitted keys keep their overrides; default restores the release setting (buffer=1000 for software video; software video: ahead=16, buffer=1000 ms, delay unset; above 1080p ahead=8, buffer=500 ms, delay=6; prio and threads unset; system video: maxres/dpb unset)";
+    internal const string Usage = "expected [decoder=auto|system|software|default] (debug-only FFmpeg route; auto=FFmpeg D3D11 or software fallback; default=production decoder; software also takes H.264/HEVC/VP9 past the hardware decoder) [switchinplace=on|off|default] (wrapper 2.1.0-bale.100: release sets bale_audio_switch_in_place=1 on direct plays of the original and a mid-play audio pick of the same format feeds the playing stream without a Media Foundation switch; off leaves the key unset and skips the feed; on=default=release) [truehd=on|off|default] (wrapper 2.1.0-bale.108: release sets bale_truehd_decoder=1, Dolby TrueHD decoded by bale_gpu instead of FFmpeg; off leaves it unset (FFmpeg's decoder); on=default=release) [pcmtype=on|off|default] (wrapper 2.1.0-bale.104: release sets bale_pcm_uniform_type=1 on direct plays of the original; decoded audio output as float 48 kHz 7.1, so decoded audio picks feed without a Media Foundation switch; off leaves it unset; on=default=release) [dolbytype=1|2|off|default] (wrapper 2.1.0-bale.103: bale_dolby_uniform_type on direct plays of the original; 1 = AC-3 declared as E-AC-3, 2 = also at the largest Dolby channel count, so Dolby audio picks feed without a Media Foundation switch; release = 2; off leaves it unset; default=release) [d3d12probe=on|off|default] (wrapper 2.1.0-bale.82+, own 11_0 device since bale.83: log per hardware video stream whether D3D12 video decode supports it; decoding unchanged; off=default) [swfallback=on|off|default] (H.264/HEVC/VP9 the console's decoder can't take (size, H.264 High 10/4:2:2/4:4:4, HEVC RExt/12-bit, VP9 profile 1/3) decode in FFmpeg software even past the release bounds (the claimed envelopes; 4:2:2/4:4:4 up to 30 fps), which release refuses, through the route's console stage; off=default) [threads=0..16|default] (software video: FFmpeg decoder threads; 0=default=logical CPU count) [tonemap=off|bt2390|hable|default] (requires decoder=auto in the same tuning and wrapper 2.1.0-bale.25+) [colorinfo=on|off|default] (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+) [readahead=on|off|default] [readsize=16384..1048576|default] [prefetch=2..16|default] [buffer=0..5000|default] (MediaStreamSource.BufferTime ms) [ahead=0..64|default] [delay=0..64|default] [prio=0..2|default] (0=off, 1=above normal, 2=highest) [maxres=0|1|default] [dpb=0..16|default] (system video only; 0=unset) [hdr=on|off|default] (default=Automatic) [fastseek=on|off|default] (wrapper General.FastSeek; default=on, off=upstream backward seek) [pool=stream|ffmpeg|default] (d3d11va pool sized from the stream: HEVC 2.1.0-bale.68+, H.264/VP9 bale.69+; debug default on for HEVC only; ffmpeg = FFmpeg's pool) [white=80..400|default] (SDR white in nits for the console tone map and rav1g's display pass, wrapper 2.1.0-bale.77+; wins over the device's SDR Brightness; default = that setting) [grain=dav1d|d3d11|off|on|default] (software video only; default=GPU (d3d11), on/dav1d=dav1d, off=export-only; wrapper 2.1.0-bale.10+); software AV1 uses D3D11 CPU output; omitted keys keep their overrides; default restores the release setting (buffer=1000 for software video; software video: ahead=16, buffer=1000 ms, delay unset; above 1080p ahead=8, buffer=500 ms, delay=6; prio and threads unset; system video: maxres/dpb unset)";
     private static readonly object Gate = new();
     private static DebugFfmpegInputTuning _current = new();
 
@@ -105,9 +105,9 @@ internal sealed record DebugFfmpegInputTuning(bool? ReadAhead = null, int? ReadS
         + (SoftwareFallback ? " swfallback=on" : "")
         + (D3d12Probe ? " d3d12probe=on" : "")
         + (AudioSwitchInPlaceOff ? " switchinplace=off" : "")
-        + (DolbyUniformType > 0 ? $" dolbytype={DolbyUniformType}" : "")
-        + (PcmUniformType ? " pcmtype=on" : "")
-        + (TrueHdDecoder ? " truehd=on" : "");
+        + (DolbyUniformType is { } dolby ? $" dolbytype={(dolby > 0 ? dolby.ToString(CultureInfo.InvariantCulture) : "off")}" : "")
+        + (PcmUniformTypeOff ? " pcmtype=off" : "")
+        + (TrueHdDecoderOff ? " truehd=off" : "");
 
     internal static bool TrySet(IReadOnlyDictionary<string, string> options, out DebugFfmpegInputTuning tuning)
         => TrySet(options, out tuning, out _);
@@ -224,22 +224,24 @@ internal sealed record DebugFfmpegInputTuning(bool? ReadAhead = null, int? ReadS
                     next = next with { AudioSwitchInPlaceOff = value == "off" };
                     break;
                 case "truehd":
-                    // Wrapper bale.108's bale_truehd_decoder=1: Dolby TrueHD decoded by bale_gpu's own decoder (bale_truehd ABI 1)
-                    // instead of FFmpeg's. Release leaves it unset.
+                    // Release sets wrapper bale.108's bale_truehd_decoder=1 (TrueHD decoded by bale_gpu's bale_truehd instead of
+                    // FFmpeg's); off leaves it unset for an A/B against FFmpeg's decoder; on and default are the release behaviour.
                     if (value is not ("on" or "off" or "default")) return false;
-                    next = next with { TrueHdDecoder = value == "on" };
+                    next = next with { TrueHdDecoderOff = value == "off" };
                     break;
                 case "pcmtype":
                     // Wrapper bale.104's bale_pcm_uniform_type=1 on direct plays of the original: decoded audio (DTS, TrueHD,
-                    // FLAC, PCM) is always float 48 kHz 7.1, so decoded picks stay feed switches. Release leaves it unset.
+                    // FLAC, PCM) is always float 48 kHz 7.1, so decoded picks stay feed switches. Release sets it with the feed;
+                    // off leaves it unset; on and default are the release behaviour.
                     if (value is not ("on" or "off" or "default")) return false;
-                    next = next with { PcmUniformType = value == "on" };
+                    next = next with { PcmUniformTypeOff = value == "off" };
                     break;
                 case "dolbytype":
                     // Wrapper bale.103's bale_dolby_uniform_type on direct plays of the original: 1 declares AC-3 as E-AC-3,
-                    // 2 also at the file's largest Dolby channel count, so Dolby picks stay feed switches. Release leaves it unset.
+                    // 2 also at the file's largest Dolby channel count, so Dolby picks stay feed switches. Release sets 2 with the
+                    // feed; off leaves it unset; default restores the release value.
                     if (value is not ("1" or "2" or "off" or "default")) return false;
-                    next = next with { DolbyUniformType = value is "1" or "2" ? value[0] - '0' : 0 };
+                    next = next with { DolbyUniformType = value switch { "1" => 1, "2" => 2, "off" => 0, _ => null } };
                     break;
                 case "swfallback":
                     // off and default are the release behaviour: such routes are refused and the server transcodes.

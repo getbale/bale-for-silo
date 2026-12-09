@@ -601,9 +601,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["swfallback"] = tuning.SoftwareFallback ? "on" : "default",
         ["d3d12probe"] = tuning.D3d12Probe ? "on" : "default",
         ["switchinplace"] = tuning.AudioSwitchInPlaceOff ? "off" : "default",
-        ["dolbytype"] = tuning.DolbyUniformType > 0 ? tuning.DolbyUniformType.ToString(CultureInfo.InvariantCulture) : "default",
-        ["pcmtype"] = tuning.PcmUniformType ? "on" : "default",
-        ["truehd"] = tuning.TrueHdDecoder ? "on" : "default",
+        ["dolbytype"] = tuning.DolbyUniformType is { } dolby ? dolby > 0 ? dolby.ToString(CultureInfo.InvariantCulture) : "off" : "default",
+        ["pcmtype"] = tuning.PcmUniformTypeOff ? "off" : "default",
+        ["truehd"] = tuning.TrueHdDecoderOff ? "off" : "default",
     }, out _));
 
     [Fact]
@@ -682,77 +682,79 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void TrueHdParsesDescribesClearsAndSetsTheWrapperKey()
+    public void TrueHdIsReleaseDefaultAndOffLeavesTheWrapperKeyUnset()
     {
-        // Wrapper bale.108: bale_truehd_decoder=1 (debug A/B of bale_gpu's TrueHD decoder; release leaves it unset).
+        // Wrapper bale.108: release sets bale_truehd_decoder=1 on every FFmpeg open (owner, 2026-12-09); off = FFmpeg's decoder.
         try
         {
-            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["truehd"] = "on" }, out var set));
-            Assert.True(set.TrueHdDecoder);
-            Assert.Equal("readahead=default readsize=default prefetch=default truehd=on", set.Description);
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["truehd"] = "off" }, out var set));
+            Assert.True(set.TrueHdDecoderOff);
+            Assert.Equal("readahead=default readsize=default prefetch=default truehd=off", set.Description);
             var before = DebugFfmpegInputTuning.Current;
             foreach (var value in new[] { "1", "ON", "", "true" })
             {
                 Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["truehd"] = value }, out var rejected), value);
                 Assert.Same(before, rejected);
             }
-            foreach (var release in new[] { "off", "default" })
+            foreach (var release in new[] { "on", "default" })
             {
                 Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["truehd"] = release }, out var cleared));
-                Assert.False(cleared.TrueHdDecoder);
+                Assert.False(cleared.TrueHdDecoderOff);
                 Assert.DoesNotContain("truehd", cleared.Description);
             }
             Assert.Contains("[truehd=on|off|default]", DebugFfmpegInputTuning.Usage);
             var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[\"bale_truehd_decoder\"]", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (attempt.FfmpegTuning.TrueHdDecoder)", StringComparison.Ordinal));
-            Assert.True(key > player.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal));
-            Assert.True(key < player.IndexOf("#endif", key, StringComparison.Ordinal));
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.TrueHdDecoderKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (trueHdDecoder)", StringComparison.Ordinal));
+            Assert.True(key > player.IndexOf("#endif", player.IndexOf("attempt.FfmpegTuning.TrueHdDecoderOff", StringComparison.Ordinal), StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var trueHdDecoder = true;", StringComparison.Ordinal) < player.IndexOf("#if DEBUG_SERVER", player.IndexOf("var trueHdDecoder = true;", StringComparison.Ordinal), StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["truehd"] = "default" }, out _); }
     }
 
     [Fact]
-    public void PcmTypeParsesDescribesClearsAndIsSetOnlyWithTheFeed()
+    public void PcmTypeIsReleaseDefaultWithTheFeedAndOffLeavesItUnset()
     {
-        // Wrapper bale.104: bale_pcm_uniform_type=1 on direct plays of the original (debug A/B; release leaves it unset).
+        // Wrapper bale.104: release sets bale_pcm_uniform_type=1 on direct plays of the original (owner, 2026-12-09).
         try
         {
-            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = "on" }, out var set));
-            Assert.True(set.PcmUniformType);
-            Assert.Equal("readahead=default readsize=default prefetch=default pcmtype=on", set.Description);
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = "off" }, out var set));
+            Assert.True(set.PcmUniformTypeOff);
+            Assert.Equal("readahead=default readsize=default prefetch=default pcmtype=off", set.Description);
             var before = DebugFfmpegInputTuning.Current;
             foreach (var value in new[] { "1", "ON", "", "true" })
             {
                 Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = value }, out var rejected), value);
                 Assert.Same(before, rejected);
             }
-            foreach (var release in new[] { "off", "default" })
+            foreach (var release in new[] { "on", "default" })
             {
                 Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = release }, out var cleared));
-                Assert.False(cleared.PcmUniformType);
+                Assert.False(cleared.PcmUniformTypeOff);
                 Assert.DoesNotContain("pcmtype", cleared.Description);
             }
             Assert.Contains("[pcmtype=on|off|default]", DebugFfmpegInputTuning.Usage);
             var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[\"bale_pcm_uniform_type\"]", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (media.AudioSwitchInPlace && attempt.FfmpegTuning.PcmUniformType)", StringComparison.Ordinal));
-            Assert.True(key < player.IndexOf("#endif", key, StringComparison.Ordinal));
+            var feed = player.IndexOf("if (media.AudioSwitchInPlace)\n", StringComparison.Ordinal);
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.PcmUniformTypeKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(feed > 0 && key > feed && key < player.IndexOf("if (trueHdDecoder)", StringComparison.Ordinal));
+            Assert.True(key > player.IndexOf("#endif", player.IndexOf("attempt.FfmpegTuning.PcmUniformTypeOff", StringComparison.Ordinal), StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = "default" }, out _); }
     }
 
     [Fact]
-    public void DolbyTypeParsesDescribesClearsAndIsSetOnlyWithTheFeed()
+    public void DolbyTypeIsReleaseTwoWithTheFeedAndParsesOverrides()
     {
-        // Wrapper bale.103: bale_dolby_uniform_type on direct plays of the original (debug A/B; release leaves it unset).
+        // Wrapper bale.103: release sets bale_dolby_uniform_type=2 on direct plays of the original (owner, 2026-12-09).
         try
         {
-            foreach (var level in new[] { "1", "2" })
+            Assert.Contains("internal const int ReleaseDolbyUniformType = 2;", Read("FfmpegAudioSwitch.cs.txt"));
+            foreach (var (value, level, text) in new[] { ("1", 1, "1"), ("2", 2, "2"), ("off", 0, "off") })
             {
-                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = level }, out var set));
-                Assert.Equal(level[0] - '0', set.DolbyUniformType);
-                Assert.Equal($"readahead=default readsize=default prefetch=default dolbytype={level}", set.Description);
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = value }, out var set));
+                Assert.Equal(level, set.DolbyUniformType);
+                Assert.Equal($"readahead=default readsize=default prefetch=default dolbytype={text}", set.Description);
             }
             var before = DebugFfmpegInputTuning.Current;
             foreach (var value in new[] { "0", "3", "on", "", "02" })
@@ -760,17 +762,16 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = value }, out var rejected), value);
                 Assert.Same(before, rejected);
             }
-            foreach (var release in new[] { "off", "default" })
-            {
-                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = release }, out var cleared));
-                Assert.Equal(0, cleared.DolbyUniformType);
-                Assert.DoesNotContain("dolbytype", cleared.Description);
-            }
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = "default" }, out var cleared));
+            Assert.Null(cleared.DolbyUniformType);
+            Assert.DoesNotContain("dolbytype", cleared.Description);
             Assert.Contains("[dolbytype=1|2|off|default]", DebugFfmpegInputTuning.Usage);
             var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[\"bale_dolby_uniform_type\"]", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (media.AudioSwitchInPlace && attempt.FfmpegTuning.DolbyUniformType > 0)", StringComparison.Ordinal));
-            Assert.True(key < player.IndexOf("#endif", key, StringComparison.Ordinal));
+            var feed = player.IndexOf("if (media.AudioSwitchInPlace)\n", StringComparison.Ordinal);
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.DolbyUniformTypeKey]", StringComparison.Ordinal);
+            Assert.True(feed > 0 && key > feed && key > player.IndexOf("if (dolbyUniformType > 0)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;", StringComparison.Ordinal)
+                < player.IndexOf("#if DEBUG_SERVER", player.IndexOf("var dolbyUniformType", StringComparison.Ordinal), StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = "default" }, out _); }
     }
@@ -807,7 +808,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             // Only the original's direct play sets the key, in release too (outside any DEBUG_SERVER block); off clears it.
             var key = player.IndexOf("media.AudioSwitchInPlace = attempt.Plan?.Delivery == \"original_http\";", StringComparison.Ordinal);
             var off2 = player.IndexOf("if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)", StringComparison.Ordinal);
-            var set = player.IndexOf("if (media.AudioSwitchInPlace) config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = \"1\";", StringComparison.Ordinal);
+            var set = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = \"1\";", StringComparison.Ordinal);
             var open = player.IndexOf("FFmpegMediaSource.CreateFromInputStreamAsync(forward, config)", StringComparison.Ordinal);
             Assert.True(key > 0 && key < off2 && off2 < set && set < open);
             var between = player[key..set];

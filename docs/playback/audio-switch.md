@@ -26,6 +26,19 @@ summarised in `docs/player-plan.md` ("Local audio switch, in place"); the wrappe
 
 Verified on the console with E-AC-3, AC-3, DTS 5.1, DTS 7.1, TrueHD and FLAC tracks, both feed and fallback.
 
+### Release defaults since 2026-12-09 (owner, after a listening check)
+
+On direct plays of the original the open also sets `bale_dolby_uniform_type=2` (every Dolby track declared as E-AC-3
+at the file's largest Dolby channel count) and `bale_pcm_uniform_type=1` (decoded audio as float 48 kHz 7.1), so
+Dolby <-> Dolby and decoded <-> decoded picks are feed switches; only Dolby <-> decoded still does the MF switch. Every
+FFmpeg open sets `bale_truehd_decoder=1` (TrueHD decoded by bale_gpu's bale_truehd, wrapper bale.108). Constants in
+`FfmpegAudioSwitch`; debug A/B: `ffmpeg-tune dolbytype=off|1`, `pcmtype=off`, `truehd=off`.
+
+Owner's console audio output at the listening check: HDMI audio "Stereo uncompressed", headset "Dolby Atmos for
+Headphones", passthrough allowed. That matches the measured 2 ch float mix format: the console downmixes everything.
+Listening check: TrueHD lip sync fine, Dolby switches seamless, TrueHD <-> FLAC fine with one short pause (the
+TrueHD shadow buffer was empty, `buffered packets=0`).
+
 ## Routes that failed
 
 | Try | What it did | What happened | Why |
@@ -107,7 +120,7 @@ Bale's feed is closest to ExoPlayer's: the unused tracks stay demuxed, and only 
 
 ## bale_gpu TrueHD decoder on the console (2026-12-09, 0.2.9016.0, wrapper bale.108)
 
-Debug switch `ffmpeg-tune truehd=on` sets the wrapper key `bale_truehd_decoder=1`; the wrapper logs
+Debug switch `ffmpeg-tune truehd=on` (since 2026-12-09 the release default; `truehd=off` = FFmpeg's decoder) sets the wrapper key `bale_truehd_decoder=1`; the wrapper logs
 `Bale audio: TrueHD stream N decoded by bale_gpu (max 8 ch)`. Tested with `pcmtype=on` on two 1080p MKVs
 with a TrueHD Atmos 7.1 track (one also has DTS 7.1 and FLAC stereo):
 
