@@ -293,8 +293,8 @@ public sealed class HardwareDecodingTests
     }
 
     [Theory]
-    [InlineData("FFmpegSoftwareDecoder", "truehd", true, "bale_gpu TrueHD (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "TrueHD", true, "bale_gpu TrueHD (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "truehd", true, "MLP (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "TrueHD", true, "MLP (Rust)")]
     [InlineData("FFmpegSoftwareDecoder", "truehd", false, "FFmpeg software")]
     [InlineData("FFmpegSoftwareDecoder", "flac", true, "FFmpeg software")]
     [InlineData("FFmpegSoftwareDecoder", null, true, "FFmpeg software")]

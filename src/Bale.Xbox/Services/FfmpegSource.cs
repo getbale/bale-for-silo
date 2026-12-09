@@ -400,6 +400,6 @@ internal static class FfmpegSource
     internal static string AudioDecoderName(DecoderEngine engine, string? codecName, bool trueHdDecoder) =>
         engine == DecoderEngine.FFmpegSoftwareDecoder && trueHdDecoder
             && codecName?.Contains("truehd", StringComparison.OrdinalIgnoreCase) == true
-            ? "bale_gpu TrueHD (Rust)"
+            ? "MLP (Rust)"
             : DecoderName(engine);
 }
