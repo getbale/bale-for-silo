@@ -19,7 +19,7 @@ summarised in `docs/player-plan.md` ("Local audio switch, in place"); the wrappe
 - Debug A/B: `ffmpeg-tune switchinplace=off` gives the plain upstream switch.
 - After either kind of local switch, Bale sends the server a `track_change` replan for the new track
   (`ReportLocalAudioAsync`, as silo-apple's `selectAudio` does), so the session shows the track and codec that play.
-  It is sent once playback has moved a second past the switch (up to 15 s), outside the pick's lifecycle gate.
+  It is sent once playback has moved three seconds past the switch (up to 20 s), outside the pick's lifecycle gate.
   The answer is adopted only when it keeps the same stream and subtitle (`PlaybackReplan.AudioReportChange`). Anything
   else (refusal, error, 5 s timeout, other stream) is logged, and the local switch stays as it is. Playback is never
   paused or remounted for it.

@@ -256,7 +256,7 @@ public sealed partial class PlayerPage
     /// plays the track, so the same track_change replan only tells the session which track (and codec) plays now. Its
     /// answer is adopted only when it keeps the stream that plays (PlaybackReplan.AudioReportChange); a refusal, failure
     /// or other answer leaves the local switch as it is and never touches playback.
-    /// Sent only once playback has moved on (up to 15 s), outside the pick's gate and seek flags, so it never runs into
+    /// Sent only once playback has moved on (3 s of play, up to 20 s), outside the pick's gate and seek flags, so it never runs into
     /// Media Foundation's restart after a declined (format-changing) switch. Takes the gate without waiting (busy = another
     /// change runs and carries the track itself); a seek made meanwhile waits for it (BeginReplanSeeks), never _seeking.
     /// </summary>
@@ -264,7 +264,7 @@ public sealed partial class PlayerPage
     {
         try
         {
-            // Settled = the clock moved a second past where the switch left it: right after a declined switch the engine
+            // Settled = the clock moved three seconds past where the switch left it: right after a declined switch the engine
             // still reads Playing before Media Foundation's restart begins (2026-12-08), so the state alone is too early.
             double? from = null;
             for (var waited = 0; ; waited += 250)
@@ -272,9 +272,9 @@ public sealed partial class PlayerPage
                 if (!IsCurrent(attempt, media) || media.Player is not { } player) return;
                 var session = player.PlaybackSession;
                 from ??= session.Position.TotalSeconds;
-                if (session.PlaybackState == MediaPlaybackState.Playing && session.Position.TotalSeconds >= from + 1
-                    || session.PlaybackState == MediaPlaybackState.Paused && waited >= 2000) break;
-                if (waited >= 15_000)
+                if (session.PlaybackState == MediaPlaybackState.Playing && session.Position.TotalSeconds >= from + 3
+                    || session.PlaybackState == MediaPlaybackState.Paused && waited >= 3000) break;
+                if (waited >= 20_000)
                 {
                     Log.Info("player: audio report skipped; the player did not settle");
                     return;
