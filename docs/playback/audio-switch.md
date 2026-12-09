@@ -63,6 +63,10 @@ never looped). A seek does not end it; only leaving the player does. Logs kept o
 rounds, 3 kept restarting until the next switch (about 12 s) despite about 200 strict starts each, and 2 recovered on their
 own after 3-4 s. After a strict start, MF's next Starting comes about 27 ms later, so the guard's repeat count returns to 2;
 the count also carries over to the next switch. Sent to the fork.
+**Diagnostics with wrapper bale.107 (2026-12-08):** looped on the first AC-3 → E-AC-3 try. The Media Engine raised no
+event at all during the loop (the close report's "Recent events" list goes from the switch's formatchange straight to the
+pause on exit), so the restarts come from inside the MF pipeline, not from an engine seek. Each restart (~every 67 ms, 214
+in 20 s, always the same position) followed about 48 video samples (to ~0.9 s past it) and 63 audio samples (~1 s past it).
 Planned fix if it recurs: after a few identical Startings in a row, answer without seeking again. Send the fork the
 log (from the `after_switch=1` seek line).
 
