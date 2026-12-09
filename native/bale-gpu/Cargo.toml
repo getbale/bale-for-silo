@@ -22,6 +22,7 @@ name = "bale_gpu"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+claxon = "=0.4.3"
 truehd = { git = "https://github.com/pcrlnd/truehdd", rev = "3e853b12bb926fe95427b043b562eb40b2c9276a", default-features = false }
 
 [target.'cfg(windows)'.dependencies]

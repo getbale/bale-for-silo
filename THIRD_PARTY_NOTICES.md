@@ -293,6 +293,12 @@ no code was copied from them.
 `3e853b12bb926fe95427b043b562eb40b2c9276a`, `default-features = false`). `truehd` is distributed
 under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`.
 
+## claxon
+
+`bale_gpu.dll`'s FLAC decoder (`native/bale-gpu/src/flac.rs`) statically links the
+[claxon](https://github.com/ruuda/claxon) 0.4.3 Rust crate. `claxon` is distributed under the
+**Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`.
+
 ## libass, FreeType, FriBidi and HarfBuzz
 
 `bale_gpu.dll` statically links the subtitle renderer [libass](https://github.com/libass/libass) and

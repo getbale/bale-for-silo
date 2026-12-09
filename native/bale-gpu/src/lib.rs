@@ -25,6 +25,7 @@ pub mod engine_events;
 #[cfg(windows)]
 mod engine_session;
 pub mod engine_target;
+pub mod flac;
 #[cfg(all(windows, feature = "debug-probes"))]
 mod frames;
 pub mod grain;
