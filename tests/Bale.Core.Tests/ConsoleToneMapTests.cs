@@ -301,6 +301,7 @@ public sealed class ConsoleToneMapTests
     [InlineData("2.1.0-bale.104", true)]
     [InlineData("2.1.0-bale.105", true)]
     [InlineData("2.1.0-bale.106", true)]
+    [InlineData("2.1.0-bale.107", true)]
     [InlineData("2.1.0-bale.29-beta", false)]
     [InlineData("2.1.0", false)]
     public void ProductionStageRequiresTheHlgCapableWrapper(string version, bool supported) =>
