@@ -27,8 +27,8 @@ internal static class FfmpegAudioSwitch
     /// (bale_truehd) instead of FFmpeg's (owner, 2026-12-09).</summary>
     internal const string TrueHdDecoderKey = "bale_truehd_decoder";
 
-    /// <summary>Wrapper bale.110 key, opt-in (debug ffmpeg-tune flac=on): FLAC is decoded by bale_gpu's own decoder
-    /// (bale_flac, claxon) instead of FFmpeg's.</summary>
+    /// <summary>Wrapper bale.110 key, release value 1 on every FFmpeg open: FLAC is decoded by bale_gpu's own decoder
+    /// (bale_flac, patched claxon) instead of FFmpeg's (owner, 2026-12-09).</summary>
     internal const string FlacDecoderKey = "bale_flac_decoder";
 
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's

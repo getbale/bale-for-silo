@@ -406,7 +406,7 @@ public sealed partial class PlayerPage
                 var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;
                 var pcmUniformType = true;
                 var trueHdDecoder = true;
-                var flacDecoder = false;
+                var flacDecoder = true;
 #if DEBUG_SERVER
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
@@ -423,10 +423,10 @@ public sealed partial class PlayerPage
                     pcmUniformType = false;
                     Log.Info("player: ffmpeg-tune pcmtype=off leaves bale_pcm_uniform_type unset");
                 }
-                if (attempt.FfmpegTuning.FlacDecoder)
+                if (attempt.FfmpegTuning.FlacDecoderOff)
                 {
-                    flacDecoder = true;
-                    Log.Info("player: ffmpeg-tune flac=on sets bale_flac_decoder=1");
+                    flacDecoder = false;
+                    Log.Info("player: ffmpeg-tune flac=off leaves bale_flac_decoder unset (FFmpeg's FLAC decoder)");
                 }
                 if (attempt.FfmpegTuning.TrueHdDecoderOff)
                 {
