@@ -417,6 +417,12 @@ public sealed partial class PlayerPage
                     config.FFmpegOptions["bale_pcm_uniform_type"] = "1";
                     Log.Info("player: ffmpeg-tune pcmtype=on sets bale_pcm_uniform_type=1");
                 }
+                if (attempt.FfmpegTuning.TrueHdDecoder)
+                {
+                    // Wrapper bale.108: TrueHD goes through bale_gpu's decoder (bale_truehd) instead of FFmpeg's.
+                    config.FFmpegOptions["bale_truehd_decoder"] = "1";
+                    Log.Info("player: ffmpeg-tune truehd=on sets bale_truehd_decoder=1");
+                }
 #endif
                 if (media.AudioSwitchInPlace) config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
                 try
