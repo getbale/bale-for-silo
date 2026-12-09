@@ -183,6 +183,9 @@ impl EngineClock {
     }
 }
 
+/// Events kept with their parameters for the close report.
+const RECENT_EVENTS: usize = 64;
+
 /// State the engine's callback writes from its own threads.
 pub(crate) struct Shared {
     clock: Instant,
@@ -191,6 +194,9 @@ pub(crate) struct Shared {
     ended: AtomicBool,
     first_frame: AtomicBool,
     events: Mutex<Vec<(u32, u128)>>,
+    /// The last `RECENT_EVENTS` events with both parameters (progress/timeupdate omitted), for the close report: a
+    /// restart loop late in playback is past the first-400 list above.
+    recent: Mutex<std::collections::VecDeque<(u32, usize, u32, u128)>>,
     pub(crate) playback_events: Mutex<crate::engine_events::PlaybackEvents>,
     /// Object types the extension was asked for (source input only).
     extension_requests: Mutex<Vec<i32>>,
@@ -211,6 +217,7 @@ impl Shared {
             ended: AtomicBool::new(false),
             first_frame: AtomicBool::new(false),
             events: Mutex::new(Vec::new()),
+            recent: Mutex::new(std::collections::VecDeque::with_capacity(RECENT_EVENTS)),
             playback_events: Mutex::new(crate::engine_events::PlaybackEvents::default()),
             extension_requests: Mutex::new(Vec::new()),
             #[cfg(feature = "debug-probes")]
@@ -302,7 +309,7 @@ impl IMFMediaEngineExtension_Impl for SourceExtension_Impl {
 struct Notify(Arc<Shared>);
 
 impl IMFMediaEngineNotify_Impl for Notify_Impl {
-    fn EventNotify(&self, event: u32, param1: usize, _param2: u32) -> windows::core::Result<()> {
+    fn EventNotify(&self, event: u32, param1: usize, param2: u32) -> windows::core::Result<()> {
         let shared = &self.0;
         match event {
             // The engine waits on this handle when created with WAITFORSTABLE_STATE; signal it as the sample does.
@@ -344,6 +351,14 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
             && events.len() < 400
         {
             events.push((event, shared.clock.elapsed().as_millis()));
+        }
+        if !matches!(event, 2 | 18)
+            && let Ok(mut recent) = shared.recent.lock()
+        {
+            if recent.len() == RECENT_EVENTS {
+                recent.pop_front();
+            }
+            recent.push_back((event, param1, param2, shared.clock.elapsed().as_millis()));
         }
         Ok(())
     }
@@ -1452,6 +1467,23 @@ pub(crate) fn append_events(report: &mut String, shared: &Shared) {
         "Events (progress/timeupdate omitted): {}",
         listed.join(" ")
     );
+    let recent = shared
+        .recent
+        .lock()
+        .map(|recent| recent.iter().copied().collect::<Vec<_>>())
+        .unwrap_or_default();
+    if !recent.is_empty() {
+        // Parameters as numbers only: for ERROR, param1 is the MF_MEDIA_ENGINE_ERR code and param2 the HRESULT.
+        let listed: Vec<String> = recent
+            .iter()
+            .map(|(event, p1, p2, ms)| format!("{}({p1},0x{p2:08X})@{ms}", event_name(*event)))
+            .collect();
+        let _ = writeln!(
+            report,
+            "Recent events (last {RECENT_EVENTS}, name(param1,param2)@ms): {}",
+            listed.join(" ")
+        );
+    }
     let requests = shared
         .extension_requests
         .lock()

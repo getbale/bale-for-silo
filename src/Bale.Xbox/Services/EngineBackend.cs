@@ -496,7 +496,7 @@ internal sealed partial class EngineBackend : PlaybackBackend
             {
                 unsafe
                 {
-                    var buffer = new byte[4 * 1024];
+                    var buffer = new byte[8 * 1024];
                     uint written;
                     fixed (byte* report = buffer) written = bale_gpu_engine_session_close(handle, report, (uint)buffer.Length);
                     var text = System.Text.Encoding.UTF8.GetString(buffer, 0, (int)Math.Min(written, (uint)buffer.Length));
