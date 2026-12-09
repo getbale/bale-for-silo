@@ -604,6 +604,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["dolbytype"] = tuning.DolbyUniformType is { } dolby ? dolby > 0 ? dolby.ToString(CultureInfo.InvariantCulture) : "off" : "default",
         ["pcmtype"] = tuning.PcmUniformTypeOff ? "off" : "default",
         ["truehd"] = tuning.TrueHdDecoderOff ? "off" : "default",
+        ["flac"] = tuning.FlacDecoder ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -679,6 +680,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         var player = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("AudioOrdinalOff", player);
         Assert.Contains("PlaybackOriginalAudioSelection.OpenOrdinalKey", player);
+    }
+
+    [Fact]
+    public void FlacParsesDescribesClearsAndSetsTheWrapperKey()
+    {
+        // Wrapper bale.110: bale_flac_decoder=1 (debug opt-in of bale_gpu's FLAC decoder; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["flac"] = "on" }, out var set));
+            Assert.True(set.FlacDecoder);
+            Assert.Equal("readahead=default readsize=default prefetch=default flac=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["flac"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["flac"] = release }, out var cleared));
+                Assert.False(cleared.FlacDecoder);
+                Assert.DoesNotContain("flac", cleared.Description);
+            }
+            Assert.Contains("[flac=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.FlacDecoderKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (flacDecoder)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var flacDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.FlacDecoder", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["flac"] = "default" }, out _); }
     }
 
     [Fact]

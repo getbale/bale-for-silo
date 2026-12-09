@@ -75,6 +75,8 @@ public sealed partial class PlayerPage
         public bool AudioSwitchInPlace { get; set; }
         /// <summary>The open set bale_truehd_decoder, so a TrueHD stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
         public bool TrueHdDecoder { get; set; }
+        /// <summary>The open set bale_flac_decoder, so a FLAC stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
+        public bool FlacDecoder { get; set; }
         /// <summary>
         /// The FFmpeg source's current streams for the UI thread (HUD, stats, debug readers): read at open, refreshed on
         /// the thread pool. The UI thread never calls the wrapper's locking members during playback (FfmpegStreamSnapshot).
@@ -404,6 +406,7 @@ public sealed partial class PlayerPage
                 var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;
                 var pcmUniformType = true;
                 var trueHdDecoder = true;
+                var flacDecoder = false;
 #if DEBUG_SERVER
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
@@ -419,6 +422,11 @@ public sealed partial class PlayerPage
                 {
                     pcmUniformType = false;
                     Log.Info("player: ffmpeg-tune pcmtype=off leaves bale_pcm_uniform_type unset");
+                }
+                if (attempt.FfmpegTuning.FlacDecoder)
+                {
+                    flacDecoder = true;
+                    Log.Info("player: ffmpeg-tune flac=on sets bale_flac_decoder=1");
                 }
                 if (attempt.FfmpegTuning.TrueHdDecoderOff)
                 {
@@ -436,6 +444,8 @@ public sealed partial class PlayerPage
                 }
                 if (trueHdDecoder) config.FFmpegOptions[FfmpegAudioSwitch.TrueHdDecoderKey] = "1";
                 media.TrueHdDecoder = trueHdDecoder;
+                if (flacDecoder) config.FFmpegOptions[FfmpegAudioSwitch.FlacDecoderKey] = "1";
+                media.FlacDecoder = flacDecoder;
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward

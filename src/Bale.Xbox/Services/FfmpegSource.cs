@@ -394,12 +394,13 @@ internal static class FfmpegSource
     };
 
     /// <summary>
-    /// The wrapper reports every audio stream it decodes as FFmpeg software, also TrueHD that bale_gpu's own decoder
-    /// (bale_truehd, wrapper bale.108 key bale_truehd_decoder) decodes; name that one after the decoder that runs.
+    /// The wrapper reports every audio stream it decodes as FFmpeg software, also TrueHD and FLAC that bale_gpu's own
+    /// decoders (bale_truehd, key bale_truehd_decoder; bale_flac, key bale_flac_decoder) decode; name those after the
+    /// decoder that runs.
     /// </summary>
-    internal static string AudioDecoderName(DecoderEngine engine, string? codecName, bool trueHdDecoder) =>
-        engine == DecoderEngine.FFmpegSoftwareDecoder && trueHdDecoder
-            && codecName?.Contains("truehd", StringComparison.OrdinalIgnoreCase) == true
-            ? "MLP (Rust)"
-            : DecoderName(engine);
+    internal static string AudioDecoderName(DecoderEngine engine, string? codecName, bool trueHdDecoder, bool flacDecoder = false) =>
+        engine != DecoderEngine.FFmpegSoftwareDecoder ? DecoderName(engine)
+        : trueHdDecoder && codecName?.Contains("truehd", StringComparison.OrdinalIgnoreCase) == true ? "MLP (Rust)"
+        : flacDecoder && codecName?.Contains("flac", StringComparison.OrdinalIgnoreCase) == true ? "FLAC (Rust)"
+        : DecoderName(engine);
 }

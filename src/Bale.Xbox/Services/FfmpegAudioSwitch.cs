@@ -27,6 +27,10 @@ internal static class FfmpegAudioSwitch
     /// (bale_truehd) instead of FFmpeg's (owner, 2026-12-09).</summary>
     internal const string TrueHdDecoderKey = "bale_truehd_decoder";
 
+    /// <summary>Wrapper bale.110 key, opt-in (debug ffmpeg-tune flac=on): FLAC is decoded by bale_gpu's own decoder
+    /// (bale_flac, claxon) instead of FFmpeg's.</summary>
+    internal const string FlacDecoderKey = "bale_flac_decoder";
+
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's
     // mutex and stops the packet reader synchronously, so callers run it off the UI thread.
     // Feed the audio stream Media Foundation already plays from the track with this container audio ordinal.

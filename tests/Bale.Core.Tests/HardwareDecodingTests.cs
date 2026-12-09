@@ -301,4 +301,12 @@ public sealed class HardwareDecodingTests
     [InlineData("SystemDecoder", "ac3", true, "System Decoder")]
     public void AudioDecoderNameNamesBaleGpuTrueHd(string engine, string? codec, bool trueHd, string expected) =>
         Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, trueHd));
+
+    [Theory]
+    [InlineData("FFmpegSoftwareDecoder", "flac", true, "FLAC (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "flac", false, "FFmpeg software")]
+    [InlineData("FFmpegSoftwareDecoder", "truehd", true, "FFmpeg software")]
+    [InlineData("SystemDecoder", "flac", true, "System Decoder")]
+    public void AudioDecoderNameNamesBaleGpuFlac(string engine, string? codec, bool flac, string expected) =>
+        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, flac));
 }
