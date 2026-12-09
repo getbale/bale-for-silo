@@ -307,6 +307,14 @@ public sealed class HardwareDecodingTests
     [InlineData("FFmpegSoftwareDecoder", "flac", false, "FFmpeg software")]
     [InlineData("FFmpegSoftwareDecoder", "truehd", true, "FFmpeg software")]
     [InlineData("SystemDecoder", "flac", true, "System Decoder")]
+    [InlineData("FFmpegSoftwareDecoder", "opus", true, "FFmpeg software")]
     public void AudioDecoderNameNamesBaleGpuFlac(string engine, string? codec, bool flac, string expected) =>
         Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, flac));
+
+    [Theory]
+    [InlineData("FFmpegSoftwareDecoder", "opus", true, "Opus (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "opus", false, "FFmpeg software")]
+    [InlineData("FFmpegSoftwareDecoder", "flac", true, "FFmpeg software")]
+    public void AudioDecoderNameNamesBaleGpuOpus(string engine, string? codec, bool opus, string expected) =>
+        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, opus));
 }

@@ -176,7 +176,7 @@ public class DebugFfmpegPlaybackTests
             "else if (media is { Opened: true, Item: { } item })", "BackendDisplayName = \"Bale Engine\"",
             "BackendRoute = media.Progressive is null ? \"Bale Direct\" : media.Transport.IsHls ? \"Bale HLS\" : \"Bale Progressive\"", "CurrentVideoStream", "CurrentAudioStream",
             "VideoDecoderName = FfmpegSource.DecoderName(video.DecoderEngine, media.Rav1gRoute)",
-            "AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.TrueHdDecoder, media.FlacDecoder)",
+            "AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.TrueHdDecoder, media.FlacDecoder, media.OpusDecoder)",
             "bandwidth = media.Throughput.Sample(stream.DownloadedBytes, stream.DownloadTime)",
         ];
         foreach (var text in official) Assert.Contains(text, hud);

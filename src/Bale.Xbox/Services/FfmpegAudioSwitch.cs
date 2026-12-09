@@ -35,6 +35,10 @@ internal static class FfmpegAudioSwitch
     /// rate) by bale_gpu's bale_swr (rubato) instead of swresample.</summary>
     internal const string SwrConverterKey = "bale_swr";
 
+    /// <summary>Wrapper bale.112 key, opt-in (debug ffmpeg-tune opus=on): Opus is decoded by bale_gpu's own decoder
+    /// (bale_opus, opus-pure) instead of FFmpeg's.</summary>
+    internal const string OpusDecoderKey = "bale_opus_decoder";
+
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's
     // mutex and stops the packet reader synchronously, so callers run it off the UI thread.
     // Feed the audio stream Media Foundation already plays from the track with this container audio ordinal.

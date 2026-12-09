@@ -77,6 +77,8 @@ public sealed partial class PlayerPage
         public bool TrueHdDecoder { get; set; }
         /// <summary>The open set bale_flac_decoder, so a FLAC stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
         public bool FlacDecoder { get; set; }
+        /// <summary>The open set bale_opus_decoder, so an Opus stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
+        public bool OpusDecoder { get; set; }
         /// <summary>
         /// The FFmpeg source's current streams for the UI thread (HUD, stats, debug readers): read at open, refreshed on
         /// the thread pool. The UI thread never calls the wrapper's locking members during playback (FfmpegStreamSnapshot).
@@ -408,6 +410,7 @@ public sealed partial class PlayerPage
                 var trueHdDecoder = true;
                 var flacDecoder = true;
                 var swrConverter = false;
+                var opusDecoder = false;
 #if DEBUG_SERVER
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
@@ -423,6 +426,11 @@ public sealed partial class PlayerPage
                 {
                     pcmUniformType = false;
                     Log.Info("player: ffmpeg-tune pcmtype=off leaves bale_pcm_uniform_type unset");
+                }
+                if (attempt.FfmpegTuning.OpusDecoder)
+                {
+                    opusDecoder = true;
+                    Log.Info("player: ffmpeg-tune opus=on sets bale_opus_decoder=1");
                 }
                 if (attempt.FfmpegTuning.SwrConverter)
                 {
@@ -453,6 +461,8 @@ public sealed partial class PlayerPage
                 if (flacDecoder) config.FFmpegOptions[FfmpegAudioSwitch.FlacDecoderKey] = "1";
                 media.FlacDecoder = flacDecoder;
                 if (swrConverter) config.FFmpegOptions[FfmpegAudioSwitch.SwrConverterKey] = "1";
+                if (opusDecoder) config.FFmpegOptions[FfmpegAudioSwitch.OpusDecoderKey] = "1";
+                media.OpusDecoder = opusDecoder;
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward

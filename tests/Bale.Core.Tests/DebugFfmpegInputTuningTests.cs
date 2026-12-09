@@ -606,6 +606,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["truehd"] = tuning.TrueHdDecoderOff ? "off" : "default",
         ["flac"] = tuning.FlacDecoderOff ? "off" : "default",
         ["swr"] = tuning.SwrConverter ? "on" : "default",
+        ["opus"] = tuning.OpusDecoder ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -681,6 +682,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         var player = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("AudioOrdinalOff", player);
         Assert.Contains("PlaybackOriginalAudioSelection.OpenOrdinalKey", player);
+    }
+
+    [Fact]
+    public void OpusParsesDescribesClearsAndSetsTheWrapperKey()
+    {
+        // Wrapper bale.112: bale_opus_decoder=1 (debug opt-in of bale_gpu's Opus decoder; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["opus"] = "on" }, out var set));
+            Assert.True(set.OpusDecoder);
+            Assert.Equal("readahead=default readsize=default prefetch=default opus=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["opus"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["opus"] = release }, out var cleared));
+                Assert.False(cleared.OpusDecoder);
+                Assert.DoesNotContain("opus", cleared.Description);
+            }
+            Assert.Contains("[opus=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.OpusDecoderKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (opusDecoder)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var opusDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.OpusDecoder", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["opus"] = "default" }, out _); }
     }
 
     [Fact]
