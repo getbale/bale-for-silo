@@ -144,6 +144,7 @@ public sealed partial class PlayerPage
             {
                 case true:
                     adopted = true;
+                    await ReportLocalAudioAsync(attempt, media, audioIndex!.Value);
                     return;
                 case null:
                     // The attempt or mount changed during the feed: nothing switched, the pick is refused below.
@@ -214,7 +215,7 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// TvPlayerViewModel.kt selectAudioOption: a direct play of the original already carries every audio track, so
-    /// an audio pick selects it on the player (no replan, no remount, no rebuffer). False when the pick needs the
+    /// an audio pick selects it on the player (no remount, no rebuffer; the server only hears of it afterwards, ReportLocalAudioAsync). False when the pick needs the
     /// server: a subtitle change, a remux/transcode, or a track the mount cannot map, which then replans as before.
     /// Null when the attempt or mount changed while the wrapper's feed switch ran off the UI thread (nothing switched).
     /// Returns on the UI thread.
@@ -244,6 +245,54 @@ public sealed partial class PlayerPage
         RefreshStats(attempt);
 #endif
         return true;
+    }
+
+    /// <summary>
+    /// silo-apple PlayerViewModel.selectAudio: on the v3 path the server owns every audio pick. A local switch already
+    /// plays the track, so the same track_change replan only tells the session which track (and codec) plays now. Its
+    /// answer is adopted only when it keeps the stream that plays (PlaybackReplan.AudioReportChange); a refusal, failure
+    /// or other answer leaves the local switch as it is and never touches playback. Runs under the pick's lifecycle gate:
+    /// a seek made meanwhile waits for it (BeginReplanSeeks) and then runs. Returns on the UI thread.
+    /// </summary>
+    private async Task ReportLocalAudioAsync(Attempt attempt, Mount media, int audioIndex)
+    {
+        try
+        {
+            var request = PlaybackReplan.ForTrackChange(attempt.Start!, attempt.Plan!, attempt.PlanAttemptId, attempt.AttemptedPlanKeys,
+                attempt.Replanned ? 2 : 1, ReplanSeekPosition(attempt), audioIndex, null);
+            request = PlaybackReplan.WithClientReplan(request, ClientBufferingReplan("track_change"));
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(attempt.Cancellation.Token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            var decision = await attempt.Client.Playback.ReplanAsync(attempt.SessionId!, request, attempt.Services!.Installation, deadline.Token);
+            if (!IsCurrent(attempt, media)) return;
+            if (!PlaybackMessages.ValidatePlayable(decision).IsPlayable || decision.SessionId != attempt.SessionId
+                || decision.PlaybackPlan is not { } answer)
+            {
+                Log.Info($"player: audio report outcome={decision.Outcome} refused; the local switch stays");
+                return;
+            }
+            // A fixed field name, never a value.
+            if (PlaybackReplan.AudioReportChange(attempt.Plan!, answer) is { } change)
+            {
+                Log.Info("player: audio report answer changes " + change + "; the local switch stays");
+                return;
+            }
+            attempt.Plan = answer;
+            attempt.ServerFeatures = decision.ServerFeatures ?? [];
+            attempt.Start = PlaybackReplan.WithTracks(attempt.Start!, request.SelectedTracks);
+            attempt.PlanAttemptId = Guid.NewGuid().ToString();
+            Log.Info($"player: audio switch reported audio={audioIndex}");
+            UpdateTrackValues();
+#if DEBUG_SERVER
+            RefreshStats(attempt);
+#endif
+        }
+        catch (OperationCanceledException) { Log.Info("player: audio report timed out; the local switch stays"); }
+        catch (Exception ex)
+        {
+            // A server end leaves the player (PlayerPage.ServerEnd.cs); any other failure keeps the local switch.
+            if (_attempt is not { } current || !LeftForServerEnd(current, ex)) LogFailure("audio report", ex);
+        }
     }
 
     /// <summary>

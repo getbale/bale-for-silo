@@ -46,7 +46,7 @@ public class PlayerTrackPreferenceWiringTests
             "if (!_lifecycle.Wait(0))",
             "_trackPicks.Picked(pick);",
             "if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.Start!.FileId))\n                {\n                    adopted = true;\n                    SaveTrackPicks(attempt);\n                    return;",
-            "switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))\n            {\n                case true:\n                    adopted = true;\n                    return;\n                case null:",
+            "switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))\n            {\n                case true:\n                    adopted = true;\n                    await ReportLocalAudioAsync(attempt, media, audioIndex!.Value);\n                    return;\n                case null:",
             "return;",
             "attempt.Client.Playback.ReplanAsync(",
             "Log.Info(\"player: track change refused; playback continues unchanged\");\n                return;",
@@ -58,6 +58,14 @@ public class PlayerTrackPreferenceWiringTests
         // The local audio switch and the in-place subtitle answer are plans that play the pick.
         InOrder(Section(tracks, "private async Task<bool?> TrySwitchAudioLocallyAsync(", "private bool TryAdoptSubtitleInPlace("),
             "attempt.Start = PlaybackReplan.WithLocalAudio(attempt.Start!, attempt.Plan!, index);", "SaveTrackPicks(attempt);");
+        // The report that follows a local switch adopts only an answer on the same stream, and never remounts.
+        var report = Section(tracks, "private async Task ReportLocalAudioAsync(", "private bool TryAdoptSubtitleInPlace(");
+        InOrder(report, "PlaybackReplan.ForTrackChange(", "attempt.Client.Playback.ReplanAsync(", "if (!IsCurrent(attempt, media)) return;",
+            "PlaybackReplan.AudioReportChange(attempt.Plan!, answer) is { } change", "return;", "attempt.Plan = answer;",
+            "catch (OperationCanceledException)");
+        Assert.DoesNotContain("MountPlanAsync(", report);
+        Assert.DoesNotContain("DisposeMount(", report);
+        Assert.DoesNotContain("Pause(", report);
         InOrder(Section(tracks, "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks("),
             "attempt.Plan = answer;", "StartSubtitles(attempt, media);", "SaveTrackPicks(attempt);");
 

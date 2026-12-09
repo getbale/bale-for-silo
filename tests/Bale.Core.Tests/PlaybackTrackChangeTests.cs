@@ -79,6 +79,40 @@ public class PlaybackTrackChangeTests
     }
 
     [Fact]
+    public void ALocalAudioReportAdoptsOnlyAnAnswerOnTheSameStreamAndSubtitle()
+    {
+        PlaybackPlan Playing()
+        {
+            var plan = Plan();
+            plan.Stream!.Url = "/api/v2/stream/session/original";
+            plan.SelectedTracks!.Audio = new TrackIdentityV3 { Id = "file:file:audio:2", Index = 2 };
+            plan.EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "hevc", AudioCodec = "eac3", AudioChannels = 6 };
+            return plan;
+        }
+        PlaybackPlan Answer(Action<PlaybackPlan>? change = null)
+        {
+            var plan = Playing();
+            plan.PlanId = "plan-2";
+            plan.Stream!.Url = "/api/v2/stream/session/original?st=fresh";
+            plan.EffectiveRecipe!.AudioCodec = "truehd";
+            plan.EffectiveRecipe.AudioChannels = 8;
+            change?.Invoke(plan);
+            return plan;
+        }
+        var playing = Playing();
+        // The switched track's codec is what the report is for; the subtitle path still refuses it.
+        Assert.Null(PlaybackReplan.AudioReportChange(playing, Answer()));
+        Assert.Equal("effective_recipe.audio", PlaybackReplan.TransportChange(playing, Answer()));
+        Assert.Equal("selected_tracks.audio", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.SelectedTracks!.Audio!.Index = 1)));
+        Assert.Equal("delivery", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.Delivery = "server_transcode_hls")));
+        Assert.Equal("stream.url", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.Stream!.Url = "/api/v2/stream/other/original")));
+        Assert.Equal("effective_recipe.video", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.EffectiveRecipe!.VideoCodec = "h264")));
+        Assert.Equal("subtitle", PlaybackReplan.AudioReportChange(playing, Answer(plan => plan.Subtitle = new SubtitleDecisionV3 { Mode = "render", TrackId = "t9" })));
+        Assert.Equal("subtitle", PlaybackReplan.AudioReportChange(playing,
+            Answer(plan => plan.SelectedTracks!.Subtitle = new TrackIdentityV3 { Id = "file:file:subtitle:0", Index = 0 })));
+    }
+
+    [Fact]
     public void ASubtitleAnswerOnTheSameStreamKeepsTheTransport()
     {
         PlaybackPlan Answer(Action<PlaybackPlan>? change = null)

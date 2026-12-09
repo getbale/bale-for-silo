@@ -173,7 +173,23 @@ public static class PlaybackReplan
     public static bool KeepsTransport(PlaybackPlan playing, PlaybackPlan answer) => TransportChange(playing, answer) is null;
 
     /// <summary>The first thing the answer changes about the mounted stream (a fixed field name for logs), or null.</summary>
-    public static string? TransportChange(PlaybackPlan playing, PlaybackPlan answer)
+    public static string? TransportChange(PlaybackPlan playing, PlaybackPlan answer) => TransportChange(playing, answer, audioSwitched: false);
+
+    /// <summary>
+    /// The first thing a local audio switch's report answer changes about the mounted stream, or null. The stream already
+    /// plays the picked track (WithLocalAudio), so only the recipe's audio may differ; the subtitle must stay as it plays,
+    /// since nothing redraws it when the answer is adopted.
+    /// </summary>
+    public static string? AudioReportChange(PlaybackPlan playing, PlaybackPlan answer)
+    {
+        if (TransportChange(playing, answer, audioSwitched: true) is { } change) return change;
+        if (!string.Equals(playing.Subtitle?.Mode, answer.Subtitle?.Mode, StringComparison.Ordinal)
+            || !string.Equals(playing.Subtitle?.TrackId, answer.Subtitle?.TrackId, StringComparison.Ordinal)
+            || playing.SelectedTracks?.Subtitle?.Index != answer.SelectedTracks?.Subtitle?.Index) return "subtitle";
+        return null;
+    }
+
+    private static string? TransportChange(PlaybackPlan playing, PlaybackPlan answer, bool audioSwitched)
     {
         if (playing.Subtitle?.Mode == "burn_in" || answer.Subtitle?.Mode == "burn_in") return "burn_in";
         if (!Same(playing.Delivery, answer.Delivery) || answer.Delivery is null) return "delivery";
@@ -191,7 +207,7 @@ public static class PlaybackReplan
         {
             if (!Same(x.VideoCodec, y.VideoCodec) || x.Width != y.Width || x.Height != y.Height || !Same(x.DynamicRange, y.DynamicRange))
                 return "effective_recipe.video";
-            if (!Same(x.AudioCodec, y.AudioCodec) || x.AudioChannels != y.AudioChannels || !Same(x.AudioLayout, y.AudioLayout))
+            if (!audioSwitched && (!Same(x.AudioCodec, y.AudioCodec) || x.AudioChannels != y.AudioChannels || !Same(x.AudioLayout, y.AudioLayout)))
                 return "effective_recipe.audio";
             if (x.BitrateKbps != y.BitrateKbps) return "effective_recipe.bitrate";
         }
