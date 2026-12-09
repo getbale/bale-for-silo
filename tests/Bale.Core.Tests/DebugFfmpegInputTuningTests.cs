@@ -602,6 +602,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["d3d12probe"] = tuning.D3d12Probe ? "on" : "default",
         ["switchinplace"] = tuning.AudioSwitchInPlaceOff ? "off" : "default",
         ["dolbytype"] = tuning.DolbyUniformType > 0 ? tuning.DolbyUniformType.ToString(CultureInfo.InvariantCulture) : "default",
+        ["pcmtype"] = tuning.PcmUniformType ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -677,6 +678,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         var player = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("AudioOrdinalOff", player);
         Assert.Contains("PlaybackOriginalAudioSelection.OpenOrdinalKey", player);
+    }
+
+    [Fact]
+    public void PcmTypeParsesDescribesClearsAndIsSetOnlyWithTheFeed()
+    {
+        // Wrapper bale.104: bale_pcm_uniform_type=1 on direct plays of the original (debug A/B; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = "on" }, out var set));
+            Assert.True(set.PcmUniformType);
+            Assert.Equal("readahead=default readsize=default prefetch=default pcmtype=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = release }, out var cleared));
+                Assert.False(cleared.PcmUniformType);
+                Assert.DoesNotContain("pcmtype", cleared.Description);
+            }
+            Assert.Contains("[pcmtype=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[\"bale_pcm_uniform_type\"]", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (media.AudioSwitchInPlace && attempt.FfmpegTuning.PcmUniformType)", StringComparison.Ordinal));
+            Assert.True(key < player.IndexOf("#endif", key, StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = "default" }, out _); }
     }
 
     [Fact]

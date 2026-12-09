@@ -411,6 +411,12 @@ public sealed partial class PlayerPage
                     config.FFmpegOptions["bale_dolby_uniform_type"] = attempt.FfmpegTuning.DolbyUniformType.ToString(CultureInfo.InvariantCulture);
                     Log.Info($"player: ffmpeg-tune dolbytype={attempt.FfmpegTuning.DolbyUniformType} sets bale_dolby_uniform_type");
                 }
+                if (media.AudioSwitchInPlace && attempt.FfmpegTuning.PcmUniformType)
+                {
+                    // Wrapper bale.104: every decoded track is output as one PCM type, so decoded picks pass the feed's check.
+                    config.FFmpegOptions["bale_pcm_uniform_type"] = "1";
+                    Log.Info("player: ffmpeg-tune pcmtype=on sets bale_pcm_uniform_type=1");
+                }
 #endif
                 if (media.AudioSwitchInPlace) config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
                 try
