@@ -417,12 +417,6 @@ public sealed partial class PlayerPage
                     config.FFmpegOptions["bale_pcm_uniform_type"] = "1";
                     Log.Info("player: ffmpeg-tune pcmtype=on sets bale_pcm_uniform_type=1");
                 }
-                if (media.AudioSwitchInPlace && attempt.FfmpegTuning.StartRepeatGuard)
-                {
-                    // Wrapper bale.106: a third identical Starting within 1 s starts strictly (docs/playback/audio-switch.md).
-                    config.FFmpegOptions["bale_start_repeat_guard"] = "1";
-                    Log.Info("player: ffmpeg-tune repeatguard=on sets bale_start_repeat_guard=1");
-                }
 #endif
                 if (media.AudioSwitchInPlace) config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
                 try

@@ -603,7 +603,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["switchinplace"] = tuning.AudioSwitchInPlaceOff ? "off" : "default",
         ["dolbytype"] = tuning.DolbyUniformType > 0 ? tuning.DolbyUniformType.ToString(CultureInfo.InvariantCulture) : "default",
         ["pcmtype"] = tuning.PcmUniformType ? "on" : "default",
-        ["repeatguard"] = tuning.StartRepeatGuard ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -709,36 +708,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.True(key < player.IndexOf("#endif", key, StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = "default" }, out _); }
-    }
-
-    [Fact]
-    public void RepeatGuardParsesDescribesClearsAndIsSetOnlyWithTheFeed()
-    {
-        // Wrapper bale.106: bale_start_repeat_guard=1 on direct plays of the original (debug A/B; release leaves it unset).
-        try
-        {
-            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["repeatguard"] = "on" }, out var set));
-            Assert.True(set.StartRepeatGuard);
-            Assert.Equal("readahead=default readsize=default prefetch=default repeatguard=on", set.Description);
-            var before = DebugFfmpegInputTuning.Current;
-            foreach (var value in new[] { "1", "ON", "", "true" })
-            {
-                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["repeatguard"] = value }, out var rejected), value);
-                Assert.Same(before, rejected);
-            }
-            foreach (var release in new[] { "off", "default" })
-            {
-                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["repeatguard"] = release }, out var cleared));
-                Assert.False(cleared.StartRepeatGuard);
-                Assert.DoesNotContain("repeatguard", cleared.Description);
-            }
-            Assert.Contains("[repeatguard=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[\"bale_start_repeat_guard\"]", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (media.AudioSwitchInPlace && attempt.FfmpegTuning.StartRepeatGuard)", StringComparison.Ordinal));
-            Assert.True(key < player.IndexOf("#endif", key, StringComparison.Ordinal));
-        }
-        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["repeatguard"] = "default" }, out _); }
     }
 
     [Fact]
