@@ -73,6 +73,8 @@ public sealed partial class PlayerPage
         public int? FedAudioIndex { get; set; }
         /// <summary>The open set the wrapper's in-place audio switch key (direct play of the original), so a pick may feed.</summary>
         public bool AudioSwitchInPlace { get; set; }
+        /// <summary>The open set bale_truehd_decoder, so a TrueHD stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
+        public bool TrueHdDecoder { get; set; }
         /// <summary>
         /// The FFmpeg source's current streams for the UI thread (HUD, stats, debug readers): read at open, refreshed on
         /// the thread pool. The UI thread never calls the wrapper's locking members during playback (FfmpegStreamSnapshot).
@@ -433,6 +435,7 @@ public sealed partial class PlayerPage
                     if (pcmUniformType) config.FFmpegOptions[FfmpegAudioSwitch.PcmUniformTypeKey] = "1";
                 }
                 if (trueHdDecoder) config.FFmpegOptions[FfmpegAudioSwitch.TrueHdDecoderKey] = "1";
+                media.TrueHdDecoder = trueHdDecoder;
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward

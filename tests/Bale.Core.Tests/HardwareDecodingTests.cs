@@ -291,4 +291,14 @@ public sealed class HardwareDecodingTests
         if (sdr) format.Properties[FfmpegVideoOutputGuard.ToneMapped] = 1u;
         return format;
     }
+
+    [Theory]
+    [InlineData("FFmpegSoftwareDecoder", "truehd", true, "bale_gpu TrueHD (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "TrueHD", true, "bale_gpu TrueHD (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "truehd", false, "FFmpeg software")]
+    [InlineData("FFmpegSoftwareDecoder", "flac", true, "FFmpeg software")]
+    [InlineData("FFmpegSoftwareDecoder", null, true, "FFmpeg software")]
+    [InlineData("SystemDecoder", "ac3", true, "System Decoder")]
+    public void AudioDecoderNameNamesBaleGpuTrueHd(string engine, string? codec, bool trueHd, string expected) =>
+        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, trueHd));
 }

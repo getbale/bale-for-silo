@@ -392,4 +392,14 @@ internal static class FfmpegSource
         DecoderEngine.FFmpegD3D11HardwareDecoder => rav1g ? "rav1g" : "FFmpeg D3D11",
         _ => "unknown",
     };
+
+    /// <summary>
+    /// The wrapper reports every audio stream it decodes as FFmpeg software, also TrueHD that bale_gpu's own decoder
+    /// (bale_truehd, wrapper bale.108 key bale_truehd_decoder) decodes; name that one after the decoder that runs.
+    /// </summary>
+    internal static string AudioDecoderName(DecoderEngine engine, string? codecName, bool trueHdDecoder) =>
+        engine == DecoderEngine.FFmpegSoftwareDecoder && trueHdDecoder
+            && codecName?.Contains("truehd", StringComparison.OrdinalIgnoreCase) == true
+            ? "bale_gpu TrueHD (Rust)"
+            : DecoderName(engine);
 }
