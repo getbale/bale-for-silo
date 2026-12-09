@@ -601,6 +601,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["swfallback"] = tuning.SoftwareFallback ? "on" : "default",
         ["d3d12probe"] = tuning.D3d12Probe ? "on" : "default",
         ["switchinplace"] = tuning.AudioSwitchInPlaceOff ? "off" : "default",
+        ["dolbytype"] = tuning.DolbyUniformType > 0 ? tuning.DolbyUniformType.ToString(CultureInfo.InvariantCulture) : "default",
     }, out _));
 
     [Fact]
@@ -676,6 +677,39 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         var player = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("AudioOrdinalOff", player);
         Assert.Contains("PlaybackOriginalAudioSelection.OpenOrdinalKey", player);
+    }
+
+    [Fact]
+    public void DolbyTypeParsesDescribesClearsAndIsSetOnlyWithTheFeed()
+    {
+        // Wrapper bale.103: bale_dolby_uniform_type on direct plays of the original (debug A/B; release leaves it unset).
+        try
+        {
+            foreach (var level in new[] { "1", "2" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = level }, out var set));
+                Assert.Equal(level[0] - '0', set.DolbyUniformType);
+                Assert.Equal($"readahead=default readsize=default prefetch=default dolbytype={level}", set.Description);
+            }
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "0", "3", "on", "", "02" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = release }, out var cleared));
+                Assert.Equal(0, cleared.DolbyUniformType);
+                Assert.DoesNotContain("dolbytype", cleared.Description);
+            }
+            Assert.Contains("[dolbytype=1|2|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[\"bale_dolby_uniform_type\"]", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (media.AudioSwitchInPlace && attempt.FfmpegTuning.DolbyUniformType > 0)", StringComparison.Ordinal));
+            Assert.True(key < player.IndexOf("#endif", key, StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = "default" }, out _); }
     }
 
     [Fact]

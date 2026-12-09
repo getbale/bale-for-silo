@@ -405,6 +405,12 @@ public sealed partial class PlayerPage
                     media.AudioSwitchInPlace = false;
                     Log.Info("player: ffmpeg-tune switchinplace=off leaves bale_audio_switch_in_place unset (no feed switch)");
                 }
+                if (media.AudioSwitchInPlace && attempt.FfmpegTuning.DolbyUniformType > 0)
+                {
+                    // Wrapper bale.103: every Dolby track declares one type, so Dolby picks pass the feed's format check.
+                    config.FFmpegOptions["bale_dolby_uniform_type"] = attempt.FfmpegTuning.DolbyUniformType.ToString(CultureInfo.InvariantCulture);
+                    Log.Info($"player: ffmpeg-tune dolbytype={attempt.FfmpegTuning.DolbyUniformType} sets bale_dolby_uniform_type");
+                }
 #endif
                 if (media.AudioSwitchInPlace) config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
                 try
