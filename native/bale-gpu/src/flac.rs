@@ -97,15 +97,15 @@ impl FlacDecoder {
         };
 
         self.pcm.clear();
-        self.pcm.reserve(total);
-        for s in 0..samples_usize {
-            for ch in 0..channels {
-                let channel_samples = decoded.channel(ch);
-                let Some(&sample) = channel_samples.get(s) else {
-                    self.planar = decoded.into_buffer();
-                    return E_DATA;
-                };
-                self.pcm.push(sample);
+        self.pcm.resize(total, 0);
+        for ch in 0..channels {
+            let Some(source) = decoded.channel(ch).get(..samples_usize) else {
+                self.planar = decoded.into_buffer();
+                return E_DATA;
+            };
+            let offset = ch as usize;
+            for (frame, &sample) in self.pcm.chunks_exact_mut(channels_usize).zip(source) {
+                frame[offset] = sample;
             }
         }
         self.planar = decoded.into_buffer();
