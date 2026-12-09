@@ -16,9 +16,9 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `c568e0df7620` | 2026-12-06 |
-| silo-apple | `baef1eab3eb6` | 2026-12-08 |
-| silo-server | `b121178c303e` | 2026-12-08 |
+| silo-android | `974ac543b346` | 2026-12-09 |
+| silo-apple | `67d78d712972` | 2026-12-09 |
+| silo-server | `82d2a3b42652` | 2026-12-09 |
 | silo-roku | `be84365bd9e0` | 2026-12-06 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -307,7 +307,57 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   neither field (`EpisodeCode.Format` prints one number), so on an updated server the folded episode simply vanishes
   from Bale's rail and a route to it finds no row. Needs the contract bump.
 
+- **Subtitle brightness by dynamic range (2026-12-09):** settings contract revision 32 adds
+  `playback.subtitle_brightness`, a sparse `{sdr, hdr, dolbyVision}` object of 10-100% (default 100 each), a device
+  setting with a profile layer whose device row replaces the profile's whole object (no per-range merge); library and
+  series scopes don't apply. Android TV and tvOS add a Brightness section to subtitle Settings (SDR, HDR and Dolby Vision
+  rows, 10% steps, "Only on This Device" independent of appearance, Reset, a footer naming where the value is stored
+  and a preview that dims for the focused row's range) and a brightness entry in the player's subtitle HUD for the
+  range on screen (text, image and ASS tracks; hidden for server burn-in). The range on screen is the decoder's output
+  range checked against the display (forced SDR, or a display without HLG/Dolby Vision, reads SDR); edits go to the
+  row the effective value came from, and an edit made before the server is known to be at revision 32 is dropped
+  (Android `974ac543b`, Apple `66a39467`, server `165d89ec9`). Bale has no such setting
+  (`SubtitleAppearanceOptions.cs`, `SettingsPage.RowsV2.cs`) and draws its libass and bitmap overlay undimmed. Xbox
+  note: an HDR title tone-mapped by Bale for an SDR TV should read as SDR.
+
 ## Reviews
+### 2026-12-09
+
+One act item: subtitle brightness set separately for SDR, HDR and Dolby Vision (settings contract revision 32),
+shipped together by Android TV, tvOS and the web. The rest is server-side artwork and avatar caching, metadata
+Identify fixes and dependency moves. The OpenAPI contract is unchanged for the paths Bale generates; the new key is a
+settings-manifest value, so no `SILO_REF` bump is needed for this review.
+
+#### silo-android (`c568e0df7620..974ac543b346`, 1 commit)
+
+- `974ac543b` act: per-dynamic-range subtitle brightness (see Open items). Settings rows SDR / HDR / Dolby Vision
+  with their own "Only on This Device", Reset and a preview that follows the focused row; the TV HUD lists the range on
+  screen first. The range comes from the decoder's output format per mount (kept across a reused codec, so a Profile 8
+  title decoded as HDR10 reads HDR, not Dolby Vision), checked against the display probe. Text cues scale their
+  colours (alpha kept), bitmap cues go through a colour matrix, libass dims through its layer.
+
+#### silo-apple (`baef1eab3eb6..67d78d712972`, 2 commits, 1 none)
+
+- `66a39467` act (same item): tvOS Settings › Subtitles gains a Brightness section (picker 10-100% in 10% steps plus
+  the current value, a low-legibility warning below 30%, `SubtitleBrightness.lowLegibilityThreshold`) and the
+  tvOS HUD a brightness dialog for the playing range; server burn-in keeps the delay and style controls but hides
+  brightness; AetherEngine's `dynamicRangeState` reads SDR on a display not eligible for HDR.
+- None for Bale: `67d78d71` (iPhone Duo layouts).
+
+#### silo-server (`b121178c303e..82d2a3b42652`, 12 commits, 11 none)
+
+- `165d89ec9` act (same item): the `playback.subtitle_brightness` contract (revision 32, schema
+  `subtitle-brightness.json`, conformance cases: content scopes ignored, device object replaces the profile's) and the
+  web's controls and dimming.
+- None for Bale: 11 commits. Image links now hold one URL for 72 hours with long cache headers on catalog art and
+  thumbnails (`79dba1fcb`), Jellyfin-protocol images likewise (`0a2b4f137`), avatar uploads are versioned with a
+  week-long private cache (`82d2a3b42`; the profile reference shape is unchanged, so Bale's avatar URLs keep working);
+  any URL-keyed image cache in Bale simply hits more often. Artwork storage sweep race (`b55bca0a0`), Identify
+  corrections dropping the previous match's artwork, seasons and episodes and keeping the corrected IDs (`9ca3cb995`,
+  `cb3274fc8`, `f109193e2`), the Audiobookshelf socket on socket.io v3 and shunpike v0.2.0 (`656dc0177`; Bale's events
+  socket is not socket.io), silo-ffmpeg 8.1.3-silo4 (`43ab89ada`), web ChatGPT provider listing (`24f8cd649`) and test
+  cleanup (`76be4b251`).
+
 ### 2026-12-08
 
 No act items. tvOS sped up and animated Silo Control handoffs (held until Bale builds a Cast/Control receiver), stopped
