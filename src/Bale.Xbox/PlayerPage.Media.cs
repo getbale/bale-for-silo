@@ -407,6 +407,7 @@ public sealed partial class PlayerPage
                 var pcmUniformType = true;
                 var trueHdDecoder = true;
                 var flacDecoder = true;
+                var swrConverter = false;
 #if DEBUG_SERVER
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
@@ -422,6 +423,11 @@ public sealed partial class PlayerPage
                 {
                     pcmUniformType = false;
                     Log.Info("player: ffmpeg-tune pcmtype=off leaves bale_pcm_uniform_type unset");
+                }
+                if (attempt.FfmpegTuning.SwrConverter)
+                {
+                    swrConverter = true;
+                    Log.Info("player: ffmpeg-tune swr=on sets bale_swr=1");
                 }
                 if (attempt.FfmpegTuning.FlacDecoderOff)
                 {
@@ -446,6 +452,7 @@ public sealed partial class PlayerPage
                 media.TrueHdDecoder = trueHdDecoder;
                 if (flacDecoder) config.FFmpegOptions[FfmpegAudioSwitch.FlacDecoderKey] = "1";
                 media.FlacDecoder = flacDecoder;
+                if (swrConverter) config.FFmpegOptions[FfmpegAudioSwitch.SwrConverterKey] = "1";
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward

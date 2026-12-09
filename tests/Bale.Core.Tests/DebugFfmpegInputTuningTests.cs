@@ -605,6 +605,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["pcmtype"] = tuning.PcmUniformTypeOff ? "off" : "default",
         ["truehd"] = tuning.TrueHdDecoderOff ? "off" : "default",
         ["flac"] = tuning.FlacDecoderOff ? "off" : "default",
+        ["swr"] = tuning.SwrConverter ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -680,6 +681,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         var player = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("AudioOrdinalOff", player);
         Assert.Contains("PlaybackOriginalAudioSelection.OpenOrdinalKey", player);
+    }
+
+    [Fact]
+    public void SwrParsesDescribesClearsAndSetsTheWrapperKey()
+    {
+        // Wrapper bale.111: bale_swr=1 (debug opt-in of bale_gpu's converter; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["swr"] = "on" }, out var set));
+            Assert.True(set.SwrConverter);
+            Assert.Equal("readahead=default readsize=default prefetch=default swr=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["swr"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["swr"] = release }, out var cleared));
+                Assert.False(cleared.SwrConverter);
+                Assert.DoesNotContain("swr", cleared.Description);
+            }
+            Assert.Contains("[swr=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.SwrConverterKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (swrConverter)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var swrConverter = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.SwrConverter", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["swr"] = "default" }, out _); }
     }
 
     [Fact]
