@@ -37,7 +37,10 @@ FFmpeg open sets `bale_truehd_decoder=1` (TrueHD decoded by bale_gpu's bale_true
 Owner's console audio output at the listening check: HDMI audio "Stereo uncompressed", headset "Dolby Atmos for
 Headphones", passthrough allowed. That matches the measured 2 ch float mix format: the console downmixes everything.
 Listening check: TrueHD lip sync fine, Dolby switches seamless, TrueHD <-> FLAC fine with one short pause (the
-TrueHD shadow buffer was empty, `buffered packets=0`).
+TrueHD shadow buffer was empty, `buffered packets=0`). Wrapper bale.109 (Bale f5bde7da) reads on until the new track
+has a packet past the old track's last sample (log `reads=`; FLAC -> TrueHD logged `reads=205`/`512`, 13-14 ms):
+the owner then heard no pause; the new track starts about 1 s after the pick, which is the old track's audio already
+queued in Media Foundation playing out (expected, accepted).
 
 ## Routes that failed
 
