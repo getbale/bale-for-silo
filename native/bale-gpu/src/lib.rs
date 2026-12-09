@@ -39,6 +39,7 @@ mod panel;
 pub mod png;
 pub mod subs;
 pub mod tonemap;
+pub mod truehd;
 mod ui_gradient;
 pub use tonemap::ffi::bale_tonemap_abi_version;
 #[cfg(windows)]

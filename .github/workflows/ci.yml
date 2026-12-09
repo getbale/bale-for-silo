@@ -598,6 +598,8 @@ jobs:
               'bale_audio_out_abi_version', 'bale_audio_out_create', 'bale_audio_out_write', 'bale_audio_out_start',
               'bale_audio_out_pause', 'bale_audio_out_flush', 'bale_audio_out_sync', 'bale_audio_out_stats',
               'bale_audio_out_format', 'bale_audio_out_destroy',
+              'bale_truehd_abi_version', 'bale_truehd_create', 'bale_truehd_push', 'bale_truehd_pull',
+              'bale_truehd_reset', 'bale_truehd_destroy',
               'bale_mem_abi_version', 'bale_mem_account',
               'bale_gpu_lifecycle_abi_version', 'bale_gpu_trim', 'bale_gpu_trimmed_count', 'bale_gpu_device_count',
               'bale_gpu_trim_device', 'bale_gpu_media_device_hold', 'bale_gpu_media_device_release',

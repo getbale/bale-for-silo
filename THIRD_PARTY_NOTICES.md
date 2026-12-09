@@ -286,6 +286,13 @@ The CEA-608 behaviour otherwise follows the decoder rules of the former 47 CFR 1
 regulation, public domain). FFmpeg's `ccaption_dec.c` and AetherEngine (LGPL) were read for behaviour only;
 no code was copied from them.
 
+## truehd
+
+`bale_gpu.dll`'s Dolby TrueHD decoder (`native/bale-gpu/src/truehd.rs`) statically links the
+`truehd` Rust crate from [truehdd](https://github.com/pcrlnd/truehdd) (commit
+`3e853b12bb926fe95427b043b562eb40b2c9276a`, `default-features = false`). `truehd` is distributed
+under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`.
+
 ## libass, FreeType, FriBidi and HarfBuzz
 
 `bale_gpu.dll` statically links the subtitle renderer [libass](https://github.com/libass/libass) and
