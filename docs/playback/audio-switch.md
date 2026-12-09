@@ -19,6 +19,7 @@ summarised in `docs/player-plan.md` ("Local audio switch, in place"); the wrappe
 - Debug A/B: `ffmpeg-tune switchinplace=off` gives the plain upstream switch.
 - After either kind of local switch, Bale sends the server a `track_change` replan for the new track
   (`ReportLocalAudioAsync`, as silo-apple's `selectAudio` does), so the session shows the track and codec that play.
+  It is sent once playback has moved a second past the switch (up to 15 s), outside the pick's lifecycle gate.
   The answer is adopted only when it keeps the same stream and subtitle (`PlaybackReplan.AudioReportChange`). Anything
   else (refusal, error, 5 s timeout, other stream) is logged, and the local switch stays as it is. Playback is never
   paused or remounted for it.
@@ -55,6 +56,9 @@ restart at the same position every ~100 ms for over a minute; the wrapper answer
 Repeating the exact case on bale.101 and bale.102 did not reproduce it. The fork's reading: upstream reports the
 requested position as the actual start while the first video sample is earlier (621.579 s for 621.630 s), and
 upstream's guard against repeated identical seeks needs a MediaPlaybackSession, which the engine path doesn't have.
+**Reproduces often since 2026-12-08 (evening):** an MKV with AC-3 5.1 and E-AC-3 5.1 tracks, switching AC-3 → E-AC-3
+(declined, formats differ) looped in 4 of 7 tries across builds, with and without the audio report (the opposite direction
+never looped). A seek does not end it; only leaving the player does. Logs kept outside the repo; ask the Bale thread.
 Planned fix if it recurs: after a few identical Startings in a row, answer without seeking again. Send the fork the
 log (from the `after_switch=1` seek line).
 

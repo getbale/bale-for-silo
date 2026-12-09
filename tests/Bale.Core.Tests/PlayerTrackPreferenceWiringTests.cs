@@ -46,7 +46,7 @@ public class PlayerTrackPreferenceWiringTests
             "if (!_lifecycle.Wait(0))",
             "_trackPicks.Picked(pick);",
             "if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.Start!.FileId))\n                {\n                    adopted = true;\n                    SaveTrackPicks(attempt);\n                    return;",
-            "switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))\n            {\n                case true:\n                    adopted = true;\n                    await ReportLocalAudioAsync(attempt, media, audioIndex!.Value);\n                    return;\n                case null:",
+            "switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))\n            {\n                case true:\n                    adopted = true;\n                    reportAudio = (attempt, media, audioIndex!.Value);\n                    return;\n                case null:",
             "return;",
             "attempt.Client.Playback.ReplanAsync(",
             "Log.Info(\"player: track change refused; playback continues unchanged\");\n                return;",
@@ -60,12 +60,18 @@ public class PlayerTrackPreferenceWiringTests
             "attempt.Start = PlaybackReplan.WithLocalAudio(attempt.Start!, attempt.Plan!, index);", "SaveTrackPicks(attempt);");
         // The report that follows a local switch adopts only an answer on the same stream, and never remounts.
         var report = Section(tracks, "private async Task ReportLocalAudioAsync(", "private bool TryAdoptSubtitleInPlace(");
-        InOrder(report, "PlaybackReplan.ForTrackChange(", "attempt.Client.Playback.ReplanAsync(", "if (!IsCurrent(attempt, media)) return;",
+        // Only once the player plays again and outside the pick's gate and seek flags (a declined switch looped otherwise).
+        InOrder(tracks, "if (pick is not null && !adopted) _trackPicks.Refused(pick);", "_lifecycle.Release();", "EndReplanSeeks();",
+            "if (reportAudio is { } report) _ = ReportLocalAudioAsync(report.Attempt, report.Media, report.Index);");
+        InOrder(report, "MediaPlaybackState.Playing", "await Task.Delay(250", "if (!_lifecycle.Wait(0))", "BeginReplanSeeks();",
+            "PlaybackReplan.ForTrackChange(", "attempt.Client.Playback.ReplanAsync(", "if (!IsCurrent(attempt, media)) return;",
             "PlaybackReplan.AudioReportChange(attempt.Plan!, answer) is { } change", "return;", "attempt.Plan = answer;",
             "catch (OperationCanceledException)");
         Assert.DoesNotContain("MountPlanAsync(", report);
         Assert.DoesNotContain("DisposeMount(", report);
         Assert.DoesNotContain("Pause(", report);
+        Assert.DoesNotContain("_seeking", report);
+        Assert.DoesNotContain("_remounting", report);
         InOrder(Section(tracks, "private bool TryAdoptSubtitleInPlace(", "private void SaveTrackPicks("),
             "attempt.Plan = answer;", "StartSubtitles(attempt, media);", "SaveTrackPicks(attempt);");
 

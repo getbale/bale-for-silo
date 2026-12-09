@@ -117,6 +117,8 @@ public sealed partial class PlayerPage
         PlayerTrackPick? pick = null;
         // Once a plan is adopted the pick waits for a plan that plays it; before that, a change that ends is refused.
         var adopted = false;
+        // A local audio switch is reported to the server once it has settled, after this change releases the player.
+        (Attempt Attempt, Mount Media, int Index)? reportAudio = null;
         try
         {
             if (_attempt is not { Media: { Opened: true, FailureQueued: false, Player: { } player } media } attempt
@@ -144,7 +146,7 @@ public sealed partial class PlayerPage
             {
                 case true:
                     adopted = true;
-                    await ReportLocalAudioAsync(attempt, media, audioIndex!.Value);
+                    reportAudio = (attempt, media, audioIndex!.Value);
                     return;
                 case null:
                     // The attempt or mount changed during the feed: nothing switched, the pick is refused below.
@@ -210,6 +212,8 @@ public sealed partial class PlayerPage
             _lifecycle.Release();
             // After the release: a seek the replacement did not take runs on whatever plays now.
             EndReplanSeeks();
+            // In the finally: the local switch returns from inside the try.
+            if (reportAudio is { } report) _ = ReportLocalAudioAsync(report.Attempt, report.Media, report.Index);
         }
     }
 
@@ -251,14 +255,45 @@ public sealed partial class PlayerPage
     /// silo-apple PlayerViewModel.selectAudio: on the v3 path the server owns every audio pick. A local switch already
     /// plays the track, so the same track_change replan only tells the session which track (and codec) plays now. Its
     /// answer is adopted only when it keeps the stream that plays (PlaybackReplan.AudioReportChange); a refusal, failure
-    /// or other answer leaves the local switch as it is and never touches playback. Runs under the pick's lifecycle gate:
-    /// a seek made meanwhile waits for it (BeginReplanSeeks) and then runs. Returns on the UI thread.
+    /// or other answer leaves the local switch as it is and never touches playback.
+    /// Sent only once playback has moved on (up to 15 s), outside the pick's gate and seek flags, so it never runs into
+    /// Media Foundation's restart after a declined (format-changing) switch. Takes the gate without waiting (busy = another
+    /// change runs and carries the track itself); a seek made meanwhile waits for it (BeginReplanSeeks), never _seeking.
     /// </summary>
     private async Task ReportLocalAudioAsync(Attempt attempt, Mount media, int audioIndex)
     {
         try
         {
-            var request = PlaybackReplan.ForTrackChange(attempt.Start!, attempt.Plan!, attempt.PlanAttemptId, attempt.AttemptedPlanKeys,
+            // Settled = the clock moved a second past where the switch left it: right after a declined switch the engine
+            // still reads Playing before Media Foundation's restart begins (2026-12-08), so the state alone is too early.
+            double? from = null;
+            for (var waited = 0; ; waited += 250)
+            {
+                if (!IsCurrent(attempt, media) || media.Player is not { } player) return;
+                var session = player.PlaybackSession;
+                from ??= session.Position.TotalSeconds;
+                if (session.PlaybackState == MediaPlaybackState.Playing && session.Position.TotalSeconds >= from + 1
+                    || session.PlaybackState == MediaPlaybackState.Paused && waited >= 2000) break;
+                if (waited >= 15_000)
+                {
+                    Log.Info("player: audio report skipped; the player did not settle");
+                    return;
+                }
+                await Task.Delay(250, attempt.Cancellation.Token);
+            }
+        }
+        catch (OperationCanceledException) { return; }
+        if (attempt.Start?.AudioTrackIndex != audioIndex) return;
+        if (!_lifecycle.Wait(0))
+        {
+            Log.Info("player: audio report skipped; the player is busy");
+            return;
+        }
+        BeginReplanSeeks();
+        try
+        {
+            if (!IsCurrent(attempt, media) || attempt.Plan is null) return;
+            var request = PlaybackReplan.ForTrackChange(attempt.Start!, attempt.Plan, attempt.PlanAttemptId, attempt.AttemptedPlanKeys,
                 attempt.Replanned ? 2 : 1, ReplanSeekPosition(attempt), audioIndex, null);
             request = PlaybackReplan.WithClientReplan(request, ClientBufferingReplan("track_change"));
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(attempt.Cancellation.Token);
@@ -292,6 +327,11 @@ public sealed partial class PlayerPage
         {
             // A server end leaves the player (PlayerPage.ServerEnd.cs); any other failure keeps the local switch.
             if (_attempt is not { } current || !LeftForServerEnd(current, ex)) LogFailure("audio report", ex);
+        }
+        finally
+        {
+            _lifecycle.Release();
+            EndReplanSeeks();
         }
     }
 
