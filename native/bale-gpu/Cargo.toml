@@ -23,6 +23,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 claxon = { path = "vendor/claxon" }
+opus-pure = "=0.2.6"
 rubato = "=5.1.0"
 truehd = { git = "https://github.com/pcrlnd/truehdd", rev = "3e853b12bb926fe95427b043b562eb40b2c9276a", default-features = false }
 

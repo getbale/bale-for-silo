@@ -34,6 +34,7 @@ pub mod lifecycle;
 pub mod memledger;
 #[cfg(feature = "debug-probes")]
 pub mod memprobe;
+pub mod opus;
 #[cfg(windows)]
 mod panel;
 #[cfg(feature = "debug-probes")]
