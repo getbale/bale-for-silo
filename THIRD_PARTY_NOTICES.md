@@ -302,6 +302,22 @@ the sample size to STREAMINFO decode with the stream's depth, and 32-bit FLAC de
 channel); modified files carry a "Modified for Bale" note and the copy's `readme.md` lists the changes. `claxon` is
 distributed under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`.
 
+## rubato
+
+`bale_gpu.dll`'s audio sample-format, channel-layout and rate converter (`native/bale-gpu/src/swr/`) statically
+links [rubato](https://github.com/HEnquist/rubato) **5.1.0** (`MIT OR Apache-2.0`) and its Rust dependencies:
+`audioadapter` 5.0.0 (`MIT OR Apache-2.0`), `audioadapter-buffers` 5.2.0 (`MIT OR Apache-2.0`),
+`audioadapter-sample` 5.2.0 (`MIT OR Apache-2.0`), `audio-codec-algorithms` 0.8.1 (`0BSD OR Apache-2.0`),
+`num-complex` 0.4.6 (`MIT OR Apache-2.0`), `num-integer` 0.1.47 (`MIT OR Apache-2.0`), `num-traits` 0.2.19
+(`MIT OR Apache-2.0`), `primal-check` 0.3.4 (`MIT OR Apache-2.0`), `realfft` 3.5.1 (`MIT`), `rustfft` 6.4.1
+(`MIT OR Apache-2.0`), `strength_reduce` 0.2.4 (`MIT OR Apache-2.0`), `transpose` 0.2.3 (`MIT OR Apache-2.0`),
+`visibility` 0.1.1 (`Zlib OR MIT OR Apache-2.0`), and `windowfunctions` 0.1.1 (`MIT`). The full Apache-2.0
+text is packaged as `Licenses/FFmpegInteropX.txt`.
+
+The channel rematrix builder in `native/bale-gpu/src/swr/matrix.rs` is a port of FFmpeg's
+`libswresample/rematrix.c` (`swr_build_matrix2` and Q15 row quantization, LGPL-2.1-or-later, as credited under
+`## FFmpeg` above), verified against impulse measurements of FFmpeg's default `swr_alloc_set_opts2` matrix.
+
 ## libass, FreeType, FriBidi and HarfBuzz
 
 `bale_gpu.dll` statically links the subtitle renderer [libass](https://github.com/libass/libass) and

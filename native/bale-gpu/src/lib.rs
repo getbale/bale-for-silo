@@ -39,6 +39,7 @@ mod panel;
 #[cfg(feature = "debug-probes")]
 pub mod png;
 pub mod subs;
+pub mod swr;
 pub mod tonemap;
 pub mod truehd;
 mod ui_gradient;

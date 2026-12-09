@@ -601,6 +601,8 @@ jobs:
               'bale_truehd_abi_version', 'bale_truehd_create', 'bale_truehd_push', 'bale_truehd_pull',
               'bale_truehd_reset', 'bale_truehd_destroy',
               'bale_flac_abi_version', 'bale_flac_create', 'bale_flac_decode', 'bale_flac_destroy',
+              'bale_swr_abi_version', 'bale_swr_create', 'bale_swr_convert', 'bale_swr_out_frames_max',
+              'bale_swr_flush', 'bale_swr_buffered_out_frames', 'bale_swr_reset', 'bale_swr_destroy',
               'bale_mem_abi_version', 'bale_mem_account',
               'bale_gpu_lifecycle_abi_version', 'bale_gpu_trim', 'bale_gpu_trimmed_count', 'bale_gpu_device_count',
               'bale_gpu_trim_device', 'bale_gpu_media_device_hold', 'bale_gpu_media_device_release',
