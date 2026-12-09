@@ -296,8 +296,11 @@ under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpe
 ## claxon
 
 `bale_gpu.dll`'s FLAC decoder (`native/bale-gpu/src/flac.rs`) statically links the
-[claxon](https://github.com/ruuda/claxon) 0.4.3 Rust crate. `claxon` is distributed under the
-**Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`.
+[claxon](https://github.com/ruuda/claxon) 0.4.3 Rust crate, copyright Ruud van Asseldonk, in a modified copy
+vendored at `native/bale-gpu/vendor/claxon` (with its `license` file). Bale's changes: frames whose header leaves
+the sample size to STREAMINFO decode with the stream's depth, and 32-bit FLAC decodes (including the 33-bit side
+channel); modified files carry a "Modified for Bale" note and the copy's `readme.md` lists the changes. `claxon` is
+distributed under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`.
 
 ## libass, FreeType, FriBidi and HarfBuzz
 

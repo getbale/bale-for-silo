@@ -1,0 +1,19 @@
+# Vendored for Bale from claxon 0.4.3 (https://github.com/ruuda/claxon), Apache-2.0, with Bale's changes
+# (see readme.md "Bale changes" and the "Modified for Bale" notes in src/). Dev-dependencies, tests, samples
+# and tools of the original package are left out.
+[package]
+name = "claxon"
+version = "0.4.3"
+authors = ["Ruud van Asseldonk <dev@veniogames.com>"]
+description = "A FLAC decoding library"
+license = "Apache-2.0"
+repository = "https://github.com/ruuda/claxon"
+readme = "readme.md"
+edition = "2015"
+
+# The vendored 2015-edition code predates these lints; keep bale_gpu's -D warnings builds clean.
+[lints.rust]
+deprecated = "allow"
+dead_code = "allow"
+bare_trait_objects = "allow"
+unexpected_cfgs = "allow"

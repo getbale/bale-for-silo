@@ -1,4 +1,5 @@
-//! FLAC decoder C ABI (`bale_flac_*`, ABI 1), backed by the `claxon` crate.
+//! FLAC decoder C ABI (`bale_flac_*`, ABI 1), backed by the `claxon` crate (vendored and patched in
+//! `vendor/claxon`: depth from STREAMINFO for frames whose header omits it, 32-bit FLAC).
 
 use claxon::frame::FrameReader;
 use claxon::input::BufferedReader;
@@ -32,21 +33,24 @@ pub struct BaleFlacBlock {
 const _: () = assert!(core::mem::size_of::<BaleFlacBlock>() == 32);
 
 fn valid_create_params(channels: u32, bits_per_sample: u32) -> bool {
-    (1..=8).contains(&channels) && matches!(bits_per_sample, 8 | 12 | 16 | 20 | 24)
+    (1..=8).contains(&channels) && (4..=32).contains(&bits_per_sample)
 }
 
-/// Parses the bits-per-sample field from a FLAC frame header (RFC 9639 §9.1).
-/// Returns `None` if the header is too short or uses `0` ("get from STREAMINFO") / reserved `3`.
-fn frame_header_bits_per_sample(data: &[u8]) -> Option<u32> {
+/// Parses the bits-per-sample field from a FLAC frame header (RFC 9639 §9.1): code `0` ("get from
+/// STREAMINFO") gives `stream_bits`, the create value claxon decoded the frame with. Returns `None` if the
+/// header is too short or uses the reserved code `3`.
+fn frame_header_bits_per_sample(data: &[u8], stream_bits: u32) -> Option<u32> {
     if data.len() < 4 {
         return None;
     }
     match (data[3] >> 1) & 0x07 {
+        0 => Some(stream_bits),
         1 => Some(8),
         2 => Some(12),
         4 => Some(16),
         5 => Some(20),
         6 => Some(24),
+        7 => Some(32),
         _ => None,
     }
 }
@@ -70,7 +74,8 @@ impl FlacDecoder {
 
     fn decode(&mut self, data: &[u8], block_out: &mut BaleFlacBlock) -> i32 {
         let reader = BufferedReader::new(Cursor::new(data));
-        let mut frame_reader = FrameReader::new(reader);
+        let mut frame_reader =
+            FrameReader::with_default_bits_per_sample(reader, self.bits_per_sample);
         let buffer = core::mem::take(&mut self.planar);
         let decoded = match frame_reader.read_next_or_eof(buffer) {
             Ok(Some(block)) => block,
@@ -79,7 +84,7 @@ impl FlacDecoder {
 
         let channels = decoded.channels();
         let samples = decoded.duration();
-        let bps = frame_header_bits_per_sample(data);
+        let bps = frame_header_bits_per_sample(data, self.bits_per_sample);
         if channels != self.channels || bps != Some(self.bits_per_sample) {
             self.planar = decoded.into_buffer();
             return E_FORMAT;
@@ -127,7 +132,7 @@ pub extern "C" fn bale_flac_abi_version() -> u32 {
     ABI_VERSION
 }
 
-/// Creates a FLAC decoder for `channels` (1..=8) and `bits_per_sample` (8, 12, 16, 20, or 24).
+/// Creates a FLAC decoder for `channels` (1..=8) and `bits_per_sample` (4..=32, STREAMINFO's depth).
 /// Returns null for any other value.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_flac_create(channels: u32, bits_per_sample: u32) -> *mut c_void {
@@ -186,14 +191,14 @@ mod tests {
     fn create_rejects_invalid_params() {
         assert!(bale_flac_create(0, 16).is_null());
         assert!(bale_flac_create(9, 16).is_null());
-        for bad_bps in [0, 4, 10, 32] {
+        for bad_bps in [0, 1, 3, 33, 64] {
             assert!(
                 bale_flac_create(2, bad_bps).is_null(),
                 "expected null for bits_per_sample={bad_bps}"
             );
         }
         for ch in 1..=8 {
-            for bps in [8, 12, 16, 20, 24] {
+            for bps in [4, 8, 12, 16, 20, 24, 25, 32] {
                 let h = bale_flac_create(ch, bps);
                 assert!(!h.is_null());
                 // SAFETY: `h` was just created by `bale_flac_create`.
@@ -386,5 +391,21 @@ mod tests {
             bale_flac_destroy(wrong_h);
             bale_flac_destroy(h);
         }
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::frame_header_bits_per_sample;
+
+    #[test]
+    fn header_depth_codes_map_to_bits() {
+        let header = |code: u8| [0xFF, 0xF8, 0x69, code << 1];
+        assert_eq!(frame_header_bits_per_sample(&header(0), 18), Some(18));
+        assert_eq!(frame_header_bits_per_sample(&header(1), 18), Some(8));
+        assert_eq!(frame_header_bits_per_sample(&header(3), 18), None);
+        assert_eq!(frame_header_bits_per_sample(&header(6), 18), Some(24));
+        assert_eq!(frame_header_bits_per_sample(&header(7), 18), Some(32));
+        assert_eq!(frame_header_bits_per_sample(&[0xFF, 0xF8], 16), None);
     }
 }
