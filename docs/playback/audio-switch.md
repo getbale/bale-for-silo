@@ -59,6 +59,10 @@ upstream's guard against repeated identical seeks needs a MediaPlaybackSession, 
 **Reproduces often since 2026-12-08 (evening):** an MKV with AC-3 5.1 and E-AC-3 5.1 tracks, switching AC-3 → E-AC-3
 (declined, formats differ) looped in 4 of 7 tries across builds, with and without the audio report (the opposite direction
 never looped). A seek does not end it; only leaving the player does. Logs kept outside the repo; ask the Bale thread.
+**Wrapper bale.106 start repeat guard (`ffmpeg-tune repeatguard=on`) does not end it (2026-12-08):** in 7 AC-3 → E-AC-3
+rounds, 3 kept restarting until the next switch (about 12 s) despite about 200 strict starts each, and 2 recovered on their
+own after 3-4 s. After a strict start, MF's next Starting comes about 27 ms later, so the guard's repeat count returns to 2;
+the count also carries over to the next switch. Sent to the fork.
 Planned fix if it recurs: after a few identical Startings in a row, answer without seeking again. Send the fork the
 log (from the `after_switch=1` seek line).
 
