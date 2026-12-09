@@ -104,3 +104,16 @@ How other players switch audio:
 - Kodi: reopens the stream and seeks everything (video flushed).
 
 Bale's feed is closest to ExoPlayer's: the unused tracks stay demuxed, and only the audio decoder changes.
+
+## bale_gpu TrueHD decoder on the console (2026-12-09, 0.2.9016.0, wrapper bale.108)
+
+Debug switch `ffmpeg-tune truehd=on` sets the wrapper key `bale_truehd_decoder=1`; the wrapper logs
+`Bale audio: TrueHD stream N decoded by bale_gpu (max 8 ch)`. Tested with `pcmtype=on` on two 1080p MKVs
+with a TrueHD Atmos 7.1 track (one also has DTS 7.1 and FLAC stereo):
+
+- Start, seeks forward and back, AC-3 -> TrueHD and TrueHD -> AC-3 (Media Foundation switches): no stalls,
+  first audio sample after each switch at the video position.
+- With pcmtype=on, TrueHD <-> DTS and TrueHD -> FLAC are feed switches (no Media Foundation switch), no stalls.
+- Whole-process CPU while playing the TrueHD track (one 10 s `threads` reading each): bale_gpu 0.145 cores,
+  FFmpeg's decoder 0.189 cores.
+- Not checked: lip sync by ear (needs the owner), TrueHD variants other than Atmos 7.1 48 kHz.
