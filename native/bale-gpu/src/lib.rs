@@ -18,6 +18,7 @@ mod ass;
 pub mod audio_out;
 pub mod audio_probe;
 pub mod audio_tap;
+pub mod codecpar;
 #[cfg(all(windows, feature = "debug-probes"))]
 mod d3d12;
 pub mod decode_probe;
