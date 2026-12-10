@@ -798,10 +798,16 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["demux"] = bad }, out var rejected), bad);
                 Assert.Same(before, rejected);
             }
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["demux"] = "packets" }, out var packets));
+            Assert.True(packets.DemuxShadow);
+            Assert.True(packets.DemuxPackets);
+            Assert.Contains(" demux=packets", packets.Description);
+            Assert.DoesNotContain("demux=shadow", packets.Description);
             Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["demux"] = "off" }, out var off));
             Assert.False(off.DemuxShadow);
+            Assert.False(off.DemuxPackets);
             Assert.DoesNotContain("demux=", off.Description);
-            Assert.Contains("[demux=shadow|off|default]", DebugFfmpegInputTuning.Usage);
+            Assert.Contains("[demux=shadow|packets|off|default]", DebugFfmpegInputTuning.Usage);
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["demux"] = "default" }, out _); }
     }

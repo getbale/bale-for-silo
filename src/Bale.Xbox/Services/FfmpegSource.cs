@@ -310,6 +310,8 @@ internal static class FfmpegSource
             config.FFmpegOptions["bale_demux"] = "1";
             // Wrapper bale.129: formats mask 9 = Matroska + MPEG-TS (the wrapper's default 1 is Matroska only).
             config.FFmpegOptions["bale_demux_formats"] = "9";
+            // Wrapper bale.130: packet shadow, FFmpeg's first 2000 packets after open compared (seek window: wrapper default 200).
+            if (tuning.DemuxPackets) config.FFmpegOptions["bale_demux_packets"] = "2000";
         }
         if (softwareVideo)
         {
