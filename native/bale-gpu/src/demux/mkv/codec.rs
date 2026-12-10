@@ -37,9 +37,11 @@ pub const DVD_SUBTITLE: u32 = 0x204;
 pub const DVB_SUBTITLE: u32 = 0x205;
 pub const HDMV_PGS: u32 = 0x206;
 pub const MOV_TEXT: u32 = 0x207;
+pub const DVB_TELETEXT: u32 = 0x208;
 pub const ATTACHMENT: u32 = 0x301;
 pub const MJPEG: u32 = 0x302;
 pub const PNG: u32 = 0x303;
+pub const BIN_DATA: u32 = 0x304;
 
 /// (codec number, FFmpeg codec name) for a track. `bits` = BitDepth (PCM), `cp` = CodecPrivate.
 pub fn identify(codec_id: &str, cp: &[u8], bits: u64) -> (u32, &'static CStr) {

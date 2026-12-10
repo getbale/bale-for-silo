@@ -187,9 +187,11 @@ extern "C" {
 #define BALE_DEMUX_CODEC_DVB_SUBTITLE 0x205
 #define BALE_DEMUX_CODEC_HDMV_PGS 0x206
 #define BALE_DEMUX_CODEC_MOV_TEXT 0x207
+#define BALE_DEMUX_CODEC_DVB_TELETEXT 0x208 /* MPEG-TS teletext (FFmpeg: dvb_teletext; not rendered by Bale) */
 #define BALE_DEMUX_CODEC_ATTACHMENT 0x301 /* fonts and other files; image attachments are video tracks */
 #define BALE_DEMUX_CODEC_MJPEG 0x302      /* cover art (FFmpeg: video stream, disposition ATTACHED_PIC) */
 #define BALE_DEMUX_CODEC_PNG 0x303
+#define BALE_DEMUX_CODEC_BIN_DATA 0x304 /* MPEG-TS private data streams (FFmpeg: bin_data) */
 
 /* BaleDemuxIo.flags */
 #define BALE_DEMUX_IO_SEEKABLE 1u /* read_at accepts any offset. Without it the source is forward-only

@@ -121,8 +121,8 @@ fn codec_ids(c: Codec) -> (u32, &'static CStr) {
         Codec::Pgs => (ids::HDMV_PGS, c"hdmv_pgs_subtitle"),
         Codec::PgsText => (0, c"hdmv_text_subtitle"),
         Codec::DvbSub => (ids::DVB_SUBTITLE, c"dvb_subtitle"),
-        Codec::DvbTeletext => (0, c"dvb_teletext"),
-        Codec::Data => (0, c"bin_data"),
+        Codec::DvbTeletext => (ids::DVB_TELETEXT, c"dvb_teletext"),
+        Codec::Data => (ids::BIN_DATA, c"bin_data"),
     }
 }
 
