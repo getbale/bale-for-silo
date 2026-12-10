@@ -83,6 +83,7 @@ mod id {
     pub const PROJECTION: u32 = 0x7670;
     pub const PROJECTION_POSE_ROLL: u32 = 0x7675;
     pub const SAMPLING_FREQUENCY: u32 = 0xB5;
+    pub const OUTPUT_SAMPLING_FREQUENCY: u32 = 0x78B5;
     pub const CHANNELS: u32 = 0x9F;
     pub const BIT_DEPTH: u32 = 0x6264;
     pub const CONTENT_ENCODINGS: u32 = 0x6D80;
@@ -204,6 +205,7 @@ struct MkvTrack {
     codec_delay_ns: u64,
     seek_preroll_ns: u64,
     sample_rate: f64,
+    out_sample_rate: f64,
     channels: u64,
     bit_depth: Option<u64>,
     video: Option<VideoHdr>,
@@ -674,6 +676,12 @@ impl Mkv {
             }
             if t.kind == Kind::Audio {
                 info.sample_rate = t.sample_rate.clamp(0.0, u32::MAX as f64) as u32;
+                if t.out_sample_rate.is_finite() && t.out_sample_rate < 1e7 {
+                    info.out_sample_rate = t.out_sample_rate.max(0.0) as u32;
+                }
+                if t.codec_id == "A_FLAC" {
+                    info.flac_mask = codec::flac_channel_mask(&t.codec_private);
+                }
                 info.channels = t.channels.min(u32::MAX as u64) as u32;
                 info.bits_per_coded_sample = t.bit_depth.unwrap_or(0).min(u32::MAX as u64) as u32;
                 if t.codec_id == "A_MS/ACM"
@@ -1997,6 +2005,7 @@ fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
         codec_delay_ns: 0,
         seek_preroll_ns: 0,
         sample_rate: 8000.0,
+        out_sample_rate: 0.0,
         channels: 1,
         bit_depth: None,
         video: None,
@@ -2044,6 +2053,7 @@ fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
                     let (gid, gv) = g?;
                     match gid {
                         id::SAMPLING_FREQUENCY => t.sample_rate = ebml::float(gv),
+                        id::OUTPUT_SAMPLING_FREQUENCY => t.out_sample_rate = ebml::float(gv),
                         id::CHANNELS => t.channels = ebml::uint(gv),
                         id::BIT_DEPTH => t.bit_depth = Some(ebml::uint(gv)),
                         _ => {}

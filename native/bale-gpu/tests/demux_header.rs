@@ -1,6 +1,7 @@
 //! Compile the public demux header as C11 and C++, checking sizeof, alignof and every field offset against
 //! Rust's layout, every export's declaration and the constants (the FFmpegInteropX fork includes it).
 #![cfg(not(windows))]
+use bale_gpu::demux::audio_params::*;
 use bale_gpu::demux::demuxer::*;
 use bale_gpu::demux::ffi::*;
 use bale_gpu::demux::io::{Error, PADDING};
@@ -105,6 +106,22 @@ fn c_and_cpp_header_match_rust() {
         reserved
     );
     record!(
+        BaleDemuxAudioParams,
+        AUDIO_PARAMS_SIZE_1,
+        struct_size,
+        valid,
+        codec,
+        profile,
+        sample_rate,
+        channels,
+        channel_mask,
+        bits_per_raw_sample,
+        bits_per_coded_sample,
+        bit_rate,
+        frame_size,
+        reserved
+    );
+    record!(
         BaleDemuxChapter,
         CHAPTER_SIZE_1,
         struct_size,
@@ -161,6 +178,7 @@ fn c_and_cpp_header_match_rust() {
          static int32_t (*f_chapter)(void*, uint32_t, BaleDemuxChapter*) = &bale_demux_chapter;\n\
          static int32_t (*f_cv)(void*, uint32_t, BaleContainerVideo*) = &bale_demux_container_video;\n\
          static int32_t (*f_vp)(void*, uint32_t, BaleVideoParams*) = &bale_demux_video_params;\n\
+         static int32_t (*f_ap)(void*, uint32_t, BaleDemuxAudioParams*) = &bale_demux_audio_params;\n\
          static int32_t (*f_discard)(void*, uint32_t, uint32_t) = &bale_demux_set_discard;\n\
          static int32_t (*f_read)(void*, BaleDemuxPacket*) = &bale_demux_read_packet;\n\
          static int32_t (*f_seek)(void*, int32_t, int64_t, int64_t, int64_t, uint32_t) = &bale_demux_seek;\n\
@@ -206,6 +224,19 @@ fn c_and_cpp_header_match_rust() {
         ("BALE_DEMUX_CONFIG_SIZE_1", CONFIG_SIZE_1 as i64),
         ("BALE_DEMUX_FORMAT_SIZE_1", FORMAT_SIZE_1 as i64),
         ("BALE_DEMUX_TRACK_SIZE_1", TRACK_SIZE_1 as i64),
+        ("BALE_DEMUX_AUDIO_PARAMS_SIZE_1", AUDIO_PARAMS_SIZE_1 as i64),
+        ("BALE_AP_CODEC", AP_CODEC as i64),
+        ("BALE_AP_PROFILE", AP_PROFILE as i64),
+        ("BALE_AP_SAMPLE_RATE", AP_SAMPLE_RATE as i64),
+        ("BALE_AP_CHANNELS", AP_CHANNELS as i64),
+        ("BALE_AP_CHANNEL_MASK", AP_CHANNEL_MASK as i64),
+        ("BALE_AP_BITS_PER_RAW_SAMPLE", AP_BITS_PER_RAW_SAMPLE as i64),
+        (
+            "BALE_AP_BITS_PER_CODED_SAMPLE",
+            AP_BITS_PER_CODED_SAMPLE as i64,
+        ),
+        ("BALE_AP_BIT_RATE", AP_BIT_RATE as i64),
+        ("BALE_AP_FRAME_SIZE", AP_FRAME_SIZE as i64),
         ("BALE_DEMUX_CHAPTER_SIZE_1", CHAPTER_SIZE_1 as i64),
         ("BALE_DEMUX_PACKET_SIZE_1", PACKET_SIZE_1 as i64),
         ("BALE_DEMUX_STATS_SIZE_1", STATS_SIZE_1 as i64),

@@ -8,8 +8,9 @@
 //! - [`demuxer`] holds the container-neutral [`demuxer::Demuxer`] trait, its packet/track/format types and the
 //!   container registry. A container module implements the trait; nothing above it knows the container.
 //! - [`handle`] is what one `bale_demux_open` handle holds: the demuxer, its IO context and a queue of packets
-//!   read ahead for start times and `bale_demux_video_params` (handed out later by `read_packet`, never read
-//!   twice).
+//!   read ahead for start times, `bale_demux_video_params` and `bale_demux_audio_params` (handed out later by
+//!   `read_packet`, never read twice).
+//! - [`audio_params`] reads audio codec headers for `bale_demux_audio_params`.
 //! - [`mkv`] is Matroska/WebM (the first container); [`ts`] adapts the MPEG-TS/M2TS demuxer (`crate::demux_ts`).
 //! - [`ffi`] is the C ABI (`#[repr(C)]` structs and `extern "C"` exports).
 //!
@@ -18,6 +19,7 @@
 //! rules (durations, seek direction and timestamp search, parser cuts) libavformat's source was read to learn
 //! the behaviour; no FFmpeg code was copied or translated.
 
+pub mod audio_params;
 pub mod demuxer;
 pub mod ebml;
 pub mod ffi;

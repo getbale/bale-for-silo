@@ -2,6 +2,7 @@
 //! writes nothing), runs its body under `catch_unwind` (a panic returns E_DATA and poisons the handle: every later
 //! call but destroy returns E_DATA), and writes only the ABI 1 bytes of the caller's output structs.
 
+use super::audio_params::{self, AudioParams};
 use super::demuxer::{Kind, NOPTS, SeekRequest, TRACK_ATTACHED_PIC};
 use super::handle::Handle;
 use super::io::{Error, Limits, Mem, PacketAlloc, Source};
@@ -28,9 +29,13 @@ pub const IO_SIZE_1: u32 = 56;
 pub const CONFIG_SIZE_1: u32 = 48;
 pub const FORMAT_SIZE_1: u32 = 80;
 pub const TRACK_SIZE_1: u32 = 200;
+pub const AUDIO_PARAMS_SIZE_1: u32 = 80;
 pub const CHAPTER_SIZE_1: u32 = 56;
 pub const PACKET_SIZE_1: u32 = 144;
 pub const STATS_SIZE_1: u32 = 64;
+
+/// AV_PROFILE_UNKNOWN.
+const PROFILE_UNKNOWN: i32 = -99;
 
 /// Bounds of BaleDemuxConfig.read_chunk.
 const MIN_READ_CHUNK: u32 = 4096;
@@ -89,6 +94,60 @@ pub struct BaleDemuxFormat {
     pub title: *const c_char,
     pub flags: u32,
     pub reserved: [u32; 5],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BaleDemuxAudioParams {
+    pub struct_size: u32,
+    /// `AP_*` bits.
+    pub valid: u32,
+    pub codec: u32,
+    pub profile: i32,
+    pub sample_rate: u32,
+    pub channels: u32,
+    pub channel_mask: u64,
+    pub bits_per_raw_sample: u32,
+    pub bits_per_coded_sample: u32,
+    pub bit_rate: u64,
+    pub frame_size: u32,
+    pub reserved: [u32; 7],
+}
+
+impl From<AudioParams> for BaleDemuxAudioParams {
+    fn from(p: AudioParams) -> Self {
+        let mut valid = 0;
+        let mut bit = |set: bool, bit: u32| valid |= if set { bit } else { 0 };
+        bit(p.codec.is_some(), audio_params::AP_CODEC);
+        bit(p.profile.is_some(), audio_params::AP_PROFILE);
+        bit(p.sample_rate.is_some(), audio_params::AP_SAMPLE_RATE);
+        bit(p.channels.is_some(), audio_params::AP_CHANNELS);
+        bit(p.channel_mask.is_some(), audio_params::AP_CHANNEL_MASK);
+        bit(
+            p.bits_per_raw_sample.is_some(),
+            audio_params::AP_BITS_PER_RAW_SAMPLE,
+        );
+        bit(
+            p.bits_per_coded_sample.is_some(),
+            audio_params::AP_BITS_PER_CODED_SAMPLE,
+        );
+        bit(p.bit_rate.is_some(), audio_params::AP_BIT_RATE);
+        bit(p.frame_size.is_some(), audio_params::AP_FRAME_SIZE);
+        Self {
+            struct_size: AUDIO_PARAMS_SIZE_1,
+            valid,
+            codec: p.codec.unwrap_or(0),
+            profile: p.profile.unwrap_or(PROFILE_UNKNOWN),
+            sample_rate: p.sample_rate.unwrap_or(0),
+            channels: p.channels.unwrap_or(0),
+            channel_mask: p.channel_mask.unwrap_or(0),
+            bits_per_raw_sample: p.bits_per_raw_sample.unwrap_or(0),
+            bits_per_coded_sample: p.bits_per_coded_sample.unwrap_or(0),
+            bit_rate: p.bit_rate.unwrap_or(0),
+            frame_size: p.frame_size.unwrap_or(0),
+            reserved: [0; 7],
+        }
+    }
 }
 
 #[repr(C)]
@@ -595,6 +654,29 @@ pub unsafe extern "C" fn bale_demux_video_params(
                 write_out(out, p);
             }
             r
+        })
+    }
+}
+
+/// # Safety
+/// `handle` from bale_demux_open; `out` null or writable for out->struct_size bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_demux_audio_params(
+    handle: *mut c_void,
+    index: u32,
+    out: *mut BaleDemuxAudioParams,
+) -> i32 {
+    // SAFETY: checked here; the caller's guarantees.
+    unsafe {
+        if !size_ok(out, AUDIO_PARAMS_SIZE_1) {
+            return E_ARG;
+        }
+        with(handle, |b| match b.h.audio_params(index as usize) {
+            Some(p) => {
+                write_out(out, p.into());
+                OK
+            }
+            None => E_ARG,
         })
     }
 }

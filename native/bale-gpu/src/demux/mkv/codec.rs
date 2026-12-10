@@ -145,6 +145,52 @@ pub fn extradata(codec_id: &str, cp: &[u8]) -> Vec<u8> {
     }
 }
 
+/// The layout in a FLAC CodecPrivate's Vorbis comment WAVEFORMATEXTENSIBLE_CHANNEL_MASK, 0 = none.
+pub fn flac_channel_mask(cp: &[u8]) -> u64 {
+    fn le(b: &[u8], at: usize) -> Option<usize> {
+        let s = b.get(at..at.checked_add(4)?)?;
+        Some(u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize)
+    }
+    fn comment(b: &[u8]) -> Option<u64> {
+        let mut at = 4 + le(b, 0)?;
+        let count = le(b, at)?;
+        at += 4;
+        for _ in 0..count {
+            let n = le(b, at)?;
+            let entry = b.get(at + 4..(at + 4).checked_add(n)?)?;
+            at += 4 + n;
+            let Some(eq) = entry.iter().position(|&c| c == b'=') else {
+                continue;
+            };
+            if entry[..eq].eq_ignore_ascii_case(b"WAVEFORMATEXTENSIBLE_CHANNEL_MASK") {
+                let v = std::str::from_utf8(&entry[eq + 1..]).ok()?.trim();
+                return match v.strip_prefix("0x").or_else(|| v.strip_prefix("0X")) {
+                    Some(hex) => u64::from_str_radix(hex, 16).ok(),
+                    None => v.parse().ok(),
+                };
+            }
+        }
+        None
+    }
+    if cp.len() < 42 || cp[4] & 0x7F != 0 {
+        return 0;
+    }
+    let mut at = 42;
+    while let Some(h) = cp.get(at..at + 4) {
+        let n = u32::from_be_bytes([0, h[1], h[2], h[3]]) as usize;
+        let Some(body) = cp.get(at + 4..at + 4 + n) else {
+            break;
+        };
+        if h[0] & 0x7F == 4
+            && let Some(mask) = comment(body)
+        {
+            return if mask & !0x3FFFF == 0 { mask } else { 0 };
+        }
+        at += 4 + n;
+    }
+    0
+}
+
 /// VFW biCompression / ACM wFormatTag, as FFmpeg's codec_tag.
 pub fn codec_tag(codec_id: &str, cp: &[u8]) -> u32 {
     match codec_id {

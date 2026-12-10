@@ -6,9 +6,13 @@
 //!   demux_ab seek3 <file> <track> <min> <ts> <max> <n>
 //!                                      bale_demux_seek(track, min, ts, max, 0) in that track's ticks ("min"/"max"
 //!                                      for INT64_MIN/INT64_MAX), then n packets: the wrapper's call shape
+//!   demux_ab audio <files...>          bale_demux_audio_params of every audio track, one tab-separated line each: file,
+//!                                      stream, codec, profile, rate, channels, mask, raw bits, coded bits, bit rate,
+//!                                      frame size; "-" = unknown
 //!   add --any to seek with BALE_DEMUX_SEEK_ANY (AVSEEK_FLAG_ANY)
 //!   add --forward to read through a forward-only source (no backward reads, unknown size)
 use bale_gpu::codecpar::{BaleContainerVideo, BaleVideoParams};
+use bale_gpu::demux::audio_params::*;
 use bale_gpu::demux::ffi::*;
 use std::ffi::{CStr, c_char, c_void};
 use std::fmt::Write as _;
@@ -435,6 +439,39 @@ fn video_params(d: &Demux) {
     }
 }
 
+fn audio_params(path: &str) {
+    let d = Demux::open(path, false);
+    for i in 0..d.format().nb_tracks {
+        let t = d.track(i);
+        if t.kind != 1 {
+            continue;
+        }
+        let mut p = BaleDemuxAudioParams {
+            struct_size: AUDIO_PARAMS_SIZE_1,
+            ..Default::default()
+        };
+        // SAFETY: live handle; p is ours.
+        let r = unsafe { bale_demux_audio_params(d.h, i, &mut p) };
+        assert_eq!(r, OK);
+        let val = |bit: u32, v: String| if p.valid & bit != 0 { v } else { "-".into() };
+        println!(
+            "{path}\t{i}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            cstr(t.codec_name).unwrap_or_default(),
+            val(AP_PROFILE, p.profile.to_string()),
+            val(AP_SAMPLE_RATE, p.sample_rate.to_string()),
+            val(AP_CHANNELS, p.channels.to_string()),
+            val(AP_CHANNEL_MASK, format!("{:x}", p.channel_mask)),
+            val(AP_BITS_PER_RAW_SAMPLE, p.bits_per_raw_sample.to_string()),
+            val(
+                AP_BITS_PER_CODED_SAMPLE,
+                p.bits_per_coded_sample.to_string()
+            ),
+            val(AP_BIT_RATE, p.bit_rate.to_string()),
+            val(AP_FRAME_SIZE, p.frame_size.to_string()),
+        );
+    }
+}
+
 fn main() {
     let mut args: Vec<String> = std::env::args().collect();
     let forward = if let Some(i) = args.iter().position(|a| a == "--forward") {
@@ -446,6 +483,10 @@ fn main() {
     if args.len() < 3 {
         eprintln!("usage: demux_ab packets|streams|seek <file> [sec n] [--forward]");
         std::process::exit(1);
+    }
+    if args[1] == "audio" {
+        args[2..].iter().for_each(|f| audio_params(f));
+        return;
     }
     let path = &args[2];
     let d = Demux::open(path, forward);
