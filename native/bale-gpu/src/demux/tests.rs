@@ -1375,7 +1375,7 @@ fn forward_to(ts: i64) -> SeekRequest {
 }
 
 /// No Cues, forward (the wrapper's forward seek): lands on the first keyframe at or after ts, mid-cluster ones
-/// included; past the last keyframe on the last one at or before ts (avformat_seek_file's retry).
+/// included.
 #[test]
 fn forward_seek_without_cues_lands_on_the_next_keyframe() {
     for (ts, want) in [
@@ -1385,7 +1385,10 @@ fn forward_seek_without_cues_lands_on_the_next_keyframe() {
         (81, 160),
         (130, 160),
         (170, 240),
-        (9999, 400),
+        (400, 400),
+        // None at or after ts, the last one within min_ts..=ts (avformat_seek_file's retry).
+        (405, 400),
+        (410, 400),
     ] {
         let (mut h, live) = open(two_key_clusters(3), false);
         h.seek(&forward_to(ts)).unwrap();
@@ -1413,6 +1416,117 @@ fn forward_seek_without_cues_lands_on_the_next_keyframe() {
     h.close();
 }
 
+/// [`two_key_clusters`] with a Cues element that lists each cluster's first video keyframe only.
+fn two_key_clusters_cued(n: u64) -> Vec<u8> {
+    let data = two_key_clusters(n);
+    // Segment data follows the EBML header and the Segment's 12-byte header.
+    let seg = el(0x1A45DFA3, &str_el(0x4282, "matroska")).len() + 12;
+    let starts: Vec<usize> = data
+        .windows(4)
+        .enumerate()
+        .filter(|(_, w)| *w == [0x1F, 0x43, 0xB6, 0x75])
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(starts.len() as u64, n);
+    // Every size field is 8 bytes, so the Cues' length doesn't depend on the positions in it.
+    let cues = |shift: usize| {
+        let points: Vec<u8> = starts
+            .iter()
+            .enumerate()
+            .flat_map(|(c, &at)| {
+                let place = [uint_el(0xF7, 1), uint_el(0xF1, (at - seg + shift) as u64)].concat();
+                el(
+                    0xBB,
+                    &[uint_el(0xB3, c as u64 * 160), el(0xB7, &place)].concat(),
+                )
+            })
+            .collect();
+        el(0x1C53BB6B, &points)
+    };
+    let cues = cues(cues(0).len());
+    let body = [&data[seg..starts[0]], &cues, &data[starts[0]..]].concat();
+    [data[..seg - 12].to_vec(), el(0x18538067, &body)].concat()
+}
+
+/// Forward, no keyframe at or after min_ts: the seek fails as FFmpeg's does and the next packets are the ones that
+/// were next before it, queued ones included.
+#[test]
+fn forward_seek_past_the_last_keyframe_fails_in_place() {
+    for data in [two_key_clusters(3), two_key_clusters_cued(3)] {
+        let (mut whole, lw) = open(data.clone(), false);
+        let (all, _) = drain(&mut whole, &lw);
+        for queued in [false, true] {
+            let (mut h, live) = open(data.clone(), false);
+            let mut head = Vec::new();
+            for _ in 0..3 {
+                let mut p = h.read_packet().unwrap().unwrap();
+                head.push(row(&p));
+                free(p.data.take().unwrap());
+                live.set(live.get() - 1);
+            }
+            if queued {
+                // Reads ahead into the handle's queue.
+                h.starts();
+                assert!(live.get() > 0);
+            }
+            // The last keyframe is 400: one past it, and far past it with max_ts anywhere.
+            for (min_ts, ts, max_ts) in [
+                (401, 401, i64::MAX),
+                (401, 500, i64::MAX),
+                (9989, 9999, i64::MAX),
+                (9989, 9999, 10009),
+            ] {
+                let req = SeekRequest {
+                    track: None,
+                    min_ts,
+                    ts,
+                    max_ts,
+                    any: false,
+                };
+                assert_eq!(h.seek(&req), Err(Error::Seek), "{req:?}");
+                let any = SeekRequest { any: true, ..req };
+                assert_eq!(h.seek(&any), Err(Error::Seek), "{any:?}");
+            }
+            let mut p = h.read_packet().unwrap().unwrap();
+            assert_eq!(row(&p), all[3]);
+            free(p.data.take().unwrap());
+            live.set(live.get() - 1);
+            let (rest, err) = drain(&mut h, &live);
+            assert_eq!(err, None);
+            assert_eq!([head, vec![all[3]], rest].concat(), all);
+            h.close();
+            assert_eq!(live.get(), 0);
+        }
+    }
+}
+
+/// Cues without the last keyframe (400): a forward seek past the last cue (320) reads on and finds it, as FFmpeg
+/// does, instead of failing; seeks between cues and backward ones stay on the Cues.
+#[test]
+fn forward_seek_past_the_last_cue_finds_later_keyframes() {
+    for (req, want) in [
+        (forward_to(330), 400),
+        (forward_to(400), 400),
+        (forward_to(410), 400),
+        (forward_to(81), 160),
+        (forward_to(320), 320),
+        (seek_to(240), 160),
+        (seek_to(9999), 320),
+    ] {
+        let (mut h, live) = open(two_key_clusters_cued(3), false);
+        h.seek(&req).unwrap();
+        let (rows, err) = drain(&mut h, &live);
+        assert_eq!(err, None);
+        assert_eq!(
+            (rows[0].0, rows[0].1, rows[0].4),
+            (0, want, true),
+            "{req:?}"
+        );
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
 /// One keyframe per cluster: forward lands on the first at or after ts, backward on the last at or before it.
 #[test]
 fn seek_follows_the_direction() {
@@ -1423,7 +1537,7 @@ fn seek_follows_the_direction() {
         (forward_to(40), 40),
         (seek_to(79), 40),
         (seek_to(80), 80),
-        (forward_to(9999), 280),
+        (forward_to(290), 280),
     ] {
         h.seek(&req).unwrap();
         let p = h.read_packet().unwrap().unwrap();

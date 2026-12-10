@@ -430,17 +430,26 @@ fn wrapper_seeks_match_ffmpeg() {
             );
             // SAFETY: live handle.
             let r = unsafe { bale_demux_seek(d.h, video as i32, min, ts, max, 0) };
-            assert_eq!(r, OK, "{name} {k:?}");
             if rows.len() == 1 && rows[0][5] == "fail" {
-                // FFmpeg's forward seek fails when no keyframe is at or after min_ts (both its tries); bale_demux
-                // lands on the last keyframe at or before ts instead (bale_demux.h).
-                let first = std::iter::from_fn(|| d.next())
-                    .find(|p| p.stream == video)
-                    .expect("video after the seek");
-                assert!(first.key && first.pts.unwrap() <= ts, "{name} {k:?}");
+                // FFmpeg's forward seek fails when no keyframe is at or after min_ts (both its tries).
+                assert_eq!(r, bale_gpu::demux::io::Error::Seek.code(), "{name} {k:?}");
+                // bale_demux then reads on where it was: here, from the start.
+                let mut fresh = Demux::open(fixture(&name), false);
+                loop {
+                    let (p, q) = (d.next(), fresh.next());
+                    assert_eq!(
+                        p.as_ref().map(|p| (p.stream, p.pts, p.pos, p.crc)),
+                        q.map(|q| (q.stream, q.pts, q.pos, q.crc)),
+                        "{name} {k:?}"
+                    );
+                    if p.is_none() {
+                        break;
+                    }
+                }
                 cases += 1;
                 continue;
             }
+            assert_eq!(r, OK, "{name} {k:?}");
             // FFmpeg queues the cover art again after a seek; the seam reads it with bale_demux_read_attachment.
             let want: Vec<&&Vec<String>> = rows
                 .iter()

@@ -13,7 +13,7 @@
 //! - seek uses Cues (read on the first seek) or a one-time scan of cluster and block headers, then drops audio
 //!   and video until the seek track's keyframe (FFmpeg's measured rule; subtitles pass). The direction is
 //!   avformat_seek_file's fallback ([`backward`]): backward lands on the last keyframe at or before the target,
-//!   forward on the first at or after it. Without Cues the scan keeps each cluster's first keyframe; the seek then
+//!   forward on the first at or after it, else on the last one at or after min_ts, else [`Error::Seek`]. Without Cues the scan keeps each cluster's first keyframe; the seek then
 //!   walks on (bounded) to the keyframes around the target, as FFmpeg's index of every keyframe read does.
 //!   SEEK_ANY drops whole audio/video blocks before the target until the first one at or after it. TrueHD/MLP
 //!   then wait for a major sync ([`MlpWait`]).
@@ -1653,34 +1653,42 @@ impl Mkv {
     /// FFmpeg's rule (avformat_seek_file falls back to av_seek_frame, Matroska has no read_seek2; measured with
     /// 9.1): the direction is backward when ts is further from min_ts than from max_ts ([`backward`]). The target
     /// is raised to the first index entry. Backward lands on the last keyframe at or before ts; forward on the
-    /// first at or after it, and when there is none, on the last at or before it (avformat_seek_file's retry).
-    /// With Cues the index is the Cues; without, every keyframe (the scan keeps each cluster's first, a walk over
-    /// block headers finds the rest).
+    /// first at or after it. When there is none, avformat_seek_file tries min_ts forward; only if a keyframe is at
+    /// or after that does it seek to ts backward, so the landing is the last keyframe, in min_ts..=ts. Otherwise the
+    /// seek fails ([`Error::Seek`]); it never lands before min_ts.
+    /// With Cues the index is the Cues, plus the keyframes after the last cue when a forward seek finds none (FFmpeg
+    /// reads on from there too); without, every keyframe (the scan keeps each cluster's first, a walk over block
+    /// headers finds the rest).
     fn seek_target(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<(u64, u64)> {
         let (index, scanned) = self.key_index(ctx, ti)?;
+        let back = backward(req);
         let Some(first) = index.first().copied() else {
+            if !back {
+                return Err(Error::Seek);
+            }
             return self.first_cluster.map(|c| (c, 0)).ok_or(Error::Data);
         };
         let ts = req.ts.max(first.0);
         let i = index.partition_point(|e| e.0 <= ts);
         // ts >= the first entry, so there is one at or before it.
         let below = index[i - 1];
-        let back = backward(req);
         if !scanned {
             let at_or_after = index[index.partition_point(|e| e.0 < ts)..]
                 .first()
                 .copied();
-            let pick = match (back, at_or_after) {
-                (false, Some(a)) => a,
-                _ => below,
-            };
-            return Ok((pick.1, 0));
+            match (back, at_or_after) {
+                (true, _) => return Ok((below.1, 0)),
+                (false, Some(a)) => return Ok((a.1, 0)),
+                // `below` is the last cue: keyframes after it may have none.
+                (false, None) => {}
+            }
         }
         // The scan keeps only each cluster's first keyframe; FFmpeg indexes every keyframe it reads. Walk on from
         // the cluster of the last scanned keyframe at or before ts, noting the last keyframe at or before ts and
         // the first after it. Bounded by Limits::max_key_walk_bytes: when it is hit before a forward seek found
         // its keyframe, the next scanned cluster at or after ts takes its place.
         let mut last = (below.1, 0);
+        let mut last_ts = below.0;
         let mut next: Option<(u64, u64)> = None;
         let cap = ctx.limits.max_key_walk_bytes;
         self.walk_keys(ctx, below.1, cap, |t, kts, cpos, at| {
@@ -1692,6 +1700,7 @@ impl Mkv {
                     next = Some((cpos, at));
                 }
                 last = (cpos, at);
+                last_ts = kts;
                 return kts < ts || back;
             }
             next = Some((cpos, at));
@@ -1706,7 +1715,11 @@ impl Mkv {
         let after = index[index.partition_point(|e| e.0 < ts)..]
             .first()
             .copied();
-        Ok(after.map_or(last, |a| (a.1, 0)))
+        match after {
+            Some(a) => Ok((a.1, 0)),
+            None if last_ts >= req.min_ts => Ok(last),
+            None => Err(Error::Seek),
+        }
     }
 }
 
