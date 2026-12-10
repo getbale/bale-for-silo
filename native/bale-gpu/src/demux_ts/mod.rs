@@ -361,7 +361,12 @@ impl<S: Source> TsDemuxer<S> {
             {
                 break;
             }
-            match self.next_packet()? {
+            // An oversized PES is dropped; open goes on (reading reports it as Limit later).
+            let next = match self.next_packet() {
+                Err(Error::Limit) => continue,
+                r => r?,
+            };
+            match next {
                 Some(p) => {
                     let t = if p.dts != NOPTS { p.dts } else { p.pts };
                     if t != NOPTS {

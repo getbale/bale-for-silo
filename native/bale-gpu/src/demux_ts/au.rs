@@ -355,9 +355,11 @@ mod tests {
         let cut = AU1.len() + 6;
         let mut s = AuSplitter::default();
         s.push(&all[..cut], meta(10, 100));
-        assert!(drain(&mut s, false).is_empty());
+        // AU2's AUD is complete in PES 0, so AU1 is cut without waiting for PES 1.
+        let mut out = drain(&mut s, false);
+        assert_eq!(out.len(), 1);
         s.push(&all[cut..], meta(20, 200));
-        let out = drain(&mut s, true);
+        out.extend(drain(&mut s, true));
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].0, AU1);
         // AU2 began in PES 0, whose timestamps AU1 took; PES 1's go to no access unit.
@@ -368,9 +370,14 @@ mod tests {
     #[test]
     fn start_code_split_over_pes_boundary() {
         let all = [AU1, AU2].concat();
-        for (cut, pts) in [(AU1.len() + 3, 20), (AU1.len() + 4, NOPTS)] {
-            // +3: the new PES begins with "01 09": the NAL header is in it, so AU2 takes its
-            // timestamps. +4: the header is still in PES 0, whose timestamps AU1 took.
+        for (cut, pts) in [
+            (AU1.len() + 3, 20),
+            (AU1.len() + 4, 20),
+            (AU1.len() + 5, NOPTS),
+        ] {
+            // The AU takes the timestamps of the PES holding its NAL header byte (start + 4 for a
+            // 4-byte start code): +3 and +4 put it in PES 1, +5 leaves it in PES 0, whose
+            // timestamps AU1 took.
             let mut s = AuSplitter::default();
             s.push(&all[..cut], meta(10, 100));
             let mut out = drain(&mut s, false);

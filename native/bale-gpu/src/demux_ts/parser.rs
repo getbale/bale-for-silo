@@ -91,6 +91,8 @@ pub struct StreamState {
     ext_filter: Option<u8>,
     /// Video frame duration in 1/90000 (sequence header, else the smallest dts step seen).
     pub frame_dur: i64,
+    /// H.264/HEVC in the tail parse: the smallest PES-to-PES dts step.
+    pes_dur: i64,
     pub end_ts: i64,
     carry: Vec<u8>,
     next_pts: i64,
@@ -939,6 +941,37 @@ impl Parser {
     ) {
         let s = &mut self.st[si];
         let d = if dts != NOPTS { dts } else { pts };
+        if codec.au_split() && self.estimating {
+            // FFmpeg's end-of-file estimate counts a video PES as one unit, however many access
+            // units it holds: its pts plus the smallest PES-to-PES dts step (measured on PES
+            // carrying 2, 3 and 7 access units).
+            if d != NOPTS && s.last_dts != NOPTS && d > s.last_dts {
+                let step = d - s.last_dts;
+                if s.pes_dur == 0 || step < s.pes_dur {
+                    s.pes_dur = step;
+                }
+            }
+            if d != NOPTS {
+                s.last_dts = d;
+            }
+            let t = &mut self.tracks[si];
+            if t.extradata.is_none() {
+                t.extradata = es::parameter_sets(codec, payload);
+            }
+            if pts != NOPTS {
+                self.out.push_back(OutPacket {
+                    stream: si,
+                    pts,
+                    dts: d,
+                    duration: s.pes_dur,
+                    pos,
+                    key: false,
+                    corrupt,
+                    data: Vec::new(),
+                });
+            }
+            return;
+        }
         if codec.au_split() {
             // The frame duration follows the access units (`AuSplitter::begin`).
             s.au.push(
