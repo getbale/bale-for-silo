@@ -664,6 +664,10 @@ pub(crate) fn video(
         out.nal_length_size = nal_length_size(c.codec, extradata);
         out.valid |= VP_NAL_LENGTH_SIZE;
     }
+    #[cfg(test)]
+    if tests::FORCE_PANIC.with(std::cell::Cell::get) {
+        panic!("forced parser panic (test)");
+    }
     let parsed = match c.codec {
         CODEC_H264 => h264::parse(extradata, frame, out.nal_length_size),
         CODEC_HEVC => hevc::parse(extradata, frame, out.nal_length_size),
@@ -672,12 +676,13 @@ pub(crate) fn video(
         CODEC_MPEG2 => mpeg2::parse(extradata, frame),
         _ => Err(Fail::Unsupported),
     };
-    if matches!(c.codec, CODEC_H264 | CODEC_HEVC | CODEC_AV1) && !frame.is_empty() {
-        out.valid |= VP_FIRST_FRAME_HDR;
-    }
     match parsed {
         Ok(s) => {
             apply_stream(c.codec, &s, out);
+            // The SEI / metadata OBU scan runs only after a successful parse of a non-empty keyframe.
+            if matches!(c.codec, CODEC_H264 | CODEC_HEVC | CODEC_AV1) && !frame.is_empty() {
+                out.valid |= VP_FIRST_FRAME_HDR;
+            }
             if let Some(m) = s.sei_mastering {
                 out.first_frame_has_mastering = 1;
                 out.first_frame_mastering_primaries = m.primaries;
@@ -705,7 +710,8 @@ fn sps_hash(codec: u32, packet: &[u8], nal_length_size: u8) -> u64 {
             CODEC_H264 => n.first().is_some_and(|h| h & 0x1F == 7),
             _ => n.len() > 2 && (n[0] >> 1) & 0x3F == 33,
         };
-        if is_sps {
+        // Oversized units are skipped by the parsers too, so they never count as a change.
+        if is_sps && n.len() <= nal::MAX_SMALL_NAL {
             hash = nal::fnv1a(hash, n);
             any = true;
         }
@@ -809,7 +815,15 @@ pub unsafe extern "C" fn bale_codecpar_video(
             struct_size: out.struct_size,
             ..BaleVideoParams::default()
         };
-        let _ = catch_unwind(AssertUnwindSafe(|| apply_container(&c, dovi, out)));
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            apply_container(&c, dovi, out);
+            // As in the normal E_DATA path: keep the record's NAL length size so bale_codecpar_keyframe splits
+            // later packets correctly.
+            if matches!(c.codec, CODEC_H264 | CODEC_HEVC) {
+                out.nal_length_size = nal_length_size(c.codec, extradata);
+                out.valid |= VP_NAL_LENGTH_SIZE;
+            }
+        }));
         E_DATA
     })
 }

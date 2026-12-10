@@ -61,7 +61,8 @@ extern "C" {
 #define BALE_CODECPAR_MAX_PACKET (64u << 20)     /* 64 MiB: first_frame and bale_codecpar_keyframe's packet */
 #define BALE_CODECPAR_MAX_DOVI_RECORD 1024u
 /* Within those, the parsers bound their own work: at most 4096 NAL units per buffer are looked at, parameter-set
-   and SEI NAL units over 64 KiB are skipped, and only the first 64 bytes of a slice are read (its header). */
+   and SEI NAL units over 64 KiB are skipped (an oversized SPS is neither parsed nor hashed), and only the first
+   64 bytes of a slice are read (its header). */
 
 /* Codecs (BaleContainerVideo.codec, BaleVideoParams.codec). */
 #define BALE_CODEC_H264 1
@@ -218,6 +219,10 @@ typedef struct BaleVideoParams {
     uint8_t bitstream_transfer;      /*  55 */
     uint8_t bitstream_matrix;        /*  56 */
     uint8_t bitstream_range;         /*  57 */
+                                     /*     HEVC: with a VUI present these are always reported
+                                                (BALE_VP_BITSTREAM_COLOUR set): the parser stores 2/2/2 when
+                                                colour_description is absent, and the range from
+                                                video_full_range_flag, which then counts as stated */
     uint8_t chroma_location;         /*  58: AVChromaLocation: 0 unspecified, 1 left, 2 center, 3 topleft, 4 top,
                                                 5 bottomleft, 6 bottom */
     uint8_t field_order;             /*  59: AVFieldOrder: 0 unknown, 1 progressive, 2 tt, 3 bb, 4 tb, 5 bt */

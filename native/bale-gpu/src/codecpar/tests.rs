@@ -3,6 +3,11 @@
 
 use super::*;
 
+thread_local! {
+    /// Makes `video` panic before its codec parser runs (the export's panic fallback test).
+    pub static FORCE_PANIC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 const H264_HIGH: &[u8] = include_bytes!("../../tests/data/codecpar/h264_high.h264");
 const H264_IL: &[u8] = include_bytes!("../../tests/data/codecpar/h264_il_tff.h264");
 const H264_BASE: &[u8] = include_bytes!("../../tests/data/codecpar/h264_base_128x96.h264");
@@ -578,4 +583,157 @@ fn mutations_never_panic() {
         let code = keyframe(&fr, &mut out);
         assert!(matches!(code, OK | SAME | CHANGED | E_DATA), "{code}");
     }
+}
+
+/// MSB-first bit writer for hand-built parameter sets.
+#[derive(Default)]
+struct BitWriter {
+    bits: Vec<bool>,
+}
+
+impl BitWriter {
+    fn put(&mut self, v: u64, n: u32) -> &mut Self {
+        for i in (0..n).rev() {
+            self.bits.push((v >> i) & 1 == 1);
+        }
+        self
+    }
+
+    fn ue(&mut self, v: u64) -> &mut Self {
+        let x = u128::from(v) + 1;
+        let n = 128 - x.leading_zeros();
+        for _ in 1..n {
+            self.bits.push(false);
+        }
+        for i in (0..n).rev() {
+            self.bits.push((x >> i) & 1 == 1);
+        }
+        self
+    }
+
+    /// RBSP with trailing bits, emulation prevention applied.
+    fn escaped(&self) -> Vec<u8> {
+        let mut bits = self.bits.clone();
+        bits.push(true);
+        while !bits.len().is_multiple_of(8) {
+            bits.push(false);
+        }
+        let rbsp: Vec<u8> = bits
+            .chunks(8)
+            .map(|c| c.iter().fold(0u8, |a, b| (a << 1) | u8::from(*b)))
+            .collect();
+        let mut out = Vec::new();
+        let mut zeros = 0;
+        for b in rbsp {
+            if zeros >= 2 && b <= 3 {
+                out.push(3);
+                zeros = 0;
+            }
+            zeros = if b == 0 { zeros + 1 } else { 0 };
+            out.push(b);
+        }
+        out
+    }
+}
+
+/// An HEVC Main 4:2:0 64x64 SPS NAL unit (header included) with the given conformance window offsets.
+fn hevc_sps(left: u64, right: u64, top: u64, bottom: u64) -> Vec<u8> {
+    let mut w = BitWriter::default();
+    w.put(0, 4).put(0, 3).put(1, 1); // vps id, max_sub_layers_minus1, temporal_id_nesting
+    w.put(0, 2).put(0, 1).put(1, 5).put(0x6000_0000, 32); // profile space/tier/idc, compatibility
+    w.put(0b1001, 4).put(0, 43).put(0, 1).put(93, 8); // source flags, reserved, inbld, level_idc
+    w.ue(0).ue(1).ue(64).ue(64); // sps id, chroma_format_idc, width, height
+    w.put(1, 1).ue(left).ue(right).ue(top).ue(bottom); // conformance window
+    w.ue(0).ue(0).ue(4); // bit depths, log2_max_pic_order_cnt_lsb_minus4
+    w.put(1, 1).ue(4).ue(0).ue(0); // sub_layer_ordering_info
+    w.ue(0).ue(1).ue(0).ue(1).ue(0).ue(0); // CB 8..16, TB 4..8, hierarchy depths
+    w.put(0, 1).put(0, 1).put(0, 1).put(0, 1); // scaling list, amp, sao, pcm
+    w.ue(0).put(0, 1).put(0, 1).put(0, 1); // short-term RPS, long-term, temporal MVP, strong intra
+    w.put(0, 1).put(0, 1); // vui, extension
+    [&[0x42u8, 0x01][..], &w.escaped()].concat()
+}
+
+#[test]
+fn hevc_conformance_window_is_checked() {
+    let ok = annexb_join(&[&hevc_sps(0, 0, 0, 0)]);
+    let (code, v) = call(&container(CODEC_HEVC), &[], &ok);
+    assert_eq!(code, OK);
+    assert_eq!((v.width, v.height, v.coded_width), (64, 64, 64));
+    let cropped = annexb_join(&[&hevc_sps(1, 2, 3, 4)]);
+    let v = call(&container(CODEC_HEVC), &[], &cropped).1;
+    assert_eq!((v.width, v.height), (58, 50));
+    // A window as wide as the picture, and one whose SubWidthC product wraps a u64 to 0.
+    for sps in [
+        hevc_sps(16, 16, 0, 0),
+        hevc_sps(0, 0, 0, 32),
+        hevc_sps(1 << 63, 0, 0, 0),
+    ] {
+        let (code, v) = call(&container(CODEC_HEVC), &[], &annexb_join(&[&sps]));
+        assert_eq!(code, E_DATA);
+        assert_eq!(v.valid & VP_SIZE, 0);
+    }
+}
+
+#[test]
+fn panic_fallback_keeps_nal_length_size() {
+    let (rec, frame) = to_avcc(H264_HIGH);
+    FORCE_PANIC.with(|f| f.set(true));
+    let (code, mut v) = call(&container(CODEC_H264), &rec, &frame);
+    FORCE_PANIC.with(|f| f.set(false));
+    assert_eq!(code, E_DATA);
+    assert_eq!((v.codec, v.nal_length_size), (CODEC_H264, 4));
+    assert_eq!(v.valid & VP_NAL_LENGTH_SIZE, VP_NAL_LENGTH_SIZE);
+    assert_eq!(v.valid & VP_FIRST_FRAME_HDR, 0);
+    // The next keyframe with an in-band SPS (length-prefixed) fills the bitstream fields.
+    let mut packet = Vec::new();
+    for n in nal::annexb(H264_HIGH).iter().filter(|n| n[0] & 0x1F == 7) {
+        packet.extend_from_slice(&(n.len() as u32).to_be_bytes());
+        packet.extend_from_slice(n);
+    }
+    packet.extend_from_slice(&frame);
+    assert_eq!(kf(&packet, &mut v), CHANGED);
+    assert_eq!((v.width, v.profile), (64, 100));
+}
+
+#[test]
+fn first_frame_hdr_only_after_a_scan() {
+    assert_eq!(
+        call(&container(CODEC_HEVC), &[], HEVC_HDR).1.valid & VP_FIRST_FRAME_HDR,
+        VP_FIRST_FRAME_HDR
+    );
+    let (code, v) = call(&container(CODEC_HEVC), &[], &[0, 0, 1, 0x02, 0x01, 0xD0]);
+    assert_eq!((code, v.valid & VP_FIRST_FRAME_HDR), (E_DATA, 0));
+    assert_eq!(
+        call(&container(CODEC_HEVC), &[], &[]).1.valid & VP_FIRST_FRAME_HDR,
+        0
+    );
+}
+
+#[test]
+fn oversized_sps_units_are_skipped() {
+    let mut junk = vec![0x67u8];
+    junk.resize(nal::MAX_SMALL_NAL + 1, 0x5A);
+    // In front of the real SPS: the real one is parsed, and the hash is the plain stream's.
+    let plain = call(&container(CODEC_H264), &[], H264_HIGH).1;
+    let mixed = [annexb_join(&[&junk]), H264_HIGH.to_vec()].concat();
+    let (code, mut v) = call(&container(CODEC_H264), &[], &mixed);
+    assert_eq!(code, OK);
+    assert_eq!(
+        (v.width, v.parameter_set_hash),
+        (64, plain.parameter_set_hash)
+    );
+    assert_eq!(kf(&mixed, &mut v), SAME);
+    // Alone: no SPS at all (OK every time, never E_DATA).
+    let only = annexb_join(&[&junk]);
+    assert_eq!(kf(&only, &mut v), OK);
+    assert_eq!(kf(&only, &mut v), OK);
+    assert_eq!(call(&container(CODEC_H264), &[], &only).0, E_DATA);
+    // HEVC likewise.
+    let mut junk = vec![0x42u8, 0x01];
+    junk.resize(nal::MAX_SMALL_NAL + 1, 0x5A);
+    let plain = call(&container(CODEC_HEVC), &[], HEVC_HDR).1;
+    let mixed = [annexb_join(&[&junk]), HEVC_HDR.to_vec()].concat();
+    let (code, mut v) = call(&container(CODEC_HEVC), &[], &mixed);
+    assert_eq!((code, v.parameter_set_hash), (OK, plain.parameter_set_hash));
+    assert_eq!(kf(&annexb_join(&[&junk]), &mut v), OK);
 }

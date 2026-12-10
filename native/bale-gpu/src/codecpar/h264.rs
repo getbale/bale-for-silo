@@ -41,6 +41,11 @@ fn avcc_units(d: &[u8]) -> Vec<&[u8]> {
     out
 }
 
+/// An SPS NAL unit within the parameter-set size bound; larger ones are skipped (and left out of the hash).
+fn is_sps(n: &[u8]) -> bool {
+    nal_type(n) == 7 && n.len() <= nal::MAX_SMALL_NAL
+}
+
 fn nal_type(n: &[u8]) -> u8 {
     n.first().map_or(0, |h| h & 0x1F)
 }
@@ -134,6 +139,9 @@ fn slice_field_order(sps: &SeqParameterSet, units: &[&[u8]]) -> Option<u8> {
     b.ue()?; // first_mb_in_slice
     b.ue()?; // slice_type
     b.ue()?; // pic_parameter_set_id
+    if sps.chroma_info.separate_colour_plane_flag {
+        b.bits(2)?; // colour_plane_id
+    }
     b.bits(u32::from(sps.log2_max_frame_num_minus4) + 4)?;
     if b.flag()? {
         // field_pic_flag: bottom_field_flag gives the parity of the first field.
@@ -199,16 +207,12 @@ pub fn parse(extradata: &[u8], frame: &[u8], nal_length_size: u8) -> Parsed {
     };
     let frame_units = nal::split(frame, nal_length_size);
     // Parameter sets from the record when it has an SPS, else in-band from the keyframe.
-    let source: Vec<&[u8]> = if params.iter().any(|n| nal_type(n) == 7) {
+    let source: Vec<&[u8]> = if params.iter().any(|n| is_sps(n)) {
         params.iter().chain(frame_units.iter()).copied().collect()
     } else {
         frame_units.clone()
     };
-    let sps_units: Vec<&[u8]> = source
-        .iter()
-        .copied()
-        .filter(|n| nal_type(n) == 7)
-        .collect();
+    let sps_units: Vec<&[u8]> = source.iter().copied().filter(|n| is_sps(n)).collect();
     if sps_units.is_empty() {
         let subset = params
             .iter()
@@ -221,12 +225,8 @@ pub fn parse(extradata: &[u8], frame: &[u8], nal_length_size: u8) -> Parsed {
         });
     }
     // The record's SPSs (or the keyframe's when the record has none) are the ones hashed and sized.
-    let hashed: Vec<&[u8]> = if params.iter().any(|n| nal_type(n) == 7) {
-        params
-            .iter()
-            .copied()
-            .filter(|n| nal_type(n) == 7)
-            .collect()
+    let hashed: Vec<&[u8]> = if params.iter().any(|n| is_sps(n)) {
+        params.iter().copied().filter(|n| is_sps(n)).collect()
     } else {
         sps_units.clone()
     };

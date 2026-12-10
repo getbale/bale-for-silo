@@ -43,6 +43,11 @@ fn hvcc_units(d: &[u8]) -> Vec<&[u8]> {
     out
 }
 
+/// An SPS NAL unit within the parameter-set size bound; larger ones are skipped (and left out of the hash).
+fn is_sps(n: &[u8]) -> bool {
+    nal_type(n) == 33 && n.len() <= nal::MAX_SMALL_NAL
+}
+
 fn nal_type(n: &[u8]) -> u8 {
     if n.len() > 2 {
         (n[0] >> 1) & 0x3F
@@ -103,11 +108,11 @@ pub fn parse(extradata: &[u8], frame: &[u8], nal_length_size: u8) -> Parsed {
         nal::annexb(extradata)
     };
     let frame_units = nal::split(frame, nal_length_size);
-    let from_record = params.iter().any(|n| nal_type(n) == 33);
+    let from_record = params.iter().any(|n| is_sps(n));
     let hashed: Vec<&[u8]> = if from_record { &params } else { &frame_units }
         .iter()
         .copied()
-        .filter(|n| nal_type(n) == 33)
+        .filter(|n| is_sps(n))
         .collect();
     let Some(&first) = hashed.first() else {
         return Err(Fail::Data);
@@ -126,8 +131,32 @@ pub fn parse(extradata: &[u8], frame: &[u8], nal_length_size: u8) -> Parsed {
         level: gp.level_idc.map(i32::from),
         ..Stream::default()
     };
-    s.width = u32::try_from(sps.cropped_width()).map_err(|_| Fail::Data)?;
-    s.height = u32::try_from(sps.cropped_height()).map_err(|_| Fail::Data)?;
+    // scuffle-h265's cropped_width/height subtract unchecked (a huge conformance window wraps to a small
+    // crop); check the window ourselves: (left + right) * SubWidthC must be below the coded width, likewise
+    // for the height with SubHeightC.
+    let cw = &sps.conformance_window;
+    let crop = |a: u64, b: u64, sub: u8, full: u64| {
+        a.checked_add(b)?
+            .checked_mul(u64::from(sub))
+            .filter(|c| *c < full)
+            .map(|c| full - c)
+    };
+    let width = crop(
+        cw.conf_win_left_offset,
+        cw.conf_win_right_offset,
+        sps.sub_width_c(),
+        sps.pic_width_in_luma_samples.get(),
+    )
+    .ok_or(Fail::Data)?;
+    let height = crop(
+        cw.conf_win_top_offset,
+        cw.conf_win_bottom_offset,
+        sps.sub_height_c(),
+        sps.pic_height_in_luma_samples.get(),
+    )
+    .ok_or(Fail::Data)?;
+    s.width = u32::try_from(width).map_err(|_| Fail::Data)?;
+    s.height = u32::try_from(height).map_err(|_| Fail::Data)?;
     s.coded_width = u32::try_from(sps.pic_width_in_luma_samples.get()).map_err(|_| Fail::Data)?;
     s.coded_height = u32::try_from(sps.pic_height_in_luma_samples.get()).map_err(|_| Fail::Data)?;
     s.bit_depth = sps.bit_depth_y();
