@@ -450,3 +450,316 @@ fn attachments_are_lazy_and_cover_art_readable() {
         assert_eq!((rows.len(), err), (6, None));
     }
 }
+
+// ---- Regressions (review of the first version) ----
+
+/// EBML header + Segment(Info, the given Tracks element, clusters).
+fn segment(tracks: Vec<u8>, clusters: &[Vec<u8>]) -> Vec<u8> {
+    let header = el(0x1A45DFA3, &str_el(0x4282, "matroska"));
+    let info = el(0x1549A966, &uint_el(0x2AD7B1, 1_000_000));
+    let seg = [vec![info, tracks], clusters.to_vec()].concat().concat();
+    [header, el(0x18538067, &seg)].concat()
+}
+
+/// One A_PCM/INT/LIT track (number 1) with the given BitDepth and Channels.
+fn pcm_track(bit_depth: u64, channels: u64) -> Vec<u8> {
+    let a = [
+        uint_el(0xD7, 1),
+        uint_el(0x83, 2),
+        str_el(0x86, "A_PCM/INT/LIT"),
+        el(
+            0xE1,
+            &[
+                el(0xB5, &48000f64.to_be_bytes()),
+                uint_el(0x9F, channels),
+                uint_el(0x6264, bit_depth),
+            ]
+            .concat(),
+        ),
+    ]
+    .concat();
+    el(0x1654AE6B, &el(0xAE, &a))
+}
+
+/// Reads to the end, collecting rows and every error (stops after 16 errors).
+fn drain_errors(h: &mut Handle, live: &Rc<Cell<i64>>) -> (Vec<Row>, Vec<Error>) {
+    let (mut rows, mut errors) = (Vec::new(), Vec::new());
+    while errors.len() < 16 {
+        match h.read_packet() {
+            Ok(Some(mut p)) => {
+                rows.push(row(&p));
+                if let Some(m) = p.data.take() {
+                    free(m);
+                    live.set(live.get() - 1);
+                }
+            }
+            Ok(None) => break,
+            Err(e) => errors.push(e),
+        }
+    }
+    (rows, errors)
+}
+
+fn seek_to(ts: i64) -> SeekRequest {
+    SeekRequest {
+        track: None,
+        min_ts: i64::MIN,
+        ts,
+        max_ts: ts,
+        any: false,
+    }
+}
+
+/// Finding 1: an index error during seek (an IO error, or E_LIMIT partway through the one-time cluster
+/// scan) leaves the handle reading on exactly where it was.
+#[test]
+fn failed_seek_keeps_the_read_position() {
+    let data = file(&[], 60);
+    let len = data.len() as u64;
+    let (mut whole, lw) = open(data.clone(), false);
+    let (all, _) = drain(&mut whole, &lw);
+    for (io_fail, max_index_entries, want) in
+        [(true, 1 << 20, Error::Io), (false, 40, Error::Limit)]
+    {
+        let mut src = MemSource::new(data.clone(), false);
+        if io_fail {
+            src.fail = Some((len - 200, len - 199));
+            src.fail_once = true;
+        }
+        let (mut h, live) = open_with(
+            src,
+            Limits {
+                read_chunk: 4096,
+                max_index_entries,
+                ..Limits::default()
+            },
+        );
+        let mut head = Vec::new();
+        for _ in 0..5 {
+            let mut p = h.read_packet().unwrap().unwrap();
+            head.push(row(&p));
+            free(p.data.take().unwrap());
+            live.set(live.get() - 1);
+        }
+        assert_eq!(h.seek(&seek_to(2000)), Err(want));
+        let (rest, err) = drain(&mut h, &live);
+        assert_eq!(err, None);
+        assert_eq!([head, rest].concat(), all, "{want:?}");
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
+/// Finding 1: a cut-off index during seek is E_DATA, never EOF (which the ABI would report as success), and
+/// the read position is kept.
+#[test]
+fn seek_on_a_cut_off_index_is_data_not_eof() {
+    let data = file(&[], 8);
+    // Cut the last cluster inside its Timestamp payload: the scan's read of it ends early.
+    let c = data
+        .windows(4)
+        .rposition(|w| w == [0x1F, 0x43, 0xB6, 0x75])
+        .unwrap();
+    let cut = data[..c + 12 + 9 + 3].to_vec();
+    let (mut whole, lw) = open(cut.clone(), false);
+    let (all, _) = drain_errors(&mut whole, &lw);
+    let (mut h, live) = open(cut, false);
+    let mut p = h.read_packet().unwrap().unwrap();
+    let first = row(&p);
+    free(p.data.take().unwrap());
+    live.set(live.get() - 1);
+    assert_eq!(h.seek(&seek_to(200)), Err(Error::Data));
+    let (rest, _) = drain_errors(&mut h, &live);
+    assert_eq!([vec![first], rest].concat(), all);
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// Finding 2: track -1 skips a discarded video track; an explicit discarded track is E_ARG; discarding the
+/// track a seek waits on ends the wait.
+#[test]
+fn seek_ignores_discarded_tracks() {
+    let (mut h, live) = open(file(&[], 6), false);
+    h.set_discard(0, true);
+    h.seek(&seek_to(80)).unwrap();
+    let (rows, err) = drain(&mut h, &live);
+    assert_eq!(err, None);
+    assert_eq!(
+        rows.iter().map(|r| r.1).collect::<Vec<_>>(),
+        [80, 120, 160, 200]
+    );
+    assert!(rows.iter().all(|r| r.0 == 1));
+    let explicit = SeekRequest {
+        track: Some(0),
+        ..seek_to(80)
+    };
+    assert_eq!(h.seek(&explicit), Err(Error::Arg));
+
+    let (mut h, live) = open(file(&[], 6), false);
+    h.seek(&seek_to(80)).unwrap();
+    h.set_discard(0, true);
+    let (rows, _) = drain(&mut h, &live);
+    assert_eq!(rows.len(), 4);
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// Finding 3: forward-only, a bad block read straight into packet memory (no longer in the buffer) is E_DATA
+/// and the walk resyncs forward at the next cluster, as on a seekable source (no E_SEEK).
+#[test]
+fn forward_only_resyncs_after_a_bad_large_block() {
+    let enc = el(0x6D80, &el(0x6240, &el(0x5034, &uint_el(0x4254, 0))));
+    let v = [
+        uint_el(0xD7, 1),
+        uint_el(0x83, 1),
+        str_el(0x86, "V_MPEG4/ISO/AVC"),
+        enc,
+        el(0xE0, &[uint_el(0xB0, 64), uint_el(0xBA, 48)].concat()),
+    ]
+    .concat();
+    let tracks = el(0x1654AE6B, &el(0xAE, &v));
+    let mut seed = 1u32;
+    let clusters: Vec<Vec<u8>> = (0..6u64)
+        .map(|c| {
+            let raw: Vec<u8> = (0..12_000)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                    (seed >> 16) as u8
+                })
+                .collect();
+            let mut z = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 1);
+            if c == 2 {
+                z[0] = 0; // not a zlib header: inflate fails after the payload was read
+            }
+            cluster(c * 40, &[simple_block(1, 0, true, &z)])
+        })
+        .collect();
+    let data = segment(tracks, &clusters);
+    let limits = Limits {
+        read_chunk: 4096,
+        ..Limits::default()
+    };
+    let (mut a, la) = open_with(MemSource::new(data.clone(), false), limits);
+    let src = MemSource::new(data, true);
+    let backward = src.backward.clone();
+    let (mut b, lb) = open_with(src, limits);
+    let (rows, errors) = drain_errors(&mut b, &lb);
+    assert_eq!(errors, [Error::Data]);
+    assert_eq!(rows.len(), 5);
+    assert_eq!(backward.get(), 0);
+    assert_eq!(drain_errors(&mut a, &la), (rows, errors));
+}
+
+/// Finding 4: PCM header fields that overflowed the bytes-per-sample product (0, then a division by zero).
+#[test]
+fn pcm_with_absurd_header_fields_does_not_panic() {
+    for (depth, ch) in [
+        (u64::MAX, 8),
+        (0, 0),
+        (1 << 63, 1 << 63),
+        (u64::MAX, u64::MAX),
+    ] {
+        let c = cluster(0, &[simple_block(1, 0, true, &[7; 64])]);
+        let (mut h, live) = open(segment(pcm_track(depth, ch), &[c]), false);
+        let _ = h.starts();
+        let (rows, err) = drain(&mut h, &live);
+        assert_eq!((rows.len(), err), (1, None));
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
+/// Finding 4: destroy releases queued packet memory also on a poisoned handle.
+#[test]
+fn destroy_after_poisoning_releases_queued_packets() {
+    use super::ffi::{BaleDemuxAlloc, BaleDemuxIo, HandleBox, IO_SEEKABLE, IO_SIZE_1, OK};
+    use std::ffi::c_void;
+    unsafe extern "C" fn read_at(o: *mut c_void, off: u64, buf: *mut u8, size: u64) -> i64 {
+        // SAFETY: o is the test's Vec; buf holds size bytes.
+        let d = unsafe { &*(o as *const Vec<u8>) };
+        let s = (off as usize).min(d.len());
+        let n = (size as usize).min(d.len() - s);
+        unsafe { std::ptr::copy_nonoverlapping(d.as_ptr().add(s), buf, n) };
+        n as i64
+    }
+    unsafe extern "C" fn alloc(o: *mut c_void, size: u64, token: *mut *mut c_void) -> *mut u8 {
+        // SAFETY: o is the live counter; token writable.
+        unsafe { *(o as *mut i64) += 1 };
+        let raw = Box::into_raw(Box::new(
+            vec![0u8; size as usize + PADDING].into_boxed_slice(),
+        ));
+        unsafe {
+            *token = raw as *mut c_void;
+            (*raw).as_mut_ptr()
+        }
+    }
+    unsafe extern "C" fn release(o: *mut c_void, token: *mut c_void) {
+        // SAFETY: as above.
+        unsafe {
+            *(o as *mut i64) -= 1;
+            drop(Box::from_raw(token as *mut Box<[u8]>));
+        }
+    }
+    let data = file(&[], 4);
+    let mut live = 0i64;
+    let io = BaleDemuxIo {
+        struct_size: IO_SIZE_1,
+        flags: IO_SEEKABLE,
+        size: data.len() as u64,
+        opaque: &data as *const Vec<u8> as *mut c_void,
+        read_at: Some(read_at),
+        aborted: None,
+        reserved: [0; 4],
+    };
+    let al = BaleDemuxAlloc {
+        opaque: &mut live as *mut i64 as *mut c_void,
+        alloc: Some(alloc),
+        release: Some(release),
+    };
+    let mut h = std::ptr::null_mut();
+    // SAFETY: valid structs; data and live outlive the handle.
+    unsafe {
+        assert_eq!(
+            super::ffi::bale_demux_open(&io, &al, std::ptr::null(), 1, &mut h),
+            OK
+        );
+        let b = &mut *(h as *mut HandleBox);
+        let _ = b.h.starts(); // queues the probe's packets
+        b.poisoned = true;
+    }
+    assert!(live > 0);
+    // SAFETY: live handle, destroyed once.
+    unsafe { super::ffi::bale_demux_destroy(h) };
+    assert_eq!(live, 0);
+}
+
+/// Finding 5: EBML lacing with a frame count of 1 is one frame (ffprobe: its size is what follows the coded
+/// size minus that size; nothing left is E_DATA).
+#[test]
+fn ebml_lacing_with_one_frame() {
+    let block = |first: u8| {
+        let mut b = vec![0x81, 0, 0, 0x80 | 0x06, 0x00, 0x80 | first];
+        b.extend(0..16u8);
+        el(0xA3, &b)
+    };
+    for (first, want) in [(0u8, Some(16usize)), (4, Some(12)), (16, None), (20, None)] {
+        let c = cluster(0, &[block(first)]);
+        let (mut h, live) = open(segment(pcm_track(16, 2), &[c]), false);
+        let (rows, errors) = drain_errors(&mut h, &live);
+        match want {
+            Some(n) => {
+                assert_eq!(errors, []);
+                assert_eq!(
+                    rows.iter().map(|r| r.3).collect::<Vec<_>>(),
+                    [n],
+                    "first {first}"
+                );
+            }
+            None => assert_eq!(
+                (rows.len(), errors),
+                (0, vec![Error::Data]),
+                "first {first}"
+            ),
+        }
+    }
+}

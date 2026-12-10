@@ -227,9 +227,9 @@ impl PacketAlloc for CbAlloc {
 }
 
 /// The boxed handle behind `void*`.
-struct HandleBox {
-    h: Handle,
-    poisoned: bool,
+pub(super) struct HandleBox {
+    pub(super) h: Handle,
+    pub(super) poisoned: bool,
     /// Side data of the last packet handed out (valid until the next read/seek/reset/destroy).
     side_additional: Option<(u64, Vec<u8>)>,
     side_extradata: Option<Vec<u8>>,
@@ -804,10 +804,8 @@ pub unsafe extern "C" fn bale_demux_destroy(handle: *mut c_void) {
     }
     // SAFETY: the caller's guarantee: a live handle from bale_demux_open, never used again.
     let mut b = unsafe { Box::from_raw(handle as *mut HandleBox) };
-    // Packet memory still queued goes back to the caller's allocator (skipped for a poisoned handle, whose
-    // state may be inconsistent: leaking is safer than a double release).
-    if !b.poisoned {
-        let _ = catch_unwind(AssertUnwindSafe(|| b.h.close()));
-    }
+    // Packet memory still queued goes back to the caller's allocator, also after a panic: queues hand each
+    // packet out (pop) before releasing it, so a packet is never released twice; a panic mid-way only leaks.
+    let _ = catch_unwind(AssertUnwindSafe(|| b.h.close()));
     let _ = catch_unwind(AssertUnwindSafe(move || drop(b)));
 }

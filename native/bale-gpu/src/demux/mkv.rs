@@ -837,6 +837,7 @@ impl Mkv {
         } else {
             let count = *hdr.get(p).ok_or(Error::Data)? as usize + 1;
             p += 1;
+            let mut first_ebml = 0u64;
             match lacing {
                 1 => {
                     for _ in 0..count - 1 {
@@ -856,6 +857,7 @@ impl Mkv {
                     let (first, l) =
                         ebml::vint(hdr.get(p..).ok_or(Error::Data)?).ok_or(Error::Data)?;
                     p += l;
+                    first_ebml = first;
                     sizes.push(first);
                     let mut prev = first as i64;
                     for _ in 1..count - 1 {
@@ -880,7 +882,18 @@ impl Mkv {
                     .iter()
                     .try_fold(0u64, |a, &s| a.checked_add(s))
                     .ok_or(Error::Data)?;
-                sizes.push(left.checked_sub(used).ok_or(Error::Data)?);
+                if lacing == 3 && count == 1 {
+                    // One frame: FFmpeg's reading (measured with ffprobe): its size is what follows the coded
+                    // size, minus that size; E_DATA when nothing is left.
+                    sizes.clear();
+                    let one = left
+                        .checked_sub(first_ebml)
+                        .filter(|&n| n > 0)
+                        .ok_or(Error::Data)?;
+                    sizes.push(one);
+                } else {
+                    sizes.push(left.checked_sub(used).ok_or(Error::Data)?);
+                }
             }
         }
         r.skip(p as u64)?;
@@ -975,7 +988,9 @@ impl Mkv {
         } else if let Some(v) = t.vorbis.as_mut() {
             v.samples(data).map(u64::from)
         } else if t.codec_id.starts_with("A_PCM/") {
-            let bytes = t.bit_depth.unwrap_or(16).div_ceil(8).max(1) * t.channels.max(1);
+            // Clamped so header garbage can neither overflow nor reach zero (64-bit samples, 255 channels).
+            let depth = t.bit_depth.unwrap_or(16).clamp(1, 64);
+            let bytes = depth.div_ceil(8) * t.channels.clamp(1, 255);
             Some(data.len() as u64 / bytes)
         } else {
             codec::frame_samples(&t.codec_id, &t.codec_private, data).map(u64::from)
@@ -1260,7 +1275,9 @@ impl Mkv {
     fn do_resync(&mut self, ctx: &mut Ctx) -> Result<bool> {
         const CLUSTER_ID: [u8; 4] = [0x1F, 0x43, 0xB6, 0x75];
         let r = &mut ctx.reader;
-        r.seek(self.resync_from)?;
+        // Forward-only: a point behind what was read is gone; scan on from the nearest byte still reachable.
+        let from = r.nearest_reachable(self.resync_from);
+        r.seek(from)?;
         loop {
             if self.segment_end.is_some_and(|e| r.pos() >= e) {
                 return Ok(false);
@@ -1513,6 +1530,25 @@ impl Mkv {
     }
 }
 
+impl Mkv {
+    /// Cluster position for a seek on track ti (loads the index; moves the reader).
+    fn seek_target(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<u64> {
+        let index = self.key_index(ctx, ti)?;
+        let i = index.partition_point(|e| e.0 <= req.ts);
+        let below = i.checked_sub(1).map(|k| index[k]);
+        let pick = match below {
+            Some(b) if b.0 >= req.min_ts => Some(b),
+            _ => index[i..]
+                .iter()
+                .copied()
+                .find(|e| e.0 >= req.min_ts && e.0 <= req.max_ts)
+                .or(below)
+                .or_else(|| index.first().copied()),
+        };
+        pick.map(|p| p.1).or(self.first_cluster).ok_or(Error::Data)
+    }
+}
+
 impl Demuxer for Mkv {
     fn format(&self) -> &FormatInfo {
         &self.format
@@ -1568,36 +1604,41 @@ impl Demuxer for Mkv {
         if !ctx.reader.seekable() {
             return Err(Error::Seek);
         }
-        let ti = match req.track {
-            Some(t) if t < self.tracks.len() => t,
-            Some(_) => return Err(Error::Arg),
-            None => self
-                .tracks
-                .iter()
-                .position(|t| t.kind == Kind::Video)
-                .unwrap_or(0),
-        };
         if self.tracks.is_empty() {
             return Err(Error::Arg);
         }
-        let index = self.key_index(ctx, ti)?;
-        let i = index.partition_point(|e| e.0 <= req.ts);
-        let below = i.checked_sub(1).map(|k| index[k]);
-        let pick = match below {
-            Some(b) if b.0 >= req.min_ts => Some(b),
-            _ => index[i..]
-                .iter()
-                .copied()
-                .find(|e| e.0 >= req.min_ts && e.0 <= req.max_ts)
-                .or(below)
-                .or_else(|| index.first().copied()),
+        // The keyframe wait needs a track that delivers: a discarded one never would (FFmpeg skips
+        // AVDISCARD_ALL streams the same way). With every track discarded, track 0 places the seek, no wait.
+        let live = |t: usize| !self.discard[t];
+        let wait = match req.track {
+            Some(t) if t < self.tracks.len() => {
+                if !live(t) {
+                    return Err(Error::Arg);
+                }
+                Some(t)
+            }
+            Some(_) => return Err(Error::Arg),
+            None => (0..self.tracks.len())
+                .find(|&t| live(t) && self.tracks[t].kind == Kind::Video)
+                .or_else(|| (0..self.tracks.len()).find(|&t| live(t))),
         };
-        let target = pick
-            .map(|p| p.1)
-            .or(self.first_cluster)
-            .ok_or(Error::Data)?;
+        let ti = wait.unwrap_or(0);
+        // Loading the index moves the reader; on failure it goes back, so the walk (which the index code does
+        // not touch) continues where it was and queued packets stay valid. EOF here is a cut-off index.
+        let saved = ctx.reader.pos();
+        let target = match self.seek_target(ctx, ti, req) {
+            Ok(t) => t,
+            Err(e) => {
+                if ctx.reader.seek(saved).is_err() {
+                    self.reset_walk(ctx);
+                    self.resync = true;
+                    self.resync_from = self.last_good;
+                }
+                return Err(if e == Error::Eof { Error::Data } else { e });
+            }
+        };
         self.reset_walk(ctx);
-        self.skip_to_key = if req.any { None } else { Some(ti) };
+        self.skip_to_key = if req.any { None } else { wait };
         ctx.reader.seek(target)?;
         self.last_good = target;
         Ok(())
@@ -1606,6 +1647,10 @@ impl Demuxer for Mkv {
     fn set_discard(&mut self, track: usize, discard: bool) {
         if let Some(d) = self.discard.get_mut(track) {
             *d = discard;
+        }
+        // A pending keyframe wait on a track that now delivers nothing would drop everything else.
+        if discard && self.skip_to_key == Some(track) {
+            self.skip_to_key = None;
         }
     }
 

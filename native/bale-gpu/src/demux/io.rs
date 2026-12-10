@@ -181,6 +181,18 @@ impl Reader {
         self.src.seekable() || pos >= self.last_end || self.in_buf(pos)
     }
 
+    /// `pos` when reachable, else the first reachable byte after it: the buffer start when pos lies before a
+    /// buffered range, else the end of what was read (forward-only sources only).
+    pub fn nearest_reachable(&self, pos: u64) -> u64 {
+        if self.can_reach(pos) {
+            pos
+        } else if self.buf_len > 0 && pos < self.buf_start + self.buf_len as u64 {
+            self.buf_start.max(pos)
+        } else {
+            self.last_end
+        }
+    }
+
     fn in_buf(&self, pos: u64) -> bool {
         pos >= self.buf_start && pos < self.buf_start + self.buf_len as u64
     }
@@ -278,7 +290,10 @@ impl Reader {
             return Ok(());
         }
         if rest >= self.buf.len() / 2 {
-            // Large payload: straight into the destination (one copy per byte).
+            // Large payload: straight into the destination (one copy per byte). The buffer (all before pos
+            // now) is dropped, so buffered bytes always end where the source was last read: a forward-only
+            // source can then refill from any buffered position without reading backwards.
+            self.buf_len = 0;
             while done < dst.len() {
                 let pos = self.pos;
                 let n = self.raw_read(pos, &mut dst[done..], true)?;

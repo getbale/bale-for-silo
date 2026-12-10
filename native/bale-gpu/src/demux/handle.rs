@@ -119,8 +119,15 @@ impl Handle {
         if !self.ctx.reader.seekable() {
             return Err(Error::Seek);
         }
-        self.drop_pending();
-        self.demux.seek(&mut self.ctx, req)
+        // On failure the demuxer keeps its position, so the queued packets are still the next ones.
+        match self.demux.seek(&mut self.ctx, req) {
+            Ok(()) => {
+                self.drop_pending();
+                Ok(())
+            }
+            Err(Error::Eof) => Err(Error::Data),
+            Err(e) => Err(e),
+        }
     }
 
     pub fn reset(&mut self) {

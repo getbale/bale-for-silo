@@ -30,7 +30,8 @@
 
    Errors and panics: every export checks its pointers and struct sizes first; E_ARG writes nothing, and
    so do EOF and the other errors (outputs are written only on success). An internal panic is caught and
-   returns E_DATA; the handle is then poisoned (every later call but destroy returns E_DATA).
+   returns E_DATA; the handle is then poisoned (every later call but destroy returns E_DATA; destroy still
+   releases the packet memory it holds).
 
    Layout: explicit padding (reserved fields, written as zero), fixed x64 offsets (Xbox / Windows x64 MSVC; the
    same under the System V x64 ABI of the Linux tests). Growth (ABI 1.x): fields are only ever appended. Each
@@ -67,7 +68,8 @@ extern "C" {
 #define BALE_DEMUX_E_ARG (-1)           /* null handle/pointer, struct_size too small, index out of range */
 #define BALE_DEMUX_E_DATA (-2)          /* malformed data. At open: not usable, fall back to FFmpeg. In
                                            read_packet: the bad element is skipped and the next call resyncs
-                                           at the next cluster (the wrapper's SkipErrors counter applies) */
+                                           at the next cluster (the wrapper's SkipErrors counter applies;
+                                           forward-only: scans on from the bytes not yet read) */
 #define BALE_DEMUX_E_IO (-3)            /* read_at returned an error; seekable source: the handle is usable
                                            after seek/reset; forward-only source: every later read_packet
                                            returns E_SEEK (the wrapper remounts) */
@@ -368,10 +370,13 @@ int32_t bale_demux_read_packet(void* handle, BaleDemuxPacket* out);
 
 /* avformat_seek_file semantics in `track`'s time base: lands on the last keyframe of `track` at or
    before ts (via Cues, else a one-time cluster scan), within [min_ts, max_ts] when possible, else the
-   nearest keyframe; av_seek_frame(BACKWARD) is (INT64_MIN, ts, ts). track = -1 uses the first video
-   track, else the first track. Queued frames, partial laces and per-codec duration state are dropped.
-   E_SEEK on a forward-only source (the app remounts instead, as it does today). E_ARG for an attachment or
-   cover-art track or min_ts > max_ts. With BALE_DEMUX_SEEK_ANY the keyframe drop rule is not applied. */
+   nearest keyframe; av_seek_frame(BACKWARD) is (INT64_MIN, ts, ts). track = -1 uses the first
+   non-discarded video track, else the first non-discarded track (none: no keyframe wait). Queued frames,
+   partial laces and per-codec duration state are dropped. E_SEEK on a forward-only source (the app
+   remounts instead, as it does today). E_ARG for an attachment or cover-art track, a discarded track or
+   min_ts > max_ts. Never returns EOF. On any error (E_DATA/E_IO/E_LIMIT while loading the index) the
+   handle reads on exactly where it was, queued packets included. With BALE_DEMUX_SEEK_ANY the keyframe
+   drop rule is not applied. Discarding the track a seek waits on ends the wait. */
 int32_t bale_demux_seek(void* handle, int32_t track, int64_t min_ts, int64_t ts, int64_t max_ts,
                         uint32_t flags);
 
