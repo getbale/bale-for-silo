@@ -12,6 +12,7 @@ pub mod bitmap;
 pub mod bitmap_log;
 pub mod cc;
 pub mod convert;
+pub mod dvb;
 pub mod dvd;
 #[cfg(windows)]
 pub mod overlay;
