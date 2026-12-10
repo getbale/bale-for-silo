@@ -64,7 +64,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="FFmpegInteropX.UWP.Lib" Version="[2.1.0-bale.133]" GeneratePathProperty="true" />
+    <PackageReference Include="FFmpegInteropX.UWP.Lib" Version="[2.1.0-bale.134]" GeneratePathProperty="true" />
     <PackageReference Include="FFmpegInteropX.UWP.FFmpeg" Version="[9.1.0-bale.dav1d.1.5.5.p2]" GeneratePathProperty="true" />
     <Content Include="$(PkgFFmpegInteropX_UWP_FFmpeg)\licenses\*.txt" Link="Licenses\FFmpeg\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(PkgFFmpegInteropX_UWP_FFmpeg)\SOURCES.txt" Link="Licenses\FFmpeg\SOURCES.txt" CopyToOutputDirectory="PreserveNewest" />
