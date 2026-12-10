@@ -117,7 +117,18 @@ public sealed class PlaybackProgressReporter
     /// only when the server ended the session for good (<see cref="PlaybackServerEnds"/>): the player then leaves with the
     /// notice, renews nothing and starts nothing (PlaybackSessionLifecycle.kt checks this before its other branches).
     /// </summary>
-    public async Task<PlaybackServerEnd> RunAsync(string sessionId, CancellationToken cancellationToken)
+    public async Task<PlaybackServerEnd> RunAsync(string sessionId, CancellationToken cancellationToken) =>
+        (await RunHeartbeatAsync(sessionId, renewLostSession: false, cancellationToken).ConfigureAwait(false)).End!.Value;
+
+    /// <summary>
+    /// <see cref="RunAsync"/> that also returns when the server lost the session (404 playback_session_not_found or
+    /// not_found, <see cref="PlaybackSessionLoss"/>): PlaybackSessionLifecycle.kt checks that before counting failed ticks
+    /// and renews the session. The result's <see cref="PlaybackHeartbeatExit.End"/> is null for a lost session.
+    /// </summary>
+    public Task<PlaybackHeartbeatExit> RunUntilEndedOrLostAsync(string sessionId, CancellationToken cancellationToken) =>
+        RunHeartbeatAsync(sessionId, renewLostSession: true, cancellationToken);
+
+    private async Task<PlaybackHeartbeatExit> RunHeartbeatAsync(string sessionId, bool renewLostSession, CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -126,9 +137,29 @@ public sealed class PlaybackProgressReporter
             catch (Exception error) when (error is HttpRequestException or ApiException or InvalidDataException)
             {
                 LastProgressError = error;
-                if (PlaybackServerEnds.From(error) is { } end) return end;
+                if (PlaybackServerEnds.From(error) is { } end) return new(end);
+                if (renewLostSession && PlaybackSessionLoss.Decide(PlaybackSessionLossSource.Progress, error) == PlaybackSessionLossAction.Renew)
+                    return new(null);
             }
         }
+    }
+
+    /// <summary>
+    /// The server lost this session (<see cref="PlaybackSessionLoss"/>): settle its journal entry without a stop post (the
+    /// server has nothing to stop) and fence further progress. The renewal's new session gets its own entry.
+    /// </summary>
+    public async Task AbandonLostSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var entry = await EntryAsync(sessionId, cancellationToken).ConfigureAwait(false);
+            _live.Remove(sessionId);
+            _positions.Remove(sessionId);
+            _lastReports.Remove(sessionId);
+            if (!entry.Terminal) await SaveAsync(entry with { Terminal = true, Progress = null }, cancellationToken).ConfigureAwait(false);
+        }
+        finally { _mutex.Release(); }
     }
 
     /// <summary>
@@ -298,4 +329,10 @@ public sealed class PlaybackProgressReporter
     {
         if (!BaleCorePlaybackProgress.IsValidPosition(position)) throw new ArgumentOutOfRangeException(nameof(position));
     }
+}
+
+/// <summary>Why the heartbeat returned: <see cref="End"/> when the server ended the session for good, null when it lost it.</summary>
+public readonly record struct PlaybackHeartbeatExit(PlaybackServerEnd? End)
+{
+    public bool SessionLost => End is null;
 }
