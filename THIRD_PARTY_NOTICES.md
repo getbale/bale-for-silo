@@ -309,7 +309,8 @@ distributed under the **Apache License 2.0**, whose full text is packaged as `Li
 copyright est31 and contributors, in a modified copy vendored at `native/bale-gpu/vendor/lewton` (with its
 `LICENSE` file). Bale's patches bound codebook sizes before allocating in `read_codebook`, reject codebook lookup
 type 2, check comment header lengths against the packet before allocating, and fix `cargo test` on current stable
-Rust. `lewton` is dual-licensed under **MIT OR Apache-2.0**; the full text of the Apache License 2.0 is packaged
+Rust. `lewton` is dual-licensed under **MIT OR Apache-2.0**, and brings in the `byteorder` (Unlicense OR MIT) and
+`tinyvec` (Zlib OR Apache-2.0 OR MIT) crates; the full text of the Apache License 2.0 is packaged
 as `Licenses/FFmpegInteropX.txt`.
 
 ## opus-pure
