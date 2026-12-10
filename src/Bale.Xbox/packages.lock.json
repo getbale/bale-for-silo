@@ -10,9 +10,9 @@
       },
       "FFmpegInteropX.UWP.Lib": {
         "type": "Direct",
-        "requested": "[2.1.0-bale.135, 2.1.0-bale.135]",
-        "resolved": "2.1.0-bale.135",
-        "contentHash": "sY6OK0OGTGuqm1FKAkQ3H6azVb8AJkj+jsJ/BFguACxf/nxEp4N8+lwB6msIuhnZex1kK7fdVntTk3w1+IT5vg==",
+        "requested": "[2.1.0-bale.136, 2.1.0-bale.136]",
+        "resolved": "2.1.0-bale.136",
+        "contentHash": "mA+6iZTNCoMTXg5bZ7YzPwwIOUIYMbnKQ4DH62vb1kSCH+5aVLRd3N95Zn3C/mev/7IXbAmdv2tgdJva5j9wzw==",
         "dependencies": {
           "Microsoft.Windows.CsWinRT": "2.2.0"
         }
@@ -147,9 +147,9 @@
       },
       "FFmpegInteropX.UWP.Lib": {
         "type": "Direct",
-        "requested": "[2.1.0-bale.135, 2.1.0-bale.135]",
-        "resolved": "2.1.0-bale.135",
-        "contentHash": "sY6OK0OGTGuqm1FKAkQ3H6azVb8AJkj+jsJ/BFguACxf/nxEp4N8+lwB6msIuhnZex1kK7fdVntTk3w1+IT5vg==",
+        "requested": "[2.1.0-bale.136, 2.1.0-bale.136]",
+        "resolved": "2.1.0-bale.136",
+        "contentHash": "mA+6iZTNCoMTXg5bZ7YzPwwIOUIYMbnKQ4DH62vb1kSCH+5aVLRd3N95Zn3C/mev/7IXbAmdv2tgdJva5j9wzw==",
         "dependencies": {
           "Microsoft.Windows.CsWinRT": "2.2.0"
         }
