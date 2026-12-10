@@ -181,6 +181,9 @@
 #   scripts/bale-debug.sh audio-track [<ordinal>]  no args = the playing file's audio tracks (<ordinal> <language> <codec>
 #                                               <channels> [current]); an ordinal picks that track through the Audio menu's own
 #                                               path and prints the track and local|feed|replanned|unchanged|refused
+#   scripts/bale-debug.sh engine-events [on|off]  engine backend: no args = the switch; on logs every IMFMediaEngine event
+#                                               but timeupdate/progress (engine: notify NAME(id) p1 p2 qpc, engine: error code
+#                                               extended) for the open session and later ones; memory only, default off
 #   scripts/bale-debug.sh goto "Unwatched#2"     setup only: focus the second matching control
 #   scripts/bale-debug.sh targets               list controls goto can reach
 #   scripts/bale-debug.sh tree                  the visible element tree with bounds
@@ -1165,6 +1168,17 @@ case "${1:-}" in
     else
       # A pick may replan (15 s) and remount.
       curl --fail-with-body -sS --max-time 45 -G "$BASE/audio-track" --data-urlencode "ordinal=$2"
+    fi
+    ;;
+  engine-events)
+    if [[ "$#" -gt 2 || ( "$#" == 2 && ! "$2" =~ ^(on|off)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh engine-events [on|off]' >&2
+      exit 2
+    fi
+    if [[ "$#" == 1 ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/engine-events"
+    else
+      curl --fail-with-body -sS --max-time 5 -G "$BASE/engine-events" --data-urlencode "on=$([[ "$2" == on ]] && echo 1 || echo 0)"
     fi
     ;;
   playtest-present)

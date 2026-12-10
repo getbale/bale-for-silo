@@ -37,6 +37,8 @@ internal sealed partial class EngineBackend : PlaybackBackend
     private uint _swapTarget;
     // frame-log: frame-event lines drained under _sync, written after it (WriteFrameEvents).
     private List<string>? _frameEvents;
+    // engine-events: the notify lines' UTF-8 buffer, under _sync.
+    private byte[]? _notifyBuffer;
 #endif
     private Windows.Graphics.Display.DisplayInformation? _display;
     private Windows.Graphics.Display.Core.HdmiDisplayInformation? _hdmi;
@@ -299,10 +301,41 @@ internal sealed partial class EngineBackend : PlaybackBackend
         PollState();
 #if DEBUG_SERVER
         WriteFrameEvents();
+        WriteNotifyLines();
 #endif
     }
 
 #if DEBUG_SERVER
+    /// <summary>engine-events: bale_gpu's notify log on or off for every session (DebugEngineEventsSwitch).</summary>
+    internal static int SetNotifyLog(bool on)
+    {
+        try { return bale_gpu_engine_notify_log(on ? 1u : 0u); }
+        catch (Exception ex) { return ex.HResult; }
+    }
+
+    /// <summary>engine-events: the notify lines bale_gpu kept since the last poll, drained under _sync, written after it.</summary>
+    private unsafe void WriteNotifyLines()
+    {
+        if (!DebugEngineEventsSwitch.Enabled) return;
+        List<string>? lines = null;
+        lock (_sync)
+        {
+            if (_handle == 0 || _disposed) return;
+            var buffer = _notifyBuffer ??= new byte[16 * 1024];
+            // A few rounds at most: the ring holds 512 records, a round about 200.
+            for (var round = 0; round < 8; round++)
+            {
+                uint written = 0;
+                int hr;
+                fixed (byte* pointer = buffer) hr = bale_gpu_engine_session_notify_lines(_handle, pointer, (uint)buffer.Length, &written);
+                if (hr < 0 || written == 0) break;
+                var text = System.Text.Encoding.UTF8.GetString(buffer, 0, (int)Math.Min(written, (uint)buffer.Length));
+                (lines ??= []).AddRange(text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            }
+        }
+        if (lines is { Count: > 0 }) Log.Lines(lines);
+    }
+
     /// <summary>frame-log: the frame-event lines this poll drained, as one batch after the session lock is released.</summary>
     private void WriteFrameEvents()
     {
@@ -629,6 +662,8 @@ internal sealed partial class EngineBackend : PlaybackBackend
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern unsafe uint bale_gpu_engine_session_close(nint session, byte* report, uint reportCapacity);
 #if DEBUG_SERVER
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_gpu_engine_session_frame_log(nint session, uint on);
+    [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_gpu_engine_notify_log(uint on);
+    [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern unsafe int bale_gpu_engine_session_notify_lines(nint session, byte* output, uint capacity, uint* written);
 #endif
 }
 

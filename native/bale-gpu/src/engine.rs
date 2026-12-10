@@ -206,6 +206,79 @@ pub(crate) struct Shared {
     /// Debug frame log (`Session::set_frame_log`): each playback event also records the engine position.
     #[cfg(feature = "debug-probes")]
     pub(crate) frame_log: AtomicBool,
+    /// Debug notify log (`NOTIFY_LOG`): every event but timeupdate/progress, drained as log lines on the poll.
+    #[cfg(feature = "debug-probes")]
+    pub(crate) notify_ring: Mutex<NotifyRing>,
+}
+
+/// Debug notify log switch, process-wide (memory only, default off): while on, `EventNotify` records every event
+/// except TIMEUPDATE (18) and PROGRESS (2) of every session, open or opened later
+/// (`bale_gpu_engine_notify_log`, `Session::notify_lines`).
+#[cfg(feature = "debug-probes")]
+pub(crate) static NOTIFY_LOG: AtomicBool = AtomicBool::new(false);
+
+/// Notify records the poll has not drained yet; the oldest are dropped (and counted) past this.
+#[cfg(feature = "debug-probes")]
+const NOTIFY_RING: usize = 512;
+
+/// One `EventNotify` call: id, both parameters and QPC milliseconds.
+#[cfg(feature = "debug-probes")]
+#[derive(Clone, Copy)]
+pub(crate) struct NotifyRecord {
+    pub(crate) event: u32,
+    pub(crate) param1: usize,
+    pub(crate) param2: u32,
+    pub(crate) qpc_ms: f64,
+}
+
+#[cfg(feature = "debug-probes")]
+#[derive(Default)]
+pub(crate) struct NotifyRing {
+    pub(crate) records: std::collections::VecDeque<NotifyRecord>,
+    /// Records dropped since the last drain.
+    pub(crate) lost: u32,
+}
+
+#[cfg(feature = "debug-probes")]
+impl NotifyRing {
+    fn push(&mut self, record: NotifyRecord) {
+        if self.records.len() == NOTIFY_RING {
+            self.records.pop_front();
+            self.lost = self.lost.saturating_add(1);
+        }
+        self.records.push_back(record);
+    }
+}
+
+/// `engine: notify NAME(id) p1=0x.. p2=0x.. qpc=ms`, the notify log's line for one record.
+#[cfg(feature = "debug-probes")]
+pub(crate) fn notify_line(record: &NotifyRecord) -> String {
+    format!(
+        "engine: notify {}({}) p1=0x{:X} p2=0x{:08X} qpc={:.0}",
+        event_name(record.event).to_uppercase(),
+        record.event,
+        record.param1,
+        record.param2,
+        record.qpc_ms
+    )
+}
+
+/// `engine: error code=<n> extended=0x........` from the engine's current IMFMediaError, or None without one.
+///
+/// # Safety
+/// `engine` must be alive (not shut down).
+#[cfg(feature = "debug-probes")]
+pub(crate) unsafe fn error_line(engine: &IMFMediaEngine) -> Option<String> {
+    // SAFETY: the engine is alive (caller); GetError returns an owned IMFMediaError or fails.
+    let error = unsafe { engine.GetError() }.ok()?;
+    let code = unsafe { error.GetErrorCode() };
+    let extended = match unsafe { error.GetExtendedErrorCode() } {
+        Ok(()) => 0u32,
+        Err(error) => error.code().0 as u32,
+    };
+    Some(format!(
+        "engine: error code={code} extended=0x{extended:08X}"
+    ))
 }
 
 impl Shared {
@@ -224,6 +297,8 @@ impl Shared {
             engine_clock: EngineClock::default(),
             #[cfg(feature = "debug-probes")]
             frame_log: AtomicBool::new(false),
+            #[cfg(feature = "debug-probes")]
+            notify_ring: Mutex::new(NotifyRing::default()),
         })
     }
 
@@ -311,6 +386,20 @@ struct Notify(Arc<Shared>);
 impl IMFMediaEngineNotify_Impl for Notify_Impl {
     fn EventNotify(&self, event: u32, param1: usize, param2: u32) -> windows::core::Result<()> {
         let shared = &self.0;
+        // Debug notify log: a copy into a short ring, never an engine call (the ERROR's IMFMediaError is read on
+        // the poll that drains it, Session::notify_lines).
+        #[cfg(feature = "debug-probes")]
+        if !matches!(event, 2 | 18)
+            && NOTIFY_LOG.load(Ordering::Relaxed)
+            && let Ok(mut ring) = shared.notify_ring.lock()
+        {
+            ring.push(NotifyRecord {
+                event,
+                param1,
+                param2,
+                qpc_ms: qpc_ms(),
+            });
+        }
         match event {
             // The engine waits on this handle when created with WAITFORSTABLE_STATE; signal it as the sample does.
             1008 => {
