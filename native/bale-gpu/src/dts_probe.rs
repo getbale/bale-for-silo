@@ -924,6 +924,10 @@ mod mf {
     }
 }
 
+/// The export's C declaration (include/bale_dts_probe.h) matches the Rust signature.
+#[cfg(all(windows, feature = "debug-probes"))]
+const _: unsafe extern "C" fn(*const u8, u32, *mut u8, u32) -> u32 = bale_gpu_dts_probe;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -984,7 +988,3 @@ mod tests {
         assert_eq!(peak(&[], false, 8), None);
     }
 }
-
-/// The export's C declaration (include/bale_dts_probe.h) matches the Rust signature.
-#[cfg(all(windows, feature = "debug-probes"))]
-const _: unsafe extern "C" fn(*const u8, u32, *mut u8, u32) -> u32 = bale_gpu_dts_probe;
