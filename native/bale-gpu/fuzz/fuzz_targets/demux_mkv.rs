@@ -1,6 +1,6 @@
 //! Fuzzes the Matroska demuxer through the handle layer the C ABI wraps: open, read_packet, seek, set_discard,
-//! reset, the start-time probe and the codecpar keyframe lookup, on seekable and forward-only sources, with
-//! injected IO errors. Panics are what the fuzzer finds (the C ABI would catch and poison them). After every run
+//! reset, the start-time probe, the codecpar keyframe lookup and the audio parameters, on seekable
+//! and forward-only sources, with injected IO errors. Panics are what the fuzzer finds (the C ABI would catch and poison them). After every run
 //! all packet memory must be released, and a forward-only source must never have been read backwards.
 //!
 //! Input: byte 0 = mode flags, bytes 1..9 = operation seed, the rest = the file.
@@ -120,6 +120,9 @@ fuzz_target!(|input: &[u8]| {
     }
     if flags & 32 != 0 && tracks > 0 {
         let _ = h.first_keyframe(next() as usize % tracks).map(|k| k.len());
+    }
+    if flags & 128 != 0 && tracks > 0 {
+        let _ = h.audio_params(next() as usize % tracks);
     }
     let mut ops = 0;
     let mut errors = 0;
