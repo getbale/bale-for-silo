@@ -129,11 +129,3 @@
 ## Release 0.1 - September 1, 2016
 
 Initial release.
-
-
-
-
-
-
-
-
