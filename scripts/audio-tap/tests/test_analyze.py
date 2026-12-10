@@ -139,9 +139,9 @@ def test_side_source_in_7_1_output(clips, capsys):
     assert "output BL carries SL" in rep
 
 
-def test_side_source_on_back_of_7_1_is_policy(clips, capsys):
-    # FFmpeg labels 5.1 as "back" (0x3F), so Bale's 7.1 output puts a 5.1 source's surrounds on BL/BR and
-    # leaves SL/SR silent: accepted as the 5.1-to-7.1 policy, with a note, not a problem.
+def test_side_source_on_back_of_7_1_fails(clips, capsys):
+    # Since wrapper bale.120 Bale's 7.1 output puts 5.1 surrounds on SL/SR (side). The old back placement
+    # (surrounds on BL/BR, SL/SR silent) is a problem with its own message.
     out, cap = clips
     x = read_wav(cap).data  # FL FR FC LFE SL SR
     y = np.zeros((len(x), 8))
@@ -149,16 +149,9 @@ def test_side_source_on_back_of_7_1_is_policy(clips, capsys):
     p = os.path.join(out, "back71.wav")
     write_f32(p, y, layout="7.1")
     code, rep = run(p, out, capsys)
-    assert code == 0, rep
-    assert "BL <- SL  ok (5.1-to-7.1 policy)" in rep and "BR <- SR  ok (5.1-to-7.1 policy)" in rep
-    assert "5.1-to-7.1 policy" in rep and "SL: no ID tone (no source channel)" in rep
-    assert re.search(r"SR: rms .*unused \(silent\)", rep), rep
-    # Swapped surrounds on the back pair are still wrong.
-    y[:, [4, 5]] = x[:, [5, 4]]
-    write_f32(p, y, layout="7.1")
-    code, rep = run(p, out, capsys)
-    assert code == 1
-    assert "output BL carries SR" in rep
+    assert code == 1, rep
+    assert "5.1-to-7.1 placement: the source's surrounds play on output BL/BR" in rep
+    assert "output BL carries SL" in rep
 
 
 def loro(x, gain=0.5):

@@ -44,10 +44,9 @@ within 100 ms; "full" is left out there), EVENTS.
 Output channels without a source channel (BL/BR when Bale outputs a 5.1(side) source as 7.1) are listed
 as "unused (silent)"; sound on one is a problem. A peak above 0 dBFS is a problem ("clips").
 
-A 5.1(side) source whose SL/SR come out on BL/BR of a 7.1 output, with SL/SR silent, passes as
-"ok (5.1-to-7.1 policy)" with a NOTE: FFmpeg labels 5.1 as the "back" layout (0x3F), so that is where
-Bale's 7.1 output puts the surrounds today. ITU 5.1 places them at the side; the placement is an open
-policy question, not a fault.
+A 5.1 source is expected on SL/SR of a 7.1 output (side, as ITU 5.1; the wrapper places it there since
+2.1.0-bale.120, BL/BR silent). Surrounds on BL/BR with SL/SR silent (the earlier back placement) fail
+with a "5.1-to-7.1 placement" problem.
 
 A stereo capture of a source with more channels (Media Foundation decodes Dolby 5.1 to stereo) gets a
 DOWNMIX section instead of the channel map and reference comparison: the measured gain of each source
