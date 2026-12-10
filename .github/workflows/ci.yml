@@ -618,6 +618,7 @@ jobs:
               'bale_gpu_engine_session_select_stream', 'bale_gpu_engine_session_close', 'bale_gpu_panel_set_swap_chain_handle',
               'bale_sub_pgs_decode', 'bale_sub_pgs_bind', 'bale_sub_pgs_destroy',
               'bale_sub_dvd_abi_version', 'bale_sub_dvd_create', 'bale_sub_dvd_decode', 'bale_sub_dvd_reset', 'bale_sub_dvd_destroy',
+              'bale_sub_dvb_abi_version', 'bale_sub_dvb_create', 'bale_sub_dvb_decode', 'bale_sub_dvb_reset', 'bale_sub_dvb_destroy',
               'bale_sub_abi_version', 'bale_sub_overlay_load_text_styled',
               'bale_sub_bitmap_abi_version', 'bale_sub_bitmap_push', 'bale_sub_bitmap_flush',
               'bale_cc_abi_version', 'bale_cc_push', 'bale_cc_flush', 'bale_cc_create', 'bale_cc_register', 'bale_cc_select',
