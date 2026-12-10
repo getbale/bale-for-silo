@@ -82,6 +82,7 @@ namespace Bale.Xbox.Services;
 ///                         opus=on|off|default (wrapper bale.112 bale_opus_decoder=1: Opus decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
 ///                         vorbis=on|off|default (wrapper bale.113 bale_vorbis_decoder=1: Vorbis decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
 ///                         dvdsub=on|off|default (wrapper bale.118 bale_sub_dvd_decoder=1: DVD subtitles decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
+///                         alac=on|off|default (wrapper bale.117 bale_alac_decoder=1: ALAC decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
 ///                         swr=on|off|default (wrapper bale.111 bale_swr=1: decoded audio converted by bale_gpu instead of swresample; off/default = release, unset)
 ///                         flac=on|off|default (release sets wrapper bale.110 bale_flac_decoder=1: FLAC decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)
 ///                         truehd=on|off|default (release sets wrapper bale.108 bale_truehd_decoder=1: TrueHD decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)

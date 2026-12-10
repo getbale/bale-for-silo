@@ -47,6 +47,10 @@ internal static class FfmpegAudioSwitch
     /// bale_gpu's own decoder (bale_sub_dvd) instead of FFmpeg's.</summary>
     internal const string DvdSubDecoderKey = "bale_sub_dvd_decoder";
 
+    /// <summary>Wrapper bale.117 key, opt-in (debug ffmpeg-tune alac=on): ALAC is decoded by bale_gpu's own decoder
+    /// (bale_alac, alac) instead of FFmpeg's.</summary>
+    internal const string AlacDecoderKey = "bale_alac_decoder";
+
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's
     // mutex and stops the packet reader synchronously, so callers run it off the UI thread.
     // Feed the audio stream Media Foundation already plays from the track with this container audio ordinal.

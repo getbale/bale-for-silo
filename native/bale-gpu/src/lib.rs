@@ -12,6 +12,7 @@
 
 mod counting_allocator;
 
+pub mod alac;
 #[cfg(windows)]
 mod ass;
 pub mod audio_out;

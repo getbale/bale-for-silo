@@ -313,6 +313,16 @@ Rust. `lewton` is dual-licensed under **MIT OR Apache-2.0**, and brings in the `
 `tinyvec` (Zlib OR Apache-2.0 OR MIT) crates; the full text of the Apache License 2.0 is packaged
 as `Licenses/FFmpegInteropX.txt`.
 
+## alac
+
+`bale_gpu.dll`'s ALAC (Apple Lossless) decoder (`native/bale-gpu/src/alac.rs`) statically links the
+[alac](https://github.com/ebarnard/alac.rs) **0.5.1** Rust crate (master commit `472a6be`), copyright Edward Barnard,
+in a modified copy vendored at `native/bale-gpu/vendor/alac` (with its `LICENSE-MIT` and `LICENSE-APACHE` files; only
+the packet decoder, without the container readers). Bale's changes bound the stream parameters a `StreamInfo` accepts
+(frame length, channels, bit depth, rice limit, sample rate) and make three rice-decoding steps wrap instead of
+overflowing. `alac` is dual-licensed under **MIT OR Apache-2.0**; the full text of the Apache License 2.0 is packaged
+as `Licenses/FFmpegInteropX.txt`.
+
 ## opus-pure
 
 `bale_gpu.dll`'s Opus decoder (`native/bale-gpu/src/opus.rs`) statically links the

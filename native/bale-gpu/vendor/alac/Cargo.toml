@@ -1,0 +1,29 @@
+# Vendored for Bale from alac 0.5.1 (https://github.com/ebarnard/alac.rs, master commit 472a6be),
+# MIT OR Apache-2.0, with Bale's 4 commits on top:
+#   1. Bound stream parameters when validating a StreamInfo (frame length 1..65536, channels 1..8,
+#      depth 16/20/24/32, kb 1..31, sample rate > 0)
+#   2. Wrap when adding the sign modifier to a rice value
+#   3. Wrap the rice history update like the reference decoder
+#   4. Allow a zero-run rice parameter above the rice limit
+# Only the packet decoder is kept: src/lib.rs, src/dec.rs and src/bitcursor.rs (unchanged). The optional
+# caf/mp4 container readers (src/caf.rs, src/mp4.rs, src/reader.rs), tests, test data, fuzz targets and
+# dev-dependencies of the original package are left out; the in-file unit tests of src/lib.rs need the
+# left-out test data and are not run here.
+# Source of truth: the fork https://github.com/getbale/alac.rs (branch bale), commit 4232074e2c83ae2d42ae9026aa861c48935492be. Future changes go there first and are
+# copied here. src/ matches that commit byte for byte (no trailing whitespace needed stripping).
+[package]
+name = "alac"
+version = "0.5.1"
+authors = ["Edward Barnard <eabarnard@gmail.com>"]
+description = "An ALAC decoder in Rust."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ebarnard/alac.rs"
+readme = "README.md"
+edition = "2015"
+
+# The vendored 2015-edition code predates these lints; keep bale_gpu's -D warnings builds clean.
+[lints.rust]
+deprecated = "allow"
+dead_code = "allow"
+bare_trait_objects = "allow"
+unexpected_cfgs = "allow"

@@ -609,6 +609,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["opus"] = tuning.OpusDecoder ? "on" : "default",
         ["vorbis"] = tuning.VorbisDecoder ? "on" : "default",
         ["dvdsub"] = tuning.DvdSubDecoder ? "on" : "default",
+        ["alac"] = tuning.AlacDecoder ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -775,6 +776,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.True(player.IndexOf("var dvdSubDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.DvdSubDecoder", StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvdsub"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void AlacParsesDescribesClearsAndSetsTheWrapperKey()
+    {
+        // Wrapper bale.117: bale_alac_decoder=1 (debug opt-in of bale_gpu's ALAC decoder; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["alac"] = "on" }, out var set));
+            Assert.True(set.AlacDecoder);
+            Assert.Equal("readahead=default readsize=default prefetch=default alac=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["alac"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["alac"] = release }, out var cleared));
+                Assert.False(cleared.AlacDecoder);
+                Assert.DoesNotContain("alac", cleared.Description);
+            }
+            Assert.Contains("[alac=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.AlacDecoderKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (alacDecoder)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var alacDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.AlacDecoder", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["alac"] = "default" }, out _); }
     }
 
     [Fact]
