@@ -70,7 +70,7 @@ pub const PREALLOC_RATE: u32 = 48_000;
 /// Formats a write accepts (WAVEFORMATEXTENSIBLE carries up to 18 speaker bits; 32 bounds odd layouts).
 pub const MAX_CHANNELS: u32 = 32;
 pub const MAX_RATE: u32 = 768_000;
-/// Events kept per capture (~1,400 blocks of 1024 frames make 30 s at 48 kHz); later ones are only counted.
+/// Events kept per capture (blocks aren't events: gaps, discontinuities, switches, errors); later ones are only counted.
 pub const MAX_EVENTS: usize = 16_384;
 
 /// Capture state for the app, filled by [`bale_audio_tap_state`]. Plain C layout (`BaleAudioTapState`).
@@ -111,7 +111,6 @@ struct Format {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
-    Block,
     Gap,
     Discontinuity,
     Switch,
@@ -126,7 +125,6 @@ enum Kind {
 impl Kind {
     fn name(self) -> &'static str {
         match self {
-            Kind::Block => "block",
             Kind::Gap => "gap",
             Kind::Discontinuity => "discontinuity",
             Kind::Switch => "switch",
@@ -166,6 +164,8 @@ struct Capture {
     /// The pts the next block should carry, from the last block's pts and frames.
     expected_pts: Option<i64>,
     first_pts: i64,
+    /// The capture frame where the block carrying `first_pts` started.
+    first_pts_offset: u64,
     last_pts: i64,
 }
 
@@ -191,6 +191,7 @@ impl Capture {
             errors: 0,
             expected_pts: None,
             first_pts: PTS_NONE,
+            first_pts_offset: 0,
             last_pts: PTS_NONE,
         })
     }
@@ -281,6 +282,13 @@ pub fn armed(index: u32) -> bool {
 }
 
 /// 100 ns units of `frames` at `rate`, rounded.
+/// Gap tolerance on top of one sample: container timestamps rounded to 1 ms.
+pub const GAP_TOLERANCE_100NS: i64 = 10_000;
+
+fn sample_100ns_ceil(rate: u32) -> i64 {
+    i64::from(10_000_000u32.div_ceil(rate))
+}
+
 fn duration_100ns(frames: u64, rate: u32) -> i64 {
     ((u128::from(frames) * 10_000_000 + u128::from(rate) / 2) / u128::from(rate)) as i64
 }
@@ -359,8 +367,9 @@ pub(crate) fn write_with(
     }
     let duration = duration_100ns(u64::from(frames), sample_rate);
     if pts != PTS_NONE {
-        // One sample of tolerance: rounding to 100 ns units never drifts that far between two blocks.
-        let tolerance = duration_100ns(1, sample_rate) + 1;
+        // Containers round timestamps (MKV to 1 ms), so a block may start up to 1 ms off its exact time. The chain
+        // restarts from each block's own pts, so that rounding never accumulates.
+        let tolerance = GAP_TOLERANCE_100NS + sample_100ns_ceil(sample_rate);
         if let Some(expected) = capture.expected_pts
             && (pts - expected).abs() > tolerance
         {
@@ -369,14 +378,15 @@ pub(crate) fn write_with(
         }
         if capture.first_pts == PTS_NONE {
             capture.first_pts = pts;
+            capture.first_pts_offset = capture.frames();
         }
         capture.last_pts = pts;
         capture.expected_pts = Some(pts + duration);
     } else if let Some(expected) = capture.expected_pts {
         capture.expected_pts = Some(expected + duration);
     }
+    // Blocks are only counted: one event per write would fill the list within seconds (TrueHD writes 40 frames).
     capture.blocks = capture.blocks.saturating_add(1);
-    capture.push(Kind::Block, pts, frames, stream, 0, 0, 0);
 
     let captured = capture.frames();
     let room = capture.capacity_frames.saturating_sub(captured);
@@ -601,11 +611,11 @@ pub(crate) fn take_log(index: u32) -> Result<String, i32> {
     };
     // The pts of capture sample 0: from the first block with a pts, back by the frames before it; 0 (a timeline from
     // the capture's start) when no block had one. Events without a pts get start + their offset, marked estimated.
-    let first = capture
-        .events
-        .iter()
-        .find(|e| e.kind == Kind::Block && e.pts != PTS_NONE);
-    let start = first.map_or(0, |e| e.pts - at(e.offset));
+    let start = if capture.first_pts == PTS_NONE {
+        0
+    } else {
+        capture.first_pts - at(capture.first_pts_offset)
+    };
     let _ = write!(
         text,
         "\"status\":\"{}\",\"requested_seconds\":{},",
@@ -633,7 +643,7 @@ pub(crate) fn take_log(index: u32) -> Result<String, i32> {
     let _ = write!(
         text,
         ",\"start_pts_100ns\":{start},\"start_pts_estimated\":{}",
-        first.is_none()
+        capture.first_pts == PTS_NONE
     );
     let _ = write!(
         text,
@@ -667,9 +677,6 @@ pub(crate) fn take_log(index: u32) -> Result<String, i32> {
             let _ = write!(text, ",\"stream\":{}", e.stream);
         }
         match e.kind {
-            Kind::Block => {
-                let _ = write!(text, ",\"frames\":{}", e.frames);
-            }
             Kind::Gap => {
                 let _ = write!(
                     text,
@@ -1081,8 +1088,9 @@ mod tests {
         assert!(
             log.contains(",\"start_pts_100ns\":1000000,\"start_pts_estimated\":false,\"counts\":")
         );
-        assert!(log.contains("\"counts\":{\"blocks\":3,\"gaps\":0,\"discontinuities\":1,\"switches\":1,\"errors\":0,\"events\":5,\"events_lost\":0}"));
-        assert!(log.contains("{\"kind\":\"block\",\"offset\":1024,\"pts_100ns\":1213333,\"stream\":1,\"frames\":1024}"));
+        assert!(log.contains("\"counts\":{\"blocks\":3,\"gaps\":0,\"discontinuities\":1,\"switches\":1,\"errors\":0,\"events\":2,\"events_lost\":0}"));
+        // Writes are counted, not logged.
+        assert!(!log.contains("\"kind\":\"block\""));
         assert!(log.contains(
             "{\"kind\":\"discontinuity\",\"offset\":2048,\"pts_100ns\":5000000,\"stream\":1}"
         ));
@@ -1105,7 +1113,7 @@ mod tests {
         assert_eq!(write(POST, &block, 2, 48_000, 3, 100_000), 0);
         // 10 ms missing.
         assert_eq!(write(POST, &block, 2, 48_000, 3, 300_000), 0);
-        // Within one sample (208 units) is no gap.
+        // Within 1 ms + one sample (10209 units) is no gap.
         assert_eq!(write(POST, &block, 2, 48_000, 3, 400_150), 0);
         // A block without a pts continues the expected time.
         assert_eq!(write(POST, &block, 2, 48_000, 3, PTS_NONE), 0);
@@ -1118,8 +1126,6 @@ mod tests {
         assert!(log.contains("{\"kind\":\"gap\",\"offset\":960,\"pts_100ns\":300000,\"stream\":1,\"frames\":480,\"expected_pts_100ns\":200000,\"delta_100ns\":100000}"));
         assert!(log.contains("\"expected_pts_100ns\":700150,\"delta_100ns\":-700150}"));
         assert!(log.contains("\"start_pts_100ns\":0,\"start_pts_estimated\":false"));
-        // A block without a pts gets start + its offset, marked estimated.
-        assert!(log.contains("{\"kind\":\"block\",\"offset\":1920,\"pts_100ns\":400000,\"pts_estimated\":true,\"stream\":1,\"frames\":480}"));
         disarm(POST);
     }
 
@@ -1129,21 +1135,60 @@ mod tests {
         assert_eq!(arm(POST, 1), 0);
         let block = [0.0f32; 960]; // 480 frames stereo = 100000 units at 48 kHz
         assert_eq!(write(POST, &block, 2, 48_000, 3, PTS_NONE), 0);
+        // An event without a pts gets start + its offset, marked estimated.
+        assert_eq!(event(POST, EVENT_SWITCH, PTS_NONE, 1), 0);
         assert_eq!(write(POST, &block, 2, 48_000, 3, 1_000_000), 0);
+        assert_eq!(event(POST, EVENT_DISCONTINUITY, 1_100_000, 1), 0);
         let log = take_log(POST).unwrap();
         assert!(log.contains("\"start_pts_100ns\":900000,\"start_pts_estimated\":false"));
         assert!(log.contains(
-            "{\"kind\":\"block\",\"offset\":0,\"pts_100ns\":900000,\"pts_estimated\":true,"
+            "{\"kind\":\"switch\",\"offset\":480,\"pts_100ns\":1000000,\"pts_estimated\":true,"
         ));
-        assert!(
-            log.contains("{\"kind\":\"block\",\"offset\":480,\"pts_100ns\":1000000,\"stream\":1,")
-        );
+        assert!(log.contains(
+            "{\"kind\":\"discontinuity\",\"offset\":960,\"pts_100ns\":1100000,\"stream\":1}"
+        ));
         // No pts at all: a timeline from the capture's start.
         assert_eq!(arm(POST, 1), 0);
         assert_eq!(write(POST, &block, 2, 48_000, 3, PTS_NONE), 0);
         let log = take_log(POST).unwrap();
         assert!(log.contains("\"start_pts_100ns\":0,\"start_pts_estimated\":true"));
         disarm(POST);
+    }
+
+    #[test]
+    fn many_small_blocks_keep_a_later_discontinuity() {
+        let _serial = serial();
+        assert_eq!(arm(PRE, 30), 0);
+        // TrueHD-sized writes: 40 frames at 48 kHz, more than MAX_EVENTS of them.
+        let block = [0.0f32; 2 * 40];
+        let n = MAX_EVENTS as i64 + 4_000;
+        for i in 0..n {
+            assert_eq!(write(PRE, &block, 2, 48_000, 3, i * 8_333), 0);
+        }
+        assert_eq!(event(PRE, EVENT_DISCONTINUITY, 900_000_000, 1), 0);
+        let s = state(PRE).unwrap();
+        assert_eq!((s.blocks as i64, s.gaps, s.events_lost), (n, 0, 0));
+        let log = take_log(PRE).unwrap();
+        assert!(log.contains("{\"kind\":\"discontinuity\","));
+        disarm(PRE);
+    }
+
+    #[test]
+    fn millisecond_rounded_pts_is_no_gap_but_5_ms_is() {
+        let _serial = serial();
+        assert_eq!(arm(PRE, 30), 0);
+        // 4096 frames at 48 kHz = 85.333 ms; MKV stores the pts rounded to whole ms.
+        let block = vec![0.0f32; 2 * 4096];
+        for i in 0..300i64 {
+            let ms = (i * 4096 * 1000 + 24_000) / 48_000;
+            assert_eq!(write(PRE, &block, 2, 48_000, 3, ms * 10_000), 0);
+        }
+        assert_eq!(state(PRE).unwrap().gaps, 0);
+        // A real 5 ms jump is still a gap.
+        let next = (300 * 4096 * 1000 + 24_000) / 48_000 + 5;
+        assert_eq!(write(PRE, &block, 2, 48_000, 3, next * 10_000), 0);
+        assert_eq!(state(PRE).unwrap().gaps, 1);
+        disarm(PRE);
     }
 
     #[test]
