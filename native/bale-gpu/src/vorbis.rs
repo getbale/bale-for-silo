@@ -380,22 +380,12 @@ mod tests {
             // Garbage headers.
             let garbage = [0xAAu8; 64];
             assert!(
-                bale_vorbis_create(
-                    garbage.as_ptr(),
-                    garbage.len(),
-                    setup.as_ptr(),
-                    setup.len()
-                )
-                .is_null()
+                bale_vorbis_create(garbage.as_ptr(), garbage.len(), setup.as_ptr(), setup.len())
+                    .is_null()
             );
             assert!(
-                bale_vorbis_create(
-                    ident.as_ptr(),
-                    ident.len(),
-                    garbage.as_ptr(),
-                    garbage.len()
-                )
-                .is_null()
+                bale_vorbis_create(ident.as_ptr(), ident.len(), garbage.as_ptr(), garbage.len())
+                    .is_null()
             );
 
             // >8 channels (ident[11] is audio_channels).
@@ -450,7 +440,10 @@ mod tests {
 
             // Empty packet -> E_DATA.
             assert_eq!(bale_vorbis_decode(h, dummy.as_ptr(), 0, &mut blk), E_DATA);
-            assert_eq!(bale_vorbis_decode(h, core::ptr::null(), 0, &mut blk), E_DATA);
+            assert_eq!(
+                bale_vorbis_decode(h, core::ptr::null(), 0, &mut blk),
+                E_DATA
+            );
 
             // Header packet passed as audio -> E_DATA, handle stays usable.
             assert_eq!(
