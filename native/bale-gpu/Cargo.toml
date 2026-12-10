@@ -26,6 +26,7 @@ crate-type = ["cdylib", "rlib"]
 # Vendored patched decoders; each comes from a getbale fork (URL + commit in its vendor/<crate>/Cargo.toml).
 claxon = { path = "vendor/claxon" }
 lewton = { path = "vendor/lewton", default-features = false }
+alac = { path = "vendor/alac" }
 opus-pure = "=0.2.6"
 rubato = "=5.1.0"
 truehd = { git = "https://github.com/pcrlnd/truehdd", rev = "3e853b12bb926fe95427b043b562eb40b2c9276a", default-features = false }
