@@ -25,9 +25,13 @@
       "requested_seconds":N,
       "format":{"channels":C,"sample_rate":R,"channel_mask":M,"sample_format":"float32"}|null,
       "frames":F,"capacity_frames":K,"first_pts_100ns":P|null,"last_pts_100ns":P|null,
+      "start_pts_100ns":S,"start_pts_estimated":true|false,
       "counts":{"blocks":..,"gaps":..,"discontinuities":..,"switches":..,"errors":..,"events":..,"events_lost":..},
-      "events":[{"kind":K,"offset":O,"pts_100ns":P|null,"stream":S|null, ...per kind}]}
-   An idle point's log is {"abi":1,"point":..,"status":"idle","format":null,"events":[]}.
+      "events":[{"kind":K,"offset":O,"pts_100ns":P,["pts_estimated":true,]"stream":S|null, ...per kind}]}
+   An idle point's log is {"abi":1,"point":..,"status":"idle","format":null,"start_pts_100ns":0,"events":[]}.
+   start_pts_100ns = the pts of WAV sample 0: the first block with a pts, back by the frames before it (estimated
+   = no block had a pts: 0, a timeline from the capture's start). pts_100ns is always an integer: an event without
+   a pts of its own gets start_pts_100ns + its offset's duration and "pts_estimated":true.
    offset = the frame in the WAV where the event happened. Kinds and their extra fields:
      block           frames                    every write that was copied (or cut by "full")
      gap             frames, expected_pts_100ns, delta_100ns

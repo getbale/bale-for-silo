@@ -587,10 +587,25 @@ pub(crate) fn take_log(index: u32) -> Result<String, i32> {
         point_name(index)
     );
     let Some(capture) = guard.as_ref() else {
-        text.push_str("\"status\":\"idle\",\"format\":null,\"events\":[]}\n");
+        text.push_str("\"status\":\"idle\",\"format\":null,\"start_pts_100ns\":0,\"events\":[]}\n");
         return Ok(text);
     };
     let state = capture.state(false);
+    let rate = capture.format.map_or(0, |f| f.sample_rate);
+    let at = |offset: u64| {
+        if rate == 0 {
+            0
+        } else {
+            duration_100ns(offset, rate)
+        }
+    };
+    // The pts of capture sample 0: from the first block with a pts, back by the frames before it; 0 (a timeline from
+    // the capture's start) when no block had one. Events without a pts get start + their offset, marked estimated.
+    let first = capture
+        .events
+        .iter()
+        .find(|e| e.kind == Kind::Block && e.pts != PTS_NONE);
+    let start = first.map_or(0, |e| e.pts - at(e.offset));
     let _ = write!(
         text,
         "\"status\":\"{}\",\"requested_seconds\":{},",
@@ -617,6 +632,11 @@ pub(crate) fn take_log(index: u32) -> Result<String, i32> {
     json_pts(&mut text, capture.last_pts);
     let _ = write!(
         text,
+        ",\"start_pts_100ns\":{start},\"start_pts_estimated\":{}",
+        first.is_none()
+    );
+    let _ = write!(
+        text,
         ",\"counts\":{{\"blocks\":{},\"gaps\":{},\"discontinuities\":{},\"switches\":{},\"errors\":{},\"events\":{},\"events_lost\":{}}},\"events\":[",
         capture.blocks,
         capture.gaps,
@@ -636,7 +656,11 @@ pub(crate) fn take_log(index: u32) -> Result<String, i32> {
             e.kind.name(),
             e.offset
         );
-        json_pts(&mut text, e.pts);
+        if e.pts == PTS_NONE {
+            let _ = write!(text, "{},\"pts_estimated\":true", start + at(e.offset));
+        } else {
+            let _ = write!(text, "{}", e.pts);
+        }
         if e.stream == STREAM_UNKNOWN {
             text.push_str(",\"stream\":null");
         } else {
@@ -1054,6 +1078,9 @@ mod tests {
             "{\"abi\":1,\"point\":\"pre\",\"status\":\"stopped\",\"requested_seconds\":2,"
         ));
         assert!(log.contains("\"format\":{\"channels\":2,\"sample_rate\":48000,\"channel_mask\":3,\"sample_format\":\"float32\"}"));
+        assert!(
+            log.contains(",\"start_pts_100ns\":1000000,\"start_pts_estimated\":false,\"counts\":")
+        );
         assert!(log.contains("\"counts\":{\"blocks\":3,\"gaps\":0,\"discontinuities\":1,\"switches\":1,\"errors\":0,\"events\":5,\"events_lost\":0}"));
         assert!(log.contains("{\"kind\":\"block\",\"offset\":1024,\"pts_100ns\":1213333,\"stream\":1,\"frames\":1024}"));
         assert!(log.contains(
@@ -1090,6 +1117,32 @@ mod tests {
         let log = take_log(POST).unwrap();
         assert!(log.contains("{\"kind\":\"gap\",\"offset\":960,\"pts_100ns\":300000,\"stream\":1,\"frames\":480,\"expected_pts_100ns\":200000,\"delta_100ns\":100000}"));
         assert!(log.contains("\"expected_pts_100ns\":700150,\"delta_100ns\":-700150}"));
+        assert!(log.contains("\"start_pts_100ns\":0,\"start_pts_estimated\":false"));
+        // A block without a pts gets start + its offset, marked estimated.
+        assert!(log.contains("{\"kind\":\"block\",\"offset\":1920,\"pts_100ns\":400000,\"pts_estimated\":true,\"stream\":1,\"frames\":480}"));
+        disarm(POST);
+    }
+
+    #[test]
+    fn start_pts_is_sample_zero_of_the_capture() {
+        let _serial = serial();
+        assert_eq!(arm(POST, 1), 0);
+        let block = [0.0f32; 960]; // 480 frames stereo = 100000 units at 48 kHz
+        assert_eq!(write(POST, &block, 2, 48_000, 3, PTS_NONE), 0);
+        assert_eq!(write(POST, &block, 2, 48_000, 3, 1_000_000), 0);
+        let log = take_log(POST).unwrap();
+        assert!(log.contains("\"start_pts_100ns\":900000,\"start_pts_estimated\":false"));
+        assert!(log.contains(
+            "{\"kind\":\"block\",\"offset\":0,\"pts_100ns\":900000,\"pts_estimated\":true,"
+        ));
+        assert!(
+            log.contains("{\"kind\":\"block\",\"offset\":480,\"pts_100ns\":1000000,\"stream\":1,")
+        );
+        // No pts at all: a timeline from the capture's start.
+        assert_eq!(arm(POST, 1), 0);
+        assert_eq!(write(POST, &block, 2, 48_000, 3, PTS_NONE), 0);
+        let log = take_log(POST).unwrap();
+        assert!(log.contains("\"start_pts_100ns\":0,\"start_pts_estimated\":true"));
         disarm(POST);
     }
 
@@ -1131,7 +1184,7 @@ mod tests {
         );
         assert_eq!(write(PRE, &block, 8, 48_000, 0x63F, PTS_NONE), E_NOT_ARMED);
         let log = take_log(PRE).unwrap();
-        assert!(log.contains("{\"kind\":\"full\",\"offset\":48000,\"pts_100ns\":null,\"stream\":1,\"frames\":20000,\"dropped_frames\":12000}"));
+        assert!(log.contains("{\"kind\":\"full\",\"offset\":48000,\"pts_100ns\":10000000,\"pts_estimated\":true,\"stream\":1,\"frames\":20000,\"dropped_frames\":12000}"));
         assert_eq!(state(PRE).unwrap().status, STATUS_FULL);
 
         // A block that fills it exactly ends it without an error.
@@ -1195,7 +1248,7 @@ mod tests {
         assert_eq!(bale_audio_tap_armed(PRE), 0);
         assert_eq!(
             take_log(PRE).unwrap(),
-            "{\"abi\":1,\"point\":\"pre\",\"status\":\"idle\",\"format\":null,\"events\":[]}\n"
+            "{\"abi\":1,\"point\":\"pre\",\"status\":\"idle\",\"format\":null,\"start_pts_100ns\":0,\"events\":[]}\n"
         );
     }
 
