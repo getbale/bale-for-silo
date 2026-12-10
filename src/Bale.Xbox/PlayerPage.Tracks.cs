@@ -137,9 +137,6 @@ public sealed partial class PlayerPage
                 if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.Start!.FileId))
                 {
                     adopted = true;
-#if DEBUG_SERVER
-                    _debugTrackOutcome = "unchanged";
-#endif
                     SaveTrackPicks(attempt);
                     return;
                 }

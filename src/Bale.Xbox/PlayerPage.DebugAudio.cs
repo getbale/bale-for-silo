@@ -11,7 +11,7 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class PlayerPage
 {
-    /// <summary>How the last debug-requested change ended: local, feed, replanned or unchanged; null = refused or busy.</summary>
+    /// <summary>How the last debug-requested change ended: local, feed or replanned; null = nothing switched.</summary>
     private string? _debugTrackOutcome;
 
     private static string DebugAudioTrackLine(int ordinal, Bale.Core.Api.Models.AudioTrack track) =>
@@ -41,13 +41,14 @@ public sealed partial class PlayerPage
 
     internal async Task<(string Status, string Body)> DebugPickAudioAsync(int ordinal)
     {
-        if (DebugAudioCatalog(out _) is not { } tracks) return ("409 Conflict", "no active playback\n");
+        if (DebugAudioCatalog(out var current) is not { } tracks) return ("409 Conflict", "no active playback\n");
         if (ordinal < 0 || ordinal >= tracks.Count)
             return ("400 Bad Request", $"ordinal out of range (0..{tracks.Count - 1})\n");
         _debugTrackOutcome = null;
         // The Audio menu's own call (OnTrackChosen).
         await ChangeTracksAsync(ordinal, null);
-        var outcome = _debugTrackOutcome ?? "refused";
+        // A pick of the track that plays switches nothing (ChangeTracksAsync saves it as the viewer's choice).
+        var outcome = _debugTrackOutcome ?? (ordinal == current ? "unchanged" : "refused");
         _debugTrackOutcome = null;
         return ("200 OK", DebugAudioTrackLine(ordinal, tracks[ordinal]) + " " + outcome + "\n");
     }
