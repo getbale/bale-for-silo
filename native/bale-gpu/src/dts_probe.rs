@@ -64,7 +64,29 @@ pub fn subtype_name(guid: u128) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-/// Audio subtypes (mfapi.h, as in the windows crate 0.62).
+/// Output subtypes that are decoded audio (PCM or float); anything else is still a bitstream.
+pub const DECODED_SUBTYPES: &[u128] = &[
+    0x00000001_0000_0010_8000_00aa00389b71,
+    0x00000003_0000_0010_8000_00aa00389b71,
+    0xfa39cd94_bc64_4ab1_9b71_dcd09d5a7e7a,
+];
+
+/// The probe's verdict from the output subtype that was set and the bytes the decoder produced.
+pub fn decode_verdict(output_subtype: u128, bytes: u64) -> String {
+    if bytes == 0 {
+        "no PCM produced".to_owned()
+    } else if DECODED_SUBTYPES.contains(&output_subtype) {
+        "PCM produced".to_owned()
+    } else {
+        format!(
+            "no PCM (output is {}: an IEC 61937 bitstream for passthrough, not decoded audio)",
+            subtype_text(output_subtype)
+        )
+    }
+}
+
+/// Audio subtypes (mfapi.h and ksmedia.h IEC 61937, as in the windows crate 0.62). MFAudioFormat_DTS and
+/// MFAudioFormat_Dolby_AC3_SPDIF share their GUIDs with KSDATAFORMAT_SUBTYPE_IEC61937_DTS / _DOLBY_DIGITAL.
 pub const SUBTYPE_NAMES: &[(u128, &str)] = &[
     (0x00000008_0000_0010_8000_00aa00389b71, "MFAudioFormat_DTS"),
     (
@@ -180,6 +202,50 @@ pub const SUBTYPE_NAMES: &[(u128, &str)] = &[
     (
         0x00000011_0000_0010_8000_00aa00389b71,
         "WAVE_FORMAT_IMA_ADPCM",
+    ),
+    (
+        0x00000006_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_AAC",
+    ),
+    (
+        0x00000008_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_ATRAC",
+    ),
+    (
+        0x0000000a_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS",
+    ),
+    (
+        0x0000010a_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS_ATMOS",
+    ),
+    (
+        0x0000010c_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_MAT20",
+    ),
+    (
+        0x0000030c_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_MAT21",
+    ),
+    (
+        0x0000000c_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DOLBY_MLP",
+    ),
+    (
+        0x0000000d_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DST",
+    ),
+    (
+        0x0000000b_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DTS_HD",
+    ),
+    (
+        0x0000010b_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DTSX_E1",
+    ),
+    (
+        0x0000030b_0cea_0010_8000_00aa00389b71,
+        "KSDATAFORMAT_SUBTYPE_IEC61937_DTSX_E2",
     ),
     (0x00000002_0000_0010_8000_00aa00389b71, "WAVE_FORMAT_ADPCM"),
     (0x00000006_0000_0010_8000_00aa00389b71, "WAVE_FORMAT_ALAW"),
@@ -769,11 +835,7 @@ mod mf {
         let _ = writeln!(
             out,
             "DECODE RESULT: {}",
-            if stats.bytes > 0 {
-                "PCM produced"
-            } else {
-                "no PCM produced"
-            }
+            decode_verdict(format.subtype.to_u128(), stats.bytes)
         );
     }
 
@@ -978,6 +1040,31 @@ mod tests {
         );
         assert_eq!(mft_flags_text(0x11), "0x11 (SYNCMFT|LOCALMFT)");
         assert_eq!(mft_flags_text(0x100), "0x100 (0x100)");
+    }
+
+    #[test]
+    fn verdict_follows_the_output_subtype() {
+        assert_eq!(
+            decode_verdict(0x00000001_0000_0010_8000_00aa00389b71, 10),
+            "PCM produced"
+        );
+        assert_eq!(
+            decode_verdict(0x00000003_0000_0010_8000_00aa00389b71, 10),
+            "PCM produced"
+        );
+        assert_eq!(
+            decode_verdict(0x0000000b_0cea_0010_8000_00aa00389b71, 10),
+            "no PCM (output is KSDATAFORMAT_SUBTYPE_IEC61937_DTS_HD: an IEC 61937 bitstream for passthrough, \
+             not decoded audio)"
+        );
+        assert!(
+            decode_verdict(0x00000008_0000_0010_8000_00aa00389b71, 10)
+                .starts_with("no PCM (output is MFAudioFormat_DTS")
+        );
+        assert_eq!(
+            decode_verdict(0x00000001_0000_0010_8000_00aa00389b71, 0),
+            "no PCM produced"
+        );
     }
 
     #[test]
