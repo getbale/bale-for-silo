@@ -397,6 +397,23 @@ The channel rematrix builder in `native/bale-gpu/src/swr/matrix.rs` is a port of
 `libswresample/rematrix.c` (`swr_build_matrix2` and Q15 row quantization, LGPL-2.1-or-later, as credited under
 `## FFmpeg` above), verified against impulse measurements of FFmpeg's default `swr_alloc_set_opts2` matrix.
 
+## h264-reader and scuffle-h265
+
+`bale_gpu.dll`'s video codec parameters (`native/bale-gpu/src/codecpar/`) statically link
+[h264-reader](https://github.com/dholroyd/h264-reader) **0.10.0** (`MIT OR Apache-2.0`, Copyright (c) 2018 David
+Holroyd) for the H.264 sequence parameter set and [scuffle-h265](https://github.com/scufflecloud/scuffle) **0.2.2**
+(`MIT OR Apache-2.0`, Copyright 2025 Scuffle LLC) for the HEVC sequence parameter set, both without default features,
+used under the MIT license, and their Rust dependencies: `scuffle-bytes-util` 0.1.5, `scuffle-expgolomb` 0.1.5,
+`nutype-enum` 0.1.5 and `scuffle-workspace-hack` 0.1.0 (Scuffle LLC, `MIT OR Apache-2.0`); `bitstream-io` 4.10.0
+(Brian Langenberger, `MIT OR Apache-2.0`), `no_std_io2` 0.9.4 (Brendan Molloy, `MIT OR Apache-2.0`), `hex-slice`
+0.1.4 (Ceri Storey, `MIT`), `log` 0.4.35 and `bitflags` 2.13.2 (The Rust Project Developers, `MIT OR Apache-2.0`),
+`memchr` 2.8.4 and `byteorder` 1.5.1 (Andrew Gallant, `Unlicense OR MIT`, used under MIT), `rfc6381-codec` 0.3.0,
+`mp4ra-rust` 0.6.0, `four-cc` 0.4.0 and `mpeg4-audio-const` 0.3.0 (David Holroyd, `MIT OR Apache-2.0`), `bytes`
+1.12.2 (Carl Lerche, `MIT`) and `bytestring` 1.6.1 (Actix Team, `MIT OR Apache-2.0`). The MIT license text (as
+for nanomp3-core above, with each copyright line) applies to each; the full Apache-2.0 text is packaged as
+`Licenses/FFmpegInteropX.txt`. The AV1, VP9, MPEG-2, SEI and Dolby Vision configuration parsers there are Bale's
+own code.
+
 ## libass, FreeType, FriBidi and HarfBuzz
 
 `bale_gpu.dll` statically links the subtitle renderer [libass](https://github.com/libass/libass) and

@@ -604,6 +604,7 @@ jobs:
               'bale_alac_abi_version', 'bale_alac_create', 'bale_alac_decode', 'bale_alac_destroy',
               'bale_mpa_abi_version', 'bale_mpa_create', 'bale_mpa_decode', 'bale_mpa_reset', 'bale_mpa_destroy',
               'bale_pcm_abi_version', 'bale_pcm_create', 'bale_pcm_decode', 'bale_pcm_reset', 'bale_pcm_destroy',
+              'bale_codecpar_abi_version', 'bale_codecpar_video', 'bale_codecpar_keyframe',
               'bale_opus_abi_version', 'bale_opus_create', 'bale_opus_decode', 'bale_opus_reset', 'bale_opus_destroy',
               'bale_audio_tap_abi_version', 'bale_audio_tap_armed', 'bale_audio_tap_write', 'bale_audio_tap_event',
               'bale_vorbis_abi_version', 'bale_vorbis_create', 'bale_vorbis_decode', 'bale_vorbis_reset', 'bale_vorbis_destroy',
