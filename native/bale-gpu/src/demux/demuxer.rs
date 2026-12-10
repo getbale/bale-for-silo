@@ -142,6 +142,9 @@ pub struct TrackInfo {
     pub file_name: Option<CString>,
     pub mime_type: Option<CString>,
     pub attachment_size: u64,
+    /// Matroska V_MS/VFW/FOURCC: FFmpeg reads the block timestamps as dts, so its start-time probe finds no
+    /// pts and the track gets the format start and duration.
+    pub ms_compat: bool,
 }
 
 impl TrackInfo {
@@ -175,6 +178,7 @@ impl TrackInfo {
             file_name: None,
             mime_type: None,
             attachment_size: 0,
+            ms_compat: false,
         }
     }
     /// Takes part in the start-time probe (audio and video that are not cover art).
@@ -232,6 +236,11 @@ pub trait Demuxer {
     fn format(&self) -> &FormatInfo;
     /// Every stream in FFmpeg's order (tracks, then attachments).
     fn tracks(&self) -> &[TrackInfo];
+    /// End of a track (largest pts + duration) in its time base from a read of the end of the source,
+    /// NOPTS = not known (Matroska: never read).
+    fn track_end(&self, _track: usize) -> i64 {
+        NOPTS
+    }
     fn chapters(&self) -> &[ChapterInfo] {
         &[]
     }

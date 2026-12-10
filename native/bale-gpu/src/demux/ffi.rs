@@ -389,9 +389,10 @@ pub unsafe extern "C" fn bale_demux_format(handle: *mut c_void, out: *mut BaleDe
         }
         with(handle, |b| {
             let start = b.h.starts().1;
+            let duration = b.h.format_duration();
             let f = b.h.format();
             let size = b.h.ctx.reader.size();
-            let bit_rate = match (size, f.duration) {
+            let bit_rate = match (size, duration) {
                 (Some(s), Some(d)) if d > 0 => {
                     (s as i128 * 8 * 1_000_000 / d as i128).min(i64::MAX as i128) as i64
                 }
@@ -404,7 +405,7 @@ pub unsafe extern "C" fn bale_demux_format(handle: *mut c_void, out: *mut BaleDe
                 nb_tracks: b.h.tracks().len() as u32,
                 nb_chapters: b.h.chapters().len() as u32,
                 start_time: start,
-                duration: f.duration.unwrap_or(NOPTS),
+                duration: duration.unwrap_or(NOPTS),
                 bit_rate,
                 title: cstr_or_null(&f.title),
                 flags: f.flags,
@@ -433,8 +434,17 @@ pub unsafe extern "C" fn bale_demux_track(
             if index as usize >= b.h.tracks().len() {
                 return E_ARG;
             }
-            let start = b.h.starts().0[index as usize];
-            let t = &b.h.tracks()[index as usize];
+            let i = index as usize;
+            let start = b.h.starts().0[i];
+            let duration = b.h.durations()[i];
+            let size = b.h.timings().size[i];
+            let extradata = b.h.extradata(i);
+            let (extradata, extradata_size) = if extradata.is_empty() {
+                (ptr::null(), 0)
+            } else {
+                (extradata.as_ptr(), extradata.len() as u64)
+            };
+            let t = &b.h.tracks()[i];
             let lang = t.language.map(|c| c as c_char);
             let v = BaleDemuxTrack {
                 struct_size: 0,
@@ -445,16 +455,12 @@ pub unsafe extern "C" fn bale_demux_track(
                 time_base_num: t.time_base.0,
                 time_base_den: t.time_base.1,
                 start_time: start,
-                duration: t.duration,
+                duration,
                 disposition: t.disposition,
                 language: lang,
                 title: cstr_or_null(&t.title),
-                extradata: if t.extradata.is_empty() {
-                    ptr::null()
-                } else {
-                    t.extradata.as_ptr()
-                },
-                extradata_size: t.extradata.len() as u64,
+                extradata,
+                extradata_size,
                 codec_tag: t.codec_tag,
                 bit_rate: t.bit_rate,
                 sample_rate: t.sample_rate,
@@ -466,8 +472,8 @@ pub unsafe extern "C" fn bale_demux_track(
                 initial_padding: t.initial_padding,
                 trailing_padding: t.trailing_padding,
                 seek_preroll: t.seek_preroll,
-                width: t.width,
-                height: t.height,
+                width: size.map_or(t.width, |s| s.0),
+                height: size.map_or(t.height, |s| s.1),
                 rotation: t.rotation,
                 flags: t.flags,
                 file_name: cstr_or_null(&t.file_name),
@@ -562,7 +568,7 @@ pub unsafe extern "C" fn bale_demux_video_params(
                 c.dovi_record = dovi.as_ptr();
                 c.dovi_record_size = dovi.len() as u64;
             }
-            let extradata = b.h.tracks()[index as usize].extradata.clone();
+            let extradata = b.h.extradata(index as usize).to_vec();
             let frame = b.h.first_keyframe(index as usize).unwrap_or(&[]);
             let mut p = BaleVideoParams {
                 struct_size: crate::codecpar::PARAMS_SIZE_1,

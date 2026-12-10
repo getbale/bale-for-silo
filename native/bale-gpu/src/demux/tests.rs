@@ -765,6 +765,71 @@ fn ebml_lacing_with_one_frame() {
 }
 
 /// MPEG-TS / M2TS through the C ABI (`demux::ts` over `demux_ts`), on the clips in tests/data/demux_ts.
+/// MPEG-TS through the shared layer, FFmpeg's stream timings (checked with ffprobe 9.0.2 on the same bytes): a
+/// DVB subtitle stream whose first packet comes after the TS module's own probe and 0.0056 s before the audio (a
+/// subtitle/data start less than 1 s before the audio/video start is the format start); a teletext stream
+/// (descriptor 0x56: language "eng", the page bytes of both entries as extradata) with no packet gets the format
+/// start and the format duration (fill_all_stream_timings); durations from the tail, each value rescaled on its
+/// own. No PCR, so FFmpeg keeps the DVB subtitle pts as the PES states them.
+#[test]
+fn ts_text_start_and_filled_timings() {
+    use crate::demux_ts::tests::{Mux, pat, pes, pmt_desc};
+    let dvbsub: &[u8] = &[0x59, 8, b'e', b'n', b'g', 0x10, 0x00, 0x01, 0x00, 0x02];
+    let teletext: &[u8] = &[
+        0x56, 10, b'e', b'n', b'g', 0x09, 0x00, b'd', b'e', b'u', 0x11, 0x88,
+    ];
+    let mut m = Mux::new();
+    m.section(0, &pat(&[(1, 0x1000)]));
+    m.section(
+        0x1000,
+        &pmt_desc(
+            1,
+            &[
+                (0x03, 0x100, &[]),
+                (0x06, 0x101, dvbsub),
+                (0x06, 0x102, teletext),
+            ],
+        ),
+    );
+    // MP2 (48 kHz, 128 kbit/s, silent): one 384-byte frame of 1152 samples (2160 ticks) per PES.
+    let mut frame = vec![0xFF, 0xFD, 0x84, 0x00];
+    frame.resize(384, 0);
+    for k in 0..300i64 {
+        m.stream(0x100, &pes(0xC0, 90000 + k * 2160, &frame, true), false);
+        if k >= 10 && k % 20 == 10 {
+            let pts = if k == 10 { 89500 } else { 90000 + k * 2160 };
+            m.stream(0x101, &pes(0xBD, pts, &[0x20, 0x00, 0xFF], true), false);
+        }
+    }
+    let (mut h, live) = open_ts(m.out);
+    let (starts, fmt_start) = h.starts().clone();
+    assert_eq!(
+        fmt_start, 994_444,
+        "format start: the subtitle start, < 1 s before the audio"
+    );
+    assert_eq!(starts, vec![90000, 89500, 89500]);
+    // Audio: last pts + one frame - start; subtitle: its last pts - its start; teletext: the format duration (audio
+    // end 8.200000 s - start 0.994444 s) in 90 kHz.
+    assert_eq!(h.durations(), &[648_000, 626_900, 648_500]);
+    assert_eq!(h.format_duration(), Some(7_205_556));
+    assert_eq!(&h.tracks()[2].language, b"eng\0");
+    assert_eq!(h.extradata(2), &[0x09, 0x00, 0x11, 0x88]);
+    assert_eq!(h.extradata(1), &[0x00, 0x01, 0x00, 0x02, 0x10][..]);
+    drain(&mut h, &live);
+}
+
+fn open_ts(data: Vec<u8>) -> (Handle, Rc<Cell<i64>>) {
+    let live = Rc::new(Cell::new(0));
+    let h = Handle::open(
+        Box::new(MemSource::new(data, false)),
+        Box::new(CountingAlloc { live: live.clone() }),
+        Limits::default(),
+        super::demuxer::FORMAT_MPEGTS,
+    )
+    .expect("open");
+    (h, live)
+}
+
 mod ts_abi {
     use super::super::ffi::*;
     use crate::codecpar::{BaleVideoParams, CODEC_H264, PARAMS_SIZE_1};
