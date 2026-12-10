@@ -50,12 +50,20 @@ channel in each output (from the ID-tone segments) next to the standard Lo/Ro ma
 (L = FL + 0.707 FC + 0.707 SL/BL, R likewise, LFE usually dropped). Only a source channel on the wrong
 side, an off-centre FC, or a source missing from both outputs is a problem.
 
-Event log: any JSON; `events` is read as a list of objects, and those with `kind` and `pts_100ns`
-are used. Event times are `pts_100ns - start_pts_100ns` when the log has `start_pts_100ns`,
-otherwise `pts_100ns` is taken as time since capture start.
+Event log: any JSON; `events` is read as a list of objects with a `kind`. An event's time is its
+`offset` (frame in the WAV) / rate; without one, `pts_100ns - start_pts_100ns` (or `pts_100ns` as time
+since capture start). After a seek the pts is the new playback position, so the offset is what ties an
+event to the audio.
+
+Discontinuity and switch events split the capture into segments. Beep timing is checked per segment
+(the jump across a boundary is not drift), and with a reference each segment is aligned on its own
+("segment 2 starts at reference 30.000 s") and compared per segment; 10 ms on either side of a
+boundary is left out of the comparison. A click or gap within 10 ms of a boundary is listed as
+"at seek/switch", not as a problem.
 
 Without a reference the analyzer still reports format, gaps, clicks, levels, beep spacing and the
-channel map. A capture that holds only the sweep has no ID tones, so no channel map.
+channel map. The source layout is then unknown, so silent outputs and channels without an ID tone are
+NOTEs, not problems. A capture that holds only the sweep has no ID tones, so no channel map.
 
 ## Self-test
 

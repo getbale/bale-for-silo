@@ -19,7 +19,8 @@ SCRATCH = os.environ.get("AUDIO_TAP_TEST_DIR")
 def clips(tmp_path_factory):
     base = SCRATCH or str(tmp_path_factory.mktemp("clips"))
     out = os.path.join(base, "clips")
-    assert gen.main([out, "--duration", "24", "--layouts", "5.1", "--codecs", "flac"]) == 0
+    # 60 s like the console clips: a seek to 30 s lands in the all-channel tones.
+    assert gen.main([out, "--duration", "60", "--layouts", "5.1", "--codecs", "flac"]) == 0
     cap = os.path.join(out, "cap.wav")
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i",
                     os.path.join(out, "tap-5_1-flac.mkv"), "-map", "0:a", "-c:a", "pcm_f32le", cap],
@@ -167,3 +168,38 @@ def test_stereo_downmix_wrong_side_and_clipping(clips, capsys):
     assert "downmix: source SL is on the right" in rep
     assert "downmix: source SR is on the left" in rep
     assert re.search(r"output FL clips: peak \+[\d.]+ dBFS", rep), rep
+
+
+def test_seek_splits_segments(clips, capsys):
+    out, cap = clips
+    x = read_wav(cap).data
+    cut = int(7.6 * RATE)
+    y = np.concatenate([x[:cut], x[30 * RATE:]])
+    p = os.path.join(out, "seek.wav")
+    write_f32(p, y)
+    ev = os.path.join(out, "seek.json")
+    with open(ev, "w") as f:
+        # After a seek the pts is the new playback position; the offset is capture time.
+        f.write('{"start_pts_100ns": 0, "events": [{"kind": "discontinuity", "offset": %d, '
+                '"pts_100ns": 300000000, "stream": 1}]}' % cut)
+    code, rep = run(p, out, capsys, ev)
+    assert code == 0, rep
+    assert "split at seek/switch 7.600 s" in rep
+    assert "segment 2 (7.600-" in rep and "starts at reference 30.000 s" in rep
+    assert "7.600 s  discontinuity" in rep
+    assert "all channels bit-exact" in rep
+
+
+def test_without_reference_silent_channels_are_notes(clips, capsys):
+    out, cap = clips
+    x = read_wav(cap).data.copy()
+    x[:, 4] = 0
+    p = os.path.join(out, "nosl.wav")
+    write_f32(p, x)
+    code = analyze.main([p])
+    rep = capsys.readouterr().out
+    assert code == 0, rep
+    assert "NOTE output SL is silent (no reference" in rep
+    # With a reference it stays a problem.
+    code, rep = run(p, out, capsys)
+    assert code == 1 and "output SL is silent" in rep and "source SL missing" in rep

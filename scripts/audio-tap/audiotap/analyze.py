@@ -123,7 +123,7 @@ def find_clicks(x: np.ndarray, rate: int) -> list[tuple[float, float]]:
     return out
 
 
-def load_events(path: str | None) -> tuple[list[dict], str]:
+def load_events(path: str | None, rate: int = 0) -> tuple[list[dict], str]:
     if not path:
         return [], ""
     with open(path) as f:
@@ -134,16 +134,45 @@ def load_events(path: str | None) -> tuple[list[dict], str]:
         for k in ("start_pts_100ns", "capture_start_pts_100ns"):
             if isinstance(doc.get(k), (int, float)):
                 start = doc[k]
-    out = []
+    out, by_offset = [], 0
     for e in evs if isinstance(evs, list) else []:
         # The tap logs every copied write as a "block" event: bookkeeping, not something that happened.
         if isinstance(e, dict) and e.get("kind") == "block":
             continue
-        if isinstance(e, dict) and "kind" in e and isinstance(e.get("pts_100ns"), (int, float)):
+        if not (isinstance(e, dict) and "kind" in e):
+            continue
+        # The frame offset is capture time; after a seek the pts is the new playback position instead.
+        if rate and isinstance(e.get("offset"), (int, float)) and not isinstance(e.get("offset"), bool):
+            out.append({**e, "t": e["offset"] / rate})
+            by_offset += 1
+        elif isinstance(e.get("pts_100ns"), (int, float)):
             out.append({**e, "t": (e["pts_100ns"] - (start or 0)) / 1e7})
-    note = "event times relative to start_pts_100ns" if start is not None else \
-        "no start_pts_100ns in the log: event pts taken as seconds from capture start"
+    if by_offset == len(out):
+        note = "event times from their frame offset"
+    elif start is not None:
+        note = "event times from offset, else relative to start_pts_100ns"
+    else:
+        note = "event times from offset, else pts taken as seconds from capture start"
     return out, note
+
+
+BOUNDARY_KINDS = ("discontinuity", "switch")
+BOUNDARY_WINDOW = 0.010
+SEGMENT_MIN = 0.5
+
+
+def boundaries(events, duration):
+    """Capture times where playback jumped (seek, flush, track switch)."""
+    out = []
+    for e in events:
+        if e["kind"] in BOUNDARY_KINDS and 0 < e["t"] < duration and \
+                not any(abs(e["t"] - b) < 1e-3 for b in out):
+            out.append(e["t"])
+    return sorted(out)
+
+
+def at_boundary(bounds, t, dur=0.0):
+    return any(t - BOUNDARY_WINDOW <= b <= t + dur + BOUNDARY_WINDOW for b in bounds)
 
 
 def near(events, t, dur=0.0):
@@ -177,7 +206,7 @@ MISSING_DB = -40.0
 SIDE_DB = 6.0
 
 
-def downmix_gains(x, names, ref, lag, segs, rate):
+def downmix_gains(x, names, ref, pieces, segs, rate):
     """Measured gain (linear) of each source channel in each output channel, from the ID-tone segments:
     band-limited rms of the output over the source's solo segment / that of the source in the reference."""
     gains = {}
@@ -186,9 +215,11 @@ def downmix_gains(x, names, ref, lag, segs, rate):
         if seg is None:
             continue
         a, b = int((seg["start"] + 0.1) * rate), int((seg["end"] - 0.1) * rate)
-        ca, cb = a - lag, b - lag
-        if ca < 0 or cb > len(x) or cb <= ca:
+        piece = next(((pa, pb, lag) for pa, pb, lag in pieces
+                      if lag is not None and pa <= a - lag and b - lag <= pb), None)
+        if piece is None:
             continue
+        ca, cb = a - piece[2], b - piece[2]
         f = ID_FREQ[src]
         rr = np.sqrt(np.mean(fft_filter(ref.data[a:b, i], rate, f - 20, f + 20) ** 2))
         if rr <= 0:
@@ -207,7 +238,10 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
     cap = read_wav(capture)
     x, rate, names = cap.data, cap.rate, cap.names
     lines, problems, notes = [], [], []
-    events, ev_note = load_events(events_path)
+    events, ev_note = load_events(events_path, rate)
+    bounds = boundaries(events, x.shape[0] / rate)
+    cuts = [0] + [int(round(b * rate)) for b in bounds] + [x.shape[0]]
+    pieces = [(a, b) for a, b in zip(cuts[:-1], cuts[1:]) if b > a]
 
     lines.append("FORMAT")
     mask = f"{cap.mask:#x}" if cap.mask is not None else "none (plain WAV header)"
@@ -245,43 +279,61 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
     nonlfe = [i for i, n in enumerate(names) if n != "LFE"] or list(range(cap.channels))
     mono = x[:, nonlfe].sum(axis=1)
 
-    # Timing
-    lines.append("TIMING")
-    start_clip = None
+    # Timing (per segment: a seek or switch restarts the timeline)
+    lines.append("TIMING" + (f" ({len(pieces)} segments, split at seek/switch "
+                             f"{', '.join(f'{b:.3f} s' for b in bounds)})" if len(pieces) > 1 else ""))
+    rmono = None
     if ref is not None:
         rmono = ref.data[:, [i for i, n in enumerate(ref.names) if n != "LFE"]].sum(axis=1)
-        lag = xcorr_lag(mono, rmono)
-        start_clip = lag / rate
-        lines.append(f"  capture sample 0 = reference time {start_clip:+.4f} s "
-                     f"(cross-correlation with the reference)")
-    beeps = find_beeps(mono, rate)
-    if len(beeps) >= 2:
-        if start_clip is None:
+    lags = []  # per piece: reference sample at capture sample a (as lag: ref index = capture index + lag)
+    start_clip = None
+    all_beeps = find_beeps(mono, rate)
+    for k, (a, b) in enumerate(pieces):
+        tag = f"  segment {k + 1} ({a / rate:.3f}-{b / rate:.3f} s): " if len(pieces) > 1 else "  "
+        lag = None
+        if rmono is not None:
+            if (b - a) / rate >= SEGMENT_MIN:
+                lag = xcorr_lag(mono[a:b], rmono) - a
+                ref_at = (a + lag) / rate
+                lines.append(tag + (f"starts at reference {ref_at:.3f} s" if len(pieces) > 1 else
+                                    f"capture sample 0 = reference time {lag / rate:+.4f} s") +
+                             " (cross-correlation with the reference)")
+            else:
+                notes.append(f"segment {k + 1} is shorter than {SEGMENT_MIN} s: not aligned or compared")
+        lags.append(lag)
+        if k == 0 and lag is not None:
+            start_clip = lag / rate
+        beeps = np.array([t for t in all_beeps if a / rate + 0.025 <= t <= b / rate - 0.025])
+        if len(beeps) < 2:
+            lines.append(tag + f"beeps: {len(beeps)} found (need 2+ for timing)")
+            if len(pieces) == 1 or (b - a) / rate >= 3:
+                notes.append("too few beeps for timing checks" + (f" in segment {k + 1}" if len(pieces) > 1 else ""))
+            continue
+        if lag is None:
             frac = beeps[0] - np.floor(beeps[0])
-            lines.append(f"  no reference: first beep at {beeps[0]:.4f} s, so capture sample 0 = "
-                         f"whole second {-frac:+.4f} s (modulo 1 s)")
+            if rmono is None:
+                lines.append(tag + f"no reference: first beep at {beeps[0]:.4f} s, so capture sample 0 = "
+                             f"whole second {-frac:+.4f} s (modulo 1 s)")
             base = -frac
         else:
-            base = start_clip
+            base = lag / rate
         ct = beeps + base
         err = (ct - np.round(ct)) * 1000
         intervals = np.diff(beeps)
         jitter = np.max(np.abs(intervals - np.round(intervals))) * 1000
         slope = np.polyfit(beeps, err, 1)[0] if len(beeps) >= 3 else 0.0
         drift = slope * (beeps[-1] - beeps[0])
-        lines.append(f"  beeps: {len(beeps)} found; offset vs whole seconds: first {err[0]:+.2f} ms, "
+        lines.append(tag + f"beeps: {len(beeps)} found; offset vs whole seconds: first {err[0]:+.2f} ms, "
                      f"last {err[-1]:+.2f} ms; drift {drift:+.2f} ms over {beeps[-1] - beeps[0]:.1f} s "
                      f"({slope * 1000:+.0f} ppm); worst interval error {jitter:.2f} ms")
+        where = f" in segment {k + 1}" if len(pieces) > 1 else " across the capture"
         if abs(drift) > DRIFT_MAX_MS:
-            problems.append(f"timing drift {drift:+.2f} ms across the capture")
+            problems.append(f"timing drift {drift:+.2f} ms{where}")
         if jitter > JITTER_MAX_MS:
             bad = int(np.argmax(np.abs(intervals - np.round(intervals))))
             t = beeps[bad + 1]
             problems.append(f"beep spacing off by {jitter:.2f} ms between {beeps[bad]:.3f} s and "
                             f"{t:.3f} s{fmt_events(near(events, beeps[bad], t - beeps[bad]))}")
-    else:
-        lines.append(f"  beeps: {len(beeps)} found (need 2+ for timing)")
-        notes.append("too few beeps for timing checks")
 
     exp = expected_names or names
     downmix = ref is not None and cap.channels == 2 and len(exp) > 2
@@ -319,7 +371,9 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
         got = set(v for v in found.values() if v)
         for n in exp:
             if n not in got:
-                problems.append(f"channel map: source {n} missing from every output channel")
+                msg = f"channel map: source {n} missing from every output channel"
+                (problems if expected_names else notes).append(
+                    msg if expected_names else f"no ID tone on output {n} (no reference: source layout unknown)")
     else:
         notes.append("no channel-ID tones found (capture outside the tone segments?)")
 
@@ -327,16 +381,27 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
     lines.append("LEVELS" + (" / vs REFERENCE" if ref is not None and not downmix else ""))
     aligned = None
     if ref is not None and not downmix:
-        lag = int(round(start_clip * rate))
         aligned = np.zeros_like(x)
-        rs, re_ = max(lag, 0), min(lag + len(x), len(ref.data))
+        covered = np.zeros(len(x), bool)
         cols = {n: i for i, n in enumerate(ref.names)}
-        for i, n in enumerate(names):
-            src = cols.get(mapping.get(n))
-            if src is not None and re_ > rs:
-                aligned[rs - lag:re_ - lag, i] = ref.data[rs:re_, src]
-        if re_ - rs < len(x):
-            notes.append(f"capture extends {(len(x) - (re_ - rs)) / rate:.3f} s beyond the reference")
+        for (a, b), lag in zip(pieces, lags):
+            if lag is None:
+                continue
+            rs, re_ = max(a + lag, 0), min(b + lag, len(ref.data))
+            if re_ <= rs:
+                continue
+            covered[rs - lag:re_ - lag] = True
+            for i, n in enumerate(names):
+                src = cols.get(mapping.get(n))
+                if src is not None:
+                    aligned[rs - lag:re_ - lag, i] = ref.data[rs:re_, src]
+        # Leave the samples right at a seek/switch out of the comparison.
+        edge = int(BOUNDARY_WINDOW * rate)
+        for c in cuts[1:-1]:
+            covered[max(c - edge, 0):c + edge] = False
+        if not covered.all():
+            notes.append(f"{(~covered).sum() / rate:.3f} s of the capture not compared with the reference "
+                         "(beyond it, at a seek/switch, or in a short segment)")
     exact_all = True
     for i, n in enumerate(names):
         rms, peak = np.sqrt(np.mean(x[:, i] ** 2)), np.max(np.abs(x[:, i]))
@@ -351,22 +416,35 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
         if unused:
             problems.append(f"output {n} carries sound but has no source channel")
         elif silent:
-            problems.append(f"output {n} is silent")
+            if expected_names:
+                problems.append(f"output {n} is silent")
+            else:
+                notes.append(f"output {n} is silent (no reference: source layout unknown)")
         if aligned is not None and not unused:
-            r = aligned[:, i]
-            diff = x[:, i] - r
-            if np.max(np.abs(diff)) == 0 and np.any(r):
+            diff = (x[:, i] - aligned[:, i])[covered]
+            if covered.any() and np.max(np.abs(diff)) == 0 and np.any(aligned[covered, i]):
                 line += ", bit-exact"
             else:
                 exact_all = False
                 lo, hi = (20, 120) if n == "LFE" else (40, 14000)
-                fx, fr = fft_filter(x[:, i], rate, lo, hi), fft_filter(r, rate, lo, hi)
-                snr = 10 * np.log10(np.sum(fr ** 2) / max(np.sum((fx - fr) ** 2), 1e-30))
-                lvl = db(np.sqrt(np.mean(fx ** 2))) - db(np.sqrt(np.mean(fr ** 2)))
-                line += (f", level {lvl:+.2f} dB vs ref, SNR {snr:5.1f} dB ({lo}-{hi} Hz), "
-                         f"max diff {np.max(np.abs(diff)):.2e}")
-                if snr < SNR_MIN_DB:
-                    problems.append(f"output {n}: SNR {snr:.1f} dB vs reference (< {SNR_MIN_DB:.0f} dB)")
+                parts = []
+                for k, (a, b) in enumerate(pieces):
+                    m = covered[a:b]
+                    if not m.any():
+                        continue
+                    fx = fft_filter(x[a:b, i], rate, lo, hi)[m]
+                    fr = fft_filter(aligned[a:b, i], rate, lo, hi)[m]
+                    snr = 10 * np.log10(max(np.sum(fr ** 2), 1e-30) / max(np.sum((fx - fr) ** 2), 1e-30))
+                    lvl = db(np.sqrt(np.mean(fx ** 2))) - db(np.sqrt(np.mean(fr ** 2)))
+                    parts.append((k, snr, lvl))
+                    if snr < SNR_MIN_DB:
+                        where = f" in segment {k + 1}" if len(pieces) > 1 else ""
+                        problems.append(f"output {n}: SNR {snr:.1f} dB vs reference{where} "
+                                        f"(< {SNR_MIN_DB:.0f} dB)")
+                for k, snr, lvl in parts:
+                    seg = f" seg {k + 1}:" if len(pieces) > 1 else ""
+                    line += f",{seg} level {lvl:+.2f} dB vs ref, SNR {snr:5.1f} dB"
+                line += f" ({lo}-{hi} Hz), max diff {np.max(np.abs(diff)) if diff.size else 0:.2e}"
         lines.append(line)
     if aligned is not None and exact_all:
         lines.append("  all channels bit-exact with the reference")
@@ -374,7 +452,7 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
     if downmix:
         lines.append(f"DOWNMIX ({len(exp)} ch source -> stereo; measured gain dB per source, Lo/Ro in brackets)")
         segs = entry["segments"] if entry else segments(ref.duration, ref.channels)
-        gains = downmix_gains(x, names, ref, int(round(start_clip * rate)), segs, rate)
+        gains = downmix_gains(x, names, ref, [(a, b, lag) for (a, b), lag in zip(pieces, lags)], segs, rate)
         if not gains:
             notes.append("downmix gains not measured (the capture misses the ID-tone segments)")
         for src, g in gains.items():
@@ -414,8 +492,11 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
     for t, (d, chs) in sorted(merged.items()):
         msg = (f"gap (silence) at {t:.3f} s for {d * 1000:.0f} ms on {' '.join(chs)}"
                f"{fmt_events(near(events, t, d))}")
-        lines.append("  " + msg)
-        problems.append(msg)
+        if at_boundary(bounds, t, d):
+            lines.append("  " + msg + " (at seek/switch)")
+        else:
+            lines.append("  " + msg)
+            problems.append(msg)
     clicks = {}
     for i, n in enumerate(names):
         for t, mag in find_clicks(x[:, i], rate):
@@ -428,8 +509,11 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
     for t, (mag, chs) in sorted(clicks.items()):
         msg = (f"click (discontinuity {mag:.3f}) at {t:.4f} s on {' '.join(chs)}"
                f"{fmt_events(near(events, t))}")
-        lines.append("  " + msg)
-        problems.append(msg)
+        if at_boundary(bounds, t):
+            lines.append("  " + msg + " (at seek/switch)")
+        else:
+            lines.append("  " + msg)
+            problems.append(msg)
     if not merged and not clicks:
         lines.append("  none found")
 
