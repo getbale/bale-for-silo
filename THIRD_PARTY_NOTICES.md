@@ -424,6 +424,10 @@ features (only `with-alloc`), used under the MIT license, and its dependency `ad
 oyvindln, `0BSD OR MIT OR Apache-2.0`, used under MIT). The MIT license text (as for nanomp3-core above, with each
 copyright line) applies to each. The demuxer itself is Bale's own code.
 
+The demuxer's fuzz harness (`native/bale-gpu/fuzz`, a development tool, not in any package) uses
+[libfuzzer-sys](https://github.com/rust-fuzz/libfuzzer) 0.4.10 (`(MIT OR Apache-2.0) AND NCSA`, bundling LLVM's
+libFuzzer).
+
 ## libass, FreeType, FriBidi and HarfBuzz
 
 `bale_gpu.dll` statically links the subtitle renderer [libass](https://github.com/libass/libass) and
