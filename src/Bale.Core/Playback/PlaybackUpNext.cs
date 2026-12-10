@@ -32,6 +32,13 @@ public static class PlaybackUpNext
         }
     }
 
+    /// <summary>
+    /// The episode after the one playing <paramref name="contentId"/>: a multi-episode row continues after its range
+    /// end (after E15–E16 comes E17), including when <paramref name="contentId"/> is a folded episode of that row.
+    /// </summary>
+    public static EpisodeCard? NextAfter(IReadOnlyList<EpisodeCard> season, string? contentId, long episodeNumber) =>
+        NextInSeason(season, DetailEpisodes.Playing(season, contentId)?.LastEpisodeNumber ?? episodeNumber);
+
     /// <summary>The season to continue into after the last episode of <paramref name="season"/>, or null.</summary>
     public static unsafe long? NextSeason(IReadOnlyList<SeasonChoice> seasons, long season)
     {
@@ -69,9 +76,10 @@ public static class PlaybackUpNext
 
     /// <summary>PM-Series-5: resolve a numbered successor if playback finished before Up Next was ready.</summary>
     public static async Task<EpisodeCard?> NextForReturnAsync(long season, long episode,
-        Func<Task<IReadOnlyList<SeasonChoice>>> seasons, Func<long, Task<IReadOnlyList<EpisodeCard>>> episodes)
+        Func<Task<IReadOnlyList<SeasonChoice>>> seasons, Func<long, Task<IReadOnlyList<EpisodeCard>>> episodes,
+        string? contentId = null)
     {
-        if (season > 0 && NextInSeason(await episodes(season).ConfigureAwait(false), episode) is { } sameSeason)
+        if (season > 0 && NextAfter(await episodes(season).ConfigureAwait(false), contentId, episode) is { } sameSeason)
             return sameSeason;
         var choices = await seasons().ConfigureAwait(false);
         while (NextSeason(choices, season) is { } following)

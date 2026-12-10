@@ -57,6 +57,12 @@ public sealed record ItemDetail(
     /// <summary>An episode's number in its season (the player's "S2:E4" eyebrow).</summary>
     public long? EpisodeNumber { get; init; }
 
+    /// <summary>
+    /// The last episode a multi-episode file plays (S12E15–E16). The item detail doesn't carry it; the series page
+    /// copies it from the season row it plays.
+    /// </summary>
+    public long? EpisodeNumberEnd { get; init; }
+
     /// <summary>Release year (the player's "MOVIE · 2026" eyebrow).</summary>
     public long? Year { get; init; }
 
@@ -176,6 +182,23 @@ public sealed record EpisodeCard(
 
     internal double? PositionSeconds { get; init; }
 
+    /// <summary>The last episode this row's file plays (episode_number_end); null for a single episode.</summary>
+    public long? EpisodeNumberEnd { get; init; }
+
+    /// <summary>The later episodes folded into this row (spanned_episodes); they have no rows of their own.</summary>
+    public IReadOnlyList<SpannedEpisodeInfo> SpannedEpisodes { get; init; } = [];
+
+    /// <summary>The last episode number this row plays: its range end, else its own number.</summary>
+    public long LastEpisodeNumber => EpisodeNumberEnd is { } end && end > EpisodeNumber ? end : EpisodeNumber;
+
+    /// <summary>"S12E15" or "S12E15–E16".</summary>
+    public string Code => EpisodeCode.Format(SeasonNumber, EpisodeNumber, EpisodeNumberEnd);
+
+    /// <summary>True when this row plays <paramref name="contentId"/>: its own id or a folded episode's.</summary>
+    public bool Plays(string? contentId) =>
+        !string.IsNullOrEmpty(contentId) && (ContentId == contentId
+            || SpannedEpisodes.Any(spanned => spanned.ContentId == contentId));
+
     public CalendarArtwork.CardArt? RailArtwork(ItemDetail? series, bool showTitleArt, EpisodeImagePreference preference)
     {
         bool started = CalendarArtwork.Started(Played, IsInProgress, PositionSeconds ?? Progress) == true;
@@ -202,7 +225,7 @@ public sealed record EpisodeCard(
     {
         get
         {
-            var code = $"S{SeasonNumber:00}E{EpisodeNumber:00}";
+            var code = Code;
             return string.IsNullOrWhiteSpace(Title) ? code : $"{code} · {Title.Trim()}";
         }
     }
@@ -236,7 +259,26 @@ public static class DetailEpisodes
         episodes.FirstOrDefault(episode => episode.IsInProgress)
         ?? episodes.FirstOrDefault(episode => !episode.Played)
         ?? episodes.FirstOrDefault();
+
+    /// <summary>
+    /// The row that plays <paramref name="contentId"/>: the row itself, or the multi-episode row a folded episode
+    /// lives in (the server gives folded episodes no rows; Apple 45978a13 selects the row that plays it).
+    /// </summary>
+    public static EpisodeCard? Playing(IEnumerable<EpisodeCard> episodes, string? contentId)
+    {
+        if (string.IsNullOrEmpty(contentId)) return null;
+        EpisodeCard? folded = null;
+        foreach (var episode in episodes)
+        {
+            if (episode.ContentId == contentId) return episode;
+            if (folded is null && episode.Plays(contentId)) folded = episode;
+        }
+        return folded;
+    }
 }
+
+/// <summary>A later episode a multi-episode file plays (spanned_episodes).</summary>
+public sealed record SpannedEpisodeInfo(string ContentId, long EpisodeNumber, string Title, string? Overview);
 
 /// <summary>The More menu's type-specific watched verbs (TvItemDetailScreen.watchedMarkLabel / watchedUnmarkLabel).</summary>
 public static class DetailActions
@@ -289,7 +331,7 @@ public static class PlayLabel
         var resume = ResumeFor(detail, episode);
         if (detail.PlaysEpisodes && episode is not null)
         {
-            var code = EpisodeCode.Format(detail.IsSeries ? episode.SeasonNumber : null, episode.EpisodeNumber);
+            var code = EpisodeCode.Format(detail.IsSeries ? episode.SeasonNumber : null, episode.EpisodeNumber, episode.EpisodeNumberEnd);
             return $"{(resume is > 0 ? "Resume" : "Play")} {code}";
         }
 

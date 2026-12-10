@@ -80,7 +80,7 @@ public static class PlaybackControlsText
         if (detail.Type == "episode" && !string.IsNullOrWhiteSpace(detail.Title))
         {
             var code = detail.SeasonNumber is { } season && detail.EpisodeNumber is { } episode
-                ? EpisodeCode.Format(season, episode) : null;
+                ? EpisodeCode.Format(season, episode, detail.EpisodeNumberEnd) : null;
             return string.Join(" · ", new[] { detail.Title.Trim(), code }.Where(part => part is not null)).ToUpperInvariant();
         }
 

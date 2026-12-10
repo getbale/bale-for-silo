@@ -363,6 +363,12 @@ public sealed partial class DetailFeed
             ResumeSeconds = PlayLabel.ResumePosition(data?.PositionSeconds, data?.DurationSeconds),
             IsInProgress = data?.IsInProgress == true,
             PositionSeconds = data?.PositionSeconds,
+            EpisodeNumberEnd = episode.EpisodeNumberEnd is { } end && end > number ? end : null,
+            SpannedEpisodes = (episode.SpannedEpisodes ?? [])
+                .Where(spanned => !string.IsNullOrWhiteSpace(spanned.ContentId))
+                .Select(spanned => new SpannedEpisodeInfo(spanned.ContentId!, spanned.EpisodeNumber ?? 0,
+                    spanned.Title ?? string.Empty, spanned.Overview))
+                .ToArray(),
         };
     }
 }
