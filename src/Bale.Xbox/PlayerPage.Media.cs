@@ -73,6 +73,8 @@ public sealed partial class PlayerPage
         public int? FedAudioIndex { get; set; }
         /// <summary>The open set the wrapper's in-place audio switch key (direct play of the original), so a pick may feed.</summary>
         public bool AudioSwitchInPlace { get; set; }
+        /// <summary>The open sent AC-3/E-AC-3 to the system Dolby decoder (bale_system_decoder_dolby=1), so a pick into Dolby reopens.</summary>
+        public bool SystemDolby { get; set; }
         /// <summary>The open set bale_truehd_decoder, so a TrueHD stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
         public bool TrueHdDecoder { get; set; }
         /// <summary>The open set bale_flac_decoder, so a FLAC stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
@@ -412,6 +414,9 @@ public sealed partial class PlayerPage
                 // Wrapper bale.100's in-place audio switch on every direct play of the original: a mid-play pick in the
                 // playing track's format is fed into the stream Media Foundation already plays (SwitchOriginalAudioAsync).
                 // Packaged deliveries (remux, HLS, transcode) carry one audio stream and never set it.
+                // FfmpegSource.Configuration: release sends Dolby to the system decoder (a pick into Dolby reopens); debug
+                // dolbysys=off decodes it in FFmpeg (below).
+                media.SystemDolby = true;
                 media.AudioSwitchInPlace = attempt.Plan?.Delivery == "original_http";
                 var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;
                 var pcmUniformType = true;
@@ -426,6 +431,7 @@ public sealed partial class PlayerPage
                 var mp2Decoder = false;
                 var pcmDecoder = false;
 #if DEBUG_SERVER
+                if (attempt.FfmpegTuning.DolbySystemOff) media.SystemDolby = false;
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
                     media.AudioSwitchInPlace = false;
@@ -1031,10 +1037,12 @@ public sealed partial class PlayerPage
     /// (no MF stream switch, no Starting); a different codec, channel layout or bit depth answers "not possible" and the
     /// normal MF switch runs. The feed takes the wrapper's lock and stops its reader, so only that call runs on the pool;
     /// the selection, its confirmation and the caller's UI updates stay on the UI thread. Call on the UI thread.
-    /// False when the attempt or mount changed during the feed: the result is dropped and nothing is selected.
+    /// Dropped when the attempt or mount changed during the feed: the result is dropped and nothing is selected.
+    /// Reopen when the unfed pick goes into Dolby on the system Dolby decoder (PlaybackDolbyReopen): nothing is selected,
+    /// the caller remounts the plan on the picked track.
     /// Throws PlaybackAudioSelectionException like SelectOriginalAudioTrack.
     /// </summary>
-    private async Task<bool> SwitchOriginalAudioAsync(Attempt attempt, Mount media, int planIndex)
+    private async Task<OriginalAudioSwitch> SwitchOriginalAudioAsync(Attempt attempt, Mount media, int planIndex)
     {
         int? fedIndex = null;
         if (AudioFeedTarget(attempt, media, planIndex) is { } target)
@@ -1054,12 +1062,53 @@ public sealed partial class PlayerPage
             if (!IsCurrent(attempt, media) || media.FailureQueued || !ReferenceEquals(media.FfmpegSource, target.Source))
             {
                 Log.Info("player: audio feed switch result dropped (mount changed)");
-                return false;
+                return new(OriginalAudioSwitchKind.Dropped, null, 0);
             }
             if (fed) fedIndex = target.Index;
         }
+        if (fedIndex is null && DolbyReopenTarget(attempt, media, planIndex) is { } from)
+            return new(OriginalAudioSwitchKind.Reopen, from, planIndex);
         SelectOriginalAudioTrack(attempt, media, planIndex, fedIndex);
-        return true;
+        return new(OriginalAudioSwitchKind.Switched, null, planIndex);
+    }
+
+    private enum OriginalAudioSwitchKind { Dropped, Switched, Reopen }
+
+    /// <param name="From">On a reopen, the mounted index that played before the pick.</param>
+    private readonly record struct OriginalAudioSwitch(OriginalAudioSwitchKind Kind, int? From, int PlanIndex);
+
+    /// <summary>
+    /// The mounted index that plays now when an unfed pick of <paramref name="planIndex"/> must reopen instead of the MF
+    /// switch (PlaybackDolbyReopen: into AC-3/E-AC-3 on the system Dolby decoder); null for the normal MF switch.
+    /// </summary>
+    private static int? DolbyReopenTarget(Attempt attempt, Mount media, int planIndex)
+    {
+        try
+        {
+            if (!media.SystemDolby || media.FfmpegSource is not { } ffmpeg || media.Player is not { } player
+                || attempt.Plan is not { } plan) return null;
+            var fileId = plan.Source?.MediaFileId ?? plan.EffectiveMediaFileId;
+            var catalog = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks;
+            var mounted = OriginalMountedAudio(player, ffmpeg);
+            var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg: true);
+            var current = media.FedAudioIndex ?? player.SelectedAudioIndex;
+            if (index < 0 || index >= mounted.Length || current == index) return null;
+            if (!PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, media.SystemDolby, fed: false)) return null;
+#if DEBUG_SERVER
+            // ffmpeg-tune dolbyreopen=off: the old MF switch, for an A/B (release always reopens).
+            if (attempt.FfmpegTuning.DolbyReopenOff)
+            {
+                Log.Info("player: audio reopen skipped (debug dolbyreopen=off)");
+                return null;
+            }
+#endif
+            return current;
+        }
+        catch (Exception)
+        {
+            // SelectOriginalAudioTrack maps again and reports what cannot be mapped.
+            return null;
+        }
     }
 
     /// <summary>
