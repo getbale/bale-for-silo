@@ -57,6 +57,27 @@ struct MpaDecoder {
 }
 
 impl MpaDecoder {
+    fn new(channels: u32, sample_rate: u32, layers: u32) -> Self {
+        Self {
+            decoder: nanomp3_core::Decoder::new(),
+            channels,
+            sample_rate,
+            layers,
+            pcm: [0.0; nanomp3_core::MAX_SAMPLES_PER_FRAME],
+        }
+    }
+
+    /// Clears the filterbank state and the PCM buffer (a seek or flush).
+    fn reset(&mut self) {
+        self.decoder = nanomp3_core::Decoder::new();
+        self.pcm.fill(0.0);
+    }
+
+    /// Rebuilds the decoder fresh after a caught panic, keeping the create arguments.
+    fn reset_after_panic(&mut self) {
+        *self = Self::new(self.channels, self.sample_rate, self.layers);
+    }
+
     fn valid(channels: u32, sample_rate: u32, layers: u32) -> bool {
         matches!(channels, 1 | 2)
             && SAMPLE_RATES.contains(&sample_rate)
@@ -110,18 +131,10 @@ pub extern "C" fn bale_mpa_create(channels: u32, sample_rate: u32, layers: u32) 
     if !MpaDecoder::valid(channels, sample_rate, layers) {
         return core::ptr::null_mut();
     }
-    catch_unwind(|| {
-        Box::new(MpaDecoder {
-            decoder: nanomp3_core::Decoder::new(),
-            channels,
-            sample_rate,
-            layers,
-            pcm: [0.0; nanomp3_core::MAX_SAMPLES_PER_FRAME],
+    catch_unwind(|| Box::new(MpaDecoder::new(channels, sample_rate, layers)))
+        .map_or(core::ptr::null_mut(), |decoder| {
+            Box::into_raw(decoder).cast()
         })
-    })
-    .map_or(core::ptr::null_mut(), |decoder| {
-        Box::into_raw(decoder).cast()
-    })
 }
 
 /// Decodes one packet holding one whole frame. Returns [`BLOCK`] or a negative error.
@@ -147,6 +160,21 @@ pub unsafe extern "C" fn bale_mpa_decode(
     let block_out = unsafe { &mut *block };
     // A panic leaves only the PCM buffer and filterbank state half-written; the next frame overwrites them.
     catch_unwind(AssertUnwindSafe(|| decoder.decode(bytes, block_out))).unwrap_or(E_DATA)
+}
+
+/// Clears the decoder state carried between frames (a seek or flush). Null is a no-op.
+///
+/// # Safety
+/// `handle` must be null or a live handle from [`bale_mpa_create`], used by one thread at a time.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_mpa_reset(handle: *mut c_void) {
+    if !handle.is_null() {
+        // SAFETY: caller guarantees `handle` is a live `MpaDecoder` used from one thread at a time.
+        let decoder = unsafe { &mut *handle.cast::<MpaDecoder>() };
+        if catch_unwind(AssertUnwindSafe(|| decoder.reset())).is_err() {
+            decoder.reset_after_panic();
+        }
+    }
 }
 
 /// Destroys a handle created by [`bale_mpa_create`]. Null is a no-op.

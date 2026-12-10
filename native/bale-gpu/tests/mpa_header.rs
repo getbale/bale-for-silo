@@ -39,6 +39,7 @@ fn c_and_cpp_header_match_rust() {
         "static uint32_t (*abi_version)(void) = &bale_mpa_abi_version;\n\
          static void* (*create_dec)(uint32_t, uint32_t, uint32_t) = &bale_mpa_create;\n\
          static int32_t (*decode_blk)(void*, const uint8_t*, size_t, BaleMpaBlock*) = &bale_mpa_decode;\n\
+         static void (*reset_dec)(void*) = &bale_mpa_reset;\n\
          static void (*destroy_dec)(void*) = &bale_mpa_destroy;\n",
     );
     for (name, value) in [

@@ -305,13 +305,7 @@ fn bad_packets_return_e_data_and_the_handle_stays_usable() {
 #[test]
 fn mutated_packets_never_panic() {
     // Calls the decoder directly, not the export, so a panic fails the test instead of being caught.
-    let mut decoder = MpaDecoder {
-        decoder: nanomp3_core::Decoder::new(),
-        channels: 2,
-        sample_rate: 48000,
-        layers: LAYER_1 | LAYER_2,
-        pcm: [0.0; nanomp3_core::MAX_SAMPLES_PER_FRAME],
-    };
+    let mut decoder = MpaDecoder::new(2, 48000, LAYER_1 | LAYER_2);
     let sources: Vec<Vec<u8>> = layer2_frames(STEREO_48K)
         .into_iter()
         .chain(layer2_frames(MONO_24K))
@@ -360,4 +354,46 @@ fn mutated_packets_never_panic() {
         }
     }
     assert!(counts.iter().all(|&c| c > 0), "{counts:?}");
+}
+
+#[test]
+fn decode_after_reset_matches_a_fresh_handle() {
+    for (stream, channels, rate) in [(STEREO_48K, 2, 48000), (MONO_24K, 1, 24000)] {
+        let frames = layer2_frames(stream);
+        let n = frames.len() - 1;
+        let fresh = create(channels, rate, LAYER_2);
+        let (rc, _, expected) = decode(fresh, frames[n]);
+        assert_eq!(rc, BLOCK);
+        destroy(fresh);
+
+        let h = create(channels, rate, LAYER_2);
+        for frame in &frames[..n] {
+            assert_eq!(decode(h, frame).0, BLOCK);
+        }
+        // Without a reset, frame N carries the earlier frames' filterbank state.
+        let (_, _, carried) = decode(h, frames[n]);
+        assert_ne!(carried, expected, "the filterbank carried no state");
+        // SAFETY: live handle; null is a no-op.
+        unsafe {
+            bale_mpa_reset(h);
+            bale_mpa_reset(core::ptr::null_mut());
+        }
+        let (rc, _, after_reset) = decode(h, frames[n]);
+        assert_eq!(rc, BLOCK);
+        let bits = |pcm: &[f32]| pcm.iter().map(|s| s.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&after_reset), bits(&expected));
+        destroy(h);
+    }
+}
+
+#[test]
+fn reset_after_panic_keeps_the_create_arguments() {
+    let mut decoder = MpaDecoder::new(1, 24000, LAYER_2);
+    decoder.reset_after_panic();
+    let mut block = empty_block();
+    assert_eq!(
+        decoder.decode(layer2_frames(MONO_24K)[0], &mut block),
+        BLOCK
+    );
+    assert_eq!((block.channels, block.sample_rate), (1, 24000));
 }

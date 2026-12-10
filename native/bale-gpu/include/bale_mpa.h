@@ -10,7 +10,8 @@
 
    One demuxed packet is one frame (Matroska, MP4, and FFmpeg's mpegaudio parser for raw/TS deliver whole frames);
    a packet must end exactly at the frame's end. Layer I/II frames have no bit reservoir and no decoder delay;
-   the synthesis filterbank carries a few samples of state from frame to frame, as FFmpeg's does.
+   the synthesis filterbank carries a few samples of state from frame to frame, as FFmpeg's does;
+   bale_mpa_reset clears it after a seek or flush.
 
    Threading: a handle is used by one thread at a time (the caller serialises); different handles are
    independent. The PCM buffer (1152 samples x 2 channels) is allocated once at create; no allocation per
@@ -39,7 +40,7 @@ extern "C" {
 
 typedef struct BaleMpaBlock {
     /* Interleaved float samples, `samples * channels` of them, nominally -1..1 (not clipped). Owned by the
-       handle; valid until the next decode or destroy on it. */
+       handle; valid until the next decode, reset or destroy on it. */
     const float* pcm;
     uint32_t channels;    /* 1 or 2, from create (the MPEG-2 BC multichannel extension is ignored, as FFmpeg
                              does: the stereo base is output) */
@@ -58,6 +59,10 @@ void* bale_mpa_create(uint32_t channels, uint32_t sample_rate, uint32_t layers);
 
 /* Decodes one packet holding one whole frame. Returns BLOCK or a negative error. */
 int32_t bale_mpa_decode(void* handle, const uint8_t* data, size_t size, BaleMpaBlock* block);
+
+/* Clears the state carried from frame to frame (the synthesis filterbank); call it after a seek or flush, so the
+   next frame decodes as on a new handle. Null is a no-op. */
+void bale_mpa_reset(void* handle);
 
 void bale_mpa_destroy(void* handle);
 
