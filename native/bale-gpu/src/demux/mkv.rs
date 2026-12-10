@@ -688,12 +688,12 @@ impl Mkv {
             self.infos.push(info);
         }
         for a in &self.attachments {
+            // Image attachments become cover-art video streams and fonts get a codec name, by MIME type
+            // (measured with ffprobe 9.0.2; anything else is a plain attachment).
             let image = match a.mime.as_str() {
                 "image/jpeg" => Some((codec::MJPEG, c"mjpeg")),
                 "image/png" => Some((codec::PNG, c"png")),
                 "image/gif" => Some((0, c"gif")),
-                "image/bmp" => Some((0, c"bmp")),
-                "image/webp" => Some((0, c"webp")),
                 "image/tiff" => Some((0, c"tiff")),
                 _ => None,
             };
@@ -706,7 +706,16 @@ impl Mkv {
                     i
                 }
                 None => {
-                    let mut i = TrackInfo::new(Kind::Attachment, c"", (1, 90000));
+                    let name = match a.mime.as_str() {
+                        "application/x-truetype-font"
+                        | "application/x-font"
+                        | "application/x-font-ttf"
+                        | "application/x-font-otf"
+                        | "application/x-font-opentype" => c"ttf",
+                        "application/vnd.ms-opentype" => c"otf",
+                        _ => c"",
+                    };
+                    let mut i = TrackInfo::new(Kind::Attachment, name, (1, 90000));
                     i.codec = codec::ATTACHMENT;
                     i
                 }

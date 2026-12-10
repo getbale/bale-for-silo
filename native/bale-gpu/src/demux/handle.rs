@@ -135,7 +135,7 @@ impl Handle {
 
     /// Start times per track (track time base) and the format start (microseconds), FFmpeg's rule: the
     /// earliest pts among a track's first packets plus its skipped samples (rescaled, rounded); the format start
-    /// is the earliest audio/video start; subtitles get the format start. Reads ahead at most
+    /// is the earliest audio/video start; every other stream gets the format start. Reads ahead at most
     /// PROBE_MAX_PACKETS packets (they stay queued).
     pub fn starts(&mut self) -> &(Vec<i64>, i64) {
         if self.starts.is_none() {
@@ -202,9 +202,10 @@ impl Handle {
             .min()
             .unwrap_or(NOPTS);
         if fmt != NOPTS {
+            // Every other stream (subtitles, cover art, attachments) gets the format start, as FFmpeg fills them.
             for t in 0..n {
                 let info = &infos[t];
-                if info.kind == Kind::Subtitle && starts[t] == NOPTS {
+                if starts[t] == NOPTS {
                     let (num, den) = (info.time_base.0.max(1) as i128, info.time_base.1 as i128);
                     let x = fmt as i128 * den;
                     let d = num * 1_000_000;

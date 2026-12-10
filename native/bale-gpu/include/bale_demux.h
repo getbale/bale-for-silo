@@ -230,12 +230,13 @@ typedef struct BaleDemuxTrack {
     uint32_t kind;                   /*   8: BALE_DEMUX_KIND_* */
     uint32_t codec;                  /*  12: BALE_CODEC_* / BALE_DEMUX_CODEC_*, 0 = other */
     const char* codec_name;          /*  16: FFmpeg's codec name ("h264", "dvd_subtitle"), static; the
-                                             container's CodecID when FFmpeg has none; "" for a non-image
-                                             attachment (FFmpeg reports none) */
+                                             container's CodecID when FFmpeg has none; attachments by MIME
+                                             type as FFmpeg ("ttf", "otf"), "" when FFmpeg has none */
     uint32_t time_base_num;          /*  24 */
     uint32_t time_base_den;          /*  28 */
     int64_t start_time;              /*  32: time base; first pts + skip_samples rescaled (rounded), as
-                                             FFmpeg; subtitles get the format start; NOPTS = unknown */
+                                             FFmpeg; subtitles, cover art and attachments get the format
+                                             start; NOPTS = unknown */
     int64_t duration;                /*  40: time base; NOPTS = unknown */
     uint32_t disposition;            /*  48: AV_DISPOSITION_* values (default 1, original 4, comment 8,
                                              forced 0x40, hearing 0x80, visual 0x100, attached_pic 0x400) */
