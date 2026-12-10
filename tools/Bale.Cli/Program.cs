@@ -141,7 +141,7 @@ switch (command)
         return 0;
     }
 
-    case "profiles" or "home" or "logout" or "detail" or "search" or "overlays" or "library-collections":
+    case "profiles" or "home" or "logout" or "detail" or "search" or "overlays" or "library-collections" or "library-containers":
     {
         using var client = await CliSession.ResumeAsync(identity, cts.Token);
         if (client is null)
@@ -197,6 +197,47 @@ switch (command)
                 }
             }
 
+            return 0;
+        }
+
+        if (command == "library-containers")
+        {
+            // Read-only, counts only: pages GET /api/v2/catalog per type and buckets each item's
+            // overlay_summary.container (the server's best file). Never prints item details.
+            var census = new ContainerCensus();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var requests = 0;
+            foreach (var kind in new[] { "movie", "episode" })
+            {
+                string? cursor = null;
+                var seenCursors = new HashSet<string>();
+                do
+                {
+                    var page = await client.Api.Api.V2.Catalog.GetAsync(config =>
+                    {
+                        config.QueryParameters.Source = Bale.Core.Api.Api.V2.Catalog.GetSourceQueryParameterType.Query;
+                        config.QueryParameters.Type = kind;
+                        config.QueryParameters.Limit = 100;
+                        config.QueryParameters.Cursor = cursor;
+                    }, cts.Token);
+                    requests++;
+                    Console.Error.WriteLine($"{kind}: page {requests} items={page?.Items?.Count ?? 0} total={page?.Total} ms={clock.ElapsedMilliseconds}");
+                    foreach (var item in page?.Items ?? []) census.Add(kind, item.OverlaySummary?.Container);
+                    cursor = page?.Page?.HasMore == true ? page.Page.NextCursor : null;
+                    if (cursor is not null && !seenCursors.Add(cursor)) throw new InvalidDataException("Catalog cursor repeated.");
+                }
+                while (cursor is not null);
+            }
+
+            var kinds = census.Kinds.ToList();
+            Console.WriteLine($"{"container",-28}{string.Concat(kinds.Select(k => $"{k,10}"))}{"total",10}");
+            foreach (var bucket in census.Buckets())
+            {
+                var counts = kinds.Select(k => census.Count(k, bucket)).ToList();
+                Console.WriteLine($"{bucket,-28}{string.Concat(counts.Select(c => $"{c,10}"))}{counts.Sum(),10}");
+            }
+
+            Console.WriteLine($"requests={requests} wall_ms={clock.ElapsedMilliseconds}");
             return 0;
         }
 
@@ -343,7 +384,7 @@ catch (Bale.Core.Api.Models.Problem problem)
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|overlays|library-collections|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|logout>");
+    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|logout>");
     return 2;
 }
 
