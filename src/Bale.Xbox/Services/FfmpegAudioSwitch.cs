@@ -43,6 +43,10 @@ internal static class FfmpegAudioSwitch
     /// (bale_vorbis, lewton) instead of FFmpeg's.</summary>
     internal const string VorbisDecoderKey = "bale_vorbis_decoder";
 
+    /// <summary>Wrapper bale.118 key, opt-in (debug ffmpeg-tune dvdsub=on): DVD subtitles (SPU/VobSub) are decoded by
+    /// bale_gpu's own decoder (bale_sub_dvd) instead of FFmpeg's.</summary>
+    internal const string DvdSubDecoderKey = "bale_sub_dvd_decoder";
+
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's
     // mutex and stops the packet reader synchronously, so callers run it off the UI thread.
     // Feed the audio stream Media Foundation already plays from the track with this container audio ordinal.

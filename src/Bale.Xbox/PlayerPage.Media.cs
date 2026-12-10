@@ -414,6 +414,7 @@ public sealed partial class PlayerPage
                 var swrConverter = false;
                 var opusDecoder = false;
                 var vorbisDecoder = false;
+                var dvdSubDecoder = false;
 #if DEBUG_SERVER
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
@@ -439,6 +440,11 @@ public sealed partial class PlayerPage
                 {
                     vorbisDecoder = true;
                     Log.Info("player: ffmpeg-tune vorbis=on sets bale_vorbis_decoder=1");
+                }
+                if (attempt.FfmpegTuning.DvdSubDecoder)
+                {
+                    dvdSubDecoder = true;
+                    Log.Info("player: ffmpeg-tune dvdsub=on sets bale_sub_dvd_decoder=1");
                 }
                 if (attempt.FfmpegTuning.SwrConverter)
                 {
@@ -473,6 +479,7 @@ public sealed partial class PlayerPage
                 media.OpusDecoder = opusDecoder;
                 if (vorbisDecoder) config.FFmpegOptions[FfmpegAudioSwitch.VorbisDecoderKey] = "1";
                 media.VorbisDecoder = vorbisDecoder;
+                if (dvdSubDecoder) config.FFmpegOptions[FfmpegAudioSwitch.DvdSubDecoderKey] = "1";
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward
