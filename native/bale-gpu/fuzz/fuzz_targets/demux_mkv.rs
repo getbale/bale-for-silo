@@ -105,6 +105,8 @@ fuzz_target!(|input: &[u8]| {
         max_index_entries: 4096,
         read_chunk: if flags & 8 != 0 { 4096 } else { 64 << 10 },
         eager_index: flags & 2 != 0,
+        // No Cues: a tiny keyframe-walk cap exercises the capped landing.
+        max_key_walk_bytes: if flags & 64 != 0 { 2048 } else { 1 << 20 },
     };
     let Ok(mut h) = Handle::open(Box::new(src), Box::new(Alloc(live.clone())), limits, 1) else {
         assert_eq!(live.get(), 0);

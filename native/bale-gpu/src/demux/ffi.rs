@@ -351,6 +351,7 @@ pub unsafe extern "C" fn bale_demux_open(
             read_chunk: pick(cfg.read_chunk, def.read_chunk)
                 .clamp(MIN_READ_CHUNK as usize, MAX_READ_CHUNK as usize),
             eager_index: cfg.flags & CFG_EAGER_INDEX != 0,
+            ..def
         };
         let r = catch_unwind(AssertUnwindSafe(|| {
             let src = Box::new(CbSource { io, read_at });

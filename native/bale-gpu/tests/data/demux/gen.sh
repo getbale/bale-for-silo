@@ -3,7 +3,8 @@
 # references. testsrc2 + sine only (made here with ffmpeg and mkvmerge); no real media.
 # References (ffprobe 9.0.2, written by refs.sh), tab-separated, "-" for N/A:
 #   <f>.packets.tsv  stream pts duration size key crc32 pos skip_samples discard_padding
-#   <f>.seek.tsv     sec stream pts key crc32   (ffprobe -read_intervals sec%+#12: av_seek_frame BACKWARD)
+#   <f>.seek.tsv     sec stream pts key crc32   (ffprobe -read_intervals sec%+#12: av_seek_frame BACKWARD;
+#                    0.5 and 1.5 s, more targets for nocues_gops.mkv)
 #   <f>.streams.tsv  index type codec time_base width height rate channels extradata_size extradata_crc32
 #                    initial_padding start_time default forced language title
 #   <f>.format.tsv   start_time duration nb_streams nb_chapters
@@ -35,6 +36,11 @@ head -c 3000 /dev/zero | tr '\0' 'F' > blob.ttf
 mkvmerge -q -o mkvmerge_vorbis_laced.mkv vp9_vorbis.webm
 mkvmerge -q -o mkvmerge_aac_laced.mkv h264_aac_subs.mkv
 mkvmerge -q --no-cues -o mkvmerge_nocues.mkv h264_aac_subs.mkv
+# No Cues, several keyframes per cluster (GOP 0.4 s, clusters ~0.8 s, audio first in most clusters): the seek
+# must land on the last keyframe at or before the target, not on the cluster's first one.
+"${FF[@]}" -f lavfi -i "testsrc2=size=64x48:rate=25:duration=6" -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=6" \
+  -ac 2 -c:v libx264 -preset veryfast -g 10 -keyint_min 10 -sc_threshold 0 -bf 3 -pix_fmt yuv420p -b:v 40k -c:a aac -b:a 32k \
+  -cluster_time_limit 2500 -cluster_size_limit 1000000 -f matroska pipe:1 > nocues_gops.mkv
 mkvmerge -q -o mkvmerge_mp3_laced.mkv h264_mp3.mkv
 # Timing rules (bale_demux.h): PGS tracks FFmpeg reads on for (one seen at 1.2 s, one only after its 5 s
 # analyze window), VFW MPEG-4 (no pts at probe, VOL header as extradata) and MPEG-2 without CodecPrivate.
