@@ -364,7 +364,7 @@ mod mf {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::core::{GUID, PWSTR};
 
-    use super::{MAX_FRAMES, mft_flags_text, peak, split_frames, subtype_text};
+    use super::{MAX_FRAMES, decode_verdict, mft_flags_text, peak, split_frames, subtype_text};
     use crate::audio_probe::hresult_text;
     use crate::audio_probe::wasapi::{Failed, Mta};
 
