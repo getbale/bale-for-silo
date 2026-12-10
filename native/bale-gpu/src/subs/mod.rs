@@ -8,6 +8,8 @@
 //! Direct3D 11 renderer and its thread.
 
 pub mod bitmap;
+#[cfg(feature = "debug-probes")]
+pub mod bitmap_log;
 pub mod cc;
 pub mod convert;
 pub mod dvd;

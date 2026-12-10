@@ -622,7 +622,7 @@ jobs:
               'bale_cc_seen', 'bale_cc_stats', 'bale_cc_attach', 'bale_cc_detach', 'bale_cc_destroy')
             # Debug-server DLLs only (features stage-timing and debug-probes): the debug server's probes and readouts. No
             # production caller in the app or the fork, so a production DLL must not export them.
-            $debugOnly = @('bale_tonemap_debug_timing_enable', 'bale_tonemap_debug_timing_read', 'bale_tonemap_debug_bench', 'bale_tonemap_peak_read',
+            $debugOnly = @('bale_sub_debug_bitmap_events', 'bale_tonemap_debug_timing_enable', 'bale_tonemap_debug_timing_read', 'bale_tonemap_debug_bench', 'bale_tonemap_peak_read',
               'bale_tonemap_debug_churn', 'bale_grain_gpu_probe', 'bale_gpu_std_probe', 'bale_gpu_d3d11_probe', 'bale_gpu_audio_probe', 'bale_gpu_dts_probe',
               'bale_gpu_debug_heap_bytes', 'bale_audio_out_init_variants', 'bale_mem_snapshot', 'bale_mem_reset_peaks', 'bale_mem_underflows',
               'bale_gpu_device_release_counts', 'bale_gpu_engine_probe', 'bale_gpu_engine_probe_source',

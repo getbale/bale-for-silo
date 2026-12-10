@@ -148,7 +148,7 @@ public class SubtitleOverlayTests
         var server = Read("DebugServer.cs.txt");
         Assert.Contains("case (\"GET\", \"/suboverlay\"):", server);
         Assert.Contains("case (\"POST\", \"/suboverlay\"):", server);
-        Assert.Contains("scripts/bale-debug.sh suboverlay [stats|load <url> [font-url...]|clear]", Read("bale-debug.sh"));
+        Assert.Contains("scripts/bale-debug.sh suboverlay [stats|events [N]|load <url> [font-url...]|clear]", Read("bale-debug.sh"));
         // The wrapper ships in every build and reports HRESULTs only.
         var overlay = Read("SubtitleOverlay.cs.txt");
         Assert.DoesNotContain("#if DEBUG_SERVER", overlay);

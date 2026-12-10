@@ -1096,6 +1096,35 @@ pub unsafe extern "C" fn bale_sub_overlay_bind_bitmaps(
     unsafe { with_overlay(overlay, |overlay| overlay.bind_bitmaps(token)) }
 }
 
+/// Debug readout (DEBUG_SERVER `GET /suboverlay?action=events`): writes a totals line and the last
+/// `count` image subtitle events pushed since the last bind (oldest first) as UTF-8 text into
+/// `report` and returns the bytes written; a longer report keeps its start, cut at a line end.
+/// Only the `debug-probes` feature exports it.
+///
+/// # Safety
+/// `report` must point to `report_capacity` writable bytes.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_sub_debug_bitmap_events(
+    count: u32,
+    report: *mut u8,
+    report_capacity: u32,
+) -> u32 {
+    if report.is_null() {
+        return 0;
+    }
+    let text =
+        std::panic::catch_unwind(|| subs::bitmap_log::with(|log| log.report(count as usize)))
+            .unwrap_or_default();
+    let mut length = text.len().min(report_capacity as usize);
+    if length < text.len() {
+        length = text[..length].rfind('\n').map_or(0, |end| end + 1);
+    }
+    // SAFETY: `report` is writable for `report_capacity >= length` bytes (caller contract).
+    unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), report, length) };
+    length as u32
+}
+
 /// Version of the bitmap subtitle ABI (`bale_sub_bitmap_*`, `bale_sub_overlay_bind_bitmaps` and
 /// their structs); the FFmpegInteropX wrapper refuses a mismatch.
 #[unsafe(no_mangle)]

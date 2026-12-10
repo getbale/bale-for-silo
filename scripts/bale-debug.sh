@@ -10,7 +10,8 @@
 #   scripts/bale-debug.sh where                 page, overlays, focus, status and on-screen controls
 #   scripts/bale-debug.sh home                  fresh Browse/Home for the active profile; clear the back stack (never selects a profile)
 #   scripts/bale-debug.sh open <content-id> [file=<fileId>]  load Detail, select an exact version, and focus Play
-#   scripts/bale-debug.sh play-url <url> [start=<s>]  debug HTTP file through the real player; no Silo session; wait for ready/error
+#   scripts/bale-debug.sh play-url <url> [start=<s>] [sub=<n>]  debug HTTP file through the real player; no Silo session; wait for ready/error;
+#                                               sub= mounts embedded image subtitle stream n (FFmpeg index) through the bitmap sink
 #   scripts/bale-debug.sh play <content-id> [file=<fileId>] [start=<seconds>]  normal Detail Play path; wait for player ready/error
 #   scripts/bale-debug.sh alive                 is Bale running (Device Portal), does its debug port answer, newest crash dump
 #                                               Any command whose debug-port request fails says why: not running (crashed/closed),
@@ -167,9 +168,10 @@
 #   scripts/bale-debug.sh subtest <url> [native|ffmpeg] [seconds] [sidecar-url] [idx-url]  muted subtitle probe: lists
 #                                               timed-metadata tracks and the cues each raises (text/image, timing, styling)
 #                                               BALE_SUBTEST_SHOW=<track> plays full screen with Windows drawing that track
-#   scripts/bale-debug.sh suboverlay [stats|load <url> [font-url...]|clear]  Bale's own subtitle renderer over the open player:
+#   scripts/bale-debug.sh suboverlay [stats|events [N]|load <url> [font-url...]|clear]  Bale's own subtitle renderer over the open player:
 #                                               load a subtitle file (.srt = SubRip, .vtt = WebVTT, else ASS/SSA; fonts are added first),
-#                                               clear it, or print its counters (default)
+#                                               clear it, or print its counters (default); events: the last N (1-500, default 50)
+#                                               image subtitle events the bitmap sink received since the last bind, oldest first, and totals
 #   scripts/bale-debug.sh captions [cc|cc1|cc2|cc3|cc4|off]  in-band closed captions (CEA-608) of the open player: no args = the
 #                                               where line's Captions: (offered channels, picked channel, the mount's decoder: its channel,
 #                                               seen channels, packets, cues, attached, timing origin); ccN picks the subtitle menu's row of
@@ -402,13 +404,23 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 5 -G "$BASE/navlog" --data-urlencode "n=${2-50}"
     ;;
   play-url)
-    if [[ "$#" -lt 2 || "$#" -gt 3 ]] || ! [[ "$2" == http://* || "$2" == https://* ]] \
-      || { [[ "$#" == 3 ]] && ! [[ "$3" =~ ^start=[0-9]+([.][0-9]+)?$ ]]; }; then
-      echo 'usage: scripts/bale-debug.sh play-url <http(s)-file-url> [start=<seconds>]' >&2
+    play_url_usage='usage: scripts/bale-debug.sh play-url <http(s)-file-url> [start=<seconds>] [sub=<ffmpeg-stream-index 0-65535>]'
+    if [[ "$#" -lt 2 || "$#" -gt 4 ]] || ! [[ "$2" == http://* || "$2" == https://* ]]; then
+      echo "$play_url_usage" >&2
       exit 2
     fi
     url_args=(--data-urlencode "url=$2")
-    [[ "$#" == 3 ]] && url_args+=(--data-urlencode "$3")
+    play_url_seen=
+    for option in "${@:3}"; do
+      name="${option%%=*}"
+      if [[ " $play_url_seen " == *" $name "* ]] \
+        || ! [[ "$option" =~ ^start=[0-9]+([.][0-9]+)?$ || ( "$option" =~ ^sub=[0-9]{1,5}$ && $((10#${option#sub=})) -le 65535 ) ]]; then
+        echo "$play_url_usage" >&2
+        exit 2
+      fi
+      play_url_seen+=" $name"
+      url_args+=(--data-urlencode "$option")
+    done
     curl --fail-with-body -sS --max-time 95 -X POST -G "$BASE/play-url" "${url_args[@]}" | redact_log
     ;;
   open|play)
@@ -1091,10 +1103,17 @@ case "${1:-}" in
     case "${2:-stats}" in
       stats)
         if [[ "$#" -gt 2 ]]; then
-          echo 'usage: scripts/bale-debug.sh suboverlay [stats|load <http(s)-url> [font-url...]|clear]' >&2
+          echo 'usage: scripts/bale-debug.sh suboverlay [stats|events [N]|load <http(s)-url> [font-url...]|clear]' >&2
           exit 2
         fi
         curl --fail-with-body -sS --max-time 5 "$BASE/suboverlay"
+        ;;
+      events)
+        if [[ "$#" -gt 3 || ! "${3-50}" =~ ^[0-9]{1,3}$ ]] || (( 10#${3-50} < 1 || 10#${3-50} > 500 )); then
+          echo 'usage: scripts/bale-debug.sh suboverlay events [N] (1–500, default 50)' >&2
+          exit 2
+        fi
+        curl --fail-with-body -sS --max-time 5 -G "$BASE/suboverlay" --data-urlencode "events=$((10#${3-50}))"
         ;;
       load)
         if [[ "$#" -lt 3 || "$#" -gt 19 ]]; then
@@ -1116,7 +1135,7 @@ case "${1:-}" in
         curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/suboverlay" --data-urlencode "action=clear"
         ;;
       *)
-        echo 'usage: scripts/bale-debug.sh suboverlay [stats|load <http(s)-url> [font-url...]|clear]' >&2
+        echo 'usage: scripts/bale-debug.sh suboverlay [stats|events [N]|load <http(s)-url> [font-url...]|clear]' >&2
         exit 2
         ;;
     esac

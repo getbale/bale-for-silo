@@ -1652,13 +1652,55 @@ public class DebugPlaytestScriptTests
         Assert.Contains("redacted-url", result.Output);
     }
 
+    [Theory]
+    [InlineData("sub=1")]
+    [InlineData("start=3", "sub=65535")]
+    [InlineData("sub=0", "start=3")]
+    public async Task PlayUrlPassesTheSubtitleStream(params string[] options)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var result = await RunAsync(["play-url", "https://example.invalid/clip.mkv", .. options]);
+        Assert.Equal(0, result.ExitCode);
+        foreach (var option in options) Assert.Contains("--data-urlencode\n" + option + "\n", result.Arguments);
+    }
+
+    [Theory]
+    [InlineData(null, "50")]
+    [InlineData("1", "1")]
+    [InlineData("500", "500")]
+    [InlineData("007", "7")]
+    public async Task SubOverlayEventsReadsTheBoundedCount(string? count, string sent)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var result = await RunAsync(count is null ? ["suboverlay", "events"] : ["suboverlay", "events", count]);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("/suboverlay\n", result.Arguments);
+        Assert.Contains("--data-urlencode\nevents=" + sent + "\n", result.Arguments);
+        Assert.DoesNotContain("POST", result.Arguments);
+    }
+
+    [Fact]
+    public async Task InvalidSubOverlayEventsNeverInvokeCurl()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        foreach (var args in new[] { new[] { "suboverlay", "events", "0" }, ["suboverlay", "events", "501"],
+            ["suboverlay", "events", "x"], ["suboverlay", "events", "1", "2"] })
+        {
+            var result = await RunAsync(args);
+            Assert.Equal(2, result.ExitCode);
+            Assert.Empty(result.Arguments);
+        }
+    }
+
     [Fact]
     public async Task InvalidPlayUrlArgumentsNeverInvokeCurl()
     {
         if (!OperatingSystem.IsLinux()) return;
         foreach (var args in new[] { new[] { "play-url" }, ["play-url", "file:///clip.mp4"],
             ["play-url", "https://example.invalid/clip", "start=-1"], ["play-url", "https://example.invalid/clip", "file=1"],
-            ["play-url", "https://example.invalid/clip", "start=1", "start=2"] })
+            ["play-url", "https://example.invalid/clip", "start=1", "start=2"], ["play-url", "https://example.invalid/clip", "sub=1", "sub=2"],
+            ["play-url", "https://example.invalid/clip", "sub=-1"], ["play-url", "https://example.invalid/clip", "sub=65536"],
+            ["play-url", "https://example.invalid/clip", "sub="], ["play-url", "https://example.invalid/clip", "sub=1", "start=1", "x=1"] })
         {
             var result = await RunAsync(args);
             Assert.Equal(2, result.ExitCode);
