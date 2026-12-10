@@ -611,6 +611,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["dvdsub"] = tuning.DvdSubDecoder ? "on" : "default",
         ["alac"] = tuning.AlacDecoder ? "on" : "default",
         ["mp2"] = tuning.Mp2Decoder ? "on" : "default",
+        ["pcm"] = tuning.PcmDecoder ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -837,6 +838,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.True(player.IndexOf("var mp2Decoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.Mp2Decoder", StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["mp2"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void PcmParsesDescribesClearsAndSetsTheWrapperKey()
+    {
+        // Wrapper bale.122: bale_pcm_decoder=1 (debug opt-in of bale_gpu's PCM/LPCM decoder; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcm"] = "on" }, out var set));
+            Assert.True(set.PcmDecoder);
+            Assert.Equal("readahead=default readsize=default prefetch=default pcm=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcm"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcm"] = release }, out var cleared));
+                Assert.False(cleared.PcmDecoder);
+                Assert.DoesNotContain("pcm", cleared.Description);
+            }
+            Assert.Contains("[pcm=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.PcmDecoderKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (pcmDecoder)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var pcmDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.PcmDecoder", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcm"] = "default" }, out _); }
     }
 
     [Fact]

@@ -340,4 +340,13 @@ public sealed class HardwareDecodingTests
     [InlineData("FFmpegSoftwareDecoder", "alac", true, "FFmpeg software")]
     public void AudioDecoderNameNamesBaleGpuMp2(string engine, string? codec, bool mp2, string expected) =>
         Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, false, false, false, mp2));
+
+    [Theory]
+    [InlineData("FFmpegSoftwareDecoder", "pcm_s16le", true, "PCM (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "pcm_bluray", true, "PCM (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "pcm_dvd", true, "PCM (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "pcm_s24le", false, "FFmpeg software")]
+    [InlineData("FFmpegSoftwareDecoder", "mp2", true, "FFmpeg software")]
+    public void AudioDecoderNameNamesBaleGpuPcm(string engine, string? codec, bool pcm, string expected) =>
+        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, false, false, false, false, pcm));
 }

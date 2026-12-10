@@ -55,6 +55,10 @@ internal static class FfmpegAudioSwitch
     /// decoder (bale_mpa, nanomp3-core) instead of FFmpeg's.</summary>
     internal const string Mp2DecoderKey = "bale_mp2_decoder";
 
+    /// <summary>Wrapper bale.122 key, opt-in (debug ffmpeg-tune pcm=on): PCM, Blu-ray LPCM and DVD LPCM are decoded by
+    /// bale_gpu's own decoder (bale_pcm) instead of FFmpeg's.</summary>
+    internal const string PcmDecoderKey = "bale_pcm_decoder";
+
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's
     // mutex and stops the packet reader synchronously, so callers run it off the UI thread.
     // Feed the audio stream Media Foundation already plays from the track with this container audio ordinal.

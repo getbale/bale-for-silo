@@ -85,6 +85,8 @@ public sealed partial class PlayerPage
         public bool AlacDecoder { get; set; }
         /// <summary>The open set bale_mp2_decoder, so an MP1/MP2 stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
         public bool Mp2Decoder { get; set; }
+        /// <summary>The open set bale_pcm_decoder, so a PCM/LPCM stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
+        public bool PcmDecoder { get; set; }
         /// <summary>
         /// The FFmpeg source's current streams for the UI thread (HUD, stats, debug readers): read at open, refreshed on
         /// the thread pool. The UI thread never calls the wrapper's locking members during playback (FfmpegStreamSnapshot).
@@ -421,6 +423,7 @@ public sealed partial class PlayerPage
                 var dvdSubDecoder = false;
                 var alacDecoder = false;
                 var mp2Decoder = false;
+                var pcmDecoder = false;
 #if DEBUG_SERVER
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
@@ -462,6 +465,11 @@ public sealed partial class PlayerPage
                     mp2Decoder = true;
                     Log.Info("player: ffmpeg-tune mp2=on sets bale_mp2_decoder=1");
                 }
+                if (attempt.FfmpegTuning.PcmDecoder)
+                {
+                    pcmDecoder = true;
+                    Log.Info("player: ffmpeg-tune pcm=on sets bale_pcm_decoder=1");
+                }
                 if (attempt.FfmpegTuning.SwrConverter)
                 {
                     swrConverter = true;
@@ -500,6 +508,8 @@ public sealed partial class PlayerPage
                 media.AlacDecoder = alacDecoder;
                 if (mp2Decoder) config.FFmpegOptions[FfmpegAudioSwitch.Mp2DecoderKey] = "1";
                 media.Mp2Decoder = mp2Decoder;
+                if (pcmDecoder) config.FFmpegOptions[FfmpegAudioSwitch.PcmDecoderKey] = "1";
+                media.PcmDecoder = pcmDecoder;
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward

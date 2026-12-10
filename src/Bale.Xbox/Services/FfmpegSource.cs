@@ -396,10 +396,10 @@ internal static class FfmpegSource
     /// <summary>
     /// The wrapper reports every audio stream it decodes as FFmpeg software, also TrueHD and FLAC that bale_gpu's own
     /// decoders (bale_truehd, key bale_truehd_decoder; bale_flac, key bale_flac_decoder; bale_opus, key
-    /// bale_opus_decoder; bale_vorbis, key bale_vorbis_decoder; bale_alac, key bale_alac_decoder; bale_mpa, key bale_mp2_decoder) decode; name those after the
+    /// bale_opus_decoder; bale_vorbis, key bale_vorbis_decoder; bale_alac, key bale_alac_decoder; bale_mpa, key bale_mp2_decoder; bale_pcm, key bale_pcm_decoder) decode; name those after the
     /// decoder that runs.
     /// </summary>
-    internal static string AudioDecoderName(DecoderEngine engine, string? codecName, bool trueHdDecoder, bool flacDecoder = false, bool opusDecoder = false, bool vorbisDecoder = false, bool alacDecoder = false, bool mp2Decoder = false) =>
+    internal static string AudioDecoderName(DecoderEngine engine, string? codecName, bool trueHdDecoder, bool flacDecoder = false, bool opusDecoder = false, bool vorbisDecoder = false, bool alacDecoder = false, bool mp2Decoder = false, bool pcmDecoder = false) =>
         engine != DecoderEngine.FFmpegSoftwareDecoder ? DecoderName(engine)
         : trueHdDecoder && codecName?.Contains("truehd", StringComparison.OrdinalIgnoreCase) == true ? "MLP (Rust)"
         : flacDecoder && codecName?.Contains("flac", StringComparison.OrdinalIgnoreCase) == true ? "FLAC (Rust)"
@@ -407,5 +407,6 @@ internal static class FfmpegSource
         : vorbisDecoder && codecName?.Contains("vorbis", StringComparison.OrdinalIgnoreCase) == true ? "Vorbis (Rust)"
         : alacDecoder && codecName?.Contains("alac", StringComparison.OrdinalIgnoreCase) == true ? "ALAC (Rust)"
         : mp2Decoder && codecName is not null && (codecName.Contains("mp2", StringComparison.OrdinalIgnoreCase) || codecName.Contains("mp1", StringComparison.OrdinalIgnoreCase)) ? "MPEG audio (Rust)"
+        : pcmDecoder && codecName?.StartsWith("pcm_", StringComparison.OrdinalIgnoreCase) == true ? "PCM (Rust)"
         : DecoderName(engine);
 }
