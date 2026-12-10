@@ -23,6 +23,7 @@ pub mod codecpar;
 mod d3d12;
 pub mod decode_probe;
 pub mod demux;
+mod demux_ts;
 pub mod dts_probe;
 #[cfg(windows)]
 mod engine;
