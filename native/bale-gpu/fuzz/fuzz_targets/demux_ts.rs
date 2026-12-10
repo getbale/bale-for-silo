@@ -1,7 +1,9 @@
 #![no_main]
 //! demux_ts over arbitrary bytes: open, read every packet, seek (keyframe and any) and read on,
 //! all on a seekable source, or forward-only when the first byte is odd (where seeking must fail
-//! without a backward read). A panic, a hang or runaway memory is a finding.
+//! without a backward read). With bit 1 of the first byte set, every PSI section that fits in its
+//! packet gets a valid CRC first, so mutated PAT/PMT sections reach the parser instead of stopping
+//! at the CRC check. A panic, a hang or runaway memory is a finding.
 //!
 //! Run from native/bale-gpu/fuzz: `cargo +nightly fuzz run demux_ts -- -rss_limit_mb=512`.
 
@@ -43,6 +45,49 @@ impl Source for Mem {
     }
 }
 
+fn crc32_mpeg(d: &[u8]) -> u32 {
+    let mut c = 0xFFFF_FFFFu32;
+    for &b in d {
+        c ^= (b as u32) << 24;
+        for _ in 0..8 {
+            c = if c & 0x8000_0000 != 0 {
+                (c << 1) ^ 0x04C1_1DB7
+            } else {
+                c << 1
+            };
+        }
+    }
+    c
+}
+
+/// Rewrites the CRC of each section that starts and ends inside one 188-byte packet (packets
+/// counted from offset 0, whatever the stream's real packet size).
+fn fix_crcs(b: &mut [u8]) {
+    for p in b.chunks_exact_mut(188) {
+        if p[0] != 0x47 || p[1] & 0x40 == 0 {
+            continue;
+        }
+        let afc = (p[3] >> 4) & 3;
+        let mut o = 4;
+        if afc & 2 != 0 {
+            o += 1 + p[4] as usize;
+        }
+        if afc & 1 == 0 || o >= 188 {
+            continue;
+        }
+        let at = o + 1 + p[o] as usize;
+        if at + 3 > 188 {
+            continue;
+        }
+        let len = 3 + ((((p[at + 1] & 0x0F) as usize) << 8) | p[at + 2] as usize);
+        if len < 8 || at + len > 188 {
+            continue;
+        }
+        let crc = crc32_mpeg(&p[at..at + len - 4]);
+        p[at + len - 4..at + len].copy_from_slice(&crc.to_be_bytes());
+    }
+}
+
 fn drain(d: &mut TsDemuxer<Mem>, max: usize) {
     for _ in 0..max {
         match d.read_packet() {
@@ -62,14 +107,19 @@ fuzz_target!(|data: &[u8]| {
     }
     let forward = data[0] & 1 == 1;
     let pick = data[1];
+    let mut bytes = data[2..].to_vec();
+    if data[0] & 2 != 0 {
+        fix_crcs(&mut bytes);
+    }
     let src = Mem {
-        data: data[2..].to_vec(),
+        data: bytes,
         forward,
         end: 0,
     };
     // A small limit so the oversized-PES path runs often.
     let opts = Options {
         max_packet_bytes: if pick & 0x80 != 0 { 4096 } else { 1 << 20 },
+        max_buffered_bytes: if pick & 0x40 != 0 { 64 << 10 } else { 64 << 20 },
     };
     let Ok(mut d) = TsDemuxer::open(src, opts) else {
         return;
