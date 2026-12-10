@@ -807,6 +807,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
+    public void DolbyReopenOffParsesDescribesAndClears()
+    {
+        // Release reopens on an unfed pick into Dolby on the system decoder; dolbyreopen=off runs the MF switch (A/B).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbyreopen"] = "off" }, out var set));
+            Assert.True(set.DolbyReopenOff);
+            Assert.Contains(" dolbyreopen=off", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var bad in new[] { "0", "1", "", "reopen" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbyreopen"] = bad }, out var rejected), bad);
+                Assert.Same(before, rejected);
+            }
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbyreopen"] = "on" }, out var on));
+            Assert.False(on.DolbyReopenOff);
+            Assert.DoesNotContain("dolbyreopen", on.Description);
+            Assert.Contains("[dolbyreopen=on|off|default]", DebugFfmpegInputTuning.Usage);
+            // Read only in debug builds, after the release decision.
+            var player = Read("PlayerPage.Media.cs.txt").ReplaceLineEndings("\n");
+            var target = player[player.IndexOf("private static int? DolbyReopenTarget(", StringComparison.Ordinal)..];
+            target = target[..target.IndexOf("\n    }\n", StringComparison.Ordinal)];
+            Assert.True(target.IndexOf("PlaybackDolbyReopen.ShouldReopen(", StringComparison.Ordinal)
+                < target.IndexOf("#if DEBUG_SERVER\n            // ffmpeg-tune dolbyreopen=off", StringComparison.Ordinal));
+            Assert.Contains("Log.Info(\"player: audio reopen skipped (debug dolbyreopen=off)\");", target);
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbyreopen"] = "default" }, out _); }
+    }
+
+    [Fact]
     public void StartStackAndCodecParParseDescribeClearAndSetTheWrapperKeys()
     {
         // Wrapper bale.126 bale_debug_start_stack=N (1..64) and bale.125 bale_codecpar=1: debug opt-ins, release leaves both unset.

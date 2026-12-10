@@ -1093,7 +1093,16 @@ public sealed partial class PlayerPage
             var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg: true);
             var current = media.FedAudioIndex ?? player.SelectedAudioIndex;
             if (index < 0 || index >= mounted.Length || current == index) return null;
-            return PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, media.SystemDolby, fed: false) ? current : null;
+            if (!PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, media.SystemDolby, fed: false)) return null;
+#if DEBUG_SERVER
+            // ffmpeg-tune dolbyreopen=off: the old MF switch, for an A/B (release always reopens).
+            if (attempt.FfmpegTuning.DolbyReopenOff)
+            {
+                Log.Info("player: audio reopen skipped (debug dolbyreopen=off)");
+                return null;
+            }
+#endif
+            return current;
         }
         catch (Exception)
         {
