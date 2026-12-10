@@ -11,6 +11,8 @@ struct Mem {
     forward: bool,
     end: u64,
     backward: bool,
+    /// Seekable but `size()` is None.
+    hide_size: bool,
 }
 
 impl Mem {
@@ -20,6 +22,7 @@ impl Mem {
             forward,
             end: 0,
             backward: false,
+            hide_size: false,
         }
     }
 }
@@ -41,7 +44,7 @@ impl Source for Mem {
     }
 
     fn size(&self) -> Option<u64> {
-        (!self.forward).then_some(self.data.len() as u64)
+        (!self.forward && !self.hide_size).then_some(self.data.len() as u64)
     }
 
     fn seekable(&self) -> bool {
@@ -282,6 +285,7 @@ fn continuity_gap_flags_one_packet_corrupt() {
 fn oversized_pes_is_dropped_with_a_limit_error_and_reading_goes_on() {
     let opts = Options {
         max_packet_bytes: 1000,
+        ..Options::default()
     };
     // The keyframes (about 1.8 KB) are over the limit, the other frames are not. A PES dropped
     // during the probe does not fail open.
@@ -497,17 +501,17 @@ fn pes_header_fields() {
 
 #[test]
 fn timestamp_wrap_rules() {
-    let mut p = parser::Parser::new(1 << 20);
+    let mut p = parser::Parser::new(1 << 20, 1 << 26);
     // First timestamp far from the wrap: later values past it get + 2^33.
     assert_eq!(p.unwrap_ts(1 << 32), 1 << 32);
     assert_eq!(p.unwrap_ts((1 << 32) - 9000), (1 << 32) - 9000);
     // A jump back by more than half the range is a wrap.
     assert_eq!(p.unwrap_ts(5), 5 + (1 << 33));
-    let mut p = parser::Parser::new(1 << 20);
+    let mut p = parser::Parser::new(1 << 20, 1 << 26);
     let near = (1i64 << 33) - 90000 * 10;
     assert_eq!(p.unwrap_ts(near), near - (1 << 33));
     assert_eq!(p.unwrap_ts(100), 100);
-    let mut p = parser::Parser::new(1 << 20);
+    let mut p = parser::Parser::new(1 << 20, 1 << 26);
     let late = (1i64 << 33) - 90000 * 100;
     assert_eq!(p.unwrap_ts(late), late);
     assert_eq!(p.unwrap_ts(100), 100 + (1 << 33));
@@ -530,4 +534,353 @@ fn oversized_pes_while_reading_is_a_limit_error() {
     // Packets queued by the probe still come out; every later keyframe is dropped with an error.
     assert!(limits >= 1);
     assert!(video < 50 && video > 0);
+}
+
+// ---------------------------------------------------------------- synthetic streams (review fixes)
+
+/// A minimal TS muxer for hand-built streams.
+struct Mux {
+    out: Vec<u8>,
+    cc: Vec<u8>,
+}
+
+impl Mux {
+    fn new() -> Self {
+        Self {
+            out: Vec::new(),
+            cc: vec![0; 8192],
+        }
+    }
+
+    /// One transport packet; `data` at most 184 bytes (182 with `rai`), the rest stuffed.
+    fn packet(&mut self, pid: u16, pusi: bool, rai: bool, data: &[u8]) {
+        let cc = self.cc[pid as usize];
+        self.cc[pid as usize] = (cc + 1) & 0x0F;
+        let mut p = vec![0x47, (u8::from(pusi) << 6) | (pid >> 8) as u8, pid as u8];
+        if data.len() < 184 || rai {
+            p.push(0x30 | cc);
+            let af = 183 - data.len();
+            p.push(af as u8);
+            if af > 0 {
+                p.push(if rai { 0x40 } else { 0 });
+                p.resize(p.len() + af - 1, 0xFF);
+            }
+        } else {
+            p.push(0x10 | cc);
+        }
+        p.extend_from_slice(data);
+        assert_eq!(p.len(), 188);
+        self.out.extend(p);
+    }
+
+    /// A payload split over packets of `pid` (PSI: give it with the pointer field).
+    fn stream(&mut self, pid: u16, mut data: &[u8], rai: bool) {
+        let mut first = true;
+        while !data.is_empty() || first {
+            let room = if first && rai { 182 } else { 184 };
+            let n = data.len().min(room);
+            self.packet(pid, first, first && rai, &data[..n]);
+            data = &data[n..];
+            first = false;
+        }
+    }
+
+    fn section(&mut self, pid: u16, sec: &[u8]) {
+        let mut d = vec![0];
+        d.extend_from_slice(sec);
+        self.stream(pid, &d, false);
+    }
+}
+
+fn section(table: u8, ext: u16, version: u8, body: &[u8]) -> Vec<u8> {
+    let len = 5 + body.len() + 4;
+    let mut s = vec![
+        table,
+        0xB0 | (len >> 8) as u8,
+        len as u8,
+        (ext >> 8) as u8,
+        ext as u8,
+        0xC1 | (version << 1),
+        0,
+        0,
+    ];
+    s.extend_from_slice(body);
+    let crc = crc32_mpeg(&s);
+    s.extend(crc.to_be_bytes());
+    s
+}
+
+fn pat(programs: &[(u16, u16)]) -> Vec<u8> {
+    let mut b = Vec::new();
+    for &(num, pid) in programs {
+        b.extend([
+            (num >> 8) as u8,
+            num as u8,
+            0xE0 | (pid >> 8) as u8,
+            pid as u8,
+        ]);
+    }
+    section(0, 1, 0, &b)
+}
+
+fn pmt(program: u16, version: u8, streams: &[(u8, u16)]) -> Vec<u8> {
+    let pcr = streams.first().map_or(0x1FFF, |s| s.1);
+    let mut b = vec![0xE0 | (pcr >> 8) as u8, pcr as u8, 0xF0, 0];
+    for &(st, pid) in streams {
+        b.extend([st, 0xE0 | (pid >> 8) as u8, pid as u8, 0xF0, 0]);
+    }
+    section(2, program, version, &b)
+}
+
+fn ts_bytes(prefix: u8, v: i64) -> [u8; 5] {
+    [
+        (prefix << 4) | (((v >> 29) & 0x0E) as u8) | 1,
+        (v >> 22) as u8,
+        ((v >> 14) as u8 & 0xFE) | 1,
+        (v >> 7) as u8,
+        ((v << 1) as u8) | 1,
+    ]
+}
+
+/// A PES with a pts (= dts); `bounded` writes its length, else 0 (open-ended video PES).
+fn pes(sid: u8, pts: i64, body: &[u8], bounded: bool) -> Vec<u8> {
+    let len = 3 + 5 + body.len();
+    let len = if bounded && len <= 0xFFFF { len } else { 0 };
+    let mut p = vec![0, 0, 1, sid, (len >> 8) as u8, len as u8, 0x80, 0x80, 5];
+    p.extend(ts_bytes(2, pts));
+    p.extend_from_slice(body);
+    p
+}
+
+fn open_with(data: Vec<u8>, opts: Options) -> Result<TsDemuxer<Mem>, Error> {
+    TsDemuxer::open(Mem::new(data, false), opts)
+}
+
+#[test]
+fn short_pmt_section_with_a_valid_crc_is_skipped() {
+    // section_length 9: nothing after the PCR PID, not even program_info_length.
+    let mut short = vec![2, 0xB0, 9, 0, 1, 0xC1, 0, 0, 0xE1];
+    let crc = crc32_mpeg(&short);
+    short.extend(crc.to_be_bytes());
+    let mut m = Mux::new();
+    m.section(0, &pat(&[(1, 0x1000)]));
+    m.section(0x1000, &short);
+    for k in 0..20 {
+        m.stream(
+            0x100,
+            &pes(0xE0, 90000 + k * 3600, &[0x55; 300], false),
+            false,
+        );
+    }
+    assert!(matches!(
+        open_with(m.out, Options::default()),
+        Err(Error::Data(_))
+    ));
+
+    // The same section as a new PMT version in the tail (read by the duration estimate).
+    let mut m = Mux::new();
+    m.section(0, &pat(&[(1, 0x1000)]));
+    m.section(0x1000, &pmt(1, 0, &[(0x02, 0x100)]));
+    for k in 0..2000 {
+        m.stream(
+            0x100,
+            &pes(0xE0, 90000 + k * 3600, &[0x55; 300], false),
+            false,
+        );
+    }
+    short[5] = 0xC1 | (1 << 1);
+    let n = short.len();
+    let crc = crc32_mpeg(&short[..n - 4]);
+    short[n - 4..].copy_from_slice(&crc.to_be_bytes());
+    m.section(0x1000, &short);
+    for k in 2000..2010 {
+        m.stream(
+            0x100,
+            &pes(0xE0, 90000 + k * 3600, &[0x55; 300], false),
+            false,
+        );
+    }
+    let mut d = open_with(m.out, Options::default()).expect("open");
+    assert_eq!(d.tracks().len(), 1);
+    assert!(d.format().duration > 0);
+    assert_eq!(read_all(&mut d).len(), 2010);
+}
+
+#[test]
+fn many_open_ended_pes_stay_inside_the_total_budget() {
+    // 20 MPEG-2 video PIDs, each an open-ended PES of about 130 KB, interleaved: 2.6 MB in
+    // assembly at once against a 1 MiB budget.
+    let pids: Vec<u16> = (0..20).map(|i| 0x100 + i).collect();
+    let streams: Vec<(u8, u16)> = pids.iter().map(|&p| (0x02, p)).collect();
+    let mut m = Mux::new();
+    m.section(0, &pat(&[(1, 0x1000)]));
+    m.section(0x1000, &pmt(1, 0, &streams));
+    for round in 0..3i64 {
+        for &p in &pids {
+            m.packet(
+                p,
+                true,
+                false,
+                &pes(0xE0, 90000 + round * 3600, &[0x55; 170], false),
+            );
+        }
+        for _ in 0..700 {
+            for &p in &pids {
+                m.packet(p, false, false, &[0x55; 184]);
+            }
+        }
+    }
+    let max = 1 << 20;
+    let opts = Options {
+        max_buffered_bytes: max,
+        ..Options::default()
+    };
+    let mut d = open_with(m.out, opts).expect("open");
+    assert!(d.parser.budget.live <= max);
+    let (mut packets, mut limits) = (0, 0);
+    loop {
+        match d.read_packet() {
+            Ok(Some(_)) => packets += 1,
+            Ok(None) => break,
+            Err(Error::Limit) => limits += 1,
+            Err(e) => panic!("{e}"),
+        }
+        assert!(d.parser.budget.live <= max, "{}", d.parser.budget.live);
+    }
+    // Without a total budget all 60 PES would come out; with it only the few that fit.
+    assert!(packets < 60, "{packets}");
+    let _ = limits;
+}
+
+#[test]
+fn a_large_pes_buffer_shrinks_back_once_done() {
+    let mut m = Mux::new();
+    m.section(0, &pat(&[(1, 0x1000)]));
+    m.section(0x1000, &pmt(1, 0, &[(0x02, 0x100)]));
+    m.packet(0x100, true, false, &pes(0xE0, 90000, &[0x55; 170], false));
+    for _ in 0..(3 << 20) / 184 {
+        m.packet(0x100, false, false, &[0x55; 184]);
+    }
+    for k in 1..6 {
+        m.stream(
+            0x100,
+            &pes(0xE0, 90000 + k * 3600, &[0x55; 300], false),
+            false,
+        );
+    }
+    let mut d = open(m.out, false);
+    let pk = read_all(&mut d);
+    assert_eq!(pk.len(), 6);
+    assert!(pk[0].data.len() > 3_000_000);
+    assert!(
+        d.parser.budget.live <= parser::KEEP_CAP + (64 << 10),
+        "{}",
+        d.parser.budget.live
+    );
+}
+
+/// Open-GOP H.264 as broadcast sends it: no IDR at all, random_access_indicator on every 10th
+/// PES (with SPS/PPS), one access unit per PES, 3600 apart.
+fn open_gop_h264(count: i64) -> Vec<u8> {
+    const AUD: &[u8] = &[0, 0, 0, 1, 9, 0xF0];
+    const SPS: &[u8] = &[0, 0, 0, 1, 0x67, 0x42, 0, 0x1E, 0x95, 0xA8];
+    const PPS: &[u8] = &[0, 0, 0, 1, 0x68, 0xCE, 0x38, 0x80];
+    const SLICE: &[u8] = &[0, 0, 0, 1, 0x41, 0x9A, 0x55, 0x55, 0x55, 0x55];
+    let mut m = Mux::new();
+    m.section(0, &pat(&[(1, 0x1000)]));
+    m.section(0x1000, &pmt(1, 0, &[(0x1B, 0x100)]));
+    for k in 0..count {
+        let rai = k % 10 == 0;
+        let mut au = AUD.to_vec();
+        if rai {
+            au.extend_from_slice(SPS);
+            au.extend_from_slice(PPS);
+        }
+        au.extend_from_slice(SLICE);
+        au.resize(au.len() + 400, 0x55);
+        m.stream(0x100, &pes(0xE0, 90000 + k * 3600, &au, false), rai);
+    }
+    m.out
+}
+
+#[test]
+fn keyframe_seek_without_idr_ends_the_wait_at_the_landing_point() {
+    let mut d = open(open_gop_h264(400), false);
+    let all = read_all(&mut open(open_gop_h264(400), false));
+    assert!(all.iter().all(|p| !p.key));
+    let target = 90000 + 125 * 3600;
+    d.seek(None, target, SeekMode::Keyframe).unwrap();
+    let after = read_all(&mut d);
+    // Lands on the random-access PES at or before the target (k = 120).
+    assert_eq!(after[0].pts, 90000 + 120 * 3600);
+    assert_eq!(after.len(), 400 - 120);
+
+    // A landing point the wait does not recognise still ends it after 10 s of stream time
+    // (250 frames of 3600).
+    d.seek(None, target, SeekMode::Keyframe).unwrap();
+    d.wait_key.as_mut().unwrap().land = -5;
+    let after = read_all(&mut d);
+    assert_eq!(after[0].pts, 90000 + (120 + 250) * 3600);
+}
+
+#[test]
+fn seek_without_a_known_size_is_an_error() {
+    let mut src = Mem::new(fixture("ts_h264_aac.ts"), false);
+    src.hide_size = true;
+    let mut d = TsDemuxer::open(src, Options::default()).expect("open");
+    assert_eq!(d.format().duration, NOPTS);
+    assert!(matches!(
+        d.seek(None, 200_000, SeekMode::Keyframe),
+        Err(Error::Seek)
+    ));
+    assert!(matches!(
+        d.seek(Some(0), 200_000, SeekMode::Any),
+        Err(Error::Seek)
+    ));
+    // Reading goes on from where it was.
+    assert_eq!(read_all(&mut d).len(), 145);
+}
+
+#[test]
+fn pat_keeps_at_most_64_programs() {
+    let programs: Vec<(u16, u16)> = (1..=200).map(|n| (n, 0x1000 + n)).collect();
+    let mut m = Mux::new();
+    m.section(0, &pat(&programs));
+    // Program 1 is kept, program 200 is past the cap: its stream never appears.
+    m.section(0x1001, &pmt(1, 0, &[(0x02, 0x100)]));
+    m.section(0x1000 + 200, &pmt(200, 0, &[(0x02, 0x200)]));
+    for k in 0..10 {
+        m.stream(
+            0x100,
+            &pes(0xE0, 90000 + k * 3600, &[0x55; 300], false),
+            false,
+        );
+        m.stream(
+            0x200,
+            &pes(0xE0, 90000 + k * 3600, &[0x55; 300], false),
+            false,
+        );
+    }
+    let d = open(m.out, false);
+    assert_eq!(d.parser.program_count(), 64);
+    assert_eq!(d.tracks().len(), 1);
+    assert_eq!(d.tracks()[0].pid, 0x100);
+}
+
+#[test]
+fn the_tail_parse_keeps_a_pending_limit_error() {
+    let mut d = open(fixture("ts_h264_aac.ts"), false);
+    d.parser.error = Some(parser::ParseError::Limit);
+    d.estimate_duration().unwrap();
+    // Reported once, after the packets already queued before it.
+    let (mut packets, mut limits) = (0, 0);
+    loop {
+        match d.read_packet() {
+            Ok(Some(_)) => packets += 1,
+            Ok(None) => break,
+            Err(Error::Limit) => limits += 1,
+            Err(e) => panic!("{e}"),
+        }
+    }
+    assert_eq!((limits, packets), (1, 145));
 }
