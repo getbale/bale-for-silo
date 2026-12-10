@@ -275,10 +275,13 @@ fn expected_difference(
         // FFmpeg's MP3 parser replaces the last block's BlockDuration with the frame duration; we keep the
         // container's (the decoder trims with discard_padding either way).
         ("mp3", "duration") if last_of_stream => Some("MP3 BlockDuration"),
-        _ => {
-            let _ = file;
-            None
-        }
+        // Matroska VFW (V_MS/VFW/FOURCC): FFmpeg reads the block timestamps as dts and leaves the pts of some
+        // frames unset; bale_demux hands out the block timestamp as pts (bale_demux.h).
+        ("mpeg4", "pts") if file.contains("vfw_") => Some("VFW pts"),
+        // Millisecond timestamps remuxed into MPEG-TS (2970/3060-tick steps): FFmpeg's packet duration is one frame
+        // at the SPS frame rate, bale_demux's the smallest dts step (the stream timings still match, see timing.tsv).
+        ("h264", "duration") if file.contains("ms_jitter") => Some("TS ms-jitter frame duration"),
+        _ => None,
     }
 }
 
@@ -422,10 +425,18 @@ fn seek_matches_ffprobe() {
                 }
                 continue;
             }
-            let got: Vec<(u32, Option<i64>, bool, String)> = (0..want.len())
+            let mut got: Vec<(u32, Option<i64>, bool, String)> = (0..want.len())
                 .filter_map(|_| d.next())
                 .map(|p| (p.stream, p.pts, p.key, format!("{:08x}", p.crc)))
                 .collect();
+            if name.contains("vfw_") {
+                // VFW (stream 0): FFmpeg leaves some pts unset (expected_difference); the rest must match.
+                for (g, w) in got.iter_mut().zip(&want) {
+                    if w.1.is_none() && g.0 == 0 {
+                        g.1 = None;
+                    }
+                }
+            }
             assert_eq!(got, want, "{name}: seek {sec}");
         }
     }
@@ -447,6 +458,23 @@ fn streams_match_ffprobe() {
         }
         assert_eq!(f.nb_tracks.to_string(), fr[2], "{name}: stream count");
         assert_eq!(f.nb_chapters.to_string(), fr[3], "{name}: chapter count");
+        // Stream timings in ticks (start_pts, duration_ts), FFmpeg's rules after find_stream_info.
+        let tick = |v: i64| {
+            if v == i64::MIN {
+                "-".to_string()
+            } else {
+                v.to_string()
+            }
+        };
+        for r in tsv(&name, "timing") {
+            let i: u32 = r[0].parse().unwrap();
+            let t = d.track(i);
+            assert_eq!(
+                (tick(t.start_time), tick(t.duration)),
+                (r[1].clone(), r[2].clone()),
+                "{name} stream {i}: start_pts, duration_ts"
+            );
+        }
         for r in tsv(&name, "streams") {
             let i: u32 = r[0].parse().unwrap();
             let t = d.track(i);
@@ -513,10 +541,7 @@ fn streams_match_ffprobe() {
                 "{ctx}: initial padding"
             );
             let start = t.start_time as f64 * t.time_base_num as f64 / t.time_base_den as f64;
-            // Subtitles get the format start (bale_demux.h); FFmpeg probes their first packet.
-            if t.kind != 3 {
-                assert_eq!(format!("{start:.6}"), r[11], "{ctx}: start");
-            }
+            assert_eq!(format!("{start:.6}"), r[11], "{ctx}: start");
             assert_eq!(
                 (
                     (t.disposition & 1).to_string(),

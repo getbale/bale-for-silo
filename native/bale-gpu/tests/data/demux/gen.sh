@@ -1,7 +1,7 @@
 #!/bin/bash
 # Small synthetic Matroska/WebM fixtures for bale_gpu's demuxer A/B (tests/demux_ab.rs) and their ffprobe
 # references. testsrc2 + sine only (made here with ffmpeg and mkvmerge); no real media.
-# References (ffprobe 9.0.2), tab-separated, "-" for N/A:
+# References (ffprobe 9.0.2, written by refs.sh), tab-separated, "-" for N/A:
 #   <f>.packets.tsv  stream pts duration size key crc32 pos skip_samples discard_padding
 #   <f>.seek.tsv     sec stream pts key crc32   (ffprobe -read_intervals sec%+#12: av_seek_frame BACKWARD)
 #   <f>.streams.tsv  index type codec time_base width height rate channels extradata_size extradata_crc32
@@ -36,28 +36,17 @@ mkvmerge -q -o mkvmerge_vorbis_laced.mkv vp9_vorbis.webm
 mkvmerge -q -o mkvmerge_aac_laced.mkv h264_aac_subs.mkv
 mkvmerge -q --no-cues -o mkvmerge_nocues.mkv h264_aac_subs.mkv
 mkvmerge -q -o mkvmerge_mp3_laced.mkv h264_mp3.mkv
-rm -f subs.srt subs.ass chapters.txt blob.ttf cover.jpg
+# Timing rules (bale_demux.h): PGS tracks FFmpeg reads on for (one seen at 1.2 s, one only after its 5 s
+# analyze window), VFW MPEG-4 (no pts at probe, VOL header as extradata) and MPEG-2 without CodecPrivate.
+python3 -I supgen.py early.sup 64 48 1200 3000
+python3 -I supgen.py late.sup 64 48 6500
+"${FF[@]}" -f lavfi -i testsrc2=size=64x48:rate=25:duration=7 -c:v libx264 -preset veryfast -g 25 -bf 3 -pix_fmt yuv420p \
+  -b:v 20k v7.mkv
+mkvmerge -q -o pgs_late.mkv v7.mkv --language 0:eng early.sup --language 0:ger late.sup
+"${FF[@]}" "${V[@]}" -f lavfi -i sine=d=2 -c:v mpeg4 -vtag XVID -bf 2 -g 25 -c:a libmp3lame -b:a 32k vfw.avi
+mkvmerge -q -o vfw_mpeg4.mkv vfw.avi
+"${FF[@]}" "${V[@]}" -c:v mpeg2video -flags -global_header -g 50 mpeg2_inband.mkv
+rm -f subs.srt subs.ass chapters.txt blob.ttf cover.jpg early.sup late.sup v7.mkv vfw.avi
+./refs.sh
 
-NA='def n: if . == null or . == "N/A" then "-" else tostring end;'
-for f in *.mkv *.webm; do
-  ffprobe -v error -show_data_hash CRC32 -show_packets \
-    -show_entries 'packet=stream_index,pts,duration,size,flags,pos,data_hash:packet_side_data' -of json "$f" |
-    jq -r "$NA"' .packets[] | ((.side_data_list // []) | map(select(.side_data_type == "Skip Samples"))[0] // {}) as $s |
-      [.stream_index, (.pts|n), (.duration // 0), .size, (if (.flags|test("K")) then 1 else 0 end),
-       (.data_hash|sub("CRC32:";"")), (.pos|n), ($s.skip_samples // 0), ($s.discard_padding // 0)] | @tsv' > "$f.packets.tsv"
-  : > "$f.seek.tsv"
-  for s in 0.5 1.5; do
-    ffprobe -v error -read_intervals "$s%+#12" -show_data_hash CRC32 -show_entries packet=stream_index,pts,flags,data_hash \
-      -of json "$f" | jq -r --arg s "$s" "$NA"' .packets[] | [$s, .stream_index, (.pts|n),
-      (if (.flags|test("K")) then 1 else 0 end), (.data_hash|sub("CRC32:";""))] | @tsv' >> "$f.seek.tsv"
-  done
-  ffprobe -v error -show_data_hash CRC32 -show_streams -show_format -show_chapters -of json "$f" > "$f.json.tmp"
-  jq -r "$NA"' .streams[] | [.index, .codec_type, (.codec_name|n), (.time_base|n), (.width|n), (.height|n),
-    (.sample_rate|n), (.channels|n), (.extradata_size // 0), ((.extradata_hash // "-")|sub("CRC32:";"")),
-    (.initial_padding // 0), (.start_time|n), (.disposition.default // 0), (.disposition.forced // 0),
-    (.tags.language|n), (.tags.title|n)] | @tsv' "$f.json.tmp" > "$f.streams.tsv"
-  jq -r "$NA"' [(.format.start_time|n), (.format.duration|n), .format.nb_streams, (.chapters|length)] | @tsv' \
-    "$f.json.tmp" > "$f.format.tsv"
-  rm "$f.json.tmp"
-done
 ls -l

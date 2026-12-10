@@ -538,14 +538,14 @@ fn oversized_pes_while_reading_is_a_limit_error() {
 
 // ---------------------------------------------------------------- synthetic streams (review fixes)
 
-/// A minimal TS muxer for hand-built streams.
-struct Mux {
-    out: Vec<u8>,
+/// A minimal TS muxer for hand-built streams (also used by the shared layer's tests).
+pub(crate) struct Mux {
+    pub(crate) out: Vec<u8>,
     cc: Vec<u8>,
 }
 
 impl Mux {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             out: Vec::new(),
             cc: vec![0; 8192],
@@ -574,7 +574,7 @@ impl Mux {
     }
 
     /// A payload split over packets of `pid` (PSI: give it with the pointer field).
-    fn stream(&mut self, pid: u16, mut data: &[u8], rai: bool) {
+    pub(crate) fn stream(&mut self, pid: u16, mut data: &[u8], rai: bool) {
         let mut first = true;
         while !data.is_empty() || first {
             let room = if first && rai { 182 } else { 184 };
@@ -585,7 +585,7 @@ impl Mux {
         }
     }
 
-    fn section(&mut self, pid: u16, sec: &[u8]) {
+    pub(crate) fn section(&mut self, pid: u16, sec: &[u8]) {
         let mut d = vec![0];
         d.extend_from_slice(sec);
         self.stream(pid, &d, false);
@@ -610,7 +610,7 @@ fn section(table: u8, ext: u16, version: u8, body: &[u8]) -> Vec<u8> {
     s
 }
 
-fn pat(programs: &[(u16, u16)]) -> Vec<u8> {
+pub(crate) fn pat(programs: &[(u16, u16)]) -> Vec<u8> {
     let mut b = Vec::new();
     for &(num, pid) in programs {
         b.extend([
@@ -621,6 +621,23 @@ fn pat(programs: &[(u16, u16)]) -> Vec<u8> {
         ]);
     }
     section(0, 1, 0, &b)
+}
+
+/// A PMT whose streams carry descriptors: (stream_type, PID, descriptor loop bytes).
+pub(crate) fn pmt_desc(program: u16, streams: &[(u8, u16, &[u8])]) -> Vec<u8> {
+    let pcr = streams.first().map_or(0x1FFF, |s| s.1);
+    let mut b = vec![0xE0 | (pcr >> 8) as u8, pcr as u8, 0xF0, 0];
+    for &(st, pid, d) in streams {
+        b.extend([
+            st,
+            0xE0 | (pid >> 8) as u8,
+            pid as u8,
+            0xF0 | (d.len() >> 8) as u8,
+            d.len() as u8,
+        ]);
+        b.extend_from_slice(d);
+    }
+    section(2, program, 0, &b)
 }
 
 fn pmt(program: u16, version: u8, streams: &[(u8, u16)]) -> Vec<u8> {
@@ -643,7 +660,7 @@ fn ts_bytes(prefix: u8, v: i64) -> [u8; 5] {
 }
 
 /// A PES with a pts (= dts); `bounded` writes its length, else 0 (open-ended video PES).
-fn pes(sid: u8, pts: i64, body: &[u8], bounded: bool) -> Vec<u8> {
+pub(crate) fn pes(sid: u8, pts: i64, body: &[u8], bounded: bool) -> Vec<u8> {
     let len = 3 + 5 + body.len();
     let len = if bounded && len <= 0xFFFF { len } else { 0 };
     let mut p = vec![0, 0, 1, sid, (len >> 8) as u8, len as u8, 0x80, 0x80, 5];
@@ -883,4 +900,24 @@ fn the_tail_parse_keeps_a_pending_limit_error() {
         }
     }
     assert_eq!((limits, packets), (1, 145));
+}
+
+#[test]
+fn ffmpeg_frame_arithmetic() {
+    use super::parser::{add_stable, std_frame_dur};
+    // av_add_stable with 44.1 kHz AAC frames (ffprobe on ts_ms_jitter_aac44.ts).
+    let mut ts = 129960;
+    let mut got = Vec::new();
+    for _ in 0..5 {
+        ts = add_stable(ts, 1024, 44100);
+        got.push(ts);
+    }
+    assert_eq!(got, [132050, 134140, 136230, 138320, 140409]);
+    assert_eq!(add_stable(1000, 1152, 48000), 1000 + 2160);
+    // r_frame_rate: 2999/3000 jitter and 2970/3060 millisecond steps are 30 fps; 23.976 rounds down; a PES of
+    // seven frames keeps its step.
+    assert_eq!(std_frame_dur(2999, 2999 * 3 + 3000 * 3, 6), 3000);
+    assert_eq!(std_frame_dur(2970, 2970 * 2 + 3060, 3), 3000);
+    assert_eq!(std_frame_dur(3753, 3753 * 2 + 3754 * 2, 4), 3753);
+    assert_eq!(std_frame_dur(21000, 21000 * 4, 4), 21000);
 }

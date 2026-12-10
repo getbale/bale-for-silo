@@ -308,6 +308,13 @@ fn streams(d: &Demux) -> String {
             let s = t.start_time as f64 * t.time_base_num as f64 / t.time_base_den as f64;
             let _ = write!(o, ",\"start_time\":\"{s:.6}\"");
         }
+        // ffprobe's integer fields (time base ticks), absent for N/A as ffprobe omits them.
+        if t.start_time != i64::MIN {
+            let _ = write!(o, ",\"start_pts\":{}", t.start_time);
+        }
+        if t.duration != i64::MIN {
+            let _ = write!(o, ",\"duration_ts\":{}", t.duration);
+        }
         let dsp = t.disposition;
         let _ = write!(
             o,

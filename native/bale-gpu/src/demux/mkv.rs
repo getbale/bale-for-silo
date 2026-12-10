@@ -654,6 +654,7 @@ impl Mkv {
             info.title = t.name.as_ref().and_then(|n| CString::new(n.as_str()).ok());
             info.extradata = codec::extradata(&t.codec_id, &t.codec_private);
             info.codec_tag = codec::codec_tag(&t.codec_id, &t.codec_private);
+            info.ms_compat = t.codec_id == "V_MS/VFW/FOURCC";
             if !t.encodings.is_empty() {
                 info.flags |= TRACK_ENCODED;
             }

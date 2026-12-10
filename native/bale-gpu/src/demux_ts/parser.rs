@@ -114,6 +114,69 @@ impl Pool {
     }
 }
 
+/// FFmpeg's end-of-file estimate gives a raw video PES the duration of one frame at the stream's
+/// r_frame_rate, rounded down; r_frame_rate is the standard rate (multiples of 1/12 fps up to 30, whole
+/// rates to 60, 80/120/240 and the NTSC 24/30/60/12/15/48 x 1000/1001) its dts steps fit best. Here: the
+/// standard rate closest to the mean PES step (`sum` / `n`), if within 0.1% (2999/3000-tick jitter and
+/// 2970/3060 steps from millisecond timestamps are 30 fps); otherwise the smallest step `min` (PES that carry
+/// several frames: FFmpeg's rate then follows the PES, measured).
+pub fn std_frame_dur(min: i64, sum: i64, n: i64) -> i64 {
+    if min <= 0 || sum <= 0 || n <= 0 {
+        return min;
+    }
+    // Rates as value / (12 * 1001) fps, FFmpeg's get_std_framerate.
+    let rates = (0..30 * 12)
+        .map(|i| (i + 1) * 1001)
+        .chain((0..30).map(|i| (i + 31) * 1001 * 12))
+        .chain([80, 120, 240].map(|r| r * 1001 * 12))
+        .chain([24, 30, 60, 12, 15, 48].map(|r| r * 1000 * 12));
+    // One frame at rate r is NUM / r ticks; |mean - NUM/r| = |sum * r - NUM * n| / (n * r).
+    const NUM: i128 = 90000 * 12 * 1001;
+    let (sum, n) = (sum as i128, n as i128);
+    let snap = |sum: i128, n: i128| {
+        let mut best: Option<(i64, i128)> = None;
+        for r in rates.clone() {
+            let err = (sum * r as i128 - NUM * n).abs();
+            if best.is_none_or(|(br, be)| err * (br as i128) < be * r as i128) {
+                best = Some((r, err));
+            }
+        }
+        // |mean - NUM/r| <= mean / 1000
+        best.and_then(|(r, err)| (err * 1000 <= sum * r as i128).then(|| (NUM / r as i128) as i64))
+    };
+    // The smallest step first (FFmpeg's rate fits every step), then the mean (millisecond jitter).
+    snap(min as i128, 1).or_else(|| snap(sum, n)).unwrap_or(min)
+}
+
+/// FFmpeg's av_add_stable(1/90000, ts, samples/rate, 1): adds one frame of `samples` at `rate` to a 90 kHz
+/// timestamp without drift: the timestamp's position on the frame grid moves on by one frame, its offset from
+/// that grid is kept (44.1 kHz AAC from 129960: 132050, 134140, 136230, 138320, 140409, as FFmpeg).
+pub fn add_stable(ts: i64, samples: i64, rate: i64) -> i64 {
+    // Increment as m / d ticks.
+    let (m, d) = (samples as i128 * 90000, rate as i128);
+    if d <= 0 || samples <= 0 {
+        return ts;
+    }
+    if m % d == 0 {
+        return ts.saturating_add((m / d) as i64);
+    }
+    if m < d {
+        return ts;
+    }
+    // av_rescale_q with halves away from zero.
+    let round = |n: i128, q: i128| {
+        if n >= 0 {
+            (n + q / 2) / q
+        } else {
+            (n - q / 2) / q
+        }
+    };
+    let old = round(ts as i128 * d, m); // ts in frames
+    let old_ts = round(old * m, d);
+    let new = round((old + 1) * m, d) + (ts as i128 - old_ts);
+    new.clamp(i64::MIN as i128 + 1, i64::MAX as i128) as i64
+}
+
 /// A demuxed packet inside the parser, its data in a pooled buffer.
 #[derive(Debug)]
 pub struct OutPacket {
@@ -136,6 +199,9 @@ pub struct StreamState {
     pub frame_dur: i64,
     /// H.264/HEVC in the tail parse: the smallest PES-to-PES dts step.
     pes_dur: i64,
+    /// H.264/HEVC in the tail parse: sum and count of the PES-to-PES dts steps (their mean picks the rate).
+    pes_sum: i64,
+    pes_n: i64,
     pub end_ts: i64,
     carry: Vec<u8>,
     next_pts: i64,
@@ -873,9 +939,22 @@ impl Parser {
                     let mut x = b[4..8].to_vec();
                     x.push(b[3]);
                     t.extradata = Some(x);
-                    if (0x20..=0x24).contains(&b[3]) {
+                    if (0x20..=0x25).contains(&b[3]) {
                         t.disposition |= super::DISPOSITION_HEARING_IMPAIRED;
                     }
+                }
+                // Teletext: 5 bytes per page (language, then type/magazine and page number). FFmpeg
+                // keeps the two page bytes of every entry as extradata and lists the languages
+                // ("eng,eng"); the ABI has room for the first.
+                0x56 if !b.is_empty() && b.len() % 5 == 0 => {
+                    t.language = Some(String::from_utf8_lossy(&b[..3]).into_owned());
+                    t.extradata = Some(
+                        b.as_chunks::<5>()
+                            .0
+                            .iter()
+                            .flat_map(|e| [e[3], e[4]])
+                            .collect(),
+                    );
                 }
                 _ => {}
             }
@@ -1047,6 +1126,8 @@ impl Parser {
                 if s.pes_dur == 0 || step < s.pes_dur {
                     s.pes_dur = step;
                 }
+                s.pes_sum = s.pes_sum.saturating_add(step);
+                s.pes_n += 1;
             }
             if d != NOPTS {
                 s.last_dts = d;
@@ -1060,7 +1141,7 @@ impl Parser {
                     stream: si,
                     pts,
                     dts: d,
-                    duration: s.pes_dur,
+                    duration: std_frame_dur(s.pes_dur, s.pes_sum, s.pes_n),
                     pos,
                     key: false,
                     corrupt,
@@ -1254,7 +1335,9 @@ impl Parser {
             } else {
                 48000
             };
-            let dur = (f.samples as i64 * 90000 + rate as i64 / 2) / rate as i64;
+            // FFmpeg's packet duration is one frame rounded down (compute_frame_duration, AV_ROUND_DOWN; 44.1 kHz
+            // AAC: 2089); the frames after the first in a PES get their pts from av_add_stable (see add_stable).
+            let dur = f.samples as i64 * 90000 / rate as i64;
             let (fpts, fpos) = match pending {
                 Some(p) if i >= new_start => {
                     pending = None;
@@ -1269,7 +1352,7 @@ impl Parser {
                 _ => (s.next_pts, -1),
             };
             if fpts != NOPTS {
-                s.next_pts = fpts + dur;
+                s.next_pts = add_stable(fpts, f.samples as i64, rate as i64);
             }
             first_dur.get_or_insert(dur);
             i += f.len;

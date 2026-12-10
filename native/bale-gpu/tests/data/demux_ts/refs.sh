@@ -6,6 +6,7 @@
 #   <f>.streams.tsv  index type codec time_base width height rate channels extradata_size extradata_crc32
 #                    initial_padding start_time default forced language title
 #   <f>.format.tsv   start_time duration nb_streams nb_chapters
+#   <f>.timing.tsv   index start_pts duration_ts   (FFmpeg's stream timings in time-base ticks, "-" for N/A)
 set -eu
 cd "$(dirname "$0")"
 NA='def n: if . == null or . == "N/A" then "-" else tostring end;'
@@ -29,5 +30,6 @@ for f in *.ts *.m2ts; do
     (.tags.language|n), (.tags.title|n)] | @tsv' "$f.json.tmp" > "$f.streams.tsv"
   jq -r "$NA"' [(.format.start_time|n), (.format.duration|n), .format.nb_streams, (.chapters|length)] | @tsv' \
     "$f.json.tmp" > "$f.format.tsv"
+  jq -r "$NA"' .streams[] | [.index, (.start_pts|n), (.duration_ts|n)] | @tsv' "$f.json.tmp" > "$f.timing.tsv"
   rm "$f.json.tmp"
 done

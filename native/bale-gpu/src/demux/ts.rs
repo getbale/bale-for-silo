@@ -126,15 +126,6 @@ fn codec_ids(c: Codec) -> (u32, &'static CStr) {
     }
 }
 
-/// 90 kHz to microseconds, rounded half away from zero (av_rescale); NOPTS stays None.
-fn to_us(v: i64) -> Option<i64> {
-    (v != NOPTS).then(|| {
-        let x = v as i128 * 100;
-        let q = if x >= 0 { (x + 4) / 9 } else { (x - 4) / 9 };
-        q.clamp(i64::MIN as i128 + 1, i64::MAX as i128) as i64
-    })
-}
-
 pub struct Ts {
     ts: TsDemuxer<TsSource>,
     format: FormatInfo,
@@ -166,7 +157,9 @@ impl Ts {
         let format = FormatInfo {
             format: FORMAT_MPEGTS,
             name: c"mpegts",
-            duration: to_us(tf.duration),
+            // The shared layer works the format start and duration out from the tracks (FFmpeg's
+            // update_stream_timings), so they come out rounded as FFmpeg rounds them.
+            duration: None,
             title: None,
             flags: if tf.forward_only { FMT_LIVE } else { 0 },
         };
@@ -182,8 +175,9 @@ impl Ts {
             let (codec, name) = codec_ids(t.codec);
             let mut info = TrackInfo::new(kind, name, demux_ts::TIME_BASE);
             info.codec = codec;
-            info.start_time = t.start_time;
-            info.duration = t.duration;
+            // Only a start the track's own packets gave; the shared layer reads further for subtitle and
+            // data tracks and fills the rest from the format start.
+            info.start_time = t.first_pts;
             info.disposition = t.disposition;
             if let Some(l) = &t.language {
                 let b = l.as_bytes();
@@ -283,6 +277,10 @@ fn sps_size(codec: u32, extradata: &[u8]) -> Option<(u32, u32)> {
 impl Demuxer for Ts {
     fn format(&self) -> &FormatInfo {
         &self.format
+    }
+
+    fn track_end(&self, track: usize) -> i64 {
+        self.ts.tracks().get(track).map_or(NOPTS, |t| t.end_ts)
     }
 
     fn tracks(&self) -> &[TrackInfo] {

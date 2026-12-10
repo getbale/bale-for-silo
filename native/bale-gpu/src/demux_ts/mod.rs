@@ -76,7 +76,7 @@ mod parser;
 mod reader;
 mod seek;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use es::{Codec, Kind};
 
@@ -202,6 +202,11 @@ pub struct Track {
     pub start_time: i64,
     /// 90 kHz, from the tail read; NOPTS = unknown.
     pub duration: i64,
+    /// 90 kHz: pts of the track's first packet at open; NOPTS = none seen (start_time then holds the
+    /// format start).
+    pub first_pts: i64,
+    /// 90 kHz: the largest pts + duration in the tail read; NOPTS = unknown.
+    pub end_ts: i64,
 }
 
 impl Track {
@@ -222,6 +227,8 @@ impl Track {
             channels: 0,
             start_time: NOPTS,
             duration: NOPTS,
+            first_pts: NOPTS,
+            end_ts: NOPTS,
         }
     }
 
@@ -434,6 +441,7 @@ impl<S: Source> TsDemuxer<S> {
             let t = &mut self.parser.tracks[p.stream];
             if t.start_time == NOPTS {
                 t.start_time = p.pts;
+                t.first_pts = p.pts;
             }
         }
         let start = self
@@ -511,6 +519,7 @@ impl<S: Source> TsDemuxer<S> {
         for (i, &e) in end.iter().enumerate() {
             self.parser.st[i].end_ts = e;
             let t = &mut self.parser.tracks[i];
+            t.end_ts = e;
             if e != NOPTS && t.start_time != NOPTS {
                 t.duration = e - t.start_time;
             }
