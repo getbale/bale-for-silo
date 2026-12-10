@@ -5,6 +5,8 @@
 > - 32-bit FLAC (RFC 9639 sample size code 111), with an i64 path for the 33-bit side channel of
 >   32-bit stereo. The 8-24 bit path is unchanged.
 > Modified files carry a "Modified for Bale" line at the top.
+> Source: the fork https://github.com/getbale/claxon (branch `bale`), commit
+> 6b6297a45fa83104f1a92fc9ddc9a04f95d7550e; future changes come from there.
 
 Claxon
 ======

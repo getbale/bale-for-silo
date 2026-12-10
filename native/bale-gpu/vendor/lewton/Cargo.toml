@@ -5,6 +5,8 @@
 #   3. Reject codebook lookup type 2
 #   4. Check comment header lengths against the packet before allocating
 # Dev-dependencies, examples, workspace members and optional ogg/async_ogg features are left out.
+# Source of truth: the fork https://github.com/getbale/lewton (branch bale), commit d427c3cf7ea4f9d916d455a03ffcc703f76185cc. Future changes go there first and are
+# copied here. src/ matches that commit apart from stripped trailing whitespace (git diff --check).
 [package]
 name = "lewton"
 version = "0.10.2"

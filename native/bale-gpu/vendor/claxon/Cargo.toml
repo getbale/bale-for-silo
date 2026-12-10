@@ -1,6 +1,8 @@
 # Vendored for Bale from claxon 0.4.3 (https://github.com/ruuda/claxon), Apache-2.0, with Bale's changes
 # (see readme.md "Bale changes" and the "Modified for Bale" notes in src/). Dev-dependencies, tests, samples
 # and tools of the original package are left out.
+# Source of truth: the fork https://github.com/getbale/claxon (branch bale), commit 6b6297a45fa83104f1a92fc9ddc9a04f95d7550e. Future changes go there first and are
+# copied here. src/ matches that commit apart from stripped trailing whitespace (git diff --check).
 [package]
 name = "claxon"
 version = "0.4.3"

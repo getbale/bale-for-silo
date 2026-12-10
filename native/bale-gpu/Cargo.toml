@@ -23,6 +23,7 @@ name = "bale_gpu"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+# Vendored patched decoders; each comes from a getbale fork (URL + commit in its vendor/<crate>/Cargo.toml).
 claxon = { path = "vendor/claxon" }
 lewton = { path = "vendor/lewton", default-features = false }
 opus-pure = "=0.2.6"
