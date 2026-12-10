@@ -4,6 +4,7 @@
 use super::demuxer::{Kind, NOPTS, Packet, SeekRequest};
 use super::handle::Handle;
 use super::io::{Error, Limits, Mem, PADDING, PacketAlloc, Result, Source};
+use super::mkv::nearest_ratio;
 use std::cell::Cell;
 use std::ptr::NonNull;
 use std::rc::Rc;
@@ -1563,6 +1564,23 @@ fn one_track(kind: u64, codec_id: &str, extra: &[Vec<u8>]) -> Vec<u8> {
         t.extend_from_slice(e);
     }
     el(0x1654AE6B, &el(0xAE, &t))
+}
+
+/// FFmpeg 9.1's avg_frame_rate for DefaultDuration values of real files.
+#[test]
+fn frame_rate_is_the_nearest_small_fraction() {
+    for (ns, want) in [
+        (41_708_333, (24000, 1001)),
+        (33_333_333, (30, 1)),
+        (16_683_333 * 2, (30000, 1001)),
+        (20_833_333 * 2, (24, 1)),
+        (41_702_396, (22157, 924)),
+        (40_000_000, (25, 1)),
+        (1, (30000, 1)),
+        (1 << 49, (0, 1)),
+    ] {
+        assert_eq!(nearest_ratio(1_000_000_000, ns, 30000), want, "{ns}");
+    }
 }
 
 /// FFmpeg 9.1 rescales DefaultDuration x frames to the track time base rounding to the nearest tick

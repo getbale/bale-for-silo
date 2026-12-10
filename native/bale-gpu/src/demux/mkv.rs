@@ -298,6 +298,29 @@ fn gcd(a: u64, b: u64) -> u64 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
+/// The fraction nearest to num / den (den > 0) with neither term above `max`, by continued fraction.
+pub(super) fn nearest_ratio(num: u64, den: u64, max: u64) -> (u64, u64) {
+    // Two successive convergents p / q; the first is infinity.
+    let ((mut p0, mut q0), (mut p, mut q)) = ((0, 1), (1, 0));
+    let (mut n, mut d) = (num, den);
+    while d != 0 {
+        let a = n / d;
+        // The largest coefficient that keeps both terms within max.
+        let room = |last: u64, before: u64| (max - before).checked_div(last).unwrap_or(u64::MAX);
+        let fit = room(p, p0).min(room(q, q0));
+        if a > fit {
+            // The last convergent, or the fraction between the two that still fits when that is nearer.
+            let (ps, qs) = (fit * p + p0, fit * q + q0);
+            let off = |p: u64, q: u64| (p as u128 * den as u128).abs_diff(num as u128 * q as u128);
+            let nearer = q == 0 || off(ps, qs) * (q as u128) < off(p, q) * qs as u128;
+            return if nearer { (ps, qs) } else { (p, q) };
+        }
+        (p0, q0, p, q) = (p, q, a * p + p0, a * q + q0);
+        (n, d) = (d, n % d);
+    }
+    (p, q)
+}
+
 fn opt_u8(v: Option<u64>) -> u8 {
     v.filter(|&x| x < 255).map_or(UNSET, |x| x as u8)
 }
@@ -1883,9 +1906,9 @@ impl Demuxer for Mkv {
             }
         }
         if let Some(dd) = t.default_duration_ns.filter(|&d| d > 0) {
-            let g = gcd(1_000_000_000, dd);
-            let (n, d) = (1_000_000_000 / g, dd / g);
-            if n <= u32::MAX as u64 && d <= u32::MAX as u64 {
+            // Whole nanoseconds blur the rate (41708333 is 24000/1001): terms up to 30000 restore it, as in FFmpeg.
+            let (n, d) = nearest_ratio(1_000_000_000, dd, 30000);
+            if n > 0 {
                 (c.frame_rate_num, c.frame_rate_den) = (n as u32, d as u32);
             }
         }
