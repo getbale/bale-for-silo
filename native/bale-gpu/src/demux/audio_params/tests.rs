@@ -768,3 +768,17 @@ fn read_ahead_is_bounded() {
     assert_eq!(h.audio_params(0), None, "a video track");
     assert_eq!(h.audio_params(9), None);
 }
+
+#[test]
+fn varying_mpeg_audio_gives_the_first_rate() {
+    let frame = |header: u32| padded(header.to_be_bytes().to_vec(), 96);
+    let c = case(
+        "mp3 vbr",
+        ids::MP3,
+        &[],
+        frame(0xFFFB_90C0),
+        AudioParams::default(),
+    );
+    let got = resolve(&c.container(), &[&c.frame, &frame(0xFFFB_A0C0)]);
+    assert_eq!(got.bit_rate, Some(128_000));
+}

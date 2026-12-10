@@ -1898,13 +1898,9 @@ fn mpeg_audio(c: &Container, frames: &[&[u8]], p: &mut AudioParams) {
     p.sample_rate = Some(h.rate);
     p.layout(if h.channels == 1 { MONO } else { STEREO });
     p.frame_size = Some(h.samples);
-    // FFmpeg averages the rate over the frames it reads.
-    if frames
-        .iter()
-        .all(|f| mpa_header(f).is_none_or(|n| n.bit_rate == h.bit_rate))
-    {
-        p.bit_rate = Some(h.bit_rate);
-    }
+    // The first frame's, as the MP3 type Media Foundation gets needs one. FFmpeg averages a varying rate over the
+    // frames it reads.
+    p.bit_rate = Some(h.bit_rate).filter(|&r| r != 0);
 }
 
 // ---- FLAC, ALAC, Opus, Vorbis, PCM ------------------------------------------------------------------------
