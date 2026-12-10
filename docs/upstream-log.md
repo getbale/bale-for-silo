@@ -212,7 +212,7 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `3709c5fb`, server `f503d7e`). Decided: the Rust HLS reader times segment bodies as evidence (inside
   their reads, first read and full-buffer pauses left out, under 1 s ignored), never as a
   `throughput_kbps` sample.
-- **Up Next timing (2026-11-22):** the card opens on crossing `playback.next_up_prompt_seconds` before
+- ~~**Up Next timing (2026-11-22):**~~ Done (Show Next Up in Settings › Playback, `60e6083e`; Rust slice 16): the card opens on crossing `playback.next_up_prompt_seconds` before
   the end of the file (default 30; 0 = only at the stream's end), not at the credits marker; credits
   drive only Skip Credits; a hand-opened card gets no countdown at the prompt point; the series-page
   return still records the closing-credits crossing (Android `e580e1811`, shared `NextUpPrompt.kt`,
@@ -228,7 +228,7 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   menu and saved choice); episodes after same-titled movies and series in search (server `3e11909`); Date
   Viewed dating a series by its episodes (server `b1d07ad`); burned-in PGS fitted to cropped frames
   (server `2972dc6`); edition read from filename tags and the item's own folder (server `b3d25aa`).
-- **Paused-session timeout (2026-11-24):** the server ends a native session paused longer than
+- ~~**Paused-session timeout (2026-11-24):**~~ Done (`e09f25d1`, PlayerPage.ServerEnd.cs): the server ends a native session paused longer than
   `playback.paused_session_timeout_minutes` (default 15) and answers progress and replans with 410
   (server `dde5ed2`). Send `paused_timeout_v1` in `client_features` on every start and keep it on each
   replan of the attempt; on 410 `playback_session_paused_timeout` or `playback_session_ended` from progress,
@@ -237,7 +237,7 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   the admin wording for the latter (Android `56e23561a` `PlaybackSessionLifecycle.playbackServerEnd`, Apple
   `80ae9437`, Roku `6389fcc`). Today `PlaybackProgressReporter.RunAsync` only stores the error.
 
-- **Track picks made in the player (2026-11-25):** an audio or subtitle pick made in the player is saved
+- ~~**Track picks made in the player (2026-11-25):**~~ Done (`PlayerTrackPreferences`, PlayerPage.Tracks.cs): an audio or subtitle pick made in the player is saved
   to the series/movie track preference once a plan plays it, as a Detail pick is, so the next episode or
   start keeps it; an automatic subtitle pick is never written back as the viewer's; the Detail page
   re-reads its Audio/Subtitles choices after the player (Roku `3ae62aa`, matching Android TV's
@@ -250,7 +250,8 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   (Android `b7c0412af`, Apple `5495cdfc`). Bale always prints `EpisodeCode.Format` (Browse rows, Calendar,
   Detail episodes, player title, Up Next). Needs the contract bump below; the S01E01 deviation covers
   only how numbers are spelled, so it doesn't conflict. Unblocks the parity-backlog line.
-- **API contract (2026-11-26, target moved 2026-11-27):** bump `SILO_REF` (pinned `faa406d92`) to server
+- ~~**API contract (2026-11-26, target moved 2026-11-27):**~~ Done 2026-12-09 (`47ed66a8`): pinned to server
+  `a11f53a2`, past every target below; the features that read the new fields are separate items. Was: bump `SILO_REF` (pinned `faa406d92`) to server
   `0a631fb9c` and regenerate; check the catalog card/detail schemas (`episode_labels`, `air_date`, server
   `08af5257d`) and the markers schema (`video_frames`, `10d3734c6`). Nothing on generated paths changed
   between `0ad67a01e` and `0a631fb9c`; the rest of the diff is admin Insights and metrics. For
