@@ -29,3 +29,10 @@ path = "fuzz_targets/demux_ts.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "demux_abi_ts"
+path = "fuzz_targets/demux_abi_ts.rs"
+test = false
+doc = false
+bench = false
