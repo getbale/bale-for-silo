@@ -146,9 +146,6 @@ public sealed partial class PlayerPage
             {
                 case true:
                     adopted = true;
-#if DEBUG_SERVER
-                    _debugTrackOutcome = media.FedAudioIndex is not null ? "feed" : "local";
-#endif
                     reportAudio = (attempt, media, audioIndex!.Value);
                     return;
                 case null:
@@ -254,6 +251,7 @@ public sealed partial class PlayerPage
         UpdateTrackValues();
 #if DEBUG_SERVER
         RefreshStats(attempt);
+        _debugTrackOutcome = media.FedAudioIndex is not null ? "feed" : "local";
 #endif
         return true;
     }
