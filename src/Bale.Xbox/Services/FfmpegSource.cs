@@ -305,6 +305,13 @@ internal static class FfmpegSource
         // Debug A/B: Dolby decoded by FFmpeg to PCM instead of the system Dolby decoder (release sets 1 above).
         if (tuning.DolbySystemOff) config.FFmpegOptions["bale_system_decoder_dolby"] = "0";
         // Wrapper bale.128: shadow comparison of bale_gpu's Rust demuxer against FFmpeg's (logs only).
+        // Wrapper bale.135: Matroska played from bale_gpu's Rust demuxer instead of libavformat (which takes over at open
+        // when it can't).
+        if (tuning.DemuxPlay)
+        {
+            config.FFmpegOptions["bale_demux"] = "2";
+            config.FFmpegOptions["bale_demux_formats"] = "1";
+        }
         if (tuning.DemuxShadow)
         {
             config.FFmpegOptions["bale_demux"] = "1";
