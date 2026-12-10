@@ -1,6 +1,6 @@
 //! Fuzzes MPEG-TS/M2TS through the bale_demux C ABI as the wrapper calls it: open (formats = MPEG-TS), format,
-//! track, video_params, set_discard, read_packet, seek, reset, stats and destroy, on seekable and forward-only
-//! sources (with and without a known size), with injected IO errors. A panic is a finding (libfuzzer-sys's panic hook
+//! track, video_params, audio_params, set_discard, read_packet, seek, reset, stats and destroy, on seekable
+//! and forward-only sources (with and without a known size), with injected IO errors. A panic is a finding (libfuzzer-sys's panic hook
 //! aborts before the ABI's catch_unwind would poison the handle). After destroy all packet memory must be back, and a forward-only source
 //! must never have been read backwards.
 //!
@@ -138,6 +138,9 @@ fuzz_target!(|input: &[u8]| {
                 ..Default::default()
             };
             let _ = bale_demux_video_params(h, next() as u32 % tracks, &mut p);
+            let mut a: BaleDemuxAudioParams = std::mem::zeroed();
+            a.struct_size = AUDIO_PARAMS_SIZE_1;
+            let _ = bale_demux_audio_params(h, next() as u32 % tracks, &mut a);
         }
         let span = if f.duration > 0 {
             f.duration * 9 / 100

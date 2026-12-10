@@ -2,6 +2,7 @@
 //! read ahead (for FFmpeg's start times and for `bale_demux_video_params`'s first keyframe). Queued packets are
 //! handed out by `read_packet` in file order, so nothing is read twice and nothing is copied.
 
+use super::audio_params::{self, AudioParams};
 use super::demuxer::{
     CONTAINERS, ChapterInfo, Ctx, Demuxer, FORMAT_MPEGTS, FormatInfo, Kind, NOPTS, Packet,
     SeekRequest, TrackInfo,
@@ -442,6 +443,49 @@ impl Handle {
             }
         }
         self.pending[at?].data.as_ref().map(|m| m.data())
+    }
+
+    /// Audio stream parameters as FFmpeg has them after avformat_find_stream_info, None when `track` is not audio. Reads
+    /// ahead to the track's first packet (bounded like [`Self::first_keyframe`]; the packets stay queued).
+    pub fn audio_params(&mut self, track: usize) -> Option<AudioParams> {
+        if self.tracks().get(track)?.kind != Kind::Audio {
+            return None;
+        }
+        // FFmpeg's window first: values it averages over the packets it reads are compared across it.
+        self.timings();
+        let mine = |p: &Packet| p.track as usize == track;
+        if !self.pending.iter().any(mine) {
+            while self.pending.len() < KEYFRAME_MAX_PACKETS
+                && self.read_ahead()
+                && !self.pending.back().is_some_and(mine)
+            {}
+        }
+        let t = &self.demux.tracks()[track];
+        let c = audio_params::Container {
+            codec: t.codec,
+            codec_name: t.codec_name.to_str().unwrap_or(""),
+            codec_tag: t.codec_tag,
+            extradata: &t.extradata,
+            sample_rate: if t.out_sample_rate != 0 {
+                t.out_sample_rate
+            } else {
+                t.sample_rate
+            },
+            channels: t.channels,
+            channel_mask: if t.flac_mask != 0 {
+                t.flac_mask
+            } else {
+                t.channel_mask
+            },
+            bits_per_coded_sample: t.bits_per_coded_sample,
+        };
+        let frames: Vec<&[u8]> = self
+            .pending
+            .iter()
+            .filter(|p| mine(p))
+            .map(|p| p.data.as_ref().map_or(&[][..], |m| m.data()))
+            .collect();
+        Some(audio_params::resolve(&c, &frames))
     }
 }
 

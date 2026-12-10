@@ -1,5 +1,5 @@
 #![no_main]
-//! demux_ts over arbitrary bytes: open, read every packet, seek (keyframe and any) and read on,
+//! demux_ts over arbitrary bytes: open, read every packet, seek (backward and forward) and read on,
 //! all on a seekable source, or forward-only when the first byte is odd (where seeking must fail
 //! without a backward read). With bit 1 of the first byte set, every PSI section that fits in its
 //! packet gets a valid CRC first, so mutated PAT/PMT sections reach the parser instead of stopping
@@ -133,9 +133,9 @@ fuzz_target!(|data: &[u8]| {
     let start = d.tracks()[track].start_time;
     let base = if start == demux_ts::NOPTS { 0 } else { start };
     for (k, mode, t) in [
-        (pick as i64 * 9000, SeekMode::Any, Some(track)),
-        (pick as i64 * 3000, SeekMode::Keyframe, None),
-        (-(pick as i64) * 90000, SeekMode::Keyframe, Some(track)),
+        (pick as i64 * 9000, SeekMode::Forward, Some(track)),
+        (pick as i64 * 3000, SeekMode::Backward, None),
+        (-(pick as i64) * 90000, SeekMode::Backward, Some(track)),
     ] {
         let r = d.seek(t, base + k, mode);
         if forward {

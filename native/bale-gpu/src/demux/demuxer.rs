@@ -127,6 +127,10 @@ pub struct TrackInfo {
     pub codec_tag: u32,
     pub bit_rate: u32,
     pub sample_rate: u32,
+    /// FFmpeg's codecpar.sample_rate before it decodes (Matroska OutputSamplingFrequency), 0 = `sample_rate`.
+    pub out_sample_rate: u32,
+    /// FFmpeg's layout from a Matroska FLAC's own channel mask comment, 0 = none.
+    pub flac_mask: u64,
     pub channels: u32,
     pub channel_mask: u64,
     pub bits_per_coded_sample: u32,
@@ -163,6 +167,8 @@ impl TrackInfo {
             codec_tag: 0,
             bit_rate: 0,
             sample_rate: 0,
+            out_sample_rate: 0,
+            flac_mask: 0,
             channels: 0,
             channel_mask: 0,
             bits_per_coded_sample: 0,
