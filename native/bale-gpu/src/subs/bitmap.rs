@@ -447,6 +447,8 @@ fn registry() -> std::sync::MutexGuard<'static, BTreeMap<u64, Weak<dyn Sink>>> {
 
 /// Binds `token` (not 0) to `sink`, replacing and notifying a sink that held it.
 pub fn bind(token: u64, sink: &Arc<dyn Sink>) {
+    #[cfg(feature = "debug-probes")]
+    super::bitmap_log::with(|log| log.bind(token));
     let old = registry().insert(token, Arc::downgrade(sink));
     // Outside the registry lock: the sink takes its own.
     if let Some(old) = old.and_then(|old| old.upgrade())
@@ -477,6 +479,14 @@ pub unsafe fn push(token: u64, event: *const BaleSubBitmapEvent) -> i32 {
     };
     // SAFETY: forwarded contract.
     match unsafe { Event::copy_from(event) } {
+        #[cfg(feature = "debug-probes")]
+        Ok(event) => {
+            let logged = event.clone();
+            let hr = sink.push(token, event);
+            super::bitmap_log::with(|log| log.record(&logged, hr));
+            hr
+        }
+        #[cfg(not(feature = "debug-probes"))]
         Ok(event) => sink.push(token, event),
         Err(hr) => hr,
     }

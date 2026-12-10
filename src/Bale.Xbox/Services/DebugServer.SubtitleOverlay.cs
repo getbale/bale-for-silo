@@ -19,7 +19,7 @@ internal sealed partial class DebugServer
     private const int SubtitleOverlayMaxFonts = 16;
     private const int SubtitleOverlayDownloadSeconds = 15;
     private const string SubtitleOverlayUsage =
-        "usage: GET /suboverlay | POST /suboverlay?action=load&url=<http(s) url>[&font=<http(s) url>...] | POST /suboverlay?action=clear\n";
+        "usage: GET /suboverlay | GET /suboverlay?events=1..500 (bitmap sink events since the last bind) | POST /suboverlay?action=load&url=<http(s) url>[&font=<http(s) url>...] | POST /suboverlay?action=clear\n";
 
     private static Task<(string Status, string Body)> SubtitleOverlayStatsAsync() => OnSubtitleOverlayUiAsync(() =>
         CurrentPage(out _) is PlayerPage player

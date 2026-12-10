@@ -1664,6 +1664,34 @@ public class DebugPlaytestScriptTests
         foreach (var option in options) Assert.Contains("--data-urlencode\n" + option + "\n", result.Arguments);
     }
 
+    [Theory]
+    [InlineData(null, "50")]
+    [InlineData("1", "1")]
+    [InlineData("500", "500")]
+    [InlineData("007", "7")]
+    public async Task SubOverlayEventsReadsTheBoundedCount(string? count, string sent)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var result = await RunAsync(count is null ? ["suboverlay", "events"] : ["suboverlay", "events", count]);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("/suboverlay\n", result.Arguments);
+        Assert.Contains("--data-urlencode\nevents=" + sent + "\n", result.Arguments);
+        Assert.DoesNotContain("POST", result.Arguments);
+    }
+
+    [Fact]
+    public async Task InvalidSubOverlayEventsNeverInvokeCurl()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        foreach (var args in new[] { new[] { "suboverlay", "events", "0" }, ["suboverlay", "events", "501"],
+            ["suboverlay", "events", "x"], ["suboverlay", "events", "1", "2"] })
+        {
+            var result = await RunAsync(args);
+            Assert.Equal(2, result.ExitCode);
+            Assert.Empty(result.Arguments);
+        }
+    }
+
     [Fact]
     public async Task InvalidPlayUrlArgumentsNeverInvokeCurl()
     {

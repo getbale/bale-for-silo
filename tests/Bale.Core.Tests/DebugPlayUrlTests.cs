@@ -74,6 +74,25 @@ public class DebugPlayUrlTests
     public void RejectsInvalidSubtitleStreams(string sub) =>
         Assert.False(DebugPlayUrlRequest.TryParse(new Dictionary<string, string> { ["url"] = "https://example.invalid/clip.mkv", ["sub"] = sub }, out _));
 
+    [Theory]
+    [InlineData(null, 50)]
+    [InlineData("", 50)]
+    [InlineData("1", 1)]
+    [InlineData("500", 500)]
+    public void ParsesTheEventCount(string? value, int expected)
+    {
+        Assert.True(DebugSubtitleEvents.TryParseCount(value, out var count));
+        Assert.Equal(expected, count);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("501")]
+    [InlineData("-1")]
+    [InlineData("1000")]
+    [InlineData("x")]
+    public void RejectsInvalidEventCounts(string value) => Assert.False(DebugSubtitleEvents.TryParseCount(value, out _));
+
     [Fact]
     public void RequiresUrlAndBoundsItsLength()
     {

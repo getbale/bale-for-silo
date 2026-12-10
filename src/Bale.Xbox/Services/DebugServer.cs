@@ -442,6 +442,9 @@ internal sealed partial class DebugServer
                     query.GetValueOrDefault("sidecar"), query.GetValueOrDefault("index"), query.GetValueOrDefault("show"));
 
             case ("GET", "/suboverlay"):
+                if (query.Count == 1 && query.TryGetValue("events", out var eventCount))
+                    return DebugSubtitleEvents.TryParseCount(eventCount, out var events)
+                        ? DebugSubtitleEvents.Read(events) : ("400 Bad Request", SubtitleOverlayUsage);
                 if (query.Count != 0) return ("400 Bad Request", SubtitleOverlayUsage);
                 return await SubtitleOverlayStatsAsync();
 

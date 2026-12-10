@@ -24,6 +24,7 @@
     <ProjectReference Include="../../src/Bale.Core/Bale.Core.csproj" AdditionalProperties="BaleDebugServer=true" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlayUrlRequest.cs" Link="DebugPlayUrlRequest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFileProbe.cs" Link="DebugFileProbe.cs" />
+    <Compile Include="../../src/Bale.Xbox/Services/DebugSubtitleEvents.cs" Link="DebugSubtitleEvents.cs" />
     <None Include="../../src/Bale.Xbox/PlayerPage.DebugUrl.cs" Link="PlayerPage.DebugUrl.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Exercise Xbox's pure layout math on Linux without referencing UWP/XAML. -->
     <Compile Include="../../src/Bale.Xbox/Services/CardRailMetrics.cs" Link="CardRailMetrics.cs" />

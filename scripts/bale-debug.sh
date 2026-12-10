@@ -168,9 +168,10 @@
 #   scripts/bale-debug.sh subtest <url> [native|ffmpeg] [seconds] [sidecar-url] [idx-url]  muted subtitle probe: lists
 #                                               timed-metadata tracks and the cues each raises (text/image, timing, styling)
 #                                               BALE_SUBTEST_SHOW=<track> plays full screen with Windows drawing that track
-#   scripts/bale-debug.sh suboverlay [stats|load <url> [font-url...]|clear]  Bale's own subtitle renderer over the open player:
+#   scripts/bale-debug.sh suboverlay [stats|events [N]|load <url> [font-url...]|clear]  Bale's own subtitle renderer over the open player:
 #                                               load a subtitle file (.srt = SubRip, .vtt = WebVTT, else ASS/SSA; fonts are added first),
-#                                               clear it, or print its counters (default)
+#                                               clear it, or print its counters (default); events: the last N (1-500, default 50)
+#                                               image subtitle events the bitmap sink received since the last bind, oldest first, and totals
 #   scripts/bale-debug.sh captions [cc|cc1|cc2|cc3|cc4|off]  in-band closed captions (CEA-608) of the open player: no args = the
 #                                               where line's Captions: (offered channels, picked channel, the mount's decoder: its channel,
 #                                               seen channels, packets, cues, attached, timing origin); ccN picks the subtitle menu's row of
@@ -1102,10 +1103,17 @@ case "${1:-}" in
     case "${2:-stats}" in
       stats)
         if [[ "$#" -gt 2 ]]; then
-          echo 'usage: scripts/bale-debug.sh suboverlay [stats|load <http(s)-url> [font-url...]|clear]' >&2
+          echo 'usage: scripts/bale-debug.sh suboverlay [stats|events [N]|load <http(s)-url> [font-url...]|clear]' >&2
           exit 2
         fi
         curl --fail-with-body -sS --max-time 5 "$BASE/suboverlay"
+        ;;
+      events)
+        if [[ "$#" -gt 3 || ! "${3-50}" =~ ^[0-9]{1,3}$ ]] || (( 10#${3-50} < 1 || 10#${3-50} > 500 )); then
+          echo 'usage: scripts/bale-debug.sh suboverlay events [N] (1–500, default 50)' >&2
+          exit 2
+        fi
+        curl --fail-with-body -sS --max-time 5 -G "$BASE/suboverlay" --data-urlencode "events=$((10#${3-50}))"
         ;;
       load)
         if [[ "$#" -lt 3 || "$#" -gt 19 ]]; then
@@ -1127,7 +1135,7 @@ case "${1:-}" in
         curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/suboverlay" --data-urlencode "action=clear"
         ;;
       *)
-        echo 'usage: scripts/bale-debug.sh suboverlay [stats|load <http(s)-url> [font-url...]|clear]' >&2
+        echo 'usage: scripts/bale-debug.sh suboverlay [stats|events [N]|load <http(s)-url> [font-url...]|clear]' >&2
         exit 2
         ;;
     esac
