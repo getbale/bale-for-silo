@@ -13,7 +13,8 @@ Keep `<out-dir>` outside the repo (never commit media). Per layout it writes `ta
 (and MP4 where valid), each with a 320x180 video track, and `MANIFEST.json` (file, codec, layout,
 channels, rate, segment timings, encodes that were skipped and why). AC-3, E-AC-3 and ffmpeg's TrueHD
 encoder stop at 6 channels, so they have no 7.1 clip. Opus 5.1 is labelled with back speakers
-(libopus only takes that layout); the analyzer treats back/side as the same speakers.
+(libopus only takes that layout). The analyzer maps output channels to source channels by exact name
+first and uses back/side as the same speakers only for a source channel no output carries by name.
 
 Timeline: 1 s lead, then each channel alone for 1.5 s (+0.5 s pause) with its ID tone
 (FL 500, FR 600, FC 700, LFE 60, BL 800, BR 900, SL 1000, SR 1100 Hz), then all channels with their
@@ -38,7 +39,16 @@ The first line is `VERDICT: OK` or `VERDICT: PROBLEMS FOUND (n)` followed by the
 0 = OK, 1 = problems, 2 = unreadable input. Sections: FORMAT, TIMING (capture start in clip time by
 cross-correlation, beep drift and spacing), CHANNEL MAP (which source tone each output carries),
 LEVELS (rms/peak; with a reference also level, SNR and bit-exact), GAPS AND CLICKS (with events
-within 100 ms), EVENTS.
+within 100 ms; "full" is left out there), EVENTS.
+
+Output channels without a source channel (BL/BR when Bale outputs a 5.1(side) source as 7.1) are listed
+as "unused (silent)"; sound on one is a problem. A peak above 0 dBFS is a problem ("clips").
+
+A stereo capture of a source with more channels (Media Foundation decodes Dolby 5.1 to stereo) gets a
+DOWNMIX section instead of the channel map and reference comparison: the measured gain of each source
+channel in each output (from the ID-tone segments) next to the standard Lo/Ro matrix
+(L = FL + 0.707 FC + 0.707 SL/BL, R likewise, LFE usually dropped). Only a source channel on the wrong
+side, an off-centre FC, or a source missing from both outputs is a problem.
 
 Event log: any JSON; `events` is read as a list of objects, and those with `kind` and `pts_100ns`
 are used. Event times are `pts_100ns - start_pts_100ns` when the log has `start_pts_100ns`,

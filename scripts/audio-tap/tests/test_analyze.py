@@ -29,12 +29,12 @@ def clips(tmp_path_factory):
         shutil.rmtree(out, ignore_errors=True)
 
 
-def write_f32(path, data, rate=RATE):
+def write_f32(path, data, rate=RATE, layout="5.1"):
     # Re-encode through ffmpeg so the test WAV has the same header as a real float capture.
     raw = path + ".raw"
     data.astype("<f4").tofile(raw)
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "f32le", "-ar", str(rate),
-                    "-ch_layout", LAYOUTS["5.1"][1], "-i", raw, "-c:a", "pcm_f32le", path], check=True)
+                    "-ch_layout", LAYOUTS[layout][1], "-i", raw, "-c:a", "pcm_f32le", path], check=True)
     os.remove(raw)
 
 
@@ -114,3 +114,56 @@ def test_click(clips, capsys):
     assert code == 1
     m = re.search(r"click \(discontinuity [\d.]+\) at (\d+\.\d+) s on FC", rep)
     assert m and abs(float(m.group(1)) - 14.5) < 0.002, rep
+
+
+def test_side_source_in_7_1_output(clips, capsys):
+    # Bale outputs decoded audio as 7.1: a 5.1(side) source leaves BL/BR silent.
+    out, cap = clips
+    x = read_wav(cap).data  # FL FR FC LFE SL SR
+    y = np.zeros((len(x), 8))
+    y[:, [0, 1, 2, 3, 6, 7]] = x
+    p = os.path.join(out, "pad71.wav")
+    write_f32(p, y, layout="7.1")
+    code, rep = run(p, out, capsys)
+    assert code == 0, rep
+    assert "mask 0x63f" in rep
+    assert "BL: no ID tone (no source channel)" in rep
+    assert re.search(r"BR: rms .*unused \(silent\)", rep), rep
+    assert "SL <- SL  ok" in rep and "SR <- SR  ok" in rep
+    # Sound on an output without a source channel is a problem.
+    y[:, 4] = x[:, 4]
+    write_f32(p, y, layout="7.1")
+    code, rep = run(p, out, capsys)
+    assert code == 1
+    assert "output BL carries SL" in rep
+
+
+def loro(x, gain=0.5):
+    fl, fr, fc, _lfe, sl, sr = x.T
+    return gain * np.stack([fl + 0.707 * fc + 0.707 * sl, fr + 0.707 * fc + 0.707 * sr], axis=1)
+
+
+def test_stereo_downmix(clips, capsys):
+    out, cap = clips
+    x = read_wav(cap).data
+    p = os.path.join(out, "loro.wav")
+    write_f32(p, loro(x), layout="2.0")
+    code, rep = run(p, out, capsys)
+    assert code == 0, rep
+    assert "DOWNMIX (6 ch source -> stereo" in rep
+    m = re.search(r"SL -> FL +(-?[\d.]+) \[ *-3.0\], FR +(-?[\d.]+)", rep)
+    assert m and abs(float(m.group(1)) - (-9.0)) < 0.5 and float(m.group(2)) < -40, rep
+    assert "WRONG" not in rep
+
+
+def test_stereo_downmix_wrong_side_and_clipping(clips, capsys):
+    out, cap = clips
+    x = read_wav(cap).data.copy()
+    x[:, [4, 5]] = x[:, [5, 4]]  # surrounds swapped before the downmix
+    p = os.path.join(out, "loro-bad.wav")
+    write_f32(p, loro(x, 2.0), layout="2.0")
+    code, rep = run(p, out, capsys)
+    assert code == 1
+    assert "downmix: source SL is on the right" in rep
+    assert "downmix: source SR is on the left" in rep
+    assert re.search(r"output FL clips: peak \+[\d.]+ dBFS", rep), rep

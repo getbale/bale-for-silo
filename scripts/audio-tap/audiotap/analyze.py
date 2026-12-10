@@ -12,7 +12,7 @@ import sys
 
 import numpy as np
 
-from .common import BEEP_FREQ, BEEP_LEN, EQUIVALENT, ID_FREQ, read_wav
+from .common import BEEP_FREQ, BEEP_LEN, EQUIVALENT, ID_FREQ, read_wav, segments
 
 SILENT_DB = -60.0
 LOUD_DB = -40.0
@@ -147,7 +147,55 @@ def load_events(path: str | None) -> tuple[list[dict], str]:
 
 
 def near(events, t, dur=0.0):
-    return [e for e in events if t - EVENT_WINDOW <= e["t"] <= t + dur + EVENT_WINDOW]
+    # "full" marks the capture's end, not something that disturbed the audio: EVENTS lists it, near events don't.
+    return [e for e in events if e["kind"] != "full" and t - EVENT_WINDOW <= e["t"] <= t + dur + EVENT_WINDOW]
+
+
+def map_outputs(out_names: list[str], src_names: list[str]) -> dict[str, str]:
+    """Output channel -> the source channel it should carry: exact names first, then back/side equivalents
+    for source channels no output carries by name (Opus 5.1 is labelled with back speakers). Outputs
+    missing from the result have no source channel (e.g. BL/BR of a 7.1 output for a 5.1(side) source)."""
+    m = {n: n for n in out_names if n in src_names}
+    for src in src_names:
+        if src in m.values():
+            continue
+        for a, b in sorted(EQUIVALENT):
+            if a == src and b in out_names and b not in m:
+                m[b] = src
+                break
+    return m
+
+
+# Standard Lo/Ro downmix: output -> {source: gain}. LFE is usually dropped.
+LORO = {
+    "FL": {"FL": 1.0, "FC": 0.707, "SL": 0.707, "BL": 0.707},
+    "FR": {"FR": 1.0, "FC": 0.707, "SR": 0.707, "BR": 0.707},
+}
+LEFT_SRC = {"FL", "SL", "BL"}
+RIGHT_SRC = {"FR", "SR", "BR"}
+MISSING_DB = -40.0
+SIDE_DB = 6.0
+
+
+def downmix_gains(x, names, ref, lag, segs, rate):
+    """Measured gain (linear) of each source channel in each output channel, from the ID-tone segments:
+    band-limited rms of the output over the source's solo segment / that of the source in the reference."""
+    gains = {}
+    for i, src in enumerate(ref.names):
+        seg = next((sg for sg in segs if sg["name"] == f"chanid:{i}"), None)
+        if seg is None:
+            continue
+        a, b = int((seg["start"] + 0.1) * rate), int((seg["end"] - 0.1) * rate)
+        ca, cb = a - lag, b - lag
+        if ca < 0 or cb > len(x) or cb <= ca:
+            continue
+        f = ID_FREQ[src]
+        rr = np.sqrt(np.mean(fft_filter(ref.data[a:b, i], rate, f - 20, f + 20) ** 2))
+        if rr <= 0:
+            continue
+        gains[src] = {n: float(np.sqrt(np.mean(fft_filter(x[ca:cb, j], rate, f - 20, f + 20) ** 2)) / rr)
+                      for j, n in enumerate(names)}
+    return gains
 
 
 def fmt_events(evs):
@@ -167,6 +215,7 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
                  f"mask {mask}, {cap.duration:.3f} s ({x.shape[0]} frames)")
 
     expected_names = None
+    entry = None
     if manifest_path:
         with open(manifest_path) as f:
             man = json.load(f)
@@ -234,29 +283,39 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
         lines.append(f"  beeps: {len(beeps)} found (need 2+ for timing)")
         notes.append("too few beeps for timing checks")
 
+    exp = expected_names or names
+    downmix = ref is not None and cap.channels == 2 and len(exp) > 2
+    mapping = map_outputs(names, exp)
+
     # Channel map
-    lines.append("CHANNEL MAP (source by ID tone)")
+    lines.append("CHANNEL MAP (source by ID tone)" + (": skipped, stereo downmix (see DOWNMIX)" if downmix else ""))
     found = {}
-    for i, n in enumerate(names):
+    for i, n in enumerate(names) if not downmix else []:
         tp = tone_power(x[:, i], rate)
         best = max(tp, key=tp.get)
         total = np.sum(x[:, i] ** 2) * len(x) + 1e-30
         others = sorted((v for k, v in tp.items() if k != best), reverse=True)
         if tp[best] < 1e-6 * total or (others and tp[best] < 10 * others[0] and tp[best] < 1e-3 * total):
-            lines.append(f"  {n:>3}: no ID tone")
+            lines.append(f"  {n:>3}: no ID tone" + ("" if n in mapping else " (no source channel)"))
             found[n] = None
             continue
         also = [k for k, v in tp.items() if k != best and v > tp[best] / 16]
         found[n] = best
-        status = "ok" if best == n else ("ok (back/side equivalent)" if (best, n) in EQUIVALENT
-                                         and best not in names else "WRONG")
+        want = mapping.get(n)
+        if best == want:
+            status = "ok" if best == n else "ok (back/side equivalent)"
+        elif want is None and (best, n) in EQUIVALENT and best not in names and best not in mapping.values():
+            status = "ok (back/side equivalent)"
+        else:
+            status = "WRONG"
         lines.append(f"  {n:>3} <- {best}  {status}" + (f"  (also {', '.join(also)})" if also else ""))
         if status == "WRONG":
             problems.append(f"channel map: output {n} carries {best}")
         if also:
             problems.append(f"channel map: output {n} also carries {', '.join(also)} (mixing/crosstalk)")
-    if any(v is not None for v in found.values()):
-        exp = expected_names or names
+    if downmix:
+        pass
+    elif any(v is not None for v in found.values()):
         got = set(v for v in found.values() if v)
         for n in exp:
             if n not in got:
@@ -265,19 +324,15 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
         notes.append("no channel-ID tones found (capture outside the tone segments?)")
 
     # Levels and reference comparison
-    lines.append("LEVELS" + (" / vs REFERENCE" if ref is not None else ""))
+    lines.append("LEVELS" + (" / vs REFERENCE" if ref is not None and not downmix else ""))
     aligned = None
-    if ref is not None:
+    if ref is not None and not downmix:
         lag = int(round(start_clip * rate))
         aligned = np.zeros_like(x)
         rs, re_ = max(lag, 0), min(lag + len(x), len(ref.data))
         cols = {n: i for i, n in enumerate(ref.names)}
         for i, n in enumerate(names):
-            src = cols.get(n)
-            if src is None:
-                for a, b in EQUIVALENT:
-                    if a == n and b in cols:
-                        src = cols[b]
+            src = cols.get(mapping.get(n))
             if src is not None and re_ > rs:
                 aligned[rs - lag:re_ - lag, i] = ref.data[rs:re_, src]
         if re_ - rs < len(x):
@@ -286,9 +341,18 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
     for i, n in enumerate(names):
         rms, peak = np.sqrt(np.mean(x[:, i] ** 2)), np.max(np.abs(x[:, i]))
         line = f"  {n:>3}: rms {db(rms):6.1f} dBFS, peak {db(peak):6.1f} dBFS"
-        if rms < 10 ** (-70 / 20):
+        silent = rms < 10 ** (-70 / 20)
+        unused = not downmix and n not in mapping
+        if peak > 1.0:
+            problems.append(f"output {n} clips: peak {db(peak):+.1f} dBFS")
+        if unused and silent:
+            lines.append(line + ", unused (silent): no source channel")
+            continue
+        if unused:
+            problems.append(f"output {n} carries sound but has no source channel")
+        elif silent:
             problems.append(f"output {n} is silent")
-        if aligned is not None:
+        if aligned is not None and not unused:
             r = aligned[:, i]
             diff = x[:, i] - r
             if np.max(np.abs(diff)) == 0 and np.any(r):
@@ -306,6 +370,32 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
         lines.append(line)
     if aligned is not None and exact_all:
         lines.append("  all channels bit-exact with the reference")
+
+    if downmix:
+        lines.append(f"DOWNMIX ({len(exp)} ch source -> stereo; measured gain dB per source, Lo/Ro in brackets)")
+        segs = entry["segments"] if entry else segments(ref.duration, ref.channels)
+        gains = downmix_gains(x, names, ref, int(round(start_clip * rate)), segs, rate)
+        if not gains:
+            notes.append("downmix gains not measured (the capture misses the ID-tone segments)")
+        for src, g in gains.items():
+            parts = []
+            for n in names:
+                e = LORO.get(n, {}).get(src)
+                parts.append(f"{n} {db(g[n]):6.1f}" + (f" [{db(e):5.1f}]" if e else " [  -  ]"))
+            lines.append(f"  {src:>3} -> " + ", ".join(parts))
+            lv, rv = db(g.get("FL", 0.0)), db(g.get("FR", 0.0))
+            if src == "LFE":
+                continue
+            if max(lv, rv) < MISSING_DB:
+                problems.append(f"downmix: source {src} missing from both outputs")
+            elif src in LEFT_SRC and rv > lv + SIDE_DB:
+                problems.append(f"downmix: source {src} is on the right ({lv:.1f} dB L, {rv:.1f} dB R)")
+            elif src in RIGHT_SRC and lv > rv + SIDE_DB:
+                problems.append(f"downmix: source {src} is on the left ({lv:.1f} dB L, {rv:.1f} dB R)")
+            elif src == "FC" and abs(lv - rv) > SIDE_DB:
+                problems.append(f"downmix: source FC is off-centre ({lv:.1f} dB L, {rv:.1f} dB R)")
+        if "LFE" in gains:
+            lines.append("  (LFE is usually dropped in Lo/Ro)")
 
     # Gaps and clicks
     lines.append("GAPS AND CLICKS")
