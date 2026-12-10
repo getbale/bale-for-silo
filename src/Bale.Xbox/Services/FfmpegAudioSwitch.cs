@@ -51,6 +51,10 @@ internal static class FfmpegAudioSwitch
     /// (bale_alac, alac) instead of FFmpeg's.</summary>
     internal const string AlacDecoderKey = "bale_alac_decoder";
 
+    /// <summary>Wrapper bale.121 key, opt-in (debug ffmpeg-tune mp2=on): MPEG audio Layer I/II is decoded by bale_gpu's own
+    /// decoder (bale_mpa, nanomp3-core) instead of FFmpeg's.</summary>
+    internal const string Mp2DecoderKey = "bale_mp2_decoder";
+
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's
     // mutex and stops the packet reader synchronously, so callers run it off the UI thread.
     // Feed the audio stream Media Foundation already plays from the track with this container audio ordinal.

@@ -610,6 +610,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["vorbis"] = tuning.VorbisDecoder ? "on" : "default",
         ["dvdsub"] = tuning.DvdSubDecoder ? "on" : "default",
         ["alac"] = tuning.AlacDecoder ? "on" : "default",
+        ["mp2"] = tuning.Mp2Decoder ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -806,6 +807,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.True(player.IndexOf("var alacDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.AlacDecoder", StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["alac"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void Mp2ParsesDescribesClearsAndSetsTheWrapperKey()
+    {
+        // Wrapper bale.121: bale_mp2_decoder=1 (debug opt-in of bale_gpu's MPEG audio Layer I/II decoder; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["mp2"] = "on" }, out var set));
+            Assert.True(set.Mp2Decoder);
+            Assert.Equal("readahead=default readsize=default prefetch=default mp2=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["mp2"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["mp2"] = release }, out var cleared));
+                Assert.False(cleared.Mp2Decoder);
+                Assert.DoesNotContain("mp2", cleared.Description);
+            }
+            Assert.Contains("[mp2=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.Mp2DecoderKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (mp2Decoder)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var mp2Decoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.Mp2Decoder", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["mp2"] = "default" }, out _); }
     }
 
     [Fact]

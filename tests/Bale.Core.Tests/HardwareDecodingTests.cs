@@ -331,4 +331,13 @@ public sealed class HardwareDecodingTests
     [InlineData("FFmpegSoftwareDecoder", "vorbis", true, "FFmpeg software")]
     public void AudioDecoderNameNamesBaleGpuAlac(string engine, string? codec, bool alac, string expected) =>
         Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, false, false, alac));
+
+    [Theory]
+    [InlineData("FFmpegSoftwareDecoder", "mp2", true, "MPEG audio (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "mp2float", true, "MPEG audio (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "mp1", true, "MPEG audio (Rust)")]
+    [InlineData("FFmpegSoftwareDecoder", "mp2", false, "FFmpeg software")]
+    [InlineData("FFmpegSoftwareDecoder", "alac", true, "FFmpeg software")]
+    public void AudioDecoderNameNamesBaleGpuMp2(string engine, string? codec, bool mp2, string expected) =>
+        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, false, false, false, mp2));
 }
