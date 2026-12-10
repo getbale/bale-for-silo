@@ -10,7 +10,7 @@
 //! - [`handle`] is what one `bale_demux_open` handle holds: the demuxer, its IO context and a queue of packets
 //!   read ahead for start times and `bale_demux_video_params` (handed out later by `read_packet`, never read
 //!   twice).
-//! - [`mkv`] is Matroska/WebM (the first container).
+//! - [`mkv`] is Matroska/WebM (the first container); [`ts`] adapts the MPEG-TS/M2TS demuxer (`crate::demux_ts`).
 //! - [`ffi`] is the C ABI (`#[repr(C)]` structs and `extern "C"` exports).
 //!
 //! Output follows FFmpeg's demuxers as the wrapper sees them; the rules were measured with ffprobe 9.0.2 on
@@ -22,6 +22,7 @@ pub mod ffi;
 pub mod handle;
 pub mod io;
 pub mod mkv;
+pub mod ts;
 
 #[cfg(test)]
 mod tests;

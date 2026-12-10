@@ -12,6 +12,8 @@ use std::ptr::{self, NonNull};
 
 pub const ABI_VERSION: u32 = 1;
 
+pub use super::demuxer::{FORMAT_MATROSKA, FORMAT_MPEGTS};
+
 pub const OK: i32 = 0;
 pub const EOF: i32 = 1;
 pub const E_ARG: i32 = -1;

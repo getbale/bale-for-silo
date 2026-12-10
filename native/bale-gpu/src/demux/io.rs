@@ -345,6 +345,27 @@ impl Reader {
         Ok(done)
     }
 
+    /// Positional read for a demuxer that buffers on its own (MPEG-TS): served from the header buffer where it
+    /// holds the bytes, the rest from the source. Never below the forward-only floor ([`Error::Seek`]); fewer
+    /// bytes only at the end of the source. Does not move pos or the buffer.
+    pub fn read_through(&mut self, offset: u64, dst: &mut [u8]) -> Result<usize> {
+        let mut done = 0;
+        if self.in_buf(offset) {
+            let off = (offset - self.buf_start) as usize;
+            let take = (self.buf_len - off).min(dst.len());
+            dst[..take].copy_from_slice(&self.buf[off..off + take]);
+            done = take;
+        }
+        while done < dst.len() {
+            let n = self.raw_read(offset + done as u64, &mut dst[done..], false)?;
+            if n == 0 {
+                break;
+            }
+            done += n;
+        }
+        Ok(done)
+    }
+
     /// Drops the buffered bytes (after an IO error: they may be partial).
     pub fn drop_buffer(&mut self) {
         self.buf_len = 0;

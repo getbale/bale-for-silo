@@ -207,6 +207,14 @@ impl Handle {
             .filter(|&t| infos[t].is_av() && starts[t] != NOPTS)
             .map(|t| to_us(&infos[t], starts[t]))
             .min()
+            // No audio/video start (a subtitle-only transport stream): the earliest start the container states
+            // for any stream, as FFmpeg reports it. Matroska states none for subtitles, so this stays NOPTS there.
+            .or_else(|| {
+                (0..n)
+                    .filter(|&t| starts[t] != NOPTS)
+                    .map(|t| to_us(&infos[t], starts[t]))
+                    .min()
+            })
             .unwrap_or(NOPTS);
         if fmt != NOPTS {
             // Every other stream (subtitles, cover art, attachments) gets the format start, as FFmpeg fills them.
