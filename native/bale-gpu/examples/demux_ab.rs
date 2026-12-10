@@ -3,6 +3,9 @@
 //!   demux_ab packets <file>            one JSON object per packet; IO statistics on stderr
 //!   demux_ab streams <file>            streams, format and chapters as one JSON object
 //!   demux_ab seek <file> <sec> <n>     av_seek_frame(default stream, BACKWARD), then n packets
+//!   demux_ab seek3 <file> <track> <min> <ts> <max> <n>
+//!                                      bale_demux_seek(track, min, ts, max, 0) in that track's ticks ("min"/"max"
+//!                                      for INT64_MIN/INT64_MAX), then n packets: the wrapper's call shape
 //!   add --any to seek with BALE_DEMUX_SEEK_ANY (AVSEEK_FLAG_ANY)
 //!   add --forward to read through a forward-only source (no backward reads, unknown size)
 use bale_gpu::codecpar::{BaleContainerVideo, BaleVideoParams};
@@ -148,7 +151,15 @@ impl Demux {
         };
         let mut h = ptr::null_mut();
         // SAFETY: valid structs and callbacks; src outlives the handle (dropped after destroy).
-        let r = unsafe { bale_demux_open(&io, &al, ptr::null(), 1, &mut h) };
+        let r = unsafe {
+            bale_demux_open(
+                &io,
+                &al,
+                ptr::null(),
+                FORMAT_MATROSKA | FORMAT_MPEGTS,
+                &mut h,
+            )
+        };
         if r != OK {
             eprintln!("demux open failed: {r}");
             std::process::exit(3);
@@ -476,6 +487,29 @@ fn main() {
             };
             // SAFETY: live handle.
             let r = unsafe { bale_demux_seek(d.h, -1, i64::MIN, target, target, flags) };
+            if r != OK {
+                eprintln!("seek failed: {r}");
+                std::process::exit(4);
+            }
+            for _ in 0..count {
+                match d.next() {
+                    Ok(Some(s)) => println!("{s}"),
+                    _ => break,
+                }
+            }
+            d.stats("seek");
+        }
+        "seek3" => {
+            let tick = |v: &str| match v {
+                "min" => i64::MIN,
+                "max" => i64::MAX,
+                v => v.parse().expect("ticks"),
+            };
+            let track: i32 = args[3].parse().expect("track");
+            let (min, ts, max) = (tick(&args[4]), tick(&args[5]), tick(&args[6]));
+            let count: usize = args[7].parse().expect("count");
+            // SAFETY: live handle.
+            let r = unsafe { bale_demux_seek(d.h, track, min, ts, max, 0) };
             if r != OK {
                 eprintln!("seek failed: {r}");
                 std::process::exit(4);
