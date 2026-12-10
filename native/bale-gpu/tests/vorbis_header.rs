@@ -32,6 +32,7 @@ fn c_and_cpp_header_match_rust() {
         channels,
         sample_rate,
         samples,
+        primed_samples,
         reserved
     );
     // Function pointer assignments check every export's C declaration.

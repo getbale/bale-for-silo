@@ -1,7 +1,7 @@
 //! Vorbis decoder C ABI (`bale_vorbis_*`, ABI 1), backed by the vendored `lewton` crate.
 
 use core::ffi::c_void;
-use lewton::audio::{PreviousWindowRight, read_audio_packet_generic};
+use lewton::audio::{PreviousWindowRight, get_decoded_sample_count, read_audio_packet_generic};
 use lewton::header::{IdentHeader, SetupHeader, read_header_ident, read_header_setup};
 use lewton::samples::Samples;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -29,7 +29,10 @@ pub struct BaleVorbisBlock {
     pub channels: u32,
     pub sample_rate: u32,
     pub samples: u32,
-    pub reserved: [u32; 3],
+    /// First packet after create/reset: the samples FFmpeg's decoder outputs for it and discards
+    /// (lewton `get_decoded_sample_count`), so the caller's start skip counts them; 0 otherwise.
+    pub primed_samples: u32,
+    pub reserved: [u32; 2],
 }
 
 #[cfg(target_pointer_width = "64")]
@@ -101,6 +104,8 @@ struct VorbisHandle {
     channel_mask: u64,
     reorder: Option<&'static [usize]>,
     pcm: Vec<f32>,
+    /// The next packet is the first after create or reset (it yields 0 samples).
+    priming: bool,
 }
 
 impl VorbisHandle {
@@ -133,6 +138,7 @@ impl VorbisHandle {
             setup,
             pwr: PreviousWindowRight::new(),
             pcm: Vec::new(),
+            priming: true,
         })
     }
 
@@ -140,6 +146,15 @@ impl VorbisHandle {
         if data.is_empty() {
             return E_DATA;
         }
+        // Counted before decoding: a packet that fails keeps the handle priming.
+        let primed = if self.priming {
+            get_decoded_sample_count(&self.ident, &self.setup, data)
+                .ok()
+                .and_then(|count| u32::try_from(count).ok())
+                .unwrap_or(0)
+        } else {
+            0
+        };
         let Ok(RawPlanar(planes)) =
             read_audio_packet_generic::<RawPlanar>(&self.ident, &self.setup, data, &mut self.pwr)
         else {
@@ -184,19 +199,22 @@ impl VorbisHandle {
             }
         }
 
+        self.priming = false;
         *block_out = BaleVorbisBlock {
             pcm: self.pcm.as_ptr(),
             channel_mask: self.channel_mask,
             channels: self.channels,
             sample_rate: self.sample_rate,
             samples: samples_u32,
-            reserved: [0; 3],
+            primed_samples: primed,
+            reserved: [0; 2],
         };
         BLOCK
     }
 
     fn reset(&mut self) {
         self.pwr = PreviousWindowRight::new();
+        self.priming = true;
     }
 }
 
@@ -303,7 +321,8 @@ mod tests {
             channels: 0,
             sample_rate: 0,
             samples: 0,
-            reserved: [0; 3],
+            primed_samples: 0,
+            reserved: [0; 2],
         }
     }
 
@@ -541,10 +560,13 @@ mod tests {
                 assert_eq!(blk.channels, 6);
                 assert_eq!(blk.channel_mask, 0x003F);
                 assert_eq!(blk.sample_rate, 48_000);
-                assert_eq!(blk.reserved, [0; 3]);
+                assert_eq!(blk.reserved, [0; 2]);
                 if idx == 0 {
                     assert_eq!(blk.samples, 0);
+                    // FFmpeg outputs and discards a first packet's samples: a quarter of its block size.
+                    assert!(blk.primed_samples > 0, "first packet primed nothing");
                 } else {
+                    assert_eq!(blk.primed_samples, 0);
                     let count = blk.samples as usize * blk.channels as usize;
                     let pcm = core::slice::from_raw_parts(blk.pcm, count);
                     for frame in pcm.as_chunks::<6>().0 {
@@ -579,6 +601,7 @@ mod tests {
                 BLOCK
             );
             assert_eq!(blk.samples, 0);
+            assert!(blk.primed_samples > 0, "reset packet primed nothing");
             assert_eq!(
                 bale_vorbis_decode(h, audio[1].as_ptr(), audio[1].len(), &mut blk),
                 BLOCK
