@@ -753,118 +753,118 @@ pub extern "C" fn bale_audio_tap_event(
 
 // ---- C ABI: the app side, debug-probes builds only ----
 
+/// Arms `point` for `seconds` (1..=30); replaces and frees an earlier capture there.
 #[cfg(feature = "debug-probes")]
-mod app {
-    use super::*;
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_audio_tap_arm(point: u32, seconds: u32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| arm(point, seconds))).unwrap_or(E_MEMORY)
+}
 
-    /// Arms `point` for `seconds` (1..=30); replaces and frees an earlier capture there.
-    #[unsafe(no_mangle)]
-    pub extern "C" fn bale_audio_tap_arm(point: u32, seconds: u32) -> i32 {
-        catch_unwind(AssertUnwindSafe(|| arm(point, seconds))).unwrap_or(E_MEMORY)
+/// Fills `*out` with `point`'s capture state (zeros when there is none).
+///
+/// # Safety
+/// `out` must be null or writable.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_audio_tap_state(point: u32, out: *mut BaleAudioTapState) -> i32 {
+    if out.is_null() {
+        return E_ARG;
     }
-
-    /// Fills `*out` with `point`'s capture state (zeros when there is none).
-    ///
-    /// # Safety
-    /// `out` must be null or writable.
-    #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn bale_audio_tap_state(point: u32, out: *mut BaleAudioTapState) -> i32 {
-        if out.is_null() {
-            return E_ARG;
+    match catch_unwind(AssertUnwindSafe(|| state(point))) {
+        Ok(Some(value)) => {
+            // SAFETY: the caller guarantees `out` is writable.
+            unsafe { out.write(value) };
+            0
         }
-        match catch_unwind(AssertUnwindSafe(|| state(point))) {
-            Ok(Some(value)) => {
-                // SAFETY: the caller guarantees `out` is writable.
-                unsafe { out.write(value) };
-                0
-            }
-            _ => E_ARG,
-        }
+        _ => E_ARG,
     }
+}
 
-    /// Ends recording on `point`, keeping the data.
-    #[unsafe(no_mangle)]
-    pub extern "C" fn bale_audio_tap_stop(point: u32) -> i32 {
-        catch_unwind(AssertUnwindSafe(|| stop(point))).unwrap_or(E_ARG)
+/// Ends recording on `point`, keeping the data.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_audio_tap_stop(point: u32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| stop(point))).unwrap_or(E_ARG)
+}
+
+/// Writes `point`'s capture as a WAV into `out` (stopping it first). `*size` gets the WAV's size; with a null or
+/// smaller `out` nothing is written and the result is `E_SPACE` (call again with that many bytes).
+///
+/// # Safety
+/// `size` must be writable; `out` must be null or point to `capacity` writable bytes.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_audio_tap_take_wav(
+    point: u32,
+    out: *mut u8,
+    capacity: u64,
+    size: *mut u64,
+) -> i32 {
+    if size.is_null() {
+        return E_ARG;
     }
-
-    /// Writes `point`'s capture as a WAV into `out` (stopping it first). `*size` gets the WAV's size; with a null or
-    /// smaller `out` nothing is written and the result is `E_SPACE` (call again with that many bytes).
-    ///
-    /// # Safety
-    /// `size` must be writable; `out` must be null or point to `capacity` writable bytes.
-    #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn bale_audio_tap_take_wav(
-        point: u32,
-        out: *mut u8,
-        capacity: u64,
-        size: *mut u64,
-    ) -> i32 {
-        if size.is_null() {
-            return E_ARG;
-        }
-        let buffer = if out.is_null() {
-            None
-        } else {
-            // SAFETY: the caller guarantees `capacity` writable bytes at `out`.
-            Some(unsafe { std::slice::from_raw_parts_mut(out, capacity as usize) })
-        };
-        let fits = buffer.is_some();
-        let result =
-            catch_unwind(AssertUnwindSafe(|| take_wav(point, buffer))).unwrap_or(Err(E_ARG));
-        match result {
-            Ok(needed) => {
-                // SAFETY: checked non-null above; the caller guarantees it is writable.
-                unsafe { size.write(needed as u64) };
-                if fits && needed as u64 <= capacity {
-                    0
-                } else {
-                    E_SPACE
-                }
-            }
-            Err(code) => {
-                // SAFETY: as above.
-                unsafe { size.write(0) };
-                code
-            }
-        }
-    }
-
-    /// Writes `point`'s JSON event log (UTF-8, schema in the header) into `out` (stopping the capture first), with
-    /// the same size protocol as [`bale_audio_tap_take_wav`].
-    ///
-    /// # Safety
-    /// As [`bale_audio_tap_take_wav`].
-    #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn bale_audio_tap_take_log(
-        point: u32,
-        out: *mut u8,
-        capacity: u64,
-        size: *mut u64,
-    ) -> i32 {
-        if size.is_null() {
-            return E_ARG;
-        }
-        let Ok(Ok(text)) = catch_unwind(AssertUnwindSafe(|| take_log(point))) else {
+    let buffer = if out.is_null() {
+        None
+    } else {
+        // SAFETY: the caller guarantees `capacity` writable bytes at `out`.
+        Some(unsafe { std::slice::from_raw_parts_mut(out, capacity as usize) })
+    };
+    let fits = buffer.is_some();
+    let result = catch_unwind(AssertUnwindSafe(|| take_wav(point, buffer))).unwrap_or(Err(E_ARG));
+    match result {
+        Ok(needed) => {
             // SAFETY: checked non-null above; the caller guarantees it is writable.
-            unsafe { size.write(0) };
-            return E_ARG;
-        };
-        // SAFETY: as above.
-        unsafe { size.write(text.len() as u64) };
-        if out.is_null() || (text.len() as u64) > capacity {
-            return E_SPACE;
+            unsafe { size.write(needed as u64) };
+            if fits && needed as u64 <= capacity {
+                0
+            } else {
+                E_SPACE
+            }
         }
-        // SAFETY: the caller guarantees `capacity` writable bytes; `text.len() <= capacity`.
-        unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), out, text.len()) };
-        0
+        Err(code) => {
+            // SAFETY: as above.
+            unsafe { size.write(0) };
+            code
+        }
     }
+}
 
-    /// Ends and frees `point`'s capture.
-    #[unsafe(no_mangle)]
-    pub extern "C" fn bale_audio_tap_disarm(point: u32) -> i32 {
-        catch_unwind(AssertUnwindSafe(|| disarm(point))).unwrap_or(E_ARG)
+/// Writes `point`'s JSON event log (UTF-8, schema in the header) into `out` (stopping the capture first), with
+/// the same size protocol as [`bale_audio_tap_take_wav`].
+///
+/// # Safety
+/// As [`bale_audio_tap_take_wav`].
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_audio_tap_take_log(
+    point: u32,
+    out: *mut u8,
+    capacity: u64,
+    size: *mut u64,
+) -> i32 {
+    if size.is_null() {
+        return E_ARG;
     }
+    let Ok(Ok(text)) = catch_unwind(AssertUnwindSafe(|| take_log(point))) else {
+        // SAFETY: checked non-null above; the caller guarantees it is writable.
+        unsafe { size.write(0) };
+        return E_ARG;
+    };
+    // SAFETY: as above.
+    unsafe { size.write(text.len() as u64) };
+    if out.is_null() || (text.len() as u64) > capacity {
+        return E_SPACE;
+    }
+    // SAFETY: the caller guarantees `capacity` writable bytes; `text.len() <= capacity`.
+    unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), out, text.len()) };
+    0
+}
+
+/// Ends and frees `point`'s capture.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_audio_tap_disarm(point: u32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| disarm(point))).unwrap_or(E_ARG)
 }
 
 /// The POST effect's switch and readout (`BaleAudioTapEffectInfo`), platform independent so the header test sees it.
