@@ -29,6 +29,7 @@ lewton = { path = "vendor/lewton", default-features = false }
 alac = { path = "vendor/alac" }
 opus-pure = "=0.2.6"
 rubato = "=5.1.0"
+nanomp3-core = { version = "=0.2.0", default-features = false, features = ["layer12"] }
 truehd = { git = "https://github.com/pcrlnd/truehdd", rev = "3e853b12bb926fe95427b043b562eb40b2c9276a", default-features = false }
 
 [target.'cfg(windows)'.dependencies]

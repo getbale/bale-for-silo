@@ -356,6 +356,31 @@ Opus is subject to the royalty-free patent licenses specified at:
 - Microsoft Corporation: https://datatracker.ietf.org/ipr/1914/
 - Broadcom Corporation: https://datatracker.ietf.org/ipr/1526/
 
+## nanomp3-core
+
+`bale_gpu.dll`'s MPEG-1/2 audio Layer I/II decoder (`native/bale-gpu/src/mpa.rs`) statically links the
+[nanomp3-core](https://github.com/robbie01/nanomp3) **0.2.0** Rust crate (feature `layer12` only, no dependencies),
+copyright (c) 2025 Robert B. Langer, a port of [minimp3](https://github.com/lieff/minimp3) (CC0-1.0, public domain
+dedication). `nanomp3-core` is dual-licensed under **MIT OR Apache-2.0**; Bale uses it under the MIT license:
+
+Copyright (c) 2025 Robert B. Langer
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## rubato
 
 `bale_gpu.dll`'s audio sample-format, channel-layout and rate converter (`native/bale-gpu/src/swr/`) statically
