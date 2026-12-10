@@ -305,7 +305,12 @@ internal static class FfmpegSource
         // Debug A/B: Dolby decoded by FFmpeg to PCM instead of the system Dolby decoder (release sets 1 above).
         if (tuning.DolbySystemOff) config.FFmpegOptions["bale_system_decoder_dolby"] = "0";
         // Wrapper bale.128: shadow comparison of bale_gpu's Rust demuxer against FFmpeg's (logs only).
-        if (tuning.DemuxShadow) config.FFmpegOptions["bale_demux"] = "1";
+        if (tuning.DemuxShadow)
+        {
+            config.FFmpegOptions["bale_demux"] = "1";
+            // Wrapper bale.129: formats mask 9 = Matroska + MPEG-TS (the wrapper's default 1 is Matroska only).
+            config.FFmpegOptions["bale_demux_formats"] = "9";
+        }
         if (softwareVideo)
         {
             ApplyDecodeTuning(config, new(tuning.DecodeAheadFrames, tuning.Dav1dMaxFrameDelay));
