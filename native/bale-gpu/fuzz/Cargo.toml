@@ -1,0 +1,21 @@
+[package]
+name = "bale-gpu-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Test-only: never linked into bale_gpu.
+[dependencies]
+libfuzzer-sys = { version = "=0.4.13", default-features = false, features = ["link_libfuzzer"] }
+
+[workspace]
+
+[[bin]]
+name = "demux_ts"
+path = "fuzz_targets/demux_ts.rs"
+test = false
+doc = false
+bench = false
