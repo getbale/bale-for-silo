@@ -784,6 +784,29 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
+    public void DolbySysOffParsesDescribesAndClears()
+    {
+        // Release sets bale_system_decoder_dolby=1; dolbysys=off is the debug A/B that sets it to 0 (FFmpeg decodes Dolby).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = "off" }, out var set));
+            Assert.True(set.DolbySystemOff);
+            Assert.Contains(" dolbysys=off", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var bad in new[] { "0", "1", "", "system" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = bad }, out var rejected), bad);
+                Assert.Same(before, rejected);
+            }
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = "on" }, out var on));
+            Assert.False(on.DolbySystemOff);
+            Assert.DoesNotContain("dolbysys", on.Description);
+            Assert.Contains("[dolbysys=on|off|default]", DebugFfmpegInputTuning.Usage);
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = "default" }, out _); }
+    }
+
+    [Fact]
     public void StartStackAndCodecParParseDescribeClearAndSetTheWrapperKeys()
     {
         // Wrapper bale.126 bale_debug_start_stack=N (1..64) and bale.125 bale_codecpar=1: debug opt-ins, release leaves both unset.

@@ -84,6 +84,7 @@ namespace Bale.Xbox.Services;
 ///                         vorbis=on|off|default (wrapper bale.113 bale_vorbis_decoder=1: Vorbis decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
 ///                         dvdsub=on|off|default (wrapper bale.118 bale_sub_dvd_decoder=1: DVD subtitles decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
 ///                         startstack=0..64|default (wrapper bale.126 bale_debug_start_stack=N: caller stacks of the first N source Starts and stream switches; 0/default = unset)
+///                         dolbysys=on|off|default (off: bale_system_decoder_dolby=0, FFmpeg decodes AC-3/E-AC-3 to PCM; on/default = release, system Dolby decoder)
 ///                         codecpar=on|off|default (wrapper bale.125 bale_codecpar=1: video codec parameter shadow comparison; off/default = release, unset)
 ///                         dvbsub=on|off|default (wrapper bale.124 bale_sub_dvb_decoder=1: DVB subtitles decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
 ///                         alac=on|off|default (wrapper bale.117 bale_alac_decoder=1: ALAC decoded by bale_gpu instead of FFmpeg; off/default = release, unset)

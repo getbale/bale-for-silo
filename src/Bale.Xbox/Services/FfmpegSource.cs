@@ -302,6 +302,8 @@ internal static class FfmpegSource
         if (tuning.StartStack is { } stack) config.FFmpegOptions["bale_debug_start_stack"] = stack.ToString(CultureInfo.InvariantCulture);
         // Wrapper bale.125: shadow comparison of bale_gpu's video codec parameters against FFmpeg's (logs only).
         if (tuning.CodecPar) config.FFmpegOptions["bale_codecpar"] = "1";
+        // Debug A/B: Dolby decoded by FFmpeg to PCM instead of the system Dolby decoder (release sets 1 above).
+        if (tuning.DolbySystemOff) config.FFmpegOptions["bale_system_decoder_dolby"] = "0";
         if (softwareVideo)
         {
             ApplyDecodeTuning(config, new(tuning.DecodeAheadFrames, tuning.Dav1dMaxFrameDelay));
