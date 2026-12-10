@@ -137,6 +137,9 @@ public sealed partial class PlayerPage
                 if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.Start!.FileId))
                 {
                     adopted = true;
+#if DEBUG_SERVER
+                    _debugTrackOutcome = "unchanged";
+#endif
                     SaveTrackPicks(attempt);
                     return;
                 }
@@ -146,6 +149,9 @@ public sealed partial class PlayerPage
             {
                 case true:
                     adopted = true;
+#if DEBUG_SERVER
+                    _debugTrackOutcome = media.FedAudioIndex is not null ? "feed" : "local";
+#endif
                     reportAudio = (attempt, media, audioIndex!.Value);
                     return;
                 case null:
@@ -182,6 +188,9 @@ public sealed partial class PlayerPage
             attempt.Plan = decision.PlaybackPlan!;
             // Saved when the replacement opens, if the answer plays the pick (OnMediaOpened, SaveTrackPicks).
             adopted = true;
+#if DEBUG_SERVER
+            _debugTrackOutcome = "replanned";
+#endif
             attempt.ServerFeatures = decision.ServerFeatures ?? [];
             attempt.Start = PlaybackReplan.WithTracks(attempt.Start!, request.SelectedTracks);
             attempt.PlanAttemptId = Guid.NewGuid().ToString();
