@@ -91,4 +91,7 @@ dotnet kiota generate \
   --include-path '/api/v2/sections/recipes' \
   --include-path '/api/v2/collections#GET'
 
+# Kiota leaves trailing spaces on some class lines; the pre-push whitespace check refuses them.
+rg -l --null '[ \t]+$' src/Bale.Core/Api | xargs -0 -r sed -i 's/[ \t]*$//'
+
 echo "Generated client from Silo-Server/silo-server@$SILO_REF"

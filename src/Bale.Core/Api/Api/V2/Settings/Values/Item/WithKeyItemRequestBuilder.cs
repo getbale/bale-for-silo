@@ -230,7 +230,7 @@ namespace Bale.Core.Api.Api.V2.Settings.Values.Item
         /// Remove the explicit value of a setting at one scope so it inherits again.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class WithKeyItemRequestBuilderDeleteQueryParameters 
+        public partial class WithKeyItemRequestBuilderDeleteQueryParameters
         {
             /// <summary>Another registered device of the profile whose profile_device value to address; absent means the declared device</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -280,7 +280,7 @@ namespace Bale.Core.Api.Api.V2.Settings.Values.Item
         /// Get the explicit value of a setting at one scope.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class WithKeyItemRequestBuilderGetQueryParameters 
+        public partial class WithKeyItemRequestBuilderGetQueryParameters
         {
             /// <summary>Another registered device of the profile whose profile_device value to address; absent means the declared device</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -330,7 +330,7 @@ namespace Bale.Core.Api.Api.V2.Settings.Values.Item
         /// Replace the explicit value of a setting at one scope.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class WithKeyItemRequestBuilderPutQueryParameters 
+        public partial class WithKeyItemRequestBuilderPutQueryParameters
         {
             /// <summary>Another registered device of the profile whose profile_device value to address; absent means the declared device</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

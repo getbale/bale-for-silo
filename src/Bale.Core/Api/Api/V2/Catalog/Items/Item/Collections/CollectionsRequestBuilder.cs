@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.Catalog.Items.Item.Collections
         /// The collections a title&apos;s page lists under &quot;Also in&quot;: visible manual and synced collections, server and personal, that store the title. Smart collections are not listed, nor the synced copy of the box set the page shows. When only one collection holds the title, preview_items carries up to 6 of its other titles. 404 when the ID is missing, hidden, or not a catalog title.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class CollectionsRequestBuilderGetQueryParameters 
+        public partial class CollectionsRequestBuilderGetQueryParameters
         {
             /// <summary>Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops</summary>
             [QueryParameter("backdrop_width")]

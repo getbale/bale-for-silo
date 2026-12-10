@@ -106,7 +106,7 @@ namespace Bale.Core.Api.Api.V2.Requests.Search
         /// Search the request provider for movies and series.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class SearchRequestBuilderGetQueryParameters 
+        public partial class SearchRequestBuilderGetQueryParameters
         {
             /// <summary>Restrict results to one media type</summary>
             [QueryParameter("media_type")]

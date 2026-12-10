@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.History
         /// List the acting profile&apos;s watch history as catalog cards, most recent watch first.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class HistoryRequestBuilderGetQueryParameters 
+        public partial class HistoryRequestBuilderGetQueryParameters
         {
             /// <summary>Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops</summary>
             [QueryParameter("backdrop_width")]

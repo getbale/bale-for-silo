@@ -117,7 +117,7 @@ namespace Bale.Core.Api.Api.V2.Catalog.Query
         /// Page the catalog by a JSON rule-group query; the body form of the browse.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class QueryRequestBuilderPostQueryParameters 
+        public partial class QueryRequestBuilderPostQueryParameters
         {
             /// <summary>Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops</summary>
             [QueryParameter("backdrop_width")]

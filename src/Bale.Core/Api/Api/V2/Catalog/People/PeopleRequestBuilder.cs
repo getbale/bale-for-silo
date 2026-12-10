@@ -117,7 +117,7 @@ namespace Bale.Core.Api.Api.V2.Catalog.People
         /// Search people by name, with exact matches first, then the most credited for a specific query, and optional media scope.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class PeopleRequestBuilderGetQueryParameters 
+        public partial class PeopleRequestBuilderGetQueryParameters
         {
             /// <summary>Most people to answer</summary>
             [QueryParameter("limit")]

@@ -110,7 +110,7 @@ namespace Bale.Core.Api.Api.V2.Catalog.Items.Item
         /// The detail page of one item, with the viewer&apos;s state.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class ItemsItemRequestBuilderGetQueryParameters 
+        public partial class ItemsItemRequestBuilderGetQueryParameters
         {
             /// <summary>Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops</summary>
             [QueryParameter("backdrop_width")]

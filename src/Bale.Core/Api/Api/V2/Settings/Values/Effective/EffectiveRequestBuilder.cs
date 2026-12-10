@@ -173,7 +173,7 @@ namespace Bale.Core.Api.Api.V2.Settings.Values.Effective
         /// Resolve the effective values of settings for the acting profile.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class EffectiveRequestBuilderGetQueryParameters 
+        public partial class EffectiveRequestBuilderGetQueryParameters
         {
             /// <summary>Another registered device of the profile to resolve for; absent means the declared device</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.Catalog.People.Item
         /// One person; viewing queues a provider refresh when one is due, unless the read is a prefetch.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class PeopleItemRequestBuilderGetQueryParameters 
+        public partial class PeopleItemRequestBuilderGetQueryParameters
         {
             /// <summary>Marks a speculative read, such as warming a cache for a cast list. The read does not queue a provider refresh.</summary>
             [QueryParameter("prefetch")]

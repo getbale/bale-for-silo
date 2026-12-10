@@ -117,7 +117,7 @@ namespace Bale.Core.Api.Api.V2.Catalog.Series.Item.Seasons
         /// The seasons of a series with the viewer&apos;s rollups.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class SeasonsRequestBuilderGetQueryParameters 
+        public partial class SeasonsRequestBuilderGetQueryParameters
         {
             /// <summary>Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops</summary>
             [QueryParameter("backdrop_width")]

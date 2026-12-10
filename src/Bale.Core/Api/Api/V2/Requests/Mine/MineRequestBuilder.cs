@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.Requests.Mine
         /// Lists the requests every profile on the account made. A profile the household manager blocked from requests sees only the requests it made itself.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class MineRequestBuilderGetQueryParameters 
+        public partial class MineRequestBuilderGetQueryParameters
         {
             /// <summary>Opaque cursor from page.next_cursor</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

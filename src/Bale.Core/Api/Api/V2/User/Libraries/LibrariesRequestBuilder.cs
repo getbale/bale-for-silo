@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.User.Libraries
         /// Discover enabled libraries visible to the account or selected household profile.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class LibrariesRequestBuilderGetQueryParameters 
+        public partial class LibrariesRequestBuilderGetQueryParameters
         {
             /// <summary>Also list libraries the profile hid itself (ui.disabled_library_ids), for a screen that shows them again. Without an account, profile, or policy library limit they are listed either way. Navigation should omit it and filter by the setting</summary>
             [QueryParameter("include_hidden")]

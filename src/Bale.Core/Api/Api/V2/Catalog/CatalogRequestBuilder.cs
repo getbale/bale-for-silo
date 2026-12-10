@@ -142,7 +142,7 @@ namespace Bale.Core.Api.Api.V2.Catalog
         /// Page the catalog, a section, a collection, a personal list, or a person&apos;s credits, filtered and sorted.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class CatalogRequestBuilderGetQueryParameters 
+        public partial class CatalogRequestBuilderGetQueryParameters
         {
             /// <summary>Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops</summary>
             [QueryParameter("backdrop_width")]

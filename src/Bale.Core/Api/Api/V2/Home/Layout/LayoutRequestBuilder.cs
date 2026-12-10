@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.Home.Layout
         /// The home page&apos;s section layout for the acting profile; include_items also answers the cards of the first sections.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class LayoutRequestBuilderGetQueryParameters 
+        public partial class LayoutRequestBuilderGetQueryParameters
         {
             /// <summary>Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops</summary>
             [QueryParameter("backdrop_width")]

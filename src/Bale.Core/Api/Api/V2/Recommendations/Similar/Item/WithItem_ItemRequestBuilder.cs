@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.Recommendations.Similar.Item
         /// Cards similar to the item by content; personalised only by the acting profile&apos;s access and by leaving out the titles it marked Not interested.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class WithItem_ItemRequestBuilderGetQueryParameters 
+        public partial class WithItem_ItemRequestBuilderGetQueryParameters
         {
             /// <summary>Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops</summary>
             [QueryParameter("backdrop_width")]
