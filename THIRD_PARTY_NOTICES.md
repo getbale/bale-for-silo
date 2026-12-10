@@ -414,6 +414,20 @@ for nanomp3-core above, with each copyright line) applies to each; the full Apac
 `Licenses/FFmpegInteropX.txt`. The AV1, VP9, MPEG-2, SEI and Dolby Vision configuration parsers there are Bale's
 own code.
 
+## miniz_oxide
+
+`bale_gpu.dll`'s Matroska demuxer (`native/bale-gpu/src/demux/`, zlib ContentCompression) statically links
+[miniz_oxide](https://github.com/Frommi/miniz_oxide) **0.9.1** (`MIT OR Zlib OR Apache-2.0`, Copyright 2013-2014 RAD
+Game Tools and Valve Software, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC, Copyright (c) 2017
+Frommi, Copyright (c) 2017-2024 oyvindln) without default
+features (only `with-alloc`), used under the MIT license, and its dependency `adler2` 2.0.1 (Jonas Schievink and
+oyvindln, `0BSD OR MIT OR Apache-2.0`, used under MIT). The MIT license text (as for nanomp3-core above, with each
+copyright line) applies to each. The demuxer itself is Bale's own code.
+
+The demuxer's fuzz harness (`native/bale-gpu/fuzz`, a development tool, not in any package) uses
+[libfuzzer-sys](https://github.com/rust-fuzz/libfuzzer) 0.4.10 (`(MIT OR Apache-2.0) AND NCSA`, bundling LLVM's
+libFuzzer).
+
 ## libass, FreeType, FriBidi and HarfBuzz
 
 `bale_gpu.dll` statically links the subtitle renderer [libass](https://github.com/libass/libass) and

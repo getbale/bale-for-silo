@@ -1,0 +1,2011 @@
+//! Matroska/WebM demuxer, written from the Matroska specification (RFC 9559) and ffprobe's observable output
+//! (no FFmpeg code was read or translated).
+//!
+//! Parsing is strictly in file order, so a forward-only source is never read backwards:
+//! - open reads level-1 elements up to the first Cluster. Masters (SeekHead, Info, Tracks, Chapters) are read
+//!   whole into memory within the header budget and parsed from the slice; Attachments are walked child by child
+//!   and their FileData is skipped (fonts are never read; cover art only through `read_attachment`). Cues are
+//!   only located (lazy) unless the config asks for them. On a seekable source the SeekHead's Chapters and
+//!   Attachments after the clusters are followed; Cues stay lazy.
+//! - read_packet walks clusters. A SimpleBlock's laces are read one per call, when their turn comes. A
+//!   BlockGroup is read payload first: its frames go into packet memory as the Block is met, and the later
+//!   children (BlockDuration, ReferenceBlock, DiscardPadding, BlockAdditions) patch timing and flags afterwards.
+//! - seek uses Cues (read on the first seek) or a one-time scan of cluster and block headers, then drops audio
+//!   and video until the seek track's keyframe (FFmpeg's measured rule; subtitles pass).
+
+pub mod codec;
+
+use super::demuxer::{
+    ChapterInfo, Ctx, Demuxer, FMT_INDEX, FMT_LIVE, FORMAT_MATROSKA, FormatInfo, Kind, NOPTS,
+    PKT_KEY, Packet, SeekRequest, TRACK_ATTACHED_PIC, TRACK_ENCODED, TrackInfo,
+};
+use super::ebml::{self, Header, UNKNOWN_SIZE};
+use super::io::{Error, Mem, PADDING, Reader, Result};
+use crate::codecpar::{BaleContainerVideo, UNSET};
+use std::collections::VecDeque;
+use std::ffi::CString;
+
+mod id {
+    pub const EBML: u32 = 0x1A45DFA3;
+    pub const EBML_MAX_ID_LENGTH: u32 = 0x42F2;
+    pub const EBML_MAX_SIZE_LENGTH: u32 = 0x42F3;
+    pub const DOC_TYPE: u32 = 0x4282;
+    pub const SEGMENT: u32 = 0x18538067;
+    pub const SEEK_HEAD: u32 = 0x114D9B74;
+    pub const SEEK: u32 = 0x4DBB;
+    pub const SEEK_ID: u32 = 0x53AB;
+    pub const SEEK_POSITION: u32 = 0x53AC;
+    pub const INFO: u32 = 0x1549A966;
+    pub const TIMESTAMP_SCALE: u32 = 0x2AD7B1;
+    pub const DURATION: u32 = 0x4489;
+    pub const TITLE: u32 = 0x7BA9;
+    pub const TRACKS: u32 = 0x1654AE6B;
+    pub const TRACK_ENTRY: u32 = 0xAE;
+    pub const TRACK_NUMBER: u32 = 0xD7;
+    pub const TRACK_TYPE: u32 = 0x83;
+    pub const FLAG_DEFAULT: u32 = 0x88;
+    pub const FLAG_FORCED: u32 = 0x55AA;
+    pub const FLAG_HEARING_IMPAIRED: u32 = 0x55AB;
+    pub const FLAG_VISUAL_IMPAIRED: u32 = 0x55AC;
+    pub const FLAG_ORIGINAL: u32 = 0x55AE;
+    pub const FLAG_COMMENTARY: u32 = 0x55AF;
+    pub const DEFAULT_DURATION: u32 = 0x23E383;
+    pub const NAME: u32 = 0x536E;
+    pub const LANGUAGE: u32 = 0x22B59C;
+    pub const CODEC_ID: u32 = 0x86;
+    pub const CODEC_PRIVATE: u32 = 0x63A2;
+    pub const CODEC_DELAY: u32 = 0x56AA;
+    pub const SEEK_PRE_ROLL: u32 = 0x56BB;
+    pub const VIDEO: u32 = 0xE0;
+    pub const AUDIO: u32 = 0xE1;
+    pub const PIXEL_WIDTH: u32 = 0xB0;
+    pub const PIXEL_HEIGHT: u32 = 0xBA;
+    pub const DISPLAY_WIDTH: u32 = 0x54B0;
+    pub const DISPLAY_HEIGHT: u32 = 0x54BA;
+    pub const DISPLAY_UNIT: u32 = 0x54B2;
+    pub const FLAG_INTERLACED: u32 = 0x9A;
+    pub const FIELD_ORDER: u32 = 0x9D;
+    pub const COLOUR: u32 = 0x55B0;
+    pub const MATRIX_COEFFICIENTS: u32 = 0x55B1;
+    pub const CHROMA_SITING_HORZ: u32 = 0x55B7;
+    pub const CHROMA_SITING_VERT: u32 = 0x55B8;
+    pub const RANGE: u32 = 0x55B9;
+    pub const TRANSFER_CHARACTERISTICS: u32 = 0x55BA;
+    pub const PRIMARIES: u32 = 0x55BB;
+    pub const MAX_CLL: u32 = 0x55BC;
+    pub const MAX_FALL: u32 = 0x55BD;
+    pub const MASTERING_METADATA: u32 = 0x55D0;
+    pub const PROJECTION: u32 = 0x7670;
+    pub const PROJECTION_POSE_ROLL: u32 = 0x7675;
+    pub const SAMPLING_FREQUENCY: u32 = 0xB5;
+    pub const CHANNELS: u32 = 0x9F;
+    pub const BIT_DEPTH: u32 = 0x6264;
+    pub const CONTENT_ENCODINGS: u32 = 0x6D80;
+    pub const CONTENT_ENCODING: u32 = 0x6240;
+    pub const CONTENT_ENCODING_ORDER: u32 = 0x5031;
+    pub const CONTENT_ENCODING_SCOPE: u32 = 0x5032;
+    pub const CONTENT_ENCODING_TYPE: u32 = 0x5033;
+    pub const CONTENT_COMPRESSION: u32 = 0x5034;
+    pub const CONTENT_COMP_ALGO: u32 = 0x4254;
+    pub const CONTENT_COMP_SETTINGS: u32 = 0x4255;
+    pub const BLOCK_ADDITION_MAPPING: u32 = 0x41E4;
+    pub const BLOCK_ADD_ID_TYPE: u32 = 0x41E7;
+    pub const BLOCK_ADD_ID_EXTRA_DATA: u32 = 0x41ED;
+    pub const CLUSTER: u32 = 0x1F43B675;
+    pub const TIMESTAMP: u32 = 0xE7;
+    pub const SIMPLE_BLOCK: u32 = 0xA3;
+    pub const BLOCK_GROUP: u32 = 0xA0;
+    pub const BLOCK: u32 = 0xA1;
+    pub const BLOCK_DURATION: u32 = 0x9B;
+    pub const REFERENCE_BLOCK: u32 = 0xFB;
+    pub const DISCARD_PADDING: u32 = 0x75A2;
+    pub const BLOCK_ADDITIONS: u32 = 0x75A1;
+    pub const BLOCK_MORE: u32 = 0xA6;
+    pub const BLOCK_ADD_ID: u32 = 0xEE;
+    pub const BLOCK_ADDITIONAL: u32 = 0xA5;
+    pub const CUES: u32 = 0x1C53BB6B;
+    pub const CUE_POINT: u32 = 0xBB;
+    pub const CUE_TIME: u32 = 0xB3;
+    pub const CUE_TRACK_POSITIONS: u32 = 0xB7;
+    pub const CUE_TRACK: u32 = 0xF7;
+    pub const CUE_CLUSTER_POSITION: u32 = 0xF1;
+    pub const CHAPTERS: u32 = 0x1043A770;
+    pub const EDITION_ENTRY: u32 = 0x45B9;
+    pub const CHAPTER_ATOM: u32 = 0xB6;
+    pub const CHAPTER_UID: u32 = 0x73C4;
+    pub const CHAPTER_TIME_START: u32 = 0x91;
+    pub const CHAPTER_TIME_END: u32 = 0x92;
+    pub const CHAPTER_DISPLAY: u32 = 0x80;
+    pub const CHAP_STRING: u32 = 0x85;
+    pub const ATTACHMENTS: u32 = 0x1941A469;
+    pub const ATTACHED_FILE: u32 = 0x61A7;
+    pub const FILE_NAME: u32 = 0x466E;
+    pub const FILE_MEDIA_TYPE: u32 = 0x4660;
+    pub const FILE_DATA: u32 = 0x465C;
+    pub const TAGS: u32 = 0x1254C367;
+}
+
+/// Level-1 elements: an unknown-size Cluster ends where one of these starts.
+fn is_level1(i: u32) -> bool {
+    matches!(
+        i,
+        id::CLUSTER
+            | id::CUES
+            | id::TAGS
+            | id::CHAPTERS
+            | id::ATTACHMENTS
+            | id::SEEK_HEAD
+            | id::INFO
+            | id::TRACKS
+    )
+}
+
+/// Bytes of the EBML header we accept (DocType and friends; real ones are ~40 bytes).
+const MAX_EBML_HEADER: u64 = 4096;
+/// Largest Cues element read on the first seek (1M entries of ~32 bytes; the entry count limit applies too).
+const MAX_CUES_BYTES: u64 = 64 << 20;
+/// SeekHead entries followed (chained SeekHeads included).
+const MAX_SEEK_HEADS: usize = 8;
+
+/// Sniffs the EBML magic and a matroska/webm DocType in the first bytes.
+pub fn probe(head: &[u8], _total: Option<u64>) -> bool {
+    if !head.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return false;
+    }
+    let window = &head[..head.len().min(MAX_EBML_HEADER as usize)];
+    window.windows(8).any(|w| w == b"matroska") || window.windows(4).any(|w| w == b"webm")
+}
+
+pub fn open(ctx: &mut Ctx) -> Result<Box<dyn Demuxer>> {
+    Ok(Box::new(Mkv::open(ctx)?))
+}
+
+#[derive(Clone, Debug)]
+enum Encoding {
+    HeaderStrip(Vec<u8>),
+    Zlib,
+}
+
+#[derive(Clone, Debug, Default)]
+struct VideoHdr {
+    width: u64,
+    height: u64,
+    display_width: Option<u64>,
+    display_height: Option<u64>,
+    display_unit: u64,
+    interlaced: Option<u64>,
+    field_order: Option<u64>,
+    primaries: Option<u64>,
+    transfer: Option<u64>,
+    matrix: Option<u64>,
+    range: Option<u64>,
+    siting_h: Option<u64>,
+    siting_v: Option<u64>,
+    max_cll: Option<u64>,
+    max_fall: Option<u64>,
+    /// R x,y, G x,y, B x,y, white x,y, luminance max, min.
+    mastering: [Option<f64>; 10],
+    roll: Option<f64>,
+}
+
+/// What the cluster walk needs of a track.
+#[derive(Clone, Debug)]
+struct MkvTrack {
+    number: u64,
+    kind: Kind,
+    codec_id: String,
+    codec_private: Vec<u8>,
+    default_duration_ns: Option<u64>,
+    codec_delay_ns: u64,
+    seek_preroll_ns: u64,
+    sample_rate: f64,
+    channels: u64,
+    bit_depth: Option<u64>,
+    video: Option<VideoHdr>,
+    /// Frame-scope encodings in decoding order (highest ContentEncodingOrder first).
+    encodings: Vec<Encoding>,
+    dovi: Vec<u8>,
+    vorbis: Option<codec::VorbisDur>,
+    /// CodecDelay in ticks (rounded half up), audio only.
+    delay_ticks: i64,
+    /// CodecDelay in samples (skip_samples of the first packet).
+    delay_samples: u32,
+    flags: (bool, bool, bool, bool, bool, bool), // default, forced, hearing, visual, original, commentary
+    name: Option<String>,
+    language: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+struct AttachmentRec {
+    name: String,
+    mime: String,
+    data_pos: u64,
+    data_len: u64,
+}
+
+/// A block whose laces are being handed out.
+#[derive(Debug)]
+struct Lace {
+    ti: usize,
+    sizes: Vec<u64>,
+    idx: usize,
+    block_end: u64,
+    pos: u64,
+    block_ts: i64,
+    key: bool,
+    block_dur: Option<i64>,
+    next_pts: i64,
+}
+
+#[derive(Default)]
+struct GroupExtras {
+    duration: Option<i64>,
+    has_reference: bool,
+    discard_padding_ns: i64,
+    addition: Option<(u64, Vec<u8>)>,
+}
+
+pub struct Mkv {
+    format: FormatInfo,
+    infos: Vec<TrackInfo>,
+    chapters: Vec<ChapterInfo>,
+    tracks: Vec<MkvTrack>,
+    attachments: Vec<AttachmentRec>,
+    timestamp_scale: u64,
+    segment_data: u64,
+    segment_end: Option<u64>,
+    first_cluster: Option<u64>,
+    cues_pos: Option<u64>,
+    /// Per track number: (time, cluster position), sorted. None until loaded.
+    cues: Option<Vec<(u64, i64, u64)>>,
+    /// Cluster scan: (track index, first keyframe ts, cluster position).
+    scanned: Option<Vec<(u32, i64, u64)>>,
+    // Walk state.
+    in_cluster: bool,
+    cluster_end: Option<u64>,
+    cluster_ts: i64,
+    lace: Option<Lace>,
+    spare_sizes: Vec<u64>,
+    out: VecDeque<Packet>,
+    discard: Vec<bool>,
+    first_packet: Vec<bool>,
+    skip_to_key: Option<usize>,
+    elem_start: u64,
+    last_good: u64,
+    resync: bool,
+    resync_from: u64,
+    dead: bool,
+}
+
+fn ns_ticks_half_up(ns: u64, scale: u64) -> i64 {
+    ((ns as i128 * 2 + scale as i128).div_euclid(2 * scale as i128)).min(i64::MAX as i128) as i64
+}
+
+fn gcd(a: u64, b: u64) -> u64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn opt_u8(v: Option<u64>) -> u8 {
+    v.filter(|&x| x < 255).map_or(UNSET, |x| x as u8)
+}
+
+impl Mkv {
+    fn open(ctx: &mut Ctx) -> Result<Self> {
+        let r = &mut ctx.reader;
+        let h = ebml::read_header(r)?.ok_or(Error::Data)?;
+        if h.id != id::EBML || h.size > MAX_EBML_HEADER {
+            return Err(Error::Data);
+        }
+        let body = r.read_vec(h.size as usize).map_err(eof_is_data)?;
+        let mut doc_type = String::from("matroska");
+        for c in ebml::children(&body) {
+            let (cid, b) = c?;
+            match cid {
+                id::DOC_TYPE => doc_type = ebml::string(b),
+                id::EBML_MAX_SIZE_LENGTH if ebml::uint(b) > 8 => return Err(Error::Unsupported),
+                id::EBML_MAX_ID_LENGTH if ebml::uint(b) > 4 => return Err(Error::Unsupported),
+                _ => {}
+            }
+        }
+        if doc_type != "matroska" && doc_type != "webm" {
+            return Err(Error::Data);
+        }
+        // Anything (Void, a second EBML header's padding) until the Segment.
+        let seg = loop {
+            let s = ebml::read_header(r)?.ok_or(Error::Data)?;
+            if s.id == id::SEGMENT {
+                break s;
+            }
+            match s.end() {
+                Some(e) => r.seek(e)?,
+                None => return Err(Error::Data),
+            }
+        };
+        let mut m = Mkv {
+            format: FormatInfo {
+                format: FORMAT_MATROSKA,
+                name: c"matroska,webm",
+                duration: None,
+                title: None,
+                flags: if seg.size == UNKNOWN_SIZE {
+                    FMT_LIVE
+                } else {
+                    0
+                },
+            },
+            infos: Vec::new(),
+            chapters: Vec::new(),
+            tracks: Vec::new(),
+            attachments: Vec::new(),
+            timestamp_scale: 1_000_000,
+            segment_data: seg.data,
+            segment_end: seg.end(),
+            first_cluster: None,
+            cues_pos: None,
+            cues: None,
+            scanned: None,
+            in_cluster: false,
+            cluster_end: None,
+            cluster_ts: 0,
+            lace: None,
+            spare_sizes: Vec::new(),
+            out: VecDeque::new(),
+            discard: Vec::new(),
+            first_packet: Vec::new(),
+            skip_to_key: None,
+            elem_start: 0,
+            last_good: 0,
+            resync: false,
+            resync_from: 0,
+            dead: false,
+        };
+        let mut budget = ctx.limits.max_header_bytes as u64;
+        let mut seek_head: Vec<(u32, u64)> = Vec::new();
+        let mut seen: Vec<u32> = Vec::new();
+        let mut duration_ticks: Option<f64> = None;
+        loop {
+            let r = &mut ctx.reader;
+            let here = r.pos();
+            if m.segment_end.is_some_and(|e| here >= e) {
+                break;
+            }
+            let Some(e) = ebml::read_header(r)? else {
+                break;
+            };
+            if e.id == id::CLUSTER {
+                m.first_cluster = Some(here);
+                r.seek(here)?;
+                break;
+            }
+            let Some(end) = e.end() else {
+                return Err(Error::Data);
+            };
+            m.level1(
+                ctx,
+                here,
+                &e,
+                &mut budget,
+                &mut seek_head,
+                &mut duration_ticks,
+            )?;
+            seen.push(e.id);
+            ctx.reader.seek(end)?;
+        }
+        // SeekHead targets after the clusters, seekable sources only: Chapters and Attachments (Cues stay lazy).
+        if ctx.reader.seekable() {
+            let back = ctx.reader.pos();
+            let mut followed = 0;
+            let mut i = 0;
+            while i < seek_head.len() {
+                let (target, rel) = seek_head[i];
+                i += 1;
+                if target == id::CUES {
+                    m.cues_pos.get_or_insert(m.segment_data.saturating_add(rel));
+                    continue;
+                }
+                if seen.contains(&target)
+                    || !matches!(target, id::CHAPTERS | id::ATTACHMENTS | id::SEEK_HEAD)
+                {
+                    continue;
+                }
+                followed += 1;
+                if followed > MAX_SEEK_HEADS {
+                    break;
+                }
+                let Some(pos) = m.segment_data.checked_add(rel) else {
+                    continue;
+                };
+                if m.segment_end.is_some_and(|e| pos >= e)
+                    || ctx.reader.size().is_some_and(|s| pos >= s)
+                {
+                    continue;
+                }
+                ctx.reader.seek(pos)?;
+                let e = match ebml::read_header(&mut ctx.reader) {
+                    Ok(Some(e)) if e.id == target && e.size != UNKNOWN_SIZE => e,
+                    Ok(_) | Err(Error::Data) => continue,
+                    Err(err) => return Err(err),
+                };
+                match m.level1(
+                    ctx,
+                    pos,
+                    &e,
+                    &mut budget,
+                    &mut seek_head,
+                    &mut duration_ticks,
+                ) {
+                    Ok(()) => seen.push(target),
+                    // A broken element after the clusters is not worth failing open over.
+                    Err(Error::Data | Error::Eof) => {}
+                    Err(err) => return Err(err),
+                }
+            }
+            ctx.reader.seek(back)?;
+        }
+        if let Some(d) = duration_ticks.filter(|d| d.is_finite() && *d >= 0.0) {
+            let us = d * m.timestamp_scale as f64 / 1000.0;
+            if us < 9.2e18 {
+                m.format.duration = Some(us.round() as i64);
+            }
+        }
+        if m.cues_pos.is_some() {
+            m.format.flags |= FMT_INDEX;
+        }
+        if ctx.limits.eager_index && ctx.reader.seekable() && m.cues_pos.is_some() {
+            let back = ctx.reader.pos();
+            m.load_cues(ctx)?;
+            ctx.reader.seek(back)?;
+        }
+        m.build_infos()?;
+        let n = m.infos.len();
+        m.discard = vec![false; n];
+        m.first_packet = vec![true; n];
+        m.last_good = ctx.reader.pos();
+        Ok(m)
+    }
+
+    /// One level-1 element before the clusters (or a SeekHead target). Reader at its data.
+    fn level1(
+        &mut self,
+        ctx: &mut Ctx,
+        start: u64,
+        e: &Header,
+        budget: &mut u64,
+        seek_head: &mut Vec<(u32, u64)>,
+        duration: &mut Option<f64>,
+    ) -> Result<()> {
+        match e.id {
+            id::SEEK_HEAD | id::INFO | id::TRACKS | id::CHAPTERS => {
+                if e.size > *budget {
+                    return Err(Error::Limit);
+                }
+                *budget -= e.size;
+                let b = ctx.reader.read_vec(e.size as usize).map_err(eof_is_data)?;
+                match e.id {
+                    id::SEEK_HEAD => parse_seek_head(&b, seek_head)?,
+                    id::INFO => self.parse_info(&b, duration)?,
+                    id::TRACKS if self.tracks.is_empty() => self.parse_tracks(&b)?,
+                    id::CHAPTERS if self.chapters.is_empty() => self.parse_chapters(&b)?,
+                    _ => {}
+                }
+            }
+            id::ATTACHMENTS if self.attachments.is_empty() => self.parse_attachments(ctx, e)?,
+            id::CUES => {
+                self.cues_pos.get_or_insert(start);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn parse_info(&mut self, b: &[u8], duration: &mut Option<f64>) -> Result<()> {
+        for c in ebml::children(b) {
+            let (cid, v) = c?;
+            match cid {
+                id::TIMESTAMP_SCALE => {
+                    self.timestamp_scale = ebml::uint(v).clamp(1, 1_000_000_000_000)
+                }
+                id::DURATION => *duration = Some(ebml::float(v)),
+                id::TITLE => self.format.title = CString::new(ebml::string(v)).ok(),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn parse_tracks(&mut self, b: &[u8]) -> Result<()> {
+        for c in ebml::children(b) {
+            let (cid, v) = c?;
+            if cid == id::TRACK_ENTRY {
+                let t = parse_track(v, self.timestamp_scale)?;
+                // Track numbers are unique; a duplicate's blocks would be ambiguous.
+                if t.number == 0 || self.tracks.iter().any(|x| x.number == t.number) {
+                    return Err(Error::Data);
+                }
+                self.tracks.push(t);
+            }
+        }
+        Ok(())
+    }
+
+    fn parse_chapters(&mut self, b: &[u8]) -> Result<()> {
+        // First edition only, as FFmpeg.
+        let Some(ed) =
+            ebml::children(b).find_map(|c| c.ok().filter(|(i, _)| *i == id::EDITION_ENTRY))
+        else {
+            return Ok(());
+        };
+        for c in ebml::children(ed.1) {
+            let (cid, a) = c?;
+            if cid != id::CHAPTER_ATOM {
+                continue;
+            }
+            let mut ch = ChapterInfo {
+                start_ns: 0,
+                end_ns: NOPTS,
+                uid: 0,
+                title: None,
+            };
+            for f in ebml::children(a) {
+                let (fid, v) = f?;
+                match fid {
+                    id::CHAPTER_UID => ch.uid = ebml::uint(v),
+                    id::CHAPTER_TIME_START => {
+                        ch.start_ns = ebml::uint(v).min(i64::MAX as u64) as i64
+                    }
+                    id::CHAPTER_TIME_END => ch.end_ns = ebml::uint(v).min(i64::MAX as u64) as i64,
+                    id::CHAPTER_DISPLAY if ch.title.is_none() => {
+                        for g in ebml::children(v) {
+                            let (gid, s) = g?;
+                            if gid == id::CHAP_STRING && ch.title.is_none() {
+                                ch.title = CString::new(ebml::string(s)).ok();
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            self.chapters.push(ch);
+        }
+        Ok(())
+    }
+
+    /// Walks AttachedFile children in order, keeping FileData's position only (never read here).
+    fn parse_attachments(&mut self, ctx: &mut Ctx, e: &Header) -> Result<()> {
+        let r = &mut ctx.reader;
+        let end = e.end().ok_or(Error::Data)?;
+        while r.pos() < end {
+            let af = ebml::read_header(r)?.ok_or(Error::Data)?;
+            let af_end = af.end().filter(|&x| x <= end).ok_or(Error::Data)?;
+            if af.id != id::ATTACHED_FILE {
+                r.seek(af_end)?;
+                continue;
+            }
+            let mut a = AttachmentRec {
+                name: String::new(),
+                mime: String::new(),
+                data_pos: 0,
+                data_len: 0,
+            };
+            while r.pos() < af_end {
+                let f = ebml::read_header(r)?.ok_or(Error::Data)?;
+                let f_end = f.end().filter(|&x| x <= af_end).ok_or(Error::Data)?;
+                match f.id {
+                    id::FILE_NAME | id::FILE_MEDIA_TYPE if f.size <= 4096 => {
+                        let s = ebml::string(&r.read_vec(f.size as usize).map_err(eof_is_data)?);
+                        if f.id == id::FILE_NAME {
+                            a.name = s;
+                        } else {
+                            a.mime = s;
+                        }
+                    }
+                    id::FILE_DATA => {
+                        a.data_pos = f.data;
+                        a.data_len = f.size;
+                    }
+                    _ => {}
+                }
+                r.seek(f_end)?;
+            }
+            if !a.name.is_empty() && !a.mime.is_empty() && a.data_len > 0 {
+                if self.attachments.len() >= 4096 {
+                    return Err(Error::Limit);
+                }
+                self.attachments.push(a);
+            }
+        }
+        Ok(())
+    }
+
+    fn build_infos(&mut self) -> Result<()> {
+        let (mut num, mut den) = (self.timestamp_scale, 1_000_000_000u64);
+        let g = gcd(num, den);
+        num /= g;
+        den /= g;
+        let tb = (
+            u32::try_from(num).map_err(|_| Error::Unsupported)?,
+            u32::try_from(den).map_err(|_| Error::Unsupported)?,
+        );
+        for t in &self.tracks {
+            let (codec, name) =
+                codec::identify(&t.codec_id, &t.codec_private, t.bit_depth.unwrap_or(16));
+            let mut info = TrackInfo::new(t.kind, name, tb);
+            info.codec = codec;
+            let (d, f, hi, vi, orig, com) = t.flags;
+            info.disposition = (d as u32)
+                | (orig as u32) << 2
+                | (com as u32) << 3
+                | (f as u32) << 6
+                | (hi as u32) << 7
+                | (vi as u32) << 8;
+            // The legacy Language with the spec default "eng"; "und" gives no tag (LanguageBCP47 is ignored, as
+            // FFmpeg).
+            let lang = t.language.as_deref().unwrap_or("eng");
+            if lang != "und" {
+                for (i, ch) in lang
+                    .bytes()
+                    .filter(u8::is_ascii_graphic)
+                    .take(3)
+                    .enumerate()
+                {
+                    info.language[i] = ch;
+                }
+            }
+            info.title = t.name.as_ref().and_then(|n| CString::new(n.as_str()).ok());
+            info.extradata = codec::extradata(&t.codec_id, &t.codec_private);
+            info.codec_tag = codec::codec_tag(&t.codec_id, &t.codec_private);
+            if !t.encodings.is_empty() {
+                info.flags |= TRACK_ENCODED;
+            }
+            if t.kind == Kind::Audio {
+                info.sample_rate = t.sample_rate.clamp(0.0, u32::MAX as f64) as u32;
+                info.channels = t.channels.min(u32::MAX as u64) as u32;
+                info.bits_per_coded_sample = t.bit_depth.unwrap_or(0).min(u32::MAX as u64) as u32;
+                if t.codec_id == "A_MS/ACM"
+                    && let Some(b) = t.codec_private.get(12..16)
+                {
+                    info.block_align = u16::from_le_bytes([b[0], b[1]]) as u32;
+                    info.bits_per_coded_sample = u16::from_le_bytes([b[2], b[3]]) as u32;
+                }
+                info.frame_size = codec::fixed_frame_size(&t.codec_id, &t.codec_private);
+                info.initial_padding = t.delay_samples;
+                info.seek_preroll = ns_to_samples(t.seek_preroll_ns, t.sample_rate);
+            }
+            if let Some(v) = &t.video {
+                info.width = v.width.min(u32::MAX as u64) as u32;
+                info.height = v.height.min(u32::MAX as u64) as u32;
+                if let Some(roll) = v.roll.filter(|r| r.is_finite() && r.abs() <= 360.0) {
+                    // Projection pose roll is counter-clockwise; the display matrix's rotation has the opposite
+                    // sign of av_display_rotation_get.
+                    info.rotation = (-roll).round() as i32;
+                }
+            }
+            if t.codec_id == "S_VOBSUB"
+                && let Some((w, h)) = codec::vobsub_size(&t.codec_private)
+            {
+                (info.width, info.height) = (w, h);
+            }
+            self.infos.push(info);
+        }
+        for a in &self.attachments {
+            // Image attachments become cover-art video streams and fonts get a codec name, by MIME type
+            // (measured with ffprobe 9.0.2; anything else is a plain attachment).
+            let image = match a.mime.as_str() {
+                "image/jpeg" => Some((codec::MJPEG, c"mjpeg")),
+                "image/png" => Some((codec::PNG, c"png")),
+                "image/gif" => Some((0, c"gif")),
+                "image/tiff" => Some((0, c"tiff")),
+                _ => None,
+            };
+            let mut info = match image {
+                Some((codec, name)) => {
+                    let mut i = TrackInfo::new(Kind::Video, name, (1, 90000));
+                    i.codec = codec;
+                    i.flags = TRACK_ATTACHED_PIC;
+                    i.disposition = 0x400;
+                    i
+                }
+                None => {
+                    let name = match a.mime.as_str() {
+                        "application/x-truetype-font"
+                        | "application/x-font"
+                        | "application/x-font-ttf"
+                        | "application/x-font-otf"
+                        | "application/x-font-opentype" => c"ttf",
+                        "application/vnd.ms-opentype" => c"otf",
+                        _ => c"",
+                    };
+                    let mut i = TrackInfo::new(Kind::Attachment, name, (1, 90000));
+                    i.codec = codec::ATTACHMENT;
+                    i
+                }
+            };
+            info.file_name = CString::new(a.name.as_str()).ok();
+            info.mime_type = CString::new(a.mime.as_str()).ok();
+            info.attachment_size = a.data_len;
+            self.infos.push(info);
+        }
+        Ok(())
+    }
+
+    fn track_of(&self, number: u64) -> Option<usize> {
+        self.tracks.iter().position(|t| t.number == number)
+    }
+
+    // ---- Cluster walk ----
+
+    /// One element at the walk position. False at the end of the segment / source.
+    fn step(&mut self, ctx: &mut Ctx) -> Result<bool> {
+        let r = &mut ctx.reader;
+        let here = r.pos();
+        if self.cluster_end.is_some_and(|end| here >= end) {
+            self.in_cluster = false;
+            self.cluster_end = None;
+        }
+        if self.segment_end.is_some_and(|e| here >= e) {
+            return Ok(false);
+        }
+        self.elem_start = here;
+        let Some(e) = ebml::read_header(r)? else {
+            return Ok(false);
+        };
+        if self.in_cluster
+            && e.id != id::CLUSTER
+            && let (Some(ce), Some(ee)) = (self.cluster_end, e.end())
+            && ee > ce
+        {
+            return Err(Error::Data);
+        }
+        match e.id {
+            id::CLUSTER => {
+                self.in_cluster = true;
+                self.cluster_end = e.end();
+                self.cluster_ts = 0;
+                self.last_good = here;
+                if e.size == UNKNOWN_SIZE {
+                    self.format.flags |= FMT_LIVE;
+                }
+            }
+            id::TIMESTAMP if self.in_cluster => {
+                if e.size > 8 {
+                    return Err(Error::Data);
+                }
+                let v = ebml::uint(&r.read_vec(e.size as usize)?);
+                if v > 1 << 53 {
+                    return Err(Error::Data);
+                }
+                self.cluster_ts = v as i64;
+            }
+            id::SIMPLE_BLOCK | id::BLOCK_GROUP if self.in_cluster => {
+                if e.size == UNKNOWN_SIZE {
+                    return Err(Error::Data);
+                }
+                if e.id == id::SIMPLE_BLOCK {
+                    self.begin_block(ctx, &e, true)?;
+                } else {
+                    self.read_group(ctx, &e)?;
+                }
+            }
+            i if is_level1(i) => {
+                // Ends an unknown-size cluster; Cues/Tags/... after the clusters are skipped.
+                self.in_cluster = false;
+                self.cluster_end = None;
+                match e.end() {
+                    Some(end) => r.seek(end)?,
+                    None => return Ok(false),
+                }
+            }
+            _ => match e.end() {
+                Some(end) => r.seek(end)?,
+                None => return Err(Error::Data),
+            },
+        }
+        Ok(true)
+    }
+
+    /// Parses a Block/SimpleBlock header (reader at its data) and starts handing out its laces. Unknown and
+    /// discarded tracks are skipped without reading the payload.
+    fn begin_block(&mut self, ctx: &mut Ctx, e: &Header, simple: bool) -> Result<()> {
+        let r = &mut ctx.reader;
+        let block_end = e.data + e.size;
+        let want = (e.size as usize).min(r.chunk());
+        let hdr = r.peek(want)?;
+        if hdr.len() < want {
+            return Err(Error::Eof);
+        }
+        let (track_no, tl) = ebml::vint(hdr).ok_or(Error::Data)?;
+        if hdr.len() < tl + 3 {
+            return Err(Error::Data);
+        }
+        let rel = i16::from_be_bytes([hdr[tl], hdr[tl + 1]]) as i64;
+        let flags = hdr[tl + 2];
+        let Some(ti) = self.track_of(track_no) else {
+            r.seek(block_end)?;
+            return Ok(());
+        };
+        if self.discard[ti] {
+            r.stats.dropped += 1;
+            r.seek(block_end)?;
+            return Ok(());
+        }
+        let mut sizes = std::mem::take(&mut self.spare_sizes);
+        sizes.clear();
+        let mut p = tl + 3;
+        let lacing = (flags >> 1) & 3;
+        if lacing == 0 {
+            sizes.push(e.size - p as u64);
+        } else {
+            let count = *hdr.get(p).ok_or(Error::Data)? as usize + 1;
+            p += 1;
+            let mut first_ebml = 0u64;
+            match lacing {
+                1 => {
+                    for _ in 0..count - 1 {
+                        let mut s = 0u64;
+                        loop {
+                            let b = *hdr.get(p).ok_or(Error::Data)?;
+                            p += 1;
+                            s += b as u64;
+                            if b != 255 {
+                                break;
+                            }
+                        }
+                        sizes.push(s);
+                    }
+                }
+                3 => {
+                    let (first, l) =
+                        ebml::vint(hdr.get(p..).ok_or(Error::Data)?).ok_or(Error::Data)?;
+                    p += l;
+                    first_ebml = first;
+                    sizes.push(first);
+                    let mut prev = first as i64;
+                    for _ in 1..count - 1 {
+                        let (d, l) =
+                            ebml::svint(hdr.get(p..).ok_or(Error::Data)?).ok_or(Error::Data)?;
+                        p += l;
+                        prev = prev.checked_add(d).filter(|&x| x >= 0).ok_or(Error::Data)?;
+                        sizes.push(prev as u64);
+                    }
+                }
+                _ => {}
+            }
+            let left = e.size.checked_sub(p as u64).ok_or(Error::Data)?;
+            if lacing == 2 {
+                if left % count as u64 != 0 {
+                    return Err(Error::Data);
+                }
+                sizes.clear();
+                sizes.resize(count, left / count as u64);
+            } else {
+                let used = sizes
+                    .iter()
+                    .try_fold(0u64, |a, &s| a.checked_add(s))
+                    .ok_or(Error::Data)?;
+                if lacing == 3 && count == 1 {
+                    // One frame: FFmpeg's reading (measured with ffprobe): its size is what follows the coded
+                    // size, minus that size; E_DATA when nothing is left.
+                    sizes.clear();
+                    let one = left
+                        .checked_sub(first_ebml)
+                        .filter(|&n| n > 0)
+                        .ok_or(Error::Data)?;
+                    sizes.push(one);
+                } else {
+                    sizes.push(left.checked_sub(used).ok_or(Error::Data)?);
+                }
+            }
+        }
+        r.skip(p as u64)?;
+        if sizes
+            .iter()
+            .any(|&s| s > ctx.limits.max_packet_bytes as u64)
+        {
+            self.spare_sizes = sizes;
+            r.seek(block_end)?;
+            return Err(Error::Limit);
+        }
+        let t = &self.tracks[ti];
+        let laces = sizes.len() as i128;
+        let block_dur = if simple {
+            t.default_duration_ns.map(|d| {
+                (d as i128 * laces / self.timestamp_scale as i128).min(i64::MAX as i128) as i64
+            })
+        } else {
+            None
+        };
+        let block_ts = self.cluster_ts + rel;
+        self.lace = Some(Lace {
+            ti,
+            sizes,
+            idx: 0,
+            block_end,
+            pos: e.data,
+            block_ts,
+            key: flags & 0x80 != 0,
+            block_dur,
+            next_pts: block_ts,
+        });
+        Ok(())
+    }
+
+    /// The next lace of the current SimpleBlock, timed. None when the block is done.
+    fn next_lace(&mut self, ctx: &mut Ctx) -> Result<Option<Packet>> {
+        let Some(mut lace) = self.lace.take() else {
+            return Ok(None);
+        };
+        if lace.idx >= lace.sizes.len() {
+            let end = lace.block_end;
+            self.spare_sizes = lace.sizes;
+            ctx.reader.seek(end)?;
+            self.last_good = end;
+            return Ok(None);
+        }
+        let size = lace.sizes[lace.idx];
+        let mem = match self.read_payload(ctx, lace.ti, size) {
+            Ok(m) => m,
+            Err(e) => {
+                if e == Error::Limit {
+                    // Skip the rest of the block; the walk continues after it.
+                    ctx.reader.seek(lace.block_end)?;
+                    self.last_good = lace.block_end;
+                }
+                self.spare_sizes = lace.sizes;
+                return Err(e);
+            }
+        };
+        let mut p = Packet::new(lace.ti as u32);
+        p.pos = lace.pos as i64;
+        p.data = mem;
+        if lace.key {
+            p.flags |= PKT_KEY;
+        }
+        let n = lace.sizes.len();
+        let i = lace.idx;
+        let (pts, dur) =
+            self.frame_time(&mut lace, i, n, p.data.as_ref().map_or(&[][..], Mem::data));
+        self.finish(&mut p, pts, dur, i, n, 0);
+        lace.idx += 1;
+        self.lace = Some(lace);
+        Ok(Some(p))
+    }
+
+    /// (pts, duration) of lace i of n, before the codec delay shift.
+    fn frame_time(&mut self, lace: &mut Lace, i: usize, n: usize, data: &[u8]) -> (i64, i64) {
+        if let Some(d) = lace.block_dur {
+            // Known block duration: frames split it on tick boundaries (FFmpeg's split, measured).
+            let a = lace.block_ts + (d as i128 * i as i128 / n as i128) as i64;
+            let b = lace.block_ts + (d as i128 * (i + 1) as i128 / n as i128) as i64;
+            return (a, b - a);
+        }
+        // Unknown: the frame's own sample count, floored to ticks; the next frame starts where this one ends.
+        let scale = self.timestamp_scale as i128;
+        let t = &mut self.tracks[lace.ti];
+        let samples: Option<u64> = if t.kind != Kind::Audio {
+            None
+        } else if t.codec_id == "A_OPUS" {
+            codec::opus_samples(data).map(u64::from)
+        } else if let Some(v) = t.vorbis.as_mut() {
+            v.samples(data).map(u64::from)
+        } else if t.codec_id.starts_with("A_PCM/") {
+            // Clamped so header garbage can neither overflow nor reach zero (64-bit samples, 255 channels).
+            let depth = t.bit_depth.unwrap_or(16).clamp(1, 64);
+            let bytes = depth.div_ceil(8) * t.channels.clamp(1, 255);
+            Some(data.len() as u64 / bytes)
+        } else {
+            codec::frame_samples(&t.codec_id, &t.codec_private, data).map(u64::from)
+        };
+        let rate = (t.sample_rate as i128).max(1);
+        let d = samples.map_or(0, |s| {
+            (s as i128 * 1_000_000_000 / rate)
+                .div_euclid(scale)
+                .min(1 << 40) as i64
+        });
+        let p = lace.next_pts;
+        lace.next_pts = lace.next_pts.saturating_add(d);
+        (p, d)
+    }
+
+    /// Codec delay shift, dts, skip/discard samples.
+    fn finish(
+        &mut self,
+        p: &mut Packet,
+        pts: i64,
+        dur: i64,
+        i: usize,
+        n: usize,
+        discard_padding_ns: i64,
+    ) {
+        let ti = p.track as usize;
+        let t = &self.tracks[ti];
+        p.pts = pts.saturating_sub(t.delay_ticks);
+        p.duration = dur;
+        p.dts = if t.kind == Kind::Video { NOPTS } else { p.pts };
+        if t.kind == Kind::Audio {
+            if t.codec_delay_ns > 0 && self.first_packet[ti] {
+                p.skip_samples = t.delay_samples;
+            }
+            if discard_padding_ns > 0 && i + 1 == n {
+                p.discard_padding = ns_to_samples(discard_padding_ns as u64, t.sample_rate);
+            }
+        }
+        self.first_packet[ti] = false;
+    }
+
+    /// Reads one frame payload into caller memory, undoing content encodings.
+    fn read_payload(&mut self, ctx: &mut Ctx, ti: usize, size: u64) -> Result<Option<Mem>> {
+        let encs = &self.tracks[ti].encodings;
+        let max = ctx.limits.max_packet_bytes;
+        let size = size as usize;
+        let (prefix, generic): (&[u8], bool) = match encs.as_slice() {
+            [] => (&[], false),
+            [Encoding::HeaderStrip(p)] => (p.as_slice(), false),
+            _ => (&[], true),
+        };
+        if !generic {
+            let total = size + prefix.len();
+            if total > max {
+                ctx.reader.skip(size as u64)?;
+                return Err(Error::Limit);
+            }
+            if total == 0 {
+                return Ok(None);
+            }
+            let mut mem = ctx.alloc.alloc(total).ok_or(Error::NoMem)?;
+            let buf = mem.buf_mut();
+            buf[..prefix.len()].copy_from_slice(prefix);
+            if let Err(e) = ctx.reader.read_exact(&mut buf[prefix.len()..total]) {
+                ctx.alloc.release(mem);
+                return Err(e);
+            }
+            buf[total..total + PADDING].fill(0);
+            return Ok(Some(mem));
+        }
+        let mut data = ctx.reader.read_vec(size)?;
+        for enc in encs {
+            data = match enc {
+                Encoding::HeaderStrip(p) => {
+                    if p.len() + data.len() > max {
+                        return Err(Error::Limit);
+                    }
+                    let mut v = Vec::with_capacity(p.len() + data.len());
+                    v.extend_from_slice(p);
+                    v.extend_from_slice(&data);
+                    v
+                }
+                Encoding::Zlib => inflate(&data, max)?,
+            };
+        }
+        if data.is_empty() {
+            return Ok(None);
+        }
+        let mut mem = ctx.alloc.alloc(data.len()).ok_or(Error::NoMem)?;
+        let buf = mem.buf_mut();
+        buf[..data.len()].copy_from_slice(&data);
+        buf[data.len()..].fill(0);
+        Ok(Some(mem))
+    }
+
+    /// A BlockGroup, payload first. Frames are queued in `out` once the group is complete.
+    fn read_group(&mut self, ctx: &mut Ctx, e: &Header) -> Result<()> {
+        let end = e.end().ok_or(Error::Data)?;
+        let mut frames: Vec<Packet> = Vec::new();
+        let r = self.read_group_inner(ctx, end, &mut frames);
+        match r {
+            Ok(Some((mut lace, ex))) => {
+                let n = frames.len();
+                let t = &self.tracks[lace.ti];
+                lace.block_dur = ex.duration.or_else(|| {
+                    t.default_duration_ns.map(|d| {
+                        (d as i128 * n as i128 / self.timestamp_scale as i128).min(i64::MAX as i128)
+                            as i64
+                    })
+                });
+                let key = !ex.has_reference;
+                let mut addition = ex.addition;
+                for (i, mut p) in frames.into_iter().enumerate() {
+                    let (pts, dur) = self.frame_time(
+                        &mut lace,
+                        i,
+                        n,
+                        p.data.as_ref().map_or(&[][..], Mem::data),
+                    );
+                    self.finish(&mut p, pts, dur, i, n, ex.discard_padding_ns);
+                    if key {
+                        p.flags |= PKT_KEY;
+                    } else {
+                        p.flags &= !PKT_KEY;
+                    }
+                    if i == 0 {
+                        p.block_additional = addition.take();
+                    }
+                    self.out.push_back(p);
+                }
+                self.spare_sizes = lace.sizes;
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(err) => {
+                for p in frames {
+                    p.release(ctx.alloc.as_mut());
+                }
+                if err == Error::Limit && ctx.reader.can_reach(end) {
+                    // An oversized frame or addition: the group is skipped, the walk continues after it.
+                    ctx.reader.seek(end)?;
+                    self.last_good = end;
+                }
+                Err(err)
+            }
+        }
+    }
+
+    fn read_group_inner(
+        &mut self,
+        ctx: &mut Ctx,
+        end: u64,
+        frames: &mut Vec<Packet>,
+    ) -> Result<Option<(Lace, GroupExtras)>> {
+        let mut ex = GroupExtras::default();
+        let mut block: Option<Lace> = None;
+        let mut seen_block = false;
+        while ctx.reader.pos() < end {
+            let c = ebml::read_header(&mut ctx.reader)?.ok_or(Error::Eof)?;
+            let c_end = c.end().filter(|&x| x <= end).ok_or(Error::Data)?;
+            match c.id {
+                id::BLOCK if !seen_block => {
+                    seen_block = true;
+                    self.begin_block(ctx, &c, false)?;
+                    if let Some(lace) = self.lace.take() {
+                        let lace = block.insert(lace);
+                        for i in 0..lace.sizes.len() {
+                            let mem = self.read_payload(ctx, lace.ti, lace.sizes[i])?;
+                            let mut p = Packet::new(lace.ti as u32);
+                            p.pos = lace.pos as i64;
+                            p.data = mem;
+                            frames.push(p);
+                        }
+                    }
+                }
+                id::BLOCK_DURATION if c.size <= 8 => {
+                    ex.duration = Some(
+                        ebml::uint(&ctx.reader.read_vec(c.size as usize)?).min(1 << 53) as i64,
+                    );
+                }
+                id::REFERENCE_BLOCK => ex.has_reference = true,
+                id::DISCARD_PADDING if c.size <= 8 => {
+                    ex.discard_padding_ns = ebml::sint(&ctx.reader.read_vec(c.size as usize)?);
+                }
+                id::BLOCK_ADDITIONS if ex.addition.is_none() => {
+                    if c.size > ctx.limits.max_packet_bytes as u64 {
+                        return Err(Error::Limit);
+                    }
+                    let b = ctx.reader.read_vec(c.size as usize)?;
+                    for more in ebml::children(&b) {
+                        let (mid, mb) = more?;
+                        if mid != id::BLOCK_MORE {
+                            continue;
+                        }
+                        let (mut aid, mut data) = (1u64, None);
+                        for f in ebml::children(mb) {
+                            let (fid, v) = f?;
+                            match fid {
+                                id::BLOCK_ADD_ID => aid = ebml::uint(v),
+                                id::BLOCK_ADDITIONAL => data = Some(v.to_vec()),
+                                _ => {}
+                            }
+                        }
+                        if let Some(d) = data {
+                            ex.addition = Some((aid, d));
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            ctx.reader.seek(c_end)?;
+        }
+        self.last_good = end;
+        Ok(block.filter(|_| !frames.is_empty()).map(|b| (b, ex)))
+    }
+}
+
+// ---- Reading, errors, resync ----
+
+impl Mkv {
+    /// Applies discard and the post-seek drop rule; None = dropped (memory released).
+    fn deliver(&mut self, ctx: &mut Ctx, p: Packet) -> Option<Packet> {
+        let ti = p.track as usize;
+        let mut drop = self.discard[ti];
+        if !drop && let Some(s) = self.skip_to_key {
+            // After a seek, audio and video before the seek track's first keyframe are dropped; packets after
+            // it are kept even when their pts is earlier. Subtitles pass (measured FFmpeg behaviour).
+            if ti == s && p.key() {
+                self.skip_to_key = None;
+            } else if self.tracks[ti].kind != Kind::Subtitle {
+                drop = true;
+            }
+        }
+        if drop {
+            ctx.stats().dropped += 1;
+            p.release(ctx.alloc.as_mut());
+            return None;
+        }
+        Some(p)
+    }
+
+    fn drop_pending(&mut self, ctx: &mut Ctx) {
+        if let Some(l) = self.lace.take() {
+            self.spare_sizes = l.sizes;
+        }
+        while let Some(p) = self.out.pop_front() {
+            p.release(ctx.alloc.as_mut());
+        }
+    }
+
+    fn fail(&mut self, ctx: &mut Ctx, e: Error) -> Result<Option<Packet>> {
+        if e != Error::Limit {
+            self.drop_pending(ctx);
+        }
+        match e {
+            // A block cut off by the end of the source ends the stream.
+            Error::Eof => Ok(None),
+            Error::Data => {
+                self.resync = true;
+                self.resync_from = self.elem_start + 1;
+                Err(e)
+            }
+            Error::Io | Error::Aborted | Error::NoMem => {
+                if ctx.reader.seekable() {
+                    self.resync = true;
+                    self.resync_from = self.last_good;
+                } else {
+                    self.dead = true;
+                }
+                Err(e)
+            }
+            Error::Seek => {
+                self.dead = true;
+                Err(e)
+            }
+            _ => Err(e),
+        }
+    }
+
+    /// Finds the next Cluster ID from resync_from. False at the end.
+    fn do_resync(&mut self, ctx: &mut Ctx) -> Result<bool> {
+        const CLUSTER_ID: [u8; 4] = [0x1F, 0x43, 0xB6, 0x75];
+        let r = &mut ctx.reader;
+        // Forward-only: a point behind what was read is gone; scan on from the nearest byte still reachable.
+        let from = r.nearest_reachable(self.resync_from);
+        r.seek(from)?;
+        loop {
+            if self.segment_end.is_some_and(|e| r.pos() >= e) {
+                return Ok(false);
+            }
+            let chunk = r.chunk();
+            let b = r.peek(chunk)?;
+            if b.len() < 4 {
+                return Ok(false);
+            }
+            if let Some(i) = b.windows(4).position(|w| w == CLUSTER_ID) {
+                r.skip(i as u64)?;
+                break;
+            }
+            let step = (b.len() - 3) as u64;
+            r.skip(step)?;
+        }
+        self.resync = false;
+        self.in_cluster = false;
+        self.cluster_end = None;
+        r.stats.resyncs = r.stats.resyncs.saturating_add(1);
+        Ok(true)
+    }
+
+    fn reset_walk(&mut self, ctx: &mut Ctx) {
+        self.drop_pending(ctx);
+        self.in_cluster = false;
+        self.cluster_end = None;
+        self.resync = false;
+        self.dead = false;
+        for t in &mut self.tracks {
+            if let Some(v) = t.vorbis.as_mut() {
+                v.reset();
+            }
+        }
+    }
+
+    // ---- Seek index ----
+
+    fn load_cues(&mut self, ctx: &mut Ctx) -> Result<()> {
+        let mut out = Vec::new();
+        if let Some(pos) = self.cues_pos {
+            let r = &mut ctx.reader;
+            r.seek(pos)?;
+            if let Some(e) =
+                ebml::read_header(r)?.filter(|e| e.id == id::CUES && e.size != UNKNOWN_SIZE)
+            {
+                if e.size > MAX_CUES_BYTES {
+                    return Err(Error::Limit);
+                }
+                let b = r.read_vec(e.size as usize).map_err(eof_is_data)?;
+                for cp in ebml::children(&b) {
+                    let Ok((cid, v)) = cp else { break };
+                    if cid != id::CUE_POINT {
+                        continue;
+                    }
+                    let mut time = 0u64;
+                    for f in ebml::children(v) {
+                        let Ok((fid, fv)) = f else { break };
+                        match fid {
+                            id::CUE_TIME => time = ebml::uint(fv),
+                            id::CUE_TRACK_POSITIONS => {
+                                let (mut track, mut cpos) = (0u64, None);
+                                for g in ebml::children(fv) {
+                                    let Ok((gid, gv)) = g else { break };
+                                    match gid {
+                                        id::CUE_TRACK => track = ebml::uint(gv),
+                                        id::CUE_CLUSTER_POSITION => cpos = Some(ebml::uint(gv)),
+                                        _ => {}
+                                    }
+                                }
+                                if let Some(c) = cpos.and_then(|c| self.segment_data.checked_add(c))
+                                {
+                                    if out.len() >= ctx.limits.max_index_entries {
+                                        return Err(Error::Limit);
+                                    }
+                                    out.push((track, time.min(1 << 53) as i64, c));
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        out.sort_unstable();
+        self.cues = Some(out);
+        Ok(())
+    }
+
+    /// No Cues: one walk over cluster and block headers (payloads skipped), keeping each cluster's first
+    /// keyframe per track.
+    fn scan_clusters(&mut self, ctx: &mut Ctx) -> Result<()> {
+        let mut out: Vec<(u32, i64, u64)> = Vec::new();
+        let Some(mut pos) = self.first_cluster else {
+            self.scanned = Some(out);
+            return Ok(());
+        };
+        let n = self.tracks.len();
+        let mut seen = vec![false; n];
+        'clusters: loop {
+            if self.segment_end.is_some_and(|e| pos >= e) {
+                break;
+            }
+            let r = &mut ctx.reader;
+            r.seek(pos)?;
+            let c = match ebml::read_header(r) {
+                Ok(Some(c)) => c,
+                Ok(None) | Err(Error::Data) => break,
+                Err(e) => return Err(e),
+            };
+            if c.id != id::CLUSTER {
+                match c.end() {
+                    Some(e) => {
+                        pos = e;
+                        continue;
+                    }
+                    None => break,
+                }
+            }
+            seen.iter_mut().for_each(|s| *s = false);
+            let end = c.end();
+            let mut cts = 0i64;
+            let mut next = None;
+            loop {
+                let r = &mut ctx.reader;
+                let here = r.pos();
+                if end.is_some_and(|e| here >= e) {
+                    break;
+                }
+                let e = match ebml::read_header(r) {
+                    Ok(Some(e)) => e,
+                    Ok(None) | Err(Error::Data) => break 'clusters,
+                    Err(err) => return Err(err),
+                };
+                if end.is_none() && is_level1(e.id) {
+                    next = Some(here);
+                    break;
+                }
+                let Some(e_end) = e.end() else {
+                    break 'clusters;
+                };
+                match e.id {
+                    id::TIMESTAMP if e.size <= 8 => {
+                        cts = ebml::uint(&r.read_vec(e.size as usize)?).min(1 << 53) as i64
+                    }
+                    id::SIMPLE_BLOCK | id::BLOCK_GROUP => {
+                        let found = if e.id == id::SIMPLE_BLOCK {
+                            self.block_key(r, e.size, None)?
+                        } else {
+                            self.group_key(r, e_end)?
+                        };
+                        if let Some((ti, rel)) = found
+                            && !seen[ti]
+                        {
+                            seen[ti] = true;
+                            if out.len() >= ctx.limits.max_index_entries {
+                                return Err(Error::Limit);
+                            }
+                            out.push((ti as u32, cts + rel, pos));
+                        }
+                    }
+                    _ => {}
+                }
+                ctx.reader.seek(e_end)?;
+            }
+            pos = match (end, next) {
+                (Some(e), _) => e,
+                (None, Some(n)) => n,
+                _ => break,
+            };
+        }
+        out.sort_unstable();
+        self.scanned = Some(out);
+        Ok(())
+    }
+
+    /// (track index, relative ts) of a block header at the reader when it is a keyframe. `group_key` = the
+    /// BlockGroup's keyframe status (no ReferenceBlock), None for a SimpleBlock (its flag).
+    fn block_key(
+        &self,
+        r: &mut Reader,
+        size: u64,
+        group_key: Option<bool>,
+    ) -> Result<Option<(usize, i64)>> {
+        let h = r.peek((size as usize).min(12))?;
+        let Some((tn, l)) = ebml::vint(h) else {
+            return Ok(None);
+        };
+        if h.len() < l + 3 {
+            return Ok(None);
+        }
+        let key = group_key.unwrap_or(h[l + 2] & 0x80 != 0);
+        let rel = i16::from_be_bytes([h[l], h[l + 1]]) as i64;
+        Ok(self.track_of(tn).filter(|_| key).map(|ti| (ti, rel)))
+    }
+
+    fn group_key(&self, r: &mut Reader, end: u64) -> Result<Option<(usize, i64)>> {
+        let mut block = None;
+        let mut has_ref = false;
+        while r.pos() < end {
+            let Some(c) = ebml::read_header(r)? else {
+                break;
+            };
+            let Some(c_end) = c.end().filter(|&x| x <= end) else {
+                break;
+            };
+            match c.id {
+                id::BLOCK if block.is_none() => block = Some((r.pos(), c.size)),
+                id::REFERENCE_BLOCK => has_ref = true,
+                _ => {}
+            }
+            r.seek(c_end)?;
+        }
+        let Some((at, size)) = block else {
+            return Ok(None);
+        };
+        if has_ref {
+            return Ok(None);
+        }
+        r.seek(at)?;
+        self.block_key(r, size, Some(true))
+    }
+
+    /// Keyframe (time, cluster position) list of a track, sorted by time.
+    fn key_index(&mut self, ctx: &mut Ctx, ti: usize) -> Result<Vec<(i64, u64)>> {
+        if self.cues.is_none() && self.cues_pos.is_some() {
+            self.load_cues(ctx)?;
+        }
+        let number = self.tracks[ti].number;
+        let from_cues: Vec<(i64, u64)> = self
+            .cues
+            .iter()
+            .flatten()
+            .filter(|c| c.0 == number)
+            .map(|c| (c.1, c.2))
+            .collect();
+        if !from_cues.is_empty() {
+            return Ok(from_cues);
+        }
+        if self.scanned.is_none() {
+            self.scan_clusters(ctx)?;
+        }
+        Ok(self
+            .scanned
+            .iter()
+            .flatten()
+            .filter(|s| s.0 as usize == ti)
+            .map(|s| (s.1, s.2))
+            .collect())
+    }
+}
+
+impl Mkv {
+    /// Cluster position for a seek on track ti (loads the index; moves the reader).
+    fn seek_target(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<u64> {
+        let index = self.key_index(ctx, ti)?;
+        let i = index.partition_point(|e| e.0 <= req.ts);
+        let below = i.checked_sub(1).map(|k| index[k]);
+        let pick = match below {
+            Some(b) if b.0 >= req.min_ts => Some(b),
+            _ => index[i..]
+                .iter()
+                .copied()
+                .find(|e| e.0 >= req.min_ts && e.0 <= req.max_ts)
+                .or(below)
+                .or_else(|| index.first().copied()),
+        };
+        pick.map(|p| p.1).or(self.first_cluster).ok_or(Error::Data)
+    }
+}
+
+impl Demuxer for Mkv {
+    fn format(&self) -> &FormatInfo {
+        &self.format
+    }
+
+    fn tracks(&self) -> &[TrackInfo] {
+        &self.infos
+    }
+
+    fn chapters(&self) -> &[ChapterInfo] {
+        &self.chapters
+    }
+
+    fn read_packet(&mut self, ctx: &mut Ctx) -> Result<Option<Packet>> {
+        if self.dead {
+            return Err(Error::Seek);
+        }
+        loop {
+            if let Some(p) = self.out.pop_front() {
+                if let Some(p) = self.deliver(ctx, p) {
+                    return Ok(Some(p));
+                }
+                continue;
+            }
+            if self.lace.is_some() {
+                match self.next_lace(ctx) {
+                    Ok(Some(p)) => {
+                        if let Some(p) = self.deliver(ctx, p) {
+                            return Ok(Some(p));
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => return self.fail(ctx, e),
+                }
+                continue;
+            }
+            if self.resync {
+                match self.do_resync(ctx) {
+                    Ok(true) => {}
+                    Ok(false) => return Ok(None),
+                    Err(e) => return self.fail(ctx, e),
+                }
+            }
+            match self.step(ctx) {
+                Ok(true) => {}
+                Ok(false) => return Ok(None),
+                Err(e) => return self.fail(ctx, e),
+            }
+        }
+    }
+
+    fn seek(&mut self, ctx: &mut Ctx, req: &SeekRequest) -> Result<()> {
+        if !ctx.reader.seekable() {
+            return Err(Error::Seek);
+        }
+        if self.tracks.is_empty() {
+            return Err(Error::Arg);
+        }
+        // The keyframe wait needs a track that delivers: a discarded one never would (FFmpeg skips
+        // AVDISCARD_ALL streams the same way). With every track discarded, track 0 places the seek, no wait.
+        let live = |t: usize| !self.discard[t];
+        let wait = match req.track {
+            Some(t) if t < self.tracks.len() => {
+                if !live(t) {
+                    return Err(Error::Arg);
+                }
+                Some(t)
+            }
+            Some(_) => return Err(Error::Arg),
+            None => (0..self.tracks.len())
+                .find(|&t| live(t) && self.tracks[t].kind == Kind::Video)
+                .or_else(|| (0..self.tracks.len()).find(|&t| live(t))),
+        };
+        let ti = wait.unwrap_or(0);
+        // Loading the index moves the reader; on failure it goes back, so the walk (which the index code does
+        // not touch) continues where it was and queued packets stay valid. EOF here is a cut-off index.
+        let saved = ctx.reader.pos();
+        let target = match self.seek_target(ctx, ti, req) {
+            Ok(t) => t,
+            Err(e) => {
+                if ctx.reader.seek(saved).is_err() {
+                    self.reset_walk(ctx);
+                    self.resync = true;
+                    self.resync_from = self.last_good;
+                }
+                return Err(if e == Error::Eof { Error::Data } else { e });
+            }
+        };
+        self.reset_walk(ctx);
+        self.skip_to_key = if req.any { None } else { wait };
+        ctx.reader.seek(target)?;
+        self.last_good = target;
+        Ok(())
+    }
+
+    fn set_discard(&mut self, track: usize, discard: bool) {
+        if let Some(d) = self.discard.get_mut(track) {
+            *d = discard;
+        }
+        // A pending keyframe wait on a track that now delivers nothing would drop everything else.
+        if discard && self.skip_to_key == Some(track) {
+            self.skip_to_key = None;
+        }
+    }
+
+    fn reset(&mut self, ctx: &mut Ctx) {
+        self.drop_pending(ctx);
+        if ctx.reader.seekable() {
+            self.resync = true;
+            self.resync_from = self.last_good;
+            self.dead = false;
+        } else {
+            self.dead = true;
+        }
+    }
+
+    fn close(&mut self, ctx: &mut Ctx) {
+        self.drop_pending(ctx);
+    }
+
+    fn container_video(&self, track: usize) -> Option<(BaleContainerVideo, &[u8])> {
+        let t = self.tracks.get(track)?;
+        let v = t.video.as_ref()?;
+        let info = &self.infos[track];
+        let mut c = BaleContainerVideo {
+            codec: info.codec,
+            ..BaleContainerVideo::default()
+        };
+        c.width = v.width.min(u32::MAX as u64) as u32;
+        c.height = v.height.min(u32::MAX as u64) as u32;
+        // Display size in pixels gives the sample aspect ratio (DisplayUnit 0 only).
+        if let (Some(dw), Some(dh), 0) = (v.display_width, v.display_height, v.display_unit) {
+            let (n, d) = (
+                (dw as u128) * (v.height as u128),
+                (dh as u128) * (v.width as u128),
+            );
+            if n > 0 && d > 0 {
+                let g = gcd_u128(n, d);
+                let (n, d) = (n / g, d / g);
+                if n <= u32::MAX as u128 && d <= u32::MAX as u128 {
+                    (c.sar_num, c.sar_den) = (n as u32, d as u32);
+                }
+            }
+        }
+        if let Some(dd) = t.default_duration_ns.filter(|&d| d > 0) {
+            let g = gcd(1_000_000_000, dd);
+            let (n, d) = (1_000_000_000 / g, dd / g);
+            if n <= u32::MAX as u64 && d <= u32::MAX as u64 {
+                (c.frame_rate_num, c.frame_rate_den) = (n as u32, d as u32);
+            }
+        }
+        c.primaries = opt_u8(v.primaries);
+        c.transfer = opt_u8(v.transfer);
+        c.matrix = opt_u8(v.matrix);
+        // Matroska Range: 1 broadcast, 2 full; 0 and 3 (derived) count as not stated.
+        c.range = match v.range {
+            Some(1) => 1,
+            Some(2) => 2,
+            _ => UNSET,
+        };
+        c.chroma_siting_h = opt_u8(v.siting_h);
+        c.chroma_siting_v = opt_u8(v.siting_v);
+        c.flag_interlaced = opt_u8(v.interlaced);
+        c.field_order = opt_u8(v.field_order);
+        let m = &v.mastering;
+        if m[..8].iter().all(Option::is_some) {
+            for (i, x) in m[..8].iter().enumerate() {
+                c.mastering_primaries[i] =
+                    (x.unwrap_or(0.0) * 50000.0).round().clamp(0.0, 65535.0) as u16;
+            }
+            c.mastering_max = (m[8].unwrap_or(0.0) * 10000.0)
+                .round()
+                .clamp(0.0, u32::MAX as f64) as u32;
+            c.mastering_min = (m[9].unwrap_or(0.0) * 10000.0)
+                .round()
+                .clamp(0.0, u32::MAX as f64) as u32;
+            c.has_mastering = 1;
+        }
+        if v.max_cll.is_some() || v.max_fall.is_some() {
+            c.max_cll = v.max_cll.unwrap_or(0).min(65535) as u16;
+            c.max_fall = v.max_fall.unwrap_or(0).min(65535) as u16;
+            c.has_cll = 1;
+        }
+        Some((c, &t.dovi))
+    }
+
+    fn read_attachment(
+        &mut self,
+        ctx: &mut Ctx,
+        track: usize,
+        offset: u64,
+        buf: &mut [u8],
+    ) -> Result<usize> {
+        let a = track
+            .checked_sub(self.tracks.len())
+            .and_then(|i| self.attachments.get(i))
+            .ok_or(Error::Arg)?;
+        if offset >= a.data_len {
+            return Ok(0);
+        }
+        let n = (a.data_len - offset).min(buf.len() as u64) as usize;
+        let got = ctx
+            .reader
+            .read_detached(a.data_pos + offset, &mut buf[..n])?;
+        Ok(got)
+    }
+}
+
+// ---- Header parsing helpers ----
+
+fn eof_is_data(e: Error) -> Error {
+    if e == Error::Eof { Error::Data } else { e }
+}
+
+fn gcd_u128(a: u128, b: u128) -> u128 {
+    if b == 0 { a } else { gcd_u128(b, a % b) }
+}
+
+fn ns_to_samples(ns: u64, rate: f64) -> u32 {
+    (ns as f64 * rate / 1e9).round().clamp(0.0, u32::MAX as f64) as u32
+}
+
+fn inflate(data: &[u8], max: usize) -> Result<Vec<u8>> {
+    use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
+    decompress_to_vec_zlib_with_limit(data, max).map_err(|e| {
+        if e.status == TINFLStatus::HasMoreOutput {
+            Error::Limit
+        } else {
+            Error::Data
+        }
+    })
+}
+
+fn parse_seek_head(b: &[u8], out: &mut Vec<(u32, u64)>) -> Result<()> {
+    for s in ebml::children(b) {
+        let (sid, sv) = s?;
+        if sid != id::SEEK {
+            continue;
+        }
+        let (mut target, mut pos) = (0u32, None);
+        for f in ebml::children(sv) {
+            let (fid, v) = f?;
+            match fid {
+                id::SEEK_ID => target = ebml::uint(v) as u32,
+                id::SEEK_POSITION => pos = Some(ebml::uint(v)),
+                _ => {}
+            }
+        }
+        if let Some(p) = pos
+            && out.len() < 4096
+        {
+            out.push((target, p));
+        }
+    }
+    Ok(())
+}
+
+fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
+    let mut t = MkvTrack {
+        number: 0,
+        kind: Kind::Data,
+        codec_id: String::new(),
+        codec_private: Vec::new(),
+        default_duration_ns: None,
+        codec_delay_ns: 0,
+        seek_preroll_ns: 0,
+        sample_rate: 8000.0,
+        channels: 1,
+        bit_depth: None,
+        video: None,
+        encodings: Vec::new(),
+        dovi: Vec::new(),
+        vorbis: None,
+        delay_ticks: 0,
+        delay_samples: 0,
+        flags: (true, false, false, false, false, false),
+        name: None,
+        language: None,
+    };
+    // (order, scope, encoding)
+    let mut encs: Vec<(u64, u64, Encoding)> = Vec::new();
+    for c in ebml::children(b) {
+        let (cid, v) = c?;
+        match cid {
+            id::TRACK_NUMBER => t.number = ebml::uint(v),
+            id::TRACK_TYPE => {
+                t.kind = match ebml::uint(v) {
+                    1 => Kind::Video,
+                    2 => Kind::Audio,
+                    17 => Kind::Subtitle,
+                    _ => Kind::Data,
+                }
+            }
+            id::FLAG_DEFAULT => t.flags.0 = ebml::uint(v) != 0,
+            id::FLAG_FORCED => t.flags.1 = ebml::uint(v) != 0,
+            id::FLAG_HEARING_IMPAIRED => t.flags.2 = ebml::uint(v) != 0,
+            id::FLAG_VISUAL_IMPAIRED => t.flags.3 = ebml::uint(v) != 0,
+            id::FLAG_ORIGINAL => t.flags.4 = ebml::uint(v) != 0,
+            id::FLAG_COMMENTARY => t.flags.5 = ebml::uint(v) != 0,
+            id::DEFAULT_DURATION => {
+                t.default_duration_ns = Some(ebml::uint(v)).filter(|&d| d > 0 && d < 1 << 50)
+            }
+            id::NAME => t.name = Some(ebml::string(v)),
+            id::LANGUAGE => t.language = Some(ebml::string(v)),
+            id::CODEC_ID => t.codec_id = ebml::string(v),
+            id::CODEC_PRIVATE => t.codec_private = v.to_vec(),
+            id::CODEC_DELAY => t.codec_delay_ns = ebml::uint(v).min(1 << 50),
+            id::SEEK_PRE_ROLL => t.seek_preroll_ns = ebml::uint(v).min(1 << 50),
+            id::VIDEO => t.video = Some(parse_video(v)?),
+            id::AUDIO => {
+                for g in ebml::children(v) {
+                    let (gid, gv) = g?;
+                    match gid {
+                        id::SAMPLING_FREQUENCY => t.sample_rate = ebml::float(gv),
+                        id::CHANNELS => t.channels = ebml::uint(gv),
+                        id::BIT_DEPTH => t.bit_depth = Some(ebml::uint(gv)),
+                        _ => {}
+                    }
+                }
+                if !(t.sample_rate.is_finite() && t.sample_rate > 0.0 && t.sample_rate < 1e7) {
+                    t.sample_rate = 8000.0;
+                }
+            }
+            id::CONTENT_ENCODINGS => {
+                for ce in ebml::children(v) {
+                    let (ceid, cev) = ce?;
+                    if ceid != id::CONTENT_ENCODING {
+                        continue;
+                    }
+                    let (mut order, mut scope, mut kind, mut algo, mut settings) =
+                        (0u64, 1u64, 0u64, 0u64, Vec::new());
+                    for g in ebml::children(cev) {
+                        let (gid, gv) = g?;
+                        match gid {
+                            id::CONTENT_ENCODING_ORDER => order = ebml::uint(gv),
+                            id::CONTENT_ENCODING_SCOPE => scope = ebml::uint(gv),
+                            id::CONTENT_ENCODING_TYPE => kind = ebml::uint(gv),
+                            id::CONTENT_COMPRESSION => {
+                                for h in ebml::children(gv) {
+                                    let (hid, hv) = h?;
+                                    match hid {
+                                        id::CONTENT_COMP_ALGO => algo = ebml::uint(hv),
+                                        id::CONTENT_COMP_SETTINGS => settings = hv.to_vec(),
+                                        _ => {}
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    let enc = match (kind, algo) {
+                        (0, 3) => Encoding::HeaderStrip(settings),
+                        (0, 0) => Encoding::Zlib,
+                        // Encryption, bzlib, lzo1x.
+                        _ => return Err(Error::Unsupported),
+                    };
+                    encs.push((order, scope, enc));
+                }
+            }
+            id::BLOCK_ADDITION_MAPPING => {
+                let (mut ty, mut extra) = (0u64, &[][..]);
+                for g in ebml::children(v) {
+                    let (gid, gv) = g?;
+                    match gid {
+                        id::BLOCK_ADD_ID_TYPE => ty = ebml::uint(gv),
+                        id::BLOCK_ADD_ID_EXTRA_DATA => extra = gv,
+                        _ => {}
+                    }
+                }
+                // dvcC / dvvC: the Dolby Vision configuration record.
+                if (ty == 0x6476_6343 || ty == 0x6476_7643)
+                    && t.dovi.is_empty()
+                    && extra.len() <= 1024
+                {
+                    t.dovi = extra.to_vec();
+                }
+            }
+            _ => {}
+        }
+    }
+    // Decoding order: highest ContentEncodingOrder first.
+    encs.sort_by_key(|a| std::cmp::Reverse(a.0));
+    for (_, scope, enc) in &encs {
+        if scope & 2 != 0 {
+            t.codec_private = match enc {
+                Encoding::HeaderStrip(p) => [p.as_slice(), t.codec_private.as_slice()].concat(),
+                Encoding::Zlib => inflate(&t.codec_private, 16 << 20)?,
+            };
+        }
+    }
+    t.encodings = encs
+        .into_iter()
+        .filter(|e| e.1 & 1 != 0)
+        .map(|e| e.2)
+        .collect();
+    if t.kind == Kind::Audio {
+        t.delay_ticks = ns_ticks_half_up(t.codec_delay_ns, scale);
+        t.delay_samples = ns_to_samples(t.codec_delay_ns, t.sample_rate);
+        if t.codec_id == "A_VORBIS" {
+            t.vorbis = codec::VorbisDur::from_codec_private(&t.codec_private);
+        }
+    } else {
+        t.video = t.video.filter(|_| t.kind == Kind::Video);
+    }
+    Ok(t)
+}
+
+fn parse_video(b: &[u8]) -> Result<VideoHdr> {
+    let mut v = VideoHdr::default();
+    for c in ebml::children(b) {
+        let (cid, x) = c?;
+        match cid {
+            id::PIXEL_WIDTH => v.width = ebml::uint(x),
+            id::PIXEL_HEIGHT => v.height = ebml::uint(x),
+            id::DISPLAY_WIDTH => v.display_width = Some(ebml::uint(x)),
+            id::DISPLAY_HEIGHT => v.display_height = Some(ebml::uint(x)),
+            id::DISPLAY_UNIT => v.display_unit = ebml::uint(x),
+            id::FLAG_INTERLACED => v.interlaced = Some(ebml::uint(x)),
+            id::FIELD_ORDER => v.field_order = Some(ebml::uint(x)),
+            id::PROJECTION => {
+                for p in ebml::children(x) {
+                    let (pid, pv) = p?;
+                    if pid == id::PROJECTION_POSE_ROLL {
+                        v.roll = Some(ebml::float(pv));
+                    }
+                }
+            }
+            id::COLOUR => {
+                for g in ebml::children(x) {
+                    let (gid, gv) = g?;
+                    match gid {
+                        id::MATRIX_COEFFICIENTS => v.matrix = Some(ebml::uint(gv)),
+                        id::CHROMA_SITING_HORZ => v.siting_h = Some(ebml::uint(gv)),
+                        id::CHROMA_SITING_VERT => v.siting_v = Some(ebml::uint(gv)),
+                        id::RANGE => v.range = Some(ebml::uint(gv)),
+                        id::TRANSFER_CHARACTERISTICS => v.transfer = Some(ebml::uint(gv)),
+                        id::PRIMARIES => v.primaries = Some(ebml::uint(gv)),
+                        id::MAX_CLL => v.max_cll = Some(ebml::uint(gv)),
+                        id::MAX_FALL => v.max_fall = Some(ebml::uint(gv)),
+                        id::MASTERING_METADATA => {
+                            for m in ebml::children(gv) {
+                                let (mid, mv) = m?;
+                                // PrimaryR/G/B Chromaticity X/Y, WhitePoint X/Y, LuminanceMax, LuminanceMin.
+                                if (0x55D1..=0x55DA).contains(&mid) {
+                                    let f = ebml::float(mv);
+                                    if f.is_finite() && f >= 0.0 {
+                                        v.mastering[(mid - 0x55D1) as usize] = Some(f);
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(v)
+}

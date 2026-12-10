@@ -33,6 +33,8 @@ nanomp3-core = { version = "=0.2.0", default-features = false, features = ["laye
 # Video codec parameters (codecpar.rs): H.264 SPS/VUI and HEVC SPS/VUI parsers.
 h264-reader = { version = "=0.10.0", default-features = false }
 scuffle-h265 = { version = "=0.2.2", default-features = false }
+# Matroska ContentCompression zlib (bale_demux; mkvmerge compresses VobSub tracks with zlib by default).
+miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
 truehd = { git = "https://github.com/pcrlnd/truehdd", rev = "3e853b12bb926fe95427b043b562eb40b2c9276a", default-features = false }
 
 [target.'cfg(windows)'.dependencies]

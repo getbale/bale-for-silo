@@ -66,6 +66,7 @@ dependencies = [
  "flate2",
  "h264-reader",
  "lewton",
+ "miniz_oxide",
  "nanomp3-core",
  "opus-pure",
  "rubato",

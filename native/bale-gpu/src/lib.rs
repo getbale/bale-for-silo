@@ -22,6 +22,7 @@ pub mod codecpar;
 #[cfg(all(windows, feature = "debug-probes"))]
 mod d3d12;
 pub mod decode_probe;
+pub mod demux;
 pub mod dts_probe;
 #[cfg(windows)]
 mod engine;
