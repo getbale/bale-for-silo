@@ -3,6 +3,7 @@
 //!   demux_ab packets <file>            one JSON object per packet; IO statistics on stderr
 //!   demux_ab streams <file>            streams, format and chapters as one JSON object
 //!   demux_ab seek <file> <sec> <n>     av_seek_frame(default stream, BACKWARD), then n packets
+//!   add --any to seek with BALE_DEMUX_SEEK_ANY (AVSEEK_FLAG_ANY)
 //!   add --forward to read through a forward-only source (no backward reads, unknown size)
 use bale_gpu::codecpar::{BaleContainerVideo, BaleVideoParams};
 use bale_gpu::demux::ffi::*;
@@ -468,8 +469,13 @@ fn main() {
                 .unwrap_or(0);
             let t = d.track(def);
             let target = (sec * t.time_base_den as f64 / t.time_base_num as f64).round() as i64;
+            let flags = if args.iter().any(|x| x == "--any") {
+                SEEK_ANY
+            } else {
+                0
+            };
             // SAFETY: live handle.
-            let r = unsafe { bale_demux_seek(d.h, -1, i64::MIN, target, target, 0) };
+            let r = unsafe { bale_demux_seek(d.h, -1, i64::MIN, target, target, flags) };
             if r != OK {
                 eprintln!("seek failed: {r}");
                 std::process::exit(4);

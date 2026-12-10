@@ -111,6 +111,9 @@ pub struct Limits {
     pub read_chunk: usize,
     /// Read the seek index at open.
     pub eager_index: bool,
+    /// Matroska without Cues: bytes a seek walks block headers past the scanned cluster looking for the last
+    /// keyframe at or before the target (not configurable through the ABI).
+    pub max_key_walk_bytes: u64,
 }
 
 impl Default for Limits {
@@ -121,6 +124,7 @@ impl Default for Limits {
             max_index_entries: 1 << 20,
             read_chunk: 64 << 10,
             eager_index: false,
+            max_key_walk_bytes: 64 << 20,
         }
     }
 }

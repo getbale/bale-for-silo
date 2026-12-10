@@ -11,7 +11,10 @@
 //!   BlockGroup is read payload first: its frames go into packet memory as the Block is met, and the later
 //!   children (BlockDuration, ReferenceBlock, DiscardPadding, BlockAdditions) patch timing and flags afterwards.
 //! - seek uses Cues (read on the first seek) or a one-time scan of cluster and block headers, then drops audio
-//!   and video until the seek track's keyframe (FFmpeg's measured rule; subtitles pass).
+//!   and video until the seek track's keyframe (FFmpeg's measured rule; subtitles pass). Without Cues the scan
+//!   keeps each cluster's first keyframe; the seek then walks on (bounded) to the last keyframe at or before the
+//!   target, as FFmpeg's index of every keyframe read does. SEEK_ANY drops whole audio/video blocks before the
+//!   target until the first one at or after it.
 
 pub mod codec;
 
@@ -270,6 +273,10 @@ pub struct Mkv {
     discard: Vec<bool>,
     first_packet: Vec<bool>,
     skip_to_key: Option<usize>,
+    /// Block data position the awaited keyframe must be at or after (0 = any).
+    skip_pos: u64,
+    /// SEEK_ANY: audio and video blocks before this are dropped until the first one at or after it.
+    skip_ts: Option<i64>,
     elem_start: u64,
     last_good: u64,
     resync: bool,
@@ -353,6 +360,8 @@ impl Mkv {
             discard: Vec::new(),
             first_packet: Vec::new(),
             skip_to_key: None,
+            skip_pos: 0,
+            skip_ts: None,
             elem_start: 0,
             last_good: 0,
             resync: false,
@@ -829,6 +838,19 @@ impl Mkv {
             r.seek(block_end)?;
             return Ok(());
         }
+        if let Some(t) = self.skip_ts
+            && self.tracks[ti].kind != Kind::Subtitle
+        {
+            // SEEK_ANY (FFmpeg's measured rule): from the landing cluster, whole audio and video blocks whose
+            // timestamp is before the target are dropped until the first one at or after it; then all pass.
+            let ts = (self.cluster_ts + rel).saturating_sub(self.tracks[ti].delay_ticks);
+            if ts < t {
+                r.stats.dropped += 1;
+                r.seek(block_end)?;
+                return Ok(());
+            }
+            self.skip_ts = None;
+        }
         let mut sizes = std::mem::take(&mut self.spare_sizes);
         sizes.clear();
         let mut p = tl + 3;
@@ -1220,7 +1242,7 @@ impl Mkv {
         if !drop && let Some(s) = self.skip_to_key {
             // After a seek, audio and video before the seek track's first keyframe are dropped; packets after
             // it are kept even when their pts is earlier. Subtitles pass (measured FFmpeg behaviour).
-            if ti == s && p.key() {
+            if ti == s && p.key() && (p.pos < 0 || p.pos as u64 >= self.skip_pos) {
                 self.skip_to_key = None;
             } else if self.tracks[ti].kind != Kind::Subtitle {
                 drop = true;
@@ -1372,15 +1394,54 @@ impl Mkv {
     /// keyframe per track.
     fn scan_clusters(&mut self, ctx: &mut Ctx) -> Result<()> {
         let mut out: Vec<(u32, i64, u64)> = Vec::new();
-        let Some(mut pos) = self.first_cluster else {
-            self.scanned = Some(out);
-            return Ok(());
-        };
-        let n = self.tracks.len();
-        let mut seen = vec![false; n];
+        if let Some(first) = self.first_cluster {
+            let limit = ctx.limits.max_index_entries;
+            let mut seen = vec![false; self.tracks.len()];
+            let mut cur = None;
+            let mut full = false;
+            self.walk_keys(ctx, first, u64::MAX, |ti, ts, cpos, _| {
+                if cur != Some(cpos) {
+                    cur = Some(cpos);
+                    seen.iter_mut().for_each(|s| *s = false);
+                }
+                if !seen[ti] {
+                    seen[ti] = true;
+                    if out.len() >= limit {
+                        full = true;
+                        return false;
+                    }
+                    out.push((ti as u32, ts, cpos));
+                }
+                true
+            })?;
+            if full {
+                return Err(Error::Limit);
+            }
+        }
+        out.sort_unstable();
+        self.scanned = Some(out);
+        Ok(())
+    }
+
+    /// Walks cluster and block headers from the level-1 element at `from` (payloads skipped) and calls
+    /// `f(track index, keyframe ts, cluster position, block data position)` for each keyframe block until `f`
+    /// returns false or the segment ends. Stops without error once a header starts more than `cap` bytes past
+    /// `from`; returns whether the cap stopped it.
+    fn walk_keys(
+        &self,
+        ctx: &mut Ctx,
+        from: u64,
+        cap: u64,
+        mut f: impl FnMut(usize, i64, u64, u64) -> bool,
+    ) -> Result<bool> {
+        let mut pos = from;
+        let over = |at: u64| at.saturating_sub(from) > cap;
         'clusters: loop {
             if self.segment_end.is_some_and(|e| pos >= e) {
                 break;
+            }
+            if over(pos) {
+                return Ok(true);
             }
             let r = &mut ctx.reader;
             r.seek(pos)?;
@@ -1398,7 +1459,6 @@ impl Mkv {
                     None => break,
                 }
             }
-            seen.iter_mut().for_each(|s| *s = false);
             let end = c.end();
             let mut cts = 0i64;
             let mut next = None;
@@ -1407,6 +1467,9 @@ impl Mkv {
                 let here = r.pos();
                 if end.is_some_and(|e| here >= e) {
                     break;
+                }
+                if over(here) {
+                    return Ok(true);
                 }
                 let e = match ebml::read_header(r) {
                     Ok(Some(e)) => e,
@@ -1430,14 +1493,10 @@ impl Mkv {
                         } else {
                             self.group_key(r, e_end)?
                         };
-                        if let Some((ti, rel)) = found
-                            && !seen[ti]
+                        if let Some((ti, rel, at)) = found
+                            && !f(ti, cts + rel, pos, at)
                         {
-                            seen[ti] = true;
-                            if out.len() >= ctx.limits.max_index_entries {
-                                return Err(Error::Limit);
-                            }
-                            out.push((ti as u32, cts + rel, pos));
+                            return Ok(false);
                         }
                     }
                     _ => {}
@@ -1450,19 +1509,18 @@ impl Mkv {
                 _ => break,
             };
         }
-        out.sort_unstable();
-        self.scanned = Some(out);
-        Ok(())
+        Ok(false)
     }
 
-    /// (track index, relative ts) of a block header at the reader when it is a keyframe. `group_key` = the
+    /// (track index, relative ts, block data position) of a block header at the reader when it is a keyframe. `group_key` = the
     /// BlockGroup's keyframe status (no ReferenceBlock), None for a SimpleBlock (its flag).
     fn block_key(
         &self,
         r: &mut Reader,
         size: u64,
         group_key: Option<bool>,
-    ) -> Result<Option<(usize, i64)>> {
+    ) -> Result<Option<(usize, i64, u64)>> {
+        let at = r.pos();
         let h = r.peek((size as usize).min(12))?;
         let Some((tn, l)) = ebml::vint(h) else {
             return Ok(None);
@@ -1472,10 +1530,10 @@ impl Mkv {
         }
         let key = group_key.unwrap_or(h[l + 2] & 0x80 != 0);
         let rel = i16::from_be_bytes([h[l], h[l + 1]]) as i64;
-        Ok(self.track_of(tn).filter(|_| key).map(|ti| (ti, rel)))
+        Ok(self.track_of(tn).filter(|_| key).map(|ti| (ti, rel, at)))
     }
 
-    fn group_key(&self, r: &mut Reader, end: u64) -> Result<Option<(usize, i64)>> {
+    fn group_key(&self, r: &mut Reader, end: u64) -> Result<Option<(usize, i64, u64)>> {
         let mut block = None;
         let mut has_ref = false;
         while r.pos() < end {
@@ -1502,8 +1560,9 @@ impl Mkv {
         self.block_key(r, size, Some(true))
     }
 
-    /// Keyframe (time, cluster position) list of a track, sorted by time.
-    fn key_index(&mut self, ctx: &mut Ctx, ti: usize) -> Result<Vec<(i64, u64)>> {
+    /// Keyframe (time, cluster position) list of a track, sorted by time, and whether it comes from the
+    /// cluster scan (first keyframe per cluster only) rather than Cues.
+    fn key_index(&mut self, ctx: &mut Ctx, ti: usize) -> Result<(Vec<(i64, u64)>, bool)> {
         if self.cues.is_none() && self.cues_pos.is_some() {
             self.load_cues(ctx)?;
         }
@@ -1516,25 +1575,27 @@ impl Mkv {
             .map(|c| (c.1, c.2))
             .collect();
         if !from_cues.is_empty() {
-            return Ok(from_cues);
+            return Ok((from_cues, false));
         }
         if self.scanned.is_none() {
             self.scan_clusters(ctx)?;
         }
-        Ok(self
+        let scanned = self
             .scanned
             .iter()
             .flatten()
             .filter(|s| s.0 as usize == ti)
             .map(|s| (s.1, s.2))
-            .collect())
+            .collect();
+        Ok((scanned, true))
     }
 }
 
 impl Mkv {
-    /// Cluster position for a seek on track ti (loads the index; moves the reader).
-    fn seek_target(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<u64> {
-        let index = self.key_index(ctx, ti)?;
+    /// (cluster position, landing keyframe's block data position or 0 = the cluster's first keyframe) for a
+    /// seek on track ti (loads the index; moves the reader).
+    fn seek_target(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<(u64, u64)> {
+        let (index, scanned) = self.key_index(ctx, ti)?;
         let i = index.partition_point(|e| e.0 <= req.ts);
         let below = i.checked_sub(1).map(|k| index[k]);
         let pick = match below {
@@ -1546,7 +1607,28 @@ impl Mkv {
                 .or(below)
                 .or_else(|| index.first().copied()),
         };
-        pick.map(|p| p.1).or(self.first_cluster).ok_or(Error::Data)
+        let Some(pick) = pick else {
+            return self.first_cluster.map(|c| (c, 0)).ok_or(Error::Data);
+        };
+        if !scanned || pick.0 > req.ts {
+            return Ok((pick.1, 0));
+        }
+        // The scan keeps only each cluster's first keyframe; FFmpeg indexes every keyframe it reads and lands
+        // on the last one at or before ts. Walk on from the picked cluster to the first keyframe after ts.
+        let mut best = (pick.1, 0);
+        // Bounded by Limits::max_key_walk_bytes: when it is hit the seek lands on the last keyframe found so far.
+        let cap = ctx.limits.max_key_walk_bytes;
+        self.walk_keys(ctx, pick.1, cap, |t, ts, cpos, at| {
+            if t != ti {
+                return true;
+            }
+            if ts > req.ts {
+                return false;
+            }
+            best = (cpos, at);
+            true
+        })?;
+        Ok(best)
     }
 }
 
@@ -1627,7 +1709,7 @@ impl Demuxer for Mkv {
         // Loading the index moves the reader; on failure it goes back, so the walk (which the index code does
         // not touch) continues where it was and queued packets stay valid. EOF here is a cut-off index.
         let saved = ctx.reader.pos();
-        let target = match self.seek_target(ctx, ti, req) {
+        let (target, key_pos) = match self.seek_target(ctx, ti, req) {
             Ok(t) => t,
             Err(e) => {
                 if ctx.reader.seek(saved).is_err() {
@@ -1640,6 +1722,8 @@ impl Demuxer for Mkv {
         };
         self.reset_walk(ctx);
         self.skip_to_key = if req.any { None } else { wait };
+        self.skip_pos = key_pos;
+        self.skip_ts = req.any.then_some(req.ts);
         ctx.reader.seek(target)?;
         self.last_good = target;
         Ok(())

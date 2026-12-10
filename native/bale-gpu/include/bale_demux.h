@@ -431,7 +431,14 @@ int32_t bale_demux_read_packet(void* handle, BaleDemuxPacket* out);
    remounts instead, as it does today). E_ARG for an attachment or cover-art track, a discarded track or
    min_ts > max_ts. Never returns EOF. On any error (E_DATA/E_IO/E_LIMIT while loading the index) the
    handle reads on exactly where it was, queued packets included. With BALE_DEMUX_SEEK_ANY the keyframe
-   drop rule is not applied. Discarding the track a seek waits on ends the wait.
+   drop rule is not applied; Matroska instead drops whole audio/video blocks before ts until the first one at
+   or after ts (subtitles pass), as FFmpeg does. Discarding the track a seek waits on ends the wait.
+   Matroska without Cues lands where FFmpeg does (measured, independent of what was read before the seek):
+   on the last keyframe at or before ts, also when it is not its cluster's first. The scan keeps each
+   cluster's first keyframe; the seek then walks block headers from that cluster to the first keyframe after
+   ts, at most 64 MiB: past that it lands on the last keyframe found within it. FFmpeg differs only where
+   its own index is incomplete: blocks of a track it discarded while reading are not indexed, and past
+   1 MiB of index per stream it thins the index.
    MPEG-TS has no index: the seek bisects byte offsets on PES timestamps (min_ts/max_ts are not used), then lands
    on the seek track's last keyframe with pts at or before ts (SEEK_ANY: the first PES with dts at or after ts,
    roughly FFmpeg's landing); after a keyframe seek audio/video are dropped until that keyframe, at most 10 s

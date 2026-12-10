@@ -5,7 +5,7 @@
 //!
 //! Compared: every packet (stream, pts, duration, size, key, CRC32, pos, skip/discard samples, interleaving), the
 //! forward-only run against the seekable one, the first 12 packets after av_seek_frame(BACKWARD) to 0.5 s and
-//! 1.5 s, and the stream/format fields the wrapper reads. Video dts is not compared (Matroska has none; FFmpeg's
+//! 1.5 s (more targets on the Cues-less nocues_gops.mkv), and the stream/format fields the wrapper reads. Video dts is not compared (Matroska has none; FFmpeg's
 //! generic layer guesses it); MPEG-TS dts is compared. The known, deliberate differences are listed in `expected_difference`.
 use bale_gpu::codecpar::{BaleContainerVideo, BaleVideoParams, PARAMS_SIZE_1};
 use bale_gpu::demux::ffi::*;
@@ -362,10 +362,16 @@ fn seek_matches_ffprobe() {
         let pic: Vec<bool> = (0..d.format().nb_tracks)
             .map(|i| d.track(i).flags & 1 != 0)
             .collect();
-        for sec in ["0.5", "1.5"] {
+        let mut secs: Vec<String> = Vec::new();
+        for r in &reference {
+            if !secs.contains(&r[0]) {
+                secs.push(r[0].clone());
+            }
+        }
+        for sec in &secs {
             let want: Vec<(u32, Option<i64>, bool, String)> = reference
                 .iter()
-                .filter(|r| r[0] == sec && !pic[r[1].parse::<usize>().unwrap()])
+                .filter(|r| r[0] == *sec && !pic[r[1].parse::<usize>().unwrap()])
                 .map(|r| (r[1].parse().unwrap(), opt(&r[2]), r[3] == "1", r[4].clone()))
                 .collect();
             // ffprobe's interval is absolute; the seek takes the default track's time base (all tracks share it).
@@ -598,4 +604,37 @@ fn codecpar_join_reads_the_first_keyframe_once() {
     let after = read_all(&mut d);
     let mut fresh = Demux::open(data, false);
     assert_eq!(after, read_all(&mut fresh));
+}
+
+/// BALE_DEMUX_SEEK_ANY on a file without Cues, against av_seek_frame(default stream, BACKWARD | ANY) measured with
+/// libavformat 63 (ffprobe cannot pass AVSEEK_FLAG_ANY): from the cluster of the last keyframe at or before the
+/// target, whole audio/video blocks before the target are dropped until the first one at or after it.
+#[test]
+fn seek_any_without_cues_matches_ffmpeg() {
+    // (seconds, first three packets as (stream, pts, key)).
+    type Landing = (f64, [(u32, i64, bool); 3]);
+    let want: [Landing; 8] = [
+        (0.0, [(0, 0, true), (0, 160, false), (1, -21, true)]),
+        (0.3, [(0, 320, false), (1, 128, true), (1, 149, true)]),
+        (0.5, [(0, 560, false), (1, 363, true), (1, 384, true)]),
+        (0.79, [(0, 800, true), (1, 725, true), (1, 747, true)]),
+        (1.3, [(0, 1320, false), (1, 1173, true), (1, 1195, true)]),
+        (2.1, [(0, 2160, false), (1, 1963, true), (1, 1984, true)]),
+        (3.0, [(0, 3120, false), (1, 2923, true), (1, 2944, true)]),
+        (5.9, [(0, 5920, false), (1, 5739, true), (0, 5840, false)]),
+    ];
+    let mut d = Demux::open(fixture("demux/nocues_gops.mkv"), false);
+    for (sec, w) in want {
+        let ts = (sec * 1000.0).round() as i64;
+        // SAFETY: live handle.
+        assert_eq!(
+            unsafe { bale_demux_seek(d.h, -1, i64::MIN, ts, ts, SEEK_ANY) },
+            OK
+        );
+        let got: Vec<(u32, i64, bool)> = (0..3)
+            .filter_map(|_| d.next())
+            .map(|p| (p.stream, p.pts.unwrap(), p.key))
+            .collect();
+        assert_eq!(got, w, "seek any {sec}");
+    }
 }

@@ -16,6 +16,8 @@ pub struct MemSource {
     /// Fail reads touching [from, to); once only when fail_once.
     pub fail: Option<(u64, u64)>,
     pub fail_once: bool,
+    /// Like `fail`, settable after open through a clone of the Rc.
+    pub fail_later: Rc<Cell<Option<(u64, u64)>>>,
     pub backward: Rc<Cell<u32>>,
 }
 
@@ -27,6 +29,7 @@ impl MemSource {
             at: 0,
             fail: None,
             fail_once: false,
+            fail_later: Rc::new(Cell::new(None)),
             backward: Rc::new(Cell::new(0)),
         }
     }
@@ -36,6 +39,12 @@ impl Source for MemSource {
     fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<usize> {
         if self.forward && offset < self.at {
             self.backward.set(self.backward.get() + 1);
+            return Err(Error::Io);
+        }
+        if let Some((a, b)) = self.fail_later.get()
+            && offset < b
+            && offset + buf.len() as u64 > a
+        {
             return Err(Error::Io);
         }
         if let Some((a, b)) = self.fail
@@ -1211,4 +1220,115 @@ mod ts_abi {
         assert_eq!(unsafe { bale_demux_video_params(q.h, 0, &mut p) }, OK);
         assert!(q.counts.live > 0);
     }
+}
+
+/// No Cues, two keyframes per cluster: clusters at 0, 160, 320, ...; video every 40 ms with keyframes at
+/// cluster ts + 0 and + 80; one audio block after each video block.
+fn two_key_clusters(n: u64) -> Vec<u8> {
+    let header = el(0x1A45DFA3, &str_el(0x4282, "matroska"));
+    let info = el(0x1549A966, &uint_el(0x2AD7B1, 1_000_000));
+    let mut seg = [info, tracks()].concat();
+    for c in 0..n {
+        let mut blocks = Vec::new();
+        for i in 0..4i16 {
+            let v: Vec<u8> = (0..100u8).map(|b| b.wrapping_add(i as u8)).collect();
+            blocks.push(simple_block(1, i * 40, i % 2 == 0, &v));
+            blocks.push(simple_block(2, i * 40, true, &[i as u8; 192]));
+        }
+        seg.extend(cluster(c * 160, &blocks));
+    }
+    [header, el(0x18538067, &seg)].concat()
+}
+
+/// No Cues: a seek lands on the last keyframe at or before the target even when it is not the cluster's first
+/// (FFmpeg's index holds every keyframe it reads); audio and video before it are dropped.
+#[test]
+fn seek_without_cues_lands_on_a_mid_cluster_keyframe() {
+    for (ts, want) in [
+        (0, 0),
+        (79, 0),
+        (80, 80),
+        (130, 80),
+        (170, 160),
+        (250, 240),
+        (9999, 400),
+    ] {
+        let (mut h, live) = open(two_key_clusters(3), false);
+        h.seek(&seek_to(ts)).unwrap();
+        let (rows, err) = drain(&mut h, &live);
+        assert_eq!(err, None);
+        assert_eq!(
+            (rows[0].0, rows[0].1, rows[0].4),
+            (0, want, true),
+            "seek {ts}"
+        );
+        // The audio block stored right after the landing keyframe comes next.
+        assert_eq!((rows[1].0, rows[1].1), (1, want), "seek {ts}");
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
+/// No Cues: the walk past the scanned cluster stops at Limits::max_key_walk_bytes; the seek then lands on the
+/// last keyframe found within the cap (here the cluster's first one).
+#[test]
+fn seek_without_cues_walk_is_capped() {
+    for (cap, want) in [(64 << 20, 80), (300, 0)] {
+        let (mut h, live) = open_with(
+            MemSource::new(two_key_clusters(3), false),
+            Limits {
+                max_key_walk_bytes: cap,
+                ..Limits::default()
+            },
+        );
+        h.seek(&seek_to(130)).unwrap();
+        let (rows, _) = drain(&mut h, &live);
+        assert_eq!(
+            (rows[0].0, rows[0].1, rows[0].4),
+            (0, want, true),
+            "cap {cap}"
+        );
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
+/// No Cues: an IO error in the keyframe walk (cluster scan already done) fails the seek and leaves the handle
+/// reading on exactly where it was, queued packets included.
+#[test]
+fn failed_keyframe_walk_keeps_the_read_position() {
+    let data = two_key_clusters(40);
+    let (mut whole, lw) = open(data.clone(), false);
+    whole.seek(&seek_to(170)).unwrap();
+    let (all, _) = drain(&mut whole, &lw);
+    let src = MemSource::new(data.clone(), false);
+    let fail = src.fail_later.clone();
+    let (mut h, live) = open_with(
+        src,
+        Limits {
+            read_chunk: 4096,
+            ..Limits::default()
+        },
+    );
+    h.seek(&seek_to(170)).unwrap();
+    let mut head = Vec::new();
+    for _ in 0..3 {
+        let mut p = h.read_packet().unwrap().unwrap();
+        head.push(row(&p));
+        free(p.data.take().unwrap());
+        live.set(live.get() - 1);
+    }
+    // The last cluster (ts 6240): the scan read it already, the walk for 6330 reads it again and fails.
+    let c = data
+        .windows(4)
+        .rposition(|w| w == [0x1F, 0x43, 0xB6, 0x75])
+        .unwrap() as u64;
+    fail.set(Some((c + 40, c + 41)));
+    assert_eq!(h.seek(&seek_to(6330)), Err(Error::Io));
+    fail.set(None);
+    let (rest, err) = drain(&mut h, &live);
+    assert_eq!(err, None);
+    assert_eq!([head, rest].concat(), all);
+    h.close();
+    assert_eq!(live.get(), 0);
 }

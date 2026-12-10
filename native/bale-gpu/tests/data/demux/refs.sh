@@ -13,7 +13,10 @@ for f in "$@"; do
       [.stream_index, (.pts|n), (.duration // 0), .size, (if (.flags|test("K")) then 1 else 0 end),
        (.data_hash|sub("CRC32:";"")), (.pos|n), ($s.skip_samples // 0), ($s.discard_padding // 0)] | @tsv' > "$f.packets.tsv"
   : > "$f.seek.tsv"
-  for s in 0.5 1.5; do
+  secs="0.5 1.5"
+  # No Cues, several keyframes per cluster: before the first keyframe, on and between keyframes, past the end.
+  if [ "$f" = nocues_gops.mkv ]; then secs="0 0.39 0.4 0.5 0.79 0.8 1.3 1.5 2.1 3.0 4.7 5.9 9"; fi
+  for s in $secs; do
     ffprobe -v error -read_intervals "$s%+#12" -show_data_hash CRC32 -show_entries packet=stream_index,pts,flags,data_hash \
       -of json "$f" | jq -r --arg s "$s" "$NA"' .packets[] | [$s, .stream_index, (.pts|n),
       (if (.flags|test("K")) then 1 else 0 end), (.data_hash|sub("CRC32:";""))] | @tsv' >> "$f.seek.tsv"
