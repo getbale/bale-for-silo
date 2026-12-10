@@ -83,12 +83,13 @@ def test_inserted_silence(clips, capsys):
     write_f32(p, x)
     ev = os.path.join(out, "gap.json")
     with open(ev, "w") as f:
-        f.write('{"events": [{"kind": "switch", "pts_100ns": 153200000, "extra": 1}, {"kind": "x"}]}')
+        f.write('{"events": [{"kind": "switch", "pts_100ns": 153200000, "extra": 1}, {"kind": "block", "pts_100ns": 153100000}, {"kind": "x"}]}')
     code, rep = run(p, out, capsys, ev)
     assert code == 1
     m = re.search(r"gap \(silence\) at (\d+\.\d+) s for (\d+) ms", rep)
     assert m and abs(float(m.group(1)) - 15.3) < 0.02 and 40 <= int(m.group(2)) <= 60, rep
     assert "near events: switch@15.320s" in rep
+    assert "block@" not in rep
 
 
 def test_shift(clips, capsys):

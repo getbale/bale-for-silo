@@ -136,6 +136,9 @@ def load_events(path: str | None) -> tuple[list[dict], str]:
                 start = doc[k]
     out = []
     for e in evs if isinstance(evs, list) else []:
+        # The tap logs every copied write as a "block" event: bookkeeping, not something that happened.
+        if isinstance(e, dict) and e.get("kind") == "block":
+            continue
         if isinstance(e, dict) and "kind" in e and isinstance(e.get("pts_100ns"), (int, float)):
             out.append({**e, "t": (e["pts_100ns"] - (start or 0)) / 1e7})
     note = "event times relative to start_pts_100ns" if start is not None else \
