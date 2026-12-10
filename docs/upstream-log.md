@@ -18,7 +18,7 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 |---|---|---|
 | silo-android | `974ac543b346` | 2026-12-09 |
 | silo-apple | `67d78d712972` | 2026-12-09 |
-| silo-server | `82d2a3b42652` | 2026-12-09 |
+| silo-server | `57a91105d7b9` | 2026-12-10 |
 | silo-roku | `be84365bd9e0` | 2026-12-06 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -322,6 +322,45 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   note: an HDR title tone-mapped by Bale for an SDR TV should read as SDR.
 
 ## Reviews
+### 2026-12-10
+
+No act items. A server-only day: HTTP compression and conditional requests across the API, mostly
+`[NBR]` performance work, plus transcode-node pairing for Macs, metadata fixes and web fixes. The commits up to
+`a11f53a24` are already inside the pinned contract (`SILO_REF`); the two after it change no OpenAPI, so no bump is
+needed for this review.
+
+#### silo-server (`82d2a3b42652..57a91105d7b9`, 44 commits, 1 later, 1 consider, 42 none)
+
+- `612faeb84` later: NVENC tone-mapped HLS now forces IDR keyframes on segment boundaries, so segments match the
+  2 s the playlist lists (before, they were cut on the 60-frame GOP, 2.5 s at 23.976 fps). Bale's Rust HLS reader
+  (`hls.rs`) benefits without change; a console check needs a server with the NVENC tone-map path (Held).
+- `410ea7d28` consider: the web item page shows the text title when the logo image fails to load; Bale's Home
+  marquee and player-start logo could take the same fallback (not checked).
+- None for Bale: 42 commits.
+  - Compression: native API JSON and text (`router.go`), HLS playlists (`f0847b43f`, including the proxy and node
+    relays), text subtitles with weak ETag, 304 and Range (`953def7e1`), capability docs and `openapi.json` with weak
+    ETags and 304 (`87f9fed04`), static web files (`07d17aaa6`), shared negotiation and a HEAD fix (`3bfa9ec66`).
+    The server compresses only when `Accept-Encoding` asks (zstd, br, gzip; identity when the header is missing or
+    the body is under 256 bytes). Bale's .NET API clients offer gzip, deflate and br (`SiloConnection.cs`) and decode
+    them; sign-in and probes use bare handlers and the Rust core's ureq has no compression features, so HLS
+    playlists and subtitles stay identity. Bale sends no `If-None-Match` or HEAD. Adding zstd to any offer would
+    need a decoder.
+  - The events socket skips permessage-deflate below 256 bytes (`e5e8f3c6d`); Bale's socket never negotiates it.
+  - `d7c255e82` removes `keywords` from catalog cards (breaking schema change, already in the pin; Bale never read
+    it).
+  - Continue Watching drops episodes with no file left (`1820921c9`) and See All opens for home rows filtered on
+    watched state instead of 422 (`388e74dd8`): server fixes Bale picks up as is.
+  - The web now starts a new playback session when progress answers 404 `not_found` (`57a91105d`); Bale already
+    renews on that answer (`PlaybackSessionLoss.cs`, `PlayerPage.SessionRenewal.cs`).
+  - SDR transcode presets (`playback.transcode_preset`, speed / balanced / quality) and SDR encoder tuning for five
+    backends (`e0acb58ba`, admin setting, public contract unchanged), an episode date-added rule fix (`0db2db666`;
+    Bale filters only on year), intro detection of numbered OP chapters (`670b24aa7`), jellycompat (`327cc5f67`,
+    `61ac90665`), Audiobookshelf (`6a35a1c8c`), image colour profiles and rotation (`fd58ede8f`), Mac transcode
+    nodes (`29925f77c`, `a10fb599e`, `c0836268a`), metadata (`067bbeb4c`, `9abccc627`, `fe082da8c`), server and
+    storage performance (`2d07926d6`, `3c5053e7b`, `62520366b`, `d425d4b71`, `58f6c0556`, `9aa6187b3`,
+    `319118521`, `47b4bfa68`), Go 1.27.5 (`696a87a02`) and web-only work (`034f9f33c`, `2a4064eb4`, `8c5179aad`,
+    `f0daf2471`, `717957280`, `1017ae5a4`, `7e9568982`, `0172ca426`, `03adf5cbb`, `a11f53a24`).
+
 ### 2026-12-09
 
 One act item: subtitle brightness set separately for SDR, HDR and Dolby Vision (settings contract revision 32),
