@@ -195,6 +195,21 @@ def map_outputs(out_names: list[str], src_names: list[str]) -> dict[str, str]:
     return m
 
 
+def five1_on_back(x, names, src_names, rate) -> bool:
+    """True when a 5.1(side) source (SL/SR, no BL/BR) reached a 7.1 output with its surrounds on BL/BR and
+    SL/SR silent: the 5.1-to-7.1 placement FFmpeg's 'back' labelling gives (policy question, not a fault)."""
+    if not ({"SL", "SR"} <= set(src_names) and not {"BL", "BR"} & set(src_names)
+            and {"BL", "BR", "SL", "SR"} <= set(names)):
+        return False
+    for out, src, side in (("BL", "SL", "SL"), ("BR", "SR", "SR")):
+        tp = tone_power(x[:, names.index(out)], rate)
+        if max(tp, key=tp.get) != src:
+            return False
+        if np.sqrt(np.mean(x[:, names.index(side)] ** 2)) >= 10 ** (-70 / 20):
+            return False
+    return True
+
+
 # Standard Lo/Ro downmix: output -> {source: gain}. LFE is usually dropped.
 LORO = {
     "FL": {"FL": 1.0, "FC": 0.707, "SL": 0.707, "BL": 0.707},
@@ -338,6 +353,12 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
     exp = expected_names or names
     downmix = ref is not None and cap.channels == 2 and len(exp) > 2
     mapping = map_outputs(names, exp)
+    back_policy = not downmix and five1_on_back(x, names, exp, rate)
+    if back_policy:
+        mapping = {k: v for k, v in mapping.items() if k not in ("SL", "SR")}
+        mapping.update(BL="SL", BR="SR")
+        notes.append("5.1-to-7.1 policy: the source's SL/SR play on output BL/BR (FFmpeg labels 5.1 as the "
+                     "'back' layout 0x3F; ITU 5.1 puts the surrounds at the side). Accepted for now, not an error")
 
     # Channel map
     lines.append("CHANNEL MAP (source by ID tone)" + (": skipped, stereo downmix (see DOWNMIX)" if downmix else ""))
@@ -355,7 +376,7 @@ def analyze(capture: str, events_path: str | None, ref_path: str | None,
         found[n] = best
         want = mapping.get(n)
         if best == want:
-            status = "ok" if best == n else "ok (back/side equivalent)"
+            status = "ok" if best == n else ("ok (5.1-to-7.1 policy)" if back_policy else "ok (back/side equivalent)")
         elif want is None and (best, n) in EQUIVALENT and best not in names and best not in mapping.values():
             status = "ok (back/side equivalent)"
         else:
