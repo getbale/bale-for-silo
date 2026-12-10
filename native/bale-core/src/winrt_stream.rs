@@ -226,9 +226,11 @@ mod imp {
             Ok(())
         }
 
+        /// A second view of the same file: it shares the range reader (reads are positional and serialized there)
+        /// and its cache, with its own position from 0 and its own Close. The wrapper's bale_demux shadow opens one.
         fn CloneStream(&self) -> Result<IRandomAccessStream> {
             self.check_open()?;
-            Err(error(E_NOTIMPL))
+            Ok(WinrtRangeStream::new(self.stream.clone()).into())
         }
 
         fn CanRead(&self) -> Result<bool> {
