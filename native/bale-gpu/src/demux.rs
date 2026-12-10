@@ -1,0 +1,27 @@
+//! Container demuxers (`bale_demux_*`, `include/bale_demux.h`, ABI 1): Bale's own Rust replacement for
+//! libavformat's demuxers, called by the FFmpegInteropX fork instead of `av_read_frame`.
+//!
+//! Layers:
+//! - [`io`] holds the caller's positional `read_at` source ([`io::Source`]), the buffered [`io::Reader`] that never
+//!   reads backwards on a forward-only source, the caller's packet allocator ([`io::PacketAlloc`]), the limits
+//!   and counters. Shared by every container.
+//! - [`demuxer`] holds the container-neutral [`demuxer::Demuxer`] trait, its packet/track/format types and the
+//!   container registry. A container module implements the trait; nothing above it knows the container.
+//! - [`handle`] is what one `bale_demux_open` handle holds: the demuxer, its IO context and a queue of packets
+//!   read ahead for start times and `bale_demux_video_params` (handed out later by `read_packet`, never read
+//!   twice).
+//! - [`mkv`] is Matroska/WebM (the first container).
+//! - [`ffi`] is the C ABI (`#[repr(C)]` structs and `extern "C"` exports).
+//!
+//! Output follows FFmpeg's demuxers as the wrapper sees them; the rules were measured with ffprobe 9.0.2 on
+//! synthetic fixtures and real files (no FFmpeg code was read or translated).
+
+pub mod demuxer;
+pub mod ebml;
+pub mod ffi;
+pub mod handle;
+pub mod io;
+pub mod mkv;
+
+#[cfg(test)]
+mod tests;
