@@ -10,6 +10,7 @@
 pub mod bitmap;
 pub mod cc;
 pub mod convert;
+pub mod dvd;
 #[cfg(windows)]
 pub mod overlay;
 pub mod pgs;
