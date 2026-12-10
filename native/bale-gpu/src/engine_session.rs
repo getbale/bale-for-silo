@@ -386,6 +386,48 @@ impl Session {
         }))
     }
 
+    /// Debug notify log: drains the records `EventNotify` kept (`NOTIFY_LOG`) as `\n`-ended UTF-8 lines into
+    /// `out`, whole lines only, the rest kept for the next call; after an ERROR record, the engine's current
+    /// IMFMediaError as an `engine: error` line (read here under the session lock, never in the callback). A
+    /// `engine: notify lost=<n>` line first when the ring dropped records. `written` is the byte count.
+    #[cfg(feature = "debug-probes")]
+    pub fn notify_lines(&self, out: &mut [u8], written: &mut usize) -> HRESULT {
+        hr(self.with(|inner| {
+            *written = 0;
+            let Ok(mut ring) = inner.shared.notify_ring.lock() else {
+                return Ok(());
+            };
+            let mut put = |line: &str, written: &mut usize| -> bool {
+                let bytes = line.len() + 1;
+                if *written + bytes > out.len() {
+                    return false;
+                }
+                out[*written..*written + line.len()].copy_from_slice(line.as_bytes());
+                out[*written + line.len()] = b'\n';
+                *written += bytes;
+                true
+            };
+            if ring.lost != 0 && put(&format!("engine: notify lost={}", ring.lost), written) {
+                ring.lost = 0;
+            }
+            while let Some(record) = ring.records.front().copied() {
+                let mut line = crate::engine::notify_line(&record);
+                if record.event == 5 {
+                    // SAFETY: live engine (the session is open under its lock).
+                    if let Some(error) = unsafe { crate::engine::error_line(&inner.engine) } {
+                        line.push('\n');
+                        line.push_str(&error);
+                    }
+                }
+                if !put(&line, written) {
+                    break;
+                }
+                ring.records.pop_front();
+            }
+            Ok(())
+        }))
+    }
+
     pub fn stream_count(&self, out: &mut u32) -> HRESULT {
         // SAFETY: live engine.
         hr(self.with(|inner| unsafe {

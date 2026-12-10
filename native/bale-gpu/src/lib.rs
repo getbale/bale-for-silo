@@ -690,6 +690,55 @@ pub unsafe extern "C" fn bale_gpu_engine_session_frame_log(
     unsafe { session_ref(session) }.map_or(E_POINTER, |s| s.set_frame_log(on != 0).0)
 }
 
+/// Debug notify log on (`on` non-zero) or off, for every session (open and later), memory only: while on, each
+/// engine event except timeupdate/progress is kept for [`bale_gpu_engine_session_notify_lines`]. Off keeps
+/// a session's undrained lines until drained or closed. Only debug builds call it. Returns 0, or
+/// E_UNEXPECTED on a panic.
+#[unsafe(no_mangle)]
+#[cfg(all(windows, feature = "debug-probes"))]
+pub extern "C" fn bale_gpu_engine_notify_log(on: u32) -> i32 {
+    std::panic::catch_unwind(|| {
+        engine::NOTIFY_LOG.store(on != 0, std::sync::atomic::Ordering::Relaxed);
+        0
+    })
+    .unwrap_or(0x8000_FFFFu32 as i32)
+}
+
+/// Debug notify log lines of this session (`engine: notify ...` / `engine: error ...`, each ending in `\n`, UTF-8)
+/// into `out` (whole lines that fit in `capacity` bytes; the rest waits for the next call); `*written` is the byte
+/// count. Only debug builds call it. Returns an HRESULT (E_UNEXPECTED on a panic).
+///
+/// # Safety
+/// `session` as [`session_ref`]; `out` has `capacity` writable bytes (1..=1 MiB); `written` is writable.
+#[unsafe(no_mangle)]
+#[cfg(all(windows, feature = "debug-probes"))]
+pub unsafe extern "C" fn bale_gpu_engine_session_notify_lines(
+    session: *mut core::ffi::c_void,
+    out: *mut u8,
+    capacity: u32,
+    written: *mut u32,
+) -> i32 {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if out.is_null() || capacity == 0 || capacity > 1 << 20 {
+            return E_POINTER;
+        }
+        // SAFETY: the caller guarantees a writable u32 (or null).
+        let Some(written) = (unsafe { written.as_mut() }) else {
+            return E_POINTER;
+        };
+        *written = 0;
+        // SAFETY: validated non-null and bounded length; caller owns the storage.
+        let out = unsafe { core::slice::from_raw_parts_mut(out, capacity as usize) };
+        let mut count = 0usize;
+        // SAFETY: forwarded caller guarantee.
+        let result = unsafe { session_ref(session) }
+            .map_or(E_POINTER, |s| s.notify_lines(out, &mut count).0);
+        *written = count as u32;
+        result
+    }))
+    .unwrap_or(0x8000_FFFFu32 as i32)
+}
+
 /// Number of streams in the session's media resource into `*out`. Returns an HRESULT.
 ///
 /// # Safety
