@@ -833,6 +833,10 @@ pub(crate) unsafe fn open_engine(
             report.push_str("Rendering mode: windowless swap chain enabled\n");
         }
         engine.SetMuted(muted).step("SetMuted")?;
+        // Debug audio tap (audio_tap/effect.rs): before the source loads, since Media Foundation applies an
+        // inserted effect when the next media resource loads. Only when the debug switch asked; never fails the open.
+        #[cfg(feature = "debug-probes")]
+        crate::audio_tap::effect::insert_if_requested(&engine_ex, report);
         if let Input::Stream { stream, mime } = input {
             let byte_stream =
                 MFCreateMFByteStreamOnStreamEx(stream).step("MFCreateMFByteStreamOnStreamEx")?;

@@ -4,8 +4,8 @@
 //! ([`subs`], subtitle ABI, `bale_sub_*` in this file, with the bitmap ABI `bale_sub_bitmap_*` for
 //! image subtitles), the debug libass subtitle probes (`ass`), in-band closed captions
 //! ([`subs::cc`], caption ABI, `bale_cc_*` in this file), the debug audio passthrough probe
-//! ([`audio_probe`], `bale_gpu_audio_probe`) and the exclusive-mode audio output ([`audio_out`],
-//! audio output ABI, `bale_audio_out_*`).
+//! ([`audio_probe`], `bale_gpu_audio_probe`), the exclusive-mode audio output ([`audio_out`],
+//! audio output ABI, `bale_audio_out_*`) and the debug audio tap ([`audio_tap`], `bale_audio_tap_*`).
 //!
 //! The debug probes and readouts exist only with the `debug-probes` feature (Cargo.toml), which CI enables for
 //! debug-server packages alone; production DLLs export none of them (ci.yml's export lists).
@@ -16,6 +16,7 @@ mod counting_allocator;
 mod ass;
 pub mod audio_out;
 pub mod audio_probe;
+pub mod audio_tap;
 #[cfg(all(windows, feature = "debug-probes"))]
 mod d3d12;
 pub mod decode_probe;

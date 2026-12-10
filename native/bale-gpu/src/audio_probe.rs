@@ -538,6 +538,29 @@ pub fn not_probed(step: &str, hr: i32) -> String {
 #[cfg(all(windows, feature = "debug-probes"))]
 pub use wasapi::bale_gpu_audio_probe;
 
+/// mmdeviceapi.h `VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK`.
+pub const VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK: &str = "VAD\\Process_Loopback";
+/// audioclientactivationparams.h `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`.
+pub const ACTIVATION_TYPE_PROCESS_LOOPBACK: u32 = 1;
+/// audioclientactivationparams.h `PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`.
+pub const LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE: u32 = 0;
+/// wtypes.h `VT_BLOB`.
+pub const VT_BLOB: u16 = 65;
+
+/// The report's process loopback line: activation only (a later tap point, not built), after the summary.
+pub fn loopback_line(result: Result<std::time::Duration, (&str, i32)>) -> String {
+    match result {
+        Ok(elapsed) => format!(
+            "Process loopback: activates (IAudioClient in {} ms; VAD\\Process_Loopback, own process tree; released, never initialized)\n",
+            elapsed.as_millis()
+        ),
+        Err((step, hr)) => format!(
+            "Process loopback: FAILS ({} at {step}; VAD\\Process_Loopback, own process tree)\n",
+            hresult_text(hr)
+        ),
+    }
+}
+
 /// The probe's COM side. Activation (`Mta`, `activation_function`, `activate_client`) is shared with the
 /// exclusive-mode output (`audio_out`), which gets its `IAudioClient` the same way; the probe itself
 /// (`bale_gpu_audio_probe`) exists only with the `debug-probes` feature.
@@ -705,6 +728,9 @@ pub(crate) mod wasapi {
                 report.push_str(&not_probed(step, hr));
             }
         }
+        report.push_str(&super::loopback_line(
+            loopback(mmdevapi).map_err(|Failed(step, hr)| (step, hr)),
+        ));
         drop(mta);
         report
     }
@@ -793,6 +819,58 @@ pub(crate) mod wasapi {
         Ok(results)
     }
 
+    /// audioclientactivationparams.h `AUDIOCLIENT_ACTIVATION_PARAMS` for process loopback (12 bytes).
+    #[cfg(feature = "debug-probes")]
+    #[repr(C)]
+    struct LoopbackParams {
+        activation_type: u32,
+        target_process_id: u32,
+        loopback_mode: u32,
+    }
+
+    /// A `PROPVARIANT` holding a `VT_BLOB` (x64 layout: vt and three reserved words, then `BLOB`).
+    #[cfg(feature = "debug-probes")]
+    #[repr(C)]
+    struct BlobVariant {
+        vt: u16,
+        reserved: [u16; 3],
+        size: u32,
+        data: *const u8,
+    }
+
+    /// Process loopback of Bale's own audio (docs: "Process loopback capture", Windows 10 build 20348+): only
+    /// whether `ActivateAudioInterfaceAsync` on `VAD\Process_Loopback` with
+    /// `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK` (this process tree) gives an `IAudioClient`. The client is
+    /// released at once: never initialized, nothing recorded. Returns the activation time.
+    #[cfg(feature = "debug-probes")]
+    pub(crate) fn loopback(mmdevapi: HMODULE) -> Result<Duration, Failed> {
+        use windows::Win32::System::Threading::GetCurrentProcessId;
+        let activate = activation_function(mmdevapi)?;
+        let params = LoopbackParams {
+            activation_type: super::ACTIVATION_TYPE_PROCESS_LOOPBACK,
+            // SAFETY: no preconditions.
+            target_process_id: unsafe { GetCurrentProcessId() },
+            loopback_mode: super::LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+        };
+        let variant = BlobVariant {
+            vt: super::VT_BLOB,
+            reserved: [0; 3],
+            size: size_of::<LoopbackParams>() as u32,
+            data: std::ptr::from_ref(&params).cast(),
+        };
+        let device: Vec<u16> = super::VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let (client, elapsed) = activate_with(
+            activate,
+            PCWSTR(device.as_ptr()),
+            std::ptr::from_ref(&variant).cast(),
+        )?;
+        drop(client);
+        Ok(elapsed)
+    }
+
     pub(crate) fn activation_function(
         module: HMODULE,
     ) -> Result<ActivateAudioInterfaceAsync, Failed> {
@@ -822,19 +900,28 @@ pub(crate) mod wasapi {
         activate: ActivateAudioInterfaceAsync,
         device: PCWSTR,
     ) -> Result<(IAudioClient, Duration), Failed> {
+        activate_with(activate, device, std::ptr::null())
+    }
+
+    /// [`activate_client`] with activation parameters (a `PROPVARIANT`, or null).
+    fn activate_with(
+        activate: ActivateAudioInterfaceAsync,
+        device: PCWSTR,
+        parameters: *const c_void,
+    ) -> Result<(IAudioClient, Duration), Failed> {
         let (sender, receiver) = sync_channel(1);
         let handler: IActivateAudioInterfaceCompletionHandler =
             Completion(Mutex::new(Some(sender))).into();
         let started = Instant::now();
         let mut raw = std::ptr::null_mut();
-        // SAFETY: `device` is a live null-terminated string, the IID is static, no activation parameters,
-        // and the handler and out-slot are valid for the call. Windows holds its own handler reference
-        // until the operation completes.
+        // SAFETY: `device` is a live null-terminated string, the IID is static, `parameters` is null or a
+        // PROPVARIANT the caller keeps alive for the call, and the handler and out-slot are valid for the call.
+        // Windows holds its own handler reference until the operation completes.
         let hr = unsafe {
             activate(
                 device,
                 &IAudioClient::IID,
-                std::ptr::null(),
+                parameters,
                 handler.as_raw(),
                 &mut raw,
             )
@@ -1209,6 +1296,25 @@ MAT 2.1 [iec 48k 7.1]: iec 8 ch 192000 Hz 16-bit mask 0x63F IEC61937_DOLBY_MAT21
         assert_eq!(
             not_probed("ActivateAudioInterfaceAsync result", 0x8007_0005u32 as i32),
             "Summary: not probed (E_ACCESSDENIED (0x80070005) at ActivateAudioInterfaceAsync result)\n"
+        );
+    }
+
+    #[test]
+    fn loopback_line_names_the_result() {
+        assert_eq!(
+            loopback_line(Ok(std::time::Duration::from_millis(12))),
+            "Process loopback: activates (IAudioClient in 12 ms; VAD\\Process_Loopback, own process tree; released, never initialized)\n"
+        );
+        assert_eq!(
+            loopback_line(Err((
+                "ActivateAudioInterfaceAsync result",
+                0x8007_0005u32 as i32
+            ))),
+            "Process loopback: FAILS (E_ACCESSDENIED (0x80070005) at ActivateAudioInterfaceAsync result; VAD\\Process_Loopback, own process tree)\n"
+        );
+        assert_eq!(
+            VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+            "VAD\\Process_Loopback"
         );
     }
 

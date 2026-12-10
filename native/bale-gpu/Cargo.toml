@@ -12,8 +12,9 @@ stage-timing = []
 # Debug-server packages only (ci.yml builds them with stage-timing): the debug server's probes and readouts, no
 # production caller in the app or the FFmpegInteropX fork. The std/D3D11/engine/libass/grain/audio probes, the audio
 # Initialize variants, the tone-map churn and peak readout, D3D11 device release counts, the memory ledger readout,
-# memprobe, the frame observer, engine present probe, debug session open/volume, engine session frame log, and
-# the live Rust heap read-out (counting_allocator.rs; allocations count in every build).
+# memprobe, the frame observer, engine present probe, debug session open/volume, engine session frame log, the
+# audio tap's app side and POST effect (audio_tap.rs; the writer side is in every build), and the live Rust heap
+# read-out (counting_allocator.rs; allocations count in every build).
 # CI requires them in debug-server DLLs and refuses them in production ones.
 debug-probes = []
 
