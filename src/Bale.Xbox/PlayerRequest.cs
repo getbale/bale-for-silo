@@ -6,6 +6,9 @@ namespace Bale.Xbox;
 internal sealed record PlayerRequest(ItemDetail Detail, PlaybackSelection Selection, double? OverridePosition = null,
     bool SuppressResumeRewind = false)
 {
+    /// <summary>A lost session's renewal of a paused player starts paused (PlayerPage.SessionRenewal.cs).</summary>
+    public bool StartPaused { get; init; }
+
 #if DEBUG_SERVER
     internal Services.DebugPlayUrlRequest? DebugUrl { get; init; }
 #endif

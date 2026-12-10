@@ -201,7 +201,8 @@ public sealed partial class PlayerPage
         catch (Exception ex)
         {
             // A server end leaves the player (PlayerPage.ServerEnd.cs); any other failure keeps playback unchanged.
-            if (_attempt is not { } current || !LeftForServerEnd(current, ex)) LogFailure("track change", ex);
+            if (_attempt is not { } current || !LeftForServerEnd(current, ex)
+                && !RenewedLostSession(current, ex, PlaybackSessionLossSource.Replan)) LogFailure("track change", ex);
         }
         finally
         {
@@ -326,7 +327,8 @@ public sealed partial class PlayerPage
         catch (Exception ex)
         {
             // A server end leaves the player (PlayerPage.ServerEnd.cs); any other failure keeps the local switch.
-            if (_attempt is not { } current || !LeftForServerEnd(current, ex)) LogFailure("audio report", ex);
+            if (_attempt is not { } current || !LeftForServerEnd(current, ex)
+                && !RenewedLostSession(current, ex, PlaybackSessionLossSource.Replan)) LogFailure("audio report", ex);
         }
         finally
         {

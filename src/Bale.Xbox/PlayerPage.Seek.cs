@@ -324,6 +324,11 @@ public sealed partial class PlayerPage
             LeaveServerEnded(attempt, end);
             return null;
         }
+        catch (Exception ex) when (RenewedLostSession(attempt, ex, PlaybackSessionLossSource.Replan))
+        {
+            // The server lost the session: the renewal replaces this attempt; callers see a rejected reanchor.
+            return null;
+        }
         return PlaybackSeekReanchor.Matches(attempt.Plan!, decision, attempt.SessionId!, attempt.Start!.FileId) ? decision : null;
     }
 
@@ -341,7 +346,8 @@ public sealed partial class PlayerPage
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (!LeftForServerEnd(attempt, ex)) LogFailure("progress flush", ex);
+            if (!LeftForServerEnd(attempt, ex) && !RenewedLostSession(attempt, ex, PlaybackSessionLossSource.Progress))
+                LogFailure("progress flush", ex);
         }
     }
 }

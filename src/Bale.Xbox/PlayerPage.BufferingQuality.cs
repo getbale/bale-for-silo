@@ -325,6 +325,8 @@ public sealed partial class PlayerPage
         {
             // The server ended the session: leave with its notice and start nothing (PlayerPage.ServerEnd.cs).
             if (current is not null && LeftForServerEnd(current, ex)) return;
+            // The server lost the session: the renewal replaces this attempt (PlayerPage.SessionRenewal.cs).
+            if (current is not null && RenewedLostSession(current, ex, PlaybackSessionLossSource.Replan)) return;
             LogFailure("buffering replan", ex);
             if (!adopted)
             {

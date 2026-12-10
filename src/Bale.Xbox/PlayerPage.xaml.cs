@@ -63,6 +63,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public string? SessionId { get; set; }
         public bool Attached { get; set; }
         public bool Replanned { get; set; }
+        /// <summary>The server lost this attempt's session and a renewal replaces it (PlayerPage.SessionRenewal.cs).</summary>
+        public bool Renewing { get; set; }
         /// <summary>The SDR downscale stage failed once: later mounts of this attempt use the system decoder.</summary>
         public bool SdrDownscaleDeclined { get; set; }
         public double Position { get; set; }
@@ -210,7 +212,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 {
                     OverridePosition = _sourcePosition > 0 ? _sourcePosition : null,
                     SuppressResumeRewind = true,
+                    StartPaused = false,
                 };
+            // The viewer's retry is a fresh start: a later lost session may renew again.
+            _renewalGate.Reset();
             await StartAttemptAsync();
         }
         catch (Exception ex) { LogFailure("retry", ex); }
@@ -331,7 +336,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 AdoptBufferingPlan(attempt, controllerInitiated: false, client.Playback.StartEstimateKbps(start.PlaybackAttemptId));
                 try
                 {
-                    await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan, timeline.PlayerStart(request.OverridePosition)));
+                    await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan, timeline.PlayerStart(request.OverridePosition)),
+                        paused: request.StartPaused);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
                 catch (Exception ex)
@@ -375,10 +381,18 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         try
         {
-            // The heartbeat returns only when the server ended the session (PlayerPage.ServerEnd.cs). A late answer about
-            // a session this attempt already moved on from (a replan's new session) must not end the one that replaced it.
-            var end = await reporter.RunAsync(sessionId, ct);
-            if (!ct.IsCancellationRequested && attempt.SessionId == sessionId) LeaveServerEnded(attempt, end);
+            // The heartbeat returns when the server ended the session (PlayerPage.ServerEnd.cs) or lost it
+            // (PlayerPage.SessionRenewal.cs). A late answer about a session this attempt already moved on from (a replan's
+            // new session) must not end the one that replaced it.
+            var exit = await reporter.RunUntilEndedOrLostAsync(sessionId, ct);
+            if (exit.SessionLost)
+            {
+                if (!ct.IsCancellationRequested && attempt.SessionId == sessionId
+                    && RenewedLostSession(attempt, reporter.LastProgressError!, PlaybackSessionLossSource.Progress)) return;
+                // Not renewed (a loss right after a renewal): keep the heartbeat as before; a later failure ends as today.
+                exit = new(await reporter.RunAsync(sessionId, ct));
+            }
+            if (!ct.IsCancellationRequested && attempt.SessionId == sessionId) LeaveServerEnded(attempt, exit.End!.Value);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) { LogFailure("reporter", ex); }
@@ -698,6 +712,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         {
             // The server ended the session: leave with its notice; no error screen, no other attempt.
             if (LeftForServerEnd(attempt, ex)) return;
+            // The server lost the session (a media 404 confirmed here): renew from the current position, once.
+            if (RenewedLostSession(attempt, ex, PlaybackSessionLossSource.Replan)) return;
             LogFailure("replan", ex);
             // The replacement's start budget ran out and the buffering controller lowers instead.
             if (StartDeadlineLoweringOwns(attempt)) return;
