@@ -44,6 +44,7 @@ pub mod swr;
 pub mod tonemap;
 pub mod truehd;
 mod ui_gradient;
+pub mod vorbis;
 pub use tonemap::ffi::bale_tonemap_abi_version;
 #[cfg(windows)]
 pub use tonemap::ffi::{bale_tonemap_apply, bale_tonemap_create, bale_tonemap_destroy};

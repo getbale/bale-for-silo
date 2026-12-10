@@ -602,6 +602,7 @@ jobs:
               'bale_truehd_reset', 'bale_truehd_destroy',
               'bale_flac_abi_version', 'bale_flac_create', 'bale_flac_decode', 'bale_flac_destroy',
               'bale_opus_abi_version', 'bale_opus_create', 'bale_opus_decode', 'bale_opus_reset', 'bale_opus_destroy',
+              'bale_vorbis_abi_version', 'bale_vorbis_create', 'bale_vorbis_decode', 'bale_vorbis_reset', 'bale_vorbis_destroy',
               'bale_swr_abi_version', 'bale_swr_create', 'bale_swr_convert', 'bale_swr_out_frames_max',
               'bale_swr_flush', 'bale_swr_buffered_out_frames', 'bale_swr_reset', 'bale_swr_destroy',
               'bale_mem_abi_version', 'bale_mem_account',
