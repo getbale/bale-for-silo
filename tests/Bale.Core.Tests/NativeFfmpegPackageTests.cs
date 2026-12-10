@@ -7,7 +7,7 @@ public class NativeFfmpegPackageTests
 {
     [Theory]
     [InlineData("ffmpeg-native.json", "FFmpegInteropX.UWP.FFmpeg", "9.1.0-bale.dav1d.1.5.5.p2")]
-    [InlineData("ffmpeginteropx-wrapper.json", "FFmpegInteropX.UWP.Lib", "2.1.0-bale.115")]
+    [InlineData("ffmpeginteropx-wrapper.json", "FFmpegInteropX.UWP.Lib", "2.1.0-bale.116")]
     public void ExactReferenceAndBothLockEntriesMatchTheReviewedAsset(string pinFile, string packageId, string expectedVersion)
     {
         using var pin = JsonDocument.Parse(Read(pinFile));
@@ -37,11 +37,11 @@ public class NativeFfmpegPackageTests
         Assert.Equal("1.5.5", native.RootElement.GetProperty("dav1d_version").GetString());
         Assert.Equal("6c7bee685677fd997a431302be4fea8ea4017606", native.RootElement.GetProperty("dav1d_commit").GetString());
         using var wrapper = JsonDocument.Parse(Read("ffmpeginteropx-wrapper.json"));
-        Assert.Equal("wrapper-ffmpeginteropx-2.1.0-bale.115", wrapper.RootElement.GetProperty("release_tag").GetString());
-        Assert.Equal("fb749f95247b057b03ad991e5d6fd609983a9c7d84d3477035bec90c8858ebeb", wrapper.RootElement.GetProperty("sha256").GetString());
-        Assert.Equal("fQbHqOL72BdIDfkzqyr+SZonjskgpiA/iZUwKYqS9wppy5984eZmokGpO5VLH2Ib90FLahOoAM+P4Nm2BJ89xw==", wrapper.RootElement.GetProperty("nuget_content_hash").GetString());
+        Assert.Equal("wrapper-ffmpeginteropx-2.1.0-bale.116", wrapper.RootElement.GetProperty("release_tag").GetString());
+        Assert.Equal("ec291899df922de96fa3a0779813d953597f61892fe72e34197a78c2cf353697", wrapper.RootElement.GetProperty("sha256").GetString());
+        Assert.Equal("5uL7K8cNqnriTlNSdpr9t9C4NpwGGT6pWoBDIT2NE1ALhXcJYImMoBwHU3OlrpIURqjmECC0f0SLQ8TVlNEZaw==", wrapper.RootElement.GetProperty("nuget_content_hash").GetString());
         Assert.Equal("getbale/bale-ffmpeginteropx", wrapper.RootElement.GetProperty("release_repository").GetString());
-        Assert.Equal("605b4a5f59d8bcd941f540fdbfda20c09d27c105", wrapper.RootElement.GetProperty("source_commit").GetString());
+        Assert.Equal("b6a5f5a39a12d9bd84a4aeefbe9ed2f6bfca51b5", wrapper.RootElement.GetProperty("source_commit").GetString());
     }
 
     [Fact]
