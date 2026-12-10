@@ -482,8 +482,20 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             _cascadeDismissTarget = null;
             return;
         }
+        // A tab leaving the tree (Home from Detail with the browse tree detached) can still raise GotFocus, and its
+        // DataContext getter then fails with E_FAIL (console 0.2.9032.18 crash): treat it as no tab.
+        object? context;
+        try
+        {
+            context = (sender as FrameworkElement)?.DataContext;
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            ClosePanels();
+            return;
+        }
         // Match on Control: under Native AOT a sender can arrive typed as its base class.
-        if (sender is Control { DataContext: TabView { LibraryTab.Libraries.Count: > 0 } or TabView { Page: "foryou" } } button)
+        if (sender is Control button && context is TabView { LibraryTab.Libraries.Count: > 0 } or TabView { Page: "foryou" })
         {
             // TvTopMenuBar.kt samples openPanel on focus; retain the old preview until this delay ends.
             var delay = TopMenuPreviewTiming.Delay(
