@@ -6,15 +6,17 @@ using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
 
-internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds)
+/// <param name="SubtitleStream">sub=: the FFmpeg stream index of an embedded image subtitle (PGS, DVD, DVB) to mount
+/// through the bitmap sink as a server plan's embedded subtitle would be (PlayerPage.Subtitles.cs); null = none.</param>
+internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds, int? SubtitleStream = null)
 {
-    internal const string Usage = "play-url requires url=<absolute http(s) file URL without user info or fragment>, optional start=<finite non-negative seconds>";
+    internal const string Usage = "play-url requires url=<absolute http(s) file URL without user info or fragment>, optional start=<finite non-negative seconds>, optional sub=<FFmpeg stream index 0..65535 of an embedded image subtitle>";
     internal const string FileId = "debug-file";
 
     internal static bool TryParse(IReadOnlyDictionary<string, string> query, out DebugPlayUrlRequest request)
     {
         request = null!;
-        if (query.Keys.Any(key => key is not ("url" or "start"))
+        if (query.Keys.Any(key => key is not ("url" or "start" or "sub"))
             || !query.TryGetValue("url", out var raw) || raw.Length is 0 or > 8192
             || raw.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) || raw.Contains('\\')
             || !Uri.TryCreate(raw, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
@@ -24,7 +26,14 @@ internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds)
         var time = new Dictionary<string, string> { ["id"] = FileId };
         if (query.TryGetValue("start", out var start)) time["start"] = start;
         if (!DebugNavigationRequest.TryParse(time, play: true, out var navigation)) return false;
-        request = new(uri, navigation.StartSeconds);
+        int? subtitle = null;
+        if (query.TryGetValue("sub", out var sub))
+        {
+            if (sub.Length is 0 or > 5 || !int.TryParse(sub, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+                || index > PlaybackEmbeddedSubtitle.MaxStreamIndex) return false;
+            subtitle = index;
+        }
+        request = new(uri, navigation.StartSeconds, subtitle);
         return true;
     }
 

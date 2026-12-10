@@ -80,6 +80,9 @@ public sealed partial class PlayerPage
                 : media.Route.ConsoleStage && !ConsoleToneMapPolicy.SoftwareStageWrapperSupported(FfmpegWrapperVersion.Value)
                     ? $"{codec} past the console's hardware decoder needs FFmpeg software, and this wrapper's console stage takes only d3d11va frames (bale.80+ takes software frames); no server here to tone-map"
                     : $"{codec} is past the console's hardware decoder and outside Bale's software envelope (the claimed envelopes; 4:2:2/4:4:4 up to 30 fps; frames above 1080p only through the stage's downscale; see docs/software-decode.md) (debug: ffmpeg-tune swfallback=on); no server here to transcode");
+        // sub= hands the stream to the bitmap sink, which only the FFmpeg demuxer feeds; no route is forced.
+        if (attempt.DebugUrl.SubtitleStream is not null && !media.Route.UseFfmpeg)
+            throw new DebugPlayUrlException("sub= needs the FFmpeg route; this file takes the system route (debug: scripts/bale-debug.sh ffmpeg direct forces it)");
         if (media.Route.ConsoleToneMap && !media.Route.UseFfmpeg)
             throw new DebugPlayUrlException("tone map declined: FFmpeg is disabled or the codec is unsupported");
         if (media.Route.ConsoleStage && !ConsoleToneMapRuntime.IsAvailable)

@@ -50,6 +50,30 @@ public class DebugPlayUrlTests
     public void RejectsInvalidSecondsAndAnyServerSelection(string key, string value) =>
         Assert.False(DebugPlayUrlRequest.TryParse(new Dictionary<string, string> { ["url"] = "https://example.invalid/clip.mp4", [key] = value }, out _));
 
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("1", 1)]
+    [InlineData("65535", 65535)]
+    public void ParsesTheEmbeddedSubtitleStream(string sub, int expected)
+    {
+        Assert.True(DebugPlayUrlRequest.TryParse(new Dictionary<string, string> { ["url"] = "https://example.invalid/clip.mkv", ["start"] = "4", ["sub"] = sub }, out var request));
+        Assert.Equal(expected, request.SubtitleStream);
+        Assert.Equal(4, request.StartSeconds);
+        Assert.True(DebugPlayUrlRequest.TryParse(new Dictionary<string, string> { ["url"] = "https://example.invalid/clip.mkv" }, out request));
+        Assert.Null(request.SubtitleStream);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("-1")]
+    [InlineData("+1")]
+    [InlineData("65536")]
+    [InlineData("1.0")]
+    [InlineData(" 1")]
+    [InlineData("000001")]
+    public void RejectsInvalidSubtitleStreams(string sub) =>
+        Assert.False(DebugPlayUrlRequest.TryParse(new Dictionary<string, string> { ["url"] = "https://example.invalid/clip.mkv", ["sub"] = sub }, out _));
+
     [Fact]
     public void RequiresUrlAndBoundsItsLength()
     {

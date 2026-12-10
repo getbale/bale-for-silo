@@ -173,7 +173,13 @@ public sealed partial class PlayerPage
         try
         {
 #if DEBUG_SERVER
-            if (attempt.DebugUrl is not null) return;
+            if (attempt.DebugUrl is not null)
+            {
+                // play-url sub=N: the same sink mount as a plan's embedded image subtitle (no server plan names one).
+                if (attempt.DebugUrl.SubtitleStream is { } debugStream)
+                    StartEmbeddedSubtitles(attempt, media, new(debugStream));
+                return;
+            }
 #endif
             // silo-apple ApplePlaybackV3PlanAdapter.swift invalidEmbeddedSubtitle: a native selection the
             // client cannot mount as planned (not original_http, or no usable stream index).
