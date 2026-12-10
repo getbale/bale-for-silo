@@ -19,6 +19,8 @@ namespace Bale.Core.Api.Models
         public long? AdvisoryAge { get; set; }
         /// <summary>Who recommended advisory_age</summary>
         public global::Bale.Core.Api.Models.HistoryCard_advisory_source? AdvisorySource { get; set; }
+        /// <summary>An episode&apos;s air date, YYYY-MM-DD. An episode card carries it when episode_labels is air_date</summary>
+        public Date? AirDate { get; set; }
         /// <summary>On an audiobook or ebook card in a catalog browse listing: up to three author names in credit order, the names the book&apos;s detail page lists under authors. Absent for other types, on other listings, and when the book credits no author</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -79,6 +81,8 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>The length position_seconds is measured against, in seconds, as the progress record holds it. Present with position_seconds; a card draws its progress bar and time left from the pair</summary>
         public double? DurationSeconds { get; set; }
+        /// <summary>How to label the episodes of this series, or of the series an episode belongs to; a season&apos;s detail carries its series&apos; value, a season card does not. air_date: the numbers are synthetic (a sports league numbered S2026E296), so show the episode&apos;s air date where the season and episode numbers would go; the numbers still order episodes. Absent, or a value the client does not know: show the numbers</summary>
+        public global::Bale.Core.Api.Models.HistoryCard_episode_labels? EpisodeLabels { get; set; }
         /// <summary>The episode_number property</summary>
         public long? EpisodeNumber { get; set; }
         /// <summary>Empty, never null</summary>
@@ -104,14 +108,6 @@ namespace Bale.Core.Api.Models
 #nullable restore
 #else
         public string ItemSource { get; set; }
-#endif
-        /// <summary>Empty, never null</summary>
-#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
-#nullable enable
-        public List<string>? Keywords { get; set; }
-#nullable restore
-#else
-        public List<string> Keywords { get; set; }
 #endif
         /// <summary>Calendar date, YYYY-MM-DD</summary>
         public Date? LastAirDate { get; set; }
@@ -418,6 +414,7 @@ namespace Bale.Core.Api.Models
                 { "added_at", n => { AddedAt = n.GetDateTimeOffsetValue(); } },
                 { "advisory_age", n => { AdvisoryAge = n.GetLongValue(); } },
                 { "advisory_source", n => { AdvisorySource = n.GetEnumValue<global::Bale.Core.Api.Models.HistoryCard_advisory_source>(); } },
+                { "air_date", n => { AirDate = n.GetDateValue(); } },
                 { "authors", n => { Authors = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "availability", n => { Availability = n.GetObjectValue<global::Bale.Core.Api.Models.CatalogAvailability>(global::Bale.Core.Api.Models.CatalogAvailability.CreateFromDiscriminatorValue); } },
                 { "backdrop_is_episode_still", n => { BackdropIsEpisodeStill = n.GetBoolValue(); } },
@@ -427,11 +424,11 @@ namespace Bale.Core.Api.Models
                 { "content_id", n => { ContentId = n.GetStringValue(); } },
                 { "content_rating", n => { ContentRating = n.GetStringValue(); } },
                 { "duration_seconds", n => { DurationSeconds = n.GetDoubleValue(); } },
+                { "episode_labels", n => { EpisodeLabels = n.GetEnumValue<global::Bale.Core.Api.Models.HistoryCard_episode_labels>(); } },
                 { "episode_number", n => { EpisodeNumber = n.GetLongValue(); } },
                 { "genres", n => { Genres = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "imdb_id", n => { ImdbId = n.GetStringValue(); } },
                 { "item_source", n => { ItemSource = n.GetStringValue(); } },
-                { "keywords", n => { Keywords = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "last_air_date", n => { LastAirDate = n.GetDateValue(); } },
                 { "logo_url", n => { LogoUrl = n.GetStringValue(); } },
                 { "machine_translated_fields", n => { MachineTranslatedFields = n.GetCollectionOfEnumValues<global::Bale.Core.Api.Models.HistoryCard_machine_translated_fields>()?.AsList(); } },
@@ -490,6 +487,7 @@ namespace Bale.Core.Api.Models
             writer.WriteDateTimeOffsetValue("added_at", AddedAt);
             writer.WriteLongValue("advisory_age", AdvisoryAge);
             writer.WriteEnumValue<global::Bale.Core.Api.Models.HistoryCard_advisory_source>("advisory_source", AdvisorySource);
+            writer.WriteDateValue("air_date", AirDate);
             writer.WriteCollectionOfPrimitiveValues<string>("authors", Authors);
             writer.WriteObjectValue<global::Bale.Core.Api.Models.CatalogAvailability>("availability", Availability);
             writer.WriteBoolValue("backdrop_is_episode_still", BackdropIsEpisodeStill);
@@ -499,11 +497,11 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("content_id", ContentId);
             writer.WriteStringValue("content_rating", ContentRating);
             writer.WriteDoubleValue("duration_seconds", DurationSeconds);
+            writer.WriteEnumValue<global::Bale.Core.Api.Models.HistoryCard_episode_labels>("episode_labels", EpisodeLabels);
             writer.WriteLongValue("episode_number", EpisodeNumber);
             writer.WriteCollectionOfPrimitiveValues<string>("genres", Genres);
             writer.WriteStringValue("imdb_id", ImdbId);
             writer.WriteStringValue("item_source", ItemSource);
-            writer.WriteCollectionOfPrimitiveValues<string>("keywords", Keywords);
             writer.WriteDateValue("last_air_date", LastAirDate);
             writer.WriteStringValue("logo_url", LogoUrl);
             writer.WriteCollectionOfEnumValues<global::Bale.Core.Api.Models.HistoryCard_machine_translated_fields>("machine_translated_fields", MachineTranslatedFields);

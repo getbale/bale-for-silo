@@ -52,6 +52,14 @@ namespace Bale.Core.Api.Models
 #else
         public string MimeType { get; set; }
 #endif
+        /// <summary>The parallel_range_url property</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? ParallelRangeUrl { get; set; }
+#nullable restore
+#else
+        public string ParallelRangeUrl { get; set; }
+#endif
         /// <summary>The protocol property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -91,6 +99,7 @@ namespace Bale.Core.Api.Models
                 { "header_refresh_url", n => { HeaderRefreshUrl = n.GetStringValue(); } },
                 { "headers", n => { Headers = n.GetObjectValue<global::Bale.Core.Api.Models.StreamV3_headers>(global::Bale.Core.Api.Models.StreamV3_headers.CreateFromDiscriminatorValue); } },
                 { "mime_type", n => { MimeType = n.GetStringValue(); } },
+                { "parallel_range_url", n => { ParallelRangeUrl = n.GetStringValue(); } },
                 { "protocol", n => { Protocol = n.GetStringValue(); } },
                 { "url", n => { Url = n.GetStringValue(); } },
             };
@@ -107,6 +116,7 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("header_refresh_url", HeaderRefreshUrl);
             writer.WriteObjectValue<global::Bale.Core.Api.Models.StreamV3_headers>("headers", Headers);
             writer.WriteStringValue("mime_type", MimeType);
+            writer.WriteStringValue("parallel_range_url", ParallelRangeUrl);
             writer.WriteStringValue("protocol", Protocol);
             writer.WriteStringValue("url", Url);
         }

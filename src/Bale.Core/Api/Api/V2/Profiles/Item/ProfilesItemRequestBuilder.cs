@@ -40,7 +40,7 @@ namespace Bale.Core.Api.Api.V2.Profiles.Item
         {
         }
         /// <summary>
-        /// Delete a household profile; the primary profile cannot be deleted.
+        /// The delete takes the account&apos;s avatar lock. While another write on the account&apos;s avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
@@ -80,7 +80,7 @@ namespace Bale.Core.Api.Api.V2.Profiles.Item
             await RequestAdapter.SendNoContentAsync(requestInfo, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Update a household profile; omitted members are unchanged.
+        /// Only an update that changes avatar takes the account&apos;s avatar lock. While another write on the account&apos;s avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then.
         /// </summary>
         /// <returns>A <see cref="global::Bale.Core.Api.Models.Profile"/></returns>
         /// <param name="body">The request body</param>
@@ -129,7 +129,7 @@ namespace Bale.Core.Api.Api.V2.Profiles.Item
             return await RequestAdapter.SendAsync<global::Bale.Core.Api.Models.Profile>(requestInfo, global::Bale.Core.Api.Models.Profile.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// Delete a household profile; the primary profile cannot be deleted.
+        /// The delete takes the account&apos;s avatar lock. While another write on the account&apos;s avatars holds it for 30 seconds, nothing is deleted and the answer is 503 dependency_unavailable with Retry-After: 30; repeat it then.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>
@@ -148,7 +148,7 @@ namespace Bale.Core.Api.Api.V2.Profiles.Item
             return requestInfo;
         }
         /// <summary>
-        /// Update a household profile; omitted members are unchanged.
+        /// Only an update that changes avatar takes the account&apos;s avatar lock. While another write on the account&apos;s avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then.
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="body">The request body</param>

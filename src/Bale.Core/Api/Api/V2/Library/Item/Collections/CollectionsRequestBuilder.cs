@@ -34,7 +34,7 @@ namespace Bale.Core.Api.Api.V2.Library.Item.Collections
         {
         }
         /// <summary>
-        /// The library&apos;s Collections tab: curated collections, their groups, and the viewer&apos;s opted-in personal collections.
+        /// The library&apos;s Collections tab: curated collections, their groups, and opted-in personal collections (the viewer&apos;s own, plus shared ones from other profiles on the same login).
         /// </summary>
         /// <returns>A <see cref="global::Bale.Core.Api.Models.LibraryCollectionTab"/></returns>
         /// <param name="cancellationToken">Cancellation token to use when cancelling requests</param>
@@ -73,7 +73,7 @@ namespace Bale.Core.Api.Api.V2.Library.Item.Collections
             return await RequestAdapter.SendAsync<global::Bale.Core.Api.Models.LibraryCollectionTab>(requestInfo, global::Bale.Core.Api.Models.LibraryCollectionTab.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>
-        /// The library&apos;s Collections tab: curated collections, their groups, and the viewer&apos;s opted-in personal collections.
+        /// The library&apos;s Collections tab: curated collections, their groups, and opted-in personal collections (the viewer&apos;s own, plus shared ones from other profiles on the same login).
         /// </summary>
         /// <returns>A <see cref="RequestInformation"/></returns>
         /// <param name="requestConfiguration">Configuration for the request such as headers, query parameters, and middleware options.</param>

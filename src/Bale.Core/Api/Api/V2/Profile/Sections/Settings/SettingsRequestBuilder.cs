@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.Profile.Sections.Settings
         /// Get one page&apos;s sections as the acting profile sees them, with its overrides applied.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class SettingsRequestBuilderGetQueryParameters
+        public partial class SettingsRequestBuilderGetQueryParameters 
         {
             /// <summary>The library; required when scope is library and refused otherwise</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

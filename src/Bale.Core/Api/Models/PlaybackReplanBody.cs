@@ -86,6 +86,8 @@ namespace Bale.Core.Api.Models
 #else
         public List<string> LocalMutations { get; set; }
 #endif
+        /// <summary>The transport the client asks the media to use. direct asks for the direct path to this server; send it only when the local route is not active, the device is enrolled and the engine is up. Omitted means regular.</summary>
+        public global::Bale.Core.Api.Models.PlaybackReplanBody_media_transport? MediaTransport { get; set; }
         /// <summary>Deprecated; ignored. A client on a metered link sends its cellular quality as quality_preference and bandwidth_cap_kbps instead.</summary>
         [Obsolete("")]
         public bool? Metered { get; set; }
@@ -176,6 +178,7 @@ namespace Bale.Core.Api.Models
                 { "installation_id", n => { InstallationId = n.GetStringValue(); } },
                 { "learned_limit", n => { LearnedLimit = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackReplanBody_learned_limit>(); } },
                 { "local_mutations", n => { LocalMutations = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
+                { "media_transport", n => { MediaTransport = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackReplanBody_media_transport>(); } },
                 { "metered", n => { Metered = n.GetBoolValue(); } },
                 { "observed_throughput_kbps", n => { ObservedThroughputKbps = n.GetLongValue(); } },
                 { "operation", n => { Operation = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackReplanBody_operation>(); } },
@@ -209,6 +212,7 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("installation_id", InstallationId);
             writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackReplanBody_learned_limit>("learned_limit", LearnedLimit);
             writer.WriteCollectionOfPrimitiveValues<string>("local_mutations", LocalMutations);
+            writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackReplanBody_media_transport>("media_transport", MediaTransport);
             writer.WriteBoolValue("metered", Metered);
             writer.WriteLongValue("observed_throughput_kbps", ObservedThroughputKbps);
             writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackReplanBody_operation>("operation", Operation);

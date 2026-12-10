@@ -12,7 +12,15 @@ namespace Bale.Core.Api.Models
     public partial class SectionOverrideSet : IParsable
     #pragma warning restore CS1591
     {
-        /// <summary>The page&apos;s complete override set; replaces what was saved</summary>
+        /// <summary>The id of every row the editor showed (an admin row&apos;s section id, a profile-built row&apos;s override id) plus every profile-built row it deleted. A save that lists them keeps the saved override of every row it neither lists nor names, so a row the editor could not see survives. Absent: the save replaces the whole page. A save that would keep rows and exceed 500 entries after the merge is refused with out_of_range, and a write that reuses the id of a row the save keeps is refused with duplicate. A listed id that names both an admin section the profile may see (on the admin route, any section on the page) and a profile-built row on the page is refused with duplicate at listed_ids, and in a save with listed_ids a profile-built row with no id is refused with required</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public List<string>? ListedIds { get; set; }
+#nullable restore
+#else
+        public List<string> ListedIds { get; set; }
+#endif
+        /// <summary>The page&apos;s override set. Without listed_ids it is the complete set and replaces what was saved; with listed_ids it replaces only the saved overrides of the listed rows and of the rows it names, and every other saved override stays</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public List<global::Bale.Core.Api.Models.SectionOverrideWrite>? Overrides { get; set; }
@@ -38,6 +46,7 @@ namespace Bale.Core.Api.Models
         {
             return new Dictionary<string, Action<IParseNode>>
             {
+                { "listed_ids", n => { ListedIds = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "overrides", n => { Overrides = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.SectionOverrideWrite>(global::Bale.Core.Api.Models.SectionOverrideWrite.CreateFromDiscriminatorValue)?.AsList(); } },
             };
         }
@@ -48,6 +57,7 @@ namespace Bale.Core.Api.Models
         public virtual void Serialize(ISerializationWriter writer)
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
+            writer.WriteCollectionOfPrimitiveValues<string>("listed_ids", ListedIds);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.SectionOverrideWrite>("overrides", Overrides);
         }
     }

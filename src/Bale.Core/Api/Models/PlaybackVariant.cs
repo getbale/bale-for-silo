@@ -12,7 +12,7 @@ namespace Bale.Core.Api.Models
     public partial class PlaybackVariant : IParsable
     #pragma warning restore CS1591
     {
-        /// <summary>Opaque identifier</summary>
+        /// <summary>Recommended file_id for this variant (its first part&apos;s default_file_id)</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? DefaultFileId { get; set; }
@@ -38,7 +38,7 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>The part_count property</summary>
         public long? PartCount { get; set; }
-        /// <summary>Empty, never null</summary>
+        /// <summary>Ordered by part_index; empty, never null</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public List<global::Bale.Core.Api.Models.PlaybackVariantPart>? Parts { get; set; }

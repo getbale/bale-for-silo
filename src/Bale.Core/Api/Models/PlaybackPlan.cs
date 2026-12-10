@@ -100,6 +100,8 @@ namespace Bale.Core.Api.Models
 #else
         public string ExpiresAt { get; set; }
 #endif
+        /// <summary>The transport this plan&apos;s media uses. direct means the client carries the media requests it would send to its saved base URL through the direct path to the api host; regular means the saved base URL, or the local route.</summary>
+        public global::Bale.Core.Api.Models.PlaybackPlan_media_transport? MediaTransport { get; set; }
         /// <summary>The plan_attempt_key property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -227,6 +229,7 @@ namespace Bale.Core.Api.Models
                 { "effective_media_file_id", n => { EffectiveMediaFileId = n.GetStringValue(); } },
                 { "effective_recipe", n => { EffectiveRecipe = n.GetObjectValue<global::Bale.Core.Api.Models.EffectiveRecipeV3>(global::Bale.Core.Api.Models.EffectiveRecipeV3.CreateFromDiscriminatorValue); } },
                 { "expires_at", n => { ExpiresAt = n.GetStringValue(); } },
+                { "media_transport", n => { MediaTransport = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackPlan_media_transport>(); } },
                 { "plan_attempt_key", n => { PlanAttemptKey = n.GetStringValue(); } },
                 { "plan_id", n => { PlanId = n.GetStringValue(); } },
                 { "protocol_version", n => { ProtocolVersion = n.GetLongValue(); } },
@@ -260,6 +263,7 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("effective_media_file_id", EffectiveMediaFileId);
             writer.WriteObjectValue<global::Bale.Core.Api.Models.EffectiveRecipeV3>("effective_recipe", EffectiveRecipe);
             writer.WriteStringValue("expires_at", ExpiresAt);
+            writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackPlan_media_transport>("media_transport", MediaTransport);
             writer.WriteStringValue("plan_attempt_key", PlanAttemptKey);
             writer.WriteStringValue("plan_id", PlanId);
             writer.WriteLongValue("protocol_version", ProtocolVersion);

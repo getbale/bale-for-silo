@@ -235,7 +235,7 @@ namespace Bale.Core.Api.Api.V2.Profile.Sections
         /// Delete the acting profile&apos;s section overrides for one page, restoring the admin layout.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class SectionsRequestBuilderDeleteQueryParameters
+        public partial class SectionsRequestBuilderDeleteQueryParameters 
         {
             /// <summary>The library; required when scope is library and refused otherwise</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -255,7 +255,7 @@ namespace Bale.Core.Api.Api.V2.Profile.Sections
         /// List the acting profile&apos;s saved section overrides for one page.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class SectionsRequestBuilderGetQueryParameters
+        public partial class SectionsRequestBuilderGetQueryParameters 
         {
             /// <summary>The library; required when scope is library and refused otherwise</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
@@ -275,7 +275,7 @@ namespace Bale.Core.Api.Api.V2.Profile.Sections
         /// Replace the acting profile&apos;s section overrides for one page.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class SectionsRequestBuilderPutQueryParameters
+        public partial class SectionsRequestBuilderPutQueryParameters 
         {
             /// <summary>The library; required when scope is library and refused otherwise</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

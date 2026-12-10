@@ -104,7 +104,7 @@ namespace Bale.Core.Api.Api.V2.Collections
         /// List the acting profile&apos;s own collections in its order, then the collections other profiles on the login share, grouped by creator and each in its creator&apos;s order.
         /// </summary>
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
-        public partial class CollectionsRequestBuilderGetQueryParameters
+        public partial class CollectionsRequestBuilderGetQueryParameters 
         {
             /// <summary>A title&apos;s content id. Each of the acting profile&apos;s own manual collections then carries contains. Accepted when getCollectionCapabilities reports contains_item</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

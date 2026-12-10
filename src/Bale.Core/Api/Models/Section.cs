@@ -46,6 +46,14 @@ namespace Bale.Core.Api.Models
 #else
         public List<global::Bale.Core.Api.Models.CatalogItem> Items { get; set; }
 #endif
+        /// <summary>The one library the section&apos;s filter names, when the viewer can open it. Absent when the filter names no library, several, or one outside the viewer&apos;s access. Send it as library_id when opening the section&apos;s cards, as a library page sends its own library, so catalog.scope_versions_to_library applies to them; see Library-scoped version lists in docs/catalog-api.md</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? LibraryId { get; set; }
+#nullable restore
+#else
+        public string LibraryId { get; set; }
+#endif
         /// <summary>The section_type property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -106,6 +114,7 @@ namespace Bale.Core.Api.Models
                 { "is_custom", n => { IsCustom = n.GetBoolValue(); } },
                 { "item_limit", n => { ItemLimit = n.GetLongValue(); } },
                 { "items", n => { Items = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.CatalogItem>(global::Bale.Core.Api.Models.CatalogItem.CreateFromDiscriminatorValue)?.AsList(); } },
+                { "library_id", n => { LibraryId = n.GetStringValue(); } },
                 { "section_type", n => { SectionType = n.GetStringValue(); } },
                 { "title", n => { Title = n.GetStringValue(); } },
                 { "title_args", n => { TitleArgs = n.GetObjectValue<global::Bale.Core.Api.Models.Section_title_args>(global::Bale.Core.Api.Models.Section_title_args.CreateFromDiscriminatorValue); } },
@@ -128,6 +137,7 @@ namespace Bale.Core.Api.Models
             writer.WriteBoolValue("is_custom", IsCustom);
             writer.WriteLongValue("item_limit", ItemLimit);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.CatalogItem>("items", Items);
+            writer.WriteStringValue("library_id", LibraryId);
             writer.WriteStringValue("section_type", SectionType);
             writer.WriteStringValue("title", Title);
             writer.WriteObjectValue<global::Bale.Core.Api.Models.Section_title_args>("title_args", TitleArgs);

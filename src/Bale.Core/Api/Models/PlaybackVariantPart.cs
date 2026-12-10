@@ -12,7 +12,7 @@ namespace Bale.Core.Api.Models
     public partial class PlaybackVariantPart : IParsable
     #pragma warning restore CS1591
     {
-        /// <summary>Opaque identifier</summary>
+        /// <summary>Recommended file_id for this part (the explicitly scoped file_id when present, else versions[0])</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? DefaultFileId { get; set; }
@@ -24,7 +24,7 @@ namespace Bale.Core.Api.Models
         public long? PartIndex { get; set; }
         /// <summary>The total_duration property</summary>
         public long? TotalDuration { get; set; }
-        /// <summary>Empty, never null</summary>
+        /// <summary>Video versions ordered in server preference order (highest resolution, then HDR, then file size); audiobook and ebook versions keep part and file order; empty, never null</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public List<global::Bale.Core.Api.Models.FileVersion>? Versions { get; set; }

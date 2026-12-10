@@ -14,7 +14,7 @@ namespace Bale.Core.Api.Models
     {
         /// <summary>False keeps the requested source file for this attempt, including quality changes and failure recovery. Omitted or true allows alternate versions.</summary>
         public bool? AllowAlternateVersions { get; set; }
-        /// <summary>The audio_track_id property</summary>
+        /// <summary>Explicit audio track identity picked by the viewer. Omit both audio_track_id and audio_track_index when the viewer did not pick a track (do not echo effective_audio_track_index) so the server resolves saved/profile preference and refines for unconverted playback.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? AudioTrackId { get; set; }
@@ -22,7 +22,7 @@ namespace Bale.Core.Api.Models
 #else
         public string AudioTrackId { get; set; }
 #endif
-        /// <summary>The audio_track_index property</summary>
+        /// <summary>Explicit zero-based audio track ordinal picked by the viewer. Omit when no track was picked so the server resolves preference and avoids unnecessary audio conversion.</summary>
         public long? AudioTrackIndex { get; set; }
         /// <summary>The bandwidth_cap_kbps property</summary>
         public long? BandwidthCapKbps { get; set; }
@@ -72,6 +72,8 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>The learned_limit property</summary>
         public global::Bale.Core.Api.Models.PlaybackStartBody_learned_limit? LearnedLimit { get; set; }
+        /// <summary>The transport the client asks the media to use. direct asks for the direct path to this server; send it only when the local route is not active, the device is enrolled and the engine is up. Omitted means regular.</summary>
+        public global::Bale.Core.Api.Models.PlaybackStartBody_media_transport? MediaTransport { get; set; }
         /// <summary>Deprecated; ignored. A client on a metered link sends its cellular quality as quality_preference and bandwidth_cap_kbps instead.</summary>
         [Obsolete("")]
         public bool? Metered { get; set; }
@@ -115,7 +117,7 @@ namespace Bale.Core.Api.Models
 #else
         public string SubtitleFidelityPreference { get; set; }
 #endif
-        /// <summary>The subtitle_track_id property</summary>
+        /// <summary>Selected subtitle track identity. Omitting both subtitle_track_id and subtitle_track_index means subtitles off; clients rely on omission for off and for burn-in refusal retries.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? SubtitleTrackId { get; set; }
@@ -123,7 +125,7 @@ namespace Bale.Core.Api.Models
 #else
         public string SubtitleTrackId { get; set; }
 #endif
-        /// <summary>The subtitle_track_index property</summary>
+        /// <summary>Selected subtitle track index in the combined inventory. Omitting both subtitle_track_id and subtitle_track_index means subtitles off.</summary>
         public long? SubtitleTrackIndex { get; set; }
         /// <summary>
         /// Creates a new instance of the appropriate class based on discriminator value
@@ -155,6 +157,7 @@ namespace Bale.Core.Api.Models
                 { "file_id", n => { FileId = n.GetStringValue(); } },
                 { "installation_id", n => { InstallationId = n.GetStringValue(); } },
                 { "learned_limit", n => { LearnedLimit = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_learned_limit>(); } },
+                { "media_transport", n => { MediaTransport = n.GetEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_media_transport>(); } },
                 { "metered", n => { Metered = n.GetBoolValue(); } },
                 { "observed_throughput_kbps", n => { ObservedThroughputKbps = n.GetLongValue(); } },
                 { "playback_attempt_id", n => { PlaybackAttemptId = n.GetStringValue(); } },
@@ -187,6 +190,7 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("file_id", FileId);
             writer.WriteStringValue("installation_id", InstallationId);
             writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_learned_limit>("learned_limit", LearnedLimit);
+            writer.WriteEnumValue<global::Bale.Core.Api.Models.PlaybackStartBody_media_transport>("media_transport", MediaTransport);
             writer.WriteBoolValue("metered", Metered);
             writer.WriteLongValue("observed_throughput_kbps", ObservedThroughputKbps);
             writer.WriteStringValue("playback_attempt_id", PlaybackAttemptId);

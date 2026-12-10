@@ -25,6 +25,8 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>The episode_number property</summary>
         public long? EpisodeNumber { get; set; }
+        /// <summary>The last episode number this row plays when its video holds several episodes (a multi-episode file such as S01E02-E03). Absent for a single episode.</summary>
+        public long? EpisodeNumberEnd { get; set; }
         /// <summary>The files property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -85,6 +87,14 @@ namespace Bale.Core.Api.Models
         public long? Runtime { get; set; }
         /// <summary>The season_number property</summary>
         public long? SeasonNumber { get; set; }
+        /// <summary>The later episodes this row&apos;s video also plays, in episode order. They are listed here instead of as rows of their own, and marking this row watched or unwatched marks them too. Absent for a single episode.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public List<global::Bale.Core.Api.Models.SpannedEpisode>? SpannedEpisodes { get; set; }
+#nullable restore
+#else
+        public List<global::Bale.Core.Api.Models.SpannedEpisode> SpannedEpisodes { get; set; }
+#endif
         /// <summary>Whether still_url is an episode still. False when series artwork is used as a fallback; absent when provenance is unavailable.</summary>
         public bool? StillIsEpisodeStill { get; set; }
         /// <summary>The still_thumbhash property</summary>
@@ -156,6 +166,7 @@ namespace Bale.Core.Api.Models
                 { "air_date", n => { AirDate = n.GetDateValue(); } },
                 { "content_id", n => { ContentId = n.GetStringValue(); } },
                 { "episode_number", n => { EpisodeNumber = n.GetLongValue(); } },
+                { "episode_number_end", n => { EpisodeNumberEnd = n.GetLongValue(); } },
                 { "files", n => { Files = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.EpisodeFile>(global::Bale.Core.Api.Models.EpisodeFile.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "imdb_id", n => { ImdbId = n.GetStringValue(); } },
                 { "machine_translated_fields", n => { MachineTranslatedFields = n.GetCollectionOfEnumValues<global::Bale.Core.Api.Models.Episode_machine_translated_fields>()?.AsList(); } },
@@ -165,6 +176,7 @@ namespace Bale.Core.Api.Models
                 { "ratings", n => { Ratings = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.CatalogRating>(global::Bale.Core.Api.Models.CatalogRating.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "runtime", n => { Runtime = n.GetLongValue(); } },
                 { "season_number", n => { SeasonNumber = n.GetLongValue(); } },
+                { "spanned_episodes", n => { SpannedEpisodes = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.SpannedEpisode>(global::Bale.Core.Api.Models.SpannedEpisode.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "still_is_episode_still", n => { StillIsEpisodeStill = n.GetBoolValue(); } },
                 { "still_thumbhash", n => { StillThumbhash = n.GetStringValue(); } },
                 { "still_url", n => { StillUrl = n.GetStringValue(); } },
@@ -184,6 +196,7 @@ namespace Bale.Core.Api.Models
             writer.WriteDateValue("air_date", AirDate);
             writer.WriteStringValue("content_id", ContentId);
             writer.WriteLongValue("episode_number", EpisodeNumber);
+            writer.WriteLongValue("episode_number_end", EpisodeNumberEnd);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.EpisodeFile>("files", Files);
             writer.WriteStringValue("imdb_id", ImdbId);
             writer.WriteCollectionOfEnumValues<global::Bale.Core.Api.Models.Episode_machine_translated_fields>("machine_translated_fields", MachineTranslatedFields);
@@ -193,6 +206,7 @@ namespace Bale.Core.Api.Models
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.CatalogRating>("ratings", Ratings);
             writer.WriteLongValue("runtime", Runtime);
             writer.WriteLongValue("season_number", SeasonNumber);
+            writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.SpannedEpisode>("spanned_episodes", SpannedEpisodes);
             writer.WriteBoolValue("still_is_episode_still", StillIsEpisodeStill);
             writer.WriteStringValue("still_thumbhash", StillThumbhash);
             writer.WriteStringValue("still_url", StillUrl);

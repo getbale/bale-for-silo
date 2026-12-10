@@ -50,6 +50,7 @@ namespace Bale.Core.Api.Api.V2.Settings.Contract
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 403 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 404 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 406 status code</exception>
+        /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 412 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 422 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 429 status code</exception>
         /// <exception cref="global::Bale.Core.Api.Models.Problem">When receiving a 500 status code</exception>
@@ -71,6 +72,7 @@ namespace Bale.Core.Api.Api.V2.Settings.Contract
                 { "403", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "404", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "406", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
+                { "412", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "422", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "429", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },
                 { "500", global::Bale.Core.Api.Models.Problem.CreateFromDiscriminatorValue },

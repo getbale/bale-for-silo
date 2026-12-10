@@ -46,7 +46,7 @@ namespace Bale.Core.Api.Models
 #else
         public string InstallationId { get; set; }
 #endif
-        /// <summary>How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider&apos;s network says who owns the device; listed only to a request that arrived through that network). Clients ignore modes they do not know</summary>
+        /// <summary>How the provider authenticates: credentials (login), oauth (the OAuth handshake) or network (signInWithNetworkIdentity: the provider&apos;s network says who owns the device; listed only to a request that arrived through that network, and never to a browser request from a page on another origin). Clients ignore modes they do not know</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Mode { get; set; }

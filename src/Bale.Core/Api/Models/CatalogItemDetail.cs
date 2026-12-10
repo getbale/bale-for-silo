@@ -239,8 +239,18 @@ namespace Bale.Core.Api.Models
 #endif
         /// <summary>The episode_count property</summary>
         public long? EpisodeCount { get; set; }
+        /// <summary>How to label the episodes of this series, or of the series an episode belongs to; a season&apos;s detail carries its series&apos; value, a season card does not. air_date: the numbers are synthetic (a sports league numbered S2026E296), so show the episode&apos;s air date where the season and episode numbers would go; the numbers still order episodes. Absent, or a value the client does not know: show the numbers</summary>
+        public global::Bale.Core.Api.Models.CatalogItemDetail_episode_labels? EpisodeLabels { get; set; }
         /// <summary>The episode_number property</summary>
         public long? EpisodeNumber { get; set; }
+        /// <summary>The episode order an admin chose for this series; absent while it follows its library</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public global::Bale.Core.Api.Models.SeriesEpisodeOrder? EpisodeOrder { get; set; }
+#nullable restore
+#else
+        public global::Bale.Core.Api.Models.SeriesEpisodeOrder EpisodeOrder { get; set; }
+#endif
         /// <summary>The extras property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -292,14 +302,6 @@ namespace Bale.Core.Api.Models
 #nullable restore
 #else
         public string ItemSource { get; set; }
-#endif
-        /// <summary>Empty, never null</summary>
-#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
-#nullable enable
-        public List<string>? Keywords { get; set; }
-#nullable restore
-#else
-        public List<string> Keywords { get; set; }
 #endif
         /// <summary>Calendar date, YYYY-MM-DD</summary>
         public Date? LastAirDate { get; set; }
@@ -387,7 +389,7 @@ namespace Bale.Core.Api.Models
 #else
         public string PendingTranslationLanguage { get; set; }
 #endif
-        /// <summary>The playback_variants property</summary>
+        /// <summary>Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer&apos;s remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition; when a part carries an explicitly scoped default_file_id clients keep that file, otherwise they pick the first server-ordered version in the part that fits their local quality cap</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public List<global::Bale.Core.Api.Models.PlaybackVariant>? PlaybackVariants { get; set; }
@@ -677,7 +679,7 @@ namespace Bale.Core.Api.Models
 #else
         public global::Bale.Core.Api.Models.CatalogItemUserState UserState { get; set; }
 #endif
-        /// <summary>Empty, never null</summary>
+        /// <summary>Video versions ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts); audiobook and ebook versions keep part and file order; empty, never null</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public List<global::Bale.Core.Api.Models.FileVersion>? Versions { get; set; }
@@ -772,7 +774,9 @@ namespace Bale.Core.Api.Models
                 { "effective_version_hdr", n => { EffectiveVersionHdr = n.GetBoolValue(); } },
                 { "effective_version_resolution", n => { EffectiveVersionResolution = n.GetStringValue(); } },
                 { "episode_count", n => { EpisodeCount = n.GetLongValue(); } },
+                { "episode_labels", n => { EpisodeLabels = n.GetEnumValue<global::Bale.Core.Api.Models.CatalogItemDetail_episode_labels>(); } },
                 { "episode_number", n => { EpisodeNumber = n.GetLongValue(); } },
+                { "episode_order", n => { EpisodeOrder = n.GetObjectValue<global::Bale.Core.Api.Models.SeriesEpisodeOrder>(global::Bale.Core.Api.Models.SeriesEpisodeOrder.CreateFromDiscriminatorValue); } },
                 { "extras", n => { Extras = n.GetCollectionOfObjectValues<global::Bale.Core.Api.Models.ItemExtraInfo>(global::Bale.Core.Api.Models.ItemExtraInfo.CreateFromDiscriminatorValue)?.AsList(); } },
                 { "first_air_date", n => { FirstAirDate = n.GetDateValue(); } },
                 { "folder_paths", n => { FolderPaths = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
@@ -781,7 +785,6 @@ namespace Bale.Core.Api.Models
                 { "intro", n => { Intro = n.GetObjectValue<global::Bale.Core.Api.Models.Marker>(global::Bale.Core.Api.Models.Marker.CreateFromDiscriminatorValue); } },
                 { "is_specials", n => { IsSpecials = n.GetBoolValue(); } },
                 { "item_source", n => { ItemSource = n.GetStringValue(); } },
-                { "keywords", n => { Keywords = n.GetCollectionOfPrimitiveValues<string>()?.AsList(); } },
                 { "last_air_date", n => { LastAirDate = n.GetDateValue(); } },
                 { "locked_fields", n => { LockedFields = n.GetCollectionOfPrimitiveValues<long?>()?.AsList(); } },
                 { "logo_url", n => { LogoUrl = n.GetStringValue(); } },
@@ -891,7 +894,9 @@ namespace Bale.Core.Api.Models
             writer.WriteBoolValue("effective_version_hdr", EffectiveVersionHdr);
             writer.WriteStringValue("effective_version_resolution", EffectiveVersionResolution);
             writer.WriteLongValue("episode_count", EpisodeCount);
+            writer.WriteEnumValue<global::Bale.Core.Api.Models.CatalogItemDetail_episode_labels>("episode_labels", EpisodeLabels);
             writer.WriteLongValue("episode_number", EpisodeNumber);
+            writer.WriteObjectValue<global::Bale.Core.Api.Models.SeriesEpisodeOrder>("episode_order", EpisodeOrder);
             writer.WriteCollectionOfObjectValues<global::Bale.Core.Api.Models.ItemExtraInfo>("extras", Extras);
             writer.WriteDateValue("first_air_date", FirstAirDate);
             writer.WriteCollectionOfPrimitiveValues<string>("folder_paths", FolderPaths);
@@ -900,7 +905,6 @@ namespace Bale.Core.Api.Models
             writer.WriteObjectValue<global::Bale.Core.Api.Models.Marker>("intro", Intro);
             writer.WriteBoolValue("is_specials", IsSpecials);
             writer.WriteStringValue("item_source", ItemSource);
-            writer.WriteCollectionOfPrimitiveValues<string>("keywords", Keywords);
             writer.WriteDateValue("last_air_date", LastAirDate);
             writer.WriteCollectionOfPrimitiveValues<long?>("locked_fields", LockedFields);
             writer.WriteStringValue("logo_url", LogoUrl);

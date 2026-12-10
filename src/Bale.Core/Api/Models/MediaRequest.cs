@@ -132,6 +132,14 @@ namespace Bale.Core.Api.Models
 #else
         public string PosterPath { get; set; }
 #endif
+        /// <summary>Admin request reads only (listAdminRequests and the admin request actions): the poster as a root-relative path on this server, getAdminRequestPoster, which serves the TMDB poster through the server. Fetch it with the credentials that read the row. It does not expire. Absent when the request has no TMDB poster, and on a server that cannot fetch posters (the admin request capabilities then report request_posters false)</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? PosterUrl { get; set; }
+#nullable restore
+#else
+        public string PosterUrl { get; set; }
+#endif
         /// <summary>The provider property</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -256,6 +264,7 @@ namespace Bale.Core.Api.Models
                 { "outcome_reason", n => { OutcomeReason = n.GetStringValue(); } },
                 { "overview", n => { Overview = n.GetStringValue(); } },
                 { "poster_path", n => { PosterPath = n.GetStringValue(); } },
+                { "poster_url", n => { PosterUrl = n.GetStringValue(); } },
                 { "provider", n => { Provider = n.GetStringValue(); } },
                 { "requested_by_profile_id", n => { RequestedByProfileId = n.GetStringValue(); } },
                 { "requested_by_user_id", n => { RequestedByUserId = n.GetStringValue(); } },
@@ -297,6 +306,7 @@ namespace Bale.Core.Api.Models
             writer.WriteStringValue("outcome_reason", OutcomeReason);
             writer.WriteStringValue("overview", Overview);
             writer.WriteStringValue("poster_path", PosterPath);
+            writer.WriteStringValue("poster_url", PosterUrl);
             writer.WriteStringValue("provider", Provider);
             writer.WriteStringValue("requested_by_profile_id", RequestedByProfileId);
             writer.WriteStringValue("requested_by_user_id", RequestedByUserId);

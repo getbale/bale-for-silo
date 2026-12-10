@@ -24,7 +24,7 @@ namespace Bale.Core.Api.Models
 #else
         public List<string> ClientFamilies { get; set; }
 #endif
-        /// <summary>Entity tag of the public manifest getSettingsContract serves</summary>
+        /// <summary>Entity tag of the public manifest, strong spelling. getSettingsContract sends the same tag weak (W/&quot;a1b2c3&quot; for &quot;a1b2c3&quot;), and an If-None-Match naming either form matches, because that comparison is weak</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? ContractEtag { get; set; }
