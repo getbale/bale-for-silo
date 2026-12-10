@@ -1,7 +1,7 @@
 #!/bin/bash
 # Small synthetic Matroska/WebM fixtures for bale_gpu's demuxer A/B (tests/demux_ab.rs) and their ffprobe
 # references. testsrc2 + sine only (made here with ffmpeg and mkvmerge); no real media.
-# References (ffprobe 9.0.2, written by refs.sh), tab-separated, "-" for N/A:
+# References (ffprobe 9.1, written by refs.sh), tab-separated, "-" for N/A:
 #   <f>.packets.tsv  stream pts duration size key crc32 pos skip_samples discard_padding
 #   <f>.seek.tsv     sec stream pts key crc32   (ffprobe -read_intervals sec%+#12: av_seek_frame BACKWARD;
 #                    0.5 and 1.5 s, more targets for nocues_gops.mkv)

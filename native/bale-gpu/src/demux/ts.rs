@@ -15,12 +15,13 @@
 //!   shared reader's error (Io, Aborted, or Seek for a backward read on a forward-only source).
 //! - **Limits**: `max_packet_bytes` bounds one PES / access unit; all assembly buffers together are bounded by
 //!   64 MiB, or twice `max_packet_bytes` when that is larger.
-//! - **Seek**: bisection on timestamps (no index); min_ts/max_ts are not used. A failed seek leaves the TS demuxer
-//!   where it was (it moves only after the landing offset is found), so the handle's queued packets stay valid.
+//! - **Seek**: FFmpeg's generic timestamp search (no index, see `demux_ts::seek`); min_ts/max_ts only pick the
+//!   direction ([`backward`]). A failed seek leaves the TS demuxer where it was (its parser state is set aside
+//!   during the probes and put back), so the handle's queued packets stay valid.
 
 use super::demuxer::{
     Ctx, Demuxer, FMT_LIVE, FORMAT_MPEGTS, FormatInfo, Kind, NOPTS, PKT_CORRUPT, PKT_KEY, Packet,
-    SeekRequest, TrackInfo,
+    SeekRequest, TrackInfo, backward,
 };
 use super::io::{Error, PADDING, Reader, Result, Source};
 use super::mkv::codec as ids;
@@ -330,25 +331,26 @@ impl Demuxer for Ts {
         }
         let n = self.infos.len();
         let live = |t: usize| !self.discard[t];
-        let wait = match req.track {
+        let track = match req.track {
             Some(t) if t < n => {
                 if !live(t) {
                     return Err(Error::Arg);
                 }
-                Some(t)
+                t
             }
             Some(_) => return Err(Error::Arg),
             None => (0..n)
                 .find(|&t| live(t) && self.infos[t].kind == Kind::Video)
-                .or_else(|| (0..n).find(|&t| live(t))),
+                .or_else(|| (0..n).find(|&t| live(t)))
+                .unwrap_or(0),
         };
-        // With every track discarded, track 0 places the seek and nothing waits for a keyframe.
-        let mode = if req.any || wait.is_none() {
-            SeekMode::Any
+        // FFmpeg's avformat_seek_file falls back to av_seek_frame here (MPEG-TS has no read_seek2), backward when
+        // ts is further from min_ts than from max_ts. SEEK_ANY changes nothing: the search has no keyframes.
+        let mode = if backward(req) {
+            SeekMode::Backward
         } else {
-            SeekMode::Keyframe
+            SeekMode::Forward
         };
-        let track = wait.unwrap_or(0);
         let ts = req.ts;
         lend(&mut self.ts, &mut self.seen, &mut ctx.reader, |d| {
             d.seek(Some(track), ts, mode)
@@ -359,9 +361,6 @@ impl Demuxer for Ts {
     fn set_discard(&mut self, track: usize, discard: bool) {
         if let Some(d) = self.discard.get_mut(track) {
             *d = discard;
-        }
-        if discard {
-            self.ts.end_wait_on(track);
         }
     }
 

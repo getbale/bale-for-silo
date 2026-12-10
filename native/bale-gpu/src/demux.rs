@@ -13,8 +13,10 @@
 //! - [`mkv`] is Matroska/WebM (the first container); [`ts`] adapts the MPEG-TS/M2TS demuxer (`crate::demux_ts`).
 //! - [`ffi`] is the C ABI (`#[repr(C)]` structs and `extern "C"` exports).
 //!
-//! Output follows FFmpeg's demuxers as the wrapper sees them; the rules were measured with ffprobe 9.0.2 on
-//! synthetic fixtures and real files (no FFmpeg code was read or translated).
+//! Output follows FFmpeg's demuxers as the wrapper sees them; the rules were measured with ffprobe 9.0.2 and,
+//! since 2026-12, FFmpeg 9.1 (74e43935, the wrapper's build) on synthetic fixtures and real files. For the 9.1
+//! rules (durations, seek direction and timestamp search, parser cuts) libavformat's source was read to learn
+//! the behaviour; no FFmpeg code was copied or translated.
 
 pub mod demuxer;
 pub mod ebml;

@@ -12,14 +12,22 @@
 //!   unit gets the new PES's timestamps but does not use them up: the next access unit beginning
 //!   inside that PES gets the same pts, dts and pos.
 //!
-//! Access-unit starts (H.264 7.4.1.2.3, H.265 7.4.2.4.4): an access unit delimiter; a parameter
-//! set, SEI or reserved prefix NAL after a VCL NAL of the current access unit; a VCL NAL starting a
-//! new picture (H.264 first_mb_in_slice = 0, HEVC first_slice_segment_in_pic_flag = 1) after a VCL
-//! NAL. With one access unit per PES (every file seen so far) packets equal the PES payloads.
+//! Access-unit starts (FFmpeg 9.1's parsers, measured; H.264 7.4.1.2.3, H.265 7.4.2.4.4 for the NAL
+//! types): once a picture has begun (a VCL NAL with H.264 first_mb_in_slice = 0, HEVC
+//! first_slice_segment_in_pic_flag = 1; H.264 slice, data partition A or IDR, HEVC VCL types 0-9 and
+//! 16-21), the next such VCL NAL, or a boundary NAL, starts a new access unit: H.264 SEI, SPS, PPS or
+//! access unit delimiter; HEVC VPS to end of bitstream (32-37), prefix SEI and types 41-44 and 48-55.
+//! A boundary NAL before any picture has begun does not split (a PPS ending one PES followed by the
+//! delimiter of the next stays one access unit). HEVC NAL units with nuh_layer_id > 0 are ignored.
+//! With one access unit per PES (most files) packets equal the PES payloads.
 
 use super::NOPTS;
 use super::es::Codec;
 use super::parser::{Budget, KEEP_CAP};
+
+/// Bytes before the first start code are kept for the first access unit up to this much (a cut access unit's
+/// tail after a seek); input without start codes past it is dropped.
+const LEAD_MAX: usize = 4 << 20;
 
 /// Timestamps and position an access unit carries out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +65,7 @@ pub struct AuSplitter {
     scan: usize,
     /// An access unit has started at `head`.
     active: bool,
+    /// A picture has begun in the access unit in progress (a first-slice VCL NAL was seen).
     vcl_seen: bool,
     meta: Option<AuMeta>,
     /// The last two PES (a start code split across a PES boundary may need the earlier one).
@@ -240,29 +249,28 @@ impl AuSplitter {
                 break;
             }
             self.scan = s + 3;
+            // (starts a new access unit, begins a picture)
+            let first = self.buf.get(first_at).is_some_and(|b| b & 0x80 != 0);
             let (new_au, vcl) = if hevc {
                 let t = (h >> 1) & 0x3F;
-                let first = self.buf.get(first_at).is_some_and(|b| b & 0x80 != 0);
+                let layer = ((h & 1) << 5) | self.buf.get(s + 4).map_or(0, |b| b >> 3);
                 match t {
-                    0..=31 => (self.vcl_seen && first, true),
-                    35 => (true, false),
-                    32..=34 | 39 | 41..=44 | 48..=55 => (self.vcl_seen, false),
+                    _ if layer > 0 => (false, false),
+                    0..=9 | 16..=21 if first => (self.vcl_seen, true),
+                    32..=37 | 39 | 41..=44 | 48..=55 => (self.vcl_seen, false),
                     _ => (false, false),
                 }
             } else {
-                let t = h & 0x1F;
-                let first = self.buf.get(first_at).is_some_and(|b| b & 0x80 != 0);
-                match t {
-                    1..=5 => (self.vcl_seen && first, true),
-                    9 => (true, false),
-                    6..=8 | 14..=18 => (self.vcl_seen, false),
+                match h & 0x1F {
+                    1 | 2 | 5 if first => (self.vcl_seen, true),
+                    6..=9 => (self.vcl_seen, false),
                     _ => (false, false),
                 }
             };
             if !self.active {
-                // The first start code begins the first access unit; bytes before it are dropped.
-                let cut = self.cut_at(s);
-                self.head = cut;
+                // The first access unit takes the bytes before the first start code too (FFmpeg's parser after a
+                // seek glues the tail of a cut access unit to the next one, measured with 9.1); its timestamps
+                // are those of the PES the start code is in.
                 self.active = true;
                 self.vcl_seen = vcl;
                 let meta = self.begin(s, key_at, frame_dur, true);
@@ -291,8 +299,8 @@ impl AuSplitter {
                 return Step::Au(len, meta);
             }
         }
-        if !self.active {
-            // Nothing started: drop scanned input, keeping a possible partial start code.
+        if !self.active && self.buf.len() - self.head > LEAD_MAX {
+            // Nothing started for a long while: drop what was scanned, keeping a possible partial start code.
             let keep = self.buf.len() - self.scan.min(self.buf.len());
             self.head = self.buf.len() - keep;
             self.scan = self.head;
@@ -435,16 +443,59 @@ mod tests {
     }
 
     #[test]
-    fn leading_garbage_is_dropped_and_input_without_start_codes_stays_small() {
+    fn leading_bytes_join_the_first_access_unit_and_input_without_start_codes_stays_bounded() {
+        // A cut access unit's tail before the first start code goes out with the first access unit (FFmpeg's
+        // parser after a seek), with the timestamps of the PES its start code is in.
         let mut s = AuSplitter::default();
-        for _ in 0..1000 {
-            push(&mut s, &[0x55; 1000], meta(NOPTS, -1));
-            assert!(drain(&mut s, false).is_empty());
-        }
-        assert!(s.held() <= 2);
         push(&mut s, &[[1, 2, 3].as_slice(), AU1].concat(), meta(5, 0));
         let out = drain(&mut s, true);
         assert_eq!(out.len(), 1);
+        assert_eq!(out[0].0, [[1, 2, 3].as_slice(), AU1].concat());
+        assert_eq!(out[0].1.pts, 5);
+        // Input without any start code is not kept past LEAD_MAX.
+        let mut s = AuSplitter::default();
+        for _ in 0..(LEAD_MAX / 1000 + 10) {
+            push(&mut s, &[0x55; 1000], meta(NOPTS, -1));
+            assert!(drain(&mut s, false).is_empty());
+            assert!(s.held() <= LEAD_MAX + 1000);
+        }
+    }
+
+    /// A PPS ending one PES and the delimiter starting the next: the PPS begins the next access unit (a picture
+    /// had begun), the delimiter does not split again (none has begun since), as FFmpeg's parser (measured on a
+    /// broadcast capture: one 30388-byte packet, not 8 + 30380).
+    #[test]
+    fn delimiter_after_a_parameter_set_does_not_split() {
+        let mut s = AuSplitter::default();
+        push(
+            &mut s,
+            &[AU1, &[0, 0, 0, 1, 0x68, 0xFF, 0x3C, 0xB0]].concat(),
+            meta(10, 100),
+        );
+        push(&mut s, AU2, meta(20, 200));
+        let out = drain(&mut s, true);
+        assert_eq!(out.len(), 2);
         assert_eq!(out[0].0, AU1);
+        assert_eq!(
+            out[1].0,
+            [&[0, 0, 0, 1, 0x68, 0xFF, 0x3C, 0xB0][..], AU2].concat()
+        );
+        // It began in the first PES, whose timestamps AU1 took: none of its own.
+        assert_eq!((out[1].1.pts, out[1].1.pos), (NOPTS, -1));
+    }
+
+    /// Slices of a picture that has not begun (first_mb_in_slice != 0, after a seek) and data partitions B/C set
+    /// nothing: the delimiter that follows them does not split.
+    #[test]
+    fn only_first_slices_begin_a_picture() {
+        let mut s = AuSplitter::default();
+        // A P slice with first_mb_in_slice 1 (ue '010'), then AU2.
+        push(
+            &mut s,
+            &[&[0, 0, 0, 1, 0x41, 0x40, 7, 7][..], AU2].concat(),
+            meta(10, 100),
+        );
+        let out = drain(&mut s, true);
+        assert_eq!(out.len(), 1);
     }
 }

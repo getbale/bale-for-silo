@@ -338,10 +338,11 @@ fn main() {
             let target = start + (sec * 90000.0).round() as i64;
             let before = d.stats();
             d.source_mut().blocks.clear();
+            // --key: av_seek_frame(BACKWARD); otherwise forward (the wrapper's forward seek).
             let mode = if key {
-                SeekMode::Keyframe
+                SeekMode::Backward
             } else {
-                SeekMode::Any
+                SeekMode::Forward
             };
             if let Err(e) = d.seek(Some(track), target, mode) {
                 eprintln!("seek failed: {e}");

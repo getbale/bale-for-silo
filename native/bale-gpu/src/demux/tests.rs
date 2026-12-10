@@ -1176,12 +1176,18 @@ mod ts_abi {
             let rest = t.all();
             assert_eq!([head, rest].concat(), all, "unknown size {unknown_size}");
         }
-        // And a working seek lands on a video keyframe.
+        // And a working seek (backward) lands on the last video packet with a dts at or before the target, FFmpeg's
+        // timestamp search, and the video goes on as in a straight read.
         let mut t = open(M2TS, false, true, FORMAT_MPEGTS).unwrap();
         assert_eq!(t.seek(150_000), OK);
-        let first = t.all().into_iter().find(|p| p.0 == 0).unwrap();
-        assert_eq!(first.4 & 1, 1);
-        assert!(first.1 <= 150_000);
+        let v: Vec<P> = t.all().into_iter().filter(|p| p.0 == 0).collect();
+        let straight: Vec<&P> = all.iter().filter(|p| p.0 == 0).collect();
+        let at = straight
+            .iter()
+            .position(|p| *p == &v[0])
+            .expect("landing packet in the straight read");
+        assert!(v[0].2 <= 150_000 && straight[at + 1].2 > 150_000);
+        assert!(v.iter().zip(&straight[at..]).all(|(a, b)| a == *b));
     }
 
     #[test]
@@ -1329,6 +1335,272 @@ fn failed_keyframe_walk_keeps_the_read_position() {
     let (rest, err) = drain(&mut h, &live);
     assert_eq!(err, None);
     assert_eq!([head, rest].concat(), all);
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// avformat_seek_file's fallback direction (Matroska and MPEG-TS have no read_seek2): backward when ts is further
+/// from min_ts than from max_ts, in unsigned distances.
+#[test]
+fn seek_direction_follows_avformat_seek_file() {
+    use super::demuxer::backward;
+    let req = |min_ts, ts, max_ts| SeekRequest {
+        track: None,
+        min_ts,
+        ts,
+        max_ts,
+        any: false,
+    };
+    // av_seek_frame(BACKWARD) and the wrapper's backward seek.
+    assert!(backward(&req(i64::MIN, 500, 500)));
+    assert!(backward(&req(i64::MIN, -500, -500)));
+    // The wrapper's forward seek: min between the position and ts, max INT64_MAX.
+    assert!(!backward(&req(100, 500, i64::MAX)));
+    assert!(!backward(&req(-100, -50, i64::MAX)));
+    // ffprobe's -read_intervals (-INT64_MAX, ts, INT64_MAX): backward for ts > 0, forward for ts < 0.
+    assert!(backward(&req(-i64::MAX, 500, i64::MAX)));
+    assert!(!backward(&req(-i64::MAX, -500, i64::MAX)));
+    // Equal distances: forward.
+    assert!(!backward(&req(400, 500, 600)));
+}
+
+fn forward_to(ts: i64) -> SeekRequest {
+    SeekRequest {
+        track: None,
+        min_ts: ts - 10,
+        ts,
+        max_ts: i64::MAX,
+        any: false,
+    }
+}
+
+/// No Cues, forward (the wrapper's forward seek): lands on the first keyframe at or after ts, mid-cluster ones
+/// included; past the last keyframe on the last one at or before ts (avformat_seek_file's retry).
+#[test]
+fn forward_seek_without_cues_lands_on_the_next_keyframe() {
+    for (ts, want) in [
+        (0, 0),
+        (1, 80),
+        (80, 80),
+        (81, 160),
+        (130, 160),
+        (170, 240),
+        (9999, 400),
+    ] {
+        let (mut h, live) = open(two_key_clusters(3), false);
+        h.seek(&forward_to(ts)).unwrap();
+        let (rows, err) = drain(&mut h, &live);
+        assert_eq!(err, None);
+        assert_eq!(
+            (rows[0].0, rows[0].1, rows[0].4),
+            (0, want, true),
+            "seek {ts}"
+        );
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+    // A walk cut short by the cap takes the next scanned cluster at or after ts.
+    let (mut h, live) = open_with(
+        MemSource::new(two_key_clusters(3), false),
+        Limits {
+            max_key_walk_bytes: 300,
+            ..Limits::default()
+        },
+    );
+    h.seek(&forward_to(81)).unwrap();
+    let (rows, _) = drain(&mut h, &live);
+    assert_eq!((rows[0].0, rows[0].1), (0, 160));
+    h.close();
+}
+
+/// One keyframe per cluster: forward lands on the first at or after ts, backward on the last at or before it.
+#[test]
+fn seek_follows_the_direction() {
+    // No Cues element: the cluster scan's index has one keyframe per cluster (0, 40, ...), like Cues would.
+    let (mut h, live) = open(file(&[], 8), false);
+    for (req, want) in [
+        (forward_to(41), 80),
+        (forward_to(40), 40),
+        (seek_to(79), 40),
+        (seek_to(80), 80),
+        (forward_to(9999), 280),
+    ] {
+        h.seek(&req).unwrap();
+        let p = h.read_packet().unwrap().unwrap();
+        assert_eq!((p.track, p.pts, p.key()), (0, want, true), "{req:?}");
+        if let Some(m) = p.data {
+            free(m);
+            live.set(live.get() - 1);
+        }
+    }
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// One track (number 1) of `codec_id` with the given extra TrackEntry children.
+fn one_track(kind: u64, codec_id: &str, extra: &[Vec<u8>]) -> Vec<u8> {
+    let mut t = [
+        uint_el(0xD7, 1),
+        uint_el(0x83, kind),
+        str_el(0x86, codec_id),
+    ]
+    .concat();
+    for e in extra {
+        t.extend_from_slice(e);
+    }
+    el(0x1654AE6B, &el(0xAE, &t))
+}
+
+/// FFmpeg 9.1 rescales DefaultDuration x frames to the track time base rounding to the nearest tick
+/// (24000/1001 fps at 1 ms: 42, 9.0 truncated to 41).
+#[test]
+fn default_duration_rounds_to_the_nearest_tick() {
+    for (dd, want) in [
+        (41_708_333u64, 42i64),
+        (40_000_000, 40),
+        (10_666_666, 11),
+        (21_333_333, 21),
+    ] {
+        let t = one_track(
+            1,
+            "V_MPEG4/ISO/AVC",
+            &[
+                uint_el(0x23E383, dd),
+                el(0xE0, &[uint_el(0xB0, 64), uint_el(0xBA, 48)].concat()),
+            ],
+        );
+        let c = cluster(0, &[simple_block(1, 0, true, &[1; 32])]);
+        let (mut h, live) = open(segment(t, &[c]), false);
+        let (rows, _) = drain(&mut h, &live);
+        assert_eq!(rows[0].2, want, "{dd}");
+    }
+}
+
+/// MP3 in Matroska: FFmpeg parses it fully, so the duration is the frame's samples rounded down to ticks
+/// (1152 at 44.1 kHz: 26 ms), whatever DefaultDuration says.
+#[test]
+fn mp3_duration_is_the_frame_length() {
+    let t = one_track(
+        2,
+        "A_MPEG/L3",
+        &[
+            uint_el(0x23E383, 30_000_000),
+            el(
+                0xE1,
+                &[el(0xB5, &44100f64.to_be_bytes()), uint_el(0x9F, 2)].concat(),
+            ),
+        ],
+    );
+    // MPEG-1 Layer III, 128 kbit/s, 44.1 kHz: a 417-byte frame.
+    let mut frame = vec![0xFF, 0xFB, 0x90, 0x64];
+    frame.resize(417, 0);
+    let c = cluster(
+        0,
+        &[
+            simple_block(1, 0, true, &frame),
+            simple_block(1, 26, true, &frame),
+        ],
+    );
+    let (mut h, live) = open(segment(t, &[c]), false);
+    let (rows, _) = drain(&mut h, &live);
+    assert_eq!(rows.iter().map(|r| r.2).collect::<Vec<_>>(), [26, 26]);
+}
+
+/// Matroska VFW: the block timestamp is the dts; pts is unset except on MPEG-4 B-VOPs, which FFmpeg's generic
+/// layer gives pts = dts.
+#[test]
+fn vfw_timestamps_are_dts() {
+    let mut bih = vec![0u8; 40];
+    bih[16..20].copy_from_slice(b"XVID");
+    let t = one_track(
+        1,
+        "V_MS/VFW/FOURCC",
+        &[
+            el(0x63A2, &bih),
+            el(0xE0, &[uint_el(0xB0, 64), uint_el(0xBA, 48)].concat()),
+        ],
+    );
+    let vop = |kind: u8| vec![0, 0, 1, 0xB6, kind << 6, 0x11, 0x22];
+    let c = cluster(
+        0,
+        &[
+            simple_block(1, 0, true, &vop(0)),
+            simple_block(1, 40, false, &vop(1)),
+            simple_block(1, 80, false, &vop(2)),
+        ],
+    );
+    let (mut h, live) = open(segment(t, &[c]), false);
+    let mut got = Vec::new();
+    while let Some(mut p) = h.read_packet().unwrap() {
+        got.push((p.pts, p.dts));
+        if let Some(m) = p.data.take() {
+            free(m);
+            live.set(live.get() - 1);
+        }
+    }
+    assert_eq!(got, [(NOPTS, 0), (NOPTS, 40), (80, 80)]);
+}
+
+/// TrueHD after a seek: frames before the first major sync are dropped; the major-sync frame takes the first
+/// frame's pts (FFmpeg's parser starts out of sync). A straight read is unchanged.
+#[test]
+fn truehd_after_a_seek_starts_at_a_major_sync() {
+    let video = [
+        uint_el(0xD7, 1),
+        uint_el(0x83, 1),
+        str_el(0x86, "V_MPEG4/ISO/AVC"),
+        el(0xE0, &[uint_el(0xB0, 64), uint_el(0xBA, 48)].concat()),
+    ]
+    .concat();
+    let audio = [
+        uint_el(0xD7, 2),
+        uint_el(0x83, 2),
+        str_el(0x86, "A_TRUEHD"),
+        el(
+            0xE1,
+            &[el(0xB5, &48000f64.to_be_bytes()), uint_el(0x9F, 2)].concat(),
+        ),
+    ]
+    .concat();
+    let t = el(0x1654AE6B, &[el(0xAE, &video), el(0xAE, &audio)].concat());
+    let au = |n: u8, sync: bool| {
+        let mut a = vec![0x10, 0x10, 0, n];
+        a.extend_from_slice(if sync {
+            &[0xF8, 0x72, 0x6F, 0xBA]
+        } else {
+            &[1, 2, 3, 4]
+        });
+        a.extend([n; 12]);
+        a
+    };
+    let clusters: Vec<Vec<u8>> = (0..3u64)
+        .map(|c| {
+            let mut b = vec![simple_block(1, 0, true, &[c as u8; 50])];
+            for i in 0..4u8 {
+                b.push(simple_block(
+                    2,
+                    i as i16,
+                    true,
+                    &au(c as u8 * 4 + i, c == 0 && i == 0 || i == 2),
+                ));
+            }
+            cluster(c * 40, &b)
+        })
+        .collect();
+    let data = segment(t, &clusters);
+    let (mut h, live) = open(data.clone(), false);
+    let (all, _) = drain(&mut h, &live);
+    assert_eq!(all.iter().filter(|r| r.0 == 1).count(), 12);
+    h.seek(&seek_to(40)).unwrap();
+    let (rows, _) = drain(&mut h, &live);
+    let audio: Vec<&Row> = rows.iter().filter(|r| r.0 == 1).collect();
+    // Cluster 1: frames 4 and 5 dropped, frame 6 (major sync) at frame 4's pts 40, then 7 and cluster 2's (its
+    // frames 8, 9 come after a sync already found).
+    assert_eq!(audio.len(), 6);
+    assert_eq!(audio[0].1, 40);
+    let six = all.iter().find(|r| r.0 == 1 && r.1 == 42).unwrap();
+    assert_eq!(audio[0].5, six.5);
+    assert_eq!(audio[1].1, 43);
     h.close();
     assert_eq!(live.get(), 0);
 }

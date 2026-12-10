@@ -329,9 +329,37 @@ impl VorbisDur {
     }
 }
 
+/// Whether a TrueHD/MLP access unit carries a major sync (format sync 0xF8726FBA TrueHD or 0xF8726FBB MLP
+/// after the 4-byte access unit header).
+pub fn mlp_major_sync(au: &[u8]) -> bool {
+    au.get(4..8)
+        .is_some_and(|s| s[..3] == [0xF8, 0x72, 0x6F] && s[3] & 0xFE == 0xBA)
+}
+
+/// Whether the first VOP (start code 00 00 01 B6) in an MPEG-4 Part 2 frame is a B-VOP (vop_coding_type 2), the
+/// picture type FFmpeg's mpeg4video parser reports for the frame. Scans the frame, bounded by its size.
+pub fn mpeg4_first_vop_is_b(data: &[u8]) -> bool {
+    data.windows(5)
+        .find(|w| w[..4] == [0, 0, 1, 0xB6])
+        .is_some_and(|w| w[4] >> 6 == 2)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vop_type_and_major_sync() {
+        assert!(mpeg4_first_vop_is_b(&[0, 0, 1, 0xB6, 0x80]));
+        assert!(!mpeg4_first_vop_is_b(&[0, 0, 1, 0xB6, 0x40]));
+        // The first VOP decides (packed bitstream: P then B).
+        assert!(!mpeg4_first_vop_is_b(&[
+            0, 0, 1, 0xB6, 0x40, 0, 0, 1, 0xB6, 0x80
+        ]));
+        assert!(!mpeg4_first_vop_is_b(&[0, 0, 1, 0xB6]));
+        assert!(mlp_major_sync(&[0, 0, 0, 0, 0xF8, 0x72, 0x6F, 0xBA, 1]));
+        assert!(!mlp_major_sync(&[0, 0, 0, 0, 0xF8, 0x72, 0x6F, 0xBC]));
+    }
 
     #[test]
     fn opus_toc_durations() {

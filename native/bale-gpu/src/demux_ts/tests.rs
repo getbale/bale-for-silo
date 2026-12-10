@@ -244,7 +244,7 @@ fn forward_only_reads_the_same_packets_without_going_back() {
         assert_eq!(read_all(&mut d), seekable, "{name}");
         assert!(!d.source().backward, "{name}");
         assert!(matches!(
-            d.seek(None, 0, SeekMode::Keyframe),
+            d.seek(None, 0, SeekMode::Backward),
             Err(Error::Seek)
         ));
         assert!(!d.source().backward, "{name}");
@@ -313,67 +313,86 @@ fn oversized_pes_is_dropped_with_a_limit_error_and_reading_goes_on() {
 }
 
 #[test]
-fn keyframe_seek_lands_on_the_last_keyframe_at_or_before_the_target() {
+fn seek_lands_on_the_first_or_last_timestamped_packet_around_the_target() {
     for name in [
         "ts_h264_aac.ts",
         "ts_hevc_ac3.ts",
+        "m2ts_h264_ac3.m2ts",
         "m2ts_truehd_core.m2ts",
         "ts_wrap.ts",
     ] {
         let all = read_all(&mut open(fixture(name), false));
-        let keys: Vec<i64> = of(&all, 0)
+        // FFmpeg's search probes for packets of the track that carry a dts and a position.
+        let probed: Vec<i64> = of(&all, 0)
             .iter()
-            .filter(|p| p.key)
-            .map(|p| p.pts)
+            .filter(|p| p.dts != NOPTS && p.pos >= 0)
+            .map(|p| p.dts)
             .collect();
         let mut d = open(fixture(name), false);
         let start = d.tracks()[0].start_time;
-        // Before the start, mid-GOP, exactly on a keyframe, past the end.
+        // Before the start, mid-GOP, exactly on a packet, past the end.
         for target in [
             start - 9000,
             start + 50_000,
-            keys[2],
+            probed[7],
             start + 117_000,
             start + 900_000,
         ] {
-            d.seek(None, target, SeekMode::Keyframe).unwrap();
-            let after = read_all(&mut d);
-            let first = &after[0];
-            let want = keys.iter().copied().filter(|&k| k <= target).max();
-            match want {
-                Some(k) => {
-                    // Packets start with the keyframe: audio before it is dropped.
-                    assert_eq!(first.track, 0, "{name} {target}");
-                    assert!(first.key, "{name} {target}");
-                    assert_eq!(first.pts, k, "{name} {target}");
+            for mode in [SeekMode::Forward, SeekMode::Backward] {
+                d.seek(None, target, mode).unwrap();
+                let after = read_all(&mut d);
+                let want = match mode {
+                    SeekMode::Forward => probed.iter().copied().find(|&t| t >= target),
+                    SeekMode::Backward => probed.iter().copied().rev().find(|&t| t <= target),
                 }
-                None => assert_eq!(first.pts, keys[0], "{name} {target}"),
+                .unwrap_or(if target < probed[0] {
+                    probed[0]
+                } else {
+                    *probed.last().unwrap()
+                });
+                let v = of(&after, 0);
+                let first = v.iter().find(|p| p.dts != NOPTS).unwrap();
+                assert_eq!(first.dts, want, "{name} {target} {mode:?}");
+                // From the landing point on, the video is the same as in a straight read; nothing is dropped.
+                let tail = of(&all, 0);
+                let at = tail.iter().position(|p| p.dts == first.dts).unwrap();
+                let k = v.iter().position(|p| p.dts == first.dts).unwrap();
+                assert_eq!(v.len() - k, tail.len() - at, "{name} {target}");
+                assert!(
+                    v[k..]
+                        .iter()
+                        .zip(&tail[at..])
+                        .all(|(x, y)| x.data == y.data)
+                );
             }
-            // From the landing point on, the video is the same as in a straight read.
-            let v = of(&after, 0);
-            let tail = of(&all, 0);
-            let at = tail.iter().position(|p| p.pts == v[0].pts).unwrap();
-            assert_eq!(v.len(), tail.len() - at, "{name} {target}");
-            assert!(v.iter().zip(&tail[at..]).all(|(x, y)| x.data == y.data));
         }
-        assert!(d.stats().dropped > 0, "{name}");
+        assert_eq!(d.stats().dropped, 0, "{name}");
     }
 }
 
 #[test]
-fn any_seek_lands_on_the_first_pes_at_or_after_the_target() {
+fn forward_seek_lands_on_the_first_pes_at_or_after_the_target() {
     let mut d = open(fixture("ts_h264_aac.ts"), false);
     let start = d.tracks()[0].start_time;
     let target = start + 50_000;
-    d.seek(Some(0), target, SeekMode::Any).unwrap();
+    d.seek(Some(0), target, SeekMode::Forward).unwrap();
     let after = read_all(&mut d);
     let v = of(&after, 0);
     assert!(v[0].dts >= target && v[0].dts < target + 3600 * 3);
-    // Seeking again after a partial read starts over cleanly.
-    d.seek(Some(0), start, SeekMode::Keyframe).unwrap();
-    assert_eq!(read_all(&mut d).len(), 145);
+    // Seeking again after a partial read starts over cleanly: back to the start, the packets are the straight
+    // read's from the first video packet's transport packet on (two audio frames before it are not read again).
+    d.seek(Some(0), start, SeekMode::Backward).unwrap();
+    let again = read_all(&mut d);
+    let all = read_all(&mut open(fixture("ts_h264_aac.ts"), false));
+    assert_eq!(again.len(), 143);
+    assert!(
+        again
+            .iter()
+            .zip(&all[all.len() - again.len()..])
+            .all(|(x, y)| x.data == y.data && x.pts == y.pts)
+    );
     assert!(matches!(
-        d.seek(Some(9), 0, SeekMode::Any),
+        d.seek(Some(9), 0, SeekMode::Forward),
         Err(Error::Data(_))
     ));
 }
@@ -821,23 +840,19 @@ fn open_gop_h264(count: i64) -> Vec<u8> {
 }
 
 #[test]
-fn keyframe_seek_without_idr_ends_the_wait_at_the_landing_point() {
+fn seek_without_keyframes_lands_on_the_target_and_drops_nothing() {
     let mut d = open(open_gop_h264(400), false);
     let all = read_all(&mut open(open_gop_h264(400), false));
     assert!(all.iter().all(|p| !p.key));
     let target = 90000 + 125 * 3600;
-    d.seek(None, target, SeekMode::Keyframe).unwrap();
+    d.seek(None, target, SeekMode::Backward).unwrap();
     let after = read_all(&mut d);
-    // Lands on the random-access PES at or before the target (k = 120).
-    assert_eq!(after[0].pts, 90000 + 120 * 3600);
-    assert_eq!(after.len(), 400 - 120);
-
-    // A landing point the wait does not recognise still ends it after 10 s of stream time
-    // (250 frames of 3600).
-    d.seek(None, target, SeekMode::Keyframe).unwrap();
-    d.wait_key.as_mut().unwrap().land = -5;
+    assert_eq!(after[0].pts, target);
+    assert_eq!(after.len(), 400 - 125);
+    d.seek(None, target + 1, SeekMode::Forward).unwrap();
     let after = read_all(&mut d);
-    assert_eq!(after[0].pts, 90000 + (120 + 250) * 3600);
+    assert_eq!(after[0].pts, target + 3600);
+    assert_eq!(d.stats().dropped, 0);
 }
 
 #[test]
@@ -847,11 +862,11 @@ fn seek_without_a_known_size_is_an_error() {
     let mut d = TsDemuxer::open(src, Options::default()).expect("open");
     assert_eq!(d.format().duration, NOPTS);
     assert!(matches!(
-        d.seek(None, 200_000, SeekMode::Keyframe),
+        d.seek(None, 200_000, SeekMode::Backward),
         Err(Error::Seek)
     ));
     assert!(matches!(
-        d.seek(Some(0), 200_000, SeekMode::Any),
+        d.seek(Some(0), 200_000, SeekMode::Forward),
         Err(Error::Seek)
     ));
     // Reading goes on from where it was.
@@ -920,4 +935,57 @@ fn ffmpeg_frame_arithmetic() {
     assert_eq!(std_frame_dur(2970, 2970 * 2 + 3060, 3), 3000);
     assert_eq!(std_frame_dur(3753, 3753 * 2 + 3754 * 2, 4), 3753);
     assert_eq!(std_frame_dur(21000, 21000 * 4, 4), 21000);
+}
+
+/// FFmpeg's H.264 key frames: IDR, or a slice after a recovery-point SEI; HEVC: IRAP pictures.
+#[test]
+fn video_key_follows_the_parsers() {
+    use super::es::{mlp_major_sync, video_key};
+    let aud = [0, 0, 0, 1, 9, 0x10];
+    let i_slice = [0, 0, 0, 1, 0x41, 0x88, 0x84];
+    // SEI: buffering period (type 0, 1 byte), recovery point (type 6, 1 byte), trailing bits.
+    let sei_rp = [0, 0, 0, 1, 6, 0, 1, 0xC0, 6, 1, 0x84, 0x80];
+    let sei_bp = [0, 0, 0, 1, 6, 0, 1, 0xC0, 0x80];
+    assert!(video_key(
+        Codec::H264,
+        &[&aud[..], &sei_rp, &i_slice].concat()
+    ));
+    assert!(!video_key(
+        Codec::H264,
+        &[&aud[..], &sei_bp, &i_slice].concat()
+    ));
+    assert!(!video_key(Codec::H264, &[&aud[..], &i_slice].concat()));
+    // A recovery point after the first slice does not count.
+    assert!(!video_key(
+        Codec::H264,
+        &[&aud[..], &i_slice, &sei_rp].concat()
+    ));
+    assert!(video_key(
+        Codec::H264,
+        &[&aud[..], &[0, 0, 0, 1, 0x65, 0x88]].concat()
+    ));
+    // HEVC CRA (21) and reserved IRAP 22/23 are key, RASL (8) is not.
+    assert!(video_key(Codec::Hevc, &[0, 0, 0, 1, 21 << 1, 1, 0x80]));
+    assert!(video_key(Codec::Hevc, &[0, 0, 0, 1, 23 << 1, 1, 0x80]));
+    assert!(!video_key(Codec::Hevc, &[0, 0, 0, 1, 8 << 1, 1, 0x80]));
+    assert!(mlp_major_sync(&[0x10, 0x10, 0, 0, 0xF8, 0x72, 0x6F, 0xBA]));
+    assert!(mlp_major_sync(&[0x10, 0x10, 0, 0, 0xF8, 0x72, 0x6F, 0xBB]));
+    assert!(!mlp_major_sync(&[0x10, 0x10, 0, 0, 0xF8, 0x72, 0x6F]));
+}
+
+/// After a seek, TrueHD frames up to the first major sync are dropped and the major-sync frame takes the first
+/// one's pts and pos (M2TS fixture, against FFmpeg 9.1's packets in seek3.tsv as well).
+#[test]
+fn truehd_after_a_seek_waits_for_a_major_sync() {
+    let all = read_all(&mut open(fixture("m2ts_truehd_core.m2ts"), false));
+    let mut d = open(fixture("m2ts_truehd_core.m2ts"), false);
+    d.seek(Some(0), 178200, SeekMode::Forward).unwrap();
+    let after = read_all(&mut d);
+    let t: Vec<&Pk> = of(&after, 1);
+    assert!(super::es::mlp_major_sync(&t[0].data));
+    assert!(t[0].pos >= 0);
+    // In the straight read, the frame at that pts is another, not a major sync, and the sync frame comes later.
+    let same = of(&all, 1).into_iter().find(|p| p.pts == t[0].pts).unwrap();
+    assert_ne!(same.data, t[0].data);
+    assert_eq!(t[1].pts, t[0].pts + t[0].duration);
 }
