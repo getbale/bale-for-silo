@@ -301,6 +301,8 @@ internal sealed partial class EngineBackend : PlaybackBackend
         PollState();
 #if DEBUG_SERVER
         WriteFrameEvents();
+#endif
+#if DEBUG_SERVER
         WriteNotifyLines();
 #endif
     }
