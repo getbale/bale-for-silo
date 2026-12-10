@@ -588,8 +588,8 @@ jobs:
             if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect the packaged bale_gpu.dll' }
             $exports = & $dumpbin.FullName /exports $packagedDll
             if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect packaged bale_gpu.dll exports' }
-            # Every build: the wrapper's tone-map, grain, caption, bitmap-subtitle and ledger loaders (patch 0020
-            # onward) and the app's P/Invokes.
+            # Every build: the wrapper's tone-map, grain, caption, bitmap-subtitle, ledger and audio tap writer loaders
+            # (patch 0020 onward) and the app's P/Invokes.
             $common = @('bale_tonemap_abi_version', 'bale_tonemap_create', 'bale_tonemap_apply', 'bale_tonemap_destroy', 'bale_tonemap_output_formats',
               'bale_grain_abi_version', 'bale_grain_validate', 'bale_grain_gpu_create', 'bale_grain_gpu_apply', 'bale_grain_gpu_destroy',
               'bale_gpu_abi_version',
@@ -602,6 +602,7 @@ jobs:
               'bale_truehd_reset', 'bale_truehd_destroy',
               'bale_flac_abi_version', 'bale_flac_create', 'bale_flac_decode', 'bale_flac_destroy',
               'bale_opus_abi_version', 'bale_opus_create', 'bale_opus_decode', 'bale_opus_reset', 'bale_opus_destroy',
+              'bale_audio_tap_abi_version', 'bale_audio_tap_armed', 'bale_audio_tap_write', 'bale_audio_tap_event',
               'bale_vorbis_abi_version', 'bale_vorbis_create', 'bale_vorbis_decode', 'bale_vorbis_reset', 'bale_vorbis_destroy',
               'bale_swr_abi_version', 'bale_swr_create', 'bale_swr_convert', 'bale_swr_out_frames_max',
               'bale_swr_flush', 'bale_swr_buffered_out_frames', 'bale_swr_reset', 'bale_swr_destroy',
@@ -627,7 +628,9 @@ jobs:
               'bale_frame_observer_create', 'bale_frame_observer_attach_engine', 'bale_frame_observer_mark', 'bale_frame_observer_drain',
               'bale_frame_observer_status', 'bale_frame_observer_video_descriptor', 'bale_frame_observer_destroy',
               'bale_ass_probe', 'bale_ass_probe_png',
-              'bale_memprobe_abi_version', 'bale_memprobe_create', 'bale_memprobe_step', 'bale_memprobe_destroy')
+              'bale_memprobe_abi_version', 'bale_memprobe_create', 'bale_memprobe_step', 'bale_memprobe_destroy',
+              'bale_audio_tap_arm', 'bale_audio_tap_state', 'bale_audio_tap_stop', 'bale_audio_tap_take_wav', 'bale_audio_tap_take_log',
+              'bale_audio_tap_disarm', 'bale_audio_tap_effect')
             # Gone from every build: the staging upload, CPU grain, debug repack, upload/zero-copy probes and the
             # zero-copy exports (route removed 2026-11-27; the fork resolves them only on its zero-copy route),
             # plus the unused session target setter and old subtitle loaders (no caller in Bale or the fork).

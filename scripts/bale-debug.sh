@@ -129,6 +129,14 @@
 #                                               never initializes the endpoint, so it is safe during playback (docs/audio-passthrough.md)
 #   scripts/bale-debug.sh dts-probe <core-url|-> [clip-url...]  one-off DTS check: Media Foundation DTS decoder MFTs and a raw
 #                                               DTS core decode in bale_gpu, then each clip through the system MediaPlayer (muted, ~3 s)
+#   scripts/bale-debug.sh audio-tap {pre|post} <seconds> <out-prefix>  debug audio tap: arms the point for 1-30 s, waits until the
+#                                               capture ends (full) or seconds + 5 s pass, then saves <out-prefix>.wav (float32
+#                                               WAVE_FORMAT_EXTENSIBLE, the stream's channel mask) and <out-prefix>.json (event log:
+#                                               blocks, gaps, discontinuities, switches, errors) and disarms. pre = the PCM the FFmpeg
+#                                               wrapper hands to Media Foundation; post = after Media Foundation's decoders, before
+#                                               the audio renderer (needs audio-tap effect on before the playback starts)
+#   scripts/bale-debug.sh audio-tap [status]    both points' state and the POST effect
+#   scripts/bale-debug.sh audio-tap effect {on|off}  insert the POST effect in every following engine open (memory only)
 #   scripts/bale-debug.sh audio-out-test [seconds] [freq] [channels=2|6|8] [uisounds=off]  bale_gpu's exclusive-mode output (offload
 #                                               fallbacks): a tone (default 440 Hz, 20-20000) on front L/R in PCM 24-in-32 at 48 kHz, 8 channels
 #                                               by default (the console's 7.1), for 1-30 s (default 5), synced to a wall-clock video position;
@@ -499,6 +507,53 @@ case "${1:-}" in
     [[ "$dts_core" != - ]] && dts_query+=(--data-urlencode "core=$dts_core")
     [[ -n "$dts_clips" ]] && dts_query+=(--data-urlencode "clips=$dts_clips")
     curl --fail-with-body -sS --max-time 120 -G "$BASE/dts-probe" "${dts_query[@]}"
+    ;;
+  audio-tap)
+    audio_tap_usage() {
+      echo 'usage: scripts/bale-debug.sh audio-tap {pre|post} <seconds 1-30> <out-prefix>' >&2
+      echo '       scripts/bale-debug.sh audio-tap [status]' >&2
+      echo '       scripts/bale-debug.sh audio-tap effect {on|off}' >&2
+      exit 2
+    }
+    if [[ "$#" -eq 1 || ( "$#" -eq 2 && "$2" == status ) ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/audio-tap"
+    elif [[ "$#" -eq 3 && "$2" == effect && "$3" =~ ^(on|off)$ ]]; then
+      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/audio-tap" --data-urlencode "effect=$3"
+    elif [[ "$#" -eq 4 && "$2" =~ ^(pre|post)$ && "$3" =~ ^([1-9]|[12][0-9]|30)$ && -n "$4" ]]; then
+      audio_tap_point=$2
+      audio_tap_seconds=$3
+      audio_tap_prefix=$4
+      curl --fail-with-body -sS --max-time 10 -G "$BASE/audio-tap" --data-urlencode "point=$audio_tap_point" \
+        --data-urlencode 'action=arm' --data-urlencode "seconds=$audio_tap_seconds" > /dev/null || exit 1
+      # The capture ends by itself when full; an idle point (nothing playing) stays armed until the deadline.
+      audio_tap_deadline=$(( SECONDS + audio_tap_seconds + 5 ))
+      while (( SECONDS < audio_tap_deadline )); do
+        audio_tap_state="$(curl --fail-with-body -sS --max-time 5 -G "$BASE/audio-tap" --data-urlencode "point=$audio_tap_point" \
+          --data-urlencode 'action=state')" || exit 1
+        [[ "$audio_tap_state" == *'"armed":0'* ]] && break
+        sleep 1
+      done
+      audio_tap_failed=0
+      if ! curl --fail-with-body -sS --max-time 15 -G "$BASE/audio-tap" --data-urlencode "point=$audio_tap_point" \
+        --data-urlencode 'action=take' --data-urlencode 'part=log' > "$audio_tap_prefix.json"; then
+        cat "$audio_tap_prefix.json" >&2; rm -f -- "$audio_tap_prefix.json"; audio_tap_failed=1
+      fi
+      # Up to ~46 MB (30 s of 7.1 float at 48 kHz) over the LAN.
+      if ! curl --fail-with-body -sS --max-time 120 -G "$BASE/audio-tap" --data-urlencode "point=$audio_tap_point" \
+        --data-urlencode 'action=take' --data-urlencode 'part=wav' > "$audio_tap_prefix.wav"; then
+        cat "$audio_tap_prefix.wav" >&2; rm -f -- "$audio_tap_prefix.wav"; audio_tap_failed=1
+      fi
+      audio_tap_final="$(curl --fail-with-body -sS --max-time 5 -G "$BASE/audio-tap" --data-urlencode "point=$audio_tap_point" \
+        --data-urlencode 'action=state')" || true
+      curl --fail-with-body -sS --max-time 5 -G "$BASE/audio-tap" --data-urlencode "point=$audio_tap_point" \
+        --data-urlencode 'action=disarm' > /dev/null || audio_tap_failed=1
+      printf '%s\n' "$audio_tap_final"
+      [[ -f "$audio_tap_prefix.wav" ]] && echo "wrote $audio_tap_prefix.wav"
+      [[ -f "$audio_tap_prefix.json" ]] && echo "wrote $audio_tap_prefix.json"
+      exit "$audio_tap_failed"
+    else
+      audio_tap_usage
+    fi
     ;;
   audio-out-test)
     audio_out_usage() {

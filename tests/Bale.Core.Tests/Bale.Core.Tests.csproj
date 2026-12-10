@@ -230,6 +230,10 @@
     <None Include="../../src/Bale.Xbox/Services/DebugAudioOutTest.cs" Link="DebugAudioOutTest.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.AudioOut.cs" Link="DebugServer.AudioOut.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../native/bale-gpu/include/bale_audio_out.h" Link="bale_audio_out.h" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The debug audio tap: request rules and text compile here; the native calls and route are compared by source. -->
+    <Compile Include="../../src/Bale.Xbox/Services/DebugAudioTap.cs" Link="DebugAudioTap.cs" />
+    <None Include="../../src/Bale.Xbox/Services/DebugServer.AudioTap.cs" Link="DebugServer.AudioTap.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../native/bale-gpu/include/bale_audio_tap.h" Link="bale_audio_tap.h" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/bale-debug.sh" Link="bale-debug.sh" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/xbox-host.sh" Link="xbox-host.sh" CopyToOutputDirectory="PreserveNewest" />
     <!-- Exercise HDMI failure/restore orchestration against a minimal API stand-in, not a display. -->
