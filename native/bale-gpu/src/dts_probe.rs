@@ -322,6 +322,7 @@ mod mf {
     /// # Safety
     /// `dts_core` must be null or point to `len` readable bytes; `report` must point to `report_capacity`
     /// writable bytes.
+    #[cfg(feature = "debug-probes")]
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn bale_gpu_dts_probe(
         dts_core: *const u8,

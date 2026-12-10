@@ -127,6 +127,8 @@
 #   scripts/bale-debug.sh audio-probe           audio passthrough probe: exclusive-mode IsFormatSupported for each IEC 61937 bitstream
 #                                               (AC-3, E-AC-3, DTS, DTS-HD, TrueHD/MAT) and PCM format, the shared mix format and spatial audio;
 #                                               never initializes the endpoint, so it is safe during playback (docs/audio-passthrough.md)
+#   scripts/bale-debug.sh dts-probe <core-url|-> [clip-url...]  one-off DTS check: Media Foundation DTS decoder MFTs and a raw
+#                                               DTS core decode in bale_gpu, then each clip through the system MediaPlayer (muted, ~3 s)
 #   scripts/bale-debug.sh audio-out-test [seconds] [freq] [channels=2|6|8] [uisounds=off]  bale_gpu's exclusive-mode output (offload
 #                                               fallbacks): a tone (default 440 Hz, 20-20000) on front L/R in PCM 24-in-32 at 48 kHz, 8 channels
 #                                               by default (the console's 7.1), for 1-30 s (default 5), synced to a wall-clock video position;
@@ -484,6 +486,19 @@ case "${1:-}" in
       exit 2
     fi
     curl --fail-with-body -sS --max-time 15 "$BASE/audio-probe"
+    ;;
+  dts-probe)
+    if [[ "$#" -lt 2 ]]; then
+      echo 'usage: scripts/bale-debug.sh dts-probe <core-url|-> [clip-url...]' >&2
+      exit 2
+    fi
+    dts_core="$2"
+    shift 2
+    dts_clips=$(IFS=,; echo "$*")
+    dts_query=()
+    [[ "$dts_core" != - ]] && dts_query+=(--data-urlencode "core=$dts_core")
+    [[ -n "$dts_clips" ]] && dts_query+=(--data-urlencode "clips=$dts_clips")
+    curl --fail-with-body -sS --max-time 120 -G "$BASE/dts-probe" "${dts_query[@]}"
     ;;
   audio-out-test)
     audio_out_usage() {
