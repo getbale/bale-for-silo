@@ -175,7 +175,7 @@ namespace Bale.Xbox.Services;
 ///                         through the menu's own path
 ///   GET  /audio-track     the playing file's audio tracks: <ordinal> <language> <codec> <channels> [current]
 ///   GET  /audio-track?ordinal=<n>  the Audio menu's pick of that track through its own path (DebugServer.AudioTrack.cs);
-///                         answers the track and local|feed|replanned|unchanged|refused; 409 without a player, 400 out of range
+///                         answers the track and local|feed|reopened|replanned|unchanged|refused; 409 without a player, 400 out of range
 ///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
 ///                         as engine: notify / engine: error lines (memory only, default off; open and later sessions)
 ///   POST /goto?target=... focus a named or labelled control (optional #N), for setup only

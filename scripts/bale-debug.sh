@@ -180,7 +180,7 @@
 #                                               subtitle off and saves Off as a pick does)
 #   scripts/bale-debug.sh audio-track [<ordinal>]  no args = the playing file's audio tracks (<ordinal> <language> <codec>
 #                                               <channels> [current]); an ordinal picks that track through the Audio menu's own
-#                                               path and prints the track and local|feed|replanned|unchanged|refused
+#                                               path and prints the track and local|feed|reopened|replanned|unchanged|refused
 #   scripts/bale-debug.sh engine-events [on|off]  engine backend: no args = the switch; on logs every IMFMediaEngine event
 #                                               but timeupdate/progress (engine: notify NAME(id) p1 p2 qpc, engine: error code
 #                                               extended) for the open session and later ones; memory only, default off

@@ -7,11 +7,11 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// bale-debug.sh audio-track: the Audio menu's pick of a track by its ordinal (audio_tracks position), through the menu's
-/// own path (ChangeTracksAsync: a local, fed or replanned switch), for scripted switches at exact positions. UI thread.
+/// own path (ChangeTracksAsync: a local, fed, reopened or replanned switch), for scripted switches at exact positions. UI thread.
 /// </summary>
 public sealed partial class PlayerPage
 {
-    /// <summary>How the last debug-requested change ended: local, feed or replanned; null = nothing switched.</summary>
+    /// <summary>How the last debug-requested change ended: local, feed, reopened or replanned; null = nothing switched.</summary>
     private string? _debugTrackOutcome;
 
     private static string DebugAudioTrackLine(int ordinal, Bale.Core.Api.Models.AudioTrack track) =>

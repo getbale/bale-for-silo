@@ -1158,13 +1158,16 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     public void TheMidPlayAudioPickFeedsOffTheUiThreadBeforeTheMediaFoundationSwitch()
     {
         var player = Read("PlayerPage.Media.cs.txt").ReplaceLineEndings("\n");
-        var feed = player[player.IndexOf("private async Task<bool> SwitchOriginalAudioAsync(", StringComparison.Ordinal)..
+        var feed = player[player.IndexOf("private async Task<OriginalAudioSwitch> SwitchOriginalAudioAsync(", StringComparison.Ordinal)..
             player.IndexOf("private static (FFmpegMediaSource Source, int Index, int Ordinal)? AudioFeedTarget(", StringComparison.Ordinal)];
         var at = -1;
         foreach (var part in new[] { "AudioFeedTarget(attempt, media, planIndex)",
             "await Task.Run(() => FfmpegAudioSwitch.Feed(target.Source, target.Ordinal));", "fed = false;",
             "if (!IsCurrent(attempt, media) || media.FailureQueued || !ReferenceEquals(media.FfmpegSource, target.Source))",
-            "return false;", "if (fed) fedIndex = target.Index;", "SelectOriginalAudioTrack(attempt, media, planIndex, fedIndex);" })
+            "return new(OriginalAudioSwitchKind.Dropped, null, 0);", "if (fed) fedIndex = target.Index;",
+            // An unfed pick into Dolby on the system decoder reopens instead of the MF switch (PlaybackDolbyReopen).
+            "if (fedIndex is null && DolbyReopenTarget(attempt, media, planIndex) is { } from)", "return new(OriginalAudioSwitchKind.Reopen, from, planIndex);",
+            "SelectOriginalAudioTrack(attempt, media, planIndex, fedIndex);" })
         {
             var next = feed.IndexOf(part, at + 1, StringComparison.Ordinal);
             Assert.True(next > at, "out of order or missing: " + part);
@@ -1189,8 +1192,10 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         var local = tracks[tracks.IndexOf("private async Task<bool?> TrySwitchAudioLocallyAsync(", StringComparison.Ordinal)..
             tracks.IndexOf("private bool TryAdoptSubtitleInPlace(", StringComparison.Ordinal)];
         at = -1;
-        foreach (var part in new[] { "if (!await SwitchOriginalAudioAsync(attempt, media, index)) return null;",
-            "catch (PlaybackAudioSelectionException)", "return false;", "_bufferingSignals.NoteLocalTrackSwitch(Environment.TickCount64);",
+        foreach (var part in new[] { "result = await SwitchOriginalAudioAsync(attempt, media, index);",
+            "if (result.Kind == OriginalAudioSwitchKind.Dropped) return null;",
+            "catch (PlaybackAudioSelectionException)", "return false;",
+            "if (result.Kind == OriginalAudioSwitchKind.Reopen)", "await ReopenOnAudioAsync(attempt, index, result.From);", "return true;", "_bufferingSignals.NoteLocalTrackSwitch(Environment.TickCount64);",
             "SaveTrackPicks(attempt);", "UpdateTrackValues();" })
         {
             var next = local.IndexOf(part, at + 1, StringComparison.Ordinal);

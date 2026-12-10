@@ -146,7 +146,8 @@ public sealed partial class PlayerPage
             {
                 case true:
                     adopted = true;
-                    reportAudio = (attempt, media, audioIndex!.Value);
+                    // A Dolby reopen (ReopenOnAudioAsync) reports on the mount it opened.
+                    reportAudio = (attempt, attempt.Media ?? media, audioIndex!.Value);
                     return;
                 case null:
                     // The attempt or mount changed during the feed: nothing switched, the pick is refused below.
@@ -232,15 +233,22 @@ public sealed partial class PlayerPage
     {
         if (subtitleIndex is not null || audioIndex is not { } index || media.Player is null
             || !PlaybackReplan.SwitchesAudioLocally(attempt.Plan, index)) return false;
+        OriginalAudioSwitch result;
         try
         {
             // Same-format picks feed the playing stream (wrapper bale.100); others take the normal MF switch.
-            if (!await SwitchOriginalAudioAsync(attempt, media, index)) return null;
+            result = await SwitchOriginalAudioAsync(attempt, media, index);
+            if (result.Kind == OriginalAudioSwitchKind.Dropped) return null;
         }
         catch (PlaybackAudioSelectionException)
         {
             Log.Info("player: local audio switch unavailable; replanning");
             return false;
+        }
+        if (result.Kind == OriginalAudioSwitchKind.Reopen)
+        {
+            await ReopenOnAudioAsync(attempt, index, result.From);
+            return true;
         }
         // The decoder flushes and refills: that wait is the switch's, never a network stall (BufferingSignals).
         _bufferingSignals.NoteLocalTrackSwitch(Environment.TickCount64);
@@ -254,6 +262,39 @@ public sealed partial class PlayerPage
         _debugTrackOutcome = media.FedAudioIndex is not null ? "feed" : "local";
 #endif
         return true;
+    }
+
+    /// <summary>
+    /// A pick into Dolby on the system Dolby decoder (PlaybackDolbyReopen): the MF switch would loop on pause and restart,
+    /// so the same plan is remounted locally (no server replan) at the current position, opening on the picked track, in
+    /// the same paused or playing state. Keeps Dolby passthrough (Atmos). Called under the pick's lifecycle gate; the
+    /// caller saves nothing more: the pick is saved here and reported to the server afterwards (ReportLocalAudioAsync).
+    /// </summary>
+    private async Task ReopenOnAudioAsync(Attempt attempt, int audioIndex, int? from)
+    {
+        Log.Info($"player: audio switch into Dolby reopens at position from={from?.ToString() ?? "-"} to={audioIndex}");
+        var started = Environment.TickCount64;
+        var paused = attempt.Media?.Player?.PlaybackSession.PlaybackState == MediaPlaybackState.Paused;
+        var position = ReplanSeekPosition(attempt);
+        Pause(attempt);
+        DisposeSubtitles();
+        DisposeMount(attempt);
+        // The plan and start now name the picked track, so the new mount opens on it (OnMediaOpened, SelectOriginalAudioTrack).
+        attempt.Start = PlaybackReplan.WithLocalAudio(attempt.Start!, attempt.Plan!, audioIndex);
+        SaveTrackPicks(attempt);
+#if DEBUG_SERVER
+        _debugTrackOutcome = "reopened";
+#endif
+        var resume = TakeReplanSeek(attempt.Plan!, position);
+        attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Plan!, resume);
+        _state = "loading";
+        SetLoading(true);
+        var timeline = PlaybackTimeline.From(attempt.Plan!.Timeline);
+        await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan,
+            timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);
+        if (await OpenedReplacementAsync(attempt) is not null)
+            Log.Info($"player: audio reopen opened ms={Environment.TickCount64 - started}");
+        UpdateTrackValues();
     }
 
     /// <summary>

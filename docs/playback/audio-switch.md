@@ -42,6 +42,18 @@ has a packet past the old track's last sample (log `reads=`; FLAC -> TrueHD logg
 the owner then heard no pause; the new track starts about 1 s after the pick, which is the old track's audio already
 queued in Media Foundation playing out (expected, accepted).
 
+### Picks into Dolby reopen at the position (2026-12-10)
+
+An unfed pick into AC-3/E-AC-3 on the system Dolby decoder (`bale_system_decoder_dolby=1`, release) no longer does the
+MF switch: the system Dolby decoder's output-format change made Media Foundation pause and restart the source at the
+same position endlessly (stuck buffering; 40 restarts in 12 s on the console; with `ffmpeg-tune dolbysys=off` the same
+switch was clean). The player instead remounts the same plan locally (no server replan) at the current position, opening
+on the picked track, paused or playing as before, which keeps Dolby passthrough (Atmos). The pick is saved and reported
+to the server as for a local switch. Dolby -> Dolby picks the feed refuses reopen too (untested which is safe); switches
+out of Dolby keep the MF switch. Decision: `PlaybackDolbyReopen` (Bale.Core); logs `player: audio switch into Dolby
+reopens at position from=N to=N` and `player: audio reopen opened ms=N`; `bale-debug.sh audio-track` answers
+`reopened`. A Rust E-AC-3 decoder in bale_gpu would make these picks feed switches later.
+
 ## Routes that failed
 
 | Try | What it did | What happened | Why |

@@ -46,7 +46,7 @@ public class PlayerTrackPreferenceWiringTests
             "if (!_lifecycle.Wait(0))",
             "_trackPicks.Picked(pick);",
             "if (attempt.Plan is { } playing && PlayerTrackPreferences.Plays(pick, playing, attempt.Start!.FileId))\n                {\n                    adopted = true;\n                    SaveTrackPicks(attempt);\n                    return;",
-            "switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))\n            {\n                case true:\n                    adopted = true;\n                    reportAudio = (attempt, media, audioIndex!.Value);\n                    return;\n                case null:",
+            "switch (await TrySwitchAudioLocallyAsync(attempt, media, audioIndex, subtitleIndex))\n            {\n                case true:\n                    adopted = true;\n                    // A Dolby reopen (ReopenOnAudioAsync) reports on the mount it opened.\n                    reportAudio = (attempt, attempt.Media ?? media, audioIndex!.Value);\n                    return;\n                case null:",
             "return;",
             "attempt.Client.Playback.ReplanAsync(",
             "Log.Info(\"player: track change refused; playback continues unchanged\");\n                return;",
