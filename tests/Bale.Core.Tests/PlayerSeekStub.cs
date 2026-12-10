@@ -200,6 +200,14 @@ namespace Bale.Xbox
             SubtitleClocks.Add(SubtitleClockPush.Milliseconds(source - _subtitleTimingOrigin));
         }
         private static void LogFailure(string operation, Exception error) => Log.Info($"{operation}: {error.GetType().Name}");
+        // PlayerPage.SessionRenewal.cs needs the whole page; the seek tests only count the renewals a lost session asks for.
+        internal int Renewals { get; private set; }
+        private bool RenewedLostSession(Attempt attempt, Exception error, PlaybackSessionLossSource source)
+        {
+            if (PlaybackSessionLoss.Decide(source, error) != PlaybackSessionLossAction.Renew) return false;
+            Renewals++;
+            return true;
+        }
         // PlayerPage.ServerEnd.cs runs as is; leaving counts the exit instead of navigating back.
         internal int Exits { get; private set; }
         private Task StopAndGoBackAsync()
