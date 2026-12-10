@@ -44,7 +44,7 @@ public sealed partial class PlayerPage
             if (detail.Type != "episode" || detail.SeriesId is not { Length: > 0 } seriesId
                 || detail.SeasonNumber is not { } season || detail.EpisodeNumber is not { } episode) return;
             var feed = attempt.Client.Detail;
-            var next = PlaybackUpNext.NextInSeason(await feed.EpisodesAsync(seriesId, season), episode);
+            var next = PlaybackUpNext.NextAfter(await feed.EpisodesAsync(seriesId, season), detail.ContentId, episode);
             if (next is null && PlaybackUpNext.NextSeason(await feed.SeasonsAsync(seriesId), season) is { } following)
                 next = PlaybackUpNext.First(await feed.EpisodesAsync(seriesId, following));
             if (!_active || _leaving || !ReferenceEquals(_attempt, attempt)) return;
@@ -120,7 +120,7 @@ public sealed partial class PlayerPage
         if (_nextEpisode is not { } next) return;
         Log.Info("player: up next shown");
         HideControls();
-        UpNextTitle.Text = $"{EpisodeCode.Format(next.SeasonNumber, next.EpisodeNumber)} · {next.Title}";
+        UpNextTitle.Text = $"{next.Code} · {next.Title}";
         UpNextStill.Source = next.StillUrl is { } still ? new BitmapImage(still) : null;
         UpdateUpNextCountdown();
         UpNextCard.Visibility = Visibility.Visible;
@@ -207,6 +207,7 @@ public sealed partial class PlayerPage
             // track from the saved preference).
             await attempt.Client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout);
             var detail = await attempt.Client.Detail.GetAsync(next.ContentId);
+            if (next.EpisodeNumberEnd is { } rangeEnd) detail = detail with { EpisodeNumberEnd = rangeEnd };
             // The next episode starts on the subtitle its Detail page would show for Auto (the series' saved choice,
             // then the profile's settings): a start without a subtitle index means Off.
             var selection = await NextEpisodeSelectionAsync(attempt, detail);

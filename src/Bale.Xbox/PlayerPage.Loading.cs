@@ -96,7 +96,7 @@ public sealed partial class PlayerPage
         StartTitle.Text = detail.Title;
         StartEpisode.Visibility = isEpisode ? Visibility.Visible : Visibility.Collapsed;
         StartEpisode.Text = detail.EpisodeNumber is { } episode
-            ? string.Join(" · ", new[] { EpisodeCode.Format(detail.SeasonNumber, episode), detail.Subtitle }
+            ? string.Join(" · ", new[] { EpisodeCode.Format(detail.SeasonNumber, episode, detail.EpisodeNumberEnd), detail.Subtitle }
                 .Where(part => !string.IsNullOrWhiteSpace(part)))
             : detail.Subtitle ?? string.Empty;
         double position = PlaybackStartPosition.ForStartRequest(request.OverridePosition, detail.PlaybackPositionSeconds,
