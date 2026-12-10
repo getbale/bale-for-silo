@@ -67,7 +67,7 @@
 //! - Stats: [`Stats`] has the shared counters (read calls/bytes, non-contiguous reads, resyncs,
 //!   packets dropped after a seek).
 
-// The shared layer registers this module later; until then nothing outside the tests calls it.
+// The shared layer (`demux::ts`) uses part of the API; the rest serves the tests and the research example.
 #![allow(dead_code)]
 
 mod au;
@@ -99,6 +99,12 @@ const PROBE_SPAN: i64 = 5 * 90000;
 const PROBE_BYTES: u64 = 5_000_000;
 /// End-of-file window for the duration estimate.
 const TAIL_BYTES: u64 = 256 * 1024;
+
+/// True when `head` starts with transport packets (188, 192 with M2TS's 4-byte prefix, or 204 bytes):
+/// five sync bytes in a row at one of those strides.
+pub fn probe(head: &[u8]) -> bool {
+    parser::sniff(head).is_some()
+}
 
 /// Byte source, the shape of the shared ABI's IO callback.
 pub trait Source {
@@ -519,6 +525,14 @@ impl<S: Source> TsDemuxer<S> {
             self.duration = e - self.start_time;
         }
         Ok(())
+    }
+
+    /// Ends the wait after a keyframe seek if it waits on `track` (the caller discarded that track:
+    /// its keyframe would never be delivered).
+    pub fn end_wait_on(&mut self, track: usize) {
+        if self.wait_key.is_some_and(|w| w.track == track) {
+            self.wait_key = None;
+        }
     }
 
     /// The next packet in file order, or `None` at the end. The data is lent until the next call.

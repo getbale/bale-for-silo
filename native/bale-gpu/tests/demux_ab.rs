@@ -1,11 +1,12 @@
-//! A/B of bale_demux against ffprobe 9.0.2 on the synthetic fixtures in tests/data/demux (made by gen.sh, which
-//! also wrote the ffprobe references). Drives the C ABI as the wrapper will: callbacks over an in-memory source
+//! A/B of bale_demux against ffprobe 9.0.2 on the synthetic fixtures in tests/data/demux (Matroska/WebM, made by
+//! gen.sh, which also wrote the ffprobe references) and tests/data/demux_ts (MPEG-TS/M2TS, made by gen.sh there;
+//! references by refs.sh). Drives the C ABI as the wrapper will: callbacks over an in-memory source
 //! (seekable and forward-only) and a caller allocator.
 //!
 //! Compared: every packet (stream, pts, duration, size, key, CRC32, pos, skip/discard samples, interleaving), the
 //! forward-only run against the seekable one, the first 12 packets after av_seek_frame(BACKWARD) to 0.5 s and
 //! 1.5 s, and the stream/format fields the wrapper reads. Video dts is not compared (Matroska has none; FFmpeg's
-//! generic layer guesses it). The known, deliberate differences are listed in `expected_difference`.
+//! generic layer guesses it); MPEG-TS dts is compared. The known, deliberate differences are listed in `expected_difference`.
 use bale_gpu::codecpar::{BaleContainerVideo, BaleVideoParams, PARAMS_SIZE_1};
 use bale_gpu::demux::ffi::*;
 use std::ffi::{CStr, c_void};
@@ -103,7 +104,15 @@ impl Demux {
         let mut h = ptr::null_mut();
         // SAFETY: valid structs; src and live outlive the handle.
         assert_eq!(
-            unsafe { bale_demux_open(&io, &al, ptr::null(), 1, &mut h) },
+            unsafe {
+                bale_demux_open(
+                    &io,
+                    &al,
+                    ptr::null(),
+                    FORMAT_MATROSKA | FORMAT_MPEGTS,
+                    &mut h,
+                )
+            },
             OK
         );
         Self { h, src, live }
@@ -153,6 +162,7 @@ impl Demux {
         let out = Pkt {
             stream: p.track,
             pts: (p.pts != i64::MIN).then_some(p.pts),
+            dts: (p.dts != i64::MIN).then_some(p.dts),
             duration: p.duration,
             size: p.size,
             key: p.flags & 1 != 0,
@@ -185,6 +195,7 @@ impl Drop for Demux {
 struct Pkt {
     stream: u32,
     pts: Option<i64>,
+    dts: Option<i64>,
     duration: i64,
     size: u64,
     key: bool,
@@ -198,26 +209,54 @@ fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/demux")
 }
 
+fn ts_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/demux_ts")
+}
+
+/// Fixture paths relative to tests/data: Matroska/WebM, then MPEG-TS/M2TS.
 fn fixtures() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(data_dir())
-        .unwrap()
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| n.ends_with(".mkv") || n.ends_with(".webm"))
-        .collect();
-    v.sort();
+    let list = |dir: PathBuf, sub: &str, ext: &[&str]| {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| ext.iter().any(|x| n.ends_with(x)))
+            .map(|n| format!("{sub}/{n}"))
+            .collect();
+        v.sort();
+        v
+    };
+    let mkv = list(data_dir(), "demux", &[".mkv", ".webm"]);
+    let ts = list(ts_dir(), "demux_ts", &[".ts", ".m2ts"]);
     assert!(
-        v.len() >= 10,
+        mkv.len() >= 10,
         "fixtures missing (run tests/data/demux/gen.sh)"
     );
-    v
+    assert!(
+        ts.len() >= 7,
+        "fixtures missing (run tests/data/demux_ts/gen.sh, refs.sh)"
+    );
+    mkv.into_iter().chain(ts).collect()
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data")
+            .join(name),
+    )
+    .unwrap()
 }
 
 fn tsv(name: &str, kind: &str) -> Vec<Vec<String>> {
-    std::fs::read_to_string(data_dir().join(format!("{name}.{kind}.tsv")))
-        .unwrap()
-        .lines()
-        .map(|l| l.split('\t').map(str::to_string).collect())
-        .collect()
+    std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/data")
+            .join(format!("{name}.{kind}.tsv")),
+    )
+    .unwrap()
+    .lines()
+    .map(|l| l.split('\t').map(str::to_string).collect())
+    .collect()
 }
 
 fn opt(s: &str) -> Option<i64> {
@@ -251,7 +290,7 @@ fn read_all(d: &mut Demux) -> Vec<Pkt> {
 fn packets_match_ffprobe() {
     let mut compared = 0;
     for name in fixtures() {
-        let data = std::fs::read(data_dir().join(&name)).unwrap();
+        let data = fixture(&name);
         let mut d = Demux::open(data.clone(), false);
         let codecs: Vec<String> = (0..d.format().nb_tracks)
             .map(|i| {
@@ -276,15 +315,25 @@ fn packets_match_ffprobe() {
             assert_eq!(p.stream, stream, "{name}#{i}: interleaving");
             let last = !reference[i + 1..].iter().any(|x| x[0] == r[0]);
             let codec = codecs[stream as usize].as_str();
-            let fields: [(&str, String, String); 8] = [
+            // MPEG-TS references carry dts (column 10).
+            let dts = r
+                .get(9)
+                .map_or(format!("{:?}", p.dts), |v| format!("{:?}", opt(v)));
+            let fields: [(&str, String, String); 9] = [
                 ("pts", format!("{:?}", p.pts), format!("{:?}", opt(&r[1]))),
                 ("duration", p.duration.to_string(), r[2].clone()),
                 ("size", p.size.to_string(), r[3].clone()),
                 ("key", (p.key as u8).to_string(), r[4].clone()),
                 ("crc", format!("{:08x}", p.crc), r[5].clone()),
-                ("pos", p.pos.to_string(), r[6].clone()),
+                // ffprobe prints pos -1 as N/A.
+                (
+                    "pos",
+                    p.pos.to_string(),
+                    opt(&r[6]).unwrap_or(-1).to_string(),
+                ),
                 ("skip", p.skip.to_string(), r[7].clone()),
                 ("discard", p.discard.to_string(), r[8].clone()),
+                ("dts", format!("{:?}", p.dts), dts),
             ];
             for (field, us, ff) in fields {
                 if us != ff && expected_difference(&name, codec, field, last).is_none() {
@@ -305,7 +354,7 @@ fn packets_match_ffprobe() {
 fn seek_matches_ffprobe() {
     for name in fixtures() {
         let reference = tsv(&name, "seek");
-        let data = std::fs::read(data_dir().join(&name)).unwrap();
+        let data = fixture(&name);
         let mut d = Demux::open(data, false);
         let pic: Vec<bool> = (0..d.format().nb_tracks)
             .map(|i| d.track(i).flags & 1 != 0)
@@ -316,13 +365,63 @@ fn seek_matches_ffprobe() {
                 .filter(|r| r[0] == sec && !pic[r[1].parse::<usize>().unwrap()])
                 .map(|r| (r[1].parse().unwrap(), opt(&r[2]), r[3] == "1", r[4].clone()))
                 .collect();
-            let ms: i64 = (sec.parse::<f64>().unwrap() * 1000.0) as i64;
+            // ffprobe's interval is absolute; the seek takes the default track's time base (all tracks share it).
+            let tb = d.track(0).time_base_den as f64 / d.track(0).time_base_num as f64;
+            let ts: i64 = (sec.parse::<f64>().unwrap() * tb).round() as i64;
             // SAFETY: live handle.
             assert_eq!(
-                unsafe { bale_demux_seek(d.h, -1, i64::MIN, ms, ms, 0) },
+                unsafe { bale_demux_seek(d.h, -1, i64::MIN, ts, ts, 0) },
                 OK,
                 "{name}"
             );
+            if name.starts_with("demux_ts/") {
+                // FFmpeg's MPEG-TS seek is not keyframe-exact: it lands on the first PES at or after the target and
+                // its first video packets need not be keyframes. bale_demux lands on the seek track's last keyframe
+                // at or before the target (bale_demux.h), so it starts earlier: ffprobe's packets must all follow,
+                // in order per stream, within a few frames. FFmpeg's first packet after a seek can be a partial access
+                // unit glued to the next one (PES starting mid-unit): packets the full read never has are skipped.
+                let full: std::collections::HashSet<(u32, Option<i64>, String)> =
+                    tsv(&name, "packets")
+                        .iter()
+                        .map(|r| (r[0].parse().unwrap(), opt(&r[1]), r[5].clone()))
+                        .collect();
+                let got: Vec<Pkt> = (0..want.len() + 48).filter_map(|_| d.next()).collect();
+                let first = got
+                    .iter()
+                    .find(|p| p.stream == 0)
+                    .expect("video after seek");
+                assert!(first.key, "{name}: seek {sec}: lands on a keyframe");
+                assert!(
+                    first.pts.unwrap() <= ts.max(d.track(0).start_time),
+                    "{name}: seek {sec}: keyframe at or before the target"
+                );
+                for s in 0..d.format().nb_tracks {
+                    let ours: Vec<(Option<i64>, String)> = got
+                        .iter()
+                        .filter(|p| p.stream == s)
+                        .map(|p| (p.pts, format!("{:08x}", p.crc)))
+                        .collect();
+                    let theirs: Vec<(Option<i64>, String)> = want
+                        .iter()
+                        .filter(|w| w.0 == s && full.contains(&(w.0, w.1, w.3.clone())))
+                        .map(|w| (w.1, w.3.clone()))
+                        .collect();
+                    if theirs.is_empty() {
+                        continue;
+                    }
+                    let at = ours.iter().position(|o| *o == theirs[0]);
+                    let at = at.unwrap_or_else(|| {
+                        panic!("{name}: seek {sec} stream {s}: {:?} not reached", theirs[0])
+                    });
+                    let n = theirs.len().min(ours.len() - at);
+                    assert_eq!(
+                        ours[at..at + n],
+                        theirs[..n],
+                        "{name}: seek {sec} stream {s}"
+                    );
+                }
+                continue;
+            }
             let got: Vec<(u32, Option<i64>, bool, String)> = (0..want.len())
                 .filter_map(|_| d.next())
                 .map(|p| (p.stream, p.pts, p.key, format!("{:08x}", p.crc)))
@@ -335,7 +434,7 @@ fn seek_matches_ffprobe() {
 #[test]
 fn streams_match_ffprobe() {
     for name in fixtures() {
-        let data = std::fs::read(data_dir().join(&name)).unwrap();
+        let data = fixture(&name);
         let d = Demux::open(data, false);
         let f = d.format();
         let fr = &tsv(&name, "format")[0];
@@ -452,7 +551,7 @@ fn streams_match_ffprobe() {
 
 #[test]
 fn codecpar_join_reads_the_first_keyframe_once() {
-    let data = std::fs::read(data_dir().join("h264_aac_subs.mkv")).unwrap();
+    let data = fixture("demux/h264_aac_subs.mkv");
     let mut d = Demux::open(data.clone(), false);
     let mut c = BaleContainerVideo::default();
     let mut p = BaleVideoParams {

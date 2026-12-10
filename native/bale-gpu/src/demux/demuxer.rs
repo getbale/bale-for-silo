@@ -1,4 +1,4 @@
-//! The container-neutral demuxer interface. Each container (Matroska now; MPEG-TS, MP4 later) implements
+//! The container-neutral demuxer interface. Each container (Matroska, MPEG-TS now; MP4 later) implements
 //! [`Demuxer`] in its own module and registers one [`ContainerEntry`] in [`CONTAINERS`]. Everything above this
 //! trait (the handle, the C ABI, the start-time probe, the codec-parameter join) is shared and knows no container.
 //!
@@ -274,8 +274,15 @@ pub struct ContainerEntry {
 }
 
 /// Every container, in probe order.
-pub static CONTAINERS: &[ContainerEntry] = &[ContainerEntry {
-    format: FORMAT_MATROSKA,
-    probe: super::mkv::probe,
-    open: super::mkv::open,
-}];
+pub static CONTAINERS: &[ContainerEntry] = &[
+    ContainerEntry {
+        format: FORMAT_MATROSKA,
+        probe: super::mkv::probe,
+        open: super::mkv::open,
+    },
+    ContainerEntry {
+        format: FORMAT_MPEGTS,
+        probe: super::ts::probe,
+        open: super::ts::open,
+    },
+];

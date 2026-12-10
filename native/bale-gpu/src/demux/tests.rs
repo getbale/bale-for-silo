@@ -763,3 +763,387 @@ fn ebml_lacing_with_one_frame() {
         }
     }
 }
+
+/// MPEG-TS / M2TS through the C ABI (`demux::ts` over `demux_ts`), on the clips in tests/data/demux_ts.
+mod ts_abi {
+    use super::super::ffi::*;
+    use crate::codecpar::{BaleVideoParams, CODEC_H264, PARAMS_SIZE_1};
+    use std::ffi::{CStr, c_void};
+    use std::ptr;
+
+    const TS: &[u8] = include_bytes!("../../tests/data/demux_ts/ts_h264_aac.ts");
+    const M2TS: &[u8] = include_bytes!("../../tests/data/demux_ts/m2ts_truehd_core.m2ts");
+    const MKV: &[u8] = include_bytes!("../../tests/data/demux/h264_mp3.mkv");
+
+    struct Src {
+        data: &'static [u8],
+        forward: bool,
+        at: u64,
+        backward: u32,
+        /// Every read fails while set.
+        fail: bool,
+        reads: u32,
+    }
+
+    unsafe extern "C" fn read_at(o: *mut c_void, off: u64, buf: *mut u8, size: u64) -> i64 {
+        // SAFETY: o is the test's Src; buf holds size bytes.
+        let s = unsafe { &mut *(o as *mut Src) };
+        s.reads += 1;
+        if s.forward && off < s.at {
+            s.backward += 1;
+            return -1;
+        }
+        if s.fail {
+            return -1;
+        }
+        let st = (off as usize).min(s.data.len());
+        let n = (size as usize).min(s.data.len() - st);
+        // SAFETY: as above.
+        unsafe { ptr::copy_nonoverlapping(s.data.as_ptr().add(st), buf, n) };
+        s.at = off + n as u64;
+        n as i64
+    }
+
+    struct Counts {
+        live: i64,
+        allocs: u64,
+    }
+
+    unsafe extern "C" fn alloc(o: *mut c_void, size: u64, token: *mut *mut c_void) -> *mut u8 {
+        // SAFETY: o is the test's Counts; token writable.
+        let c = unsafe { &mut *(o as *mut Counts) };
+        c.live += 1;
+        c.allocs += 1;
+        let raw = Box::into_raw(Box::new(
+            vec![0xA5u8; size as usize + PADDING_BYTES].into_boxed_slice(),
+        ));
+        // SAFETY: token writable; raw is live.
+        unsafe {
+            *token = raw as *mut c_void;
+            (*raw).as_mut_ptr()
+        }
+    }
+
+    unsafe extern "C" fn release(o: *mut c_void, token: *mut c_void) {
+        // SAFETY: as above; the token is a Box made by alloc.
+        unsafe {
+            (*(o as *mut Counts)).live -= 1;
+            drop(Box::from_raw(token as *mut Box<[u8]>));
+        }
+    }
+
+    const PADDING_BYTES: usize = super::PADDING;
+
+    struct T {
+        h: *mut c_void,
+        src: Box<Src>,
+        counts: Box<Counts>,
+    }
+
+    /// (track, pts, dts, size, flags, byte sum) per packet.
+    type P = (u32, i64, i64, u64, u32, u64);
+
+    fn open(data: &'static [u8], forward: bool, size_known: bool, formats: u32) -> Result<T, i32> {
+        let mut src = Box::new(Src {
+            data,
+            forward,
+            at: 0,
+            backward: 0,
+            fail: false,
+            reads: 0,
+        });
+        let mut counts = Box::new(Counts { live: 0, allocs: 0 });
+        let io = BaleDemuxIo {
+            struct_size: IO_SIZE_1,
+            flags: if forward { 0 } else { IO_SEEKABLE },
+            size: if size_known {
+                data.len() as u64
+            } else {
+                UNKNOWN_SIZE
+            },
+            opaque: &mut *src as *mut Src as *mut c_void,
+            read_at: Some(read_at),
+            aborted: None,
+            reserved: [0; 4],
+        };
+        let al = BaleDemuxAlloc {
+            opaque: &mut *counts as *mut Counts as *mut c_void,
+            alloc: Some(alloc),
+            release: Some(release),
+        };
+        let mut h = ptr::null_mut();
+        // SAFETY: valid structs; src and counts are boxed and outlive the handle.
+        let r = unsafe { bale_demux_open(&io, &al, ptr::null(), formats, &mut h) };
+        if r != OK {
+            assert_eq!(counts.live, 0);
+            return Err(r);
+        }
+        Ok(T { h, src, counts })
+    }
+
+    impl T {
+        fn next(&mut self) -> Result<Option<P>, i32> {
+            // SAFETY: plain C struct; zero is valid.
+            let mut p: BaleDemuxPacket = unsafe { std::mem::zeroed() };
+            p.struct_size = PACKET_SIZE_1;
+            // SAFETY: live handle.
+            let r = unsafe { bale_demux_read_packet(self.h, &mut p) };
+            match r {
+                OK => {}
+                EOF => return Ok(None),
+                e => return Err(e),
+            }
+            let sum = if p.size == 0 {
+                0
+            } else {
+                // SAFETY: packet memory handed to us, size + padding bytes.
+                let d =
+                    unsafe { std::slice::from_raw_parts(p.data, p.size as usize + PADDING_BYTES) };
+                assert!(d[p.size as usize..].iter().all(|&b| b == 0), "padding");
+                d[..p.size as usize]
+                    .iter()
+                    .fold(0u64, |a, &b| a.wrapping_mul(31).wrapping_add(b as u64))
+            };
+            if !p.buffer.is_null() {
+                // SAFETY: token from our allocator, ours now.
+                unsafe { release(&mut *self.counts as *mut Counts as *mut c_void, p.buffer) };
+            }
+            Ok(Some((p.track, p.pts, p.dts, p.size, p.flags, sum)))
+        }
+
+        fn all(&mut self) -> Vec<P> {
+            let mut v = Vec::new();
+            while let Some(p) = self.next().expect("read") {
+                v.push(p);
+            }
+            v
+        }
+
+        fn format(&self) -> BaleDemuxFormat {
+            // SAFETY: plain C struct; zero is valid.
+            let mut f: BaleDemuxFormat = unsafe { std::mem::zeroed() };
+            f.struct_size = FORMAT_SIZE_1;
+            // SAFETY: live handle.
+            assert_eq!(unsafe { bale_demux_format(self.h, &mut f) }, OK);
+            f
+        }
+
+        fn track(&self, i: u32) -> BaleDemuxTrack {
+            // SAFETY: plain C struct; zero is valid.
+            let mut t: BaleDemuxTrack = unsafe { std::mem::zeroed() };
+            t.struct_size = TRACK_SIZE_1;
+            // SAFETY: live handle.
+            assert_eq!(unsafe { bale_demux_track(self.h, i, &mut t) }, OK);
+            t
+        }
+
+        fn seek(&mut self, ts: i64) -> i32 {
+            // SAFETY: live handle.
+            unsafe { bale_demux_seek(self.h, -1, i64::MIN, ts, ts, 0) }
+        }
+
+        fn stats(&self) -> BaleDemuxStats {
+            // SAFETY: plain C struct; zero is valid.
+            let mut s: BaleDemuxStats = unsafe { std::mem::zeroed() };
+            s.struct_size = STATS_SIZE_1;
+            // SAFETY: live handle.
+            assert_eq!(unsafe { bale_demux_stats(self.h, &mut s) }, OK);
+            s
+        }
+    }
+
+    impl Drop for T {
+        fn drop(&mut self) {
+            // SAFETY: live handle, destroyed once.
+            unsafe { bale_demux_destroy(self.h) };
+            assert_eq!(self.counts.live, 0, "packet memory leaked");
+            assert_eq!(self.src.backward, 0, "forward-only source read backwards");
+        }
+    }
+
+    #[test]
+    fn opens_ts_through_the_abi() {
+        let mut t = open(TS, false, true, FORMAT_MPEGTS).unwrap();
+        let f = t.format();
+        // SAFETY: static NUL-terminated name.
+        let name = unsafe { CStr::from_ptr(f.name) };
+        assert_eq!(
+            (f.format, name.to_str().unwrap()),
+            (FORMAT_MPEGTS, "mpegts")
+        );
+        assert_eq!(f.nb_tracks, 2);
+        assert_eq!(f.flags, 0);
+        assert!(
+            f.duration > 1_900_000 && f.duration < 2_100_000,
+            "{}",
+            f.duration
+        );
+        let v = t.track(0);
+        assert_eq!((v.kind, v.codec), (0, CODEC_H264));
+        assert_eq!((v.time_base_num, v.time_base_den), (1, 90000));
+        assert_eq!((v.width, v.height), (64, 64));
+        let a = t.track(1);
+        // SAFETY: static NUL-terminated name.
+        assert_eq!(
+            unsafe { CStr::from_ptr(a.codec_name) }.to_str().unwrap(),
+            "aac"
+        );
+        assert_eq!(
+            (a.kind, a.codec, a.sample_rate, a.channels),
+            (1, 0x101, 48000, 1)
+        );
+        let mut p = BaleVideoParams {
+            struct_size: PARAMS_SIZE_1,
+            ..Default::default()
+        };
+        // SAFETY: live handle, valid out.
+        unsafe {
+            assert_eq!(bale_demux_video_params(t.h, 0, &mut p), OK);
+            assert_eq!(bale_demux_video_params(t.h, 1, &mut p), E_ARG);
+        }
+        assert_eq!((p.width, p.height), (64, 64));
+        let pk = t.all();
+        assert!(pk.len() > 100);
+        assert!(pk.iter().any(|p| p.0 == 0 && p.4 & 1 != 0));
+        // Video dts comes from the stream (Matroska has none).
+        assert!(pk.iter().filter(|p| p.0 == 0).all(|p| p.2 != NOPTS_VALUE));
+        // Only the Matroska bit: not opened.
+        assert!(matches!(open(TS, false, true, FORMAT_MATROSKA), Err(-4)));
+        // Both bits: each file goes to its own demuxer.
+        let m = open(MKV, false, true, FORMAT_MATROSKA | FORMAT_MPEGTS).unwrap();
+        assert_eq!(m.format().format, FORMAT_MATROSKA);
+    }
+
+    const NOPTS_VALUE: i64 = i64::MIN;
+
+    #[test]
+    fn probes_m2ts_and_reads_it_forward_only() {
+        for (data, want) in [
+            (M2TS, FORMAT_MPEGTS),
+            (TS, FORMAT_MPEGTS),
+            (MKV, FORMAT_MATROSKA),
+        ] {
+            // SAFETY: data readable for its length.
+            let got = unsafe { bale_demux_probe(data.as_ptr(), 4096, data.len() as u64) };
+            assert_eq!(got, want);
+        }
+        // Not TS: one byte shifted out of the sync pattern.
+        let mut bad = M2TS[..4096].to_vec();
+        for b in bad.iter_mut().filter(|b| **b == 0x47) {
+            *b = 0x46;
+        }
+        // SAFETY: as above.
+        assert_eq!(
+            unsafe { bale_demux_probe(bad.as_ptr(), 4096, UNKNOWN_SIZE) },
+            0
+        );
+        let mut s = open(M2TS, false, true, FORMAT_MPEGTS).unwrap();
+        // TrueHD and its AC-3 core share a PID but are two streams, as FFmpeg numbers them.
+        assert_eq!(s.format().nb_tracks, 3);
+        let all = s.all();
+        let mut f = open(M2TS, true, false, FORMAT_MPEGTS).unwrap();
+        let ff = f.format();
+        assert_eq!(ff.flags & 2, 2, "forward-only is live");
+        assert_eq!(ff.duration, NOPTS_VALUE);
+        assert_eq!(f.seek(90000), -7);
+        assert_eq!(f.all(), all);
+    }
+
+    #[test]
+    fn discarded_tracks_are_not_copied() {
+        let mut full = open(TS, false, true, FORMAT_MPEGTS).unwrap();
+        let all = full.all();
+        let mut t = open(TS, false, true, FORMAT_MPEGTS).unwrap();
+        // SAFETY: live handle.
+        unsafe {
+            assert_eq!(bale_demux_set_discard(t.h, 1, 1), OK);
+            assert_eq!(bale_demux_set_discard(t.h, 2, 1), E_ARG);
+            assert_eq!(bale_demux_set_discard(t.h, 0, 2), E_ARG);
+        }
+        let got = t.all();
+        let want: Vec<P> = all.iter().copied().filter(|p| p.0 == 0).collect();
+        assert_eq!(got, want);
+        assert_eq!(
+            t.counts.allocs,
+            want.iter().filter(|p| p.3 > 0).count() as u64
+        );
+        assert_eq!(t.stats().dropped as usize, all.len() - want.len());
+        // A discarded track cannot be the seek track.
+        // SAFETY: live handle.
+        assert_eq!(unsafe { bale_demux_seek(t.h, 1, i64::MIN, 0, 0, 0) }, E_ARG);
+    }
+
+    #[test]
+    fn failed_seek_keeps_position_and_queue() {
+        let mut full = open(M2TS, false, true, FORMAT_MPEGTS).unwrap();
+        let all = full.all();
+        // A seekable source of unknown size cannot bisect (E_SEEK); an IO error while bisecting is E_IO. Either
+        // way the next packets are the ones that came next before the seek, queued ones included.
+        for unknown_size in [true, false] {
+            let mut t = open(M2TS, false, !unknown_size, FORMAT_MPEGTS).unwrap();
+            let mut p = BaleVideoParams {
+                struct_size: PARAMS_SIZE_1,
+                ..Default::default()
+            };
+            // SAFETY: live handle: queues packets up to the first video keyframe.
+            assert_eq!(unsafe { bale_demux_video_params(t.h, 0, &mut p) }, OK);
+            let head: Vec<P> = (0..5).map(|_| t.next().unwrap().unwrap()).collect();
+            let r = if unknown_size {
+                t.seek(150_000)
+            } else {
+                t.src.fail = true;
+                let reads = t.src.reads;
+                let r = t.seek(150_000);
+                assert!(t.src.reads > reads, "the seek read the source");
+                t.src.fail = false;
+                r
+            };
+            assert_eq!(r, if unknown_size { -7 } else { -3 });
+            let rest = t.all();
+            assert_eq!([head, rest].concat(), all, "unknown size {unknown_size}");
+        }
+        // And a working seek lands on a video keyframe.
+        let mut t = open(M2TS, false, true, FORMAT_MPEGTS).unwrap();
+        assert_eq!(t.seek(150_000), OK);
+        let first = t.all().into_iter().find(|p| p.0 == 0).unwrap();
+        assert_eq!(first.4 & 1, 1);
+        assert!(first.1 <= 150_000);
+    }
+
+    #[test]
+    fn read_error_then_retry_and_destroy_with_queued_packets() {
+        let mut full = open(M2TS, false, true, FORMAT_MPEGTS).unwrap();
+        let all = full.all();
+        let mut t = open(M2TS, false, true, FORMAT_MPEGTS).unwrap();
+        let mut got = Vec::new();
+        let mut errors = 0;
+        // Fail every read for a while mid-file: E_IO, never EOF; after reset reading goes on with nothing lost.
+        loop {
+            if got.len() == 40 && errors == 0 {
+                t.src.fail = true;
+            }
+            match t.next() {
+                Ok(Some(p)) => got.push(p),
+                Ok(None) => break,
+                Err(e) => {
+                    assert_eq!(e, -3);
+                    errors += 1;
+                    t.src.fail = false;
+                    // SAFETY: live handle.
+                    unsafe { bale_demux_reset(t.h) };
+                }
+            }
+        }
+        assert!(errors > 0, "the clip is read past its first 64 KiB");
+        assert_eq!(got, all);
+        // Destroy with packets queued by the keyframe lookup: every one goes back to the allocator (checked on drop).
+        let q = open(M2TS, false, true, FORMAT_MPEGTS).unwrap();
+        let mut p = BaleVideoParams {
+            struct_size: PARAMS_SIZE_1,
+            ..Default::default()
+        };
+        // SAFETY: live handle.
+        assert_eq!(unsafe { bale_demux_video_params(q.h, 0, &mut p) }, OK);
+        assert!(q.counts.live > 0);
+    }
+}
