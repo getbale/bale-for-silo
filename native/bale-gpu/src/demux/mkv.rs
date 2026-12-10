@@ -222,6 +222,20 @@ struct MkvTrack {
     language: Option<String>,
 }
 
+impl MkvTrack {
+    /// The decoded sample rate, in which FFmpeg counts delays and padding: OutputSamplingFrequency (HE-AAC), else
+    /// SamplingFrequency; Opus always decodes at 48 kHz.
+    fn output_rate(&self) -> f64 {
+        if self.codec_id == "A_OPUS" {
+            48000.0
+        } else if self.out_sample_rate.is_finite() && self.out_sample_rate > 0.0 {
+            self.out_sample_rate
+        } else {
+            self.sample_rate
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct AttachmentRec {
     name: String,
@@ -715,7 +729,7 @@ impl Mkv {
                 }
                 info.frame_size = codec::fixed_frame_size(&t.codec_id, &t.codec_private);
                 info.initial_padding = t.delay_samples;
-                info.seek_preroll = ns_to_samples(t.seek_preroll_ns, t.sample_rate);
+                info.seek_preroll = ns_to_samples(t.seek_preroll_ns, t.output_rate());
             }
             if let Some(v) = &t.video {
                 info.width = v.width.min(u32::MAX as u64) as u32;
@@ -1125,7 +1139,7 @@ impl Mkv {
                 p.skip_samples = t.delay_samples;
             }
             if discard_padding_ns > 0 && i + 1 == n {
-                p.discard_padding = ns_to_samples(discard_padding_ns as u64, t.sample_rate);
+                p.discard_padding = ns_to_samples(discard_padding_ns as u64, t.output_rate());
             }
         }
         self.first_packet[ti] = false;
@@ -2160,7 +2174,7 @@ fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
         .collect();
     if t.kind == Kind::Audio {
         t.delay_ticks = ns_ticks_half_up(t.codec_delay_ns, scale);
-        t.delay_samples = ns_to_samples(t.codec_delay_ns, t.sample_rate);
+        t.delay_samples = ns_to_samples(t.codec_delay_ns, t.output_rate());
         if t.codec_id == "A_VORBIS" {
             t.vorbis = codec::VorbisDur::from_codec_private(&t.codec_private);
         }

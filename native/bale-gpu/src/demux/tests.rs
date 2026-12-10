@@ -1638,6 +1638,31 @@ fn mp3_duration_is_the_frame_length() {
     assert_eq!(rows.iter().map(|r| r.2).collect::<Vec<_>>(), [26, 26]);
 }
 
+/// CodecDelay and SeekPreRoll in samples of the decoded rate, as FFmpeg 9.1: HE-AAC's output rate, Opus' 48 kHz.
+#[test]
+fn delays_count_output_samples() {
+    for (codec_id, rates, want) in [
+        ("A_AAC", (24000f64, Some(48000f64)), 2048),
+        ("A_AAC", (48000.0, None), 2048),
+        ("A_OPUS", (24000.0, None), 2048),
+    ] {
+        let mut audio = [el(0xB5, &rates.0.to_be_bytes()), uint_el(0x9F, 2)].concat();
+        if let Some(out) = rates.1 {
+            audio.extend(el(0x78B5, &out.to_be_bytes()));
+        }
+        let t = one_track(
+            2,
+            codec_id,
+            &[uint_el(0x56AA, 42_666_667), el(0xE1, &audio)],
+        );
+        let c = cluster(0, &[simple_block(1, 43, true, &[0x21; 64])]);
+        let (mut h, _live) = open(segment(t, &[c]), false);
+        assert_eq!(h.tracks()[0].initial_padding, want, "{codec_id}");
+        let p = h.read_packet().unwrap().unwrap();
+        assert_eq!(p.skip_samples, want, "{codec_id}");
+    }
+}
+
 /// Matroska VFW: the block timestamp is the dts; pts is unset except on MPEG-4 B-VOPs, which FFmpeg's generic
 /// layer gives pts = dts.
 #[test]
