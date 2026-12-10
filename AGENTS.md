@@ -7,7 +7,15 @@ maintainers could adopt, so it follows Silo's conventions rather than inventing 
 
 Bale's layout and look follow its own spec, indexed by `docs/ui/ui-spec.md` (Part A: platform inputs, tokens and
 formulas in `ui-tokens.md`; Part B: the TV surface in `ui-pages.md`, `ui-components.md`, `ui-architecture.md`). Behaviour and features still follow the official Silo apps (below) unless the spec says
-otherwise. The spec workflow is in `docs/ui/AGENTS.md`; its rules apply to every agent in this repo:
+otherwise. The spec workflow is in `docs/ui/AGENTS.md`; its rules apply to every agent in this repo.
+
+`docs/ui` is a Git submodule: the public repository getbale/bale-spec (split out 2026-12-09 with its history), so other
+clients and upstream can use it. After a clone or `git worktree add`, run `git submodule update --init` (the pre-push
+hook and the UI token tests need it). A spec change is committed and pushed in `docs/ui` (branch `main` of bale-spec)
+first; Bale then commits the new submodule commit, usually together with the code that follows it. The package
+build (`git archive`) leaves the spec out; nothing in the app build needs it.
+
+Its rules:
 
 - **Spec first:** a UI change starts in the spec, is rendered and approved by the owner, then built. Code reads sizes
   from `LayoutTokens`, never literal layout numbers.

@@ -1,0 +1,3 @@
+[submodule "docs/ui"]
+	path = docs/ui
+	url = https://github.com/getbale/bale-spec.git

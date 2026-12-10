@@ -16,7 +16,13 @@ export CARGO_INCREMENTAL=0
 
 # Pushing only deletions or tags: nothing to check.
 needed=0 cswinrt=0 fxc=0 docs_only=1 core_tests=0 gpu_tests=0 ui_tokens=0
-token_paths=(docs/ui/ui-tokens.yaml docs/ui/ui-tokens.py docs/ui/tokens/)
+# The UI spec is the getbale/bale-spec submodule at docs/ui: a change to it is a new submodule commit, so any change
+# there reruns the token check and the .NET tests (they compare the code with the spec's tokens and text).
+token_paths=(docs/ui)
+if [[ ! -f docs/ui/ui-spec.md ]]; then
+  echo "pre-push: the UI spec submodule (docs/ui) is missing; run: git submodule update --init" >&2
+  exit 1
+fi
 while read -r _local_ref local_sha _remote_ref remote_sha; do
   [[ "$local_sha" =~ ^0+$ ]] && continue
   needed=1
@@ -37,6 +43,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   fi
   # Same paths CI ignores (.github/workflows/ci.yml paths-ignore): Markdown, docs/ and .claude/.
   grep -qvE '(\.md$|^docs/|^\.claude/)' <<<"$changed" && docs_only=0
+  grep -qxE 'docs/ui' <<<"$changed" && docs_only=0
   grep -qE '^(src/|Directory\.Build\.|NuGet\.Config|global\.json|scripts/check-cswinrt\.sh)' <<<"$changed" && cswinrt=1
   # Rust unit tests (GitHub CI's former Linux jobs, owner 2026-12-04): per crate, when its inputs changed.
   grep -qE '^(native/bale-core/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && core_tests=1
