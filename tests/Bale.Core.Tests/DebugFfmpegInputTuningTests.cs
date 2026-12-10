@@ -784,6 +784,29 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
+    public void DemuxShadowParsesDescribesAndClears()
+    {
+        // Wrapper bale.128 bale_demux=1 (shadow comparison, logs only); release leaves it unset.
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["demux"] = "shadow" }, out var set));
+            Assert.True(set.DemuxShadow);
+            Assert.Contains(" demux=shadow", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var bad in new[] { "on", "1", "", "replace" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["demux"] = bad }, out var rejected), bad);
+                Assert.Same(before, rejected);
+            }
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["demux"] = "off" }, out var off));
+            Assert.False(off.DemuxShadow);
+            Assert.DoesNotContain("demux=", off.Description);
+            Assert.Contains("[demux=shadow|off|default]", DebugFfmpegInputTuning.Usage);
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["demux"] = "default" }, out _); }
+    }
+
+    [Fact]
     public void DolbySysOffParsesDescribesAndClears()
     {
         // Release sets bale_system_decoder_dolby=1; dolbysys=off is the debug A/B that sets it to 0 (FFmpeg decodes Dolby).

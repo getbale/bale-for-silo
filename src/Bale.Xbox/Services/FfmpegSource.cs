@@ -304,6 +304,8 @@ internal static class FfmpegSource
         if (tuning.CodecPar) config.FFmpegOptions["bale_codecpar"] = "1";
         // Debug A/B: Dolby decoded by FFmpeg to PCM instead of the system Dolby decoder (release sets 1 above).
         if (tuning.DolbySystemOff) config.FFmpegOptions["bale_system_decoder_dolby"] = "0";
+        // Wrapper bale.128: shadow comparison of bale_gpu's Rust demuxer against FFmpeg's (logs only).
+        if (tuning.DemuxShadow) config.FFmpegOptions["bale_demux"] = "1";
         if (softwareVideo)
         {
             ApplyDecodeTuning(config, new(tuning.DecodeAheadFrames, tuning.Dav1dMaxFrameDelay));
