@@ -609,6 +609,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["opus"] = tuning.OpusDecoder ? "on" : "default",
         ["vorbis"] = tuning.VorbisDecoder ? "on" : "default",
         ["dvdsub"] = tuning.DvdSubDecoder ? "on" : "default",
+        ["dvbsub"] = tuning.DvbSubDecoder ? "on" : "default",
         ["alac"] = tuning.AlacDecoder ? "on" : "default",
         ["mp2"] = tuning.Mp2Decoder ? "on" : "default",
         ["pcm"] = tuning.PcmDecoder ? "on" : "default",
@@ -778,6 +779,36 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.True(player.IndexOf("var dvdSubDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.DvdSubDecoder", StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvdsub"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void DvbSubParsesDescribesClearsAndSetsTheWrapperKey()
+    {
+        // Wrapper bale.124: bale_sub_dvb_decoder=1 (debug opt-in of bale_gpu's DVB subtitle decoder; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvbsub"] = "on" }, out var set));
+            Assert.True(set.DvbSubDecoder);
+            Assert.Equal("readahead=default readsize=default prefetch=default dvbsub=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvbsub"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvbsub"] = release }, out var cleared));
+                Assert.False(cleared.DvbSubDecoder);
+                Assert.DoesNotContain("dvbsub", cleared.Description);
+            }
+            Assert.Contains("[dvbsub=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.DvbSubDecoderKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (dvbSubDecoder)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var dvbSubDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.DvbSubDecoder", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvbsub"] = "default" }, out _); }
     }
 
     [Fact]

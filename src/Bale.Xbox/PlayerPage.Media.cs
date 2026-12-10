@@ -421,6 +421,7 @@ public sealed partial class PlayerPage
                 var opusDecoder = false;
                 var vorbisDecoder = false;
                 var dvdSubDecoder = false;
+                var dvbSubDecoder = false;
                 var alacDecoder = false;
                 var mp2Decoder = false;
                 var pcmDecoder = false;
@@ -454,6 +455,11 @@ public sealed partial class PlayerPage
                 {
                     dvdSubDecoder = true;
                     Log.Info("player: ffmpeg-tune dvdsub=on sets bale_sub_dvd_decoder=1");
+                }
+                if (attempt.FfmpegTuning.DvbSubDecoder)
+                {
+                    dvbSubDecoder = true;
+                    Log.Info("player: ffmpeg-tune dvbsub=on sets bale_sub_dvb_decoder=1");
                 }
                 if (attempt.FfmpegTuning.AlacDecoder)
                 {
@@ -504,6 +510,7 @@ public sealed partial class PlayerPage
                 if (vorbisDecoder) config.FFmpegOptions[FfmpegAudioSwitch.VorbisDecoderKey] = "1";
                 media.VorbisDecoder = vorbisDecoder;
                 if (dvdSubDecoder) config.FFmpegOptions[FfmpegAudioSwitch.DvdSubDecoderKey] = "1";
+                if (dvbSubDecoder) config.FFmpegOptions[FfmpegAudioSwitch.DvbSubDecoderKey] = "1";
                 if (alacDecoder) config.FFmpegOptions[FfmpegAudioSwitch.AlacDecoderKey] = "1";
                 media.AlacDecoder = alacDecoder;
                 if (mp2Decoder) config.FFmpegOptions[FfmpegAudioSwitch.Mp2DecoderKey] = "1";
