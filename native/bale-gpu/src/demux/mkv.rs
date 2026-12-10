@@ -11,16 +11,18 @@
 //!   BlockGroup is read payload first: its frames go into packet memory as the Block is met, and the later
 //!   children (BlockDuration, ReferenceBlock, DiscardPadding, BlockAdditions) patch timing and flags afterwards.
 //! - seek uses Cues (read on the first seek) or a one-time scan of cluster and block headers, then drops audio
-//!   and video until the seek track's keyframe (FFmpeg's measured rule; subtitles pass). Without Cues the scan
-//!   keeps each cluster's first keyframe; the seek then walks on (bounded) to the last keyframe at or before the
-//!   target, as FFmpeg's index of every keyframe read does. SEEK_ANY drops whole audio/video blocks before the
-//!   target until the first one at or after it.
+//!   and video until the seek track's keyframe (FFmpeg's measured rule; subtitles pass). The direction is
+//!   avformat_seek_file's fallback ([`backward`]): backward lands on the last keyframe at or before the target,
+//!   forward on the first at or after it. Without Cues the scan keeps each cluster's first keyframe; the seek then
+//!   walks on (bounded) to the keyframes around the target, as FFmpeg's index of every keyframe read does.
+//!   SEEK_ANY drops whole audio/video blocks before the target until the first one at or after it. TrueHD/MLP
+//!   then wait for a major sync ([`MlpWait`]).
 
 pub mod codec;
 
 use super::demuxer::{
     ChapterInfo, Ctx, Demuxer, FMT_INDEX, FMT_LIVE, FORMAT_MATROSKA, FormatInfo, Kind, NOPTS,
-    PKT_KEY, Packet, SeekRequest, TRACK_ATTACHED_PIC, TRACK_ENCODED, TrackInfo,
+    PKT_KEY, Packet, SeekRequest, TRACK_ATTACHED_PIC, TRACK_ENCODED, TrackInfo, backward,
 };
 use super::ebml::{self, Header, UNKNOWN_SIZE};
 use super::io::{Error, Mem, PADDING, Reader, Result};
@@ -277,6 +279,8 @@ pub struct Mkv {
     skip_pos: u64,
     /// SEEK_ANY: audio and video blocks before this are dropped until the first one at or after it.
     skip_ts: Option<i64>,
+    /// Per track, after a seek: a TrueHD/MLP track waits for its first major sync (see [`MlpWait`]).
+    mlp_wait: Vec<Option<MlpWait>>,
     elem_start: u64,
     last_good: u64,
     resync: bool,
@@ -362,6 +366,7 @@ impl Mkv {
             skip_to_key: None,
             skip_pos: 0,
             skip_ts: None,
+            mlp_wait: Vec::new(),
             elem_start: 0,
             last_good: 0,
             resync: false,
@@ -931,9 +936,8 @@ impl Mkv {
         let t = &self.tracks[ti];
         let laces = sizes.len() as i128;
         let block_dur = if simple {
-            t.default_duration_ns.map(|d| {
-                (d as i128 * laces / self.timestamp_scale as i128).min(i64::MAX as i128) as i64
-            })
+            t.default_duration_ns
+                .map(|d| default_block_duration(d, laces, self.timestamp_scale))
         } else {
             None
         };
@@ -988,6 +992,7 @@ impl Mkv {
         let (pts, dur) =
             self.frame_time(&mut lace, i, n, p.data.as_ref().map_or(&[][..], Mem::data));
         self.finish(&mut p, pts, dur, i, n, 0);
+        self.vfw_times(&mut p);
         lace.idx += 1;
         self.lace = Some(lace);
         Ok(Some(p))
@@ -1024,9 +1029,32 @@ impl Mkv {
                 .div_euclid(scale)
                 .min(1 << 40) as i64
         });
+        // FFmpeg: a lace after one of unknown duration has no timestamp (TrueHD in a laced block: the second
+        // frame's pts and dts are unset, measured with 9.1).
         let p = lace.next_pts;
-        lace.next_pts = lace.next_pts.saturating_add(d);
+        lace.next_pts = if d == 0 || p == NOPTS {
+            NOPTS
+        } else {
+            p.saturating_add(d)
+        };
         (p, d)
+    }
+
+    /// Matroska VFW (V_MS/VFW/FOURCC) video stores decode-order timestamps: FFmpeg hands the block timestamp out
+    /// as dts and no pts. Its generic layer then gives MPEG-4 Part 2 B-VOPs (shown at once) pts = dts; this does
+    /// the same, so the packets match av_read_frame's (measured with 9.1).
+    fn vfw_times(&self, p: &mut Packet) {
+        let t = &self.tracks[p.track as usize];
+        if t.codec_id != "V_MS/VFW/FOURCC" {
+            return;
+        }
+        p.dts = p.pts;
+        let data = p.data.as_ref().map_or(&[][..], Mem::data);
+        let mpeg4 =
+            codec::identify(&t.codec_id, &t.codec_private, 0).0 == crate::codecpar::CODEC_MPEG4;
+        if !(mpeg4 && p.dts != NOPTS && codec::mpeg4_first_vop_is_b(data)) {
+            p.pts = NOPTS;
+        }
     }
 
     /// Codec delay shift, dts, skip/discard samples.
@@ -1041,8 +1069,25 @@ impl Mkv {
     ) {
         let ti = p.track as usize;
         let t = &self.tracks[ti];
-        p.pts = pts.saturating_sub(t.delay_ticks);
+        p.pts = if pts == NOPTS {
+            NOPTS
+        } else {
+            pts.saturating_sub(t.delay_ticks)
+        };
         p.duration = dur;
+        // FFmpeg parses MP3 fully in Matroska: the packet duration is the frame's own sample count, rounded down
+        // to ticks, whatever DefaultDuration or BlockDuration say (measured with 9.1).
+        if t.codec_id == "A_MPEG/L3"
+            && let Some(n) = codec::frame_samples(
+                &t.codec_id,
+                &t.codec_private,
+                p.data.as_ref().map_or(&[][..], Mem::data),
+            )
+            && t.sample_rate > 0.0
+        {
+            let ns = n as f64 * 1e9 / t.sample_rate;
+            p.duration = (ns / self.timestamp_scale.max(1) as f64).floor() as i64;
+        }
         p.dts = if t.kind == Kind::Video { NOPTS } else { p.pts };
         if t.kind == Kind::Audio {
             if t.codec_delay_ns > 0 && self.first_packet[ti] {
@@ -1119,10 +1164,8 @@ impl Mkv {
                 let n = frames.len();
                 let t = &self.tracks[lace.ti];
                 lace.block_dur = ex.duration.or_else(|| {
-                    t.default_duration_ns.map(|d| {
-                        (d as i128 * n as i128 / self.timestamp_scale as i128).min(i64::MAX as i128)
-                            as i64
-                    })
+                    t.default_duration_ns
+                        .map(|d| default_block_duration(d, n as i128, self.timestamp_scale))
                 });
                 let key = !ex.has_reference;
                 let mut addition = ex.addition;
@@ -1134,6 +1177,7 @@ impl Mkv {
                         p.data.as_ref().map_or(&[][..], Mem::data),
                     );
                     self.finish(&mut p, pts, dur, i, n, ex.discard_padding_ns);
+                    self.vfw_times(&mut p);
                     if key {
                         p.flags |= PKT_KEY;
                     } else {
@@ -1236,7 +1280,7 @@ impl Mkv {
 
 impl Mkv {
     /// Applies discard and the post-seek drop rule; None = dropped (memory released).
-    fn deliver(&mut self, ctx: &mut Ctx, p: Packet) -> Option<Packet> {
+    fn deliver(&mut self, ctx: &mut Ctx, mut p: Packet) -> Option<Packet> {
         let ti = p.track as usize;
         let mut drop = self.discard[ti];
         if !drop && let Some(s) = self.skip_to_key {
@@ -1245,6 +1289,17 @@ impl Mkv {
             if ti == s && p.key() && (p.pos < 0 || p.pos as u64 >= self.skip_pos) {
                 self.skip_to_key = None;
             } else if self.tracks[ti].kind != Kind::Subtitle {
+                drop = true;
+            }
+        }
+        if !drop && let Some(w) = self.mlp_wait.get_mut(ti).and_then(Option::as_mut) {
+            let data = p.data.as_ref().map_or(&[][..], Mem::data);
+            let first = *w.first.get_or_insert((p.pts, p.dts, p.pos));
+            if codec::mlp_major_sync(data) || w.dropped >= MLP_WAIT_MAX {
+                (p.pts, p.dts, p.pos) = first;
+                self.mlp_wait[ti] = None;
+            } else {
+                w.dropped += 1;
                 drop = true;
             }
         }
@@ -1594,41 +1649,64 @@ impl Mkv {
 impl Mkv {
     /// (cluster position, landing keyframe's block data position or 0 = the cluster's first keyframe) for a
     /// seek on track ti (loads the index; moves the reader).
+    ///
+    /// FFmpeg's rule (avformat_seek_file falls back to av_seek_frame, Matroska has no read_seek2; measured with
+    /// 9.1): the direction is backward when ts is further from min_ts than from max_ts ([`backward`]). The target
+    /// is raised to the first index entry. Backward lands on the last keyframe at or before ts; forward on the
+    /// first at or after it, and when there is none, on the last at or before it (avformat_seek_file's retry).
+    /// With Cues the index is the Cues; without, every keyframe (the scan keeps each cluster's first, a walk over
+    /// block headers finds the rest).
     fn seek_target(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<(u64, u64)> {
         let (index, scanned) = self.key_index(ctx, ti)?;
-        let i = index.partition_point(|e| e.0 <= req.ts);
-        let below = i.checked_sub(1).map(|k| index[k]);
-        let pick = match below {
-            Some(b) if b.0 >= req.min_ts => Some(b),
-            _ => index[i..]
-                .iter()
-                .copied()
-                .find(|e| e.0 >= req.min_ts && e.0 <= req.max_ts)
-                .or(below)
-                .or_else(|| index.first().copied()),
-        };
-        let Some(pick) = pick else {
+        let Some(first) = index.first().copied() else {
             return self.first_cluster.map(|c| (c, 0)).ok_or(Error::Data);
         };
-        if !scanned || pick.0 > req.ts {
+        let ts = req.ts.max(first.0);
+        let i = index.partition_point(|e| e.0 <= ts);
+        // ts >= the first entry, so there is one at or before it.
+        let below = index[i - 1];
+        let back = backward(req);
+        if !scanned {
+            let at_or_after = index[index.partition_point(|e| e.0 < ts)..]
+                .first()
+                .copied();
+            let pick = match (back, at_or_after) {
+                (false, Some(a)) => a,
+                _ => below,
+            };
             return Ok((pick.1, 0));
         }
-        // The scan keeps only each cluster's first keyframe; FFmpeg indexes every keyframe it reads and lands
-        // on the last one at or before ts. Walk on from the picked cluster to the first keyframe after ts.
-        let mut best = (pick.1, 0);
-        // Bounded by Limits::max_key_walk_bytes: when it is hit the seek lands on the last keyframe found so far.
+        // The scan keeps only each cluster's first keyframe; FFmpeg indexes every keyframe it reads. Walk on from
+        // the cluster of the last scanned keyframe at or before ts, noting the last keyframe at or before ts and
+        // the first after it. Bounded by Limits::max_key_walk_bytes: when it is hit before a forward seek found
+        // its keyframe, the next scanned cluster at or after ts takes its place.
+        let mut last = (below.1, 0);
+        let mut next: Option<(u64, u64)> = None;
         let cap = ctx.limits.max_key_walk_bytes;
-        self.walk_keys(ctx, pick.1, cap, |t, ts, cpos, at| {
+        self.walk_keys(ctx, below.1, cap, |t, kts, cpos, at| {
             if t != ti {
                 return true;
             }
-            if ts > req.ts {
-                return false;
+            if kts <= ts {
+                if kts == ts {
+                    next = Some((cpos, at));
+                }
+                last = (cpos, at);
+                return kts < ts || back;
             }
-            best = (cpos, at);
-            true
+            next = Some((cpos, at));
+            false
         })?;
-        Ok(best)
+        if back {
+            return Ok(last);
+        }
+        if let Some(n) = next {
+            return Ok(n);
+        }
+        let after = index[index.partition_point(|e| e.0 < ts)..]
+            .first()
+            .copied();
+        Ok(after.map_or(last, |a| (a.1, 0)))
     }
 }
 
@@ -1724,6 +1802,11 @@ impl Demuxer for Mkv {
         self.skip_to_key = if req.any { None } else { wait };
         self.skip_pos = key_pos;
         self.skip_ts = req.any.then_some(req.ts);
+        self.mlp_wait = self
+            .tracks
+            .iter()
+            .map(|t| matches!(t.codec_id.as_str(), "A_TRUEHD" | "A_MLP").then(MlpWait::default))
+            .collect();
         ctx.reader.seek(target)?;
         self.last_good = target;
         Ok(())
@@ -2093,4 +2176,25 @@ fn parse_video(b: &[u8]) -> Result<VideoHdr> {
         }
     }
     Ok(v)
+}
+
+/// After a seek FFmpeg's TrueHD/MLP parser starts out of sync: it outputs nothing until an access unit with a
+/// major sync, which then carries the pts, dts and byte position of the first frame read after the seek
+/// (measured with 9.1 on Matroska TrueHD). A frame that does not come is not waited for past MLP_WAIT_MAX frames
+/// (major syncs are at most 128 access units apart).
+#[derive(Clone, Copy, Debug, Default)]
+struct MlpWait {
+    first: Option<(i64, i64, i64)>,
+    dropped: u32,
+}
+
+const MLP_WAIT_MAX: u32 = 1024;
+
+/// A block's duration from DefaultDuration (ns per frame) times its frames, in TimestampScale ticks. FFmpeg 9.1
+/// rescales to the track time base rounding to the nearest tick, halves away from zero (24000/1001 fps at 1 ms:
+/// 42, not the 41 truncating gave in 9.0).
+fn default_block_duration(default_ns: u64, frames: i128, timestamp_scale: u64) -> i64 {
+    let scale = timestamp_scale.max(1) as i128;
+    let ns = default_ns as i128 * frames;
+    ((ns + scale / 2) / scale).min(i64::MAX as i128) as i64
 }

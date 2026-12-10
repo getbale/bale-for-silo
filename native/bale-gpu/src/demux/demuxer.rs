@@ -218,6 +218,15 @@ pub struct SeekRequest {
     pub any: bool,
 }
 
+/// The direction FFmpeg's avformat_seek_file takes for a container without read_seek2 (Matroska, MPEG-TS): it
+/// calls av_seek_frame with AVSEEK_FLAG_BACKWARD when ts is further from min_ts than from max_ts (unsigned
+/// distances, so INT64_MIN/INT64_MAX ends count as far). av_seek_frame(BACKWARD) is (INT64_MIN, ts, ts):
+/// backward; the wrapper's forward seek (min between the position and ts, max INT64_MAX): forward.
+pub fn backward(req: &SeekRequest) -> bool {
+    (req.ts as u64).wrapping_sub(req.min_ts as u64)
+        > (req.max_ts as u64).wrapping_sub(req.ts as u64)
+}
+
 /// What a demuxer works with: the source, the caller's allocator, the limits and the shared counters.
 pub struct Ctx {
     pub reader: Reader,
