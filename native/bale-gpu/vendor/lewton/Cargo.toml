@@ -1,0 +1,35 @@
+# Vendored for Bale from lewton 0.10.2 (https://github.com/RustAudio/lewton, commit 9e377e1),
+# MIT OR Apache-2.0, with Bale's 4 patches on top:
+#   1. Make cargo test build on current stable Rust
+#   2. Bound codebook sizes before allocating in read_codebook
+#   3. Reject codebook lookup type 2
+#   4. Check comment header lengths against the packet before allocating
+# Dev-dependencies, examples, workspace members and optional ogg/async_ogg features are left out.
+[package]
+name = "lewton"
+version = "0.10.2"
+authors = ["est31 <MTest31@outlook.com>"]
+description = "Pure Rust vorbis decoder"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/RustAudio/lewton"
+readme = "README.md"
+edition = "2015"
+
+[lib]
+name = "lewton"
+
+[dependencies]
+byteorder = "1.0"
+tinyvec = { version = "1.0", features = ["alloc"] }
+
+# The vendored 2015-edition code predates these lints; keep bale_gpu's -D warnings builds clean.
+[lints.rust]
+deprecated = "allow"
+dead_code = "allow"
+bare_trait_objects = "allow"
+unexpected_cfgs = "allow"
+unused_imports = "allow"
+unused_macros = "allow"
+unused_variables = "allow"
+non_camel_case_types = "allow"
+mismatched_lifetime_syntaxes = "allow"

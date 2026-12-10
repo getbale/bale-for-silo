@@ -302,6 +302,16 @@ the sample size to STREAMINFO decode with the stream's depth, and 32-bit FLAC de
 channel); modified files carry a "Modified for Bale" note and the copy's `readme.md` lists the changes. `claxon` is
 distributed under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`.
 
+## lewton
+
+`bale_gpu.dll`'s Vorbis decoder (`native/bale-gpu/src/vorbis.rs`) statically links the
+[lewton](https://github.com/RustAudio/lewton) **0.10.2** Rust crate (commit `9e377e1`, `default-features = false`),
+copyright est31 and contributors, in a modified copy vendored at `native/bale-gpu/vendor/lewton` (with its
+`LICENSE` file). Bale's patches bound codebook sizes before allocating in `read_codebook`, reject codebook lookup
+type 2, check comment header lengths against the packet before allocating, and fix `cargo test` on current stable
+Rust. `lewton` is dual-licensed under **MIT OR Apache-2.0**; the full text of the Apache License 2.0 is packaged
+as `Licenses/FFmpegInteropX.txt`.
+
 ## opus-pure
 
 `bale_gpu.dll`'s Opus decoder (`native/bale-gpu/src/opus.rs`) statically links the
