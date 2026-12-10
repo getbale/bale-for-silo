@@ -298,6 +298,10 @@ internal static class FfmpegSource
         config.FFmpegOptions["bale_d3d11va_pool_from_stream"] = pool ? "1" : "0";
         // Wrapper bale.82: logs "Bale d3d12va probe" per hardware video stream (D3D12 video decode support); decodes as before.
         if (tuning.D3d12Probe) config.FFmpegOptions["bale_d3d12va_probe"] = "1";
+        // Wrapper bale.126: caller stacks of the source's first N Starts and of stream switches (debug).
+        if (tuning.StartStack is { } stack) config.FFmpegOptions["bale_debug_start_stack"] = stack.ToString(CultureInfo.InvariantCulture);
+        // Wrapper bale.125: shadow comparison of bale_gpu's video codec parameters against FFmpeg's (logs only).
+        if (tuning.CodecPar) config.FFmpegOptions["bale_codecpar"] = "1";
         if (softwareVideo)
         {
             ApplyDecodeTuning(config, new(tuning.DecodeAheadFrames, tuning.Dav1dMaxFrameDelay));

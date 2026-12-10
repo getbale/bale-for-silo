@@ -610,6 +610,8 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["vorbis"] = tuning.VorbisDecoder ? "on" : "default",
         ["dvdsub"] = tuning.DvdSubDecoder ? "on" : "default",
         ["dvbsub"] = tuning.DvbSubDecoder ? "on" : "default",
+        ["startstack"] = tuning.StartStack?.ToString(CultureInfo.InvariantCulture) ?? "default",
+        ["codecpar"] = tuning.CodecPar ? "on" : "default",
         ["alac"] = tuning.AlacDecoder ? "on" : "default",
         ["mp2"] = tuning.Mp2Decoder ? "on" : "default",
         ["pcm"] = tuning.PcmDecoder ? "on" : "default",
@@ -779,6 +781,33 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.True(player.IndexOf("var dvdSubDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.DvdSubDecoder", StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvdsub"] = "default" }, out _); }
+    }
+
+    [Fact]
+    public void StartStackAndCodecParParseDescribeClearAndSetTheWrapperKeys()
+    {
+        // Wrapper bale.126 bale_debug_start_stack=N (1..64) and bale.125 bale_codecpar=1: debug opt-ins, release leaves both unset.
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["startstack"] = "20", ["codecpar"] = "on" }, out var set));
+            Assert.Equal(20, set.StartStack);
+            Assert.True(set.CodecPar);
+            Assert.Equal("readahead=default readsize=default prefetch=default startstack=20 codecpar=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var bad in new[] { ("startstack", "65"), ("startstack", "-1"), ("startstack", "on"), ("codecpar", "1"), ("codecpar", "") })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { [bad.Item1] = bad.Item2 }, out var rejected), bad.ToString());
+                Assert.Same(before, rejected);
+            }
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["startstack"] = "0", ["codecpar"] = "off" }, out var cleared));
+            Assert.Null(cleared.StartStack);
+            Assert.False(cleared.CodecPar);
+            Assert.DoesNotContain("startstack", cleared.Description);
+            Assert.DoesNotContain("codecpar", cleared.Description);
+            Assert.Contains("[startstack=0..64|default]", DebugFfmpegInputTuning.Usage);
+            Assert.Contains("[codecpar=on|off|default]", DebugFfmpegInputTuning.Usage);
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["startstack"] = "default", ["codecpar"] = "default" }, out _); }
     }
 
     [Fact]
