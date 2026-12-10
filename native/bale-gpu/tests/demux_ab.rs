@@ -1,12 +1,14 @@
-//! A/B of bale_demux against ffprobe 9.0.2 on the synthetic fixtures in tests/data/demux (Matroska/WebM, made by
-//! gen.sh, which also wrote the ffprobe references) and tests/data/demux_ts (MPEG-TS/M2TS, made by gen.sh there;
-//! references by refs.sh). Drives the C ABI as the wrapper will: callbacks over an in-memory source
+//! A/B of bale_demux against ffprobe 9.1 (FFmpeg 74e43935, the wrapper's build) on the synthetic fixtures in
+//! tests/data/demux (Matroska/WebM, made by gen.sh, references by refs.sh) and tests/data/demux_ts (MPEG-TS/M2TS,
+//! made by gen.sh there; references by refs.sh). Drives the C ABI as the wrapper will: callbacks over an in-memory source
 //! (seekable and forward-only) and a caller allocator.
 //!
 //! Compared: every packet (stream, pts, duration, size, key, CRC32, pos, skip/discard samples, interleaving), the
 //! forward-only run against the seekable one, the first 12 packets after av_seek_frame(BACKWARD) to 0.5 s and
-//! 1.5 s (more targets on the Cues-less nocues_gops.mkv), and the stream/format fields the wrapper reads. Video dts is not compared (Matroska has none; FFmpeg's
-//! generic layer guesses it); MPEG-TS dts is compared. The known, deliberate differences are listed in `expected_difference`.
+//! 1.5 s (more targets on the Cues-less nocues_gops.mkv), the wrapper's forward and backward avformat_seek_file
+//! calls (seek3.tsv), and the stream/format fields the wrapper reads. Matroska video dts is not compared (Matroska
+//! has none; FFmpeg's generic layer guesses it); MPEG-TS dts is compared. The known differences are
+//! listed in `expected_difference`.
 use bale_gpu::codecpar::{BaleContainerVideo, BaleVideoParams, PARAMS_SIZE_1};
 use bale_gpu::demux::ffi::*;
 use std::ffi::{CStr, c_void};
@@ -265,19 +267,8 @@ fn opt(s: &str) -> Option<i64> {
 
 /// The documented differences (bale_demux.h, the A/B report). Returns a reason when (file, stream, field) may
 /// differ for this packet.
-fn expected_difference(
-    file: &str,
-    codec: &str,
-    field: &str,
-    last_of_stream: bool,
-) -> Option<&'static str> {
+fn expected_difference(file: &str, codec: &str, field: &str) -> Option<&'static str> {
     match (codec, field) {
-        // FFmpeg's MP3 parser replaces the last block's BlockDuration with the frame duration; we keep the
-        // container's (the decoder trims with discard_padding either way).
-        ("mp3", "duration") if last_of_stream => Some("MP3 BlockDuration"),
-        // Matroska VFW (V_MS/VFW/FOURCC): FFmpeg reads the block timestamps as dts and leaves the pts of some
-        // frames unset; bale_demux hands out the block timestamp as pts (bale_demux.h).
-        ("mpeg4", "pts") if file.contains("vfw_") => Some("VFW pts"),
         // Millisecond timestamps remuxed into MPEG-TS (2970/3060-tick steps): FFmpeg's packet duration is one frame
         // at the SPS frame rate, bale_demux's the smallest dts step (the stream timings still match, see timing.tsv).
         ("h264", "duration") if file.contains("ms_jitter") => Some("TS ms-jitter frame duration"),
@@ -316,7 +307,6 @@ fn packets_match_ffprobe() {
         for (i, (p, r)) in ours.iter().zip(&reference).enumerate() {
             let stream: u32 = r[0].parse().unwrap();
             assert_eq!(p.stream, stream, "{name}#{i}: interleaving");
-            let last = !reference[i + 1..].iter().any(|x| x[0] == r[0]);
             let codec = codecs[stream as usize].as_str();
             // MPEG-TS references carry dts (column 10).
             let dts = r
@@ -339,7 +329,7 @@ fn packets_match_ffprobe() {
                 ("dts", format!("{:?}", p.dts), dts),
             ];
             for (field, us, ff) in fields {
-                if us != ff && expected_difference(&name, codec, field, last).is_none() {
+                if us != ff && expected_difference(&name, codec, field).is_none() {
                     panic!("{name}#{i} stream {stream} ({codec}) {field}: ours {us}, ffprobe {ff}");
                 }
             }
@@ -383,69 +373,110 @@ fn seek_matches_ffprobe() {
                 OK,
                 "{name}"
             );
-            if name.starts_with("demux_ts/") {
-                // FFmpeg's MPEG-TS seek is not keyframe-exact: it lands on the first PES at or after the target and
-                // its first video packets need not be keyframes. bale_demux lands on the seek track's last keyframe
-                // at or before the target (bale_demux.h), so it starts earlier: ffprobe's packets must all follow,
-                // in order per stream, within a few frames. FFmpeg's first packet after a seek can be a partial access
-                // unit glued to the next one (PES starting mid-unit): packets the full read never has are skipped.
-                let full: std::collections::HashSet<(u32, Option<i64>, String)> =
-                    tsv(&name, "packets")
-                        .iter()
-                        .map(|r| (r[0].parse().unwrap(), opt(&r[1]), r[5].clone()))
-                        .collect();
-                let got: Vec<Pkt> = (0..want.len() + 48).filter_map(|_| d.next()).collect();
-                let first = got
-                    .iter()
-                    .find(|p| p.stream == 0)
-                    .expect("video after seek");
-                assert!(first.key, "{name}: seek {sec}: lands on a keyframe");
-                assert!(
-                    first.pts.unwrap() <= ts.max(d.track(0).start_time),
-                    "{name}: seek {sec}: keyframe at or before the target"
-                );
-                for s in 0..d.format().nb_tracks {
-                    let ours: Vec<(Option<i64>, String)> = got
-                        .iter()
-                        .filter(|p| p.stream == s)
-                        .map(|p| (p.pts, format!("{:08x}", p.crc)))
-                        .collect();
-                    let theirs: Vec<(Option<i64>, String)> = want
-                        .iter()
-                        .filter(|w| w.0 == s && full.contains(&(w.0, w.1, w.3.clone())))
-                        .map(|w| (w.1, w.3.clone()))
-                        .collect();
-                    if theirs.is_empty() {
-                        continue;
-                    }
-                    let at = ours.iter().position(|o| *o == theirs[0]);
-                    let at = at.unwrap_or_else(|| {
-                        panic!("{name}: seek {sec} stream {s}: {:?} not reached", theirs[0])
-                    });
-                    let n = theirs.len().min(ours.len() - at);
-                    assert_eq!(
-                        ours[at..at + n],
-                        theirs[..n],
-                        "{name}: seek {sec} stream {s}"
-                    );
-                }
-                continue;
-            }
-            let mut got: Vec<(u32, Option<i64>, bool, String)> = (0..want.len())
+            // MPEG-TS too: FFmpeg's timestamp search lands where bale_demux's does (no keyframe wait, a cut access
+            // unit glued to the next one), so the packets match from the first on.
+            let got: Vec<(u32, Option<i64>, bool, String)> = (0..want.len())
                 .filter_map(|_| d.next())
                 .map(|p| (p.stream, p.pts, p.key, format!("{:08x}", p.crc)))
                 .collect();
-            if name.contains("vfw_") {
-                // VFW (stream 0): FFmpeg leaves some pts unset (expected_difference); the rest must match.
-                for (g, w) in got.iter_mut().zip(&want) {
-                    if w.1.is_none() && g.0 == 0 {
-                        g.1 = None;
-                    }
-                }
-            }
             assert_eq!(got, want, "{name}: seek {sec}");
         }
     }
+}
+
+/// The wrapper's seek calls (tests/data/*/seek3.tsv, written by refs.sh with seekref.c against FFmpeg 9.1):
+/// avformat_seek_file on the video stream, forward (min between the position and ts, max INT64_MAX) and backward
+/// (INT64_MIN, ts), each from a fresh open; the packets after the landing must be FFmpeg's, field for field.
+#[test]
+fn wrapper_seeks_match_ffmpeg() {
+    let mut cases = 0;
+    for name in fixtures() {
+        let reference = tsv(&name, "seek3");
+        let ts_file = name.starts_with("demux_ts/");
+        let mut keys: Vec<[String; 5]> = Vec::new();
+        for r in &reference {
+            let k = [
+                r[0].clone(),
+                r[1].clone(),
+                r[2].clone(),
+                r[3].clone(),
+                r[4].clone(),
+            ];
+            if !keys.contains(&k) {
+                keys.push(k);
+            }
+        }
+        assert!(!keys.is_empty(), "{name}: no seek3 references");
+        for k in &keys {
+            let rows: Vec<&Vec<String>> = reference.iter().filter(|r| r[..5] == k[..]).collect();
+            let mut d = Demux::open(fixture(&name), false);
+            let n = d.format().nb_tracks;
+            let pic: Vec<bool> = (0..n).map(|i| d.track(i).flags & 1 != 0).collect();
+            let codecs: Vec<String> = (0..n)
+                .map(|i| {
+                    // SAFETY: static NUL-terminated name.
+                    unsafe { CStr::from_ptr(d.track(i).codec_name) }
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect();
+            let video = (0..n)
+                .find(|&i| d.track(i).kind == 0 && !pic[i as usize])
+                .unwrap_or(0);
+            let (min, ts, max): (i64, i64, i64) = (
+                k[2].parse().unwrap(),
+                k[3].parse().unwrap(),
+                k[4].parse().unwrap(),
+            );
+            // SAFETY: live handle.
+            let r = unsafe { bale_demux_seek(d.h, video as i32, min, ts, max, 0) };
+            assert_eq!(r, OK, "{name} {k:?}");
+            if rows.len() == 1 && rows[0][5] == "fail" {
+                // FFmpeg's forward seek fails when no keyframe is at or after min_ts (both its tries); bale_demux
+                // lands on the last keyframe at or before ts instead (bale_demux.h).
+                let first = std::iter::from_fn(|| d.next())
+                    .find(|p| p.stream == video)
+                    .expect("video after the seek");
+                assert!(first.key && first.pts.unwrap() <= ts, "{name} {k:?}");
+                cases += 1;
+                continue;
+            }
+            // FFmpeg queues the cover art again after a seek; the seam reads it with bale_demux_read_attachment.
+            let want: Vec<&&Vec<String>> = rows
+                .iter()
+                .filter(|r| !pic[r[5].parse::<usize>().unwrap()])
+                .collect();
+            let got: Vec<Pkt> = (0..want.len()).filter_map(|_| d.next()).collect();
+            assert_eq!(got.len(), want.len(), "{name} {k:?}: packet count");
+            for (i, (p, w)) in got.iter().zip(&want).enumerate() {
+                let stream: u32 = w[5].parse().unwrap();
+                assert_eq!(p.stream, stream, "{name} {k:?}#{i}: interleaving");
+                let codec = codecs[stream as usize].as_str();
+                let mut fields = vec![
+                    ("pts", format!("{:?}", p.pts), format!("{:?}", opt(&w[6]))),
+                    ("duration", p.duration.to_string(), w[8].clone()),
+                    ("size", p.size.to_string(), w[9].clone()),
+                    ("key", (p.key as u8).to_string(), w[10].clone()),
+                    ("crc", format!("{:08x}", p.crc), w[11].clone()),
+                    ("pos", p.pos.to_string(), w[12].clone()),
+                ];
+                // Matroska video has no dts (FFmpeg's generic layer guesses one); MPEG-TS stores it.
+                if ts_file || d.track(stream).kind != 0 {
+                    fields.push(("dts", format!("{:?}", p.dts), format!("{:?}", opt(&w[7]))));
+                }
+                for (field, us, ff) in fields {
+                    if us != ff && expected_difference(&name, codec, field).is_none() {
+                        panic!(
+                            "{name} {k:?}#{i} stream {stream} ({codec}) {field}: ours {us}, FFmpeg {ff}"
+                        );
+                    }
+                }
+            }
+            cases += 1;
+        }
+    }
+    eprintln!("compared {cases} wrapper seeks");
+    assert!(cases > 100, "{cases}");
 }
 
 #[test]
