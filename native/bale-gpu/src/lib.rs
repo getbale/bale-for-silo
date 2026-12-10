@@ -41,6 +41,7 @@ pub mod mpa;
 pub mod opus;
 #[cfg(windows)]
 mod panel;
+pub mod pcm;
 #[cfg(feature = "debug-probes")]
 pub mod png;
 pub mod subs;
