@@ -190,6 +190,10 @@ pub struct OutPacket {
     pub data: Vec<u8>,
 }
 
+/// After a seek, TrueHD frames are dropped while waiting for a major sync, at most this many (major syncs are
+/// at most 128 access units apart).
+const MLP_WAIT_MAX: u32 = 1024;
+
 /// Per-stream parsing state (the public part is [`Track`]).
 #[derive(Default)]
 pub struct StreamState {
@@ -211,6 +215,8 @@ pub struct StreamState {
     held: Option<OutPacket>,
     au: AuSplitter,
     sniffed: bool,
+    /// TrueHD after a seek: waiting for a major sync, with the first frame's (pts, pos) and the frames dropped.
+    mlp_wait: Option<(Option<(i64, i64)>, u32)>,
 }
 
 /// State the duration estimate's tail parse sets aside ([`Parser::save_transient`]).
@@ -225,6 +231,7 @@ pub struct Transient {
 
 struct StreamTransient {
     frame_dur: i64,
+    mlp_wait: Option<(Option<(i64, i64)>, u32)>,
     carry: Vec<u8>,
     next_pts: i64,
     held: Option<OutPacket>,
@@ -502,7 +509,9 @@ impl Parser {
             self.recycle(p.data);
         }
         for i in 0..self.st.len() {
+            let truehd = self.tracks.get(i).is_some_and(|t| t.codec == Codec::TrueHd);
             let s = &mut self.st[i];
+            s.mlp_wait = truehd.then_some((None, 0));
             s.carry.clear();
             self.budget.shrink(&mut s.carry);
             s.next_pts = NOPTS;
@@ -566,6 +575,7 @@ impl Parser {
             .iter_mut()
             .map(|s| StreamTransient {
                 frame_dur: s.frame_dur,
+                mlp_wait: s.mlp_wait.take(),
                 carry: std::mem::take(&mut s.carry),
                 next_pts: std::mem::replace(&mut s.next_pts, NOPTS),
                 held: s.held.take(),
@@ -602,6 +612,7 @@ impl Parser {
         self.out = out;
         for (s, t) in self.st.iter_mut().zip(st) {
             s.frame_dur = t.frame_dur;
+            s.mlp_wait = t.mlp_wait;
             s.carry = t.carry;
             s.next_pts = t.next_pts;
             s.held = t.held;
@@ -1358,6 +1369,21 @@ impl Parser {
             i += f.len;
             if *estimating {
                 continue;
+            }
+            // After a seek FFmpeg's TrueHD parser outputs nothing until an access unit with a major sync, which
+            // takes the first frame's pts and pos; the frames after it run on from there (measured with 9.1).
+            let (mut fpts, mut fpos) = (fpts, fpos);
+            if let Some((first, dropped)) = &mut s.mlp_wait {
+                let (p0, q0) = *first.get_or_insert((fpts, fpos));
+                if !es::mlp_major_sync(frame) && *dropped < MLP_WAIT_MAX {
+                    *dropped += 1;
+                    continue;
+                }
+                s.mlp_wait = None;
+                (fpts, fpos) = (p0, q0);
+                if fpts != NOPTS {
+                    s.next_pts = add_stable(fpts, f.samples as i64, rate as i64);
+                }
             }
             let pkt = OutPacket {
                 stream: si,

@@ -1,36 +1,30 @@
-//! Seeking without an index: bisection over byte offsets on PES timestamps, then a keyframe search.
+//! Seeking without an index, as FFmpeg's generic timestamp search does it for MPEG-TS (behaviour measured with
+//! ffprobe/libavformat 9.1 and read from its documentation and observable results; no code taken):
+//!
+//! - A timestamp probe demuxes from a byte offset (rounded up to the packet grid, everything in flight dropped)
+//!   and returns the first packet of the seek track that has a dts and a byte position at or after that offset.
+//! - The search brackets the target between the first packet of the file and the last one (found by stepping
+//!   back from the end in doubling windows from 1 KiB), then interpolates the byte offset, falls back to
+//!   bisection when an interpolation did not move the bracket, and to a linear step after that, until the
+//!   bracket closes.
+//! - It lands on the bracket's upper end (first probed packet with dts at or after the target) for a forward
+//!   seek, on its lower end (dts at or before it) for a backward one. Reading then starts at that packet's
+//!   transport packet with nothing in flight, and nothing is dropped: the first packets need not be keyframes.
 
-use super::es::{self, Codec};
-use super::parser::pes_header;
-use super::reader::{READ_BUFFER, SEEK_CHUNK};
 use super::{Error, NOPTS, SeekMode, Source, TsDemuxer};
 
-/// Bisection stops when the bracket is this small, then scans linearly.
-const WINDOW: u64 = 64 * 1024;
-/// A high-rate video PES can be several hundred KB: a probe scans this far for the next PES start.
-const PROBE_LIMIT: u64 = 8 << 20;
-/// The backward keyframe search doubles its window up to this (~13 s of 40 Mbit/s Blu-ray).
-const BACK_LIMIT: u64 = 64 << 20;
-/// Payload bytes looked at for the keyframe test (an encoder SEI can push the IDR slice past the
-/// first transport packet).
-const KEY_PEEK: usize = 4096;
-
-/// A PES start found by a probe.
-#[derive(Clone, Copy, Debug)]
-struct PesAt {
-    off: u64,
-    /// dts, else pts (the bisection key; monotonic in decode order).
-    t: i64,
-    /// pts, else dts (the keyframe test against the target).
-    pts: i64,
-    key: bool,
-}
+/// One probe reads at most this much past its start (FFmpeg's has no bound; a track this sparse cannot be
+/// placed by its timestamps anyway).
+const PROBE_LIMIT: u64 = 64 << 20;
+/// The search gives up after this many probes (a well-formed file needs a few dozen).
+const MAX_PROBES: u32 = 4096;
 
 impl<S: Source> TsDemuxer<S> {
     /// Seeks on `track` (None: the first video track, else the first track) to `ts` in 90 kHz.
-    /// The next `read_packet` returns packets from the landing point on.
+    /// The next `read_packet` returns packets from the landing point on. On an error the demuxer reads on
+    /// exactly where it was.
     pub fn seek(&mut self, track: Option<usize>, ts: i64, mode: SeekMode) -> Result<(), Error> {
-        // Bisection needs the size: a seekable source without one cannot seek.
+        // The search needs the size: a seekable source without one cannot seek.
         if !self.rd.seekable() || self.rd.size().is_none() {
             return Err(Error::Seek);
         }
@@ -40,184 +34,173 @@ impl<S: Source> TsDemuxer<S> {
             Some(_) => return Err(Error::Data("no such track")),
             None => tracks.iter().position(|t| t.codec.is_video()).unwrap_or(0),
         };
-        let codec = self.parser.tracks[track].codec;
-        self.rd.chunk = SEEK_CHUNK;
-        let land = self.find_landing(track, ts, mode);
-        self.rd.chunk = READ_BUFFER;
-        let land = land?;
         if let Some(p) = self.current.take() {
             self.parser.recycle(p.data);
         }
+        // The probes run the parser: set its state aside, so a failed seek can put it back.
+        let saved = self.parser.save_transient();
+        let (next, eof) = (self.next, self.eof);
+        self.rd.chunk = super::reader::SEEK_CHUNK;
+        let land = self.search(track, ts, mode == SeekMode::Backward);
+        self.rd.chunk = super::reader::READ_BUFFER;
         self.parser.reset();
-        self.next = land;
+        self.parser.restore_transient(saved);
+        match land {
+            Ok(Some(pos)) => {
+                self.parser.reset();
+                self.next = pos;
+                self.eof = false;
+                Ok(())
+            }
+            Ok(None) => {
+                self.next = next;
+                self.eof = eof;
+                Err(Error::Data("no timestamps to seek on"))
+            }
+            Err(e) => {
+                self.next = next;
+                self.eof = eof;
+                Err(e)
+            }
+        }
+    }
+
+    /// The landing offset, None when the track has no timestamp where the search looks.
+    fn search(&mut self, track: usize, target: i64, backward: bool) -> Result<Option<u64>, Error> {
+        let size = self.rd.size().ok_or(Error::Seek)? as i64;
+        let mut probes = 0u32;
+        let mut probe = |d: &mut Self, pos: &mut i64, limit: i64| -> Result<i64, Error> {
+            probes += 1;
+            if probes > MAX_PROBES {
+                return Ok(NOPTS);
+            }
+            d.probe_dts(track, pos, limit)
+        };
+        let mut pos_min = self.first_offset as i64;
+        let mut ts_min = probe(self, &mut pos_min, i64::MAX)?;
+        if ts_min == NOPTS {
+            return Ok(None);
+        }
+        if ts_min >= target {
+            return Ok(Some(pos_min as u64));
+        }
+        // The last packet: step back from the end until a probe finds one, then on to the very last.
+        let mut step = 1024i64;
+        let mut pos_max = size - 1;
+        let mut ts_max;
+        loop {
+            let limit = pos_max;
+            pos_max = (pos_max - step).max(0);
+            ts_max = probe(self, &mut pos_max, limit)?;
+            step += step;
+            if ts_max != NOPTS || 2 * limit <= step {
+                break;
+            }
+        }
+        if ts_max == NOPTS {
+            return Ok(None);
+        }
+        loop {
+            let mut p = pos_max + 1;
+            let t = probe(self, &mut p, i64::MAX)?;
+            if t == NOPTS || p <= pos_max {
+                break;
+            }
+            ts_max = t;
+            pos_max = p;
+            if p >= size {
+                break;
+            }
+        }
+        let mut pos_limit = pos_max;
+        if ts_max <= target {
+            return Ok(Some(pos_max as u64));
+        }
+        if ts_min >= ts_max {
+            return Ok(None);
+        }
+        let mut no_change = 0;
+        while pos_min < pos_limit {
+            let mut pos = match no_change {
+                0 => {
+                    // Interpolate, less the bracket's slack (the distance a probe reads past its start).
+                    let slack = pos_max - pos_limit;
+                    rescale(target - ts_min, pos_max - pos_min, ts_max - ts_min) + pos_min - slack
+                }
+                1 => (pos_min + pos_limit) >> 1,
+                _ => pos_min,
+            };
+            if pos <= pos_min {
+                pos = pos_min + 1;
+            } else if pos > pos_limit {
+                pos = pos_limit;
+            }
+            let start = pos;
+            let t = probe(self, &mut pos, i64::MAX)?;
+            no_change = if pos == pos_max { no_change + 1 } else { 0 };
+            if t == NOPTS {
+                return Ok(None);
+            }
+            if target <= t {
+                pos_limit = start - 1;
+                pos_max = pos;
+                ts_max = t;
+            }
+            if target >= t {
+                pos_min = pos;
+                ts_min = t;
+            }
+        }
+        Ok(Some(if backward { pos_min } else { pos_max } as u64))
+    }
+
+    /// A timestamp probe: demuxes from `*pos` rounded up to the transport packet grid, with nothing in flight,
+    /// and returns the dts of the first packet of `track` with a dts and a position at or after `*pos` (which
+    /// it then holds). Reads on while the last packet's position (-1 for packets without one) is below
+    /// `limit`. NOPTS when none is found (end of data, the limit, or PROBE_LIMIT bytes read).
+    fn probe_dts(&mut self, track: usize, pos: &mut i64, limit: i64) -> Result<i64, Error> {
+        let ps = self.packet_size as i64;
+        let grid = self.first_offset as i64 % ps;
+        let mut at = (*pos + ps - 1 - grid).div_euclid(ps) * ps + grid;
+        at = at.max(0);
+        self.parser.reset();
+        self.next = at as u64;
         self.eof = false;
-        self.wait_key =
-            (mode == SeekMode::Keyframe && codec.is_video()).then_some(super::WaitKey {
-                track,
-                land: land as i64,
-                t0: NOPTS,
-                bytes: 0,
-            });
-        Ok(())
+        let start = self.next;
+        while at < limit {
+            let p = match self.next_packet() {
+                Err(Error::Limit) => continue,
+                r => r?,
+            };
+            let Some(p) = p else {
+                return Ok(NOPTS);
+            };
+            let (stream, dts, ppos) = (p.stream, p.dts, p.pos);
+            self.parser.recycle(p.data);
+            if dts != NOPTS && ppos >= 0 && stream == track && ppos >= *pos {
+                *pos = ppos;
+                return Ok(dts);
+            }
+            at = ppos;
+            if self.next - start > PROBE_LIMIT {
+                return Ok(NOPTS);
+            }
+        }
+        Ok(NOPTS)
     }
+}
 
-    fn find_landing(&mut self, track: usize, ts: i64, mode: SeekMode) -> Result<u64, Error> {
-        let pid = self.parser.pid_of(track);
-        let codec = self.parser.tracks[track].codec;
-        let size = self.rd.size().ok_or(Error::Seek)?;
-        let ps = self.packet_size;
-        // Bisection: the first PES start of the track at or after lo has t < target, the one at or
-        // after hi has t >= target (or there is none).
-        let (mut lo, mut hi) = (self.first_offset, size.max(self.first_offset));
-        while hi - lo > WINDOW {
-            let mid = lo + (hi - lo) / 2 / ps * ps;
-            match self.next_pes(mid, pid, PROBE_LIMIT, codec)? {
-                Some(p) if p.t < ts => lo = mid,
-                _ => hi = mid,
-            }
-        }
-        // Linear scan from lo for the first PES with t >= target, noting keyframes on the way.
-        let mut at = lo;
-        let mut last_key = None;
-        let mut land = None;
-        while let Some(p) = self.next_pes(at, pid, size.saturating_sub(at) + ps, codec)? {
-            if p.t >= ts {
-                land = Some(p);
-                break;
-            }
-            // A keyframe counts by its pts: with B-frames its dts can be at or before the target
-            // while it is shown after it (research §9).
-            if p.key && p.pts <= ts {
-                last_key = Some(p.off);
-            }
-            at = p.off + ps;
-        }
-        if mode == SeekMode::Any {
-            return Ok(land.map_or(lo, |p| p.off));
-        }
-        if let Some(p) = land
-            && p.key
-            && p.pts <= ts
-        {
-            return Ok(p.off);
-        }
-        if let Some(k) = last_key {
-            return Ok(k);
-        }
-        // The keyframe is before lo: step back in doubling windows and take the last keyframe PES
-        // before lo whose pts is at or before the target.
-        let mut span = WINDOW;
-        while span <= BACK_LIMIT {
-            let back = lo.saturating_sub(span).max(self.first_offset);
-            let mut a = back;
-            let mut found = None;
-            while let Some(p) = self.next_pes(a, pid, lo.saturating_sub(a) + ps, codec)? {
-                if p.off >= lo {
-                    break;
-                }
-                if p.key && p.pts <= ts {
-                    found = Some(p.off);
-                }
-                a = p.off + ps;
-            }
-            if let Some(f) = found {
-                return Ok(f);
-            }
-            if back == self.first_offset {
-                break;
-            }
-            span *= 2;
-        }
-        // No keyframe at or before the target: the first one after it, else lo.
-        Ok(land.map_or(lo, |p| p.off))
+/// a * b / c rounded to nearest (halves away from zero), in 128 bits.
+fn rescale(a: i64, b: i64, c: i64) -> i64 {
+    if c == 0 {
+        return 0;
     }
-
-    /// The first PES start of `pid` at or after `off` that carries a timestamp, scanning at most
-    /// `limit` bytes. The keyframe test looks at the adaptation field's random_access_indicator and
-    /// at the first KEY_PEEK bytes of the PES payload.
-    fn next_pes(
-        &mut self,
-        off: u64,
-        pid: u16,
-        limit: u64,
-        codec: Codec,
-    ) -> Result<Option<PesAt>, Error> {
-        let ps = self.packet_size;
-        let pre = self.prefix as usize;
-        let mut at = self.first_offset + (off.saturating_sub(self.first_offset)) / ps * ps;
-        let stop = at.saturating_add(limit);
-        let mut found: Option<(PesAt, bool)> = None;
-        let mut head = std::mem::take(&mut self.seek_head);
-        head.clear();
-        while at < stop || found.is_some() {
-            self.rd.seek(at)?;
-            let b = self.rd.peek(ps as usize)?;
-            if b.len() < ps as usize {
-                break;
-            }
-            let mut p = [0u8; 188];
-            p.copy_from_slice(&b[pre..pre + 188]);
-            if p[0] != 0x47 {
-                at = self.resync(at + 1)?;
-                continue;
-            }
-            let ppid = (((p[1] & 0x1F) as u16) << 8) | p[2] as u16;
-            if ppid == pid {
-                let pusi = p[1] & 0x40 != 0;
-                let afc = (p[3] >> 4) & 3;
-                let mut o = 4usize;
-                let rai = afc & 2 != 0 && p[4] > 0 && p[5] & 0x40 != 0;
-                if afc & 2 != 0 {
-                    o += 1 + p[4] as usize;
-                }
-                let pl = if afc & 1 != 0 && o < 188 {
-                    &p[o..]
-                } else {
-                    &[][..]
-                };
-                if found.is_some() {
-                    if pusi {
-                        break;
-                    }
-                    head.extend_from_slice(pl);
-                    if head.len() >= KEY_PEEK {
-                        break;
-                    }
-                } else if pusi && let Some(h) = pes_header(pl) {
-                    let t = if h.dts != NOPTS { h.dts } else { h.pts };
-                    if t != NOPTS {
-                        let t = self.parser.unwrap_ts(t);
-                        let pts = if h.pts != NOPTS {
-                            self.parser.unwrap_ts(h.pts)
-                        } else {
-                            t
-                        };
-                        head.extend_from_slice(&pl[h.payload.min(pl.len())..]);
-                        found = Some((
-                            PesAt {
-                                off: at,
-                                t,
-                                pts,
-                                key: false,
-                            },
-                            rai,
-                        ));
-                        if !codec.is_video() || rai {
-                            break;
-                        }
-                    }
-                }
-            }
-            at += ps;
-            if found.as_ref().is_some_and(|f| at > f.0.off + 512 * 1024) {
-                break;
-            }
-        }
-        let r = found.map(|(mut f, rai)| {
-            f.key = rai || !codec.is_video() || es::video_key(codec, &head);
-            f
-        });
-        self.seek_head = head;
-        Ok(r)
-    }
+    let (a, b, c) = (a as i128, b as i128, c as i128);
+    let n = a * b;
+    let r = if (n < 0) == (c < 0) {
+        (n + c / 2) / c
+    } else {
+        (n - c / 2) / c
+    };
+    r.clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }

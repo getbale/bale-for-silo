@@ -519,14 +519,82 @@ pub fn start_codes(b: &[u8]) -> impl Iterator<Item = usize> + '_ {
     })
 }
 
-/// Keyframe as FFmpeg flags it (measured): H.264 IDR slice, HEVC IRAP, MPEG-1/2 I picture.
+/// Keyframe as FFmpeg flags it (measured): H.264 IDR slice or recovery point ([`h264_key`]), HEVC IRAP, MPEG-1/2 I
+/// picture.
+/// FFmpeg's H.264 parser key frames (9.1, measured): up to the first slice of the access unit, an IDR slice,
+/// or a slice after an SEI with a recovery point (payload type 6). (FFmpeg also flags I pictures of streams
+/// with at most one reference frame, from the SPS/PPS; not done here.)
+fn h264_key(b: &[u8]) -> bool {
+    let mut recovery = false;
+    let starts: Vec<usize> = start_codes(b).take(64).collect();
+    for (k, &s) in starts.iter().enumerate() {
+        match b.get(s + 3).map(|x| x & 0x1F) {
+            Some(5) => return true,
+            Some(1 | 2) => return recovery,
+            Some(6) if !recovery => {
+                let end = starts.get(k + 1).copied().unwrap_or(b.len());
+                recovery = sei_has(&b[(s + 4).min(end)..end], 6);
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Whether an H.264 SEI NAL payload (after the NAL header, emulation prevention still in) carries a message of
+/// `kind`. Reads the message headers only, bounded by the payload.
+fn sei_has(raw: &[u8], kind: u32) -> bool {
+    // Remove emulation prevention bytes (00 00 03) from the part read.
+    let mut rbsp = Vec::with_capacity(raw.len().min(4096));
+    let mut zeros = 0;
+    for &x in raw.iter().take(4096) {
+        if zeros >= 2 && x == 3 {
+            zeros = 0;
+            continue;
+        }
+        zeros = if x == 0 { zeros + 1 } else { 0 };
+        rbsp.push(x);
+    }
+    let mut i = 0;
+    // A message needs at least its type and size bytes before the rbsp trailing bits (0x80).
+    while i + 1 < rbsp.len() && rbsp[i] != 0x80 {
+        let read = |i: &mut usize| -> Option<u32> {
+            let mut v = 0u32;
+            loop {
+                let x = *rbsp.get(*i)?;
+                *i += 1;
+                v = v.saturating_add(x as u32);
+                if x != 0xFF {
+                    return Some(v);
+                }
+            }
+        };
+        let (Some(t), Some(n)) = (read(&mut i), read(&mut i)) else {
+            return false;
+        };
+        if t == kind {
+            return true;
+        }
+        i = i.saturating_add(n as usize);
+    }
+    false
+}
+
+/// Whether a TrueHD/MLP access unit carries a major sync (0xF8726FBA TrueHD, 0xF8726FBB MLP after the 4-byte
+/// access unit header).
+pub fn mlp_major_sync(au: &[u8]) -> bool {
+    au.get(4..8)
+        .is_some_and(|s| s[..3] == [0xF8, 0x72, 0x6F] && s[3] & 0xFE == 0xBA)
+}
+
 pub fn video_key(codec: Codec, b: &[u8]) -> bool {
     match codec {
-        Codec::H264 => start_codes(b).any(|s| b.get(s + 3).map(|x| x & 0x1F) == Some(5)),
+        Codec::H264 => h264_key(b),
+        // IRAP pictures (types 16-23), FFmpeg's HEVC parser key frames.
         Codec::Hevc => start_codes(b).any(|s| {
             b.get(s + 3)
                 .map(|x| (x >> 1) & 0x3F)
-                .is_some_and(|t| (16..=21).contains(&t))
+                .is_some_and(|t| (16..=23).contains(&t))
         }),
         Codec::Mpeg1Video | Codec::Mpeg2Video => {
             for s in start_codes(b) {

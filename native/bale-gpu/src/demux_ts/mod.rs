@@ -1,7 +1,8 @@
 //! MPEG transport stream demuxer: 188-byte TS, 192-byte BDAV/M2TS (and 204-byte) packets, for
 //! the shared `bale_demux` layer. Written from ITU-T H.222.0 | ISO/IEC 13818-1, public Blu-ray
-//! descriptions and the codec specifications; the output follows what ffprobe 9.0.2 reports
-//! (measured in the TS research A/B), never FFmpeg's source.
+//! descriptions and the codec specifications; the output follows what ffprobe 9.0.2 and FFmpeg 9.1
+//! report (measured in the TS research A/B and the 9.1 A/B; for 9.1's seek search and parser cuts
+//! libavformat's source was read for the behaviour, no code copied).
 //!
 //! # Output (matches FFmpeg's mpegts demuxer packet for packet, except where noted)
 //! - Time base 1/90000 for every track. Track order: the PMT ES loops, program by program in PAT
@@ -29,15 +30,13 @@
 //!   (Annex B). MPEG-1/2 sequence header, LATM AudioSpecificConfig, DVB subtitle descriptor.
 //!
 //! # Seeking
-//! No index: bisection over byte offsets on PES timestamps, then (keyframe mode) the last keyframe
-//! of the seek track whose **pts** is at or before the target, searched backwards in doubling
-//! windows up to 64 MiB. Audio and video before that keyframe are dropped; subtitles are not
-//! (the Matroska rule). [`SeekMode::Any`] lands on the first PES with dts >= target, as FFmpeg
-//! roughly does (FFmpeg is not keyframe-exact here: measured 7/74). After a keyframe seek,
-//! reading ends the wait at the seek track's first keyframe, or at the packet the seek landed on
-//! (a random_access_indicator or keyframe the seek found), and in any case after 10 s of stream
-//! time or 64 MiB of dropped data. A seekable source with no known size cannot bisect: seeking
-//! fails with [`Error::Seek`].
+//! No index: FFmpeg's generic timestamp search (`seek` module doc): interpolation and bisection
+//! over byte offsets, probing the seek track's first packet with a dts from an offset on. A forward
+//! seek ([`SeekMode::Forward`]) lands on the first probed packet with dts at or after the target,
+//! a backward one on the last at or before it. Reading starts at that packet's transport packet with
+//! nothing in flight and nothing dropped (FFmpeg's landing, measured with 9.1: the first packets
+//! need not be keyframes). A seekable source with no known size cannot search: seeking fails with
+//! [`Error::Seek`].
 //!
 //! # Memory
 //! [`Options::max_packet_bytes`] bounds one PES or access unit; [`Options::max_buffered_bytes`]
@@ -63,7 +62,8 @@
 //! - Limits: [`Options::max_packet_bytes`] from `max_packet_bytes`; [`Options::max_buffered_bytes`]
 //!   from the shared memory limit, if any. The probe limits are fixed.
 //! - Seek: `track` -1 = first video track else the first ([`TsDemuxer::seek`] takes `None`); the
-//!   timestamp is in 90 kHz. `BALE_DEMUX_SEEK_ANY` -> [`SeekMode::Any`]. min/max_ts are not used.
+//!   timestamp is in 90 kHz; min/max_ts pick the direction as FFmpeg's avformat_seek_file
+//!   fallback does ([`SeekMode`]).
 //! - Stats: [`Stats`] has the shared counters (read calls/bytes, non-contiguous reads, resyncs,
 //!   packets dropped after a seek).
 
@@ -161,21 +161,6 @@ impl Default for Options {
     }
 }
 
-/// After a keyframe seek: audio/video is dropped until this ends ([`TsDemuxer::read_packet`]).
-#[derive(Clone, Copy, Debug)]
-struct WaitKey {
-    track: usize,
-    /// File offset of the PES the seek landed on (its packet ends the wait too).
-    land: i64,
-    /// First dts/pts seen while waiting, and bytes dropped.
-    t0: i64,
-    bytes: u64,
-}
-
-/// The wait after a keyframe seek ends after this much stream time or dropped data at most.
-const WAIT_SPAN: i64 = 10 * 90000;
-const WAIT_BYTES: u64 = 64 << 20;
-
 /// One AVStream.
 #[derive(Clone, Debug)]
 pub struct Track {
@@ -270,10 +255,10 @@ pub struct Packet<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeekMode {
-    /// Land on the seek track's last keyframe with pts at or before the target.
-    Keyframe,
-    /// Land on the first PES of the seek track with dts at or after the target.
-    Any,
+    /// av_seek_frame(AVSEEK_FLAG_BACKWARD): the last probed packet with dts at or before the target.
+    Backward,
+    /// av_seek_frame without it: the first probed packet with dts at or after the target.
+    Forward,
 }
 
 /// Counters for the caller's log lines.
@@ -285,7 +270,7 @@ pub struct Stats {
     pub seeks: u64,
     /// Lost-sync recoveries.
     pub resyncs: u64,
-    /// Packets dropped after a keyframe seek.
+    /// Packets dropped after a seek (always 0: a TS seek drops nothing).
     pub dropped: u64,
     /// Bytes read at open before the first packet (probe), without the tail.
     pub probe_bytes: u64,
@@ -302,15 +287,11 @@ pub struct TsDemuxer<S: Source> {
     eof: bool,
     start_time: i64,
     duration: i64,
-    /// After a keyframe seek: drop audio/video until the seek track's keyframe.
-    wait_key: Option<WaitKey>,
     /// The packet lent out by the last `read_packet`.
     current: Option<OutPacket>,
     resyncs: u64,
     dropped: u64,
     probe_bytes: u64,
-    /// Seek probes' payload scratch (reused).
-    seek_head: Vec<u8>,
 }
 
 impl<S: Source> TsDemuxer<S> {
@@ -331,12 +312,10 @@ impl<S: Source> TsDemuxer<S> {
             eof: false,
             start_time: NOPTS,
             duration: NOPTS,
-            wait_key: None,
             current: None,
             resyncs: 0,
             dropped: 0,
             probe_bytes: 0,
-            seek_head: Vec::new(),
         };
         d.probe()?;
         if d.parser.tracks.is_empty() {
@@ -536,51 +515,25 @@ impl<S: Source> TsDemuxer<S> {
         Ok(())
     }
 
-    /// Ends the wait after a keyframe seek if it waits on `track` (the caller discarded that track:
-    /// its keyframe would never be delivered).
-    pub fn end_wait_on(&mut self, track: usize) {
-        if self.wait_key.is_some_and(|w| w.track == track) {
-            self.wait_key = None;
-        }
-    }
-
     /// The next packet in file order, or `None` at the end. The data is lent until the next call.
     pub fn read_packet(&mut self) -> Result<Option<Packet<'_>>, Error> {
         if let Some(p) = self.current.take() {
             self.parser.recycle(p.data);
         }
-        loop {
-            let Some(p) = self.next_packet()? else {
-                return Ok(None);
-            };
-            if let Some(w) = &mut self.wait_key {
-                let t = if p.dts != NOPTS { p.dts } else { p.pts };
-                if t != NOPTS && w.t0 == NOPTS {
-                    w.t0 = t;
-                }
-                let landed = p.stream == w.track && (p.key || (p.pos >= 0 && p.pos == w.land));
-                let late = w.bytes >= WAIT_BYTES || (t != NOPTS && t - w.t0 >= WAIT_SPAN);
-                if landed || late {
-                    self.wait_key = None;
-                } else if self.parser.tracks[p.stream].codec.is_av() {
-                    w.bytes += p.data.len() as u64;
-                    self.dropped += 1;
-                    self.parser.recycle(p.data);
-                    continue;
-                }
-            }
-            let p = self.current.insert(p);
-            return Ok(Some(Packet {
-                track: p.stream,
-                pts: p.pts,
-                dts: p.dts,
-                duration: p.duration,
-                pos: p.pos,
-                key: p.key,
-                corrupt: p.corrupt,
-                data: &p.data,
-            }));
-        }
+        let Some(p) = self.next_packet()? else {
+            return Ok(None);
+        };
+        let p = self.current.insert(p);
+        Ok(Some(Packet {
+            track: p.stream,
+            pts: p.pts,
+            dts: p.dts,
+            duration: p.duration,
+            pos: p.pos,
+            key: p.key,
+            corrupt: p.corrupt,
+            data: &p.data,
+        }))
     }
 
     fn next_packet(&mut self) -> Result<Option<OutPacket>, Error> {
