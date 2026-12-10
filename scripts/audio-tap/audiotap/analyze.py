@@ -1,0 +1,382 @@
+"""analyze: judge a Bale audio-tap capture (WAV + optional JSON event log) and print a text report.
+
+Exit code: 0 = OK, 1 = problems found, 2 = could not analyze (bad input).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+import numpy as np
+
+from .common import BEEP_FREQ, BEEP_LEN, EQUIVALENT, ID_FREQ, read_wav
+
+SILENT_DB = -60.0
+LOUD_DB = -40.0
+WIN = 0.010
+MAX_GAP = 0.300
+EVENT_WINDOW = 0.100
+SNR_MIN_DB = 10.0
+DRIFT_MAX_MS = 2.0
+JITTER_MAX_MS = 2.0
+
+
+def db(x):
+    return 20 * np.log10(np.maximum(x, 1e-12))
+
+
+def fft_filter(x: np.ndarray, rate: int, lo: float, hi: float) -> np.ndarray:
+    spec = np.fft.rfft(x, axis=0)
+    f = np.fft.rfftfreq(x.shape[0], 1 / rate)
+    spec[(f < lo) | (f > hi)] = 0
+    return np.fft.irfft(spec, n=x.shape[0], axis=0)
+
+
+def xcorr_lag(a: np.ndarray, b: np.ndarray) -> int:
+    """Lag L maximizing sum a[n] * b[n + L] (position of a inside b)."""
+    n = len(a) + len(b) - 1
+    size = 1 << (n - 1).bit_length()
+    c = np.fft.irfft(np.conj(np.fft.rfft(a, size)) * np.fft.rfft(b, size), size)
+    c = np.concatenate([c[-(len(a) - 1):], c[:len(b)]]) if len(a) > 1 else c[:len(b)]
+    return int(np.argmax(c)) - (len(a) - 1)
+
+
+def find_beeps(mono: np.ndarray, rate: int) -> np.ndarray:
+    bl = int(round(BEEP_LEN * rate))
+    tmpl = np.sin(2 * np.pi * BEEP_FREQ * np.arange(bl) / rate) * np.hanning(bl)
+    band = fft_filter(mono, rate, BEEP_FREQ - 400, BEEP_FREQ + 400)
+    size = 1 << (len(band) + bl - 1).bit_length()
+    corr = np.fft.irfft(np.fft.rfft(band, size) * np.conj(np.fft.rfft(tmpl, size)), size)[:len(band)]
+    env = np.abs(corr)
+    # Envelope over one carrier period so the peak does not depend on phase.
+    k = max(1, int(rate / BEEP_FREQ))
+    env = np.convolve(env, np.ones(k) / k, mode="same")
+    expected = 0.5 * np.sum(tmpl ** 2) * 0.25  # a beep at a quarter of its nominal level
+    if env.max() < expected:
+        return np.array([])
+    thr = 0.5 * np.percentile(env[env > expected], 90) if np.any(env > expected) else expected
+    peaks, last = [], -rate
+    for i in np.flatnonzero((env[1:-1] > thr) & (env[1:-1] >= env[:-2]) & (env[1:-1] >= env[2:])) + 1:
+        if i - last < rate // 2:
+            if env[i] > env[last]:
+                peaks[-1], last = i, i
+            continue
+        peaks.append(i)
+        last = i
+    return np.array(peaks) / rate
+
+
+def tone_power(x: np.ndarray, rate: int) -> dict[str, float]:
+    spec = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / rate)
+    out = {}
+    for name, fr in ID_FREQ.items():
+        out[name] = float(spec[(f > fr - 3) & (f < fr + 3)].sum())
+    return out
+
+
+def window_rms(x: np.ndarray, rate: int) -> np.ndarray:
+    w = int(WIN * rate)
+    n = len(x) // w
+    return np.sqrt(np.mean(x[:n * w].reshape(n, w) ** 2, axis=1))
+
+
+def find_gaps(x: np.ndarray, rate: int) -> list[tuple[float, float]]:
+    """Silent runs up to MAX_GAP long with loud signal on both sides (the clips' own pauses are longer)."""
+    r = db(window_rms(x, rate))
+    silent = r < SILENT_DB
+    loud = r > LOUD_DB
+    out, i = [], 0
+    while i < len(silent):
+        if silent[i]:
+            j = i
+            while j < len(silent) and silent[j]:
+                j += 1
+            if i > 0 and j < len(silent) and loud[i - 1] and loud[j] and (j - i) * WIN <= MAX_GAP:
+                out.append((i * WIN, (j - i) * WIN))
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def find_clicks(x: np.ndarray, rate: int) -> list[tuple[float, float]]:
+    """Second-difference spikes far above the local signal curvature."""
+    e = np.abs(np.diff(x, 2))
+    blk = max(1, int(0.005 * rate))
+    n = len(e) // blk
+    if n < 3:
+        return []
+    med = np.median(e[:n * blk].reshape(n, blk), axis=1)
+    scale = np.maximum(np.maximum(med, np.roll(med, 1)), np.roll(med, -1))
+    scale = np.repeat(scale, blk)
+    e = e[:n * blk]
+    hits = np.flatnonzero((e > 12 * scale) & (e > 0.02))
+    out, last = [], -rate
+    for h in hits:
+        if h - last > 0.02 * rate:
+            out.append(((h + 1) / rate, float(e[h])))
+        last = h
+    return out
+
+
+def load_events(path: str | None) -> tuple[list[dict], str]:
+    if not path:
+        return [], ""
+    with open(path) as f:
+        doc = json.load(f)
+    evs = doc.get("events", []) if isinstance(doc, dict) else doc
+    start = None
+    if isinstance(doc, dict):
+        for k in ("start_pts_100ns", "capture_start_pts_100ns"):
+            if isinstance(doc.get(k), (int, float)):
+                start = doc[k]
+    out = []
+    for e in evs if isinstance(evs, list) else []:
+        if isinstance(e, dict) and "kind" in e and isinstance(e.get("pts_100ns"), (int, float)):
+            out.append({**e, "t": (e["pts_100ns"] - (start or 0)) / 1e7})
+    note = "event times relative to start_pts_100ns" if start is not None else \
+        "no start_pts_100ns in the log: event pts taken as seconds from capture start"
+    return out, note
+
+
+def near(events, t, dur=0.0):
+    return [e for e in events if t - EVENT_WINDOW <= e["t"] <= t + dur + EVENT_WINDOW]
+
+
+def fmt_events(evs):
+    return "; near events: " + ", ".join(f"{e['kind']}@{e['t']:.3f}s" for e in evs) if evs else ""
+
+
+def analyze(capture: str, events_path: str | None, ref_path: str | None,
+            manifest_path: str | None, clip: str | None) -> tuple[list[str], list[str]]:
+    cap = read_wav(capture)
+    x, rate, names = cap.data, cap.rate, cap.names
+    lines, problems, notes = [], [], []
+    events, ev_note = load_events(events_path)
+
+    lines.append("FORMAT")
+    mask = f"{cap.mask:#x}" if cap.mask is not None else "none (plain WAV header)"
+    lines.append(f"  {cap.channels} ch [{' '.join(names)}], {rate} Hz, {cap.sample_format}, "
+                 f"mask {mask}, {cap.duration:.3f} s ({x.shape[0]} frames)")
+
+    expected_names = None
+    if manifest_path:
+        with open(manifest_path) as f:
+            man = json.load(f)
+        entry = None
+        want = clip or (os.path.basename(ref_path) if ref_path else None)
+        for c in man.get("clips", []):
+            if want in (c.get("file"), c.get("master")):
+                entry = c
+                break
+        if entry is None:
+            raise ValueError(f"clip {want!r} not in manifest")
+        expected_names = entry["channels"]
+        if not ref_path:
+            ref_path = os.path.join(os.path.dirname(manifest_path), entry["master"])
+        lines.append(f"  clip: {entry['file']} ({entry['codec']}, {entry['layout']}, "
+                     f"lossless={entry['lossless']})")
+
+    ref = None
+    if ref_path:
+        ref = read_wav(ref_path)
+        expected_names = expected_names or ref.names
+        if ref.rate != rate:
+            problems.append(f"sample rate {rate} Hz differs from reference {ref.rate} Hz "
+                            "(reference comparison skipped)")
+            ref = None
+
+    nonlfe = [i for i, n in enumerate(names) if n != "LFE"] or list(range(cap.channels))
+    mono = x[:, nonlfe].sum(axis=1)
+
+    # Timing
+    lines.append("TIMING")
+    start_clip = None
+    if ref is not None:
+        rmono = ref.data[:, [i for i, n in enumerate(ref.names) if n != "LFE"]].sum(axis=1)
+        lag = xcorr_lag(mono, rmono)
+        start_clip = lag / rate
+        lines.append(f"  capture sample 0 = reference time {start_clip:+.4f} s "
+                     f"(cross-correlation with the reference)")
+    beeps = find_beeps(mono, rate)
+    if len(beeps) >= 2:
+        if start_clip is None:
+            frac = beeps[0] - np.floor(beeps[0])
+            lines.append(f"  no reference: first beep at {beeps[0]:.4f} s, so capture sample 0 = "
+                         f"whole second {-frac:+.4f} s (modulo 1 s)")
+            base = -frac
+        else:
+            base = start_clip
+        ct = beeps + base
+        err = (ct - np.round(ct)) * 1000
+        intervals = np.diff(beeps)
+        jitter = np.max(np.abs(intervals - np.round(intervals))) * 1000
+        slope = np.polyfit(beeps, err, 1)[0] if len(beeps) >= 3 else 0.0
+        drift = slope * (beeps[-1] - beeps[0])
+        lines.append(f"  beeps: {len(beeps)} found; offset vs whole seconds: first {err[0]:+.2f} ms, "
+                     f"last {err[-1]:+.2f} ms; drift {drift:+.2f} ms over {beeps[-1] - beeps[0]:.1f} s "
+                     f"({slope * 1000:+.0f} ppm); worst interval error {jitter:.2f} ms")
+        if abs(drift) > DRIFT_MAX_MS:
+            problems.append(f"timing drift {drift:+.2f} ms across the capture")
+        if jitter > JITTER_MAX_MS:
+            bad = int(np.argmax(np.abs(intervals - np.round(intervals))))
+            t = beeps[bad + 1]
+            problems.append(f"beep spacing off by {jitter:.2f} ms between {beeps[bad]:.3f} s and "
+                            f"{t:.3f} s{fmt_events(near(events, beeps[bad], t - beeps[bad]))}")
+    else:
+        lines.append(f"  beeps: {len(beeps)} found (need 2+ for timing)")
+        notes.append("too few beeps for timing checks")
+
+    # Channel map
+    lines.append("CHANNEL MAP (source by ID tone)")
+    found = {}
+    for i, n in enumerate(names):
+        tp = tone_power(x[:, i], rate)
+        best = max(tp, key=tp.get)
+        total = np.sum(x[:, i] ** 2) * len(x) + 1e-30
+        others = sorted((v for k, v in tp.items() if k != best), reverse=True)
+        if tp[best] < 1e-6 * total or (others and tp[best] < 10 * others[0] and tp[best] < 1e-3 * total):
+            lines.append(f"  {n:>3}: no ID tone")
+            found[n] = None
+            continue
+        also = [k for k, v in tp.items() if k != best and v > tp[best] / 16]
+        found[n] = best
+        status = "ok" if best == n else ("ok (back/side equivalent)" if (best, n) in EQUIVALENT
+                                         and best not in names else "WRONG")
+        lines.append(f"  {n:>3} <- {best}  {status}" + (f"  (also {', '.join(also)})" if also else ""))
+        if status == "WRONG":
+            problems.append(f"channel map: output {n} carries {best}")
+        if also:
+            problems.append(f"channel map: output {n} also carries {', '.join(also)} (mixing/crosstalk)")
+    if any(v is not None for v in found.values()):
+        exp = expected_names or names
+        got = set(v for v in found.values() if v)
+        for n in exp:
+            if n not in got:
+                problems.append(f"channel map: source {n} missing from every output channel")
+    else:
+        notes.append("no channel-ID tones found (capture outside the tone segments?)")
+
+    # Levels and reference comparison
+    lines.append("LEVELS" + (" / vs REFERENCE" if ref is not None else ""))
+    aligned = None
+    if ref is not None:
+        lag = int(round(start_clip * rate))
+        aligned = np.zeros_like(x)
+        rs, re_ = max(lag, 0), min(lag + len(x), len(ref.data))
+        cols = {n: i for i, n in enumerate(ref.names)}
+        for i, n in enumerate(names):
+            src = cols.get(n)
+            if src is None:
+                for a, b in EQUIVALENT:
+                    if a == n and b in cols:
+                        src = cols[b]
+            if src is not None and re_ > rs:
+                aligned[rs - lag:re_ - lag, i] = ref.data[rs:re_, src]
+        if re_ - rs < len(x):
+            notes.append(f"capture extends {(len(x) - (re_ - rs)) / rate:.3f} s beyond the reference")
+    exact_all = True
+    for i, n in enumerate(names):
+        rms, peak = np.sqrt(np.mean(x[:, i] ** 2)), np.max(np.abs(x[:, i]))
+        line = f"  {n:>3}: rms {db(rms):6.1f} dBFS, peak {db(peak):6.1f} dBFS"
+        if rms < 10 ** (-70 / 20):
+            problems.append(f"output {n} is silent")
+        if aligned is not None:
+            r = aligned[:, i]
+            diff = x[:, i] - r
+            if np.max(np.abs(diff)) == 0 and np.any(r):
+                line += ", bit-exact"
+            else:
+                exact_all = False
+                lo, hi = (20, 120) if n == "LFE" else (40, 14000)
+                fx, fr = fft_filter(x[:, i], rate, lo, hi), fft_filter(r, rate, lo, hi)
+                snr = 10 * np.log10(np.sum(fr ** 2) / max(np.sum((fx - fr) ** 2), 1e-30))
+                lvl = db(np.sqrt(np.mean(fx ** 2))) - db(np.sqrt(np.mean(fr ** 2)))
+                line += (f", level {lvl:+.2f} dB vs ref, SNR {snr:5.1f} dB ({lo}-{hi} Hz), "
+                         f"max diff {np.max(np.abs(diff)):.2e}")
+                if snr < SNR_MIN_DB:
+                    problems.append(f"output {n}: SNR {snr:.1f} dB vs reference (< {SNR_MIN_DB:.0f} dB)")
+        lines.append(line)
+    if aligned is not None and exact_all:
+        lines.append("  all channels bit-exact with the reference")
+
+    # Gaps and clicks
+    lines.append("GAPS AND CLICKS")
+    gaps = []
+    for i, n in enumerate(names):
+        for t, d in find_gaps(x[:, i], rate):
+            gaps.append((t, d, n))
+    merged = {}
+    for t, d, n in sorted(gaps):
+        key = next((k for k in merged if abs(k - t) < 0.05), None)
+        if key is None:
+            merged[t] = [d, [n]]
+        else:
+            merged[key][0] = max(merged[key][0], d)
+            merged[key][1].append(n)
+    for t, (d, chs) in sorted(merged.items()):
+        msg = (f"gap (silence) at {t:.3f} s for {d * 1000:.0f} ms on {' '.join(chs)}"
+               f"{fmt_events(near(events, t, d))}")
+        lines.append("  " + msg)
+        problems.append(msg)
+    clicks = {}
+    for i, n in enumerate(names):
+        for t, mag in find_clicks(x[:, i], rate):
+            key = next((k for k in clicks if abs(k - t) < 0.02), None)
+            if key is None:
+                clicks[t] = [mag, [n]]
+            else:
+                clicks[key][0] = max(clicks[key][0], mag)
+                clicks[key][1].append(n)
+    for t, (mag, chs) in sorted(clicks.items()):
+        msg = (f"click (discontinuity {mag:.3f}) at {t:.4f} s on {' '.join(chs)}"
+               f"{fmt_events(near(events, t))}")
+        lines.append("  " + msg)
+        problems.append(msg)
+    if not merged and not clicks:
+        lines.append("  none found")
+
+    if events_path:
+        lines.append(f"EVENTS ({len(events)} with kind + pts_100ns; {ev_note})")
+        for e in events[:50]:
+            lines.append(f"  {e['t']:9.3f} s  {e['kind']}")
+        if len(events) > 50:
+            lines.append(f"  ... {len(events) - 50} more")
+    for n in notes:
+        lines.append(f"NOTE {n}")
+    return lines, problems
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="analyze", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("capture", help="captured WAV (e.g. <out-prefix>.wav from bale-debug.sh audio-tap)")
+    p.add_argument("--events", help="JSON event log (<out-prefix>.json)")
+    p.add_argument("--ref", help="reference master WAV")
+    p.add_argument("--manifest", help="MANIFEST.json from gen-clips (finds the master for --clip)")
+    p.add_argument("--clip", help="clip file name from the manifest that was played")
+    a = p.parse_args(argv)
+    if a.events is None:
+        guess = os.path.splitext(a.capture)[0] + ".json"
+        a.events = guess if os.path.exists(guess) else None
+    try:
+        lines, problems = analyze(a.capture, a.events, a.ref, a.manifest, a.clip)
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as e:
+        print(f"VERDICT: ERROR {e}")
+        return 2
+    if problems:
+        print(f"VERDICT: PROBLEMS FOUND ({len(problems)})")
+        for pr in problems:
+            print(f"  - {pr}")
+    else:
+        print("VERDICT: OK")
+    print("\n".join(lines))
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

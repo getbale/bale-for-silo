@@ -1,0 +1,22 @@
+[project]
+name = "audio-tap"
+version = "0.1.0"
+description = "Test clips and an analyzer for Bale's debug audio tap captures"
+requires-python = ">=3.11"
+dependencies = ["numpy>=2"]
+
+[project.scripts]
+gen-clips = "audiotap.gen:main"
+analyze = "audiotap.analyze:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["audiotap"]

@@ -1,0 +1,52 @@
+# Audio tap: test clips and analyzer
+
+PC-side tools to judge a Bale debug audio-tap capture (float32 WAV + JSON event log) without listening.
+Python via uv; ffmpeg/ffprobe on PATH. Run everything from this directory.
+
+## 1. Generate test clips
+
+    uv run gen-clips <out-dir>                 # 60 s; 2.0, 5.1, 7.1; all codecs
+    uv run gen-clips <out-dir> --duration 30 --layouts 5.1 --codecs flac,ac3
+
+Keep `<out-dir>` outside the repo (never commit media). Per layout it writes `tap-<layout>-master.wav`
+(24-bit PCM, WAVE_FORMAT_EXTENSIBLE) plus AAC, AC-3, E-AC-3, Opus, Vorbis, FLAC and TrueHD in MKV
+(and MP4 where valid), each with a 320x180 video track, and `MANIFEST.json` (file, codec, layout,
+channels, rate, segment timings, encodes that were skipped and why). AC-3, E-AC-3 and ffmpeg's TrueHD
+encoder stop at 6 channels, so they have no 7.1 clip. Opus 5.1 is labelled with back speakers
+(libopus only takes that layout); the analyzer treats back/side as the same speakers.
+
+Timeline: 1 s lead, then each channel alone for 1.5 s (+0.5 s pause) with its ID tone
+(FL 500, FR 600, FC 700, LFE 60, BL 800, BR 900, SL 1000, SR 1100 Hz), then all channels with their
+tones together, then a log sweep 50 Hz-16 kHz (not on LFE), then 1 s tail. A 20 ms 3 kHz beep sits on
+every whole second (all channels but LFE), and the video shows a white frame at the same instants.
+
+## 2. Take a capture
+
+Play a clip in Bale, then:
+
+    scripts/bale-debug.sh audio-tap pre|post <seconds> <out-prefix>
+
+This saves `<out-prefix>.wav` and `<out-prefix>.json`.
+
+## 3. Analyze
+
+    uv run analyze <out-prefix>.wav --manifest <out-dir>/MANIFEST.json --clip tap-5_1-ac3.mkv
+    uv run analyze <out-prefix>.wav                  # no reference
+
+`<out-prefix>.json` is picked up automatically when it sits next to the WAV (`--events` overrides).
+The first line is `VERDICT: OK` or `VERDICT: PROBLEMS FOUND (n)` followed by the problems; exit code
+0 = OK, 1 = problems, 2 = unreadable input. Sections: FORMAT, TIMING (capture start in clip time by
+cross-correlation, beep drift and spacing), CHANNEL MAP (which source tone each output carries),
+LEVELS (rms/peak; with a reference also level, SNR and bit-exact), GAPS AND CLICKS (with events
+within 100 ms), EVENTS.
+
+Event log: any JSON; `events` is read as a list of objects, and those with `kind` and `pts_100ns`
+are used. Event times are `pts_100ns - start_pts_100ns` when the log has `start_pts_100ns`,
+otherwise `pts_100ns` is taken as time since capture start.
+
+Without a reference the analyzer still reports format, gaps, clicks, levels, beep spacing and the
+channel map. A capture that holds only the sweep has no ID tones, so no channel map.
+
+## Self-test
+
+    uv run pytest
