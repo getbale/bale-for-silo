@@ -19,6 +19,7 @@
 
 use super::NOPTS;
 use super::es::Codec;
+use super::parser::{Budget, KEEP_CAP};
 
 /// Timestamps and position an access unit carries out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,8 +108,8 @@ impl AuSplitter {
         self.buf.len() - self.head
     }
 
-    /// Appends one PES payload with its timestamps (pts/dts already unwrapped, NOPTS if absent).
-    pub fn push(&mut self, payload: &[u8], meta: AuMeta) {
+    /// Drops what earlier calls handed out, so the buffer starts at the access unit in progress.
+    fn compact(&mut self) {
         if self.head > 0 {
             // Drop what earlier calls handed out; keeps the buffer from growing.
             self.buf.copy_within(self.head.., 0);
@@ -119,13 +120,30 @@ impl AuSplitter {
             }
             self.head = 0;
         }
+    }
+
+    /// Gives back a large buffer's capacity once it holds little ([`Budget::shrink`]).
+    pub fn shrink(&mut self, budget: &mut Budget) {
+        if self.buf.capacity() > KEEP_CAP && self.held() <= KEEP_CAP {
+            self.compact();
+            budget.shrink(&mut self.buf);
+        }
+    }
+
+    /// Appends one PES payload with its timestamps (pts/dts already unwrapped, NOPTS if absent).
+    /// False, with nothing appended, when the budget has no room for it.
+    pub fn push(&mut self, payload: &[u8], meta: AuMeta, budget: &mut Budget) -> bool {
+        self.compact();
+        if !budget.grow(&mut self.buf, payload) {
+            return false;
+        }
         self.marks[0] = self.marks[1].take();
         self.marks[1] = Some(PesMark {
-            at: self.buf.len(),
+            at: self.buf.len() - payload.len(),
             meta,
             taken: false,
         });
-        self.buf.extend_from_slice(payload);
+        true
     }
 
     /// The complete access unit reported by the last [`Step::Au`]; call [`AuSplitter::consume`]
@@ -306,6 +324,14 @@ mod tests {
         }
     }
 
+    fn push(s: &mut AuSplitter, payload: &[u8], m: AuMeta) {
+        let mut b = Budget {
+            live: 0,
+            max: usize::MAX,
+        };
+        assert!(s.push(payload, m, &mut b));
+    }
+
     fn drain(s: &mut AuSplitter, last: bool) -> Vec<(Vec<u8>, AuMeta)> {
         let mut v = Vec::new();
         let mut dur = 3600;
@@ -323,9 +349,9 @@ mod tests {
     #[test]
     fn one_au_per_pes_is_the_payload() {
         let mut s = AuSplitter::default();
-        s.push(AU1, meta(10, 100));
+        push(&mut s, AU1, meta(10, 100));
         assert!(drain(&mut s, false).is_empty());
-        s.push(AU2, meta(20, 200));
+        push(&mut s, AU2, meta(20, 200));
         let out = drain(&mut s, false);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].0, AU1);
@@ -339,7 +365,7 @@ mod tests {
     #[test]
     fn two_aus_in_one_pes_second_has_no_timestamps() {
         let mut s = AuSplitter::default();
-        s.push(&[AU1, AU2].concat(), meta(10, 100));
+        push(&mut s, &[AU1, AU2].concat(), meta(10, 100));
         let out = drain(&mut s, true);
         assert_eq!(out.len(), 2);
         assert_eq!((out[0].0.as_slice(), out[0].1.pts), (AU1, 10));
@@ -354,11 +380,11 @@ mod tests {
         // PES 0 ends 6 bytes into AU2 (past its AUD header); PES 1 has AU2's rest.
         let cut = AU1.len() + 6;
         let mut s = AuSplitter::default();
-        s.push(&all[..cut], meta(10, 100));
+        push(&mut s, &all[..cut], meta(10, 100));
         // AU2's AUD is complete in PES 0, so AU1 is cut without waiting for PES 1.
         let mut out = drain(&mut s, false);
         assert_eq!(out.len(), 1);
-        s.push(&all[cut..], meta(20, 200));
+        push(&mut s, &all[cut..], meta(20, 200));
         out.extend(drain(&mut s, true));
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].0, AU1);
@@ -379,9 +405,9 @@ mod tests {
             // 4-byte start code): +3 and +4 put it in PES 1, +5 leaves it in PES 0, whose
             // timestamps AU1 took.
             let mut s = AuSplitter::default();
-            s.push(&all[..cut], meta(10, 100));
+            push(&mut s, &all[..cut], meta(10, 100));
             let mut out = drain(&mut s, false);
-            s.push(&all[cut..], meta(20, 200));
+            push(&mut s, &all[cut..], meta(20, 200));
             out.extend(drain(&mut s, true));
             assert_eq!(out.len(), 2);
             assert_eq!(out[0].0, AU1);
@@ -396,9 +422,9 @@ mod tests {
         let mut out = Vec::new();
         for (k, au) in [AU1, AU2, AU1].iter().enumerate() {
             let h = au.len() / 2;
-            s.push(&au[..h], meta(k as i64 * 10, k as i64 * 100));
+            push(&mut s, &au[..h], meta(k as i64 * 10, k as i64 * 100));
             out.extend(drain(&mut s, false));
-            s.push(&au[h..], meta(NOPTS, -1));
+            push(&mut s, &au[h..], meta(NOPTS, -1));
             out.extend(drain(&mut s, false));
         }
         out.extend(drain(&mut s, true));
@@ -412,11 +438,11 @@ mod tests {
     fn leading_garbage_is_dropped_and_input_without_start_codes_stays_small() {
         let mut s = AuSplitter::default();
         for _ in 0..1000 {
-            s.push(&[0x55; 1000], meta(NOPTS, -1));
+            push(&mut s, &[0x55; 1000], meta(NOPTS, -1));
             assert!(drain(&mut s, false).is_empty());
         }
         assert!(s.held() <= 2);
-        s.push(&[[1, 2, 3].as_slice(), AU1].concat(), meta(5, 0));
+        push(&mut s, &[[1, 2, 3].as_slice(), AU1].concat(), meta(5, 0));
         let out = drain(&mut s, true);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].0, AU1);

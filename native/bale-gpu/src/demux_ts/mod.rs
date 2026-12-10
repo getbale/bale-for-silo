@@ -20,8 +20,10 @@
 //!   wrap, values before the wrap become negative (so a start time can be negative); otherwise
 //!   values after a wrap get + 2^33. Discontinuities are not corrected (parity).
 //! - A continuity-counter gap flags one packet corrupt; a repeated counter drops the duplicate.
-//! - Duration: from the last ~256 KiB (one tail read) on seekable sources; `NOPTS` on forward-only
-//!   sources, which are never read backwards.
+//! - Duration: from the last ~256 KiB (one tail read) on seekable sources with a known size;
+//!   `NOPTS` on forward-only sources, which are never read backwards. Streams of a later PMT
+//!   version seen only in the tail still count toward the format duration (as in ffprobe), though
+//!   the streams themselves are dropped.
 //! - Extradata: H.264/HEVC parameter sets from the first access unit that has them (open reads on
 //!   until each such track has them, within the probe limit); parameter-set changes stay in-band
 //!   (Annex B). MPEG-1/2 sequence header, LATM AudioSpecificConfig, DVB subtitle descriptor.
@@ -31,7 +33,18 @@
 //! of the seek track whose **pts** is at or before the target, searched backwards in doubling
 //! windows up to 64 MiB. Audio and video before that keyframe are dropped; subtitles are not
 //! (the Matroska rule). [`SeekMode::Any`] lands on the first PES with dts >= target, as FFmpeg
-//! roughly does (FFmpeg is not keyframe-exact here: measured 7/74).
+//! roughly does (FFmpeg is not keyframe-exact here: measured 7/74). After a keyframe seek,
+//! reading ends the wait at the seek track's first keyframe, or at the packet the seek landed on
+//! (a random_access_indicator or keyframe the seek found), and in any case after 10 s of stream
+//! time or 64 MiB of dropped data. A seekable source with no known size cannot bisect: seeking
+//! fails with [`Error::Seek`].
+//!
+//! # Memory
+//! [`Options::max_packet_bytes`] bounds one PES or access unit; [`Options::max_buffered_bytes`]
+//! bounds the capacity of all buffers in assembly together (PES, access-unit splitters, audio
+//! carry) across all PIDs. A PES that would pass either is dropped with [`Error::Limit`]. A buffer
+//! that grew past 1 MiB is shrunk back once its large PES is done. The PAT keeps at most 64
+//! programs.
 //!
 //! # What the adapter to the shared `Demuxer` trait needs
 //! - IO: implement [`Source`] over the shared IO (`read_at`, `size`, `seekable`); map an aborted
@@ -47,7 +60,8 @@
 //!   from `bale_codecpar` on the extradata and first keyframe, not from here.
 //! - Packets: [`TsDemuxer::read_packet`] lends the payload until the next call; the adapter copies
 //!   it once into caller memory (plus padding). Discard is the adapter's: drop by track index.
-//! - Limits: [`Options::max_packet_bytes`] from `max_packet_bytes`. The probe limits are fixed.
+//! - Limits: [`Options::max_packet_bytes`] from `max_packet_bytes`; [`Options::max_buffered_bytes`]
+//!   from the shared memory limit, if any. The probe limits are fixed.
 //! - Seek: `track` -1 = first video track else the first ([`TsDemuxer::seek`] takes `None`); the
 //!   timestamp is in 90 kHz. `BALE_DEMUX_SEEK_ANY` -> [`SeekMode::Any`]. min/max_ts are not used.
 //! - Stats: [`Stats`] has the shared counters (read calls/bytes, non-contiguous reads, resyncs,
@@ -105,7 +119,8 @@ pub enum Error {
     Data(&'static str),
     /// A PES or access unit above [`Options::max_packet_bytes`]; it was dropped.
     Limit,
-    /// The operation needs a backward read on a forward-only source.
+    /// Seeking is not possible: a forward-only source (it would need a backward read), or a
+    /// seekable source with no known size (nothing to bisect).
     Seek,
 }
 
@@ -126,15 +141,34 @@ impl std::error::Error for Error {}
 pub struct Options {
     /// Largest PES or access unit kept (an unbounded video PES that never ends is dropped).
     pub max_packet_bytes: usize,
+    /// Capacity of all assembly buffers together, across all PIDs (keep it at least twice
+    /// `max_packet_bytes`: a PES is copied into its access-unit splitter).
+    pub max_buffered_bytes: usize,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             max_packet_bytes: 32 << 20,
+            max_buffered_bytes: 64 << 20,
         }
     }
 }
+
+/// After a keyframe seek: audio/video is dropped until this ends ([`TsDemuxer::read_packet`]).
+#[derive(Clone, Copy, Debug)]
+struct WaitKey {
+    track: usize,
+    /// File offset of the PES the seek landed on (its packet ends the wait too).
+    land: i64,
+    /// First dts/pts seen while waiting, and bytes dropped.
+    t0: i64,
+    bytes: u64,
+}
+
+/// The wait after a keyframe seek ends after this much stream time or dropped data at most.
+const WAIT_SPAN: i64 = 10 * 90000;
+const WAIT_BYTES: u64 = 64 << 20;
 
 /// One AVStream.
 #[derive(Clone, Debug)]
@@ -255,8 +289,8 @@ pub struct TsDemuxer<S: Source> {
     eof: bool,
     start_time: i64,
     duration: i64,
-    /// After a keyframe seek: drop audio/video until this track's first keyframe.
-    wait_key: Option<usize>,
+    /// After a keyframe seek: drop audio/video until the seek track's keyframe.
+    wait_key: Option<WaitKey>,
     /// The packet lent out by the last `read_packet`.
     current: Option<OutPacket>,
     resyncs: u64,
@@ -276,7 +310,7 @@ impl<S: Source> TsDemuxer<S> {
             parser::sniff(head).ok_or(Error::Data("not a transport stream"))?;
         let mut d = TsDemuxer {
             rd,
-            parser: Parser::new(options.max_packet_bytes),
+            parser: Parser::new(options.max_packet_bytes, options.max_buffered_bytes),
             packet_size,
             prefix,
             first_offset: first,
@@ -496,10 +530,17 @@ impl<S: Source> TsDemuxer<S> {
             let Some(p) = self.next_packet()? else {
                 return Ok(None);
             };
-            if let Some(seek_track) = self.wait_key {
-                if p.stream == seek_track && p.key {
+            if let Some(w) = &mut self.wait_key {
+                let t = if p.dts != NOPTS { p.dts } else { p.pts };
+                if t != NOPTS && w.t0 == NOPTS {
+                    w.t0 = t;
+                }
+                let landed = p.stream == w.track && (p.key || (p.pos >= 0 && p.pos == w.land));
+                let late = w.bytes >= WAIT_BYTES || (t != NOPTS && t - w.t0 >= WAIT_SPAN);
+                if landed || late {
                     self.wait_key = None;
                 } else if self.parser.tracks[p.stream].codec.is_av() {
+                    w.bytes += p.data.len() as u64;
                     self.dropped += 1;
                     self.parser.recycle(p.data);
                     continue;

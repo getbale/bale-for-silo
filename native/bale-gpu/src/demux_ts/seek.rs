@@ -30,7 +30,8 @@ impl<S: Source> TsDemuxer<S> {
     /// Seeks on `track` (None: the first video track, else the first track) to `ts` in 90 kHz.
     /// The next `read_packet` returns packets from the landing point on.
     pub fn seek(&mut self, track: Option<usize>, ts: i64, mode: SeekMode) -> Result<(), Error> {
-        if !self.rd.seekable() {
+        // Bisection needs the size: a seekable source without one cannot seek.
+        if !self.rd.seekable() || self.rd.size().is_none() {
             return Err(Error::Seek);
         }
         let tracks = self.tracks();
@@ -50,14 +51,20 @@ impl<S: Source> TsDemuxer<S> {
         self.parser.reset();
         self.next = land;
         self.eof = false;
-        self.wait_key = (mode == SeekMode::Keyframe && codec.is_video()).then_some(track);
+        self.wait_key =
+            (mode == SeekMode::Keyframe && codec.is_video()).then_some(super::WaitKey {
+                track,
+                land: land as i64,
+                t0: NOPTS,
+                bytes: 0,
+            });
         Ok(())
     }
 
     fn find_landing(&mut self, track: usize, ts: i64, mode: SeekMode) -> Result<u64, Error> {
         let pid = self.parser.pid_of(track);
         let codec = self.parser.tracks[track].codec;
-        let size = self.rd.size().unwrap_or(0);
+        let size = self.rd.size().ok_or(Error::Seek)?;
         let ps = self.packet_size;
         // Bisection: the first PES start of the track at or after lo has t < target, the one at or
         // after hi has t >= target (or there is none).

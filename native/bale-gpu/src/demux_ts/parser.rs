@@ -19,6 +19,49 @@ const POOL_PER_CLASS_MIN: usize = 8;
 const POOL_BYTES: usize = 16 << 20;
 const POOL_MIN_CLASS: u32 = 10;
 const POOL_CLASSES: usize = 22;
+/// A PES, access-unit or audio carry buffer that grew past this is shrunk back to it once it holds
+/// no more (memory of one large PES is not kept for the life of the stream).
+pub const KEEP_CAP: usize = 1 << 20;
+/// Programs kept from the PAT; later entries are ignored.
+const MAX_PROGRAMS: usize = 64;
+
+/// Bytes reserved by the parser's growing buffers (PES assembly, access-unit splitters, audio
+/// carry), counted by capacity, against one total across all PIDs ([`super::Options`]).
+pub struct Budget {
+    pub live: usize,
+    pub max: usize,
+}
+
+impl Budget {
+    /// Appends `extra` to `v` if the growth fits the budget; false (nothing appended) otherwise.
+    pub fn grow(&mut self, v: &mut Vec<u8>, extra: &[u8]) -> bool {
+        let need = v.len() + extra.len();
+        let cap = v.capacity();
+        if need > cap {
+            let base = self.live.saturating_sub(cap);
+            let mut new = (cap * 2).max(need).max(4096);
+            if base + new > self.max {
+                new = need;
+                if base + new > self.max {
+                    return false;
+                }
+            }
+            v.reserve_exact(new - v.len());
+            self.live = base + v.capacity();
+        }
+        v.extend_from_slice(extra);
+        true
+    }
+
+    /// Gives back the capacity of a buffer above [`KEEP_CAP`] that holds at most that much.
+    pub fn shrink(&mut self, v: &mut Vec<u8>) {
+        let cap = v.capacity();
+        if cap > KEEP_CAP && v.len() <= KEEP_CAP {
+            v.shrink_to(KEEP_CAP);
+            self.live = self.live.saturating_sub(cap) + v.capacity();
+        }
+    }
+}
 
 /// Reusable payload buffers by capacity class.
 #[derive(Default)]
@@ -110,6 +153,8 @@ pub struct Transient {
     cc: Vec<u8>,
     out: VecDeque<OutPacket>,
     st: Vec<StreamTransient>,
+    live: usize,
+    error: Option<ParseError>,
 }
 
 struct StreamTransient {
@@ -163,6 +208,8 @@ pub struct Parser {
     pub tracks: Vec<Track>,
     pub st: Vec<StreamState>,
     programs: Vec<Program>,
+    /// PMT PID -> index + 1 of the first program using it (0 = none).
+    psi_prog: Vec<u8>,
     pat_psi: Vec<u8>,
     /// PID -> slot + 1, or PSI_MARK for a PMT PID (0 = not ours).
     pid_map: Vec<u16>,
@@ -177,6 +224,7 @@ pub struct Parser {
     /// No streams are added any more (end of open).
     pub frozen: bool,
     pub max_pes: usize,
+    pub budget: Budget,
     pub error: Option<ParseError>,
 }
 
@@ -318,11 +366,12 @@ pub fn sniff(head: &[u8]) -> Option<(u64, u64, u64)> {
 }
 
 impl Parser {
-    pub fn new(max_pes: usize) -> Self {
+    pub fn new(max_pes: usize, max_buffered: usize) -> Self {
         Self {
             tracks: Vec::new(),
             st: Vec::new(),
             programs: Vec::new(),
+            psi_prog: vec![0; 8192],
             pat_psi: Vec::new(),
             pid_map: vec![0; 8192],
             slots: Vec::new(),
@@ -333,6 +382,10 @@ impl Parser {
             estimating: false,
             frozen: false,
             max_pes,
+            budget: Budget {
+                live: 0,
+                max: max_buffered,
+            },
             error: None,
         }
     }
@@ -376,6 +429,7 @@ impl Parser {
             slot.pes.active = false;
             slot.pes.data.clear();
             slot.pes.corrupt = false;
+            self.budget.shrink(&mut slot.pes.data);
         }
         self.cc.fill(0xFF);
         while let Some(p) = self.out.pop_front() {
@@ -384,14 +438,20 @@ impl Parser {
         for i in 0..self.st.len() {
             let s = &mut self.st[i];
             s.carry.clear();
+            self.budget.shrink(&mut s.carry);
             s.next_pts = NOPTS;
             s.last_dts = NOPTS;
             s.au.clear();
+            s.au.shrink(&mut self.budget);
             if let Some(h) = s.held.take() {
                 self.recycle(h.data);
             }
         }
         self.error = None;
+    }
+
+    pub fn program_count(&self) -> usize {
+        self.programs.len()
     }
 
     /// Program versions, so the tail parse can see a later PMT and forget it again.
@@ -422,6 +482,7 @@ impl Parser {
             if self.pid_map[p.pmt_pid as usize] == PSI_MARK {
                 self.pid_map[p.pmt_pid as usize] = 0;
             }
+            self.psi_prog[p.pmt_pid as usize] = 0;
         }
     }
 
@@ -446,11 +507,28 @@ impl Parser {
                 au: std::mem::take(&mut s.au),
             })
             .collect();
-        Transient { pes, cc, out, st }
+        // Everything counted by the budget was taken out; the tail parse starts from zero.
+        let live = std::mem::replace(&mut self.budget.live, 0);
+        let error = self.error.take();
+        Transient {
+            pes,
+            cc,
+            out,
+            st,
+            live,
+            error,
+        }
     }
 
     pub fn restore_transient(&mut self, saved: Transient) {
-        let Transient { pes, cc, out, st } = saved;
+        let Transient {
+            pes,
+            cc,
+            out,
+            st,
+            live,
+            error,
+        } = saved;
         for (slot, p) in self.slots.iter_mut().zip(pes) {
             slot.pes = p;
         }
@@ -464,7 +542,9 @@ impl Parser {
             s.last_dts = t.last_dts;
             s.au = t.au;
         }
-        self.error = None;
+        // The tail parse's buffers are gone; a Limit pending from the probe is still reported.
+        self.budget.live = live;
+        self.error = error;
     }
 
     /// One 188-byte transport packet at file offset `off` (of its 188/192/204-byte unit).
@@ -514,25 +594,29 @@ impl Parser {
                 self.finish_slot(si);
             }
             let pes = &mut self.slots[si].pes;
-            pes.active = true;
             pes.pos = off;
             pes.corrupt = false;
             pes.data.clear();
-            pes.data.extend_from_slice(payload);
+            pes.active = self.budget.grow(&mut pes.data, payload);
+            if !pes.active {
+                self.error = Some(ParseError::Limit);
+                return;
+            }
         } else {
             let max = self.max_pes;
             let pes = &mut self.slots[si].pes;
             if !pes.active {
                 return;
             }
-            if pes.data.len() + payload.len() > max {
-                // An unbounded (length 0) video PES that never ends: drop it.
+            // An unbounded (length 0) PES that never ends, or one the total budget has no room
+            // for: drop it.
+            if pes.data.len() + payload.len() > max || !self.budget.grow(&mut pes.data, payload) {
                 pes.active = false;
                 pes.data.clear();
+                self.budget.shrink(&mut pes.data);
                 self.error = Some(ParseError::Limit);
                 return;
             }
-            pes.data.extend_from_slice(payload);
         }
         // A PES with a stated length is complete as soon as its bytes are in.
         let d = &self.slots[si].pes.data;
@@ -554,6 +638,7 @@ impl Parser {
         let pes = &mut self.slots[si].pes;
         pes.data = data;
         pes.data.clear();
+        self.budget.shrink(&mut pes.data);
     }
 
     /// End of data: completes PES in progress (in file order) and outputs what is held.
@@ -572,6 +657,7 @@ impl Parser {
         for i in 0..self.st.len() {
             if self.tracks[i].codec.au_split() {
                 self.drain_au(i, true, false);
+                self.st[i].au.shrink(&mut self.budget);
             } else if let Some(mut p) = self.st[i].held.take() {
                 if p.duration == 0 {
                     p.duration = self.st[i].frame_dur;
@@ -584,11 +670,7 @@ impl Parser {
     // ------------------------------------------------------------------ PSI
 
     fn psi_data(&mut self, pid: u16, pusi: bool, payload: &[u8]) {
-        let prog = if pid == 0 {
-            None
-        } else {
-            self.programs.iter().position(|p| p.pmt_pid == pid)
-        };
+        let prog = self.prog_of(pid);
         let mut buf = match prog {
             Some(i) => std::mem::take(&mut self.programs[i].psi),
             None => std::mem::take(&mut self.pat_psi),
@@ -606,15 +688,19 @@ impl Parser {
         }
         self.sections(pid, &mut buf);
         // A PAT may have added programs; find the PMT's buffer again.
-        let prog = if pid == 0 {
-            None
-        } else {
-            self.programs.iter().position(|p| p.pmt_pid == pid)
-        };
+        let prog = self.prog_of(pid);
         match prog {
             Some(i) => self.programs[i].psi = buf,
             None if pid == 0 => self.pat_psi = buf,
             None => {}
+        }
+    }
+
+    fn prog_of(&self, pid: u16) -> Option<usize> {
+        match self.psi_prog[pid as usize] {
+            0 => None,
+            _ if pid == 0 => None,
+            i => Some(i as usize - 1),
         }
     }
 
@@ -655,7 +741,14 @@ impl Parser {
         while i + 4 <= end {
             let num = ((s[i] as u16) << 8) | s[i + 1] as u16;
             let pid = (((s[i + 2] & 0x1F) as u16) << 8) | s[i + 3] as u16;
-            if num != 0 && !self.programs.iter().any(|p| p.number == num) {
+            // At most MAX_PROGRAMS programs, so these lookups stay short.
+            if num != 0
+                && self.programs.len() < MAX_PROGRAMS
+                && !self.programs.iter().any(|p| p.number == num)
+            {
+                if self.psi_prog[pid as usize] == 0 {
+                    self.psi_prog[pid as usize] = self.programs.len() as u8 + 1;
+                }
                 self.programs.push(Program {
                     number: num,
                     pmt_pid: pid,
@@ -698,6 +791,10 @@ impl Parser {
         }
         let pil = (((s[10] & 0x0F) as usize) << 8) | s[11] as usize;
         let end = s.len() - 4;
+        // A section too short for its fixed fields (a valid CRC does not make it long enough).
+        if end < 12 {
+            return;
+        }
         let hdmv = descriptors(&s[12..(12 + pil).min(end)])
             .any(|(tag, body)| tag == 0x05 && body.len() >= 4 && &body[..4] == b"HDMV");
         let mut i = 12 + pil;
@@ -974,20 +1071,25 @@ impl Parser {
         }
         if codec.au_split() {
             // The frame duration follows the access units (`AuSplitter::begin`).
-            s.au.push(
-                payload,
-                AuMeta {
-                    pts,
-                    dts: d,
-                    pos,
-                    duration: 0,
-                },
-            );
+            let meta = AuMeta {
+                pts,
+                dts: d,
+                pos,
+                duration: 0,
+            };
+            if !s.au.push(payload, meta, &mut self.budget) {
+                s.au.clear();
+                s.au.shrink(&mut self.budget);
+                self.error = Some(ParseError::Limit);
+                return;
+            }
             self.drain_au(si, false, corrupt);
-            if self.st[si].au.held() > self.max_pes {
-                self.st[si].au.clear();
+            let s = &mut self.st[si];
+            if s.au.held() > self.max_pes {
+                s.au.clear();
                 self.error = Some(ParseError::Limit);
             }
+            s.au.shrink(&mut self.budget);
             return;
         }
         if d != NOPTS && s.last_dts != NOPTS && d > s.last_dts {
@@ -1089,12 +1191,20 @@ impl Parser {
             out,
             pool,
             estimating,
+            budget,
+            error,
             ..
         } = self;
         let (t, s) = (&mut tracks[si], &mut st[si]);
         let mut data = std::mem::take(&mut s.carry);
         let new_start = data.len();
-        data.extend_from_slice(payload);
+        if !budget.grow(&mut data, payload) {
+            data.clear();
+            budget.shrink(&mut data);
+            s.carry = data;
+            *error = Some(ParseError::Limit);
+            return;
+        }
         let mut pending = Some(pos);
         let mut pending_pts = pts;
         let mut i = 0;
@@ -1197,6 +1307,7 @@ impl Parser {
             s.held = Some(l);
         }
         data.drain(..i);
+        budget.shrink(&mut data);
         s.carry = data;
         if *estimating {
             // FFmpeg's end-of-file duration estimate counts a PES as one unit: its pts plus one
