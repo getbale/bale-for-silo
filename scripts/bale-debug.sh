@@ -167,7 +167,6 @@
 #   scripts/bale-debug.sh subtest <url> [native|ffmpeg] [seconds] [sidecar-url] [idx-url]  muted subtitle probe: lists
 #                                               timed-metadata tracks and the cues each raises (text/image, timing, styling)
 #                                               BALE_SUBTEST_SHOW=<track> plays full screen with Windows drawing that track
-#                                               the ffmpeg route takes ffmpeg-tune dvdsub=on (DVD subtitles decoded by bale_gpu)
 #   scripts/bale-debug.sh suboverlay [stats|load <url> [font-url...]|clear]  Bale's own subtitle renderer over the open player:
 #                                               load a subtitle file (.srt = SubRip, .vtt = WebVTT, else ASS/SSA; fonts are added first),
 #                                               clear it, or print its counters (default)

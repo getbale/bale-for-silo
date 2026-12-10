@@ -84,11 +84,6 @@ internal sealed partial class DebugServer
                 config.Video.VideoDecoderMode = VideoDecoderMode.ForceSystemDecoder;
                 config.Audio.SystemDecoderAAC = true;
                 config.Subtitles.AutoSelectForcedSubtitles = false;
-                if (DebugFfmpegInputTuning.Current.DvdSubDecoder)
-                {
-                    config.FFmpegOptions[FfmpegAudioSwitch.DvdSubDecoderKey] = "1";
-                    Log.Info("subtest: ffmpeg-tune dvdsub=on sets bale_sub_dvd_decoder=1");
-                }
                 var creation = FFmpegMediaSource.CreateFromUriAsync(uri.AbsoluteUri, config).AsTask();
                 if (await Task.WhenAny(creation, Task.Delay(DebugFfmpegPlaytest.CreateTimeoutMs)) != creation)
                 {
