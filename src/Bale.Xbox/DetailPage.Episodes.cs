@@ -112,7 +112,7 @@ public sealed partial class DetailPage
             _episodeSeasons[index] = views;
         }
 
-        if (playbackReturn && !_episodeSeasons[index].Any(view => view.Episode.ContentId == preferredEpisodeId))
+        if (playbackReturn && !_episodeSeasons[index].Any(view => view.Episode.Plays(preferredEpisodeId)))
         {
             if (SeasonIndex(_shownSeason) is var previousIndex && previousIndex >= 0)
                 _selectedTab = _tabs[previousIndex];
@@ -127,7 +127,9 @@ public sealed partial class DetailPage
         var anchor = focused ?? _episodesRail.Remembered as EpisodeView;
         _shownSeason = season.Number;
         var viewsInSeason = _episodeSeasons[index];
-        var target = preferredEpisodeId is null ? null : viewsInSeason.Find(view => view.Episode.ContentId == preferredEpisodeId);
+        // A folded episode (E16 of an E15–E16 file) has no row: land on the row that plays it.
+        var preferred = DetailEpisodes.Playing(viewsInSeason.Select(view => view.Episode), preferredEpisodeId);
+        var target = preferred is null ? null : viewsInSeason.Find(view => ReferenceEquals(view.Episode, preferred));
         if (!firstEpisode && target is null)
         {
             var suggested = DetailEpisodes.NextUp(viewsInSeason.Select(view => view.Episode).ToArray());

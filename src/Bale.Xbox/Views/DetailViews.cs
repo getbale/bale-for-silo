@@ -69,7 +69,8 @@ public sealed partial class EpisodeView : INotifyPropertyChanged
     }
 
     public string Caption => _layoutV2 && Episode.EpisodeNumber > 0
-        ? $"{Episode.EpisodeNumber}  {Episode.Title}" : Episode.Caption;
+        ? $"{Episode.EpisodeNumber}{(Episode.LastEpisodeNumber > Episode.EpisodeNumber ? $"\u2013{Episode.LastEpisodeNumber}" : "")}  {Episode.Title}"
+        : Episode.Caption;
 
     public string CaptionMeta => Episode.CaptionMeta;
 

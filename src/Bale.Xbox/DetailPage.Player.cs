@@ -31,6 +31,10 @@ public sealed partial class DetailPage
             if (!_active || _detail?.ContentId != owner.ContentId || !ReferenceEquals(client, Session.Client)
                 || profile != client.ProfileId || (!fromEpisode && PlayTargetId != targetId)) return;
             if (playable.PlaysEpisodes) return;
+            // The item detail lacks episode_number_end: carry the season row's range into the player's title.
+            if (playable.Type == "episode" && EpisodeViews.FirstOrDefault(view => view.Episode.ContentId == targetId)
+                    is { Episode.EpisodeNumberEnd: { } rangeEnd })
+                playable = playable with { EpisodeNumberEnd = rangeEnd };
             var selection = LaunchSelection(playable, _playbackSelections.For(playable), _playbackSelections.PendingAudioChoiceFor(playable));
             _returnRail = null;
             if (fromEpisode && EpisodeViews.FirstOrDefault(view => view.Episode.ContentId == targetId) is { } episode)
@@ -121,7 +125,7 @@ public sealed partial class DetailPage
                     () => _tabs.Count > 0
                         ? Task.FromResult<IReadOnlyList<SeasonChoice>>(_tabs.Select(tab => tab.Season).OfType<SeasonChoice>().ToArray())
                         : feed.SeasonsAsync(seriesId, cancellation),
-                    Episodes);
+                    Episodes, landing.EpisodeId);
                 if (next is not null) landing = new(seriesId, next.ContentId, next.SeasonNumber);
             }
 
@@ -132,9 +136,9 @@ public sealed partial class DetailPage
             var alreadyLoaded = _episodeSeasons.TryGetValue(season, out var loaded);
             _seriesOverview = false;
             await SelectTabAsync(_tabs[season], preferredEpisodeId: landing.EpisodeId, playbackReturn: true,
-                reload: alreadyLoaded && loaded!.All(view => view.Episode.ContentId != landing.EpisodeId));
-            if (_active && _focusGeneration == generation && _playEpisode?.ContentId == landing.EpisodeId)
-                _returnPlaybackFocus = playback with { EpisodeId = landing.EpisodeId };
+                reload: alreadyLoaded && !loaded!.Any(view => view.Episode.Plays(landing.EpisodeId)));
+            if (_active && _focusGeneration == generation && _playEpisode is { } landed && landed.Plays(landing.EpisodeId))
+                _returnPlaybackFocus = playback with { EpisodeId = landed.ContentId };
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex) { Log.Error("Detail playback return", ex); }
