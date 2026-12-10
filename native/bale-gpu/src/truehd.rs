@@ -4,6 +4,7 @@
 //! requested or exposed.
 
 use core::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use truehd::process::MAX_PRESENTATIONS;
 use truehd::process::decode::{DecodedAccessUnit, Decoder};
 use truehd::process::extract::Extractor;
@@ -176,6 +177,14 @@ impl TrueHdDecoder {
         self.skipped_units = 0;
     }
 
+    /// After a caught panic the crate state may be half-updated: replace every part with a fresh
+    /// one (output resumes at the next major sync). Plain constructors, so this cannot panic again.
+    fn reset_after_panic(&mut self) {
+        let last_layout = self.last_layout;
+        *self = Self::new(self.presentation);
+        self.last_layout = last_layout;
+    }
+
     fn push(&mut self, data: &[u8]) {
         if !data.is_empty() {
             self.extractor.push_bytes(data);
@@ -306,7 +315,10 @@ pub unsafe extern "C" fn bale_truehd_push(
     if size > 0 {
         // SAFETY: caller guarantees `data` points to `size` readable bytes.
         let bytes = unsafe { core::slice::from_raw_parts(data, size) };
-        decoder.push(bytes);
+        if catch_unwind(AssertUnwindSafe(|| decoder.push(bytes))).is_err() {
+            decoder.reset_after_panic();
+            return E_DATA;
+        }
     }
     0
 }
@@ -324,7 +336,10 @@ pub unsafe extern "C" fn bale_truehd_pull(handle: *mut c_void, block: *mut BaleT
     // SAFETY: caller guarantees `handle` is a live `TrueHdDecoder` and `block` is writable.
     let decoder = unsafe { &mut *handle.cast::<TrueHdDecoder>() };
     let block = unsafe { &mut *block };
-    decoder.pull(block)
+    catch_unwind(AssertUnwindSafe(|| decoder.pull(block))).unwrap_or_else(|_| {
+        decoder.reset_after_panic();
+        E_DATA
+    })
 }
 
 /// Drops buffered input and decoder state; output resumes at the next major sync.
@@ -338,7 +353,9 @@ pub unsafe extern "C" fn bale_truehd_reset(handle: *mut c_void) {
     }
     // SAFETY: caller guarantees `handle` is a live `TrueHdDecoder`.
     let decoder = unsafe { &mut *handle.cast::<TrueHdDecoder>() };
-    decoder.reset();
+    if catch_unwind(AssertUnwindSafe(|| decoder.reset())).is_err() {
+        decoder.reset_after_panic();
+    }
 }
 
 /// Destroys a handle created by [`bale_truehd_create`]. Null is a no-op.
