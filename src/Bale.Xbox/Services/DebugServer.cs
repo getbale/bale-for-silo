@@ -69,6 +69,7 @@ namespace Bale.Xbox.Services;
 ///                         threads=0..16|default (software video decoder threads; 0/default = logical CPU count)
 ///                         switchinplace=on|off|default (release sets bale_audio_switch_in_place=1 on direct plays of the original and feeds same-format audio picks; off leaves it unset, no feed; on/default = release)
 ///                         opus=on|off|default (wrapper bale.112 bale_opus_decoder=1: Opus decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
+///                         vorbis=on|off|default (wrapper bale.113 bale_vorbis_decoder=1: Vorbis decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
 ///                         swr=on|off|default (wrapper bale.111 bale_swr=1: decoded audio converted by bale_gpu instead of swresample; off/default = release, unset)
 ///                         flac=on|off|default (release sets wrapper bale.110 bale_flac_decoder=1: FLAC decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)
 ///                         truehd=on|off|default (release sets wrapper bale.108 bale_truehd_decoder=1: TrueHD decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)

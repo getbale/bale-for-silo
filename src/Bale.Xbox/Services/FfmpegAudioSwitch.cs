@@ -39,6 +39,10 @@ internal static class FfmpegAudioSwitch
     /// (bale_opus, opus-pure) instead of FFmpeg's.</summary>
     internal const string OpusDecoderKey = "bale_opus_decoder";
 
+    /// <summary>Wrapper bale.113 key, opt-in (debug ffmpeg-tune vorbis=on): Vorbis is decoded by bale_gpu's own decoder
+    /// (bale_vorbis, lewton) instead of FFmpeg's.</summary>
+    internal const string VorbisDecoderKey = "bale_vorbis_decoder";
+
     // A plain C export outside FFmpegMediaSource's WinRT API; takes the source's default interface. It takes the source's
     // mutex and stops the packet reader synchronously, so callers run it off the UI thread.
     // Feed the audio stream Media Foundation already plays from the track with this container audio ordinal.

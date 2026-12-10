@@ -79,6 +79,8 @@ public sealed partial class PlayerPage
         public bool FlacDecoder { get; set; }
         /// <summary>The open set bale_opus_decoder, so an Opus stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
         public bool OpusDecoder { get; set; }
+        /// <summary>The open set bale_vorbis_decoder, so a Vorbis stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
+        public bool VorbisDecoder { get; set; }
         /// <summary>
         /// The FFmpeg source's current streams for the UI thread (HUD, stats, debug readers): read at open, refreshed on
         /// the thread pool. The UI thread never calls the wrapper's locking members during playback (FfmpegStreamSnapshot).
@@ -411,6 +413,7 @@ public sealed partial class PlayerPage
                 var flacDecoder = true;
                 var swrConverter = false;
                 var opusDecoder = false;
+                var vorbisDecoder = false;
 #if DEBUG_SERVER
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
@@ -431,6 +434,11 @@ public sealed partial class PlayerPage
                 {
                     opusDecoder = true;
                     Log.Info("player: ffmpeg-tune opus=on sets bale_opus_decoder=1");
+                }
+                if (attempt.FfmpegTuning.VorbisDecoder)
+                {
+                    vorbisDecoder = true;
+                    Log.Info("player: ffmpeg-tune vorbis=on sets bale_vorbis_decoder=1");
                 }
                 if (attempt.FfmpegTuning.SwrConverter)
                 {
@@ -463,6 +471,8 @@ public sealed partial class PlayerPage
                 if (swrConverter) config.FFmpegOptions[FfmpegAudioSwitch.SwrConverterKey] = "1";
                 if (opusDecoder) config.FFmpegOptions[FfmpegAudioSwitch.OpusDecoderKey] = "1";
                 media.OpusDecoder = opusDecoder;
+                if (vorbisDecoder) config.FFmpegOptions[FfmpegAudioSwitch.VorbisDecoderKey] = "1";
+                media.VorbisDecoder = vorbisDecoder;
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward

@@ -607,6 +607,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         ["flac"] = tuning.FlacDecoderOff ? "off" : "default",
         ["swr"] = tuning.SwrConverter ? "on" : "default",
         ["opus"] = tuning.OpusDecoder ? "on" : "default",
+        ["vorbis"] = tuning.VorbisDecoder ? "on" : "default",
     }, out _));
 
     [Fact]
@@ -712,6 +713,37 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.True(player.IndexOf("var opusDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.OpusDecoder", StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["opus"] = "default" }, out _); }
+    }
+
+
+    [Fact]
+    public void VorbisParsesDescribesClearsAndSetsTheWrapperKey()
+    {
+        // Wrapper bale.113: bale_vorbis_decoder=1 (debug opt-in of bale_gpu's Vorbis decoder; release leaves it unset).
+        try
+        {
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["vorbis"] = "on" }, out var set));
+            Assert.True(set.VorbisDecoder);
+            Assert.Equal("readahead=default readsize=default prefetch=default vorbis=on", set.Description);
+            var before = DebugFfmpegInputTuning.Current;
+            foreach (var value in new[] { "1", "ON", "", "true" })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["vorbis"] = value }, out var rejected), value);
+                Assert.Same(before, rejected);
+            }
+            foreach (var release in new[] { "off", "default" })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["vorbis"] = release }, out var cleared));
+                Assert.False(cleared.VorbisDecoder);
+                Assert.DoesNotContain("vorbis", cleared.Description);
+            }
+            Assert.Contains("[vorbis=on|off|default]", DebugFfmpegInputTuning.Usage);
+            var player = Read("PlayerPage.Media.cs.txt");
+            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.VorbisDecoderKey] = \"1\"", StringComparison.Ordinal);
+            Assert.True(key > player.IndexOf("if (vorbisDecoder)", StringComparison.Ordinal));
+            Assert.True(player.IndexOf("var vorbisDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.VorbisDecoder", StringComparison.Ordinal));
+        }
+        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["vorbis"] = "default" }, out _); }
     }
 
     [Fact]
