@@ -35,12 +35,16 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private int _sent;
+    // While the list reloads and pages to the return card: Rust's focus (on its first card until then) isn't the card to
+    // come back to.
+    private bool _restoring;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
 
     public RustGridPage()
     {
         InitializeComponent();
+        AccentGradient.Attach(Root);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         Host.SizeChanged += OnHostSizeChanged;
@@ -118,12 +122,20 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
     private async Task RefreshAsync(DebugRustUi rust, CancellationToken cancellation)
     {
         if (_entry is not { } entry) return;
-        rust.SetState(DebugRustUi.GridState.Loading);
-        await LoadAsync(rust, entry.Results.Begin(), cancellation);
-        while (!cancellation.IsCancellationRequested && entry.ReturnItemId is { } target
-            && !entry.Results.Items.Any(card => card.ContentId == target) && entry.Results.BeginMore() is { } next)
+        _restoring = true;
+        try
         {
-            await LoadAsync(rust, next, cancellation);
+            rust.SetState(DebugRustUi.GridState.Loading);
+            await LoadAsync(rust, entry.Results.Begin(), cancellation);
+            while (!cancellation.IsCancellationRequested && entry.ReturnItemId is { } target
+                && !entry.Results.Items.Any(card => card.ContentId == target) && entry.Results.BeginMore() is { } next)
+            {
+                await LoadAsync(rust, next, cancellation);
+            }
+        }
+        finally
+        {
+            _restoring = false;
         }
         if (cancellation.IsCancellationRequested || !ReferenceEquals(rust, _rust) || entry.Results.Items.Count == 0) return;
         var items = entry.Results.Items;
@@ -234,8 +246,11 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
                 }
                 break;
             case DebugRustUi.GridEventKind.Focus:
-                if (first >= 0) entry.ReturnItemIndex = first;
-                if (first >= 0 && first < entry.Results.Items.Count) entry.ReturnItemId = entry.Results.Items[first].ContentId;
+                if (!_restoring && first >= 0 && first < entry.Results.Items.Count)
+                {
+                    entry.ReturnItemIndex = first;
+                    entry.ReturnItemId = entry.Results.Items[first].ContentId;
+                }
                 Host.FocusChanged(first, text);
                 break;
             case DebugRustUi.GridEventKind.NearEnd:
@@ -280,7 +295,9 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
                 if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) _usedBackAt = Environment.TickCount64;
                 break;
             case DebugRustUi.KeyReply.LeaveUp:
-                // A pushed page: nothing of Bale's is above the grid, so the edge stays put.
+                // Up from the first row: the top bar's Back, as on CatalogGridPage. Its Down comes back to Host (BackBar
+                // remembers it), where Rust still has its card.
+                BackBar.FocusFrom(Host);
                 e.Handled = true;
                 break;
             case DebugRustUi.KeyReply.LeaveBack:
