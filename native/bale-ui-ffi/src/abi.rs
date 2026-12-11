@@ -6,8 +6,12 @@ use std::sync::Once;
 use std::time::Instant;
 
 use serde_json::{Value, json};
+use std::sync::Arc;
+use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
+use ui::grid::Move;
 use ui::input::{Action, HoldGate};
 use ui::log;
+use ui::win::grid::{self, Event, GridView, Item, More, State as GridState};
 use ui::win::home::{self, HomeView};
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -17,7 +21,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 1;
+const ABI_VERSION: u32 = 2;
 
 const OK: i32 = 0;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
@@ -31,8 +35,28 @@ const E_ILLEGAL_STATE: i32 = 0x8000_000E_u32 as i32;
 /// How many of the newest keys' times are kept.
 const KEY_TIMES: usize = 1000;
 
+/// Which page a handle is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Home,
+    Grid,
+}
+
+impl Kind {
+    fn installed(self) -> bool {
+        match self {
+            Self::Home => home::installed(),
+            Self::Grid => grid::installed(),
+        }
+    }
+}
+
+/// The grid's events to the host, as `bale_ui_grid_open`'s callback gets them: `(kind, index, extra, text, length)`.
+pub type Events = extern "C" fn(i32, i32, i32, *const u8, usize);
+
 struct Open {
     handle: u64,
+    kind: Kind,
     /// The page's parent visual, inside the host's container: it turns the page's physical pixels into the host's units.
     root: ContainerVisual,
     container: ContainerVisual,
@@ -81,7 +105,7 @@ fn guard(what: &str, work: impl FnOnce() -> i32) -> i32 {
 fn page(handle: u64, what: &str, work: impl FnOnce(&mut Open) -> i32) -> i32 {
     guard(what, || {
         STATE.with_borrow_mut(|state| match &mut state.open {
-            Some(open) if open.handle == handle && home::installed() => work(open),
+            Some(open) if open.handle == handle && open.kind.installed() => work(open),
             _ => E_HANDLE,
         })
     })
@@ -96,8 +120,18 @@ fn view(what: &str, work: impl FnOnce(&mut HomeView) -> Result<()>) -> i32 {
     }
 }
 
+/// Runs `work` on the grid page. It may be gone afterwards: `grid::with` closes one that panics.
+fn grid_view(what: &str, work: impl FnOnce(&mut GridView) -> Result<()>) -> i32 {
+    if grid::with(what, work).is_some() {
+        OK
+    } else {
+        E_UNEXPECTED
+    }
+}
+
 fn close() {
     home::uninstall();
+    grid::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -145,6 +179,145 @@ pub unsafe extern "C" fn bale_ui_open(
     assets_length: usize,
     handle: *mut u64,
 ) -> i32 {
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let view = HomeView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sample::home(&host.assets.join("RustHome"), false),
+                )?;
+                home::install(view);
+                Ok(Kind::Home)
+            },
+        )
+    }
+}
+
+/// Opens a grid page (ui-pages.md B.2 item 2) titled `title` (UTF-8) in `container`, as `bale_ui_open` the Home page.
+/// `card_kind`: 0, the rail's poster (the only kind so far). `events` gets the page's events, on this thread and never
+/// inside a call to the DLL; see the crate's documentation for their meaning. The page starts loading (its skeleton).
+///
+/// # Safety
+/// As `bale_ui_open`; `title` points to `title_length` bytes; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_grid_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    title: *const u8,
+    title_length: usize,
+    card_kind: i32,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let (Some(events), false) = (events, title.is_null()) else {
+        return E_POINTER;
+    };
+    if card_kind != 0 {
+        return E_INVALIDARG;
+    }
+    // SAFETY: the caller's promise.
+    let Some(title) = (unsafe { text(title, title_length) }) else {
+        return E_INVALIDARG;
+    };
+    let title = title.to_owned();
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink = Arc::new(move |event: Event| deliver(handle, events, event));
+                let view = GridView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    title,
+                    sink,
+                )?;
+                grid::install(view);
+                Ok(Kind::Grid)
+            },
+        )
+    }
+}
+
+/// Gives `event` to the host, if `handle`'s page is still the open one.
+fn deliver(handle: u64, events: Events, event: Event) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let index = |index: Option<usize>| index.map_or(-1, |i| i32::try_from(i).unwrap_or(i32::MAX));
+    let (kind, first, second, text) = match event {
+        Event::Activate { index: at, id } => (1, index(Some(at)), -1, id),
+        Event::WantPictures(keys) => (2, -1, -1, json!(keys).to_string()),
+        Event::Focus {
+            index: at,
+            last_visible,
+            name,
+        } => (3, index(at), index(last_visible), name),
+        Event::NearEnd {
+            index: at,
+            last_visible,
+        } => (4, index(Some(at)), index(last_visible), String::new()),
+        Event::Retry => (5, -1, -1, String::new()),
+        Event::RetryMore => (6, -1, -1, String::new()),
+    };
+    events(kind, first, second, text.as_ptr(), text.len());
+}
+
+/// What a page's constructor gets.
+struct Host<'a> {
+    compositor: Compositor,
+    root: ContainerVisual,
+    size: (f32, f32),
+    assets: &'a Path,
+    /// The handle the page will have.
+    handle: u64,
+}
+
+/// Borrows `length` bytes at `pointer` as UTF-8.
+///
+/// # Safety
+/// `pointer` points to `length` readable bytes that live while the result is used, or is null.
+unsafe fn text<'a>(pointer: *const u8, length: usize) -> Option<&'a str> {
+    if pointer.is_null() {
+        return None;
+    }
+    // SAFETY: the caller's promise.
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(pointer, length) }).ok()
+}
+
+/// The common part of opening a page: checks, the root visual, the state.
+///
+/// # Safety
+/// As `bale_ui_open`.
+unsafe fn open_page(
+    (compositor, container): (*mut c_void, *mut c_void),
+    (width, height, scale): (f32, f32, f32),
+    (assets, assets_length): (*const u8, usize),
+    handle: *mut u64,
+    make: impl FnOnce(&Host) -> Result<Kind>,
+) -> i32 {
     static HOOK: Once = Once::new();
     HOOK.call_once(log::install_panic_hook);
     if compositor.is_null() || container.is_null() || assets.is_null() || handle.is_null() {
@@ -159,23 +332,21 @@ pub unsafe extern "C" fn bale_ui_open(
             )
         };
         // SAFETY: the caller's promise.
-        let assets = unsafe { std::slice::from_raw_parts(assets, assets_length) };
-        let (Some(compositor), Some(container), Ok(assets), Some(size)) = (
-            compositor,
-            container,
-            std::str::from_utf8(assets),
-            pixels(width, height, scale),
-        ) else {
+        let assets = unsafe { text(assets, assets_length) };
+        let (Some(compositor), Some(container), Some(assets), Some(size)) =
+            (compositor, container, assets, pixels(width, height, scale))
+        else {
             return E_INVALIDARG;
         };
-        if STATE.with_borrow(|state| state.open.is_some()) {
-            if home::installed() {
+        let open = STATE.with_borrow(|state| state.open.as_ref().map(|open| open.kind));
+        if let Some(kind) = open {
+            if kind.installed() {
                 return E_ILLEGAL_STATE;
             }
             // A panic ended that page.
             close();
         }
-        match open(compositor, container, size, scale, Path::new(assets)) {
+        match open_in(compositor, container, size, scale, Path::new(assets), make) {
             Ok(opened) => {
                 // SAFETY: checked non-null; writable as the caller promises.
                 unsafe { handle.write(opened) };
@@ -189,33 +360,34 @@ pub unsafe extern "C" fn bale_ui_open(
     })
 }
 
-fn open(
+fn open_in(
     compositor: &IInspectable,
     container: &IInspectable,
     size: (f32, f32),
     scale: f32,
     assets: &Path,
+    make: impl FnOnce(&Host) -> Result<Kind>,
 ) -> Result<u64> {
     let (asked, started) = (ms_since_process_start(), Instant::now());
     let compositor: Compositor = compositor.cast()?;
     let container: ContainerVisual = container.cast()?;
     let root = compositor.CreateContainerVisual()?;
     to_host_units(&root, scale)?;
-    let view = HomeView::new(
-        &compositor,
-        &root,
+    let handle = STATE.with_borrow(|state| state.opened + 1);
+    let kind = make(&Host {
+        compositor,
+        root: root.clone(),
         size,
-        &assets.join("Fonts"),
-        UiThread::current()?,
-        sample::home(&assets.join("RustHome"), false),
-    )?;
+        assets,
+        handle,
+    })?;
     container.Children()?.InsertAtTop(&root)?;
-    home::install(view);
-    log::write(&format!("page opened: {size:?} at {scale}"));
+    log::write(&format!("page opened: {kind:?} {size:?} at {scale}"));
     STATE.with_borrow_mut(|state| {
-        state.opened += 1;
+        state.opened = handle;
         state.open = Some(Open {
-            handle: state.opened,
+            handle,
+            kind,
             root,
             container,
             gate: HoldGate::default(),
@@ -223,7 +395,7 @@ fn open(
             open_ms: started.elapsed().as_secs_f32() * 1000.0,
             key_ms: Vec::new(),
         });
-        Ok(state.opened)
+        Ok(handle)
     })
 }
 
@@ -239,8 +411,18 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             return Reply::Handled as i32;
         }
         let started = Instant::now();
-        let Some(changed) = home::with("key", |view| view.input(action)) else {
-            return E_UNEXPECTED;
+        let (changed, result) = match open.kind {
+            Kind::Home => match home::with("key", |view| view.input(action)) {
+                Some(changed) => (
+                    changed,
+                    reply(action == Action::Up, action == Action::Back, changed),
+                ),
+                None => return E_UNEXPECTED,
+            },
+            Kind::Grid => match grid::with("key", |view| view.input(action)) {
+                Some(moved) => (moved != Move::Nothing, grid_reply(moved)),
+                None => return E_UNEXPECTED,
+            },
         };
         if changed {
             if open.key_ms.len() == KEY_TIMES {
@@ -248,15 +430,42 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             }
             open.key_ms.push(started.elapsed().as_secs_f32() * 1000.0);
         }
-        reply(action == Action::Up, action == Action::Back, changed) as i32
+        result as i32
     })
+}
+
+/// The reply to a grid's move: it leaves up or back, or keeps the key.
+fn grid_reply(moved: Move) -> Reply {
+    match moved {
+        Move::LeaveUp => Reply::LeaveUp,
+        Move::Back => Reply::LeaveBack,
+        _ => Reply::Handled,
+    }
+}
+
+/// Runs `home` or `grid` on the open page, whichever it is.
+fn either(
+    open: &Open,
+    what: &str,
+    home: impl FnOnce(&mut HomeView) -> Result<()>,
+    grid: impl FnOnce(&mut GridView) -> Result<()>,
+) -> i32 {
+    match open.kind {
+        Kind::Home => view(what, home),
+        Kind::Grid => grid_view(what, grid),
+    }
 }
 
 /// The host's focus came to the page (non-zero) or left it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_focus(handle: u64, focused: i32) -> i32 {
-    page(handle, "focus", |_| {
-        view("focus", |view| view.set_active(focused != 0))
+    page(handle, "focus", |open| {
+        either(
+            open,
+            "focus",
+            |view| view.set_active(focused != 0),
+            |view| view.set_active(focused != 0),
+        )
     })
 }
 
@@ -269,29 +478,251 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
         if let Err(error) = to_host_units(&open.root, scale) {
             return error.code().0;
         }
-        view("resize", |view| view.resize(size))
+        either(
+            open,
+            "resize",
+            |view| view.resize(size),
+            |view| view.resize(size),
+        )
     })
 }
 
 /// The app is being suspended: gives back what the driver caches.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_suspend(handle: u64) -> i32 {
-    page(handle, "suspend", |_| {
-        view("suspend", |view| {
-            view.trim();
-            Ok(())
-        })
+    page(handle, "suspend", |open| {
+        either(
+            open,
+            "suspend",
+            |view| {
+                view.trim();
+                Ok(())
+            },
+            |view| {
+                view.trim();
+                Ok(())
+            },
+        )
     })
 }
 
 /// The app is back: the page draws itself again if its graphics device went meanwhile.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
-    page(handle, "resume", |_| {
-        view("resume", |view| {
-            view.check_device();
-            Ok(())
-        })
+    page(handle, "resume", |open| {
+        either(
+            open,
+            "resume",
+            |view| {
+                view.check_device();
+                Ok(())
+            },
+            |view| {
+                view.check_device();
+                Ok(())
+            },
+        )
+    })
+}
+
+/// Runs `work` on `handle`'s grid page.
+fn on_grid(handle: u64, what: &str, work: impl FnOnce(&mut GridView) -> Result<()>) -> i32 {
+    page(handle, what, |open| {
+        if open.kind == Kind::Grid {
+            grid_view(what, work)
+        } else {
+            E_HANDLE
+        }
+    })
+}
+
+/// Sets the grid's items from UTF-8 JSON (the crate's documentation has its shape); `append` (non-zero) adds a next
+/// page's to them, else they replace them and focus goes to the first.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_grid_set_items(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+    append: i32,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some((items, style)) = parse_items(json) else {
+        return E_INVALIDARG;
+    };
+    on_grid(handle, "items", |view| {
+        view.set_items(items, style, append != 0)
+    })
+}
+
+/// Sets what the grid shows: 0 its items, 1 its skeleton (loading), 2 the empty state (`heading` and `hint`), 3 the
+/// error state (`heading`, with Retry). Texts are UTF-8; null with length 0 when not needed.
+///
+/// # Safety
+/// `heading` and `hint` point to their lengths' bytes, or are null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_grid_set_state(
+    handle: u64,
+    state: i32,
+    heading: *const u8,
+    heading_length: usize,
+    hint: *const u8,
+    hint_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (heading, hint) = unsafe { (text(heading, heading_length), text(hint, hint_length)) };
+    let (heading, hint) = (
+        heading.unwrap_or_default().to_owned(),
+        hint.unwrap_or_default().to_owned(),
+    );
+    let state = match state {
+        0 => GridState::Content,
+        1 => GridState::Loading,
+        2 => GridState::Empty { heading, hint },
+        3 => GridState::Error { message: heading },
+        _ => return E_INVALIDARG,
+    };
+    on_grid(handle, "state", |view| view.set_state(state))
+}
+
+/// The next page's state: 0 none on its way, 1 loading, 2 failed (Retry under the last row).
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_grid_set_more(handle: u64, more: i32) -> i32 {
+    let more = match more {
+        0 => More::Idle,
+        1 => More::Loading,
+        2 => More::Failed,
+        _ => return E_INVALIDARG,
+    };
+    on_grid(handle, "more", |view| view.set_more(more))
+}
+
+/// The picture of `key` (as an item named it) is the file at `path`; a null `path` says it could not be had.
+///
+/// # Safety
+/// `key` and `path` point to their lengths' bytes; `path` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_grid_picture(
+    handle: u64,
+    key: *const u8,
+    key_length: usize,
+    path: *const u8,
+    path_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
+    let Some(key) = key else {
+        return E_POINTER;
+    };
+    let path = path.map(std::path::PathBuf::from);
+    on_grid(handle, "picture", |view| view.picture(key, path))
+}
+
+/// Puts focus on card `index` without a slide, as a return to the page does.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_grid_focus_item(handle: u64, index: i32) -> i32 {
+    let Ok(index) = usize::try_from(index) else {
+        return E_INVALIDARG;
+    };
+    on_grid(handle, "focus item", |view| view.focus_item(index))
+}
+
+/// The items and badge style of `bale_ui_grid_set_items`'s JSON.
+fn parse_items(json: &str) -> Option<(Vec<Item>, Option<BadgeStyle>)> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let style = match value.get("badge_style") {
+        None | Some(Value::Null) => None,
+        Some(style) => Some(parse_style(style)?),
+    };
+    let items = value
+        .get("items")?
+        .as_array()?
+        .iter()
+        .map(parse_item)
+        .collect::<Option<Vec<_>>>()?;
+    Some((items, style))
+}
+
+fn parse_style(style: &Value) -> Option<BadgeStyle> {
+    let number = |key: &str| style.get(key).and_then(Value::as_f64).map(|n| n as f32);
+    let flag = |key: &str| style.get(key).and_then(Value::as_bool).unwrap_or(false);
+    Some(BadgeStyle {
+        band: flag("band"),
+        flush_edges: flag("flush_edges"),
+        font_size: number("font_size")?,
+        weight: u16::try_from(style.get("weight")?.as_u64()?).ok()?,
+        tracking: number("tracking").unwrap_or(0.0),
+        height: number("height")?,
+        pad_x: number("pad_x")?,
+        pad_y: number("pad_y")?,
+        border: number("border").unwrap_or(0.0),
+        radius: number("radius")?,
+        gap: number("gap")?,
+        inset: number("inset")?,
+        status_reserve: number("status_reserve").unwrap_or(0.0),
+        scale: number("scale")?,
+    })
+}
+
+fn parse_item(item: &Value) -> Option<Item> {
+    let string = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_owned);
+    let badges = match item.get("badges") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(badges) => badges
+            .as_array()?
+            .iter()
+            .map(parse_badge)
+            .collect::<Option<Vec<_>>>()?,
+    };
+    let title = string("title")?;
+    Some(Item {
+        id: string("id")?,
+        name: string("name").unwrap_or_else(|| title.clone()),
+        picture: string("picture"),
+        face: Face {
+            title,
+            progress: item
+                .get("progress")
+                .and_then(Value::as_f64)
+                .map(|p| p as f32),
+            watched: item
+                .get("watched")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            episodes_left: item
+                .get("episodes_left")
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok()),
+            badges,
+        },
+    })
+}
+
+fn parse_badge(badge: &Value) -> Option<Badge> {
+    let colour = |key: &str| {
+        badge
+            .get(key)
+            .and_then(Value::as_u64)
+            .and_then(|c| u32::try_from(c).ok())
+    };
+    Some(Badge {
+        position: match badge.get("position")?.as_str()? {
+            "top_left" => BadgePosition::TopLeft,
+            "bottom_left" => BadgePosition::BottomLeft,
+            "bottom_right" => BadgePosition::BottomRight,
+            "left_edge" => BadgePosition::LeftEdge,
+            "right_edge" => BadgePosition::RightEdge,
+            _ => return None,
+        },
+        text: badge.get("text")?.as_str()?.to_owned(),
+        fill: colour("fill").unwrap_or(0),
+        ink: colour("ink").unwrap_or(u32::MAX),
+        edge: colour("edge").unwrap_or(0),
     })
 }
 
@@ -355,6 +786,39 @@ fn stats(handle: u64) -> Value {
 }
 
 fn page_stats(open: &Open) -> Option<Value> {
+    let since = |ms: Option<f64>| ms.map(|ms| ms - open.asked);
+    let mut keys = open.key_ms.clone();
+    keys.sort_by(f32::total_cmp);
+    let keys = json!({
+        "count": keys.len(),
+        "p50": keys.get(keys.len() / 2),
+        "max": keys.last(),
+    });
+    if open.kind == Kind::Grid {
+        let (at, memory, gpu) = grid::with("stats", |view| {
+            Ok((view.place(), view.memory(), view.gpu_memory()?))
+        })?;
+        return Some(json!({
+            "kind": "grid",
+            "state": at.state,
+            "focus": at.focus,
+            "on_footer": at.on_footer,
+            "top_row": at.top_row,
+            "count": at.count,
+            "offset_epx": at.offset,
+            "realised_cards": at.realised_cards,
+            "pictures_shown": at.pictures_shown,
+            "pending_pictures": at.pending,
+            "picture_files": at.files,
+            "wanted_pictures": at.wanted,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
     let (at, memory, gpu, startup) = home::with("stats", |view| {
         Ok((
             view.place(),
@@ -363,10 +827,8 @@ fn page_stats(open: &Open) -> Option<Value> {
             view.startup(),
         ))
     })?;
-    let since = |ms: Option<f64>| ms.map(|ms| ms - open.asked);
-    let mut keys = open.key_ms.clone();
-    keys.sort_by(f32::total_cmp);
     Some(json!({
+        "kind": "home",
         "row": at.row,
         "column": at.column,
         "zone": format!("{:?}", at.zone),
@@ -380,10 +842,6 @@ fn page_stats(open: &Open) -> Option<Value> {
         "open_call_ms": open.open_ms,
         "first_commit_ms": since(startup.first_commit),
         "all_visible_pictures_ms": since(startup.all_pictures),
-        "key_ui_thread_ms": {
-            "count": keys.len(),
-            "p50": keys.get(keys.len() / 2),
-            "max": keys.last(),
-        },
+        "key_ui_thread_ms": keys,
     }))
 }
