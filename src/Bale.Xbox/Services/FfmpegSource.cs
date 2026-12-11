@@ -306,8 +306,8 @@ internal static class FfmpegSource
         if (tuning.DolbySystemOff) config.FFmpegOptions["bale_system_decoder_dolby"] = "0";
         // Wrapper bale.128: shadow comparison of bale_gpu's Rust demuxer against FFmpeg's (logs only).
         // Wrapper bale.135: Matroska played from bale_gpu's Rust demuxer instead of libavformat (which takes over at open
-        // when it can't).
-        if (tuning.DemuxPlay)
+        // when it can't). The default in debug builds (owner, 2026-12-10); release builds leave the key unset.
+        if (!tuning.DemuxOff && !tuning.DemuxShadow)
         {
             config.FFmpegOptions["bale_demux"] = "2";
             config.FFmpegOptions["bale_demux_formats"] = "1";
