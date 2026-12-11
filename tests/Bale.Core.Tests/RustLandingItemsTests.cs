@@ -109,4 +109,33 @@ public class RustLandingItemsTests
         Assert.Null(RustLandingItems.Target(rows, 0, 2));
         Assert.Null(RustLandingItems.Focus(rows, null));
     }
+
+    [Fact]
+    public void ASplitTitleGivesItsSubtitleAndOnlyWideRowsCarryTheirOwnBadgeStyle()
+    {
+        var hero = RustLandingItems.Hero(Card("a"));
+        Assert.Equal("A", hero.Title);
+        Assert.Equal("THE SEQUEL", hero.Subtitle);
+        var poster = new CardOverlayMetrics(0.5, 10, 4, 2, 1, 3, 2, 8, 2, 700, 100, true, false, false);
+        var wide = poster with { FontSize = 14 };
+        using var json = JsonDocument.Parse(RustLandingItems.Json(
+            [RustLandingItems.Row(Row("p", CardShape.Poster, Card("p")), NoBadges),
+                RustLandingItems.Row(Row("w", CardShape.Landscape, Card("w")), NoBadges)],
+            poster, CardOverlayPreset.Pill, wide));
+        var rows = json.RootElement.GetProperty("rows");
+        Assert.False(rows[0].TryGetProperty("badge_style", out _));
+        Assert.Equal(14, rows[1].GetProperty("badge_style").GetProperty("font_size").GetDouble());
+        Assert.Equal("THE SEQUEL", rows[0].GetProperty("cards")[0].GetProperty("hero").GetProperty("subtitle").GetString());
+    }
+
+    [Fact]
+    public void AScoreCarriesTheEndOfItsInk()
+    {
+        var rating = new RustLandingRating("8.1", null, 1, 2, 3, 4);
+        var hero = RustLandingItems.Hero(Card("a")) with { Ratings = [rating] };
+        using var json = JsonDocument.Parse(RustLandingItems.HeroJson("a", hero));
+        var score = json.RootElement.GetProperty("ratings")[0];
+        Assert.Equal(2u, score.GetProperty("ink").GetUInt32());
+        Assert.Equal(4u, score.GetProperty("ink_to").GetUInt32());
+    }
 }

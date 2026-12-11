@@ -114,8 +114,12 @@ public static class RustLandingItems
         return key is null ? null : new BrowseReturnTarget(section.Id, key, row, column);
     }
 
-    /// <summary>`{"badge_style": ..., "rows": [...]}`, as `bale_ui_landing_set_rows` reads it.</summary>
-    public static string Json(IEnumerable<RustLandingRow> rows, CardOverlayMetrics? metrics, CardOverlayPreset preset)
+    /// <summary>
+    /// `{"badge_style": ..., "rows": [...]}`, as `bale_ui_landing_set_rows` reads it; a wide row carries its own
+    /// `badge_style` when <paramref name="wideMetrics"/> is given (CardOverlayLayer measures wide cards apart).
+    /// </summary>
+    public static string Json(IEnumerable<RustLandingRow> rows, CardOverlayMetrics? metrics, CardOverlayPreset preset,
+        CardOverlayMetrics? wideMetrics = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -128,6 +132,7 @@ public static class RustLandingItems
                 json.WriteStartObject();
                 json.WriteString("title", row.Title);
                 json.WriteString("shape", row.Wide ? "wide" : "poster");
+                if (row.Wide && wideMetrics is not null) RustGridItems.WriteStyle(json, wideMetrics, preset);
                 json.WriteStartArray("cards");
                 foreach (var card in row.Cards)
                 {
