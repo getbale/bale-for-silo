@@ -279,6 +279,13 @@ impl Reader {
         Ok(&self.buf[off..off + avail.min(n)])
     }
 
+    /// Every buffered byte from pos on, at least `n` (<= chunk); fewer only at the end of the source.
+    pub fn peek_buffered(&mut self, n: usize) -> Result<&[u8]> {
+        let avail = self.fill(n)?;
+        let off = (self.pos - self.buf_start) as usize;
+        Ok(&self.buf[off..off + avail])
+    }
+
     /// Reads exactly `dst.len()` bytes at pos; Eof if the source ends first.
     pub fn read_exact(&mut self, dst: &mut [u8]) -> Result<()> {
         let mut done = 0;
