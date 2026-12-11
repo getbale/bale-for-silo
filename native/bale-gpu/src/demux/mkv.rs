@@ -171,6 +171,8 @@ const MAX_CUES_BYTES: u64 = 64 << 20;
 const CUE_PROBES: usize = 8;
 /// SeekHead entries followed (chained SeekHeads included).
 const MAX_SEEK_HEADS: usize = 8;
+/// Files joined to the first one that seeks look into.
+const MAX_JOINED: usize = 64;
 
 /// Sniffs the EBML magic and a matroska/webm DocType in the first bytes.
 pub fn probe(head: &[u8], _total: Option<u64>) -> bool {
@@ -252,8 +254,45 @@ struct KeyWalk {
     stray: bool,
     /// The block before was of no declared track.
     foreign: bool,
-    /// Inside a file joined to this one.
-    joined: bool,
+    /// The end of the Segment it started in.
+    segment_end: Option<u64>,
+}
+
+/// How [`Mkv::walk_keys`] ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Walked {
+    /// By the caller's word.
+    Stopped,
+    /// At the cap.
+    Capped,
+    End,
+    /// At another file joined to this one: its Segment's data and end.
+    Joined(u64, Option<u64>),
+}
+
+/// Another file joined to this one, as far as seeks have learned it.
+#[derive(Default)]
+struct Joined {
+    /// Its Segment's data and end.
+    data: u64,
+    end: Option<u64>,
+    /// Its Clusters from the first on, in file order: (Timestamp, position).
+    clusters: Vec<(i64, u64)>,
+    /// The level-1 element that `clusters` goes on at, None at the end.
+    hop: Option<u64>,
+    /// Just inside the last Cluster's header: where a search for the next one starts.
+    anchor: u64,
+    cues_pos: Option<u64>,
+    /// Its Cues (see [`Mkv::cues`]), None until loaded.
+    cues: Option<Vec<(u64, i64, u64)>>,
+}
+
+/// The seek track's keyframes around a target, and their times: the last one at or before it and the first one after
+/// it.
+#[derive(Clone, Copy, Default)]
+struct Around {
+    last: Option<(Landing, i64)>,
+    next: Option<(Landing, i64)>,
 }
 
 #[derive(Clone, Copy)]
@@ -369,6 +408,10 @@ pub struct Mkv {
     cues_pos: Option<u64>,
     /// Per track number: (time, cluster position), sorted. None until loaded.
     cues: Option<Vec<(u64, i64, u64)>>,
+    /// The files joined to this one that playback or a seek has come to, in order.
+    joined: Vec<Joined>,
+    /// The end of this file's own Segment (`segment_end` follows playback into joined files).
+    own_end: Option<u64>,
     /// Cluster scan: (track index, first keyframe ts, cluster position).
     scanned: Option<Vec<(u32, i64, u64)>>,
     // Walk state.
@@ -494,6 +537,8 @@ impl Mkv {
             first_cluster: None,
             cues_pos: None,
             cues: None,
+            joined: Vec::new(),
+            own_end: seg.end(),
             scanned: None,
             in_cluster: false,
             cluster_end: None,
@@ -998,7 +1043,10 @@ impl Mkv {
                 self.in_cluster = false;
                 r.skip(e.size)?;
             }
-            id::SEGMENT if !self.in_cluster => self.segment_end = e.end(),
+            id::SEGMENT if !self.in_cluster => {
+                self.segment_end = e.end();
+                self.note_joined(e.data, e.end());
+            }
             id::TIMESTAMP if self.in_cluster => {
                 if e.size > 8 {
                     return Err(Error::Data);
@@ -1711,7 +1759,7 @@ impl Mkv {
     /// Reads the Cues. A damaged element (cut off, broken, too large) counts as none: the cluster scan replaces
     /// it.
     fn load_cues(&mut self, ctx: &mut Ctx) -> Result<()> {
-        let mut cues = match self.read_cues(ctx) {
+        let mut cues = match self.read_cues(ctx, self.cues_pos, self.segment_data) {
             Ok(c) => c,
             Err(Error::Data | Error::Eof | Error::Limit) => Vec::new(),
             Err(e) => return Err(e),
@@ -1721,9 +1769,15 @@ impl Mkv {
         Ok(())
     }
 
-    fn read_cues(&self, ctx: &mut Ctx) -> Result<Vec<(u64, i64, u64)>> {
+    /// The Cues element at `pos` of the Segment whose data starts at `base`.
+    fn read_cues(
+        &self,
+        ctx: &mut Ctx,
+        pos: Option<u64>,
+        base: u64,
+    ) -> Result<Vec<(u64, i64, u64)>> {
         let mut out = Vec::new();
-        let Some(pos) = self.cues_pos else {
+        let Some(pos) = pos else {
             return Ok(out);
         };
         let r = &mut ctx.reader;
@@ -1755,7 +1809,7 @@ impl Mkv {
                                 _ => {}
                             }
                         }
-                        if let Some(c) = cpos.and_then(|c| self.segment_data.checked_add(c)) {
+                        if let Some(c) = cpos.and_then(|c| base.checked_add(c)) {
                             if out.len() >= ctx.limits.max_index_entries {
                                 return Err(Error::Limit);
                             }
@@ -1767,6 +1821,16 @@ impl Mkv {
             }
         }
         Ok(out)
+    }
+
+    /// The end of the Segment that a walk from `from` starts in.
+    fn segment_end_at(&self, from: u64) -> Option<u64> {
+        let joined = self.joined.iter().rev().find(|j| j.data <= from);
+        match joined {
+            Some(j) => j.end,
+            None if self.joined.is_empty() => self.segment_end,
+            None => self.own_end,
+        }
     }
 
     /// No Cues: one walk over cluster and block headers (payloads skipped), keeping each cluster's first
@@ -1804,8 +1868,8 @@ impl Mkv {
 
     /// Walks cluster and block headers from the level-1 element at `from` (payloads skipped) and calls
     /// `f(track index, keyframe ts, cluster position, block data position)` for each keyframe block until `f`
-    /// returns false or the segment ends. Stops without error once a header starts more than `cap` bytes past
-    /// `from`; returns whether the cap stopped it. `joined`: into another file joined to this one as well.
+    /// returns false, the segment ends or another file joined to it starts. Stops without error once a header starts
+    /// more than `cap` bytes past `from`. `past`: also looks past the Segment's end for a joined file.
     ///
     /// Damage costs what it costs playback: the walk goes on at the next Cluster, searched from just after the last
     /// header that made sense. Each search starts past the Cluster the one before found, and a header is read
@@ -1815,9 +1879,9 @@ impl Mkv {
         ctx: &mut Ctx,
         from: u64,
         cap: u64,
-        joined: bool,
+        past: bool,
         mut f: impl FnMut(usize, i64, u64, u64) -> bool,
-    ) -> Result<bool> {
+    ) -> Result<Walked> {
         let r = &mut ctx.reader;
         let limit = from.saturating_add(cap);
         let mut w = KeyWalk {
@@ -1825,24 +1889,24 @@ impl Mkv {
             anchor: from,
             stray: false,
             foreign: false,
-            joined: false,
+            segment_end: self.segment_end_at(from),
         };
         r.seek(from)?;
         loop {
             let here = r.pos();
             if here > limit {
-                return Ok(true);
+                return Ok(Walked::Capped);
             }
-            let e = match self.walk_one(r, &mut w, joined, &mut f) {
-                Ok(true) => continue,
-                Ok(false) => return Ok(false),
+            let e = match self.walk_one(r, &mut w, past, &mut f) {
+                Ok(None) => continue,
+                Ok(Some(end)) => return Ok(end),
                 Err(e @ (Error::Data | Error::Eof)) => e,
                 Err(e) => return Err(e),
             };
             // Between the Clusters past the Segment's end: what follows is no part of the file.
-            let end = self.segment_end.filter(|&x| x > from && !w.joined);
+            let end = w.segment_end.filter(|&x| x > from);
             if w.cluster.is_none() && end.is_some_and(|x| here >= x) {
-                return Ok(false);
+                return Ok(Walked::End);
             }
             // The Segment's end bounds the search, unless the Cluster runs on past it.
             let end = end.filter(|&x| x > here);
@@ -1851,27 +1915,31 @@ impl Mkv {
                 // Past the ID found: if it leads nowhere, the next search goes on after it.
                 w.cluster = None;
                 w.sensible(at + 1);
-            } else if let Some(end) = end.filter(|&x| joined && x <= limit) {
+            } else if let Some(end) = end.filter(|&x| past && x <= limit) {
                 r.seek(end)?;
                 w.cluster = None;
                 w.sensible(end);
             } else if e == Error::Eof {
                 return Err(e);
             } else {
-                return Ok(stop == limit && limit < u64::MAX);
+                return Ok(if stop == limit && limit < u64::MAX {
+                    Walked::Capped
+                } else {
+                    Walked::End
+                });
             }
         }
     }
 
-    /// One element of [`Mkv::walk_keys`] at the reader. False at the end; [`Error::Data`] on damage, told by the
+    /// One element of [`Mkv::walk_keys`] at the reader. None to go on; [`Error::Data`] on damage, told by the
     /// same signs as in [`Mkv::step`].
     fn walk_one(
         &self,
         r: &mut Reader,
         w: &mut KeyWalk,
-        joined: bool,
+        past: bool,
         f: &mut impl FnMut(usize, i64, u64, u64) -> bool,
-    ) -> Result<bool> {
+    ) -> Result<Option<Walked>> {
         let here = r.pos();
         if w.cluster
             .is_some_and(|c| c.end.is_some_and(|end| here >= end))
@@ -1880,7 +1948,7 @@ impl Mkv {
         }
         let e = match ebml::read_header(r) {
             Ok(Some(e)) => e,
-            Ok(None) => return Ok(false),
+            Ok(None) => return Ok(Some(Walked::End)),
             Err(e) => {
                 if e == Error::Data {
                     r.seek(here)?;
@@ -1899,10 +1967,10 @@ impl Mkv {
                 ts: 0,
             });
             w.sensible(e.data);
-            return Ok(true);
+            return Ok(None);
         }
         if let Some(c) = &w.cluster {
-            if is_level1(e.id) {
+            if is_level1(e.id) || e.id == id::EBML && c.end.is_none() {
                 // The end of a Cluster without a size, or with one that is too large.
                 w.cluster = None;
             } else if let (Some(ce), Some(x)) = (c.end, end)
@@ -1912,15 +1980,13 @@ impl Mkv {
             }
         }
         if w.cluster.is_none() {
-            if joined && e.id == id::SEGMENT {
-                w.sensible(e.data);
-                w.joined = true;
-                return Ok(true);
+            if e.id == id::SEGMENT {
+                return Ok(Some(Walked::Joined(e.data, end)));
             }
             // Clusters past the Segment's end: its size was too small (see goes_on). Anything else there is
             // another file.
-            if !joined && self.segment_end.is_some_and(|x| here >= x) {
-                return Ok(false);
+            if !past && w.segment_end.is_some_and(|x| here >= x) {
+                return Ok(Some(Walked::End));
             }
         }
         if let (Some(x), Some(size)) = (end, r.size())
@@ -1964,7 +2030,7 @@ impl Mkv {
                 if let Some((ti, rel, at)) = found
                     && !f(ti, c.ts + rel, c.pos, at)
                 {
-                    return Ok(false);
+                    return Ok(Some(Walked::Stopped));
                 }
             }
             // A Cluster's children outside of one.
@@ -1991,7 +2057,7 @@ impl Mkv {
             }
         }
         r.seek(end)?;
-        Ok(true)
+        Ok(None)
     }
 
     /// (track index, relative ts, block data position) of a block header at the reader when it is a keyframe. `group_key` = the
@@ -2110,8 +2176,9 @@ impl Mkv {
                 .map(|c| at_pos((c, 0)))
                 .ok_or(Error::Data);
         };
+        let first_cluster = self.first_cluster;
         let lead_in = |time: i64, cluster: u64| {
-            ((time, cluster) == first && self.first_cluster == Some(cluster)).then_some(time)
+            ((time, cluster) == first && first_cluster == Some(cluster)).then_some(time)
         };
         let ts = req.ts.max(first.0);
         let i = index.partition_point(|e| e.0 <= ts);
@@ -2135,49 +2202,321 @@ impl Mkv {
                 _ => {}
             }
         }
+        let beyond = i == index.len() && below.0 < ts;
+        if back
+            && beyond
+            && let Some(l) = self.before_in_joined(ctx, ti, ts, below.0)?
+        {
+            return Ok(l);
+        }
         // The scan keeps only each cluster's first keyframe; FFmpeg indexes every keyframe it reads. Walk on from
         // the cluster of the last scanned keyframe at or before ts, noting the last keyframe at or before ts and
         // the first after it. Bounded by Limits::max_key_walk_bytes: when it is hit before a forward seek found
         // its keyframe, the next scanned cluster at or after ts takes its place.
-        let mut last = entry(below);
-        let mut last_ts = below.0;
-        let mut next: Option<Landing> = None;
-        let cap = ctx.limits.max_key_walk_bytes;
-        self.walk_keys(ctx, below.1, cap, !back, |t, kts, cpos, at| {
-            if t != ti {
-                return true;
-            }
-            if kts <= ts {
-                if kts == ts {
-                    next = Some(Landing {
-                        lead_in: lead_in(kts, cpos),
-                        ..at_pos((cpos, at))
-                    });
-                }
-                last = Landing {
-                    lead_in: lead_in(kts, cpos),
-                    ..at_pos((cpos, at))
-                };
-                last_ts = kts;
-                return kts < ts || back;
-            }
-            next = Some(at_pos((cpos, at)));
-            false
-        })?;
-        if back {
-            return Ok(last);
+        let (mut found, walked) = self.keys_around(ctx, below.1, ti, ts, back)?;
+        for (l, time) in found.last.iter_mut().chain(&mut found.next) {
+            l.lead_in = lead_in(*time, l.cluster);
         }
-        if let Some(n) = next {
-            return Ok(n);
+        let mut last = found.last.unwrap_or((entry(below), below.0));
+        if back {
+            return Ok(last.0);
+        }
+        if let Some(n) = found.next {
+            return Ok(n.0);
         }
         let after = index[index.partition_point(|e| e.0 < ts)..]
             .first()
             .copied();
-        match after {
-            Some(a) => Ok(entry(a)),
-            None if last_ts >= req.min_ts => Ok(last),
-            None => Err(Error::Seek),
+        if let Some(a) = after {
+            return Ok(entry(a));
         }
+        // Past this file's keyframes: the files joined to it, in order.
+        if walked == Walked::Capped {
+            self.find_joined(ctx, 0, self.own_end)?;
+        }
+        let mut k = 0;
+        while k < self.joined.len() {
+            let found = self.around_in_joined(ctx, k, ti, ts, false)?;
+            if let Some(n) = found.next {
+                return Ok(n.0);
+            }
+            last = found.last.unwrap_or(last);
+            k += 1;
+            self.find_joined(ctx, k, self.joined[k - 1].end)?;
+        }
+        if last.1 >= req.min_ts {
+            Ok(last.0)
+        } else {
+            Err(Error::Seek)
+        }
+    }
+
+    /// The keyframes of track `ti` around ts in a walk from the Cluster at `from`, at most
+    /// Limits::max_key_walk_bytes far and not into a joined file; a forward seek's `next` may be at ts.
+    fn keys_around(
+        &mut self,
+        ctx: &mut Ctx,
+        from: u64,
+        ti: usize,
+        ts: i64,
+        back: bool,
+    ) -> Result<(Around, Walked)> {
+        let mut found = Around::default();
+        let cap = ctx.limits.max_key_walk_bytes;
+        let walked = self.walk_keys(ctx, from, cap, !back, |t, kts, cluster, key_pos| {
+            if t != ti {
+                return true;
+            }
+            let here = Landing {
+                cluster,
+                key_pos,
+                cue: None,
+                lead_in: None,
+            };
+            if kts <= ts {
+                found.last = Some((here, kts));
+            }
+            if kts > ts || kts == ts && !back {
+                found.next = Some((here, kts));
+                return false;
+            }
+            true
+        })?;
+        if let Walked::Joined(data, end) = walked {
+            self.note_joined(data, end);
+        }
+        Ok((found, walked))
+    }
+
+    // ---- Joined files ----
+    //
+    // A file appended to this one has Clusters (positions and times of its own) that this one's Cues know nothing
+    // of, and may be gigabytes long, so walking its block headers to a target far inside is out of the question.
+    // Its own Cues say where to look; without any, its Clusters' sizes lead from one to the next, reading the
+    // Timestamp only. Either gives just the Cluster to walk from: what is played is a keyframe the walk met.
+
+    /// A joined file met in the walk or a seek. Known ones, and those before them, are left.
+    fn note_joined(&mut self, data: u64, end: Option<u64>) {
+        if self.joined.len() < MAX_JOINED && self.joined.last().is_none_or(|j| j.data < data) {
+            self.joined.push(Joined {
+                data,
+                end,
+                hop: Some(data),
+                anchor: data,
+                ..Joined::default()
+            });
+        }
+    }
+
+    /// Looks for joined file `k` at the end of the Segment before it, unless it is known.
+    fn find_joined(&mut self, ctx: &mut Ctx, k: usize, end: Option<u64>) -> Result<()> {
+        let r = &mut ctx.reader;
+        let Some(end) = end.filter(|&e| r.size().is_some_and(|size| e < size)) else {
+            return Ok(());
+        };
+        if k < self.joined.len() {
+            return Ok(());
+        }
+        r.seek(end)?;
+        // The EBML header, then the Segment.
+        for _ in 0..2 {
+            match ebml::read_header(r) {
+                Ok(Some(e)) if e.id == id::SEGMENT => {
+                    self.note_joined(e.data, e.end());
+                    break;
+                }
+                Ok(Some(e)) if e.id == id::EBML && e.size <= MAX_EBML_HEADER => r.skip(e.size)?,
+                Ok(_) | Err(Error::Data) => break,
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+
+    /// The last keyframe at or before ts for a backward seek, in the joined files whose times run on from `from`.
+    /// Only files already come to count, as FFmpeg's index holds what was read: a backward seek doesn't look for
+    /// more.
+    fn before_in_joined(
+        &mut self,
+        ctx: &mut Ctx,
+        ti: usize,
+        ts: i64,
+        mut from: i64,
+    ) -> Result<Option<Landing>> {
+        let mut best = None;
+        for k in 0..self.joined.len() {
+            self.hop(ctx, k, None)?;
+            let Some(&(start, _)) = self.joined[k].clusters.first() else {
+                continue;
+            };
+            if start <= from || start > ts {
+                break;
+            }
+            let found = self.around_in_joined(ctx, k, ti, ts, true)?;
+            if let Some((l, time)) = found.last {
+                best = Some(l);
+                from = time;
+            }
+        }
+        Ok(best)
+    }
+
+    /// The keyframes of track `ti` around ts in joined file `k`.
+    fn around_in_joined(
+        &mut self,
+        ctx: &mut Ctx,
+        k: usize,
+        ti: usize,
+        ts: i64,
+        back: bool,
+    ) -> Result<Around> {
+        self.hop(ctx, k, None)?;
+        let Some(&(_, first)) = self.joined[k].clusters.first() else {
+            return Ok(Around::default());
+        };
+        let enough = |a: &Around| a.last.is_some() || !back && a.next.is_some();
+        if self.joined[k].cues.is_none() {
+            let cues = match self.read_cues(ctx, self.joined[k].cues_pos, self.joined[k].data) {
+                Ok(mut c) => {
+                    c.sort_unstable();
+                    c
+                }
+                Err(Error::Data | Error::Eof | Error::Limit) => Vec::new(),
+                Err(e) => return Err(e),
+            };
+            self.joined[k].cues = Some(cues);
+        }
+        let number = self.tracks[ti].number;
+        let mut cued = false;
+        let mut from = first;
+        for c in self.joined[k].cues.iter().flatten() {
+            if c.0 == number {
+                cued = true;
+                if c.1 <= ts {
+                    from = c.2;
+                }
+            }
+        }
+        if cued {
+            ctx.reader.seek(from)?;
+            let good = match ebml::read_header(&mut ctx.reader) {
+                Ok(h) => h.is_some_and(|h| h.id == id::CLUSTER),
+                Err(Error::Data) => false,
+                Err(e) => return Err(e),
+            };
+            if good {
+                let (found, walked) = self.keys_around(ctx, from, ti, ts, back)?;
+                if walked != Walked::Capped && enough(&found) {
+                    return Ok(found);
+                }
+            }
+            // Too few, or wrong.
+        }
+        self.hop(ctx, k, Some(ts))?;
+        // The Cluster before the first one past the target. A long group of pictures may have started before it:
+        // further back then, in growing steps, as far as the cap.
+        let clusters = &self.joined[k].clusters;
+        let mut i = clusters
+            .iter()
+            .position(|c| c.0 > ts)
+            .unwrap_or(clusters.len())
+            .saturating_sub(1);
+        let top = clusters[i].1;
+        let mut step = 1;
+        loop {
+            let from = self.joined[k].clusters[i].1;
+            let (found, _) = self.keys_around(ctx, from, ti, ts, back)?;
+            if enough(&found) || i == 0 || top - from > ctx.limits.max_key_walk_bytes {
+                return Ok(found);
+            }
+            i = i.saturating_sub(step);
+            step *= 2;
+        }
+    }
+
+    /// Goes on listing joined file `k`'s Clusters, as far as the first one past `to`; None: its first one.
+    fn hop(&mut self, ctx: &mut Ctx, k: usize, to: Option<i64>) -> Result<()> {
+        let mut j = std::mem::take(&mut self.joined[k]);
+        let next = self.hop_in(ctx, &mut j, to);
+        self.joined[k] = j;
+        if let Some((data, end)) = next? {
+            self.note_joined(data, end);
+        }
+        Ok(())
+    }
+
+    /// Returns the Segment of the next joined file when it gets there.
+    fn hop_in(
+        &self,
+        ctx: &mut Ctx,
+        j: &mut Joined,
+        to: Option<i64>,
+    ) -> Result<Option<(u64, Option<u64>)>> {
+        let r = &mut ctx.reader;
+        while let Some(pos) = j.hop {
+            let there = j
+                .clusters
+                .last()
+                .is_some_and(|c| to.is_none_or(|ts| c.0 > ts));
+            if there || j.clusters.len() >= ctx.limits.max_index_entries {
+                break;
+            }
+            r.seek(pos)?;
+            let e = match ebml::read_header(r) {
+                Ok(None) => {
+                    j.hop = None;
+                    break;
+                }
+                Ok(e) => e,
+                Err(Error::Data) => None,
+                Err(e) => return Err(e),
+            };
+            let size = r.size();
+            let next = match e {
+                Some(e) if e.id == id::CLUSTER => {
+                    let before = j.clusters.last().map_or(0, |c| c.0);
+                    let time = cluster_time(r, &e)?.unwrap_or(before);
+                    j.clusters.push((time, pos));
+                    j.anchor = e.data;
+                    if e.size == UNKNOWN_SIZE {
+                        // Where it ends takes a walk over its blocks: listed no further.
+                        j.hop = None;
+                        break;
+                    }
+                    e.end()
+                }
+                Some(e) if e.id == id::SEGMENT => {
+                    j.hop = None;
+                    return Ok(Some((e.data, e.end())));
+                }
+                Some(e) if is_level1(e.id) || matches!(e.id, id::EBML | id::VOID | id::CRC32) => {
+                    let fits = e.size <= ctx.limits.max_header_bytes as u64;
+                    if e.id == id::CUES {
+                        j.cues_pos.get_or_insert(pos);
+                    } else if e.id == id::SEEK_HEAD && j.cues_pos.is_none() && fits {
+                        let mut seeks = Vec::new();
+                        match r.read_vec(e.size as usize) {
+                            Ok(b) => _ = parse_seek_head(&b, &mut seeks),
+                            Err(Error::Eof) => {}
+                            Err(e) => return Err(e),
+                        }
+                        let cues = seeks.iter().find(|s| s.0 == id::CUES);
+                        j.cues_pos = cues.and_then(|s| j.data.checked_add(s.1));
+                    }
+                    e.end()
+                }
+                _ => None,
+            };
+            // Damage: the next Cluster after the last one.
+            j.hop = match next.filter(|&n| size.is_none_or(|s| n <= s)) {
+                Some(n) => Some(n),
+                None => find_cluster_id(r, j.anchor, j.end)?,
+            };
+            if next != j.hop {
+                j.anchor = j.hop.map_or(j.anchor, |at| at + 1);
+            }
+        }
+        Ok(None)
     }
 }
 
@@ -2561,6 +2900,35 @@ fn find_cluster_id(r: &mut Reader, from: u64, stop: Option<u64>) -> Result<Optio
         let step = (b.len() - 3) as u64;
         r.skip(step)?;
     }
+}
+
+/// The Timestamp of a Cluster, the reader at its data: one of the first elements, or it counts as missing.
+fn cluster_time(r: &mut Reader, cluster: &Header) -> Result<Option<i64>> {
+    for _ in 0..4 {
+        if cluster.end().is_some_and(|end| r.pos() >= end) {
+            break;
+        }
+        let e = match ebml::read_header(r) {
+            Ok(Some(e)) => e,
+            Ok(None) | Err(Error::Data) => break,
+            Err(e) => return Err(e),
+        };
+        if e.id == id::TIMESTAMP {
+            if e.size > 8 {
+                break;
+            }
+            return match r.read_vec(e.size as usize) {
+                Ok(b) => Ok(Some(ebml::uint(&b).min(1 << 53) as i64)),
+                Err(Error::Eof) => Ok(None),
+                Err(e) => Err(e),
+            };
+        }
+        match e.end() {
+            Some(end) if !is_level1(e.id) => r.seek(end)?,
+            _ => break,
+        }
+    }
+    Ok(None)
 }
 
 fn eof_is_data(e: Error) -> Error {

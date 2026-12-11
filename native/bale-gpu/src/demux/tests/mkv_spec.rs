@@ -1150,6 +1150,223 @@ fn a_forward_seek_crosses_into_a_joined_file() {
     }
 }
 
+/// A Matroska file of `n` Clusters of 20 kB and a second each from `from` s on: a video keyframe (but in the third of
+/// every four Clusters), another block, and audio. `unknown`: Clusters without a size.
+fn long_file(from: u64, n: u64, cues: bool, unknown: bool) -> Vec<u8> {
+    let mut parts = vec![info(1_000_000), tracks_of(&[video(1, &[]), pcm(2, &[])])];
+    let mut at = seek_head(&[(CUES, 0)]).len() + parts.concat().len();
+    let mut points = Vec::new();
+    for i in 0..n {
+        let time = (from + i) * 1000;
+        let key = i % 4 != 2;
+        let mut c = cluster(
+            time,
+            &[
+                simple_block(2, 0, true, &[0; 192]),
+                simple_block(1, 40, key, &[i as u8; 10_000]),
+                simple_block(1, 80, false, &[i as u8; 10_000]),
+            ],
+        );
+        if unknown {
+            c[4..12].copy_from_slice(&[1, 255, 255, 255, 255, 255, 255, 255]);
+        }
+        if key {
+            let place = [uint_el(0xF7, 1), uint_el(0xF1, at as u64)].concat();
+            points.extend(el(
+                0xBB,
+                &[uint_el(0xB3, time + 40), el(0xB7, &place)].concat(),
+            ));
+        }
+        at += c.len();
+        parts.push(c);
+    }
+    if cues {
+        parts.push(el(CUES, &points));
+        parts.insert(0, seek_head(&[(CUES, at)]));
+    } else {
+        parts.insert(0, el(0xEC, &[0; 40]));
+    }
+    mkv(&parts)
+}
+
+/// The walk to a keyframe stops after 64 kB, three Clusters of [`long_file`].
+fn short_walk() -> Limits {
+    Limits {
+        read_chunk: 4096,
+        max_key_walk_bytes: 64 << 10,
+        ..Limits::default()
+    }
+}
+
+/// The first packet of a seek, or its error, and the bytes read for the seek.
+fn seek_in(h: &mut Handle, live: &Rc<Cell<i64>>, req: &SeekRequest) -> (Result<i64>, u64) {
+    let before = h.ctx.reader.stats.read_bytes;
+    let seek = h.seek(req);
+    let read = h.ctx.reader.stats.read_bytes - before;
+    let first = seek.map(|()| {
+        let mut p = h.read_packet().unwrap().unwrap();
+        free(p.data.take().unwrap());
+        live.set(live.get() - 1);
+        assert!(p.key(), "{req:?}");
+        p.pts
+    });
+    (first, read)
+}
+
+/// Seeks far into joined files, further than the walk over block headers may go: forward ones from anywhere, and
+/// backward ones once playback or a seek has come to the file. With Cues in each of the files and without, reading
+/// a small part of the file once and next to nothing from then on.
+#[test]
+fn seeks_far_into_joined_files() {
+    for cues in [false, true] {
+        let files = [(0, 20), (20, 200), (220, 100)].map(|(at, n)| long_file(at, n, cues, false));
+        let data = files.concat();
+        let last = (319 * 1000 + 40, 319 * 1000 + 1040);
+        let seeks = [
+            (forward_to(150_000), Ok(151_040), true),
+            (forward_to(151_500), Ok(152_040), false),
+            (seek_to(150_500), Ok(149_040), false),
+            (seek_to(152_500), Ok(152_040), false),
+            (seek_to(20_030), Ok(19_040), false),
+            (forward_to(300_000), Ok(300_040), true),
+            (seek_to(301_000), Ok(300_040), false),
+            (seek_to(170_000), Ok(169_040), false),
+            (seek_to(10_500), Ok(9_040), false),
+            (forward_to(last.0 + 5), Ok(last.0), false),
+            (forward_to(last.1 + 100_000), Err(Error::Seek), false),
+            (seek_to(i64::MAX / 2), Ok(last.0), false),
+        ];
+        let (mut h, live) = open_with(MemSource::new(data.clone(), false), short_walk());
+        for (req, want, first) in &seeks {
+            let (got, read) = seek_in(&mut h, &live, req);
+            assert_eq!(got, *want, "{cues} {req:?}");
+            let limit = match (cues, first) {
+                (false, true) => 160 * 4096 + (100 << 10),
+                _ => 120 << 10,
+            };
+            assert!(read < limit, "{cues} {req:?}: {read} of {}", data.len());
+        }
+        // Each on its own: a backward one stays in the files come to.
+        for (req, want, _) in &seeks {
+            let (mut h, live) = open_with(MemSource::new(data.clone(), false), short_walk());
+            let (got, _) = seek_in(&mut h, &live, req);
+            let own = if req.max_ts == i64::MAX {
+                *want
+            } else {
+                Ok(want.unwrap_or(0).min(19_040))
+            };
+            assert_eq!(got, own, "{cues} {req:?}");
+        }
+        // Playback comes to it too.
+        let (mut h, live) = open_with(MemSource::new(data.clone(), false), short_walk());
+        loop {
+            let mut p = h.read_packet().unwrap().unwrap();
+            let pts = p.pts;
+            free(p.data.take().unwrap());
+            live.set(live.get() - 1);
+            if pts >= 100_000 {
+                break;
+            }
+        }
+        assert_eq!(seek_in(&mut h, &live, &seek_to(95_000)).0, Ok(93_040));
+        assert_eq!(seek_in(&mut h, &live, &seek_to(15_100)).0, Ok(15_040));
+    }
+}
+
+/// Times that start over in the joined file: backward seeks stay in the first; a forward one past it finds the
+/// keyframe in the second.
+#[test]
+fn seeks_in_joined_files_that_start_over() {
+    for cues in [false, true] {
+        let data = [long_file(0, 20, cues, false), long_file(0, 60, cues, false)].concat();
+        let (mut h, live) = open_with(MemSource::new(data, false), short_walk());
+        for (req, want) in [
+            (forward_to(10_100), Ok(11_040)),
+            (seek_to(10_100), Ok(9_040)),
+            (forward_to(40_100), Ok(41_040)),
+            (seek_to(40_500), Ok(19_040)),
+            (seek_to(15_100), Ok(15_040)),
+            (forward_to(70_000), Err(Error::Seek)),
+        ] {
+            assert_eq!(seek_in(&mut h, &live, &req).0, want, "{cues} {req:?}");
+        }
+    }
+}
+
+/// Joined files with something wrong: Cues that point nowhere, a damaged Cluster on the way, no Cluster sizes
+/// (which end the search at the cap), a first file that says it is longer or shorter, a second one cut off.
+#[test]
+fn seeks_into_damaged_joined_files() {
+    let first = long_file(0, 20, false, false);
+    let plain = long_file(20, 100, false, false);
+    let starts = cluster_starts(&plain);
+    let at = first.len();
+    let land = |data: Vec<u8>, req: SeekRequest| {
+        let (mut h, live) = open_with(MemSource::new(data, false), short_walk());
+        seek_in(&mut h, &live, &req).0
+    };
+    let mut bad_cues = long_file(20, 100, true, false);
+    let cue = bad_cues
+        .windows(4)
+        .rposition(|w| w == CUES.to_be_bytes())
+        .unwrap();
+    for i in cue..bad_cues.len() - 9 {
+        if bad_cues[i..i + 2] == [0xF1, 1] {
+            bad_cues[i + 16] ^= 0x15;
+        }
+    }
+    let damaged = |f: &dyn Fn(&mut Vec<u8>)| {
+        let mut data = [first.clone(), plain.clone()].concat();
+        f(&mut data);
+        data
+    };
+    for (what, data) in [
+        ("cues", [first.clone(), bad_cues].concat()),
+        ("id", damaged(&|d| d[at + starts[30]] = 0)),
+        ("size", damaged(&|d| d[at + starts[30] + 10] = 0)),
+        ("huge", damaged(&|d| d[at + starts[30] + 5] = 1)),
+        (
+            "missing",
+            damaged(&|d| _ = d.drain(at + starts[30] - 99..at + starts[30])),
+        ),
+        (
+            "junk",
+            damaged(&|d| _ = d.splice(at + starts[30]..at + starts[30], [0; 999])),
+        ),
+        ("cut off", damaged(&|d| d.truncate(at + starts[95]))),
+    ] {
+        assert_eq!(
+            land(data.clone(), forward_to(100_100)),
+            Ok(101_040),
+            "{what}"
+        );
+        assert_eq!(
+            land(data.clone(), forward_to(119_500)),
+            Err(Error::Seek),
+            "{what}"
+        );
+    }
+    let unknown = long_file(20, 100, false, true);
+    let data = [first.clone(), unknown].concat();
+    assert_eq!(land(data.clone(), forward_to(21_500)), Ok(23_040));
+    assert_eq!(land(data, forward_to(100_100)), Err(Error::Seek));
+    let data = [long_file(0, 20, false, true), plain.clone()].concat();
+    assert_eq!(land(data, forward_to(100_100)), Ok(101_040));
+}
+
+/// Nothing is read for joined files in a file that has none.
+#[test]
+fn one_file_alone_is_searched_no_further() {
+    for cues in [false, true] {
+        let data = long_file(0, 100, cues, false);
+        let mut h = open_with(MemSource::new(data, false), short_walk()).0;
+        _ = h.seek(&seek_to(0));
+        let before = h.ctx.reader.stats.read_bytes;
+        assert_eq!(h.seek(&forward_to(101_000)), Err(Error::Seek));
+        assert!(h.ctx.reader.stats.read_bytes - before < 8 * 4096);
+    }
+}
+
 /// Audio stored ahead of the first keyframe comes with a seek to the start, with Cues and without; before later
 /// keyframes it is dropped (as FFmpeg 9.1).
 #[test]
