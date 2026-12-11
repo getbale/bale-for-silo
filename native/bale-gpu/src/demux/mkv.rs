@@ -239,6 +239,9 @@ struct CueCheck {
     failed: bool,
 }
 
+/// Packet flag between the walk and [`Mkv::deliver`] only: one of several frames of its block.
+const LACED: u32 = 1 << 31;
+
 /// What [`Mkv::search_cues`] came to.
 enum Search {
     Found(Landing),
@@ -1231,6 +1234,9 @@ impl Mkv {
         }
         let n = lace.sizes.len();
         let i = lace.idx;
+        if n > 1 {
+            p.flags |= LACED;
+        }
         let (pts, dur) =
             self.frame_time(&mut lace, i, n, p.data.as_ref().map_or(&[][..], Mem::data));
         self.finish(&mut p, pts, dur, i, n, 0);
@@ -1431,6 +1437,9 @@ impl Mkv {
                     } else {
                         p.flags &= !PKT_KEY;
                     }
+                    if n > 1 {
+                        p.flags |= LACED;
+                    }
                     p.block_additional = addition.take();
                     self.out.push_back(p);
                 }
@@ -1560,10 +1569,11 @@ impl Mkv {
                 self.cue_check = None;
             } else if self.tracks[ti].kind == Kind::Audio
                 && p.pts != NOPTS
+                && p.flags & LACED == 0
                 && self.lead_in.is_some_and(|t| p.pts >= t)
             {
                 // Audio stored before the file's first keyframe but not due before it: FFmpeg gives it after a seek
-                // to the start (measured with 9.1); elsewhere it drops it.
+                // to the start, unless it is laced; elsewhere it drops it (measured with 9.1).
             } else if self.tracks[ti].kind != Kind::Subtitle {
                 drop = true;
             }
@@ -1579,6 +1589,7 @@ impl Mkv {
                 drop = true;
             }
         }
+        p.flags &= !LACED;
         if drop {
             ctx.stats().dropped += 1;
             p.release(ctx.alloc.as_mut());
