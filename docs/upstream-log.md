@@ -16,9 +16,9 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `974ac543b346` | 2026-12-09 |
-| silo-apple | `67d78d712972` | 2026-12-09 |
-| silo-server | `57a91105d7b9` | 2026-12-10 |
+| silo-android | `3d6faa0b4a0d` | 2026-12-11 |
+| silo-apple | `aba699460ad4` | 2026-12-11 |
+| silo-server | `6ffa6f59d667` | 2026-12-11 |
 | silo-roku | `be84365bd9e0` | 2026-12-06 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -321,7 +321,56 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   (`SubtitleAppearanceOptions.cs`, `SettingsPage.RowsV2.cs`) and draws its libass and bitmap overlay undimmed. Xbox
   note: an HDR title tone-mapped by Bale for an SDR TV should read as SDR.
 
+- **User-Agent (2026-12-11):** Android and Android TV now name the app on every request (`Silo-Android-TV/<version>
+  (build; channel; OS; model)`), because the server records the User-Agent in the activity log, API usage and
+  playback sessions, and media, artwork and probe requests carry no `X-Silo-Client-*` headers. Only the user's server
+  gets the full value; a LAN probe, another origin or a redirect off the server gets the product name alone (Android
+  `ca4f096fa`, `SiloUserAgent.kt`). Bale sets none: API and Rust media requests carry Kiota's default
+  (`SiloClient.CaptureHeadersAsync` copies it), and the probes (`ServerSetupProbe.cs`, `ServerDiscoveryProbe.cs`) and
+  artwork (`Artwork.cs`) their own client's. The product name must be Bale's, not "Silo-…" (trademark policy).
+
 ## Reviews
+
+### 2026-12-11
+
+One act item: name the app in the User-Agent, as Android now does. The rest is iPhone layouts, an Apple TV Home fix Bale
+already matches, and server hardening. The public contract gains only the optional `keyword_rules` search capability.
+
+#### silo-android (`974ac543b346..3d6faa0b4a0d`, 4 commits, 1 act, 1 later, 2 none)
+
+- `ca4f096fa` act: a Silo User-Agent with the app version on every request, reduced to the product name off the
+  user's own server (see Open items).
+- `3d6faa0b4` later (held, subtitle search): the player's subtitle search results, pending search and download are
+  tied to the media file and cleared when the next episode starts in place; before, a pick stored the previous
+  episode's subtitle on the new one. Bale has no subtitle search yet.
+- None for Bale: `bf385ce34` (Android's reported decoder bitrate is sent only for H.264, since the server refuses to
+  direct play above it; Bale reports no Android-style table value, and the caps it does claim are its own measured
+  software and rav1g envelopes), `41f247402` (distinct mDNS names for SiloCast and pairing; Bale advertises neither).
+
+#### silo-apple (`67d78d712972..aba699460ad4`, 4 commits, 4 none)
+
+- None for Bale: `aba69946` (tvOS Home draws episode stills only for Continue Watching and Next Up, posters for
+  every other row; Bale's `BrowseFeed.IsProgressRow` / `CardMenu.IsProgressRow` already choose by the progress row, and
+  a books' `next_in_series` row stays a poster row), `a83a9dcc`, `7c28d3fb` and `fb11890c` (iPhone Duo, iPad and
+  audiobook player work).
+
+#### silo-server (`57a91105d7b9..6ffa6f59d667`, 22 commits, 1 later, 21 none)
+
+- `4b5817d9f` later: rule groups accept `keyword` (is / is_not), advertised by `keyword_rules` on the search
+  capabilities, a schema Bale generates. Optional and only useful to a rule editor; goes with the next `SILO_REF` bump.
+- None for Bale: 21 commits.
+  - Your Requests and Recently Requested Home rows (`400a9cf2c`): ordinary sections, so Bale shows them, and its Add
+    row list takes them from the server's gallery (`HomeSectionsFeed.RecipeChoices`).
+  - Local FFmpeg and ffprobe are held to the cataloged containers (`1fa99d8bb`), embedded subtitle reads have a byte
+    limit (`699752060`), and AI translation refuses synthetic language tags, with 20 translate jobs an hour
+    (`77921ca5e`; Bale doesn't request translations). No client change.
+  - Uploading or removing another profile's avatar now needs the household manager (`82d41b908`); Bale generates
+    neither route, it only picks presets.
+  - Live admin playback positions (`6ffa6f59d`, admin contract only), local artwork across libraries (`b01aef1f3`),
+    SVG checks (`045245e9a`), plugin proxy paths (`6f4f8bf99`), LAN discovery answers (`46a3e2df0`), jellycompat and
+    Audiobookshelf (`d1748be38`, `ebae1bb2e`, `160fc5796`, `f165e78c9`), Mac nodes (`2126053c7`, `6fe738191`,
+    `dfe65b324`), web only (`8afe4add6`, `34093f6cd`, `9d9aa5a2c`) and tests (`b43a179f9`).
+
 ### 2026-12-10
 
 No act items. A server-only day: HTTP compression and conditional requests across the API, mostly
