@@ -1,0 +1,9 @@
+<Page
+    x:Class="Bale.Xbox.RustHomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Debug-server builds only (Bale.Xbox.csproj). Rust draws in Host and moves its own focus. -->
+  <ContentControl x:Name="Host"
+      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+      IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+</Page>

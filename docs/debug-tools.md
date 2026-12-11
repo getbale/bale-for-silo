@@ -43,6 +43,8 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh ffmpeg policy        # next real-player attempt; policy (default)|off; HLS unchanged
 ./scripts/bale-debug.sh suboverlay load "https://example.org/x.ass" [font-url...]  # own subtitle renderer over the open player (.srt/.vtt by extension, else ASS); also clear, stats (default)
 ./scripts/bale-debug.sh goto "Unwatched#2"     # setup only: focus the second matching control
+./scripts/bale-debug.sh rust-home             # the Home page drawn by native/bale-ui inside a XAML page (RustHomePage), invented content; B or `rust-home close` goes back
+./scripts/bale-debug.sh rust-home stats       # bale_ui.dll's measurements (JSON) + Bale's app memory and handles; open/close it repeatedly to look for leaks
 ./scripts/bale-debug.sh targets               # controls goto can reach
 ./scripts/bale-debug.sh tree                  # visible element tree with bounds
 ./scripts/xbox-screenshot.sh out.png          # what's on the TV

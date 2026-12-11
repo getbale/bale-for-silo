@@ -2,7 +2,7 @@
 Microsoft Store rules for the built MSIX (docs/store-readiness.md, "Automated checks"). A production package
 (-DebugServer false) must declare only the Store's capabilities (never the debug server's inputInjectionBrokered),
 target Windows.Xbox alone, carry revision 0, hold no Microsoft.UI.Xaml (WinUI 2 is the debug server's WebView2 test), no
-.pdb and none of the debug markers below, and ship rav1g.dll with its licences (the release AV1 decoder since
+.pdb, no Rust Home page (bale_ui.dll and its pictures) and none of the debug markers below, and ship rav1g.dll with its licences (the release AV1 decoder since
 2026-11-26). A debug-server package (-DebugServer true) must hold every debug marker and the capability: that proves on
 every push that this scan would see them, although production packages are built only on request.
 #>
@@ -90,6 +90,8 @@ try {
         if ($winui -or $dependencies) { throw "The production package carries WinUI 2 (debug server only): $(@($winui + $dependencies) -join ', ')" }
         $symbols = @($names | Where-Object { $_ -match '(?i)\.pdb$' })
         if ($symbols) { throw "The production package carries symbol files: $($symbols -join ', ')" }
+        $rustHome = @($names | Where-Object { $_ -match '(?i)^(bale_ui\.dll$|RustHomePage\.|Assets[/\\]RustHome[/\\])' })
+        if ($rustHome) { throw "The production package carries the Rust Home page (debug server only): $($rustHome -join ', ')" }
     }
 
     $files = @{}

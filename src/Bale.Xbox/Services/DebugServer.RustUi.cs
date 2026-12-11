@@ -1,0 +1,69 @@
+#if DEBUG_SERVER
+using System.Globalization;
+using Windows.System;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
+
+namespace Bale.Xbox.Services;
+
+internal sealed partial class DebugServer
+{
+    private const string RustHomeUsage = "usage: GET /rust-home or POST /rust-home?action={open|close}\n";
+
+    private static async Task<(string Status, string Body)> RustHomeStatsAsync()
+    {
+        var stats = await OnFfmpegUiAsync(() =>
+        {
+            try { return DebugRustUi.Stats(); }
+            catch (Exception ex) { return $"unavailable ({ex.GetType().Name})"; }
+        });
+        string memory;
+        try { memory = (MemoryManager.AppMemoryUsage / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MiB"; }
+        catch (Exception) { memory = "unavailable"; }
+        return ("200 OK", stats + "\nApp memory: " + memory
+            + "\nHandles: " + (DebugProcessCpu.HandleCount()?.ToString(CultureInfo.InvariantCulture) ?? "unavailable") + "\n");
+    }
+
+    /// <summary>Opens RustHomePage over the page shown, or goes back from it; returns once the fade has ended.</summary>
+    private static async Task<(string Status, string Body)> RustHomeAsync(bool open)
+    {
+        if (!NavigationGate.Wait(0)) return ("409 Conflict", "another debug navigation is in progress\n");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            var refused = await await OnFfmpegUiAsync(() => RustHomeOnUiAsync(open, deadline.Token));
+            return refused ?? await RustHomeStatsAsync();
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            return ("408 Request Timeout", "rust-home timed out\n");
+        }
+        catch (Exception ex)
+        {
+            return ("500 Internal Server Error", $"rust-home failed hr=0x{unchecked((uint)ex.HResult):X8}\n");
+        }
+        finally { NavigationGate.Release(); }
+    }
+
+    private static async Task<(string Status, string Body)?> RustHomeOnUiAsync(bool open, CancellationToken cancellation)
+    {
+        if (Window.Current.Content is not Frame frame) return ("409 Conflict", "no navigation frame\n");
+        if (PageFrame.IsTransitioning) return ("409 Conflict", "a page is still opening\n");
+        if (OpenPopups().Count > 0) return ("409 Conflict", "dismiss the open overlay first\n");
+        if (!open)
+        {
+            if (frame.Content is not RustHomePage || !frame.CanGoBack) return ("409 Conflict", "rust-home is not open\n");
+            frame.GoBack();
+        }
+        else if (frame.Content is RustHomePage) return ("409 Conflict", "rust-home is already open\n");
+        else if (frame.Content is PlayerPage) return ("409 Conflict", "leave the player first\n");
+        else if (!frame.Navigate(typeof(RustHomePage))) return ("500 Internal Server Error", "navigation failed\n");
+
+        while (PageFrame.IsTransitioning || frame.Content is RustHomePage { IsLoaded: false })
+            await Task.Delay(50, cancellation);
+        if (!open) return null;
+        if (frame.Content is not RustHomePage page) return ("409 Conflict", "navigation was superseded\n");
+        return page.DebugIsOpen ? null : ("500 Internal Server Error", "bale_ui opened no page (see /log)\n");
+    }
+}
+#endif

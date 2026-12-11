@@ -56,6 +56,17 @@
     <PackageReference Include="Microsoft.UI.Xaml" Version="[2.8.7]" />
   </ItemGroup>
 
+  <!-- Debug-server builds only: the Rust Home page (RustHomePage, docs/debug-tools.md `rust-home`). cargo builds
+       native/bale-ui-ffi and native/bale-ui-test/make-assets.py the pictures before msbuild; without them the build
+       still works, and the command says what is missing. -->
+  <ItemGroup Condition="'$(BaleDebugServer)' == 'true'">
+    <Content Include="..\..\native\bale-ui-ffi\target\x86_64-pc-windows-msvc\release\bale_ui.dll" Link="bale_ui.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\native\bale-ui-ffi\target\x86_64-pc-windows-msvc\release\bale_ui.dll')" />
+    <Content Include="..\..\native\bale-ui-ffi\target\assets\Pictures\*.jpg" Link="Assets\RustHome\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BaleDebugServer)' != 'true'">
+    <Page Remove="RustHomePage.xaml" />
+  </ItemGroup>
+
   <!-- Production fallback: native decoders, activation and license texts ship in every build. -->
   <PropertyGroup>
     <!-- Same directory cargo links libass from (BALE_LIBASS_DIR); the build script's default output otherwise. -->

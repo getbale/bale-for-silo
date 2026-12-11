@@ -93,6 +93,8 @@ try {
     Assert-Throws { Check (Package @{ 'Microsoft.UI.Xaml.dll' = 'winui' }) } 'carries WinUI 2'
     Assert-Throws { Check (Package @{ 'AppxManifest.xml' = Manifest -Dependency 'Microsoft.UI.Xaml.2.8' }) } 'carries WinUI 2'
     Assert-Throws { Check (Package @{ 'Bale.pdb' = 'symbols' }) } 'carries symbol files: Bale.pdb'
+    Assert-Throws { Check (Package @{ 'bale_ui.dll' = 'dll' }) } 'carries the Rust Home page (debug server only): bale_ui.dll'
+    Assert-Throws { Check (Package @{ 'Assets/RustHome/p0_0.jpg' = 'picture' }) } 'carries the Rust Home page'
     Assert-Throws { Check (Package @{ 'Bale.exe' = Binary -Utf16 @('/api/v2/playback/start', '/media-fault') }) } "holds debug-server code ('/media-fault')"
     Assert-Throws { Check (Package @{ 'bale_gpu.dll' = Binary -Utf8 @('libass probe: panicked') }) } "holds debug-server code ('libass probe: panicked')"
     foreach ($name in @('bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present', 'bale_gpu_engine_session_open')) {
