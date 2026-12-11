@@ -241,10 +241,6 @@ pub mod color {
     pub const ACCENT: u32 = 0xFF2B_B3E8;
     /// Progress track: white 30 % (the approved Home render).
     pub const TRACK: u32 = 0x4DFF_FFFF;
-    /// The grid card's keyline bar (MediaCards.xaml ProgressTrack): track, fill and the fill's edge.
-    pub const KEYLINE_TRACK: u32 = 0x8C00_0000;
-    pub const KEYLINE_FILL: u32 = 0xFFED_EDED;
-    pub const KEYLINE_EDGE: u32 = 0x6600_0000;
     /// The tertiary text colour (#C8CCD2) as white over the page: card titles at rest are the white text's surface
     /// at this opacity, so focus needs no second surface.
     pub const TERTIARY_OPACITY: f32 = 0.78;

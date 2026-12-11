@@ -101,9 +101,6 @@ pub struct Face {
     pub title: String,
     /// Watched share, 0 to 1.
     pub progress: Option<f32>,
-    /// The XAML grid card's keyline bar (MediaCards.xaml ProgressTrack under LayoutV2): a #EDEDED fill with a 0.5 epx
-    /// #66000000 edge on a #8C000000 track, instead of the rail's accent fill on a white 30 % track.
-    pub keyline: bool,
     /// The watch-status corner: a check when played.
     pub watched: bool,
     /// The watch-status corner of a series with episodes left (not played).

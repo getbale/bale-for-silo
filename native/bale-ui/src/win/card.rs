@@ -90,26 +90,13 @@ impl CardView {
         if let Some(progress) = face.progress {
             let inset = px(layout.gap_m);
             let (track, bar) = (width - 2.0 * inset, px(layout.progress_height));
-            let filled = (track * progress.clamp(0.0, 1.0)).round();
-            // The keyline's fill is a Border: a 0.5 epx edge inside its bounds around the fill.
-            let edge = (0.5 * scale).round().max(1.0);
-            let bars: &[(u32, f32, f32)] = if face.keyline {
-                &[
-                    (color::KEYLINE_TRACK, track, 0.0),
-                    (color::KEYLINE_EDGE, filled, 0.0),
-                    (color::KEYLINE_FILL, filled - 2.0 * edge, edge),
-                ]
-            } else {
-                &[(color::TRACK, track, 0.0), (color::ACCENT, filled, 0.0)]
-            };
-            for &(fill, wide, within) in bars {
-                let (wide, high) = (wide.max(0.0), bar - 2.0 * within);
-                if wide <= 0.0 || high <= 0.0 {
-                    continue;
-                }
-                let part = gfx.fill(fill, wide, high)?;
-                part.SetClip(&gfx.rounded_clip(wide, high, high / 2.0)?)?;
-                part.SetOffset(point(inset + within, height - inset + within))?;
+            for (fill, wide) in [
+                (color::TRACK, track),
+                (color::ACCENT, (track * progress.clamp(0.0, 1.0)).round()),
+            ] {
+                let part = gfx.fill(fill, wide, bar)?;
+                part.SetClip(&gfx.rounded_clip(wide, bar, bar / 2.0)?)?;
+                part.SetOffset(point(inset, height - inset))?;
                 parts.InsertAtTop(&part)?;
             }
         }
