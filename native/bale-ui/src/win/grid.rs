@@ -59,6 +59,8 @@ const SHELF_SHARE: f32 = 0.4;
 const LETTERS_SCRIM: u32 = 0xD900_0000;
 /// The A–Z column's fade in and out, in ms.
 const LETTERS_FADE: u64 = 150;
+/// The A–Z entries' size easing as the highlight moves, in ms.
+const LETTERS_EASE: u64 = 100;
 /// The A–Z entries' names: All, #, A–Z.
 const LETTER_NAMES: [&str; LETTERS] = [
     "All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P",
@@ -204,7 +206,8 @@ struct Scene {
     _shelf: Option<Drawn>,
     /// The A–Z column and its scrim, over the cards and under the title line.
     letters: ContainerVisual,
-    _letters: Vec<Drawn>,
+    /// The open column's chip and entries, kept while it is open so that sizes ease between highlights.
+    column: Option<Column>,
     /// The skeleton, or the empty or error message, over the page.
     overlay: ContainerVisual,
     _overlay: Vec<Drawn>,
@@ -657,7 +660,7 @@ impl GridView {
             shelf,
             _shelf: None,
             letters,
-            _letters: Vec::new(),
+            column: None,
             overlay,
             _overlay: Vec::new(),
             footer: None,
@@ -863,29 +866,62 @@ impl GridView {
         let px = |epx: f32| (epx * scale).round();
         let gfx = &self.gfx;
         let children = scene.letters.Children()?;
-        children.RemoveAll()?;
-        scene._letters.clear();
         let unit = layout.platform.height / 270.0;
         let u = |n: f32| (n * unit / layout.platform.step + 0.001).floor() * layout.platform.step;
         let (width, height) = self.window;
         let right = layout.content_right;
         let left = right - u(20.0);
-        // The scrim: clear at the second-last grid column's left edge, 85 % at the column's, 85 % to the right edge.
-        let slots = layout.poster;
-        let from = px(slots.left + slots.count.saturating_sub(2) as f32 * slots.pitch);
-        let to = px(left);
-        let ramp = gfx.gradient(
-            &[(0.0, 0), (1.0, LETTERS_SCRIM)],
-            false,
-            (to - from).max(1.0),
-            height,
-        )?;
-        ramp.SetOffset(point(from, 0.0))?;
-        children.InsertAtTop(&ramp)?;
-        let solid = gfx.fill(LETTERS_SCRIM, (width - to).max(0.0), height)?;
-        solid.SetOffset(point(to, 0.0))?;
-        children.InsertAtTop(&solid)?;
-        // Sizes by distance from the highlight: text and line, in units.
+        let column_width = px(right - left);
+        // Every entry is drawn at the highlight's size and scaled to its own; Scale and Offset ease between them.
+        let (top_size, top_line) = (u(12.0), u(14.0));
+        let fresh = !was_open || scene.column.is_none();
+        if fresh {
+            children.RemoveAll()?;
+            // The scrim: clear at the second-last grid column's left edge, 85 % at the column's, 85 % to the right
+            // edge.
+            let slots = layout.poster;
+            let from = px(slots.left + slots.count.saturating_sub(2) as f32 * slots.pitch);
+            let to = px(left);
+            let ramp = gfx.gradient(
+                &[(0.0, 0), (1.0, LETTERS_SCRIM)],
+                false,
+                (to - from).max(1.0),
+                height,
+            )?;
+            ramp.SetOffset(point(from, 0.0))?;
+            children.InsertAtTop(&ramp)?;
+            let solid = gfx.fill(LETTERS_SCRIM, (width - to).max(0.0), height)?;
+            solid.SetOffset(point(to, 0.0))?;
+            children.InsertAtTop(&solid)?;
+            let chip = gfx.fill(color::PRIMARY, column_width, px(top_line))?;
+            chip.SetClip(&gfx.rounded_clip(column_width, px(top_line), px(u(7.0)))?)?;
+            children.InsertAtTop(&chip)?;
+            let mut entries = Vec::with_capacity(LETTERS);
+            for _ in 0..LETTERS {
+                let visual = gfx.compositor.CreateContainerVisual()?;
+                visual.SetSize(Vector2 {
+                    X: column_width,
+                    Y: px(top_line),
+                })?;
+                visual.SetCenterPoint(windows_numerics::Vector3 {
+                    X: column_width / 2.0,
+                    Y: 0.0,
+                    Z: 0.0,
+                })?;
+                visual.SetOffset(point(px(left), 0.0))?;
+                children.InsertAtTop(&visual)?;
+                entries.push(Entry {
+                    visual,
+                    style: None,
+                    _drawn: None,
+                });
+            }
+            scene.column = Some(Column { chip, entries });
+        }
+        let Some(drawn_column) = &mut scene.column else {
+            return Ok(());
+        };
+        // Sizes by distance from the highlight: text and line, in units, and the ink.
         let step = |entry: usize| match entry.abs_diff(highlight) {
             0 => (12.0, 14.0, PILL_INK),
             1 => (8.0, 10.0, color::PRIMARY),
@@ -896,52 +932,72 @@ impl GridView {
         // Centred in the grid band, row 1's art top to the bottom safe line.
         let mut y = (lines.first_art + layout.safe_bottom - total) / 2.0;
         let chosen = self.grid.chosen();
+        let motion = &self.motion;
         for (entry, name) in LETTER_NAMES.iter().enumerate() {
             let (size, line, mut ink) = step(entry);
             let (size, line) = (u(size), u(line));
-            let bold = entry == highlight || entry == chosen;
-            if entry == highlight {
-                let chip = gfx.fill(color::PRIMARY, px(right - left), px(line))?;
-                chip.SetClip(&gfx.rounded_clip(px(right - left), px(line), px(u(7.0)))?)?;
-                chip.SetOffset(point(px(left), px(y)))?;
-                children.InsertAtTop(&chip)?;
-            } else if entry == chosen {
+            if entry != highlight && entry == chosen {
                 ink = color::ACCENT;
             }
-            if entry == 0 {
-                // All: the library menu's Browse mark, four squares (3–11, 13–21 of 24) in a box 0.72 × the text size.
-                let boxed = size * 0.72;
-                let (bx, by) = (
-                    left + (right - left - boxed) / 2.0,
-                    y + (line - boxed) / 2.0,
-                );
-                for (sx, sy) in [(3.0, 3.0), (13.0, 3.0), (3.0, 13.0), (13.0, 13.0)] {
+            let bold = entry == highlight || entry == chosen;
+            let slot = &mut drawn_column.entries[entry];
+            if slot.style != Some((ink, bold)) {
+                slot.style = Some((ink, bold));
+                let parts = slot.visual.Children()?;
+                parts.RemoveAll()?;
+                slot._drawn = None;
+                if entry == 0 {
+                    // All: the library menu's Browse mark, four squares (3–11, 13–21 of 24) in a box 0.72 × the text
+                    // size.
+                    let boxed = top_size * 0.72;
+                    let (bx, by) = ((right - left - boxed) / 2.0, (top_line - boxed) / 2.0);
                     let side = px(boxed * 8.0 / 24.0).max(1.0);
-                    let square = gfx.fill(ink, side, side)?;
-                    square.SetOffset(point(
-                        px(bx + boxed * sx / 24.0),
-                        px(by + boxed * sy / 24.0),
-                    ))?;
-                    children.InsertAtTop(&square)?;
+                    for (sx, sy) in [(3.0, 3.0), (13.0, 3.0), (3.0, 13.0), (13.0, 13.0)] {
+                        let square = gfx.fill(ink, side, side)?;
+                        square.SetOffset(point(
+                            px(bx + boxed * sx / 24.0),
+                            px(by + boxed * sy / 24.0),
+                        ))?;
+                        parts.InsertAtTop(&square)?;
+                    }
+                } else {
+                    let text = gfx.text(&Text {
+                        text: name,
+                        font: if bold { Font::Bold } else { Font::Regular },
+                        size: top_size * scale,
+                        line: px(top_line),
+                        color: ink,
+                        max_width: column_width,
+                        max_lines: 1,
+                        spacing: 0.0,
+                    })?;
+                    let ink_width = text.visual.Size()?.X - 2.0 * text.inset as f32;
+                    text.place(((column_width - ink_width) / 2.0).round(), 0.0)?;
+                    parts.InsertAtTop(&text.visual)?;
+                    slot._drawn = Some(text);
                 }
-            } else {
-                let text = gfx.text(&Text {
-                    text: name,
-                    font: if bold { Font::Bold } else { Font::Regular },
-                    size: size * scale,
-                    line: px(line),
-                    color: ink,
-                    max_width: px(right - left),
-                    max_lines: 1,
-                    spacing: 0.0,
+            }
+            // Scaled about the top centre, the scaled line centred in the entry's own line.
+            let factor = size / top_size;
+            let top = px(y) + ((px(line) - px(top_line) * factor) / 2.0).round();
+            let visual: Visual = slot.visual.cast()?;
+            if fresh {
+                slot.visual.SetScale(windows_numerics::Vector3 {
+                    X: factor,
+                    Y: factor,
+                    Z: 1.0,
                 })?;
-                let ink_width = text.visual.Size()?.X - 2.0 * text.inset as f32;
-                text.place(
-                    (px(left) + (px(right - left) - ink_width) / 2.0).round(),
-                    px(y),
-                )?;
-                children.InsertAtTop(&text.visual)?;
-                scene._letters.push(text);
+                slot.visual.SetOffset(point(px(left), top))?;
+            } else {
+                motion.scale_to(&visual, factor, LETTERS_EASE)?;
+                motion.slide_y(&visual, top, LETTERS_EASE)?;
+            }
+            if entry == highlight {
+                if fresh {
+                    drawn_column.chip.SetOffset(point(px(left), px(y)))?;
+                } else {
+                    motion.slide_y(&drawn_column.chip.cast()?, px(y), LETTERS_EASE)?;
+                }
             }
             y += line;
         }
@@ -1450,6 +1506,19 @@ fn pill(
     text.place(px(layout.gap_m), 0.0)?;
     visual.Children()?.InsertAtTop(&text.visual)?;
     Ok((visual, text))
+}
+
+/// The open A–Z column's visuals.
+struct Column {
+    chip: windows::UI::Composition::SpriteVisual,
+    entries: Vec<Entry>,
+}
+
+/// One A–Z entry: drawn at the highlight's size, scaled to its own; redrawn only when its ink or weight changes.
+struct Entry {
+    visual: ContainerVisual,
+    style: Option<(u32, bool)>,
+    _drawn: Option<Drawn>,
 }
 
 /// What focus the host was last told about.

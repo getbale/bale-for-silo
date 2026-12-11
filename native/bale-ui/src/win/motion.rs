@@ -37,6 +37,12 @@ impl Motion {
         self.animate(visual, h!("Offset.Y"), to, ms)
     }
 
+    /// Scales `visual` evenly to `to` around its centre point.
+    pub fn scale_to(&self, visual: &Visual, to: f32, ms: u64) -> Result<()> {
+        self.animate(visual, h!("Scale.X"), to, ms)?;
+        self.animate(visual, h!("Scale.Y"), to, ms)
+    }
+
     pub fn fade(&self, visual: &Visual, to: f32, ms: u64) -> Result<()> {
         self.animate(visual, h!("Opacity"), to, ms)
     }
