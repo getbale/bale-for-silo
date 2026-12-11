@@ -86,6 +86,7 @@ pub fn identify(codec_id: &str, cp: &[u8], bits: u64) -> (u32, &'static CStr) {
             _ => (PCM_S16LE, c"pcm_s16le"),
         },
         "A_PCM/INT/BIG" => match bits {
+            8 => (PCM_U8, c"pcm_u8"),
             24 => (PCM_S24BE, c"pcm_s24be"),
             32 => (PCM_S32BE, c"pcm_s32be"),
             _ => (PCM_S16BE, c"pcm_s16be"),

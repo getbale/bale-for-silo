@@ -19,9 +19,10 @@
    - VFW (V_MS/VFW/FOURCC) video: block timestamps are decode order: dts = the block timestamp, pts
      BALE_DEMUX_NOPTS, except MPEG-4 B-VOPs (first VOP's vop_coding_type 2), which get pts = dts as FFmpeg's
      generic layer gives them;
-   - CodecDelay is subtracted from every audio timestamp (rounded half up to ticks) and given as
+   - CodecDelay is subtracted from every timestamp (rounded half up to ticks); for audio it is also given as
      initial_padding and as skip_samples on the first packet; DiscardPadding becomes discard_padding on
-     the block's last frame and the duration is left as the container states it;
+     the block's last frame (a negative one skip_samples on its first frame) and the duration is left as the
+     container states it;
    - other video dts is BALE_DEMUX_NOPTS (Matroska stores none; FFmpeg's guessed dts comes from its generic
      layer and the wrapper does not use it), audio/subtitle dts = pts;
    - after a seek, audio and video packets before the seek track's first keyframe are dropped; packets

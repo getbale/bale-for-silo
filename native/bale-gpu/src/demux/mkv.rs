@@ -237,7 +237,7 @@ struct MkvTrack {
     /// BlockAddIDs mapped to ITU-T T.35 metadata (BlockAddIDType 4).
     t35_ids: Vec<u64>,
     vorbis: Option<codec::VorbisDur>,
-    /// CodecDelay in ticks (rounded half up), audio only; set once open has read Info.
+    /// CodecDelay in ticks (rounded half up); set once open has read Info.
     delay_ticks: i64,
     /// CodecDelay in samples (skip_samples of the first packet).
     delay_samples: u32,
@@ -538,11 +538,9 @@ impl Mkv {
         }
         // Only now is TimestampScale known for certain: Info may follow Tracks.
         for t in &mut m.tracks {
-            if t.kind == Kind::Audio {
-                t.delay_ticks = ns_ticks_half_up(t.codec_delay_ns, m.timestamp_scale);
-            }
+            t.delay_ticks = ns_ticks_half_up(t.codec_delay_ns, m.timestamp_scale);
         }
-        if let Some(d) = duration_ticks.filter(|d| d.is_finite() && *d >= 0.0) {
+        if let Some(d) = duration_ticks.filter(|d| d.is_finite() && *d > 0.0) {
             let us = d * m.timestamp_scale as f64 / 1000.0;
             if us < 9.2e18 {
                 m.format.duration = Some(us.round() as i64);
@@ -603,7 +601,11 @@ impl Mkv {
             let (cid, v) = c?;
             match cid {
                 id::TIMESTAMP_SCALE => {
-                    self.timestamp_scale = ebml::uint(v).clamp(1, 1_000_000_000_000)
+                    // 0 is outside the element's range: the default, as for an empty one.
+                    self.timestamp_scale = match ebml::uint(v) {
+                        0 => 1_000_000,
+                        n => n.min(1_000_000_000_000),
+                    }
                 }
                 id::DURATION => *duration = Some(ebml::float(v)),
                 id::TITLE => self.format.title = CString::new(ebml::string(v)).ok(),
@@ -1222,6 +1224,9 @@ impl Mkv {
         if t.kind == Kind::Audio {
             if t.codec_delay_ns > 0 && self.first_packet[ti] {
                 p.skip_samples = t.delay_samples;
+            } else if discard_padding_ns < 0 && i == 0 {
+                // Negative: samples to drop at the block's start.
+                p.skip_samples = ns_to_samples(discard_padding_ns.unsigned_abs(), t.output_rate());
             }
             if discard_padding_ns > 0 && i + 1 == n {
                 p.discard_padding = ns_to_samples(discard_padding_ns as u64, t.output_rate());
@@ -1293,7 +1298,7 @@ impl Mkv {
             Ok(Some((mut lace, ex))) => {
                 let n = frames.len();
                 let t = &self.tracks[lace.ti];
-                lace.block_dur = ex.duration.or_else(|| {
+                lace.block_dur = ex.duration.filter(|&d| d > 0).or_else(|| {
                     t.default_duration_ns
                         .map(|d| default_block_duration(d, n as i128, self.timestamp_scale))
                 });
@@ -1388,7 +1393,7 @@ impl Mkv {
                         for f in ebml::children(mb) {
                             let (fid, v) = f?;
                             match fid {
-                                id::BLOCK_ADD_ID => aid = ebml::uint(v),
+                                id::BLOCK_ADD_ID if !v.is_empty() => aid = ebml::uint(v),
                                 id::BLOCK_ADDITIONAL => data = Some(v.to_vec()),
                                 _ => {}
                             }
@@ -2256,7 +2261,7 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
         let (cid, v) = c?;
         match cid {
             id::TRACK_NUMBER => t.number = ebml::uint(v),
-            id::FLAG_DEFAULT => t.flags.0 = ebml::uint(v) != 0,
+            id::FLAG_DEFAULT => t.flags.0 = v.is_empty() || ebml::uint(v) != 0,
             id::FLAG_FORCED => t.flags.1 = ebml::uint(v) != 0,
             id::FLAG_HEARING_IMPAIRED => t.flags.2 = ebml::uint(v) != 0,
             id::FLAG_VISUAL_IMPAIRED => t.flags.3 = ebml::uint(v) != 0,
@@ -2266,7 +2271,7 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
                 t.default_duration_ns = Some(ebml::uint(v)).filter(|&d| d > 0 && d < 1 << 50)
             }
             id::NAME => t.name = Some(ebml::string(v)),
-            id::LANGUAGE => t.language = Some(ebml::string(v)),
+            id::LANGUAGE if !v.is_empty() => t.language = Some(ebml::string(v)),
             id::CODEC_PRIVATE => t.codec_private = v.to_vec(),
             id::CODEC_DELAY => t.codec_delay_ns = ebml::uint(v).min(1 << 50),
             id::TRACK_TIMESTAMP_SCALE if !v.is_empty() && ebml::float(v) != 1.0 => {
@@ -2280,7 +2285,7 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
                     match gid {
                         id::SAMPLING_FREQUENCY => t.sample_rate = ebml::float(gv),
                         id::OUTPUT_SAMPLING_FREQUENCY => t.out_sample_rate = ebml::float(gv),
-                        id::CHANNELS => t.channels = ebml::uint(gv),
+                        id::CHANNELS if !gv.is_empty() => t.channels = ebml::uint(gv),
                         id::BIT_DEPTH => t.bit_depth = Some(ebml::uint(gv)),
                         _ => {}
                     }
@@ -2301,7 +2306,7 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
                         let (gid, gv) = g?;
                         match gid {
                             id::CONTENT_ENCODING_ORDER => order = ebml::uint(gv),
-                            id::CONTENT_ENCODING_SCOPE => scope = ebml::uint(gv),
+                            id::CONTENT_ENCODING_SCOPE if !gv.is_empty() => scope = ebml::uint(gv),
                             id::CONTENT_ENCODING_TYPE => kind = ebml::uint(gv),
                             id::CONTENT_COMPRESSION => {
                                 for h in ebml::children(gv) {

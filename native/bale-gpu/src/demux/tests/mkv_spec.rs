@@ -568,3 +568,111 @@ fn reading_goes_on_past_the_segment() {
         assert_eq!(rows_of([whole.clone(), junk.to_vec()].concat()), all);
     }
 }
+
+// ---- Defaults and small rules ----
+
+/// B10, B11: an empty element has its default value (RFC 8794 6.1); a TimestampScale of 0 has it too, and a
+/// Duration of 0 states none.
+#[test]
+fn empty_elements_have_their_defaults() {
+    let duration = |x: f64| el(0x4489, &x.to_be_bytes());
+    for (children, scale, want) in [
+        (vec![uint_el(0x2AD7B1, 0), duration(5.0)], 1000, Some(5000)),
+        (vec![el(0x2AD7B1, &[]), duration(5.0)], 1000, Some(5000)),
+        (vec![uint_el(0x2AD7B1, 2_000_000)], 500, None),
+        (vec![duration(0.0)], 1000, None),
+        (vec![duration(-1.0)], 1000, None),
+        (vec![el(0x4489, &[])], 1000, None),
+    ] {
+        let c = cluster(0, &[simple_block(1, 0, true, &[0; 192])]);
+        let t = tracks_of(&[pcm(1, &[])]);
+        let h = try_open(mkv(&[el(INFO, &children.concat()), t, c]), false).unwrap();
+        assert_eq!(h.tracks()[0].time_base, (1, scale), "{children:?}");
+        assert_eq!(h.format().duration, want, "{children:?}");
+    }
+    let audio = el(0xE1, &el(0x9F, &[]));
+    let t = tracks_of(&[
+        track(
+            1,
+            2,
+            Some("A_AC3"),
+            &[audio, el(0x88, &[]), el(0x22B59C, &[])],
+        ),
+        track(2, 2, Some("A_AC3"), &[uint_el(0x88, 0)]),
+    ]);
+    let c = cluster(0, &[simple_block(1, 0, true, &[0; 20])]);
+    let h = try_open(mkv(&[info(1_000_000), t, c]), false).unwrap();
+    assert_eq!(h.tracks()[0].channels, 1);
+    assert_eq!(h.tracks()[0].disposition & 1, 1);
+    assert_eq!(&h.tracks()[0].language[..3], b"eng");
+    assert_eq!(h.tracks()[1].disposition & 1, 0);
+}
+
+/// B12: a BlockDuration of 0 is none: DefaultDuration, or the frames' own length, times the laces.
+#[test]
+fn block_duration_of_zero_is_none() {
+    for (default, duration, want) in [
+        (10_000_000, 0, [0, 10, 20]),
+        (10_000_000, 6, [0, 2, 4]),
+        (0, 0, [0, 1, 2]),
+    ] {
+        let t = tracks_of(&[pcm(1, &[uint_el(0x23E383, default)])]);
+        // Fixed-size lacing, 3 frames.
+        let payload = [vec![2], vec![0; 576]].concat();
+        let group = block_group(1, 0, 4, &payload, &[uint_el(0x9B, duration)]);
+        let rows = rows_of(mkv(&[info(1_000_000), t, cluster(0, &[group])]));
+        let got: Vec<i64> = rows.iter().map(|r| r.1).collect();
+        assert_eq!(got, want, "{default} {duration}");
+    }
+}
+
+/// B13: a negative DiscardPadding trims the block's start; the first packet's CodecDelay comes first.
+#[test]
+fn negative_discard_padding_trims_the_start() {
+    for (delay, want) in [(0, [240, 240]), (10_000_000, [480, 240])] {
+        let t = tracks_of(&[pcm(1, &[uint_el(0x56AA, delay)])]);
+        let padding = el(0x75A2, &(-5_000_000i64).to_be_bytes());
+        let groups: Vec<Vec<u8>> = [0, 10]
+            .iter()
+            .map(|&at| block_group(1, at, 0, &[0; 1920], std::slice::from_ref(&padding)))
+            .collect();
+        let (mut h, live) = open(mkv(&[info(1_000_000), t, cluster(0, &groups)]), false);
+        // The trimmed start moves no start time.
+        assert_eq!(h.starts().0, [0]);
+        for w in want {
+            let mut p = h.read_packet().unwrap().unwrap();
+            assert_eq!((p.skip_samples, p.discard_padding), (w, 0));
+            free(p.data.take().unwrap());
+            live.set(live.get() - 1);
+        }
+    }
+}
+
+/// B16: A_PCM/INT/BIG of 8 bits is unsigned bytes (codec draft).
+#[test]
+fn big_endian_pcm_of_one_byte_is_unsigned() {
+    let audio = el(0xE1, &uint_el(0x6264, 8));
+    let t = tracks_of(&[track(1, 2, Some("A_PCM/INT/BIG"), &[audio])]);
+    let c = cluster(0, &[simple_block(1, 0, true, &[0; 20])]);
+    let h = try_open(mkv(&[info(1_000_000), t, c]), false).unwrap();
+    assert_eq!(h.tracks()[0].codec_name, c"pcm_u8");
+}
+
+/// B20: CodecDelay moves the timestamps of every kind of track.
+#[test]
+fn codec_delay_on_video_and_text() {
+    let delay = uint_el(0x56AA, 100_000_000);
+    let t = tracks_of(&[
+        video(1, std::slice::from_ref(&delay)),
+        track(2, 17, Some("S_TEXT/UTF8"), &[delay]),
+    ]);
+    let c = cluster(
+        0,
+        &[
+            simple_block(1, 200, true, &[1; 20]),
+            simple_block(2, 240, true, &[1; 20]),
+        ],
+    );
+    let rows = rows_of(mkv(&[info(1_000_000), t, c]));
+    assert_eq!((rows[0].1, rows[1].1), (100, 140));
+}

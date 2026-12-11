@@ -303,7 +303,8 @@ impl Handle {
                 continue;
             }
             match &mut first[t] {
-                None => first[t] = Some((p.pts, p.skip_samples)),
+                // Only the CodecDelay counts, not a block's own trimming (measured with ffprobe 9.1).
+                None => first[t] = Some((p.pts, p.skip_samples.min(infos[t].initial_padding))),
                 // Audio/video: the earliest of the first packets (B-frame reordering).
                 Some((m, _)) if p.pts < *m && infos[t].is_av() => *m = p.pts,
                 _ => {}
