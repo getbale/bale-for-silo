@@ -43,6 +43,35 @@ impl Icon {
     }
 }
 
+/// The library toolbar's filled glyphs (Sort, Filter, Clear filters), on the same 24-unit grid: Material icons
+/// (Apache 2.0), the paths Bale's XAML toolbar draws (Controls/LibraryBrowseToolbar.xaml). Filled, not stroked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Glyph {
+    Sort,
+    Filter,
+    Clear,
+}
+
+impl Glyph {
+    fn data(self) -> &'static str {
+        match self {
+            Self::Sort => {
+                "M16,17.01 L16,3 L14,3 L14,17.01 L11,17.01 L15,21 L19,17.01 Z M9,3 L5,6.99 L8,6.99 L8,21 L10,21 L10,6.99 L13,6.99 Z"
+            }
+            Self::Filter => {
+                "M10,18 L14,18 L14,16 L10,16 Z M3,6 L3,8 L21,8 L21,6 Z M6,13 L18,13 L18,11 L6,11 Z"
+            }
+            Self::Clear => {
+                "M12,2 C6.47,2 2,6.47 2,12 C2,17.53 6.47,22 12,22 C17.53,22 22,17.53 22,12 C22,6.47 17.53,2 12,2 Z M12,20 C7.59,20 4,16.41 4,12 C4,7.59 7.59,4 12,4 C16.41,4 20,7.59 20,12 C20,16.41 16.41,20 12,20 Z M15.59,7 L12,10.59 L8.41,7 L7,8.41 L10.59,12 L7,15.59 L8.41,17 L12,13.41 L15.59,17 L17,15.59 L13.41,12 L17,8.41 Z"
+            }
+        }
+    }
+
+    pub fn figures(self) -> Vec<Figure> {
+        path(self.data())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
     pub x: f32,
@@ -358,6 +387,18 @@ mod tests {
                     assert!((1.0..=23.0).contains(&p.y), "{icon:?} {p:?}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn glyphs_read_as_closed_figures() {
+        for (glyph, figures) in [(Glyph::Sort, 2), (Glyph::Filter, 3), (Glyph::Clear, 3)] {
+            let read = glyph.figures();
+            assert_eq!(read.len(), figures, "{glyph:?}");
+            assert!(
+                read.iter()
+                    .all(|figure| figure.closed && !figure.segments.is_empty())
+            );
         }
     }
 }

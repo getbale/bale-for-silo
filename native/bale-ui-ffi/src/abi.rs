@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::grid::Move;
+use ui::icon::Glyph;
 use ui::input::{Action, HoldGate};
 use ui::log;
-use ui::win::grid::{self, Event, GridView, Item, More, State as GridState};
+use ui::win::grid::{self, Control, Event, GridView, Header, Item, More, State as GridState};
 use ui::win::home::{self, HomeView};
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -21,7 +22,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 2;
+const ABI_VERSION: u32 = 3;
 
 const OK: i32 = 0;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
@@ -281,6 +282,8 @@ fn deliver(handle: u64, events: Events, event: Event) {
         } => (4, index(Some(at)), index(last_visible), String::new()),
         Event::Retry => (5, -1, -1, String::new()),
         Event::RetryMore => (6, -1, -1, String::new()),
+        Event::Control { index: at } => (7, index(Some(at)), -1, String::new()),
+        Event::ControlFocus { index: at, name } => (8, index(Some(at)), -1, name),
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -552,11 +555,11 @@ pub unsafe extern "C" fn bale_ui_grid_set_items(
     let Some(json) = (unsafe { text(json, json_length) }) else {
         return E_POINTER;
     };
-    let Some((items, style)) = parse_items(json) else {
+    let Some((items, style, sections)) = parse_items(json) else {
         return E_INVALIDARG;
     };
     on_grid(handle, "items", |view| {
-        view.set_items(items, style, append != 0)
+        view.set_items(items, style, sections, append != 0)
     })
 }
 
@@ -623,6 +626,37 @@ pub unsafe extern "C" fn bale_ui_grid_picture(
     on_grid(handle, "picture", |view| view.picture(key, path))
 }
 
+/// Sets the header around the title (UTF-8 JSON): `{"count": text | null, "caption": text | null, "controls":
+/// [{"label", "detail": text | null, "glyph": "sort" | "filter" | "clear" | null, "badge": text | null, "active",
+/// "name"}]}`. Focus on a control stays on the same place.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_grid_set_header(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(header) = parse_header(json) else {
+        return E_INVALIDARG;
+    };
+    on_grid(handle, "header", |view| view.set_header(header))
+}
+
+/// Puts focus on header control `index`, as a closed panel returns it to the pill that opened it.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_grid_focus_control(handle: u64, index: i32) -> i32 {
+    let Ok(index) = usize::try_from(index) else {
+        return E_INVALIDARG;
+    };
+    on_grid(handle, "focus control", |view| view.focus_control(index))
+}
+
 /// Puts focus on card `index` without a slide, as a return to the page does.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_grid_focus_item(handle: u64, index: i32) -> i32 {
@@ -632,8 +666,48 @@ pub extern "C" fn bale_ui_grid_focus_item(handle: u64, index: i32) -> i32 {
     on_grid(handle, "focus item", |view| view.focus_item(index))
 }
 
-/// The items and badge style of `bale_ui_grid_set_items`'s JSON.
-fn parse_items(json: &str) -> Option<(Vec<Item>, Option<BadgeStyle>)> {
+fn parse_header(json: &str) -> Option<Header> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string =
+        |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+    let controls = match value.get("controls") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(controls) => controls
+            .as_array()?
+            .iter()
+            .map(|control| {
+                let label = string(control, "label")?;
+                Some(Control {
+                    name: string(control, "name").unwrap_or_else(|| label.clone()),
+                    label,
+                    detail: string(control, "detail"),
+                    glyph: match control.get("glyph").and_then(Value::as_str) {
+                        Some("sort") => Some(Glyph::Sort),
+                        Some("filter") => Some(Glyph::Filter),
+                        Some("clear") => Some(Glyph::Clear),
+                        None => None,
+                        Some(_) => return None,
+                    },
+                    badge: string(control, "badge"),
+                    active: control
+                        .get("active")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                })
+            })
+            .collect::<Option<Vec<_>>>()?,
+    };
+    Some(Header {
+        count: string(&value, "count"),
+        caption: string(&value, "caption"),
+        controls,
+    })
+}
+
+/// What `bale_ui_grid_set_items`'s JSON holds: the items, the badge style and the shelves' names.
+type Items = (Vec<Item>, Option<BadgeStyle>, Vec<Option<String>>);
+
+fn parse_items(json: &str) -> Option<Items> {
     let value: Value = serde_json::from_str(json).ok()?;
     let style = match value.get("badge_style") {
         None | Some(Value::Null) => None,
@@ -645,7 +719,15 @@ fn parse_items(json: &str) -> Option<(Vec<Item>, Option<BadgeStyle>)> {
         .iter()
         .map(parse_item)
         .collect::<Option<Vec<_>>>()?;
-    Some((items, style))
+    let sections = match value.get("sections") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(sections) => sections
+            .as_array()?
+            .iter()
+            .map(|name| name.as_str().map(str::to_owned))
+            .collect(),
+    };
+    Some((items, style, sections))
 }
 
 fn parse_style(style: &Value) -> Option<BadgeStyle> {
@@ -684,6 +766,11 @@ fn parse_item(item: &Value) -> Option<Item> {
         id: string("id")?,
         name: string("name").unwrap_or_else(|| title.clone()),
         picture: string("picture"),
+        section: item
+            .get("section")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0),
         face: Face {
             title,
             progress: item
@@ -803,6 +890,7 @@ fn page_stats(open: &Open) -> Option<Value> {
             "state": at.state,
             "focus": at.focus,
             "on_footer": at.on_footer,
+            "control": at.control,
             "top_row": at.top_row,
             "count": at.count,
             "offset_epx": at.offset,

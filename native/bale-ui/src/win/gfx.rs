@@ -16,8 +16,8 @@ use windows::UI::Composition::{
 use windows::Win32::Foundation::{HMODULE, POINT};
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT,
-    D2D1_COLOR_F, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
-    D2D1_PIXEL_FORMAT,
+    D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED,
+    D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_PROPERTIES,
@@ -46,7 +46,7 @@ use windows_numerics::{Matrix3x2, Vector2, Vector3};
 use super::pictures::Pixels;
 use super::system::{GpuMemory, Memory};
 use super::text::{Text, TextEngine};
-use crate::icon::{self, Icon, Segment};
+use crate::icon::{self, Glyph, Icon, Segment};
 use crate::layout::color;
 
 /// A drawing surface shown by one sprite, in physical pixels. `inset`: how far the content's top left is from the
@@ -261,6 +261,22 @@ impl Graphics {
 
     /// An icon in a `size` x `size` box.
     pub fn icon(&self, icon: Icon, size: f32, color: u32) -> Result<Drawn> {
+        self.figures(&icon.figures(), size, color, false)
+    }
+
+    /// A filled glyph `size` pixels square.
+    pub fn glyph(&self, glyph: Glyph, size: f32, color: u32) -> Result<Drawn> {
+        self.figures(&glyph.figures(), size, color, true)
+    }
+
+    /// Figures on the icon grid, stroked with the icon pen or filled.
+    fn figures(
+        &self,
+        figures: &[icon::Figure],
+        size: f32,
+        color: u32,
+        fill: bool,
+    ) -> Result<Drawn> {
         let scale = size / icon::GRID;
         let rgba = rgba(color);
         let side = size.ceil() as i32;
@@ -274,9 +290,16 @@ impl Graphics {
                 let factory = context.GetFactory()?;
                 let path = factory.CreatePathGeometry()?;
                 let sink = path.Open()?;
-                for figure in icon.figures() {
-                    sink.BeginFigure(at(figure.start), D2D1_FIGURE_BEGIN_HOLLOW);
-                    for segment in figure.segments {
+                for figure in figures {
+                    sink.BeginFigure(
+                        at(figure.start),
+                        if fill {
+                            D2D1_FIGURE_BEGIN_FILLED
+                        } else {
+                            D2D1_FIGURE_BEGIN_HOLLOW
+                        },
+                    );
+                    for &segment in &figure.segments {
                         match segment {
                             Segment::Line(to) => sink.AddLine(at(to)),
                             Segment::Cubic(a, b, to) => sink.AddBezier(&D2D1_BEZIER_SEGMENT {
@@ -317,6 +340,11 @@ impl Graphics {
                     });
                 }
                 sink.Close()?;
+                let brush = context.CreateSolidColorBrush(&rgba, None)?;
+                if fill {
+                    context.FillGeometry(&path, &brush, None);
+                    return Ok(());
+                }
                 let pen = factory.CreateStrokeStyle(
                     &D2D1_STROKE_STYLE_PROPERTIES {
                         startCap: D2D1_CAP_STYLE_ROUND,
@@ -327,7 +355,6 @@ impl Graphics {
                     },
                     None,
                 )?;
-                let brush = context.CreateSolidColorBrush(&rgba, None)?;
                 context.DrawGeometry(&path, &brush, icon::STROKE * scale, &pen);
             }
             Ok(())

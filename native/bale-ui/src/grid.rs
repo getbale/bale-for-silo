@@ -57,17 +57,29 @@ impl GridLines {
 pub enum Move {
     /// An edge, or nothing to do: nothing on screen changes.
     Nothing,
-    /// Focus moved to another card.
+    /// Focus moved to another card or control.
     Moved,
-    /// The focused card was activated.
+    /// The focused card or control was activated.
     Selected,
-    /// Up from the first row: the host's top bar may take focus.
+    /// Up from the top of the page: the host's top bar may take focus.
     LeaveUp,
     /// Back: the host goes back (BK-1.3, a pushed page).
     Back,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What can take focus under the header.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Body {
+    /// The cards (and a footer under them, when there is one).
+    #[default]
+    Cards,
+    /// One button: an error's Retry.
+    Button,
+    /// Nothing: the skeleton or an empty page.
+    Nothing,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grid {
     columns: usize,
     count: usize,
@@ -77,6 +89,15 @@ pub struct Grid {
     /// A footer under the last row takes focus (a failed next page's Retry).
     footer: bool,
     on_footer: bool,
+    /// Each card's slot, when sections start new rows (a library's shelves); empty when card `i` is in slot `i`.
+    slots: Vec<usize>,
+    body: Body,
+    /// The header's controls (PM-Grid-1), and the one focused while focus is there.
+    controls: usize,
+    control: usize,
+    in_header: bool,
+    /// The header has focus only because nothing under it can (a load, an empty page).
+    forced: bool,
 }
 
 impl Grid {
@@ -88,6 +109,12 @@ impl Grid {
             top: 0,
             footer: false,
             on_footer: false,
+            slots: Vec::new(),
+            body: Body::Cards,
+            controls: 0,
+            control: 0,
+            in_header: false,
+            forced: false,
         }
     }
 
@@ -103,8 +130,21 @@ impl Grid {
         self.focus
     }
 
+    /// The slot of card `index`: its row is `slot / columns`, its column `slot % columns`.
+    pub fn slot(&self, index: usize) -> usize {
+        self.slots.get(index).copied().unwrap_or(index)
+    }
+
+    /// The card in `slot`, if one is there.
+    fn at_slot(&self, slot: usize) -> Option<usize> {
+        if self.slots.is_empty() {
+            return (slot < self.count).then_some(slot);
+        }
+        self.slots.binary_search(&slot).ok()
+    }
+
     pub fn row(&self) -> usize {
-        self.focus / self.columns
+        self.slot(self.focus) / self.columns
     }
 
     /// The row resting on the first line.
@@ -113,7 +153,10 @@ impl Grid {
     }
 
     pub fn rows(&self) -> usize {
-        self.count.div_ceil(self.columns)
+        if self.count == 0 {
+            return 0;
+        }
+        self.slot(self.count - 1) / self.columns + 1
     }
 
     /// More cards came (a next page): focus and scroll stay where they are.
@@ -121,9 +164,92 @@ impl Grid {
         self.count = self.count.max(count);
     }
 
-    /// New cards replace the old ones: focus starts on the first, unscrolled.
+    /// New cards replace the old ones: focus starts on the first, unscrolled. The header, and focus in it, stay.
     pub fn reset(&mut self, count: usize) {
-        *self = Self::new(self.columns, count);
+        *self = Self {
+            controls: self.controls,
+            control: self.control,
+            in_header: self.in_header,
+            forced: self.forced,
+            body: self.body,
+            ..Self::new(self.columns, count)
+        };
+    }
+
+    /// Puts the cards in sections of `sizes` cards (in order), each starting a new row. Call after `reset`.
+    pub fn set_sections(&mut self, sizes: &[usize]) {
+        let mut slots = Vec::with_capacity(self.count);
+        let mut slot = 0usize;
+        for &size in sizes.iter().filter(|&&size| size > 0) {
+            slot = slot.div_ceil(self.columns) * self.columns;
+            for _ in 0..size {
+                slots.push(slot);
+                slot += 1;
+            }
+        }
+        slots.truncate(self.count);
+        while slots.len() < self.count {
+            slots.push(slots.last().map_or(0, |last| last + 1));
+        }
+        self.slots = slots;
+        self.rest();
+    }
+
+    /// What can take focus under the header. With nothing there, focus goes to the header (when it has controls);
+    /// when that was the only reason it was there, it comes back down once something can take it.
+    pub fn set_body(&mut self, body: Body) {
+        self.body = body;
+        if self.body_focusable() {
+            if self.forced {
+                self.in_header = false;
+                self.forced = false;
+            }
+        } else if self.controls > 0 && !self.in_header {
+            self.in_header = true;
+            self.forced = true;
+            self.control = 0;
+        }
+    }
+
+    /// The header's controls changed: focus in it stays on the same place, or the last control.
+    pub fn set_controls(&mut self, controls: usize) {
+        self.controls = controls;
+        if controls == 0 {
+            self.in_header = false;
+            self.forced = false;
+            self.control = 0;
+        } else {
+            self.control = self.control.min(controls - 1);
+        }
+        self.set_body(self.body);
+    }
+
+    /// Whether focus is on a header control, and which.
+    pub fn in_header(&self) -> bool {
+        self.in_header
+    }
+
+    pub fn control(&self) -> usize {
+        self.control
+    }
+
+    /// Puts focus on header control `index`, as a closed panel returns it to the pill that opened it.
+    pub fn focus_control(&mut self, index: usize) -> bool {
+        if index >= self.controls {
+            return false;
+        }
+        self.in_header = true;
+        self.forced = false;
+        self.control = index;
+        true
+    }
+
+    fn body_focusable(&self) -> bool {
+        match self.body {
+            Body::Cards => self.count > 0,
+            Body::Button => true,
+            Body::Nothing => false,
+        }
     }
 
     /// Shows or takes away the footer under the last row. Focus on a footer that goes returns to its card.
@@ -152,18 +278,44 @@ impl Grid {
             return false;
         }
         self.on_footer = false;
+        self.in_header = false;
+        self.forced = false;
         self.focus = index;
         self.rest();
         true
     }
 
     pub fn apply(&mut self, action: Action) -> Move {
-        if self.count == 0 {
-            return match action {
-                Action::Up => Move::LeaveUp,
-                Action::Back => Move::Back,
-                _ => Move::Nothing,
-            };
+        if self.in_header {
+            return self.apply_header(action);
+        }
+        // Up from the top of what is under the header: the header first, when it has controls.
+        let up = |grid: &mut Self| {
+            if grid.controls == 0 {
+                return Move::LeaveUp;
+            }
+            grid.in_header = true;
+            grid.forced = false;
+            grid.control = 0;
+            Move::Moved
+        };
+        match self.body {
+            Body::Cards if self.count > 0 => {}
+            Body::Button => {
+                return match action {
+                    Action::Select => Move::Selected,
+                    Action::Back => Move::Back,
+                    Action::Up => up(self),
+                    _ => Move::Nothing,
+                };
+            }
+            _ => {
+                return match action {
+                    Action::Up => up(self),
+                    Action::Back => Move::Back,
+                    _ => Move::Nothing,
+                };
+            }
         }
         if self.on_footer {
             return match action {
@@ -177,12 +329,14 @@ impl Grid {
                 _ => Move::Nothing,
             };
         }
-        let column = self.focus % self.columns;
+        let slot = self.slot(self.focus);
+        let column = slot % self.columns;
         let target = match action {
             Action::Select => return Move::Selected,
             Action::Back => return Move::Back,
-            Action::Up if self.row() == 0 => return Move::LeaveUp,
-            Action::Up => Some(self.focus - self.columns),
+            Action::Up if self.row() == 0 => return up(self),
+            // Nothing directly above (a shorter section's row) stays put, as nothing directly below does.
+            Action::Up => self.at_slot(slot - self.columns),
             // The footer is below every card of the last row.
             Action::Down if self.footer && self.row() + 1 == self.rows() => {
                 self.on_footer = true;
@@ -190,12 +344,12 @@ impl Grid {
                 self.top = self.row();
                 return Move::Moved;
             }
-            // Nothing directly below stays put: never sideways onto a short last row.
-            Action::Down => Some(self.focus + self.columns).filter(|&i| i < self.count),
-            Action::Left => (column > 0).then(|| self.focus - 1),
-            Action::Right => {
-                Some(self.focus + 1).filter(|&i| column + 1 < self.columns && i < self.count)
-            }
+            // Nothing directly below stays put: never sideways onto a short row (PM-Grid-2).
+            Action::Down => self.at_slot(slot + self.columns),
+            Action::Left => (column > 0).then(|| self.at_slot(slot - 1)).flatten(),
+            Action::Right => (column + 1 < self.columns)
+                .then(|| self.at_slot(slot + 1))
+                .flatten(),
         };
         match target {
             Some(index) => {
@@ -204,6 +358,32 @@ impl Grid {
                 Move::Moved
             }
             None => Move::Nothing,
+        }
+    }
+
+    fn apply_header(&mut self, action: Action) -> Move {
+        match action {
+            Action::Select => Move::Selected,
+            Action::Back => Move::Back,
+            Action::Up => Move::LeaveUp,
+            Action::Left if self.control > 0 => {
+                self.control -= 1;
+                Move::Moved
+            }
+            Action::Right if self.control + 1 < self.controls => {
+                self.control += 1;
+                Move::Moved
+            }
+            // Back to the remembered card (PM-Grid-1), or the Retry under the header.
+            Action::Down if self.body_focusable() => {
+                self.in_header = false;
+                self.forced = false;
+                if self.body == Body::Cards {
+                    self.rest();
+                }
+                Move::Moved
+            }
+            _ => Move::Nothing,
         }
     }
 
@@ -229,7 +409,13 @@ impl Grid {
 
     /// The cards of `rows`.
     pub fn cards(&self, rows: Range<usize>) -> Range<usize> {
-        (rows.start * self.columns).min(self.count)..(rows.end * self.columns).min(self.count)
+        let (start, end) = (rows.start * self.columns, rows.end * self.columns);
+        if self.slots.is_empty() {
+            return start.min(self.count)..end.min(self.count);
+        }
+        let first = self.slots.partition_point(|&slot| slot < start);
+        let last = self.slots.partition_point(|&slot| slot < end);
+        first..last.max(first)
     }
 
     /// The last card on screen at rest.
@@ -292,7 +478,7 @@ mod tests {
     fn up_and_down_never_move_sideways() {
         let mut grid = Grid::new(8, 19);
         grid.focus_card(13);
-        let before = grid;
+        let before = grid.clone();
         // Nothing directly below column 5 of the second row.
         assert_eq!(grid.apply(Down), Move::Nothing);
         assert_eq!(grid, before);
@@ -431,5 +617,75 @@ mod tests {
         assert_eq!((grid.focus(), grid.top(), grid.count()), (focus, top, 48));
         grid.reset(3);
         assert_eq!((grid.focus(), grid.top(), grid.count()), (0, 0, 3));
+    }
+
+    #[test]
+    fn shelves_start_new_rows_and_moves_never_go_sideways() {
+        // Shelves of 3, 2 and 4 cards in rows of 3: [0 1 2] [3 4 _] [5 6 7] [8].
+        let mut grid = Grid::new(3, 9);
+        grid.set_sections(&[3, 0, 2, 4]);
+        assert_eq!(
+            (0..9).map(|i| grid.slot(i)).collect::<Vec<_>>(),
+            [0, 1, 2, 3, 4, 6, 7, 8, 9]
+        );
+        assert_eq!(grid.rows(), 4);
+        assert_eq!(grid.cards(1..2), 3..5);
+        grid.focus_card(2);
+        // Nothing below the third column of the first shelf.
+        assert_eq!(grid.apply(Down), Move::Nothing);
+        grid.focus_card(4);
+        assert_eq!(grid.apply(Right), Move::Nothing);
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert_eq!(grid.focus(), 6);
+        grid.focus_card(7);
+        // Nothing above the third column of the second shelf's short row.
+        assert_eq!(grid.apply(Up), Move::Nothing);
+        assert_eq!(grid.apply(Left), Move::Moved);
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert_eq!(grid.focus(), 4);
+    }
+
+    #[test]
+    fn the_header_takes_up_and_gives_back_the_remembered_card() {
+        let mut grid = Grid::new(8, 20);
+        grid.set_controls(2);
+        grid.focus_card(3);
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert!(grid.in_header());
+        assert_eq!(grid.control(), 0);
+        assert_eq!(grid.apply(Left), Move::Nothing);
+        assert_eq!(grid.apply(Right), Move::Moved);
+        assert_eq!(grid.apply(Right), Move::Nothing);
+        assert_eq!(grid.apply(Select), Move::Selected);
+        assert_eq!(grid.apply(Up), Move::LeaveUp);
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert_eq!((grid.in_header(), grid.focus()), (false, 3));
+        // No controls: Up from the first row leaves the page.
+        grid.set_controls(0);
+        assert_eq!(grid.apply(Up), Move::LeaveUp);
+    }
+
+    #[test]
+    fn with_nothing_under_it_the_header_holds_focus_until_cards_come() {
+        let mut grid = Grid::new(8, 0);
+        grid.set_controls(3);
+        grid.set_body(Body::Nothing);
+        assert_eq!((grid.in_header(), grid.control()), (true, 0));
+        assert_eq!(grid.apply(Down), Move::Nothing);
+        grid.reset(10);
+        grid.set_body(Body::Cards);
+        assert!(!grid.in_header());
+        // Chosen by the viewer (a Sort pill whose change reloads the grid): it stays.
+        assert!(grid.focus_control(1));
+        grid.set_body(Body::Nothing);
+        grid.reset(10);
+        grid.set_body(Body::Cards);
+        assert_eq!((grid.in_header(), grid.control()), (true, 1));
+        // Retry under the header: Up and Down move between them.
+        grid.set_body(Body::Button);
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert_eq!(grid.apply(Select), Move::Selected);
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert!(grid.in_header());
     }
 }

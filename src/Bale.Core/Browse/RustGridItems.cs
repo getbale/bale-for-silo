@@ -8,7 +8,11 @@ public sealed record RustGridBadge(CardOverlayPosition Position, string Text, ui
 
 /// <summary>One card of bale_ui.dll's grid page (native/bale-ui-ffi, `bale_ui_grid_set_items`).</summary>
 public sealed record RustGridItem(string Id, string Title, string Name, string? Picture, double? Progress, bool Watched,
-    int? EpisodesLeft, IReadOnlyList<RustGridBadge> Badges);
+    int? EpisodesLeft, IReadOnlyList<RustGridBadge> Badges)
+{
+    /// <summary>The card's shelf: an index into the sections <see cref="RustGridItems.Json"/> is given.</summary>
+    public int Section { get; init; }
+}
 
 /// <summary>
 /// The JSON of bale_ui.dll's grid items: what the XAML MediaCard shows of a <see cref="MediaCard"/>, for the Rust grid
@@ -34,8 +38,12 @@ public static class RustGridItems
         return uppercase ? label.ToUpperInvariant() : label;
     }
 
-    /// <summary>`{"badge_style": ..., "items": [...]}`; <paramref name="metrics"/> null when the page shows no badges.</summary>
-    public static string Json(IEnumerable<RustGridItem> items, CardOverlayMetrics? metrics, CardOverlayPreset preset)
+    /// <summary>
+    /// `{"badge_style": ..., "items": [...], "sections": [...]}`; <paramref name="metrics"/> null when the page shows no
+    /// badges; <paramref name="sections"/> the shelves' names (null: the unnamed shelf), or null for a page without.
+    /// </summary>
+    public static string Json(IEnumerable<RustGridItem> items, CardOverlayMetrics? metrics, CardOverlayPreset preset,
+        IReadOnlyList<string?>? sections = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -78,6 +86,7 @@ public static class RustGridItems
                 if (item.Progress is { } progress) json.WriteNumber("progress", progress);
                 else json.WriteNull("progress");
                 json.WriteBoolean("watched", item.Watched);
+                if (item.Section != 0) json.WriteNumber("section", item.Section);
                 if (item.EpisodesLeft is { } left) json.WriteNumber("episodes_left", left);
                 else json.WriteNull("episodes_left");
                 json.WriteStartArray("badges");
@@ -102,6 +111,16 @@ public static class RustGridItems
                 json.WriteEndObject();
             }
             json.WriteEndArray();
+            if (sections is not null)
+            {
+                json.WriteStartArray("sections");
+                foreach (var name in sections)
+                {
+                    if (name is null) json.WriteNullValue();
+                    else json.WriteStringValue(name);
+                }
+                json.WriteEndArray();
+            }
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
