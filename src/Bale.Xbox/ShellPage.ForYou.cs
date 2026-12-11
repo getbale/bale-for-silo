@@ -46,7 +46,7 @@ public sealed partial class ShellPage
         });
     }
 
-    internal void ShowForYouWatchlistFallback(BrowsePage feed)
+    internal void ShowForYouWatchlistFallback(Page feed)
     {
         // TvRecommendationsScreen.kt: only a successful, empty visible feed chooses Watchlist.
         // Like TvForYouEntryRequest.kt's sequence guard, an old feed must never override a newer

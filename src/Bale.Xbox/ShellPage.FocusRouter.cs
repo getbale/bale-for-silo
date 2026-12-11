@@ -26,7 +26,7 @@ public sealed partial class ShellPage
 
     internal bool RoutesGridFocus => ContentFrame.Content is CatalogGridPage
 #if DEBUG_SERVER
-        or RustGridPage
+        or RustGridPage or RustLandingPage
 #endif
         ;
 

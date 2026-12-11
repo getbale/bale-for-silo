@@ -5,13 +5,13 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll (native/bale-ui-ffi): a page drawn in Rust inside a XAML element, for the debug commands `rust-home` and
-/// `rust-grid`.
+/// bale_ui.dll (native/bale-ui-ffi): a page drawn in Rust inside a XAML element, for the debug commands `rust-home`,
+/// `rust-grid` and `rust-landing`.
 /// UI thread only, except the DLL's own threads. A handle is a number the DLL checks, so a late or second call is safe.
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 4;
+    private const uint ExpectedAbi = 5;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -36,6 +36,12 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_header(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_control(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_action(ulong handle, byte* label, nuint labelLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_rows(ulong handle, byte* json, nuint jsonLength, int row, int column);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* hint, nuint hintLength, byte* label, nuint labelLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_hero(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focus_card(ulong handle, int row, int column);
 
     /// <summary>A grid page's event (the DLL's event kinds 1 to 6), on the UI thread.</summary>
     internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10 }
@@ -46,8 +52,17 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// <summary>The next page's state (bale_ui_grid_set_more).</summary>
     internal enum GridMore { Idle = 0, Loading = 1, Failed = 2 }
 
+    /// <summary>A landing page's event (the DLL's landing event kinds), on the UI thread.</summary>
+    internal enum LandingEventKind { Activate = 1, WantPictures = 2, Focus = 3, Hero = 4, Button = 5 }
+
+    /// <summary>What a landing shows (bale_ui_landing_set_state).</summary>
+    internal enum LandingState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
+
+    private enum PageKind { Home, Grid, Landing }
+
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
+    private Action<LandingEventKind, int, int, string>? _landingEvents;
 
     private DebugRustUi(ulong handle) => _handle = handle;
 
@@ -59,7 +74,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     /// <summary>Opens the Home page in <paramref name="container"/>; null (and logged) when it can't.</summary>
     internal static DebugRustUi? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale) => OpenPage(compositor, container, width, height, scale, null, null);
+        float width, float height, float scale) => OpenPage(PageKind.Home, compositor, container, width, height, scale, null);
 
     /// <summary>
     /// Opens a grid page titled <paramref name="title"/> (in its skeleton); <paramref name="events"/> gets its events on
@@ -67,10 +82,28 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// </summary>
     internal static DebugRustUi? OpenGrid(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, string title, Action<GridEventKind, int, int, string> events) =>
-        OpenPage(compositor, container, width, height, scale, title, events);
+        OpenPage(PageKind.Grid, compositor, container, width, height, scale, title) is { } page ? page.With(events) : null;
 
-    private static DebugRustUi? OpenPage(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, string? title, Action<GridEventKind, int, int, string>? events)
+    /// <summary>
+    /// Opens a landing page (in its skeleton); <paramref name="events"/> gets its events on the UI thread, never inside a
+    /// call to the DLL. Null (and logged) when it can't.
+    /// </summary>
+    internal static DebugRustUi? OpenLanding(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+        float width, float height, float scale, Action<LandingEventKind, int, int, string> events)
+    {
+        var page = OpenPage(PageKind.Landing, compositor, container, width, height, scale, null);
+        if (page is not null) page._landingEvents = events;
+        return page;
+    }
+
+    private DebugRustUi With(Action<GridEventKind, int, int, string> events)
+    {
+        _events = events;
+        return this;
+    }
+
+    private static DebugRustUi? OpenPage(PageKind kind, Windows.UI.Composition.Compositor compositor,
+        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, string? title)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
         try
@@ -91,14 +124,20 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             var assets = Encoding.UTF8.GetBytes(Path.Combine(Windows.ApplicationModel.Package.Current.InstalledLocation.Path, "Assets"));
             ulong handle = 0;
             int hr;
-            if (title is null)
+            if (kind == PageKind.Home)
             {
                 fixed (byte* path = assets)
                     hr = bale_ui_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length, &handle);
             }
+            else if (kind == PageKind.Landing)
+            {
+                fixed (byte* path = assets)
+                    hr = bale_ui_landing_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
+                        &OnLandingEvent, &handle);
+            }
             else
             {
-                var name = Encoding.UTF8.GetBytes(title);
+                var name = Encoding.UTF8.GetBytes(title ?? string.Empty);
                 fixed (byte* path = assets)
                 fixed (byte* text = name)
                     hr = bale_ui_grid_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
@@ -109,7 +148,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 Log.Info($"Rust UI: open failed 0x{unchecked((uint)hr):X8}");
                 return null;
             }
-            return Current = new DebugRustUi(handle) { _events = events };
+            return Current = new DebugRustUi(handle);
         }
         catch (Exception ex)
         {
@@ -186,6 +225,58 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         fixed (byte* text = bytes) Check("action", bale_ui_grid_set_action(_handle, text, (nuint)bytes.Length));
     }
 
+    /// <summary>The landing's rows: <see cref="Bale.Core.Browse.RustLandingItems"/>' JSON; focus on (row, column) when
+    /// there is such a card (-1: the first).</summary>
+    internal void SetRows(string json, int row, int column)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("rows", bale_ui_landing_set_rows(_handle, text, (nuint)bytes.Length, row, column));
+    }
+
+    internal void SetLandingState(LandingState state, string? heading = null, string? hint = null, string? button = null)
+    {
+        var first = Encoding.UTF8.GetBytes(heading ?? string.Empty);
+        var second = Encoding.UTF8.GetBytes(hint ?? string.Empty);
+        var third = Encoding.UTF8.GetBytes(button ?? string.Empty);
+        fixed (byte* a = first)
+        fixed (byte* b = second)
+        fixed (byte* c = third)
+            Check("landing state", bale_ui_landing_set_state(_handle, (int)state, a, (nuint)first.Length, b, (nuint)second.Length,
+                c, (nuint)third.Length));
+    }
+
+    /// <summary>What was learned of a card later (ratings, the credit): <see cref="Bale.Core.Browse.RustLandingItems.HeroJson"/>.</summary>
+    internal void SetHero(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)bytes.Length));
+    }
+
+    internal void LandingPicture(string key, string? path)
+    {
+        var name = Encoding.UTF8.GetBytes(key);
+        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
+        fixed (byte* k = name)
+        fixed (byte* p = file)
+            Check("landing picture", bale_ui_landing_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
+    }
+
+    internal void FocusCard(int row, int column) => Check("focus card", bale_ui_landing_focus_card(_handle, row, column));
+
+    [UnmanagedCallersOnly]
+    private static void OnLandingEvent(int kind, int first, int second, byte* text, nuint length)
+    {
+        try
+        {
+            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
+            Current?._landingEvents?.Invoke((LandingEventKind)kind, first, second, value);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust landing event", ex);
+        }
+    }
+
     // The DLL posts events to this thread's queue; the open page is the only one that gets them.
     [UnmanagedCallersOnly]
     private static void OnGridEvent(int kind, int first, int second, byte* text, nuint length)
@@ -225,6 +316,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         Check("close", bale_ui_close(_handle));
         _handle = 0;
         _events = null;
+        _landingEvents = null;
         if (ReferenceEquals(Current, this)) Current = null;
     }
 

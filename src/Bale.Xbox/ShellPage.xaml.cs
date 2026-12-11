@@ -165,6 +165,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             case CatalogGridPage grid: grid.FocusLibraryContent(); break;
 #if DEBUG_SERVER
             case RustGridPage rust: rust.RestoreFocus(); break;
+#if DEBUG_SERVER
+            case RustLandingPage landing: landing.RestoreFocus(); break;
+#endif
 #endif
             case RequestsPage requests: requests.FocusContent(); break;
             case CalendarPage calendar: calendar.FocusContent(); break;
@@ -440,6 +443,16 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             else if (_rootTabs.Count > 0) Select(HomeTab);
             return true;
         }
+#if DEBUG_SERVER
+        // BK-1 on the Rust landing: another landing goes Home, Home's own Back asks to leave (App's dialog).
+        if (ContentFrame.Content is RustLandingPage { HasFocus: true })
+        {
+            if (!_searchSelected && _selected == HomeTab) return false;
+            Select(HomeTab);
+            ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
+            return true;
+        }
+#endif
         if (!IsInTopBar(FocusManager.GetFocusedElement() as DependencyObject))
         {
             // TvMainShell.kt / TvShellFocusState.kt: Back climbs to the selected root tab with
@@ -525,7 +538,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         UpdateChecked();
         if (tab.Page == "foryou")
         {
-            ShowContent(typeof(BrowsePage), BrowsePage.ForYouParameter);
+            ShowContent(LandingPages.Type, BrowsePage.ForYouParameter);
         }
         else if (tab.Page == "calendar")
         {
@@ -534,11 +547,11 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         else if (tab.LibraryTab is { } libraryTab)
         {
             var scope = ScopeFor(libraryTab);
-            ShowContent(typeof(BrowsePage), new LibraryRecommendedEntry(scope.Id!, scope.Name ?? libraryTab.Title, LibraryMediaScope(libraryTab)));
+            ShowContent(LandingPages.Type, new LibraryRecommendedEntry(scope.Id!, scope.Name ?? libraryTab.Title, LibraryMediaScope(libraryTab)));
         }
         else
         {
-            ShowContent(typeof(BrowsePage), BrowsePage.HomeParameter);
+            ShowContent(LandingPages.Type, BrowsePage.HomeParameter);
         }
     }
 
