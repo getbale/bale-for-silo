@@ -5,6 +5,7 @@ using Bale.Xbox.Views;
 using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
+using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
 
@@ -48,6 +49,8 @@ public sealed partial class ChangeAccountPage
 
         Column(_railScroller, _railRows, tokens.ContentLeft, tokens.SettingsCategoryWidth, tokens.ButtonHeight);
         Column(_paneScroller, _paneRows, layout.AccountsLeft, tokens.ContentRight - layout.AccountsLeft, layout.AccountRowHeight);
+        // Every account as wide as the widest one needs.
+        _paneRows.HorizontalAlignment = HorizontalAlignment.Left;
 
         void Column(ScrollViewer scroller, StackPanel rows, double left, double width, double rowHeight)
         {
@@ -124,24 +127,35 @@ public sealed partial class ChangeAccountPage
         var circle = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), VerticalAlignment = VerticalAlignment.Center, Child = mark };
 
         var label = Text(name, tokens.Body);
-        // The second line is always there, collapsed without a count, so a refreshed count can fill it in place.
+        // Holds the name's focused width, so focus never changes the rows' width.
+        var reserve = Text(name, tokens.Body);
+        reserve.FontWeight = FontWeights.SemiBold;
+        reserve.Opacity = 0;
+        AutomationProperties.SetAccessibilityView(reserve, AccessibilityView.Raw);
+        // The count is always there, collapsed without one, so a refreshed count can fill it in place.
         var caption = detailText = Text(detail ?? string.Empty, tokens.Caption);
         caption.Visibility = detail is null ? Visibility.Collapsed : Visibility.Visible;
-        var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        lines.Children.Add(label);
-        lines.Children.Add(caption);
+        caption.Margin = new Thickness(tokens.GapLarge, 0, 0, 0);
 
-        var content = new Grid { ColumnSpacing = layout.AccountRowGap };
+        var content = new Grid();
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.ColumnDefinitions.Add(new ColumnDefinition());
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // The check's place is kept on every row, so the counts line up.
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(layout.AccountRowGap + SignInLayout.Xbox.IconSize) });
         content.Children.Add(circle);
-        Grid.SetColumn(lines, 1);
-        content.Children.Add(lines);
+        reserve.Margin = label.Margin = new Thickness(layout.AccountRowGap, 0, 0, 0);
+        Grid.SetColumn(reserve, 1);
+        content.Children.Add(reserve);
+        Grid.SetColumn(label, 1);
+        content.Children.Add(label);
+        Grid.SetColumn(caption, 2);
+        content.Children.Add(caption);
         if (current)
         {
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             check = Icons(LucidePaths.Check, LayoutColors.TextPrimary);
-            Grid.SetColumn(check, 2);
+            check.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(check, 3);
             content.Children.Add(check);
         }
 
