@@ -9,6 +9,33 @@
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
+//! - One page at a time, Home (`bale_ui_open`) or a grid (`bale_ui_grid_open`); `bale_ui_key`, `bale_ui_focus`,
+//!   `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and `bale_ui_close` take either.
+//!
+//! ## The grid page (ABI 2)
+//!
+//! History first, then the other grid pages (ui-pages.md B.2 item 2). The host keeps the server calls and the artwork
+//! cache; the DLL draws and drives the page.
+//!
+//! - `bale_ui_grid_open(..., title, card_kind = 0, events, &handle)`: the page starts with its skeleton.
+//! - `bale_ui_grid_set_items(handle, json, append)`: `{"badge_style": {...} | null, "items": [...]}`. An item:
+//!   `id`, `title`, `name` (what a screen reader says; the title if absent), `picture` (the host's key, or null),
+//!   `progress` (0 to 1, or null), `watched`, `episodes_left` (or null) and `badges`: `[{"position": "top_left" |
+//!   "bottom_left" | "bottom_right" | "left_edge" | "right_edge", "text", "fill", "ink", "edge"}]`, colours as
+//!   0xAARRGGBB numbers, text already uppercased if the overlay style says so. `badge_style` holds the overlay's
+//!   sizes in epx (`font_size`, `weight`, `tracking`, `height`, `pad_x`, `pad_y`, `border`, `radius`, `gap`, `inset`,
+//!   `status_reserve`, `scale`) and `band`, `flush_edges`.
+//! - `bale_ui_grid_set_state(handle, state, heading, hint)`: 0 items, 1 skeleton, 2 empty (heading and hint), 3 error
+//!   (heading, with Retry). `bale_ui_grid_set_more(handle, more)`: the next page 0 idle, 1 loading, 2 failed.
+//! - `bale_ui_grid_picture(handle, key, path)`: the file of a wanted picture, or a null path when there is none.
+//! - `bale_ui_grid_focus_item(handle, index)`: focus on a card without a slide (a return to the page).
+//! - `events(kind, index, extra, text, length)`, called on the UI thread and never inside a call to the DLL; `text` is
+//!   UTF-8, valid during the call only:
+//!   1 activate (`index`, `text` = the item's id); 2 the pictures wanted now (`text` = a JSON array of keys, nearest
+//!   first: download those, release any other); 3 focus (`index` = the card or -1 for a Retry button, `extra` = the
+//!   last card on screen at rest, `text` = its name, for the host's screen-reader peers); 4 near the end (`index`,
+//!   `extra` as in 3: load the next page if there is one); 5 retry the first page; 6 retry the next page.
+//!   Leaving up and going back are `bale_ui_key`'s replies, so that one press is one step for the host.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

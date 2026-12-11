@@ -26,6 +26,8 @@ pub enum Font {
     Bold,
     /// Inter Tight Black: a hero title without logo art.
     Title,
+    /// Plus Jakarta Sans at a weight: card badges (ui-tokens §2.3 rule 5). Inter where the package lacks the font.
+    Badge(u16),
 }
 
 /// A piece of text to draw; sizes in physical pixels.
@@ -64,6 +66,7 @@ pub struct TextEngine {
     factory: IDWriteFactory5,
     inter: Family,
     tight: Family,
+    badge: Option<Family>,
     formats: RefCell<HashMap<FormatKey, IDWriteTextFormat>>,
 }
 
@@ -74,6 +77,9 @@ impl TextEngine {
         Ok(Self {
             inter: load(&factory, &fonts.join("InterVariable.ttf"))?,
             tight: load(&factory, &fonts.join("InterTight-Black.ttf"))?,
+            badge: Some(fonts.join("PlusJakartaSans.ttf"))
+                .filter(|path| path.exists())
+                .and_then(|path| load(&factory, &path).ok()),
             factory,
             formats: RefCell::default(),
         })
@@ -153,17 +159,23 @@ impl TextEngine {
             Font::Semibold => (&self.inter, 600),
             Font::Bold => (&self.inter, 700),
             Font::Title => (&self.tight, 900),
+            Font::Badge(weight) => (self.badge.as_ref().unwrap_or(&self.inter), weight),
         };
         // Inter's ascent and descent (ui-tokens.yaml tokens.inter): the line box is centred on them.
         const ASCENT: f32 = 1984.0 / 2048.0;
         const DESCENT: f32 = 494.0 / 2048.0;
-        let baseline = (text.line + (ASCENT - DESCENT) * text.size) / 2.0;
+        // Plus Jakarta Sans' cap height (Bale.Core `CardOverlayMetrics`): a badge's capitals are centred in its line.
+        const JAKARTA_CAP: f32 = 745.0 / 1000.0;
+        let baseline = match text.font {
+            Font::Badge(_) if self.badge.is_some() => (text.line + JAKARTA_CAP * text.size) / 2.0,
+            _ => (text.line + (ASCENT - DESCENT) * text.size) / 2.0,
+        };
         // SAFETY: every argument lives through the calls.
         let format = unsafe {
             let format = self.factory.CreateTextFormat(
                 &family.name,
                 &family.collection,
-                DWRITE_FONT_WEIGHT(weight),
+                DWRITE_FONT_WEIGHT(i32::from(weight)),
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
                 text.size,

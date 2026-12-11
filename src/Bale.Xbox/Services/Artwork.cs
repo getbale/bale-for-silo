@@ -638,6 +638,13 @@ internal static class Artwork
 
     private static bool IsRemote(Uri uri) => uri.Scheme is "https" or "http";
 
+    /// <summary>
+    /// The disk cache's file of a remote <paramref name="uri"/>, downloading it first if needed; null when it can't be had
+    /// or isn't remote. For pictures drawn outside XAML (bale_ui.dll's grid page).
+    /// </summary>
+    internal static Task<string?> CachedFileAsync(Uri uri) =>
+        IsRemote(uri) ? FileAsync(uri, priority: true) : Task.FromResult<string?>(null);
+
     /// <summary>The cached file's path, downloading it first if needed; null when it can't be had.</summary>
     private static Task<string?> FileAsync(Uri uri, bool priority = false
 #if DEBUG_SERVER

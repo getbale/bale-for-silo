@@ -1,9 +1,16 @@
-//! Bale's Rust UI library. `layout`, `access`, `edit`, `icon`, `rail`, `focus`, `input`, `queue` and `log` are plain Rust, tested on Linux;
+//! Bale's Rust UI library. `layout`, `access`, `card`, `edit`, `icon`, `rail`, `focus`, `grid`, `input`, `queue` and `log` are plain Rust, tested on Linux;
 //! `win` draws them with Windows.UI.Composition visuals and is the only module with `unsafe` code.
+//!
+//! Pages: Home (`rail`, `win::home`, invented content) and the grid page (`grid`, `win::grid`; ui-pages.md B.2 item 2),
+//! which Bale's Watch History uses under the debug switch `rust-grid` (docs/debug-tools.md). The host keeps the server
+//! calls and the artwork cache; the grid asks for pictures for the rows on screen plus one row each way, holds no others,
+//! and frees everything on close. Shared between them: `card` (badges, status) with `win::card`, and `win::slot`.
 
 pub mod access;
+pub mod card;
 pub mod edit;
 pub mod focus;
+pub mod grid;
 pub mod icon;
 pub mod input;
 pub mod layout;

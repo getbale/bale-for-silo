@@ -8,6 +8,7 @@ pub const STROKE: f32 = 2.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     Calendar,
+    Check,
     Film,
     House,
     Lock,
@@ -26,6 +27,7 @@ impl Icon {
         }
         match self {
             Self::Calendar => lucide!("calendar"),
+            Self::Check => lucide!("check"),
             Self::Film => lucide!("film"),
             Self::House => lucide!("house"),
             Self::Lock => lucide!("lock"),
@@ -335,6 +337,7 @@ mod tests {
     fn every_icon_is_read_whole_and_stays_on_its_grid() {
         for (icon, figures, segments) in [
             (Icon::Calendar, 4, 11),
+            (Icon::Check, 1, 2),
             (Icon::Film, 8, 15),
             (Icon::House, 2, 14),
             (Icon::Lock, 2, 11),

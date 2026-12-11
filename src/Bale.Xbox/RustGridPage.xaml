@@ -1,0 +1,14 @@
+<Page
+    x:Class="Bale.Xbox.RustGridPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Bale.Xbox.Controls"
+    Background="{StaticResource SkylinePageBackground}">
+  <!-- Debug-server builds only (Bale.Xbox.csproj). As CatalogGridPage: the accent gradient under the content and the
+       top bar (BackBar.Install) over it. Rust draws in Host and moves its own focus; Host speaks for it. -->
+  <Grid x:Name="Root">
+    <controls:RustGridHost x:Name="Host"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+  </Grid>
+</Page>
