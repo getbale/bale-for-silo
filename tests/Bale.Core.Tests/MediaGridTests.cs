@@ -218,7 +218,9 @@ public sealed class MediaGridTests
     {
         var shell = File.ReadAllText(Path.Combine(SrcRoot, "ShellPage.Library.cs"));
         Assert.Contains("new LibraryCollectionsSource(", shell);
-        Assert.Contains("ShowContent(typeof(CatalogGridPage), new CatalogGridEntry(source, client));", shell);
+        // GridPages.For: CatalogGridPage, or RustGridPage under the debug switch rust-grid.
+        Assert.Contains("ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));", shell);
+        Assert.Contains("return typeof(CatalogGridPage);", File.ReadAllText(Path.Combine(SrcRoot, "Services", "GridPages.cs")));
         var xaml = XDocument.Load(Path.Combine(XamlRoot, "CatalogGridPage.xaml"));
         Assert.Single(xaml.Descendants(Ui + "GridView"));
         Assert.Equal("{StaticResource SkylineCollectionShelfStyle}", (string?)Named(xaml, "ShelfLabel").Attribute("Style"));
