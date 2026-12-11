@@ -164,7 +164,12 @@ impl TextEngine {
         // Inter's ascent and descent (ui-tokens.yaml tokens.inter): the line box is centred on them.
         const ASCENT: f32 = 1984.0 / 2048.0;
         const DESCENT: f32 = 494.0 / 2048.0;
-        let baseline = (text.line + (ASCENT - DESCENT) * text.size) / 2.0;
+        // Plus Jakarta Sans' cap height (Bale.Core `CardOverlayMetrics`): a badge's capitals are centred in its line.
+        const JAKARTA_CAP: f32 = 745.0 / 1000.0;
+        let baseline = match text.font {
+            Font::Badge(_) if self.badge.is_some() => (text.line + JAKARTA_CAP * text.size) / 2.0,
+            _ => (text.line + (ASCENT - DESCENT) * text.size) / 2.0,
+        };
         // SAFETY: every argument lives through the calls.
         let format = unsafe {
             let format = self.factory.CreateTextFormat(
