@@ -50,7 +50,8 @@ impl Motion {
     fn animate(&self, visual: &Visual, property: &HSTRING, to: f32, ms: u64) -> Result<()> {
         let animation = self.compositor.CreateScalarKeyFrameAnimation()?;
         animation.InsertKeyFrameWithEasingFunction(1.0, to, &self.ease_out)?;
-        animation.SetDuration(Duration::from_millis(ms).into())?;
+        // Composition refuses a duration under 1 ms; "at once" is 1 ms.
+        animation.SetDuration(Duration::from_millis(ms.max(1)).into())?;
         visual.StartAnimation(property, &animation)
     }
 
