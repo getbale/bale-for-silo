@@ -3,8 +3,6 @@
 
 #[cfg(windows)]
 mod app;
-#[cfg(windows)]
-mod content;
 #[cfg(all(windows, feature = "debug-server"))]
 mod debug;
 

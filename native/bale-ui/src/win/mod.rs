@@ -6,10 +6,12 @@ pub mod home;
 mod motion;
 pub mod narrator;
 mod pictures;
+pub mod sample;
 mod search;
 mod system;
 mod text;
 
+pub use pictures::workers as picture_workers;
 pub use system::{
     GpuMemory, Memory, UiThread, end_process, ms_since_process_start, process_created_unix_ms,
 };

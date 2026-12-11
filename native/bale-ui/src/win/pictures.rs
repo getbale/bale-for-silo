@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -11,7 +12,7 @@ use windows::Win32::Graphics::Imaging::{
     WICDecodeMetadataCacheOnDemand, WICRect,
 };
 use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
 
 use crate::log;
@@ -19,6 +20,14 @@ use crate::queue::Queue;
 
 /// Two decodes at a time: the console has four cores, and the UI thread and the compositor need theirs.
 const WORKERS: usize = 2;
+
+/// Workers that have not ended yet.
+static RUNNING: AtomicUsize = AtomicUsize::new(0);
+
+/// How many picture workers run in this process: two while a page is open, none some time after it closes.
+pub fn workers() -> usize {
+    RUNNING.load(Ordering::Relaxed)
+}
 
 /// A decoded picture: `height` rows of `width` premultiplied BGRA pixels.
 pub struct Pixels {
@@ -40,6 +49,8 @@ type Finished = (u64, Result<Pixels, String>);
 struct Shared {
     queue: Mutex<Queue<Job>>,
     waiting: Condvar,
+    /// The loader is gone: the workers end. Set with `queue` locked, so that no worker misses it.
+    closed: AtomicBool,
     finished: Mutex<VecDeque<Finished>>,
     notify: Box<dyn Fn() + Send + Sync>,
 }
@@ -55,16 +66,19 @@ impl Loader {
         let shared = Arc::new(Shared {
             queue: Mutex::default(),
             waiting: Condvar::new(),
+            closed: AtomicBool::new(false),
             finished: Mutex::default(),
             notify: Box::new(notify),
         });
+        // Made first: if a worker cannot start, dropping it ends the others.
+        let loader = Self { shared, next: 0 };
         for index in 0..WORKERS {
-            let shared = shared.clone();
+            let shared = loader.shared.clone();
             thread::Builder::new()
                 .name(format!("picture {index}"))
                 .spawn(move || work(&shared))?;
         }
-        Ok(Self { shared, next: 0 })
+        Ok(loader)
     }
 
     /// Asks for `path` covering a `width` x `height` box. Lower `priority` numbers come first.
@@ -97,17 +111,45 @@ impl Loader {
     }
 }
 
+impl Drop for Loader {
+    /// The workers end after the picture in hand, unwaited: that one can take some milliseconds.
+    fn drop(&mut self) {
+        let queue = lock(&self.shared.queue);
+        self.shared.closed.store(true, Ordering::Relaxed);
+        drop(queue);
+        self.shared.waiting.notify_all();
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn work(shared: &Shared) {
-    // SAFETY: initialises COM for this thread, which uses it until the process ends.
-    let factory: windows_core::Result<IWICImagingFactory> = unsafe {
-        CoInitializeEx(None, COINIT_MULTITHREADED)
-            .ok()
-            .and_then(|()| CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER))
-    };
+    struct Running;
+    impl Drop for Running {
+        fn drop(&mut self) {
+            RUNNING.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+    struct Com;
+    impl Drop for Com {
+        fn drop(&mut self) {
+            // SAFETY: made only after this thread's successful CoInitializeEx, and dropped after everything that
+            // uses COM on it.
+            unsafe { CoUninitialize() };
+        }
+    }
+    RUNNING.fetch_add(1, Ordering::Relaxed);
+    let _running = Running;
+    // SAFETY: this thread's first use of COM.
+    if let Err(error) = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok() {
+        return log::write(&format!("no COM: {error}"));
+    }
+    let _com = Com;
+    // SAFETY: COM is initialised on this thread.
+    let factory: windows_core::Result<IWICImagingFactory> =
+        unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) };
     let factory = match factory {
         Ok(factory) => factory,
         Err(error) => return log::write(&format!("no picture decoder: {error}")),
@@ -116,6 +158,9 @@ fn work(shared: &Shared) {
         let (id, job) = {
             let mut queue = lock(&shared.queue);
             loop {
+                if shared.closed.load(Ordering::Relaxed) {
+                    return;
+                }
                 match queue.pop() {
                     Some(next) => break next,
                     None => {

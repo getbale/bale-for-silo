@@ -9,7 +9,7 @@ installs beside Bale as `Bale.UiTest`.
 
 Needs Rust with the `x86_64-pc-windows-msvc` target, `uv`, `openssl`, the Windows SDK and CRT libraries splatted by
 `xwin` (`XWIN_DIR`, the folder with `crt/` and `sdk/`), and `makemsix` and `osslsigncode` (`MSIX_TOOLS_DIR`, the
-folder with `msix-build/` and `osslsigncode-build/`). The icons come from the UI spec: `git submodule update --init`. The linker is the one in rustup's toolchain.
+folder with `msix-build/` and `osslsigncode-build/`). The linker is the one in rustup's toolchain.
 
     XWIN_DIR=<...> MSIX_TOOLS_DIR=<...> native/bale-ui-test/build.sh 0.1.0.1 <output folder>
 

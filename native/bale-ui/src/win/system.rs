@@ -1,49 +1,52 @@
-//! The UI thread's dispatcher, the process clock and the process's end.
+//! The UI thread's queue, the process clock and the process's end.
 
 use std::sync::{Mutex, PoisonError};
 
-use windows::UI::Core::{CoreDispatcher, CoreDispatcherPriority, DispatchedHandler};
+use windows::System::{DispatcherQueue, DispatcherQueueHandler, DispatcherQueuePriority};
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes, TerminateProcess};
 
 use crate::log;
 
-/// Posts work to the thread of the CoreWindow.
+/// Posts work to the thread a window runs on, a CoreWindow's or a XAML app's.
 #[derive(Clone)]
-pub struct UiThread(CoreDispatcher);
+pub struct UiThread(DispatcherQueue);
 
 impl UiThread {
-    pub fn new(dispatcher: CoreDispatcher) -> Self {
-        Self(dispatcher)
+    /// The calling thread.
+    pub fn current() -> windows_core::Result<Self> {
+        DispatcherQueue::GetForCurrentThread().map(Self)
     }
 
     /// Runs `work` after the input already waiting.
     pub fn post_idle(&self, work: impl FnOnce() + Send + 'static) {
-        self.run(CoreDispatcherPriority::Low, work);
+        self.run(DispatcherQueuePriority::Low, work);
     }
 
     /// Runs `work` in turn with input.
     pub fn post(&self, work: impl FnOnce() + Send + 'static) {
-        self.run(CoreDispatcherPriority::Normal, work);
+        self.run(DispatcherQueuePriority::Normal, work);
     }
 
     /// Runs `work` before input and everything else waiting: as soon as the thread is free.
     pub fn post_urgent(&self, work: impl FnOnce() + Send + 'static) {
-        self.run(CoreDispatcherPriority::High, work);
+        self.run(DispatcherQueuePriority::High, work);
     }
 
-    fn run(&self, priority: CoreDispatcherPriority, work: impl FnOnce() + Send + 'static) {
+    fn run(&self, priority: DispatcherQueuePriority, work: impl FnOnce() + Send + 'static) {
         let work = Mutex::new(Some(work));
-        let handler = DispatchedHandler::new(move || {
+        let handler = DispatcherQueueHandler::new(move || {
             let work = work.lock().unwrap_or_else(PoisonError::into_inner).take();
             if let Some(work) = work {
                 work();
             }
             Ok(())
         });
-        if let Err(error) = self.0.RunAsync(priority, &handler) {
-            log::write(&format!("RunAsync failed: {error}"));
+        match self.0.TryEnqueueWithPriority(priority, &handler) {
+            Ok(true) => {}
+            Ok(false) => log::write("the UI thread takes no more work"),
+            Err(error) => log::write(&format!("TryEnqueue failed: {error}")),
         }
     }
 }

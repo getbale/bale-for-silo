@@ -10,7 +10,7 @@ use bale_ui::log;
 use bale_ui::win::entry;
 use bale_ui::win::home::{self, HomeView};
 use bale_ui::win::narrator;
-use bale_ui::win::{UiThread, ms_since_process_start};
+use bale_ui::win::{UiThread, ms_since_process_start, sample};
 use windows::ApplicationModel::Activation::IActivatedEventArgs;
 use windows::ApplicationModel::Core::{
     CoreApplication, CoreApplicationView, IFrameworkView, IFrameworkView_Impl,
@@ -30,8 +30,6 @@ use windows::UI::ViewManagement::{
     ApplicationView, ApplicationViewBoundsMode, ApplicationViewScaling,
 };
 use windows_core::{HSTRING, Ref, Result, implement};
-
-use crate::content;
 
 /// UI-thread state outside the page.
 #[derive(Default)]
@@ -154,7 +152,7 @@ impl IFrameworkView_Impl for View_Impl {
                 Ok(())
             },
         ))?;
-        let ui = UiThread::new(window.Dispatcher()?);
+        let ui = UiThread::current()?;
         window.AutomationProviderRequested(&TypedEventHandler::new(
             move |window: Ref<CoreWindow>, args: Ref<AutomationProviderRequestedEventArgs>| {
                 let args = args.ok()?;
@@ -200,7 +198,7 @@ fn size(window: &CoreWindow) -> Result<(f32, f32)> {
 }
 
 fn start(window: &CoreWindow) -> Result<()> {
-    let ui = UiThread::new(window.Dispatcher()?);
+    let ui = UiThread::current()?;
     #[cfg(feature = "debug-server")]
     crate::debug::start(ui.clone());
     let exe = std::env::current_exe()
@@ -219,7 +217,7 @@ fn start(window: &CoreWindow) -> Result<()> {
         size,
         &package.join("Assets").join("Fonts"),
         ui.clone(),
-        content::home(&package.join("Assets").join("Pictures")),
+        sample::home(&package.join("Assets").join("Pictures"), true),
     )?;
     home::install(view);
 

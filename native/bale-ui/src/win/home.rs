@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -80,8 +81,8 @@ pub struct Content {
     /// The top bar's tabs.
     pub tabs: Vec<Tab>,
     pub selected_tab: usize,
-    /// The titles the Search page filters.
-    pub search: Vec<String>,
+    /// The titles the Search page filters; with none, the host has no text entry and the Search tab does nothing.
+    pub search: Option<Vec<String>>,
 }
 
 /// Milestones in milliseconds since the process started.
@@ -187,6 +188,8 @@ pub struct HomeView {
     ui: UiThread,
     content: Content,
     page: Page,
+    /// The host's focus is on the page: the cursor and ring show.
+    active: bool,
     /// The Search page is open over Home.
     searching: bool,
     root: ContainerVisual,
@@ -213,8 +216,31 @@ pub fn install(view: HomeView) {
     VIEW.set(Some(view));
 }
 
-/// Runs `work` on the page of this thread. A failure is logged, and rebuilds the page when the device is lost.
+/// Ends the page of this thread, and takes its visuals out of the host's.
+pub fn uninstall() {
+    // Dropped outside the borrow: the page's last calls may come back here.
+    let view = VIEW.with(|slot| slot.try_borrow_mut().ok().and_then(|mut slot| slot.take()));
+    if catch_unwind(AssertUnwindSafe(|| drop(view))).is_err() {
+        log::write("closing the page panicked");
+    }
+}
+
+/// Whether this thread has a page.
+pub fn installed() -> bool {
+    VIEW.with(|slot| slot.try_borrow().is_ok_and(|slot| slot.is_some()))
+}
+
+/// Runs `work` on the page of this thread. A failure is logged, and rebuilds the page when the device is lost. A panic
+/// ends the page alone, where the build unwinds: the host of the DLL must survive it.
 pub fn with<R>(what: &str, work: impl FnOnce(&mut HomeView) -> Result<R>) -> Option<R> {
+    catch_unwind(AssertUnwindSafe(|| run(what, work))).unwrap_or_else(|_| {
+        log::write(&format!("{what} panicked: closing the page"));
+        uninstall();
+        None
+    })
+}
+
+fn run<R>(what: &str, work: impl FnOnce(&mut HomeView) -> Result<R>) -> Option<R> {
     VIEW.with(|slot| {
         let Ok(mut slot) = slot.try_borrow_mut() else {
             log::write(&format!("{what}: the page is busy"));
@@ -230,6 +256,14 @@ pub fn with<R>(what: &str, work: impl FnOnce(&mut HomeView) -> Result<R>) -> Opt
             }
         }
     })
+}
+
+impl Drop for HomeView {
+    fn drop(&mut self) {
+        if let Err(error) = self.clear() {
+            log::write(&format!("closing the page: {error}"));
+        }
+    }
 }
 
 impl HomeView {
@@ -266,6 +300,7 @@ impl HomeView {
             ui,
             content,
             page,
+            active: true,
             searching: false,
             root: root.clone(),
             window,
@@ -325,7 +360,9 @@ impl HomeView {
     }
 
     fn on_search_tab(&self) -> bool {
-        self.page.zone() == Zone::Bar && self.content.tabs[self.page.tab()].icon == Icon::Search
+        self.content.search.is_some()
+            && self.page.zone() == Zone::Bar
+            && self.content.tabs[self.page.tab()].icon == Icon::Search
     }
 
     /// A key on the Search page that is not for its active field.
@@ -386,7 +423,7 @@ impl HomeView {
             &scene.layout,
             scene.scale,
             &entry::fields(),
-            &self.content.search,
+            self.content.search.as_deref().unwrap_or_default(),
         )?;
         entry::layout_changed();
         self.publish();
@@ -539,8 +576,17 @@ impl HomeView {
         if self.searching {
             return scene.bar.show(&self.motion, None, page.tab());
         }
-        let focused = (page.zone() == Zone::Bar).then(|| page.tab());
+        let focused = (self.active && page.zone() == Zone::Bar).then(|| page.tab());
         scene.bar.show(&self.motion, focused, page.selected_tab())
+    }
+
+    /// Shows or hides the cursor and ring, as the host's focus comes to the page or leaves it.
+    pub fn set_active(&mut self, active: bool) -> Result<()> {
+        if active == self.active {
+            return Ok(());
+        }
+        self.active = active;
+        self.move_to_targets(true)
     }
 
     pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
@@ -880,7 +926,7 @@ impl HomeView {
             return Ok(());
         };
         let (page, motion, content) = (&self.page, &self.motion, &self.content);
-        let searching = self.searching;
+        let (active, searching) = (self.active, self.searching);
         let (layout, scale) = (scene.layout, scene.scale);
         let px = |epx: f32| (epx * scale).round();
         let y = px(layout.first_row_line - page.offset());
@@ -899,13 +945,16 @@ impl HomeView {
                 } else {
                     view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
                 }
-                let focused = page.card().filter(|card| card.0 == row).map(|card| card.1);
+                let focused = page
+                    .card()
+                    .filter(|card| active && card.0 == row)
+                    .map(|card| card.1);
                 view.set_focus(motion, &layout, shape, scale, focused)?;
             }
             if searching {
                 return scene.bar.show(motion, None, page.tab());
             }
-            let tab = (page.zone() == Zone::Bar).then(|| page.tab());
+            let tab = (active && page.zone() == Zone::Bar).then(|| page.tab());
             scene.bar.show(motion, tab, page.selected_tab())
         };
         if !animate {

@@ -1,9 +1,9 @@
-//! Invented titles for the test page, and the generated pictures that go with them.
+//! Invented titles for the Home page, until it has real ones: the test app and Bale's debug page both show them.
 
 use std::path::Path;
 
-use bale_ui::icon::Icon;
-use bale_ui::win::home::{Card, Content, Row, Shape, Tab};
+use super::home::{Card, Content, Row, Shape, Tab};
+use crate::icon::Icon;
 
 const ROWS: [(&str, Shape); 6] = [
     ("Continue Watching", Shape::Wide),
@@ -78,7 +78,8 @@ const PLOTS: [&str; 4] = [
      weather.",
 ];
 
-pub fn home(pictures: &Path) -> Content {
+/// `pictures`: the folder make-assets.py filled. `search`: whether this host can open the Search page.
+pub fn home(pictures: &Path, search: bool) -> Content {
     let card = |row: usize, column: usize, shape| {
         let n = row * CARDS + column;
         let special = SPECIAL
@@ -132,6 +133,6 @@ pub fn home(pictures: &Path) -> Content {
         })
         .into(),
         selected_tab: 1,
-        search: SEARCH.map(str::to_owned).to_vec(),
+        search: search.then(|| SEARCH.map(str::to_owned).to_vec()),
     }
 }
