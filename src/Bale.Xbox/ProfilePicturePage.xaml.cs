@@ -156,9 +156,11 @@ public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFo
             Visibility = Visibility.Collapsed,
             Child = Centred(LucideIcon.Create(LucidePaths.Check, SignInLayout.Xbox.IconSize, ProfilesLayout.CheckStroke, PillChrome.Ink(AccentMark.InkOn(mark)))),
         };
-        var content = new Grid { Children = { new Ellipse { Fill = EmptyFill }, new Ellipse { Fill = image }, check } };
+        var content = new Grid { Children = { new Ellipse { Fill = EmptyFill }, new Ellipse { Fill = image } } };
         var button = new Button { Width = size, Height = size };
         LayoutV2.Button(button, ButtonTemplateSource.Template, content, size / 2, null, new Thickness(0));
+        // Over the button's chrome, whose round corners would clip it.
+        if (button.Content is Grid layers) layers.Children.Add(check);
         Canvas.SetLeft(button, tokens.Poster.LeftPositions[index % ProfilesLayout.PictureColumns]);
         Canvas.SetTop(button, layout.PictureGridTop + index / ProfilesLayout.PictureColumns * layout.PictureGridPitch);
         button.GotFocus += (_, _) =>

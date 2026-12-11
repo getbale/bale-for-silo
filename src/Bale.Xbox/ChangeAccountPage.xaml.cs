@@ -42,6 +42,8 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         InitializeComponent();
         BuildLayout();
         AccentGradient.Attach(PageRoot);
+        // Loaded, not OnNavigatedTo: a launch clears the back stack after navigating here.
+        Loaded += (_, _) => TopBar.ShowBack = !IsRoot;
     }
 
     /// <summary>Nothing behind it: no profile is open, so Back steps from the accounts to the rail, then leaves.</summary>
@@ -57,7 +59,6 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         _preview = navigation?.Preview; // Back navigation restores the same parameter.
 #endif
         ErrorText.Visibility = Visibility.Collapsed;
-        TopBar.ShowBack = !IsRoot;
         Populate(args.NavigationMode == NavigationMode.Back ? null : navigation?.AddAccountOn);
         // Once per opening, as the ViewModel's init: coming Back to this screen keeps the counts already read.
         if (args.NavigationMode != NavigationMode.Back) RefreshProfileCounts();

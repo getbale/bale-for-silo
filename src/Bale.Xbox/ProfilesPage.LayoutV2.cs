@@ -147,11 +147,12 @@ public sealed partial class ProfilesPage
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Child = new Grid { Children = { restPencil, focusedPencil } },
             };
-            picture.Children.Add(badge);
         }
 
         var button = new Button { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
         LayoutV2.Button(button, ButtonTemplateSource.Template, picture, size / 2, null, new Thickness(0));
+        // Over the button's chrome, whose round corners would clip it.
+        if (badge is not null && button.Content is Grid layers) layers.Children.Add(badge);
         AutomationProperties.SetName(button, view.AccessibleName);
 
         var name = new TextBlock { Text = view.Name, FontFamily = LayoutV2.Inter, MaxWidth = layout.TileWidth };

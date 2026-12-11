@@ -1232,7 +1232,9 @@ internal sealed partial class DebugServer
             return "nothing focused";
         }
 
-        return $"{Describe(element)} text=\"{TextOf(element, 6, visibleOnly: true)}\"";
+        var name = AutomationProperties.GetName(element);
+        return $"{Describe(element)} text=\"{TextOf(element, 6, visibleOnly: true)}\""
+            + (string.IsNullOrEmpty(name) ? string.Empty : $" name=\"{EscapeText(name)}\"");
     }
 
     private static string DescribeFocusedCard()
