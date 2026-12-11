@@ -68,10 +68,11 @@ public sealed partial class TitleBlock : UserControl
 
     internal void SetMetadata(HeroMetadata? metadata)
     {
+        MetadataTail.MaxWidth = double.PositiveInfinity;
         MetadataTail.Text = LayoutV2Editorial.Metadata(metadata);
         var boxes = LayoutV2Editorial.RatingBoxes(metadata);
         var tokens = LayoutV2.Tokens;
-        double boxesWidth = 0;
+        var boxWidths = new double[_ratingBoxes.Length];
         for (int i = 0; i < _ratingBoxes.Length; i++)
         {
             var (separator, slot) = i == 0 ? (RatingSeparator1, RatingSlot1) : (RatingSeparator2, RatingSlot2);
@@ -80,20 +81,32 @@ public sealed partial class TitleBlock : UserControl
             {
                 _ratingBoxes[i] = box;
                 slot.Child = box is null ? null : RatingBoxView.Create(box, tokens);
-                slot.Visibility = box is null ? Visibility.Collapsed : Visibility.Visible;
             }
+            slot.Visibility = box is null ? Visibility.Collapsed : Visibility.Visible;
             // The boxes replace the old "★ 7.9" part, so the line's own separator stays between the parts.
             separator.Visibility = box is not null && (i > 0 || MetadataTail.Text.Length > 0) ? Visibility.Visible : Visibility.Collapsed;
             foreach (FrameworkElement part in new FrameworkElement[] { separator, slot })
             {
                 if (part.Visibility != Visibility.Visible) continue;
                 part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                boxesWidth += part.DesiredSize.Width;
+                boxWidths[i] += part.DesiredSize.Width;
             }
         }
         // The boxes never truncate; the text before them gives way (ellipsis) when the line is full.
         double row = double.IsNaN(Width) ? ActualWidth : Width;
-        MetadataTail.MaxWidth = row > 0 ? Math.Max(0, row - boxesWidth) : double.PositiveInfinity;
+        if (row <= 0) return;
+        var (genres, shown) = LayoutV2Editorial.FitMetadata(Math.Max(0, (metadata?.Trailing.Count ?? 0) - 1), boxes.Count, row,
+            count =>
+            {
+                MetadataTail.Text = LayoutV2Editorial.Metadata(metadata, count);
+                MetadataTail.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return MetadataTail.DesiredSize.Width;
+            },
+            count => boxWidths.Take(count).Sum());
+        MetadataTail.Text = LayoutV2Editorial.Metadata(metadata, genres);
+        if (shown < boxes.Count)
+            RatingSeparator2.Visibility = RatingSlot2.Visibility = Visibility.Collapsed;
+        MetadataTail.MaxWidth = Math.Max(0, row - boxWidths.Take(shown).Sum());
     }
 
     /// <summary>

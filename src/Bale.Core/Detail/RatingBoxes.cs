@@ -11,13 +11,13 @@ public sealed record RatingBox(string Source, string SourceName, bool ShowsName,
     /// <summary>The box's text: "7.6", or "RT 95%" when the name shows.</summary>
     public string Text => ShowsName ? $"{SourceName} {Score}" : Score;
 
-    /// <summary>The widest usual score of this source: its box is never narrower. Null: the box fits its text.</summary>
+    /// <summary>The longest score of this source: its box is never narrower. Null: the box fits its text.</summary>
     public string? WidthSample => ShowsName ? null : Source switch
     {
         // 4 is Inter's widest figure.
         "imdb" or "tmdb" or "letterboxd" => "4.4",
-        "rt_critic" or "rt_audience" or "trakt" => "44%",
-        "metacritic" => "44",
+        "rt_critic" or "rt_audience" or "trakt" => "100%",
+        "metacritic" => "100",
         _ => null,
     };
 }
@@ -46,6 +46,9 @@ public static class RatingBoxes
             bool unknown = LayoutColors.RatingKey(rating.Source) == LayoutColors.OtherRatingSource;
             bool sharesColors = colors.Where((_, j) => j != i).Contains(colors[i]);
             var name = !string.IsNullOrWhiteSpace(rating.Name) ? rating.Name.Trim() : rating.Source.Trim();
+            // Both Rotten Tomatoes scores: short names, whatever the server calls them (owner 12-11).
+            if (sharesColors && rating.Source is ("rt_critic" or "rt_audience"))
+                name = rating.Source == "rt_critic" ? "RT" : "RTA";
             boxes.Add(new(rating.Source, name, (unknown || sharesColors) && name.Length > 0, Score(rating), colors[i]));
         }
         return boxes;

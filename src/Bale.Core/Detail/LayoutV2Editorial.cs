@@ -8,8 +8,23 @@ public readonly record struct ResumePresentation(string? Remaining, double Fract
 public static class LayoutV2Editorial
 {
     /// <summary>The metadata line's text; the rating boxes (<see cref="RatingBoxes(HeroMetadata?)"/>) follow it.</summary>
-    public static string Metadata(HeroMetadata? metadata) => metadata is null ? string.Empty : Join(
-        [.. metadata.Leading, metadata.ContentRating, .. metadata.Trailing.Skip(1)]);
+    public static string Metadata(HeroMetadata? metadata, int genres = int.MaxValue) => metadata is null ? string.Empty : Join(
+        [.. metadata.Leading, metadata.ContentRating, .. metadata.Trailing.Skip(1).Take(genres)]);
+
+    /// <summary>
+    /// What the metadata line shows in <paramref name="width"/> (ui-pages.md B.1): all of it, else without the second
+    /// score, else also without genres, down to the first; a score is never cut.
+    /// </summary>
+    /// <param name="textWidth">The text's width with that many genres.</param>
+    /// <param name="boxesWidth">The width of that many score boxes with their dots.</param>
+    public static (int Genres, int Boxes) FitMetadata(int genres, int boxes, double width, Func<int, double> textWidth,
+        Func<int, double> boxesWidth)
+    {
+        bool Fits() => textWidth(genres) + boxesWidth(boxes) <= width;
+        if (boxes > 1 && !Fits()) boxes = 1;
+        while (genres > 1 && !Fits()) genres--;
+        return (genres, boxes);
+    }
 
     /// <summary>B.1 rating boxes after the metadata text: the first two of the title's ratings.</summary>
     public static IReadOnlyList<RatingBox> RatingBoxes(HeroMetadata? metadata) => Detail.RatingBoxes.Choose(metadata?.Ratings);
