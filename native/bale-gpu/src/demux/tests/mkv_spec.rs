@@ -780,3 +780,55 @@ fn the_search_after_damage_reads_no_further_than_the_next_cluster() {
     assert_eq!(rows.last().unwrap().1, 399 * 40);
     h.close();
 }
+
+/// A read that fails while the getters read ahead is reported once, after the packets read before it; reading then goes on.
+#[test]
+fn a_failed_read_ahead_is_reported() {
+    let data = file(&[], 60);
+    let at = data.len() as u64 / 2;
+    for forward in [false, true] {
+        let mut src = MemSource::new(data.clone(), forward);
+        src.fail = Some((at, at + 1));
+        src.fail_once = true;
+        let limits = Limits {
+            read_chunk: 4096,
+            ..Limits::default()
+        };
+        let (mut h, live) = open_with(src, limits);
+        // The search for a keyframe that isn't there runs to the failure.
+        h.timings();
+        assert!(h.first_keyframe(7).is_none());
+        let (rows, e) = drain(&mut h, &live);
+        assert_eq!(e, Some(Error::Io));
+        assert!(rows.len() > 10 && rows.len() < 120);
+        let (rest, e) = drain(&mut h, &live);
+        if forward {
+            assert_eq!((rest.len(), e), (0, Some(Error::Seek)));
+        } else {
+            assert_eq!(e, None);
+            assert!(
+                rows.len() + rest.len() >= 118,
+                "{} {}",
+                rows.len(),
+                rest.len()
+            );
+        }
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+    // A seek leaves the failure behind.
+    let mut src = MemSource::new(data, false);
+    src.fail = Some((at, at + 1));
+    src.fail_once = true;
+    let limits = Limits {
+        read_chunk: 4096,
+        ..Limits::default()
+    };
+    let (mut h, live) = open_with(src, limits);
+    h.first_keyframe(7);
+    h.seek(&seek_to(0)).unwrap();
+    let (rows, e) = drain(&mut h, &live);
+    assert_eq!((rows.len(), e), (120, None));
+    h.close();
+    assert_eq!(live.get(), 0);
+}
