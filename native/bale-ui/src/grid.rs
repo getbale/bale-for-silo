@@ -65,6 +65,25 @@ pub enum Move {
     LeaveUp,
     /// Back: the host goes back (BK-1.3, a pushed page).
     Back,
+    /// A picked an A–Z entry (0 All, 1 #, then A–Z) and the column closed (PM-Grid-3); `from_card`: it was opened from
+    /// a card, so focus goes to the new first card, otherwise it is back on "Jump to letter".
+    Letter { entry: usize, from_card: bool },
+}
+
+/// The A–Z column's entries: All, #, A–Z.
+pub const LETTERS: usize = 28;
+
+/// Where the A–Z column was opened from, where Left and Back return to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opener {
+    Card,
+    Control(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Alphabet {
+    highlight: usize,
+    from: Opener,
 }
 
 /// What can take focus under the header.
@@ -73,8 +92,8 @@ pub enum Body {
     /// The cards (and a footer under them, when there is one).
     #[default]
     Cards,
-    /// One button: an error's Retry.
-    Button,
+    /// Buttons stacked under a message: an error's Retry (and Clear filters), an empty page's Clear filters.
+    Buttons(usize),
     /// Nothing: the skeleton or an empty page.
     Nothing,
 }
@@ -98,6 +117,14 @@ pub struct Grid {
     in_header: bool,
     /// The header has focus only because nothing under it can (a load, an empty page).
     forced: bool,
+    /// The focused one of `Body::Buttons`.
+    button: usize,
+    /// Library Browse's A–Z column (PM-Grid-3): whether it opens, from which control, its chosen entry, and while
+    /// open its highlight and opener.
+    letters: bool,
+    jump: Option<usize>,
+    chosen: usize,
+    alphabet: Option<Alphabet>,
 }
 
 impl Grid {
@@ -115,6 +142,11 @@ impl Grid {
             control: 0,
             in_header: false,
             forced: false,
+            button: 0,
+            letters: false,
+            jump: None,
+            chosen: 0,
+            alphabet: None,
         }
     }
 
@@ -172,6 +204,10 @@ impl Grid {
             in_header: self.in_header,
             forced: self.forced,
             body: self.body,
+            button: self.button,
+            letters: self.letters,
+            jump: self.jump,
+            chosen: self.chosen,
             ..Self::new(self.columns, count)
         };
     }
@@ -198,6 +234,12 @@ impl Grid {
     /// What can take focus under the header. With nothing there, focus goes to the header (when it has controls);
     /// when that was the only reason it was there, it comes back down once something can take it.
     pub fn set_body(&mut self, body: Body) {
+        if body != self.body {
+            self.button = 0;
+        }
+        if body != Body::Cards {
+            self.alphabet = None;
+        }
         self.body = body;
         if self.body_focusable() {
             if self.forced {
@@ -247,7 +289,7 @@ impl Grid {
     fn body_focusable(&self) -> bool {
         match self.body {
             Body::Cards => self.count > 0,
-            Body::Button => true,
+            Body::Buttons(n) => n > 0,
             Body::Nothing => false,
         }
     }
@@ -286,6 +328,9 @@ impl Grid {
     }
 
     pub fn apply(&mut self, action: Action) -> Move {
+        if let Some(alphabet) = self.alphabet {
+            return self.apply_alphabet(alphabet, action);
+        }
         if self.in_header {
             return self.apply_header(action);
         }
@@ -301,10 +346,18 @@ impl Grid {
         };
         match self.body {
             Body::Cards if self.count > 0 => {}
-            Body::Button => {
+            Body::Buttons(n) if n > 0 => {
                 return match action {
                     Action::Select => Move::Selected,
                     Action::Back => Move::Back,
+                    Action::Up if self.button > 0 => {
+                        self.button -= 1;
+                        Move::Moved
+                    }
+                    Action::Down if self.button + 1 < n => {
+                        self.button += 1;
+                        Move::Moved
+                    }
                     Action::Up => up(self),
                     _ => Move::Nothing,
                 };
@@ -347,9 +400,17 @@ impl Grid {
             // Nothing directly below stays put: never sideways onto a short row (PM-Grid-2).
             Action::Down => self.at_slot(slot + self.columns),
             Action::Left => (column > 0).then(|| self.at_slot(slot - 1)).flatten(),
-            Action::Right => (column + 1 < self.columns)
-                .then(|| self.at_slot(slot + 1))
-                .flatten(),
+            Action::Right => {
+                let next = (column + 1 < self.columns)
+                    .then(|| self.at_slot(slot + 1))
+                    .flatten();
+                // The row's last occupied column opens the A–Z column (PM-Grid-3).
+                if next.is_none() && self.letters {
+                    self.open_alphabet(Opener::Card);
+                    return Move::Moved;
+                }
+                next
+            }
         };
         match target {
             Some(index) => {
@@ -363,6 +424,10 @@ impl Grid {
 
     fn apply_header(&mut self, action: Action) -> Move {
         match action {
+            Action::Select if self.letters && self.jump == Some(self.control) => {
+                self.open_alphabet(Opener::Control(self.control));
+                Move::Moved
+            }
             Action::Select => Move::Selected,
             Action::Back => Move::Back,
             Action::Up => Move::LeaveUp,
@@ -385,6 +450,79 @@ impl Grid {
             }
             _ => Move::Nothing,
         }
+    }
+
+    fn apply_alphabet(&mut self, alphabet: Alphabet, action: Action) -> Move {
+        let close = |grid: &mut Self| {
+            grid.alphabet = None;
+            if let Opener::Control(control) = alphabet.from {
+                grid.in_header = true;
+                grid.forced = false;
+                grid.control = control.min(grid.controls.saturating_sub(1));
+            }
+        };
+        match action {
+            Action::Up if alphabet.highlight > 0 => {
+                self.alphabet = Some(Alphabet {
+                    highlight: alphabet.highlight - 1,
+                    ..alphabet
+                });
+                Move::Moved
+            }
+            Action::Down if alphabet.highlight + 1 < LETTERS => {
+                self.alphabet = Some(Alphabet {
+                    highlight: alphabet.highlight + 1,
+                    ..alphabet
+                });
+                Move::Moved
+            }
+            Action::Left | Action::Back => {
+                close(self);
+                Move::Moved
+            }
+            Action::Select => {
+                close(self);
+                self.chosen = alphabet.highlight;
+                Move::Letter {
+                    entry: alphabet.highlight,
+                    from_card: alphabet.from == Opener::Card,
+                }
+            }
+            _ => Move::Nothing,
+        }
+    }
+
+    fn open_alphabet(&mut self, from: Opener) {
+        self.alphabet = Some(Alphabet {
+            highlight: self.chosen,
+            from,
+        });
+    }
+
+    /// Library Browse's A–Z column (PM-Grid-3): whether it can open, the "Jump to letter" control, and the chosen entry
+    /// (the grid's current letter; 0, All, when none). Closes it when it can no longer open.
+    pub fn set_letters(&mut self, letters: bool, jump: Option<usize>, chosen: usize) {
+        self.letters = letters;
+        self.jump = jump.filter(|&jump| jump < self.controls);
+        self.chosen = chosen.min(LETTERS - 1);
+        if !letters {
+            self.alphabet = None;
+        }
+    }
+
+    /// The highlighted entry while the A–Z column is open.
+    pub fn alphabet(&self) -> Option<usize> {
+        self.alphabet.map(|alphabet| alphabet.highlight)
+    }
+
+    /// The A–Z column's chosen entry.
+    pub fn chosen(&self) -> usize {
+        self.chosen
+    }
+
+    /// The focused button under the message.
+    pub fn button(&self) -> usize {
+        self.button
     }
 
     /// Keeps the focused row on one of the two resting lines, moving the scroll as little as possible from the last
@@ -682,9 +820,78 @@ mod tests {
         grid.set_body(Body::Cards);
         assert_eq!((grid.in_header(), grid.control()), (true, 1));
         // Retry under the header: Up and Down move between them.
-        grid.set_body(Body::Button);
+        grid.set_body(Body::Buttons(1));
         assert_eq!(grid.apply(Down), Move::Moved);
         assert_eq!(grid.apply(Select), Move::Selected);
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert!(grid.in_header());
+    }
+
+    #[test]
+    fn right_from_a_rows_last_card_opens_the_letters_and_left_returns() {
+        let mut grid = Grid::new(8, 12);
+        grid.set_letters(true, None, 3);
+        // A full row's last column, then the short last row's last card.
+        assert!(grid.focus_card(7));
+        assert_eq!(grid.apply(Right), Move::Moved);
+        assert_eq!(grid.alphabet(), Some(3));
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert_eq!(grid.alphabet(), Some(2));
+        assert_eq!(grid.apply(Right), Move::Nothing);
+        assert_eq!(grid.apply(Left), Move::Moved);
+        assert_eq!((grid.alphabet(), grid.focus()), (None, 7));
+        assert!(grid.focus_card(11));
+        assert_eq!(grid.apply(Right), Move::Moved);
+        assert_eq!(
+            grid.apply(Select),
+            Move::Letter {
+                entry: 3,
+                from_card: true
+            }
+        );
+        assert_eq!((grid.alphabet(), grid.chosen()), (None, 3));
+        // Without letters Right at the edge stays put.
+        grid.set_letters(false, None, 0);
+        assert_eq!(grid.apply(Right), Move::Nothing);
+    }
+
+    #[test]
+    fn jump_to_letter_opens_the_column_and_back_returns_to_it() {
+        let mut grid = Grid::new(8, 12);
+        grid.set_controls(4);
+        grid.set_letters(true, Some(3), 0);
+        assert!(grid.focus_control(3));
+        assert_eq!(grid.apply(Select), Move::Moved);
+        assert_eq!(grid.alphabet(), Some(0));
+        assert_eq!(grid.apply(Up), Move::Nothing);
+        for _ in 0..40 {
+            grid.apply(Down);
+        }
+        assert_eq!(grid.alphabet(), Some(LETTERS - 1));
+        assert_eq!(grid.apply(Back), Move::Moved);
+        assert!(grid.in_header());
+        assert_eq!(grid.control(), 3);
+        grid.apply(Select);
+        assert_eq!(
+            grid.apply(Select),
+            Move::Letter {
+                entry: 0,
+                from_card: false
+            }
+        );
+        assert!(grid.in_header());
+    }
+
+    #[test]
+    fn stacked_buttons_move_with_up_and_down() {
+        let mut grid = Grid::new(8, 0);
+        grid.set_controls(2);
+        grid.set_body(Body::Buttons(2));
+        assert!(!grid.in_header());
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert_eq!(grid.button(), 1);
+        assert_eq!(grid.apply(Down), Move::Nothing);
+        assert_eq!(grid.apply(Up), Move::Moved);
         assert_eq!(grid.apply(Up), Move::Moved);
         assert!(grid.in_header());
     }

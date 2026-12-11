@@ -12,7 +12,9 @@ use ui::grid::Move;
 use ui::icon::Glyph;
 use ui::input::{Action, HoldGate};
 use ui::log;
-use ui::win::grid::{self, Control, Event, GridView, Header, Item, More, State as GridState};
+use ui::win::grid::{
+    self, Control, Event, GridView, Header, Item, Letters, More, State as GridState,
+};
 use ui::win::home::{self, HomeView};
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -22,7 +24,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 3;
+const ABI_VERSION: u32 = 4;
 
 const OK: i32 = 0;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
@@ -284,6 +286,10 @@ fn deliver(handle: u64, events: Events, event: Event) {
         Event::RetryMore => (6, -1, -1, String::new()),
         Event::Control { index: at } => (7, index(Some(at)), -1, String::new()),
         Event::ControlFocus { index: at, name } => (8, index(Some(at)), -1, name),
+        Event::Action => (9, -1, -1, String::new()),
+        Event::Letter { entry, from_card } => {
+            (10, index(Some(entry)), i32::from(from_card), String::new())
+        }
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -648,6 +654,29 @@ pub unsafe extern "C" fn bale_ui_grid_set_header(
     on_grid(handle, "header", |view| view.set_header(header))
 }
 
+/// The button under an empty page's message, or a second one under an error's Retry (Clear filters): `label` points
+/// to `label_length` bytes of UTF-8; an empty label (or null) removes it. Choosing it gives event 9.
+///
+/// # Safety
+/// `label` points to `label_length` readable bytes, or is null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_grid_set_action(
+    handle: u64,
+    label: *const u8,
+    label_length: usize,
+) -> i32 {
+    let action = if label.is_null() || label_length == 0 {
+        None
+    } else {
+        // SAFETY: the caller's promise.
+        let Some(label) = (unsafe { text(label, label_length) }) else {
+            return E_INVALIDARG;
+        };
+        Some(label.to_owned())
+    };
+    on_grid(handle, "action", |view| view.set_action(action))
+}
+
 /// Puts focus on header control `index`, as a closed panel returns it to the pill that opened it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_grid_focus_control(handle: u64, index: i32) -> i32 {
@@ -697,10 +726,25 @@ fn parse_header(json: &str) -> Option<Header> {
             })
             .collect::<Option<Vec<_>>>()?,
     };
+    let letters = match value.get("letters") {
+        None | Some(Value::Null) => None,
+        Some(letters) => Some(Letters {
+            jump: letters
+                .get("jump")
+                .and_then(Value::as_u64)
+                .and_then(|n| usize::try_from(n).ok()),
+            chosen: letters
+                .get("chosen")
+                .and_then(Value::as_u64)
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(0),
+        }),
+    };
     Some(Header {
         count: string(&value, "count"),
         caption: string(&value, "caption"),
         controls,
+        letters,
     })
 }
 

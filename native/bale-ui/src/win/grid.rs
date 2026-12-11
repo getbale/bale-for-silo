@@ -25,7 +25,7 @@ use super::pictures::{Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::{BadgeStyle, Face};
-use crate::grid::{Body, Grid, GridLines, Move};
+use crate::grid::{Body, Grid, GridLines, LETTERS, Move};
 use crate::icon::Glyph;
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
@@ -55,6 +55,15 @@ const SECTION_DIM: f32 = 0.35;
 const EYEBROW_SPACING: f32 = 0.26;
 /// The shelf name's widest, as a share of the content width (ui-pages.md B.2 item 2).
 const SHELF_SHARE: f32 = 0.4;
+/// The A–Z column's scrim at its darkest (ui-pages.md B.2 item 3).
+const LETTERS_SCRIM: u32 = 0xD900_0000;
+/// The A–Z column's fade in and out, in ms.
+const LETTERS_FADE: u64 = 150;
+/// The A–Z entries' names: All, #, A–Z.
+const LETTER_NAMES: [&str; LETTERS] = [
+    "All", "#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P",
+    "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+];
 
 /// One card of the grid.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -93,6 +102,16 @@ pub struct Header {
     /// A note in the gap over the title line (a saved list shown in place of recommendations).
     pub caption: Option<String>,
     pub controls: Vec<Control>,
+    /// Library Browse's A–Z column (PM-Grid-3), when the page has one.
+    pub letters: Option<Letters>,
+}
+
+/// The A–Z column of a header: the "Jump to letter" control that opens it, and the chosen entry (0 All, 1 #, then
+/// A–Z).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Letters {
+    pub jump: Option<usize>,
+    pub chosen: usize,
 }
 
 /// What the page shows besides cards.
@@ -144,6 +163,10 @@ pub enum Event {
     Control { index: usize },
     /// Focus moved to a header control.
     ControlFocus { index: usize, name: String },
+    /// The button under the message other than Retry (Clear filters) was activated.
+    Action,
+    /// An A–Z entry was picked (0 All, 1 #, then A–Z); `from_card`: the column was opened from a card.
+    Letter { entry: usize, from_card: bool },
 }
 
 /// Where focus and the scroll target are, and what is held.
@@ -179,6 +202,9 @@ struct Scene {
     /// The focused card's shelf, named in the controls slot.
     shelf: ContainerVisual,
     _shelf: Option<Drawn>,
+    /// The A–Z column and its scrim, over the cards and under the title line.
+    letters: ContainerVisual,
+    _letters: Vec<Drawn>,
     /// The skeleton, or the empty or error message, over the page.
     overlay: ContainerVisual,
     _overlay: Vec<Drawn>,
@@ -200,6 +226,8 @@ pub struct GridView {
     items: Vec<Item>,
     badges: Option<BadgeStyle>,
     state: State,
+    /// The button under an empty page's message, or under an error's Retry (Clear filters).
+    action: Option<String>,
     more: More,
     grid: Grid,
     /// The host's focus is on the page: the ring and the bright caption show.
@@ -213,8 +241,10 @@ pub struct GridView {
     requests: HashMap<u64, usize>,
     wanted: Vec<String>,
     told: Option<Told>,
-    /// What the header and the error's Retry were last drawn with: the focused control, and Retry's focus.
-    drawn_focus: Option<(Option<usize>, bool)>,
+    /// What the header and the message's buttons were last drawn with: the focused control and button.
+    drawn_focus: Option<(Option<usize>, Option<usize>)>,
+    /// The A–Z highlight last drawn (`Some(None)`: drawn closed).
+    letters_drawn: Option<Option<usize>>,
     /// The shelf last named.
     shelf_shown: Option<usize>,
     move_batch: Option<CompositionScopedBatch>,
@@ -264,6 +294,7 @@ impl GridView {
             items: Vec::new(),
             badges: None,
             state: State::Loading,
+            action: None,
             more: More::Idle,
             grid: Grid::new(columns, 0),
             active: true,
@@ -275,6 +306,7 @@ impl GridView {
             wanted: Vec::new(),
             told: None,
             drawn_focus: None,
+            letters_drawn: None,
             shelf_shown: None,
             move_batch: None,
             generation: 0,
@@ -293,7 +325,18 @@ impl GridView {
             Move::Selected if self.grid.in_header() => self.send(Event::Control {
                 index: self.grid.control(),
             }),
-            Move::Selected if matches!(self.state, State::Error { .. }) => self.send(Event::Retry),
+            Move::Selected
+                if matches!(self.state, State::Error { .. }) && self.grid.button() == 0 =>
+            {
+                self.send(Event::Retry)
+            }
+            Move::Selected if matches!(self.state, State::Error { .. } | State::Empty { .. }) => {
+                self.send(Event::Action)
+            }
+            Move::Letter { entry, from_card } => {
+                self.send(Event::Letter { entry, from_card });
+                self.after_move(false)?;
+            }
             Move::Selected if self.grid.on_footer() => self.send(Event::RetryMore),
             Move::Selected => self.activate()?,
             _ => {}
@@ -305,8 +348,9 @@ impl GridView {
     fn body(&self) -> Body {
         match self.state {
             State::Content => Body::Cards,
-            State::Error { .. } => Body::Button,
-            State::Loading | State::Empty { .. } => Body::Nothing,
+            State::Error { .. } => Body::Buttons(1 + usize::from(self.action.is_some())),
+            State::Empty { .. } => Body::Buttons(usize::from(self.action.is_some())),
+            State::Loading => Body::Nothing,
         }
     }
 
@@ -372,6 +416,9 @@ impl GridView {
             return Ok(());
         }
         self.grid.set_controls(header.controls.len());
+        let letters = header.letters.unwrap_or_default();
+        self.grid
+            .set_letters(header.letters.is_some(), letters.jump, letters.chosen);
         self.header = header;
         self.drawn_focus = None;
         self.show_title()?;
@@ -394,6 +441,19 @@ impl GridView {
         self.told = None;
         self.grid.set_body(self.body());
         self.build()
+    }
+
+    /// The button under an empty page's message or under an error's Retry (B.2 item 4), or none.
+    pub fn set_action(&mut self, action: Option<String>) -> Result<()> {
+        if action == self.action {
+            return Ok(());
+        }
+        self.action = action;
+        self.told = None;
+        self.grid.set_body(self.body());
+        self.drawn_focus = None;
+        self.show_overlay()?;
+        self.refresh(false)
     }
 
     pub fn set_more(&mut self, more: More) -> Result<()> {
@@ -575,6 +635,9 @@ impl GridView {
             edges.push(edge);
         }
         let rings = Rings::new(&self.gfx, &scroll, &layout, scale, &layout.poster)?;
+        let letters = compositor.CreateContainerVisual()?;
+        letters.SetOpacity(0.0)?;
+        root.InsertAtTop(&letters)?;
         let title = compositor.CreateContainerVisual()?;
         root.InsertAtTop(&title)?;
         let shelf = compositor.CreateContainerVisual()?;
@@ -593,12 +656,15 @@ impl GridView {
             _title: Vec::new(),
             shelf,
             _shelf: None,
+            letters,
+            _letters: Vec::new(),
             overlay,
             _overlay: Vec::new(),
             footer: None,
             sweep: None,
         });
         self.drawn_focus = None;
+        self.letters_drawn = None;
         self.shelf_shown = None;
         self.show_title()?;
         self.show_overlay()?;
@@ -628,7 +694,23 @@ impl GridView {
         let gap = px(layout.gap_s);
         let mut x = right;
         let mut pills = Vec::new();
+        let jump_open = self
+            .header
+            .letters
+            .and_then(|letters| letters.jump)
+            .filter(|_| self.grid.alphabet().is_some());
         for (index, control) in self.header.controls.iter().enumerate().rev() {
+            // "Jump to letter" shows active while its column is open (B.2 item 3).
+            let shown;
+            let control = if jump_open == Some(index) {
+                shown = Control {
+                    active: true,
+                    ..control.clone()
+                };
+                &shown
+            } else {
+                control
+            };
             let (pill, parts) =
                 selector_pill(gfx, &layout, scale, control, focused == Some(index))?;
             let size = pill.Size()?;
@@ -736,18 +818,135 @@ impl GridView {
 
     /// Draws the pills and the error's Retry again when what has focus among them changed.
     fn sync_focus_visuals(&mut self) -> Result<()> {
-        let control = (self.active && self.grid.in_header()).then(|| self.grid.control());
-        let retry = self.active && !self.grid.in_header();
-        let now = (control, retry);
-        if self.drawn_focus == Some(now) {
+        let control = (self.active && self.grid.in_header() && self.grid.alphabet().is_none())
+            .then(|| self.grid.control());
+        let button = (self.active && !self.grid.in_header()).then(|| self.grid.button());
+        let now = (control, button);
+        if self.drawn_focus != Some(now) {
+            let before = self.drawn_focus.replace(now);
+            if before.map(|(c, _)| c) != Some(control) {
+                self.show_title()?;
+            }
+            if matches!(self.state, State::Error { .. } | State::Empty { .. })
+                && before.map(|(_, b)| b) != Some(button)
+            {
+                self.show_overlay()?;
+            }
+        }
+        self.show_letters()
+    }
+
+    /// The A–Z column (ui-pages.md B.2 item 3): entries sized by distance from the highlight, the chosen one in the
+    /// accent, All as the grid glyph, over a scrim from the second-last grid column; it fades in and out.
+    fn show_letters(&mut self) -> Result<()> {
+        let open = self.grid.alphabet();
+        if self.letters_drawn == Some(open) {
             return Ok(());
         }
-        let before = self.drawn_focus.replace(now);
-        if before.map(|(c, _)| c) != Some(control) {
+        let was_open = self.letters_drawn.flatten().is_some();
+        self.letters_drawn = Some(open);
+        if was_open != open.is_some() {
+            // "Jump to letter" shows active while the column is open.
             self.show_title()?;
         }
-        if matches!(self.state, State::Error { .. }) && before.map(|(_, r)| r) != Some(retry) {
-            self.show_overlay()?;
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let column: Visual = scene.letters.cast()?;
+        let Some(highlight) = open else {
+            if was_open {
+                self.motion.fade(&column, 0.0, LETTERS_FADE)?;
+            }
+            return Ok(());
+        };
+        let (layout, lines, scale) = (scene.layout, scene.lines, scene.scale);
+        let px = |epx: f32| (epx * scale).round();
+        let gfx = &self.gfx;
+        let children = scene.letters.Children()?;
+        children.RemoveAll()?;
+        scene._letters.clear();
+        let unit = layout.platform.height / 270.0;
+        let u = |n: f32| (n * unit / layout.platform.step + 0.001).floor() * layout.platform.step;
+        let (width, height) = self.window;
+        let right = layout.content_right;
+        let left = right - u(20.0);
+        // The scrim: clear at the second-last grid column's left edge, 85 % at the column's, 85 % to the right edge.
+        let slots = layout.poster;
+        let from = px(slots.left + slots.count.saturating_sub(2) as f32 * slots.pitch);
+        let to = px(left);
+        let ramp = gfx.gradient(
+            &[(0.0, 0), (1.0, LETTERS_SCRIM)],
+            false,
+            (to - from).max(1.0),
+            height,
+        )?;
+        ramp.SetOffset(point(from, 0.0))?;
+        children.InsertAtTop(&ramp)?;
+        let solid = gfx.fill(LETTERS_SCRIM, (width - to).max(0.0), height)?;
+        solid.SetOffset(point(to, 0.0))?;
+        children.InsertAtTop(&solid)?;
+        // Sizes by distance from the highlight: text and line, in units.
+        let step = |entry: usize| match entry.abs_diff(highlight) {
+            0 => (12.0, 14.0, PILL_INK),
+            1 => (8.0, 10.0, color::PRIMARY),
+            2 => (6.0, 8.0, color::SECONDARY),
+            _ => (5.0, 5.0, color::QUATERNARY),
+        };
+        let total: f32 = (0..LETTERS).map(|entry| u(step(entry).1)).sum();
+        // Centred in the grid band, row 1's art top to the bottom safe line.
+        let mut y = (lines.first_art + layout.safe_bottom - total) / 2.0;
+        let chosen = self.grid.chosen();
+        for (entry, name) in LETTER_NAMES.iter().enumerate() {
+            let (size, line, mut ink) = step(entry);
+            let (size, line) = (u(size), u(line));
+            let bold = entry == highlight || entry == chosen;
+            if entry == highlight {
+                let chip = gfx.fill(color::PRIMARY, px(right - left), px(line))?;
+                chip.SetClip(&gfx.rounded_clip(px(right - left), px(line), px(u(7.0)))?)?;
+                chip.SetOffset(point(px(left), px(y)))?;
+                children.InsertAtTop(&chip)?;
+            } else if entry == chosen {
+                ink = color::ACCENT;
+            }
+            if entry == 0 {
+                // All: the library menu's Browse mark, four squares (3–11, 13–21 of 24) in a box 0.72 × the text size.
+                let boxed = size * 0.72;
+                let (bx, by) = (
+                    left + (right - left - boxed) / 2.0,
+                    y + (line - boxed) / 2.0,
+                );
+                for (sx, sy) in [(3.0, 3.0), (13.0, 3.0), (3.0, 13.0), (13.0, 13.0)] {
+                    let side = px(boxed * 8.0 / 24.0).max(1.0);
+                    let square = gfx.fill(ink, side, side)?;
+                    square.SetOffset(point(
+                        px(bx + boxed * sx / 24.0),
+                        px(by + boxed * sy / 24.0),
+                    ))?;
+                    children.InsertAtTop(&square)?;
+                }
+            } else {
+                let text = gfx.text(&Text {
+                    text: name,
+                    font: if bold { Font::Bold } else { Font::Regular },
+                    size: size * scale,
+                    line: px(line),
+                    color: ink,
+                    max_width: px(right - left),
+                    max_lines: 1,
+                    spacing: 0.0,
+                })?;
+                let ink_width = text.visual.Size()?.X - 2.0 * text.inset as f32;
+                text.place(
+                    (px(left) + (px(right - left) - ink_width) / 2.0).round(),
+                    px(y),
+                )?;
+                children.InsertAtTop(&text.visual)?;
+                scene._letters.push(text);
+            }
+            y += line;
+        }
+        if !was_open {
+            self.motion.fade(&column, 1.0, LETTERS_FADE)?;
         }
         Ok(())
     }
@@ -802,6 +1001,18 @@ impl GridView {
                     children.InsertAtTop(&drawn.visual)?;
                     scene._overlay.push(drawn);
                 }
+                // The one action one M under the text block, which stays centred.
+                if let Some(action) = &self.action {
+                    let focused = self.active && !self.grid.in_header();
+                    let (pill, label) = pill(gfx, &layout, scale, action, focused)?;
+                    let pill_width = pill.Size()?.X;
+                    pill.SetOffset(point(
+                        ((width - pill_width) / 2.0).round(),
+                        y + block + px(layout.gap_m),
+                    ))?;
+                    children.InsertAtTop(&pill)?;
+                    scene._overlay.push(label);
+                }
             }
             State::Error { message } => {
                 let heading = message_line(gfx, &layout, scale, message, true)?;
@@ -809,15 +1020,18 @@ impl GridView {
                 centre(&heading, width, y)?;
                 children.InsertAtTop(&heading.visual)?;
                 scene._overlay.push(heading);
-                let focused = self.active && !self.grid.in_header();
-                let (pill, label) = pill(gfx, &layout, scale, "Retry", focused)?;
-                let pill_width = pill.Size()?.X;
-                pill.SetOffset(point(
-                    ((width - pill_width) / 2.0).round(),
-                    y + px(layout.heading.line + layout.gap_m),
-                ))?;
-                children.InsertAtTop(&pill)?;
-                scene._overlay.push(label);
+                // Retry one M under the message; a second action (Clear filters) one S under Retry.
+                let button = (self.active && !self.grid.in_header()).then(|| self.grid.button());
+                let mut top = y + px(layout.heading.line + layout.gap_m);
+                let labels = std::iter::once("Retry").chain(self.action.as_deref());
+                for (index, text) in labels.enumerate() {
+                    let (pill, label) = pill(gfx, &layout, scale, text, button == Some(index))?;
+                    let size = pill.Size()?;
+                    pill.SetOffset(point(((width - size.X) / 2.0).round(), top))?;
+                    top += size.Y + px(layout.gap_s);
+                    children.InsertAtTop(&pill)?;
+                    scene._overlay.push(label);
+                }
             }
         }
         Ok(())
@@ -905,6 +1119,18 @@ impl GridView {
             self.wanted = wanted.clone();
             self.send(Event::WantPictures(wanted));
         }
+        if let Some(entry) = self.grid.alphabet() {
+            let told = Told::Letter(entry);
+            if self.told != Some(told) {
+                self.told = Some(told);
+                self.send(Event::Focus {
+                    index: None,
+                    last_visible: self.grid.last_visible(),
+                    name: LETTER_NAMES[entry].to_owned(),
+                });
+            }
+            return;
+        }
         if self.grid.in_header() {
             let index = self.grid.control();
             let told = Told::Control(index);
@@ -925,11 +1151,15 @@ impl GridView {
                 .items
                 .get(self.grid.focus())
                 .map(|item| (Some(self.grid.focus()), item.name.clone())),
+            State::Error { .. } if self.grid.button() > 0 => {
+                self.action.clone().map(|action| (None, action))
+            }
             State::Error { .. } => Some((None, "Retry".to_owned())),
+            State::Empty { .. } => self.action.clone().map(|action| (None, action)),
             _ => None,
         };
         if let Some((index, name)) = focus {
-            let told = Told::Body(index, self.grid.on_footer());
+            let told = Told::Body(index, self.grid.on_footer() || self.grid.button() > 0);
             if self.told != Some(told) {
                 self.told = Some(told);
                 let last_visible = self.grid.last_visible();
@@ -962,9 +1192,13 @@ impl GridView {
         let px = |epx: f32| (epx * scale).round();
         let y = -px(grid.offset(lines.pitch));
         let content = self.state == State::Content;
-        let focused =
-            (self.active && content && !grid.on_footer() && !grid.in_header() && grid.count() > 0)
-                .then(|| grid.focus());
+        let focused = (self.active
+            && content
+            && !grid.on_footer()
+            && !grid.in_header()
+            && grid.alphabet().is_none()
+            && grid.count() > 0)
+            .then(|| grid.focus());
         let slots = layout.poster;
         // Shelves: the focused card's stands out, the others are dimmed; outside the cards nothing is.
         let items = &self.items;
@@ -1224,6 +1458,7 @@ enum Told {
     /// A card (or `None`: a Retry), and whether it is the footer's.
     Body(Option<usize>, bool),
     Control(usize),
+    Letter(usize),
 }
 
 /// A header control as a B.4 selector pill (the XAML `LayoutV2Pill`): white 10 % (20 % when active) at pill height,

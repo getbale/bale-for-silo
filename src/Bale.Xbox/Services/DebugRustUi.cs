@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 3;
+    private const uint ExpectedAbi = 4;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -35,9 +35,10 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_item(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_header(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_control(ulong handle, int index);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_action(ulong handle, byte* label, nuint labelLength);
 
     /// <summary>A grid page's event (the DLL's event kinds 1 to 6), on the UI thread.</summary>
-    internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8 }
+    internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10 }
 
     /// <summary>What the grid shows (bale_ui_grid_set_state).</summary>
     internal enum GridState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
@@ -177,6 +178,13 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     /// <summary>Puts focus on the header's pill <paramref name="index"/>.</summary>
     internal void FocusControl(int index) => Check("focus control", bale_ui_grid_focus_control(_handle, index));
+
+    /// <summary>The button under an empty page's message or an error's Retry (Clear filters); null removes it.</summary>
+    internal void SetAction(string? label)
+    {
+        var bytes = Encoding.UTF8.GetBytes(label ?? string.Empty);
+        fixed (byte* text = bytes) Check("action", bale_ui_grid_set_action(_handle, text, (nuint)bytes.Length));
+    }
 
     // The DLL posts events to this thread's queue; the open page is the only one that gets them.
     [UnmanagedCallersOnly]
