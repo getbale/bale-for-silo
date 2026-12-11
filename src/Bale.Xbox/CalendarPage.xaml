@@ -35,11 +35,17 @@
           </Grid>
           <Border x:Name="PickerSurface">
             <StackPanel x:Name="PickerContents">
-              <StackPanel x:Name="PickerHead" Orientation="Horizontal" HorizontalAlignment="Center">
-                <Button x:Name="PickerMonthButton" Click="OnPickerMonthClick" />
-                <Button x:Name="PickerYearButton" Click="OnPickerYearClick" />
-                <TextBlock x:Name="PickerDecade" VerticalAlignment="Center" />
-              </StackPanel>
+              <Grid x:Name="PickerHead">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="PickerMonthButton" HorizontalAlignment="Stretch" Click="OnPickerMonthClick" />
+                <Button x:Name="PickerYearButton" HorizontalAlignment="Stretch" Click="OnPickerYearClick" />
+                <Rectangle x:Name="PickerDivider" Grid.ColumnSpan="2" Fill="White" IsHitTestVisible="False"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock x:Name="PickerDecade" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Grid>
               <StackPanel x:Name="PickerWeekdays" Orientation="Horizontal" />
               <Grid x:Name="PickerGrid" />
               <Button x:Name="PickerToday" HorizontalAlignment="Stretch" Click="OnPickerTodayClick" />

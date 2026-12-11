@@ -40,12 +40,26 @@ public sealed partial class CalendarPage
         PickerContents.Padding = new Thickness(Tokens.GapSmall);
         PickerToday.Margin = LayoutV2.TopGap(Tokens.GapSmall);
         PickerHead.Height = Tokens.TabHeight;
-        PickerHead.Spacing = 0; // It would also count the collapsed children.
-        foreach (var button in new[] { PickerMonthButton, PickerYearButton, PickerToday })
+        PickerDivider.Width = Tokens.Unit / 2;
+        PickerDivider.Height = Tokens.TabHeight / 2;
+        PickerDivider.Opacity = LayoutColors.PillSelectedOpacity;
+        foreach (var button in new[] { PickerMonthButton, PickerYearButton })
         {
-            StylePill(button);
+            var look = StylePill(button);
+            button.GotFocus += (_, _) =>
+            {
+                look.SetActive(true);
+                RefreshPickerDivider();
+            };
+            button.LostFocus += (_, _) =>
+            {
+                look.SetActive(false);
+                RefreshPickerDivider();
+            };
             KeepWhite(button);
         }
+        StylePill(PickerToday);
+        KeepWhite(PickerToday);
         StyleText(PickerDecade, Tokens.Body);
         PickerDecade.Foreground = LayoutV2.White;
         PickerDecade.FontWeight = FontWeights.SemiBold;
@@ -181,13 +195,22 @@ public sealed partial class CalendarPage
         PickerDecade.Visibility = Show(_pickerTitles.Count == 0);
         for (int index = 0; index < _pickerTitles.Count; index++)
         {
-            int from = PickerHead.Children.IndexOf(_pickerTitles[index]);
-            if (from != index) PickerHead.Children.Move((uint)from, (uint)index);
-            _pickerTitles[index].Margin = new Thickness(index == 0 ? 0 : Tokens.GapSmall, 0, 0, 0);
+            // One bar: the first half is round on its outer side, the last on its own, a lone button on both.
+            var button = _pickerTitles[index];
+            bool first = index == 0, last = index == _pickerTitles.Count - 1;
+            double start = first ? Tokens.PillRadius : 0, end = last ? Tokens.PillRadius : 0;
+            Grid.SetColumn(button, index);
+            Grid.SetColumnSpan(button, first && last ? 2 : 1);
+            button.CornerRadius = new CornerRadius(start, end, end, start);
         }
+        RefreshPickerDivider();
 
         static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void RefreshPickerDivider() => PickerDivider.Visibility =
+        _pickerTitles.Count == 2 && _pickerTitles.All(title => title.FocusState == FocusState.Unfocused)
+            ? Visibility.Visible : Visibility.Collapsed;
 
     private void DrawWeekdays(IReadOnlyList<CalendarPickerCell> cells)
     {
