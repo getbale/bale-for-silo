@@ -2,6 +2,7 @@
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.ApplicationModel;
@@ -249,7 +250,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private void ShowRows(DebugRustUi rust)
     {
         var prefs = MenuCardOverlays.Current;
-        var metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false,
+        CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false,
             LayoutV2.Tokens.Poster.Width, XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p);
         var rows = _rows.Select(row => RustLandingItems.Row(row, card =>
             row.Shape == CardShape.Poster && !card.IsCollection ? Badges(card, prefs, metrics) : Array.Empty<RustGridBadge>())).ToList();
