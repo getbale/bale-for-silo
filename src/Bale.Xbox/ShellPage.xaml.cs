@@ -163,6 +163,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         {
             case BrowsePage browse: browse.FocusContent(); break;
             case CatalogGridPage grid: grid.FocusLibraryContent(); break;
+#if DEBUG_SERVER
+            case RustGridPage rust: rust.RestoreFocus(); break;
+#endif
             case RequestsPage requests: requests.FocusContent(); break;
             case CalendarPage calendar: calendar.FocusContent(); break;
             default: return false;

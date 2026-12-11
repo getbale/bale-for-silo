@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 2;
+    private const uint ExpectedAbi = 3;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -33,9 +33,11 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_more(ulong handle, int more);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_item(ulong handle, int index);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_header(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_control(ulong handle, int index);
 
     /// <summary>A grid page's event (the DLL's event kinds 1 to 6), on the UI thread.</summary>
-    internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6 }
+    internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8 }
 
     /// <summary>What the grid shows (bale_ui_grid_set_state).</summary>
     internal enum GridState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
@@ -158,6 +160,16 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     }
 
     internal void FocusItem(int index) => Check("focus item", bale_ui_grid_focus_item(_handle, index));
+
+    /// <summary>The title line's count, caption and pills: <see cref="Bale.Core.Browse.RustGridPages.HeaderJson"/>.</summary>
+    internal void SetHeader(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("header", bale_ui_grid_set_header(_handle, text, (nuint)bytes.Length));
+    }
+
+    /// <summary>Puts focus on the header's pill <paramref name="index"/>.</summary>
+    internal void FocusControl(int index) => Check("focus control", bale_ui_grid_focus_control(_handle, index));
 
     // The DLL posts events to this thread's queue; the open page is the only one that gets them.
     [UnmanagedCallersOnly]

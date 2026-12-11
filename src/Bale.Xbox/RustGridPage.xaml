@@ -5,10 +5,13 @@
     xmlns:controls="using:Bale.Xbox.Controls"
     Background="{StaticResource SkylinePageBackground}">
   <!-- Debug-server builds only (Bale.Xbox.csproj). As CatalogGridPage: the accent gradient under the content and the
-       top bar (BackBar.Install) over it. Rust draws in Host and moves its own focus; Host speaks for it. -->
+       top bar (BackBar.Install) over it on a pushed page; inline (For You's saved lists, a library's
+       Collections) the shell's bar is above. Rust draws in Host and moves its own focus; Host speaks for it. -->
   <Grid x:Name="Root">
     <controls:RustGridHost x:Name="Host"
         HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
         IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+    <!-- The saved lists' and a Collection's Sort panel and Filter modal (LibraryBrowseOverlay), over the Rust page. -->
+    <Border x:Name="OverlaySlot" Visibility="Collapsed" />
   </Grid>
 </Page>

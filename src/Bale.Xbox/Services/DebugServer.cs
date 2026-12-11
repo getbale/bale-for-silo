@@ -131,7 +131,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-home       bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
 ///   GET  /rust-grid       the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-grid?mode=on|off  Watch History drawn by native/bale-ui (RustGridPage); kept across starts, off by default
+///   POST /rust-grid?mode=on|off  the grid pages RustGridPage supports drawn by native/bale-ui; kept across starts, off by default
 ///   GET  /gc              GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 ///   POST /gc?latency=...  batch|interactive|sustained|default; default restores the saved pre-playback mode; memory only
 ///   GET  /frame-delivery  memory-only frame delivery observer mode; default native

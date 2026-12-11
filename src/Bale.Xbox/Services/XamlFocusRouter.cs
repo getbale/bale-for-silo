@@ -54,6 +54,9 @@ internal static class XamlFocusRouter
 
     internal static bool Applies(Frame frame) =>
         frame.Content is DetailPage or CatalogGridPage or PersonPage
+#if DEBUG_SERVER
+        or RustGridPage
+#endif
         || frame.Content is ShellPage { RoutesLandingFocus: true } or ShellPage { RoutesGridFocus: true };
 
     internal static bool TryDirection(Frame frame, KeyRoutedEventArgs e)
@@ -99,6 +102,9 @@ internal static class XamlFocusRouter
         {
             DetailPage detail => detail.RouteFocus(source, request),
             CatalogGridPage catalog => catalog.RouteGridFocus(source, request),
+#if DEBUG_SERVER
+            RustGridPage rust => rust.RouteFocus(source, request),
+#endif
             PersonPage person => person.RouteGridFocus(source, request),
             ShellPage { RoutesGridFocus: true } shell => shell.RouteGridFocus(source, request),
             ShellPage shell => shell.RouteLandingFocus(source, request),

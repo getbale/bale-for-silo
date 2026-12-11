@@ -45,9 +45,9 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh goto "Unwatched#2"     # setup only: focus the second matching control
 ./scripts/bale-debug.sh rust-home             # the Home page drawn by native/bale-ui inside a XAML page (RustHomePage), invented content; B or `rust-home close` goes back
 ./scripts/bale-debug.sh rust-home stats       # bale_ui.dll's measurements (JSON) + Bale's app memory and handles; open/close it repeatedly to look for leaks
-./scripts/bale-debug.sh rust-grid on          # Watch History opens RustGridPage (drawn by native/bale-ui, real history and artwork) instead of CatalogGridPage; kept across starts, off by default; takes effect on the next open
+./scripts/bale-debug.sh rust-grid on          # the grid pages open as RustGridPage (drawn by native/bale-ui, real data and artwork) instead of CatalogGridPage: History, Watchlist and Favorites (profile menu and For You's saved lists, with Sort/Filter pills whose panels stay XAML), Explore all, a Collection and a library's Collections (shelves); Library Browse stays XAML; kept across starts, off by default; takes effect on the next open
 ./scripts/bale-debug.sh rust-grid off         # back to the XAML grid
-./scripts/bale-debug.sh rust-grid [stats]     # the switch + the open page's JSON (kind "grid": cards, pictures held, GPU memory) + app memory and handles; open/leave History repeatedly to look for leaks
+./scripts/bale-debug.sh rust-grid [stats]     # the switch + the open page's JSON (kind "grid": cards, pictures held, GPU memory) + app memory and handles; open/leave a grid page repeatedly to look for leaks
 ./scripts/bale-debug.sh targets               # controls goto can reach
 ./scripts/bale-debug.sh tree                  # visible element tree with bounds
 ./scripts/xbox-screenshot.sh out.png          # what's on the TV
