@@ -52,6 +52,43 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         HttpPrompt.Dismissed += OnHttpDismissed;
     }
 
+    /// <summary>
+    /// Opens the page a saved account leads to (Change Account, Who's watching or Home) without showing this one.
+    /// False when this page has something to ask: an address, consent for HTTP, or a sign-in.
+    /// </summary>
+    /// <param name="choose">An account was just chosen on Change Account: its picker waits for a choice.</param>
+    internal static bool TryOpenSaved(Frame frame, bool choose = false)
+    {
+        try
+        {
+            var launch = !_launchResolved;
+            _launchResolved = true;
+            var servers = AppSettings.Servers;
+            var route = servers.Route(selectionRequired: launch && !AppSettings.OpenProfileAutomatically, AppSettings.HasRefreshToken);
+            if (route == AccountRoute.ChangeAccount)
+            {
+                Log.Info($"Connection route={route} launch={launch}");
+                frame.Navigate(typeof(ChangeAccountPage));
+                frame.BackStack.Clear();
+                return true;
+            }
+            if (route != AccountRoute.Restore || !ServerAddress.TryParse(AppSettings.ServerUrl ?? string.Empty, out var server)
+                || servers.RequiresHttpApproval(server)
+                || servers.ActiveAccount is not { NeedsSignIn: false } account
+                || AppSettings.LoadRefreshToken(account) is not { } refresh) return false;
+            Log.Info($"Connection route={route} launch={launch}");
+            Session.Restore(server, account, refresh); // Local adoption only, including the migrated access/profile proof.
+            Session.ContinueToHome(frame, choose);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // This page reads the registry again and reports what is wrong with it.
+            Log.Info($"Saved account open failed type={ex.GetType().Name}");
+            return false;
+        }
+    }
+
     protected override async void OnNavigatedTo(NavigationEventArgs args)
     {
         base.OnNavigatedTo(args);

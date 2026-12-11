@@ -149,7 +149,8 @@ public sealed partial class App : Application
         Session.Attach(frame);
         if (frame.Content is null)
         {
-            frame.Navigate(typeof(MainPage), e.Arguments);
+            // The sign-in page only when a sign-in is needed: opened just to move on, it would show for a moment.
+            if (!MainPage.TryOpenSaved(frame)) frame.Navigate(typeof(MainPage), e.Arguments);
         }
 
         Window.Current.Activate();

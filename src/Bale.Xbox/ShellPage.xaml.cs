@@ -256,6 +256,8 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 
         _rootTabs.Clear();
         _rootTabs.Add(new TabView("Home", null));
+        // The avatar is the only control until the tabs load; given the page's first focus, it would open its menu.
+        AvatarButton.IsTabStop = false;
         try
         {
             _rootTabs.AddRange((await Session.Client!.Browse.LoadLibraryTabsAsync()).Select(tab => new TabView(tab.Title, tab)));
@@ -272,6 +274,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         _audiobooksShown = null;
         ShowRootTabs(TopMenuSettings.ShowAudiobooks(Session.Client));
         Select(HomeTab);
+        AvatarButton.IsTabStop = true;
 #if DEBUG_SERVER
         _debugNavigationLoaded = true;
 #endif
@@ -678,6 +681,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         if (Current == this && Session.Client is null)
         {
             // Removal resolves the MRU survivor; keeping the entry returns to Login on the same server.
+            if (MainPage.TryOpenSaved(Frame)) return;
             Frame.Navigate(typeof(MainPage));
             Frame.BackStack.Clear();
         }

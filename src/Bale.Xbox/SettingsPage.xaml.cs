@@ -950,6 +950,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         await Session.SignOutAsync(removeServer);
         if (_active && ReferenceEquals(Frame.Content, this) && Session.Client is null)
         {
+            if (MainPage.TryOpenSaved(Frame)) return;
             Frame.Navigate(typeof(MainPage));
             Frame.BackStack.Clear();
         }

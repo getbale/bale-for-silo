@@ -326,14 +326,15 @@ public sealed partial class PlayerPage
     /// <summary>
     /// TvPlayerScreen.kt liftSubtitlesClearOfControls: while the controls are up (not under the Options
     /// panel or Up Next) cues rise clear of the title, bar and buttons, which reach about 216 dp up; while
-    /// the Options panel is open they are hidden so nothing reads through it. A composited translation of
+    /// the Options panel is open or the start screen is up they are hidden, so nothing reads through either. A composited
+    /// translation of
     /// the whole layer (a cue placed at the top moves with it).
     /// </summary>
     private void UpdateSubtitleLift()
     {
         const float lift = 190; // 216 dp reach minus the cues' own bottom margin (~5% of 540).
         var target = _controls.Visible && !OptionsOpen && !UpNextVisible ? -lift : 0f;
-        SubtitleLayer.Opacity = OptionsOpen ? 0 : 1;
+        SubtitleLayer.Opacity = OptionsOpen || StartScreen.Visibility == Visibility.Visible ? 0 : 1;
         if (target == _subtitleLift) return;
         _subtitleLift = target;
         SubtitleLayer.TranslationTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(160) };

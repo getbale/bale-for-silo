@@ -270,6 +270,7 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
             return;
         }
         // Everything behind belonged to the old account; its picker waits for a choice.
+        if (MainPage.TryOpenSaved(Frame, choose: true)) return;
         Frame.Navigate(typeof(MainPage), MainPage.AccountChosen);
         Frame.BackStack.Clear();
     }

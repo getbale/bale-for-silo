@@ -153,6 +153,7 @@ public sealed partial class ShellPage
 
     private void OpenProfilePanel(bool enter = true)
     {
+        Log.Info($"Profile menu open enter={enter}");
         ClosePanels();
         _profileMenuEntered = enter;
         ProfilePanel.Visibility = Visibility.Visible;

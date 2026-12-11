@@ -89,6 +89,7 @@ public sealed partial class PlayerPage
     {
         if (StartScreen.Visibility == Visibility.Visible) return;
         StartScreen.Visibility = Visibility.Visible;
+        UpdateSubtitleLift();
         _startBar?.SetActive(true);
         if (_request is not { } request) return;
         var detail = request.Detail;
@@ -182,6 +183,7 @@ public sealed partial class PlayerPage
         _startArtwork = null;
         _startBar?.SetActive(false);
         StartScreen.Visibility = Visibility.Collapsed;
+        UpdateSubtitleLift();
         StartLogo.Source = null;
         StartTitle.Visibility = Visibility.Collapsed;
         _startScreen.Reset();

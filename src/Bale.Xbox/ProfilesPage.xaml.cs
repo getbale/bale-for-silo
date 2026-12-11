@@ -410,6 +410,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         if (_active && Session.Client is null)
         {
             // TvAppNavigation.kt: keep → Login, remove → resolve remaining server or ServerSetup.
+            if (MainPage.TryOpenSaved(Frame)) return;
             Frame.Navigate(typeof(MainPage));
             Frame.BackStack.Clear();
         }
