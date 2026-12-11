@@ -117,6 +117,7 @@ fn codec_ids(c: Codec) -> (u32, &'static CStr) {
         Codec::Mp2 => (ids::MP2, c"mp2"),
         Codec::Mp3 => (ids::MP3, c"mp3"),
         Codec::Dts => (ids::DTS, c"dts"),
+        Codec::Opus => (ids::OPUS, c"opus"),
         Codec::TrueHd => (ids::TRUEHD, c"truehd"),
         Codec::PcmBluray => (0, c"pcm_bluray"),
         Codec::Pgs => (ids::HDMV_PGS, c"hdmv_pgs_subtitle"),

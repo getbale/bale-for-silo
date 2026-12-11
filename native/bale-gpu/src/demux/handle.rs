@@ -30,6 +30,8 @@ pub struct Handle {
     pub ctx: Ctx,
     pending: VecDeque<Packet>,
     pending_bytes: usize,
+    /// The error that ended a read-ahead, for the read_packet after the queued packets.
+    deferred: Option<Error>,
     discard: Vec<bool>,
     timings: Option<Timings>,
 }
@@ -79,6 +81,7 @@ impl Handle {
             ctx,
             pending: VecDeque::new(),
             pending_bytes: 0,
+            deferred: None,
             discard: vec![false; n],
             timings: None,
         })
@@ -101,7 +104,7 @@ impl Handle {
 
     /// Reads one packet into the queue. False at the end, on an error, or when the queue is at its bound.
     fn read_ahead(&mut self) -> bool {
-        if self.pending_bytes >= self.ctx.limits.max_packet_bytes {
+        if self.deferred.is_some() || self.pending_bytes >= self.ctx.limits.max_packet_bytes {
             return false;
         }
         match self.demux.read_packet(&mut self.ctx) {
@@ -109,9 +112,13 @@ impl Handle {
                 self.push_pending(p);
                 true
             }
-            // Errors are not lost: Data/Limit already moved past the bad element; Io makes the next
-            // read_packet fail the same way (the demuxer resyncs from its last good block).
-            _ => false,
+            // The demuxer has moved past the bad element.
+            Ok(None) | Err(Error::Data | Error::Limit) => false,
+            // A read failure or an abort: the caller has to see it, and the demuxer may read on without one.
+            Err(e) => {
+                self.deferred = Some(e);
+                false
+            }
         }
     }
 
@@ -125,6 +132,9 @@ impl Handle {
             }
             return Ok(Some(p));
         }
+        if let Some(e) = self.deferred.take() {
+            return Err(e);
+        }
         self.demux.read_packet(&mut self.ctx)
     }
 
@@ -133,6 +143,7 @@ impl Handle {
             p.release(self.ctx.alloc.as_mut());
         }
         self.pending_bytes = 0;
+        self.deferred = None;
     }
 
     pub fn set_discard(&mut self, track: usize, discard: bool) {

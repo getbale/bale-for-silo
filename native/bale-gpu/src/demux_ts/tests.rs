@@ -989,3 +989,109 @@ fn truehd_after_a_seek_waits_for_a_major_sync() {
     assert_ne!(same.data, t[0].data);
     assert_eq!(t[1].pts, t[0].pts + t[0].duration);
 }
+
+/// A/52 Table 5.18 at 32 kHz: a 192 kbit/s frame is 576 words, 1152 bytes, the odd frmsizecod the same.
+#[test]
+fn ac3_frame_sizes_at_32_khz() {
+    for (code, words) in [(0u8, 96), (1, 96), (20, 576), (21, 576), (37, 1920)] {
+        let head = [0x0B, 0x77, 0, 0, 0x80 | code, 8 << 3, 0x40, 0, 0, 0];
+        let es::Probe::Frame(f) = es::audio_frame(es::Codec::Ac3, &head) else {
+            panic!("{code}");
+        };
+        assert_eq!(
+            (f.len, f.rate, f.samples),
+            (words * 2, 32000, 1536),
+            "{code}"
+        );
+    }
+}
+
+/// Audio whose stream type alone doesn't say what it is: the registration or Opus descriptor does, or the first
+/// frame of a Blu-ray type without Blu-ray's registration; otherwise it stays data.
+#[test]
+fn audio_under_private_stream_types() {
+    // A DTS core frame of 512 bytes: 512 samples, 48 kHz, stereo.
+    let mut dts = vec![0x7F, 0xFE, 0x80, 0x01, 0xFC, 0x3C, 0x1F, 0xF0, 0xB5, 0x40];
+    dts.resize(512, 0);
+    // AC-3 at 48 kHz, 32 kbit/s: 128 bytes.
+    let mut ac3 = vec![0x0B, 0x77, 0, 0, 0, 8 << 3, 0x40, 0];
+    ac3.resize(128, 0);
+    let mut truehd = vec![0xA0, 32, 0, 0, 0xF8, 0x72, 0x6F, 0xBA];
+    truehd.resize(64, 0);
+    let mut junk = vec![0x55; 512];
+    junk[..4].copy_from_slice(&[0x7F, 0xFE, 0, 0]);
+    let opus = [
+        &[0x7F, 0xE0, 255, 5][..],
+        &[0xFC; 260],
+        &[0x7F, 0xF0, 3, 0, 9, 0xFC, 1, 2],
+    ]
+    .concat();
+    let reg = |x: &[u8; 4]| [&[5, 4][..], x].concat();
+    let opus_desc = [reg(b"Opus"), vec![0x7F, 2, 0x80, 2]].concat();
+    // (type, descriptors, PES payload, codec, the packets' sizes and durations)
+    type Case<'a> = (u8, Vec<u8>, Vec<u8>, &'a str, Vec<(usize, i64)>);
+    let cases: Vec<Case> = vec![
+        (0x82, vec![], dts.clone(), "dts", vec![(512, 960)]),
+        (0x8A, vec![], dts.clone(), "dts", vec![(512, 960)]),
+        (0x82, vec![], junk.clone(), "bin_data", vec![(512, 0)]),
+        (0x86, vec![], dts.clone(), "bin_data", vec![(512, 0)]),
+        (0x83, vec![], truehd.clone(), "truehd", vec![(64, 75)]),
+        (0x83, vec![], junk, "bin_data", vec![(512, 0)]),
+        (0x90, reg(b"AC-3"), ac3, "ac3", vec![(128, 2880)]),
+        (0xA5, reg(b"DTS1"), dts, "dts", vec![(512, 960)]),
+        (
+            0x06,
+            opus_desc,
+            opus.clone(),
+            "opus",
+            vec![(260, 1800), (3, 1800)],
+        ),
+        // Opus whose channels are not known.
+        (0x06, reg(b"Opus"), opus, "bin_data", vec![(272, 0)]),
+    ];
+    for (st, desc, body, codec, want) in cases {
+        let mut m = Mux::new();
+        m.section(0, &pat(&[(1, 0x1000)]));
+        m.section(
+            0x1000,
+            &pmt_desc(1, &[(0x02, 0x100, &[]), (st, 0x101, &desc)]),
+        );
+        for k in 0..10 {
+            m.stream(
+                0x100,
+                &pes(0xE0, 90000 + k * 3600, &[0x55; 300], false),
+                false,
+            );
+            m.stream(0x101, &pes(0xBD, 90000 + k * 3600, &body, true), false);
+        }
+        let mut d = open(m.out, false);
+        let t = &d.tracks()[1];
+        assert_eq!(t.codec.name(), codec, "{st:#x}");
+        if codec == "opus" {
+            let head = b"OpusHead\x01\x02\0\0\x80\xBB\0\0\0\0\0";
+            assert_eq!(t.extradata.as_deref(), Some(&head[..]));
+            assert_eq!((t.sample_rate, t.channels), (48000, 2));
+        }
+        let mut got = Vec::new();
+        while let Some(p) = d.read_packet().unwrap() {
+            if p.track == 1 {
+                got.push((p.data.len(), p.duration));
+            }
+        }
+        assert_eq!(got.len(), want.len() * 10, "{st:#x}");
+        assert_eq!(got[..want.len()], want, "{st:#x}");
+    }
+    for code in 0..=8 {
+        let (x, channels) = es::opus_head(code).unwrap();
+        assert_eq!(x[9] as u32, channels);
+        assert_eq!(
+            x.len(),
+            if matches!(code, 1 | 2) {
+                19
+            } else {
+                21 + channels as usize
+            }
+        );
+    }
+    assert!(es::opus_head(9).is_none() && es::opus_head(0x82).is_none());
+}

@@ -525,6 +525,14 @@ impl Parser {
         self.error = None;
     }
 
+    /// Waiting for its first payload to say whether it is audio (see `finish_pes`).
+    pub fn to_sniff(&self, i: usize) -> bool {
+        let t = &self.tracks[i];
+        t.codec == Codec::Data
+            && matches!(t.stream_type, 0x82 | 0x83 | 0x85 | 0x8A)
+            && !self.st[i].sniffed
+    }
+
     pub fn program_count(&self) -> usize {
         self.programs.len()
     }
@@ -893,6 +901,10 @@ impl Parser {
             .find(|(t, b)| *t == 0x05 && b.len() >= 4)
             .map(|(_, b)| [b[0], b[1], b[2], b[3]]);
         let has = |tag: u8| descriptors(desc).any(|(t, _)| t == tag);
+        // The extension descriptor (0x7F) with tag 0x80: Opus's channel_config_code.
+        let opus = descriptors(desc)
+            .find(|(t, b)| *t == 0x7F && b.len() >= 2 && b[0] == 0x80)
+            .and_then(|(_, b)| es::opus_head(b[1]));
         let codec = match st {
             0x01 => Codec::Mpeg1Video,
             0x02 => Codec::Mpeg2Video,
@@ -911,27 +923,29 @@ impl Parser {
             0x84 | 0xA1 if hdmv => Codec::Eac3,
             0x90 if hdmv => Codec::Pgs,
             0x92 if hdmv => Codec::PgsText,
-            0x06 => {
-                if has(0x6A) || reg == Some(*b"AC-3") {
-                    Codec::Ac3
-                } else if has(0x7A) || reg == Some(*b"EAC3") {
-                    Codec::Eac3
-                } else if has(0x7B)
-                    || matches!(reg, Some(r) if [*b"DTS1", *b"DTS2", *b"DTS3"].contains(&r))
-                {
-                    Codec::Dts
-                } else if has(0x59) {
-                    Codec::DvbSub
-                } else if has(0x56) {
-                    Codec::DvbTeletext
-                } else {
-                    Codec::Data
-                }
-            }
-            _ => Codec::Data,
+            0x06 if has(0x6A) => Codec::Ac3,
+            0x06 if has(0x7A) => Codec::Eac3,
+            0x06 if has(0x7B) => Codec::Dts,
+            // Otherwise the registration says it, for any stream type without a meaning here.
+            _ => match reg.as_ref() {
+                Some(b"AC-3") => Codec::Ac3,
+                Some(b"EAC3") => Codec::Eac3,
+                Some(b"DTS1" | b"DTS2" | b"DTS3") => Codec::Dts,
+                Some(b"Opus") if st == 0x06 && opus.is_some() => Codec::Opus,
+                _ if st == 0x06 && has(0x59) => Codec::DvbSub,
+                _ if st == 0x06 && has(0x56) => Codec::DvbTeletext,
+                _ => Codec::Data,
+            },
         };
         let idx = self.tracks.len();
         let mut t = Track::new(idx, pid, st, codec);
+        if codec == Codec::Opus
+            && let Some((head, channels)) = opus
+        {
+            t.extradata = Some(head);
+            t.sample_rate = 48000;
+            t.channels = channels;
+        }
         for (tag, b) in descriptors(desc) {
             match tag {
                 0x0A if b.len() >= 4 => {
@@ -1028,6 +1042,10 @@ impl Parser {
                 None => return,
             }
         } else {
+            // A TrueHD PID that gave one stream only (sniffed below): its AC-3 core isn't TrueHD.
+            if self.tracks[streams[0]].codec == Codec::TrueHd && h.ext == Some(0x76) {
+                return;
+            }
             streams[0]
         };
         let pts = self.unwrap_ts(h.pts);
@@ -1056,6 +1074,17 @@ impl Parser {
             };
             if let Some(c) = c {
                 self.tracks[si].codec = c;
+            }
+        }
+        // Audio types of Blu-ray without its registration: taken at their word only when the first payload is a
+        // frame of that codec (0x82 can be subtitles elsewhere). Not after open, when the streams are fixed.
+        if self.to_sniff(si) && !self.frozen {
+            self.st[si].sniffed = true;
+            let dts = matches!(es::audio_frame(Codec::Dts, payload), Probe::Frame(_));
+            match self.tracks[si].stream_type {
+                0x83 if es::mlp_major_sync(payload) => self.tracks[si].codec = Codec::TrueHd,
+                0x82 | 0x85 | 0x8A if dts => self.tracks[si].codec = Codec::Dts,
+                _ => {}
             }
         }
         let codec = self.tracks[si].codec;
@@ -1317,7 +1346,7 @@ impl Parser {
             if f.len == 0 || i + f.len > data.len() {
                 break;
             }
-            let frame = &data[i..i + f.len];
+            let frame = &data[i + f.head..i + f.len];
             if t.codec == Codec::Mp3 && f.layer == 2 {
                 t.codec = Codec::Mp2;
             } else if t.codec == Codec::Mp3 && f.layer == 1 {
@@ -1420,12 +1449,12 @@ impl Parser {
         s.carry = data;
         if *estimating {
             // FFmpeg's end-of-file duration estimate counts a PES as one unit: its pts plus one
-            // frame (measured: AAC/MP2/AC-3 ends match only this way); E-AC-3 and DTS count with
+            // frame (measured: AAC/MP2/AC-3 ends match only this way); E-AC-3, DTS and Opus count with
             // duration 0 there.
             if let Some(d) = first_dur
                 && pts != NOPTS
             {
-                let duration = if matches!(t.codec, Codec::Eac3 | Codec::Dts) {
+                let duration = if matches!(t.codec, Codec::Eac3 | Codec::Dts | Codec::Opus) {
                     0
                 } else {
                     d

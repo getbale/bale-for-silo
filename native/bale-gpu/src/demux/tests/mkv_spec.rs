@@ -676,3 +676,389 @@ fn codec_delay_on_video_and_text() {
     let rows = rows_of(mkv(&[info(1_000_000), t, c]));
     assert_eq!((rows[0].1, rows[1].1), (100, 140));
 }
+
+// ---- Damage ----
+
+/// Bytes missing at a Cluster's end: its last block (here an audio block, then a video block) runs over the next
+/// Cluster's header. Only packets of the cut block are lost, and the packets of the next Cluster are not.
+#[test]
+fn bytes_missing_at_a_clusters_end_cost_that_block_only() {
+    let whole = file(&[], 8);
+    let starts: Vec<usize> = (0..whole.len() - 4)
+        .filter(|&i| whole[i..i + 4] == 0x1F43B675u32.to_be_bytes())
+        .collect();
+    for n in [1, 2, 3, 5, 11, 12, 13, 30, 60, 100, 150, 250] {
+        let mut data = whole.clone();
+        data.drain(starts[3] - n..starts[3]);
+        let (mut h, live) = open(data.clone(), false);
+        let (mut rows, mut errors) = (Vec::new(), 0);
+        loop {
+            let (r, e) = drain(&mut h, &live);
+            rows.extend(r);
+            match e {
+                None => break,
+                Some(e) => assert_eq!(e, Error::Data, "{n}"),
+            }
+            errors += 1;
+            assert!(errors < 10, "{n}");
+        }
+        for c in [0, 1, 4, 5, 6, 7] {
+            assert_eq!(
+                rows.iter().filter(|r| r.1 == c * 40).count(),
+                2,
+                "{n}: cluster {c}"
+            );
+        }
+        assert!(rows.iter().any(|r| r.0 == 0 && r.1 == 120), "{n}");
+        assert!(errors <= 2, "{n}: {errors}");
+        // The end stays the end.
+        assert!(matches!(h.read_packet(), Ok(None)));
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
+/// Damage that reads as a block larger than the rest of the file isn't the end of it; a file cut off anywhere is,
+/// without an error.
+#[test]
+fn an_element_past_the_end_is_the_end_only_without_a_later_cluster() {
+    let whole = file(&[], 6);
+    let starts: Vec<usize> = (0..whole.len() - 4)
+        .filter(|&i| whole[i..i + 4] == 0x1F43B675u32.to_be_bytes())
+        .collect();
+    // The video block of cluster 2 claims 16 MB; its Cluster's size is unknown, so nothing else tells.
+    let mut data = whole.clone();
+    data[starts[2] + 4..starts[2] + 12].copy_from_slice(&[0x01, 255, 255, 255, 255, 255, 255, 255]);
+    let block = (starts[2]..)
+        .find(|&i| data[i..i + 2] == [0xA3, 1])
+        .unwrap();
+    data[block + 6] = 1;
+    let (mut h, live) = open(data, false);
+    let (first, e) = drain(&mut h, &live);
+    assert_eq!((first.len(), e), (4, Some(Error::Data)));
+    let (rest, e) = drain(&mut h, &live);
+    assert_eq!((rest.len(), e), (6, None));
+    h.close();
+
+    // Cut off inside the last block, of either kind, and inside its header.
+    let len = whole.len();
+    let (all, _) = {
+        let (mut h, live) = open(whole.clone(), false);
+        drain(&mut h, &live)
+    };
+    for n in [1, 100, 195, 200, 208, 230, 300] {
+        let (mut h, live) = open(whole[..len - n].to_vec(), false);
+        let (rows, e) = drain(&mut h, &live);
+        assert_eq!(e, None, "{n}");
+        assert_eq!(rows.len(), if n < 205 { 11 } else { 10 }, "{n}");
+        assert_eq!(rows[..], all[..rows.len()]);
+        assert!(matches!(h.read_packet(), Ok(None)));
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
+/// The search for a later Cluster stops at it: one damaged block doesn't read the rest of the file.
+#[test]
+fn the_search_after_damage_reads_no_further_than_the_next_cluster() {
+    let mut data = file(&[], 400);
+    let len = data.len() as u64;
+    let start = (0..)
+        .filter(|&i| data[i..i + 4] == 0x1F43B675u32.to_be_bytes())
+        .nth(2)
+        .unwrap();
+    data.drain(start - 40..start);
+    let limits = Limits {
+        read_chunk: 4096,
+        ..Limits::default()
+    };
+    let (mut h, live) = open_with(MemSource::new(data, false), limits);
+    assert_eq!(drain(&mut h, &live).1, Some(Error::Data));
+    assert!(h.ctx.reader.stats.read_bytes < len / 4);
+    let (rows, e) = drain(&mut h, &live);
+    assert_eq!(e, None);
+    assert_eq!(rows.last().unwrap().1, 399 * 40);
+    h.close();
+}
+
+/// A read that fails while the getters read ahead is reported once, after the packets read before it; reading then goes on.
+#[test]
+fn a_failed_read_ahead_is_reported() {
+    let data = file(&[], 60);
+    let at = data.len() as u64 / 2;
+    for forward in [false, true] {
+        let mut src = MemSource::new(data.clone(), forward);
+        src.fail = Some((at, at + 1));
+        src.fail_once = true;
+        let limits = Limits {
+            read_chunk: 4096,
+            ..Limits::default()
+        };
+        let (mut h, live) = open_with(src, limits);
+        // The search for a keyframe that isn't there runs to the failure.
+        h.timings();
+        assert!(h.first_keyframe(7).is_none());
+        let (rows, e) = drain(&mut h, &live);
+        assert_eq!(e, Some(Error::Io));
+        assert!(rows.len() > 10 && rows.len() < 120);
+        let (rest, e) = drain(&mut h, &live);
+        if forward {
+            assert_eq!((rest.len(), e), (0, Some(Error::Seek)));
+        } else {
+            assert_eq!(e, None);
+            assert!(
+                rows.len() + rest.len() >= 118,
+                "{} {}",
+                rows.len(),
+                rest.len()
+            );
+        }
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+    // A seek leaves the failure behind.
+    let mut src = MemSource::new(data, false);
+    src.fail = Some((at, at + 1));
+    src.fail_once = true;
+    let limits = Limits {
+        read_chunk: 4096,
+        ..Limits::default()
+    };
+    let (mut h, live) = open_with(src, limits);
+    h.first_keyframe(7);
+    h.seek(&seek_to(0)).unwrap();
+    let (rows, e) = drain(&mut h, &live);
+    assert_eq!((rows.len(), e), (120, None));
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// The frames of one BlockGroup are limited together, not only each.
+#[test]
+fn a_block_group_is_limited_as_a_whole() {
+    let limits = Limits {
+        max_packet_bytes: 1000,
+        ..Limits::default()
+    };
+    let parse = |each: usize| {
+        // 16 fixed-size laces.
+        let body = [vec![15u8], vec![7; 16 * each]].concat();
+        let group = |rel, body: &[u8]| block_group(2, rel, 0x04, body, &[]);
+        let data = mkv(&[
+            info(1_000_000),
+            tracks_of(&[video(1, &[]), pcm(2, &[])]),
+            cluster(0, &[group(0, &body)]),
+            cluster(1000, &[simple_block(2, 0, true, &[1; 8])]),
+        ]);
+        let (mut h, live) = open_with(MemSource::new(data, false), limits);
+        let (first, e) = drain(&mut h, &live);
+        let (rest, _) = drain(&mut h, &live);
+        h.close();
+        assert_eq!(live.get(), 0);
+        (first.len(), e, rest.len())
+    };
+    assert_eq!(parse(60), (17, None, 0));
+    assert_eq!(parse(200), (0, Some(Error::Data), 1));
+}
+
+/// A cue on a block that is no keyframe: a backward seek goes back to the keyframe before, a forward one on to the next.
+#[test]
+fn a_cue_on_a_block_that_is_no_keyframe() {
+    // Keyframes every 200 ms, up to 3800.
+    let data = cued(&[(0, 0), (440, 0), (1080, 1), (2000, 2), (3880, 3)]);
+    for (req, want) in [
+        (seek_to(500), 400),
+        (seek_to(1100), 1000),
+        (seek_to(1190), 1000),
+        (seek_to(1300), 1200),
+        (seek_to(2000), 2000),
+        (seek_to(3880), 3800),
+        (forward_to(300), 600),
+        (forward_to(1001), 1200),
+    ] {
+        assert_eq!(landing(&data, &req), (0, want), "{req:?}");
+    }
+    // Nothing after it to land on: the last keyframe, unless that is before the range.
+    assert_eq!(
+        landing(
+            &data,
+            &SeekRequest {
+                min_ts: 3500,
+                ..forward_to(3850)
+            }
+        ),
+        (0, 3800)
+    );
+    let (mut h, live) = open(data, false);
+    // Nothing in the range at all: from the cue.
+    h.seek(&SeekRequest {
+        min_ts: 3850,
+        ..forward_to(3850)
+    })
+    .unwrap();
+    let (rows, e) = drain(&mut h, &live);
+    assert_eq!((rows[0].1, rows.len(), e), (3880, 6, None));
+    h.seek(&seek_to(0)).unwrap();
+    assert_eq!(drain(&mut h, &live).0.len(), 200);
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// A file that marks no keyframes plays from its cues.
+#[test]
+fn cues_without_keyframes_still_play() {
+    let mut data = cued(&[(0, 0), (1000, 1), (2000, 2)]);
+    let mut blocks = 0;
+    for i in 0..data.len() - 13 {
+        if data[i] == 0xA3 && data[i + 1] == 1 && data[i + 9] == 0x81 {
+            data[i + 12] = 0;
+            blocks += 1;
+        }
+    }
+    assert_eq!(blocks, 100);
+    let (mut h, live) = open(data, false);
+    h.seek(&seek_to(2500)).unwrap();
+    let (rows, e) = drain(&mut h, &live);
+    assert_eq!((rows[0].1, rows.len(), e), (2000, 100, None));
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// Cues that point at no Cluster: the Clusters near them, then a scan of the file, take their place.
+#[test]
+fn cues_at_no_cluster_still_land() {
+    let whole = cued(&[(0, 0), (1000, 1), (2000, 2), (3000, 3)]);
+    // Moves the position of the cues from the `first` on by three bytes.
+    let moved = |first: usize, by: i64| {
+        let mut data = whole.clone();
+        let at: Vec<usize> = (0..data.len() - 9)
+            .filter(|&i| data[i..i + 9] == [0xF1, 1, 0, 0, 0, 0, 0, 0, 8])
+            .collect();
+        assert_eq!(at.len(), 4);
+        for &i in &at[first..] {
+            let v = i64::from_be_bytes(data[i + 9..i + 17].try_into().unwrap()) + by;
+            data[i + 9..i + 17].copy_from_slice(&v.to_be_bytes());
+        }
+        data
+    };
+    for (first, by) in [(0, 3), (0, 1 << 40), (2, 3), (3, -5)] {
+        let data = moved(first, by);
+        for (ts, want) in [(2500, 2400), (3000, 3000), (2000, 2000)] {
+            let (_, at) = landing(&data, &seek_to(ts));
+            // A good cue stands for its own block only.
+            let cue = ts / 1000 * 1000;
+            let good = (cue / 1000) < first as i64;
+            assert_eq!(at, if good { cue } else { want }, "{first} {by} {ts}");
+        }
+    }
+    assert_eq!(landing(&moved(0, 3), &forward_to(1300)), (0, 1400));
+}
+
+/// Checking a cue costs an ordinary seek no read.
+#[test]
+fn a_good_cue_is_not_read_twice() {
+    let data = cued(&[(0, 0), (1000, 1), (2000, 2), (3000, 3)]);
+    let limits = Limits {
+        read_chunk: 512,
+        ..Limits::default()
+    };
+    let (mut h, live) = open_with(MemSource::new(data, false), limits);
+    h.seek(&seek_to(0)).unwrap();
+    for ts in [2100, 1500, 2999] {
+        let before = h.ctx.reader.stats.read_bytes;
+        h.seek(&seek_to(ts)).unwrap();
+        assert_eq!(h.ctx.reader.stats.read_bytes, before);
+        let mut p = h.read_packet().unwrap().unwrap();
+        assert_eq!(p.pts, ts / 1000 * 1000);
+        free(p.data.take().unwrap());
+        live.set(live.get() - 1);
+        assert_eq!(h.ctx.reader.stats.read_bytes, before + 512);
+    }
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// Two files joined, the second's times running on: a forward seek past the first's last keyframe finds the
+/// second's; a backward one stays in the first (both as FFmpeg 9.1).
+#[test]
+fn a_forward_seek_crosses_into_a_joined_file() {
+    let parts = |from: u64| {
+        let clusters =
+            (0..3).map(|c| cluster(from + c * 1000, &[simple_block(1, 0, true, &[1; 50])]));
+        let head = [info(1_000_000), tracks_of(&[video(1, &[])])];
+        mkv(&head.into_iter().chain(clusters).collect::<Vec<_>>())
+    };
+    let late = [parts(0), parts(3000)].concat();
+    let again = [parts(0), parts(0)].concat();
+    let far = |ts| SeekRequest {
+        min_ts: 1500,
+        ..forward_to(ts)
+    };
+    for (data, req, want) in [
+        (&late, far(2500), 3000),
+        (&late, far(5000), 5000),
+        (&late, far(9000), 5000),
+        (&late, seek_to(4500), 2000),
+        (&late, forward_to(900), 1000),
+        (&again, far(2500), 2000),
+        (&again, far(1900), 2000),
+    ] {
+        assert_eq!(landing(data, &req), (0, want), "{req:?}");
+    }
+}
+
+/// Audio stored ahead of the first keyframe comes with a seek to the start, with Cues and without; before later
+/// keyframes it is dropped (as FFmpeg 9.1).
+#[test]
+fn a_seek_to_the_start_keeps_the_audio_before_the_keyframe() {
+    let audio = |rel| simple_block(2, rel, true, &[1; 192]);
+    let key = |rel| simple_block(1, rel, true, &[2; 50]);
+    let clusters = [
+        cluster(
+            0,
+            &[
+                audio(0),
+                audio(20),
+                simple_block(1, 0, false, &[9; 9]),
+                key(10),
+                audio(40),
+            ],
+        ),
+        cluster(1000, &[audio(0), audio(20), key(10), audio(40)]),
+    ];
+    let head = [info(1_000_000), tracks_of(&[video(1, &[]), pcm(2, &[])])];
+    let parts: Vec<Vec<u8>> = head.into_iter().chain(clusters).collect();
+    let point = |time, at: usize| {
+        let place = [uint_el(0xF7, 1), uint_el(0xF1, at as u64)].concat();
+        el(0xBB, &[uint_el(0xB3, time), el(0xB7, &place)].concat())
+    };
+    let sh = seek_head(&[(CUES, 0)]).len();
+    let at = |n: usize| sh + parts[..n].concat().len();
+    let cues = el(CUES, &[point(10, at(2)), point(1010, at(3))].concat());
+    let with = mkv(&[seek_head(&[(CUES, at(4))]), parts.concat(), cues]);
+    for data in [mkv(&parts), with] {
+        let after = |req: SeekRequest| {
+            let (mut h, live) = open(data.clone(), false);
+            h.seek(&req).unwrap();
+            let (rows, _) = drain(&mut h, &live);
+            h.close();
+            assert_eq!(live.get(), 0);
+            rows.iter().map(|r| (r.0, r.1)).collect::<Vec<_>>()
+        };
+        let second = [(0, 1010), (1, 1040)];
+        let first = [
+            (1, 20),
+            (0, 10),
+            (1, 40),
+            (1, 1000),
+            (1, 1020),
+            (0, 1010),
+            (1, 1040),
+        ];
+        assert_eq!(after(seek_to(0)), first);
+        assert_eq!(after(seek_to(500)), first);
+        assert_eq!(after(forward_to(0)), first);
+        assert_eq!(after(forward_to(11)), second);
+        assert_eq!(after(seek_to(1500)), second);
+    }
+}

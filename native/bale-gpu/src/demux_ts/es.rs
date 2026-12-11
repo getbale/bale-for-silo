@@ -21,6 +21,7 @@ pub enum Codec {
     Mp2,
     Mp3,
     Dts,
+    Opus,
     TrueHd,
     PcmBluray,
     Pgs,
@@ -57,6 +58,7 @@ impl Codec {
             Codec::Mp2 => "mp2",
             Codec::Mp3 => "mp3",
             Codec::Dts => "dts",
+            Codec::Opus => "opus",
             Codec::TrueHd => "truehd",
             Codec::PcmBluray => "pcm_bluray",
             Codec::Pgs => "hdmv_pgs_subtitle",
@@ -101,6 +103,7 @@ impl Codec {
                 | Codec::Mp2
                 | Codec::Mp3
                 | Codec::Dts
+                | Codec::Opus
                 | Codec::TrueHd
         )
     }
@@ -115,6 +118,8 @@ impl Codec {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Frame {
     pub len: usize,
+    /// Bytes at its start that aren't the packet's (Opus control header).
+    pub head: usize,
     pub samples: u32,
     pub rate: u32,
     pub channels: u32,
@@ -169,6 +174,7 @@ fn ac3(b: &[u8]) -> Probe {
         let lfe = b[4] & 1;
         return Probe::Frame(Frame {
             len,
+            head: 0,
             samples: blocks * 256,
             rate,
             channels: AC3_CHANNELS[acmod as usize] + lfe as u32,
@@ -184,7 +190,8 @@ fn ac3(b: &[u8]) -> Probe {
     let words = match fscod {
         0 => AC3_WORDS_48[frmsizecod / 2] as usize,
         1 => (AC3_BITRATES[frmsizecod / 2] as usize * 1000 * 1536 / 44100 / 16) + (frmsizecod & 1),
-        _ => AC3_BITRATES[frmsizecod / 2] as usize * 3 * 2,
+        // 48 ms a frame: 3 words for every kbit/s.
+        _ => AC3_BITRATES[frmsizecod / 2] as usize * 3,
     };
     // acmod and lfeon follow bsid/bsmod with optional fields in between.
     let acmod = b[6] >> 5;
@@ -202,6 +209,7 @@ fn ac3(b: &[u8]) -> Probe {
     let lfe = (b[byte] >> (7 - (bit % 8))) & 1;
     Probe::Frame(Frame {
         len: words * 2,
+        head: 0,
         samples: 1536,
         rate: AC3_RATES[fscod as usize],
         channels: AC3_CHANNELS[acmod as usize] + lfe as u32,
@@ -230,6 +238,7 @@ fn adts(b: &[u8]) -> Probe {
     }
     Probe::Frame(Frame {
         len,
+        head: 0,
         samples: 1024 * blocks,
         rate: AAC_RATES[sri],
         channels: if chan == 7 { 8 } else { chan },
@@ -250,6 +259,7 @@ fn latm(b: &[u8]) -> Probe {
     // (`latm_config`).
     Probe::Frame(Frame {
         len: len + 3,
+        head: 0,
         samples: 1024,
         rate: 0,
         channels: 0,
@@ -351,6 +361,7 @@ fn mpa(b: &[u8]) -> Probe {
     };
     Probe::Frame(Frame {
         len,
+        head: 0,
         samples,
         rate,
         channels: if mono { 1 } else { 2 },
@@ -402,6 +413,7 @@ fn dts(b: &[u8]) -> Probe {
     }
     Probe::Frame(Frame {
         len,
+        head: 0,
         samples: nblks * 32,
         rate: DTS_RATES[sfreq],
         channels: DTS_CHANNELS.get(amode).copied().unwrap_or(2) + u32::from(lfe != 0),
@@ -420,6 +432,7 @@ fn truehd(b: &[u8]) -> Probe {
     }
     let mut f = Frame {
         len,
+        head: 0,
         samples: 40,
         rate: 48000,
         channels: 0,
@@ -466,9 +479,106 @@ pub fn audio_frame(codec: Codec, b: &[u8]) -> Probe {
         Codec::Ac3 | Codec::Eac3 => ac3(b),
         Codec::Mp1 | Codec::Mp2 | Codec::Mp3 => mpa(b),
         Codec::Dts => dts(b),
+        Codec::Opus => opus(b),
         Codec::TrueHd => truehd(b),
         _ => Probe::NoSync,
     }
+}
+
+/// One Opus access unit behind its control header (the Opus-in-TS specification at opus-codec.org): an 11-bit
+/// prefix of 0x3FF, flags for start trim, end trim and an extension, 2 reserved bits; the size, a sum of bytes up to
+/// and including the first below 255; then what the flags announce.
+fn opus(b: &[u8]) -> Probe {
+    let (Some(&b0), Some(&flags)) = (b.first(), b.get(1)) else {
+        return Probe::NeedMore;
+    };
+    if b0 != 0x7F || flags & 0xE0 != 0xE0 {
+        return Probe::NoSync;
+    }
+    let mut at = 2;
+    let mut size = 0;
+    loop {
+        let Some(&x) = b.get(at) else {
+            return Probe::NeedMore;
+        };
+        at += 1;
+        size += x as usize;
+        if x != 255 {
+            break;
+        }
+    }
+    at += if flags & 0x10 != 0 { 2 } else { 0 };
+    at += if flags & 0x08 != 0 { 2 } else { 0 };
+    if flags & 0x04 != 0 {
+        let Some(&x) = b.get(at) else {
+            return Probe::NeedMore;
+        };
+        at += 1 + x as usize;
+    }
+    if size == 0 {
+        return Probe::NoSync;
+    }
+    if b.len() < at + size {
+        return Probe::NeedMore;
+    }
+    match opus_samples(&b[at..at + size]) {
+        Some(samples) => Probe::Frame(Frame {
+            len: at + size,
+            head: at,
+            samples,
+            rate: 48000,
+            channels: 0,
+            key: true,
+            layer: 0,
+        }),
+        None => Probe::NoSync,
+    }
+}
+
+/// Samples at 48 kHz in an Opus packet (RFC 6716 3.1: the configuration, then the frame count).
+fn opus_samples(packet: &[u8]) -> Option<u32> {
+    let toc = *packet.first()?;
+    let frame = match toc >> 3 {
+        c @ 0..=11 => [480, 960, 1920, 2880][c as usize % 4],
+        c @ 12..=15 => [480, 960][c as usize % 2],
+        c => [120, 240, 480, 960][c as usize % 4],
+    };
+    Some(match toc & 3 {
+        0 => frame,
+        1 | 2 => 2 * frame,
+        _ => frame * (*packet.get(1)? & 0x3F) as u32,
+    })
+}
+
+/// (OpusHead, channels) for the channel_config_code of the Opus descriptor in the PMT; None for the codes that need
+/// more than the code (0x80 on). 0 is dual mono; from 3 channels on, RFC 7845's mapping family 1 (5.1.1.2).
+pub fn opus_head(code: u8) -> Option<(Vec<u8>, u32)> {
+    // (streams, coupled streams, channel mapping) for 3 to 8 channels.
+    const VORBIS: [(u8, u8, &[u8]); 6] = [
+        (2, 1, &[0, 2, 1]),
+        (2, 2, &[0, 1, 2, 3]),
+        (3, 2, &[0, 4, 1, 2, 3]),
+        (4, 2, &[0, 4, 1, 2, 3, 5]),
+        (4, 3, &[0, 4, 1, 2, 3, 5, 6]),
+        (5, 3, &[0, 6, 1, 2, 3, 4, 5, 7]),
+    ];
+    let channels = if code == 0 { 2 } else { code };
+    let mapping: Vec<u8> = match code {
+        // Family 255: two streams, none coupled.
+        0 => vec![255, 2, 0, 0, 1],
+        1 | 2 => vec![0],
+        3..=8 => {
+            let (n, m, map) = VORBIS[code as usize - 3];
+            [&[1, n, m], map].concat()
+        }
+        _ => return None,
+    };
+    let mut x = b"OpusHead\x01".to_vec();
+    x.push(channels);
+    // Pre-skip 0, 48 kHz, gain 0.
+    x.extend([0, 0, 0x80, 0xBB, 0, 0, 0, 0]);
+    x.extend(mapping);
+    Some((x, channels as u32))
 }
 
 /// Blu-ray LPCM PES header (4 bytes): (rate, channels, bits per sample).
