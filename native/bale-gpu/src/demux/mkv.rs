@@ -82,6 +82,9 @@ mod id {
     pub const MAX_FALL: u32 = 0x55BD;
     pub const MASTERING_METADATA: u32 = 0x55D0;
     pub const PROJECTION: u32 = 0x7670;
+    pub const PROJECTION_TYPE: u32 = 0x7671;
+    pub const PROJECTION_POSE_YAW: u32 = 0x7673;
+    pub const PROJECTION_POSE_PITCH: u32 = 0x7674;
     pub const PROJECTION_POSE_ROLL: u32 = 0x7675;
     pub const SAMPLING_FREQUENCY: u32 = 0xB5;
     pub const OUTPUT_SAMPLING_FREQUENCY: u32 = 0x78B5;
@@ -192,6 +195,8 @@ struct VideoHdr {
     max_fall: Option<u64>,
     /// R x,y, G x,y, B x,y, white x,y, luminance max, min.
     mastering: [Option<f64>; 10],
+    projection: u64,
+    yaw_or_pitch: bool,
     roll: Option<f64>,
 }
 
@@ -766,11 +771,7 @@ impl Mkv {
             if let Some(v) = &t.video {
                 info.width = v.width.min(u32::MAX as u64) as u32;
                 info.height = v.height.min(u32::MAX as u64) as u32;
-                if let Some(roll) = v.roll.filter(|r| r.is_finite() && r.abs() <= 360.0) {
-                    // Projection pose roll is counter-clockwise; the display matrix's rotation has the opposite
-                    // sign of av_display_rotation_get.
-                    info.rotation = (-roll).round() as i32;
-                }
+                info.rotation = rotation(v);
             }
             if t.codec_id == "S_VOBSUB"
                 && let Some((w, h)) = codec::vobsub_size(&t.codec_private)
@@ -1973,19 +1974,8 @@ impl Demuxer for Mkv {
         };
         c.width = v.width.min(u32::MAX as u64) as u32;
         c.height = v.height.min(u32::MAX as u64) as u32;
-        // Display size in pixels gives the sample aspect ratio (DisplayUnit 0 only).
-        if let (Some(dw), Some(dh), 0) = (v.display_width, v.display_height, v.display_unit) {
-            let (n, d) = (
-                (dw as u128) * (v.height as u128),
-                (dh as u128) * (v.width as u128),
-            );
-            if n > 0 && d > 0 {
-                let g = gcd_u128(n, d);
-                let (n, d) = (n / g, d / g);
-                if n <= u32::MAX as u128 && d <= u32::MAX as u128 {
-                    (c.sar_num, c.sar_den) = (n as u32, d as u32);
-                }
-            }
+        if let Some(sar) = sample_aspect(v) {
+            (c.sar_num, c.sar_den) = sar;
         }
         if let Some(dd) = t.default_duration_ns.filter(|&d| d > 0) {
             // Whole nanoseconds blur the rate (41708333 is 24000/1001): terms up to 30000 restore it, as in FFmpeg.
@@ -2115,6 +2105,43 @@ fn stream_kind(track_type: u64, codec_id: &str) -> Option<Kind> {
         }),
         _ => None,
     }
+}
+
+/// ProjectionPoseRoll as av_display_rotation_get reports FFmpeg's display matrix (bale_demux.h): both count
+/// counter-clockwise, in -180..=180. Only a plain rectangular picture turned about its own axis has one.
+fn rotation(v: &VideoHdr) -> i32 {
+    let Some(roll) = v.roll.filter(|r| r.is_finite() && r.abs() <= 360.0) else {
+        return 0;
+    };
+    if v.projection != 0 || v.yaw_or_pitch {
+        return 0;
+    }
+    match roll.round() as i32 {
+        r if r > 180 => r - 360,
+        r if r < -180 => r + 360,
+        r => r,
+    }
+}
+
+/// The sample aspect ratio of DisplayWidth, DisplayHeight and DisplayUnit, None = not stated. Pixels (unit 0)
+/// default to the picture's own size; centimetres, inches and an aspect ratio (1 to 3) need both values; another
+/// unit (4 = unknown) states nothing (RFC 9559 5.1.4.1.28.12 to .14, and FFmpeg 9.1 by ffprobe).
+fn sample_aspect(v: &VideoHdr) -> Option<(u32, u32)> {
+    let (dw, dh) = match v.display_unit {
+        0 => (
+            v.display_width.unwrap_or(v.width),
+            v.display_height.unwrap_or(v.height),
+        ),
+        1..=3 => (v.display_width?, v.display_height?),
+        _ => return None,
+    };
+    let n = dw as u128 * v.height as u128;
+    let d = dh as u128 * v.width as u128;
+    if n == 0 || d == 0 {
+        return None;
+    }
+    let g = gcd_u128(n, d);
+    Some((u32::try_from(n / g).ok()?, u32::try_from(d / g).ok()?))
 }
 
 /// One TrackEntry, None for a track that is no stream (see [`stream_kind`]): its blocks are skipped as an unknown
@@ -2280,16 +2307,21 @@ fn parse_video(b: &[u8]) -> Result<VideoHdr> {
         match cid {
             id::PIXEL_WIDTH => v.width = ebml::uint(x),
             id::PIXEL_HEIGHT => v.height = ebml::uint(x),
-            id::DISPLAY_WIDTH => v.display_width = Some(ebml::uint(x)),
-            id::DISPLAY_HEIGHT => v.display_height = Some(ebml::uint(x)),
+            id::DISPLAY_WIDTH if !x.is_empty() => v.display_width = Some(ebml::uint(x)),
+            id::DISPLAY_HEIGHT if !x.is_empty() => v.display_height = Some(ebml::uint(x)),
             id::DISPLAY_UNIT => v.display_unit = ebml::uint(x),
             id::FLAG_INTERLACED => v.interlaced = Some(ebml::uint(x)),
             id::FIELD_ORDER => v.field_order = Some(ebml::uint(x)),
             id::PROJECTION => {
                 for p in ebml::children(x) {
                     let (pid, pv) = p?;
-                    if pid == id::PROJECTION_POSE_ROLL {
-                        v.roll = Some(ebml::float(pv));
+                    match pid {
+                        id::PROJECTION_TYPE => v.projection = ebml::uint(pv),
+                        id::PROJECTION_POSE_YAW | id::PROJECTION_POSE_PITCH => {
+                            v.yaw_or_pitch |= ebml::float(pv) != 0.0
+                        }
+                        id::PROJECTION_POSE_ROLL => v.roll = Some(ebml::float(pv)),
+                        _ => {}
                     }
                 }
             }

@@ -334,3 +334,66 @@ fn backward_seek_past_the_last_cue() {
         assert_eq!(landing(&data, &seek_to(0)), (0, 0));
     }
 }
+
+// ---- Picture geometry ----
+
+/// A handle on a file with one 320x180 video track, with these extra Video children.
+fn picture(extra: &[Vec<u8>]) -> Result<Handle> {
+    let v = [uint_el(0xB0, 320), uint_el(0xBA, 180), extra.concat()].concat();
+    let t = tracks_of(&[track(1, 1, Some("V_VP9"), &[el(0xE0, &v)])]);
+    let c = cluster(0, &[simple_block(1, 0, true, &[1; 20])]);
+    try_open(mkv(&[info(1_000_000), t, c]), false)
+}
+
+/// B4: the rotation FFmpeg reports for a ProjectionPoseRoll (ffprobe's "rotation": av_display_rotation_get).
+#[test]
+fn rotation_has_ffmpegs_sign() {
+    let pose = |roll: f64, more: &[Vec<u8>]| {
+        let p = [el(0x7675, &roll.to_be_bytes()), more.concat()].concat();
+        picture(&[el(0x7670, &p)]).unwrap().tracks()[0].rotation
+    };
+    for (roll, want) in [
+        (90.0, 90),
+        (-90.0, -90),
+        (180.0, 180),
+        (-180.0, -180),
+        (270.0, -90),
+        (-270.0, 90),
+        (0.0, 0),
+        (f64::NAN, 0),
+        (1e9, 0),
+    ] {
+        assert_eq!(pose(roll, &[]), want, "{roll}");
+    }
+    assert_eq!(pose(90.0, &[uint_el(0x7671, 0)]), 90);
+    // A 360 degree video, or one turned out of its plane.
+    assert_eq!(pose(90.0, &[uint_el(0x7671, 1)]), 0);
+    assert_eq!(pose(90.0, &[el(0x7674, &10f64.to_be_bytes())]), 0);
+}
+
+/// B2: the aspect ratios ffprobe reports.
+#[test]
+fn display_size_and_unit_give_the_aspect_ratio() {
+    let (dw, dh, unit) = (0x54B0, 0x54BA, 0x54B2);
+    let both = |u: u64| vec![uint_el(dw, 4), uint_el(dh, 3), uint_el(unit, u)];
+    for (extra, want) in [
+        (vec![], (1, 1)),
+        (both(0), (3, 4)),
+        (both(1), (3, 4)),
+        (both(2), (3, 4)),
+        (both(3), (3, 4)),
+        (both(4), (0, 0)),
+        (both(99), (0, 0)),
+        (vec![uint_el(dw, 240)], (3, 4)),
+        (vec![uint_el(dh, 240)], (3, 4)),
+        (vec![el(dw, &[]), uint_el(dh, 240)], (3, 4)),
+        (vec![uint_el(dw, 240), uint_el(unit, 3)], (0, 0)),
+        (vec![uint_el(unit, 1)], (0, 0)),
+        (vec![uint_el(dw, 0), uint_el(dh, 180)], (0, 0)),
+        (vec![uint_el(dw, u64::MAX), uint_el(dh, 1)], (0, 0)),
+    ] {
+        let h = picture(&extra).unwrap();
+        let (c, _) = h.demux.container_video(0).unwrap();
+        assert_eq!((c.sar_num, c.sar_den), want, "{extra:?}");
+    }
+}
