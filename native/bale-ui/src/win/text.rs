@@ -109,6 +109,12 @@ impl TextEngine {
                 )?;
             }
             layout.GetMetrics(&mut metrics)?;
+            if metrics.lineCount <= text.max_lines {
+                // It fits: no ellipsis, not even one a rounding of the last line's box would add to text that ends in
+                // its own "...".
+                layout.SetTrimming(&DWRITE_TRIMMING::default(), None)?;
+                layout.SetMaxHeight(max_height + text.line)?;
+            }
             layout
         };
         let lines = metrics.lineCount.clamp(1, text.max_lines);
