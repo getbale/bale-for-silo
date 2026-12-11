@@ -1424,12 +1424,19 @@ impl Mkv {
                     self.begin_block(ctx, &c, false)?;
                     if let Some(lace) = self.lace.take() {
                         let lace = block.insert(lace);
+                        let mut held = 0usize;
                         for i in 0..lace.sizes.len() {
                             let mem = self.read_payload(ctx, lace.ti, lace.sizes[i])?;
+                            held += mem.as_ref().map_or(0, |m| m.len);
                             let mut p = Packet::new(lace.ti as u32);
                             p.pos = lace.pos as i64;
                             p.data = mem;
                             frames.push(p);
+                            // All frames of a group are in memory at once, so together they get the limit of one
+                            // packet (32 MiB; laces are audio frames, real groups some KiB).
+                            if held > ctx.limits.max_packet_bytes {
+                                return Err(Error::Data);
+                            }
                         }
                     }
                 }

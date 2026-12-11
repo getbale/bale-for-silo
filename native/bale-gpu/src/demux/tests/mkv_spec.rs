@@ -832,3 +832,31 @@ fn a_failed_read_ahead_is_reported() {
     h.close();
     assert_eq!(live.get(), 0);
 }
+
+/// The frames of one BlockGroup are limited together, not only each.
+#[test]
+fn a_block_group_is_limited_as_a_whole() {
+    let limits = Limits {
+        max_packet_bytes: 1000,
+        ..Limits::default()
+    };
+    let parse = |each: usize| {
+        // 16 fixed-size laces.
+        let body = [vec![15u8], vec![7; 16 * each]].concat();
+        let group = |rel, body: &[u8]| block_group(2, rel, 0x04, body, &[]);
+        let data = mkv(&[
+            info(1_000_000),
+            tracks_of(&[video(1, &[]), pcm(2, &[])]),
+            cluster(0, &[group(0, &body)]),
+            cluster(1000, &[simple_block(2, 0, true, &[1; 8])]),
+        ]);
+        let (mut h, live) = open_with(MemSource::new(data, false), limits);
+        let (first, e) = drain(&mut h, &live);
+        let (rest, _) = drain(&mut h, &live);
+        h.close();
+        assert_eq!(live.get(), 0);
+        (first.len(), e, rest.len())
+    };
+    assert_eq!(parse(60), (17, None, 0));
+    assert_eq!(parse(200), (0, Some(Error::Data), 1));
+}
