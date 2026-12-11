@@ -1033,7 +1033,10 @@ impl GridView {
                 &layout,
                 scale,
                 &slots,
-                &item.face,
+                &Face {
+                    keyline: true,
+                    ..item.face.clone()
+                },
                 self.badges.as_ref(),
             )?;
             let slot = self.grid.slot(index);

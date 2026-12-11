@@ -786,6 +786,8 @@ fn parse_item(item: &Value) -> Option<Item> {
                 .and_then(Value::as_u64)
                 .and_then(|n| u32::try_from(n).ok()),
             badges,
+            // The grid view draws its own cards' bar style.
+            keyline: false,
         },
     })
 }
