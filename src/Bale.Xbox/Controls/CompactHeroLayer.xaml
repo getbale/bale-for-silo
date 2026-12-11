@@ -9,7 +9,7 @@
     <Grid.OpacityTransition>
       <ScalarTransition Duration="0:0:0.24" />
     </Grid.OpacityTransition>
-    <Rectangle x:Name="Wash" IsHitTestVisible="False" Fill="{StaticResource SkylineBackground}" />
+    <Rectangle x:Name="Wash" IsHitTestVisible="False" Fill="{StaticResource SkylinePageBackground}" />
     <Grid x:Name="ArtBox" IsHitTestVisible="False" Style="{StaticResource SkylineDetailArtBoxStyle}" />
     <Grid x:Name="InfoViewport">
       <Border>

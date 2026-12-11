@@ -386,19 +386,30 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Theory]
-    [InlineData("MainPage", "Aurora")]
-    [InlineData("ChangeAccountPage", "Aurora")]
-    [InlineData("ProfilesPage", "BackdropScrim")]
-    public void StaticDitheredScrimsKeepTheirXamlFallback(string page, string host)
+    [InlineData("MainPage.xaml.cs", "PageRoot")]
+    [InlineData("ChangeAccountPage.xaml.cs", "PageRoot")]
+    [InlineData("ProfilesPage.xaml.cs", "Root")]
+    [InlineData("ProfileEditorPage.xaml.cs", "Root")]
+    [InlineData("SettingsPage.RowsV2.cs", "Root")]
+    [InlineData("ServerListPage.xaml.cs", "Root")]
+    [InlineData("HomeSectionsPage.xaml.cs", "Root")]
+    public void PagesWithoutArtworkShowTheAccentGradient(string file, string root)
     {
-        var xaml = XDocument.Load(Path.Combine(XboxXamlRoot, page + ".xaml"));
-        var element = xaml.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == host);
-        Assert.Equal("Rectangle", element.Name.LocalName);
-        Assert.Equal("False", (string?)element.Attribute("IsHitTestVisible"));
-        Assert.True(element.Attribute("Fill") is not null
-            || element.Descendants().Any(e => e.Name.LocalName == "LinearGradientBrush"));
-        var source = File.ReadAllText(Path.Combine(XboxSrcRoot, page + ".xaml.cs"));
-        Assert.Contains($"DitheredGradient.Attach({host});", source);
+        // ui-tokens.md §2.2, Accent gradient.
+        Assert.Contains($"AccentGradient.Attach({root});", File.ReadAllText(Path.Combine(XboxSrcRoot, file)));
+        var gradient = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "AccentGradient.cs"));
+        Assert.Contains("showFallback: visible => host.Fill = visible ? LayoutV2.Surface : null", gradient);
+        Assert.Contains("ProfileAccent.Changed -= Show;", gradient);
+    }
+
+    [Fact]
+    public void NoPageSitsOnPureBlackExceptThePlayer()
+    {
+        foreach (var file in Directory.GetFiles(XboxXamlRoot, "*Page.xaml").Where(file => Path.GetFileName(file) != "PlayerPage.xaml"))
+        {
+            var background = (string?)XDocument.Load(file).Root!.Attribute("Background");
+            Assert.True(background is null or "{StaticResource SkylinePageBackground}", $"{Path.GetFileName(file)}: {background}");
+        }
     }
 
     [Fact]
@@ -456,7 +467,7 @@ public sealed class XamlStartupSafetyTests
         Assert.Contains("GradientBitmap.Mode.RadialMask", maskedArt);
 
         var gradientBitmap = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "GradientBitmap.cs"));
-        Assert.Contains("enum Mode : uint { Gradient, Opaque, Mask, RadialMask }", gradientBitmap);
+        Assert.Contains("enum Mode : uint { Gradient, Opaque, Mask, RadialMask, Radial }", gradientBitmap);
 
         // The shared Detail hero and Request Detail use SkylineDetailArtBoxStyle.
         foreach (var page in new[] { "Controls/CompactHeroLayer.xaml", "RequestDetailPage.xaml" })

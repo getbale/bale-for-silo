@@ -9,6 +9,10 @@ internal static class ProfileAccent
     private static readonly Dictionary<string, string?> ServerColors = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, uint> Marks = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, uint> TextColors = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, uint> Backdrops = new(StringComparer.Ordinal);
+
+    /// <summary>The viewer picked another accent.</summary>
+    internal static event Action? Changed;
 
     private static string? PreferenceKey => AppSettings.ProfileScope(Session.Client?.ProfileId) is { } scope
         ? "AccentOverride." + scope : null;
@@ -33,6 +37,7 @@ internal static class ProfileAccent
 
     internal static uint Mark => Derive(Marks, AccentMark.FromServerColor);
     internal static uint Text => Derive(TextColors, AccentMark.TextFromServerColor);
+    internal static uint Backdrop => Derive(Backdrops, AccentMark.BackdropFromServerColor);
 
     private static uint Derive(Dictionary<string, uint> cache, Func<string, uint> derive)
     {
@@ -47,5 +52,6 @@ internal static class ProfileAccent
         var values = ApplicationData.Current.LocalSettings.Values;
         if (SettingsAccent.Normalize(value) is { } accent) values[key] = accent;
         else values.Remove(key);
+        Changed?.Invoke();
     }
 }

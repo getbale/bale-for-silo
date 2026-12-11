@@ -45,6 +45,7 @@ public sealed class RustPortLayoutHelpersDifferentialTests
             Assert.Equal(AccentMarkReference.Parse(hex), AccentMark.Parse(hex));
             Assert.Equal(AccentMarkReference.FromServerColor(hex), AccentMark.FromServerColor(hex));
             Assert.Equal(AccentMarkReference.TextFromServerColor(hex), AccentMark.TextFromServerColor(hex));
+            Assert.True(1.05 / (AccentMarkReference.Luminance(AccentMark.BackdropFromServerColor(hex)) + 0.05) >= 4.5, hex);
         }
     }
 

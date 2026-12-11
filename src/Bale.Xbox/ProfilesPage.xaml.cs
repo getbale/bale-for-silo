@@ -31,7 +31,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     public ProfilesPage()
     {
         InitializeComponent();
-        DitheredGradient.Attach(BackdropScrim);
+        AccentGradient.Attach(Root);
         NavigationCacheMode = NavigationCacheMode.Required;
         _reverify = new(PinPrompt, ViewFor);
         DeletePrompt.Confirmed += OnDeleteConfirmed;

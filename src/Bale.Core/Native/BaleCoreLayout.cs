@@ -471,6 +471,13 @@ internal static unsafe class BaleCoreLayout
             return bale_core_layout_accent_text_from_server_color(ptr, value.Length);
     }
 
+    internal static uint AccentBackdropFromServerColor(string? value)
+    {
+        if (value is null) return bale_core_layout_accent_backdrop_from_server_color(null, -1);
+        fixed (char* ptr = value)
+            return bale_core_layout_accent_backdrop_from_server_color(ptr, value.Length);
+    }
+
     internal static double EdgeRampOpacity(double opaque, double clear, double position) =>
         bale_core_layout_edge_ramp_opacity(opaque, clear, position);
 
@@ -646,6 +653,9 @@ internal static unsafe class BaleCoreLayout
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern uint bale_core_layout_accent_text_from_server_color(char* chars, int length);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern uint bale_core_layout_accent_backdrop_from_server_color(char* chars, int length);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern double bale_core_layout_edge_ramp_opacity(double opaque, double clear, double position);

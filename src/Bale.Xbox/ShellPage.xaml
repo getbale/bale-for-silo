@@ -6,7 +6,7 @@
     xmlns:views="using:Bale.Xbox.Views"
     xmlns:services="using:Bale.Xbox.Services"
     NavigationCacheMode="Required"
-    Background="{StaticResource SkylineBackground}">
+    Background="{StaticResource SkylinePageBackground}">
 
   <Page.Resources>
     <DataTemplate x:Key="LibrarySectionTemplate" x:DataType="views:LibrarySectionChoiceView">

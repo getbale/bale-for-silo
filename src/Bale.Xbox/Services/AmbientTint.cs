@@ -1,4 +1,5 @@
 using System.Numerics;
+using Bale.Core.Layout;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Runtime.CompilerServices;
 using Windows.Graphics.Imaging;
@@ -174,14 +175,15 @@ internal static partial class AmbientTint
         private readonly Compositor _compositor;
         private readonly SpriteVisual _fallback;
         private readonly DitheredGradient _bitmap;
-        private readonly GradientBitmap.Ramp? _baseWash;
+        private static readonly Color PageColor = LayoutV2.FromArgb(LayoutColors.PageBackground);
+        private static readonly GradientBitmap.Ramp PageWash = new(Vector2.Zero, Vector2.One, [new(0, PageColor)]);
         private bool _hasRequest;
         private Color? _tint;
         private readonly CompositionLinearGradientBrush _brush;
         private readonly CubicBezierEasingFunction _easing;
         private bool _hasTint;
 
-        public WashAnimation(FrameworkElement host, LinearGradientBrush? baseWash = null)
+        public WashAnimation(FrameworkElement host)
         {
 #if DEBUG_SERVER
             DebugUiMemory.State.Count(DebugUiCounter.WashCreated);
@@ -205,7 +207,6 @@ internal static partial class AmbientTint
             _fallback = _compositor.CreateSpriteVisual();
             _fallback.RelativeSizeAdjustment = Vector2.One;
             _fallback.Brush = _brush;
-            _baseWash = baseWash is null ? null : GradientBitmap.Ramp.FromXaml(baseWash);
             _bitmap = new DitheredGradient(host, GradientBitmap.Mode.Opaque, _fallback, _easing);
         }
 
@@ -216,15 +217,9 @@ internal static partial class AmbientTint
             var snap = !_hasTint || _bitmap.HasSurface;
             var first = !_hasRequest;
             _hasRequest = true;
-            _fallback.IsVisible = tint.HasValue || _baseWash is null;
-            if (tint is null && _baseWash is { } baseWash)
-            {
-                _bitmap.Show(baseWash);
-                return;
-            }
-            if (first && tint is null) return; // The page background already supplies black.
+            if (first && tint is null) return; // The page background already supplies its colour.
             _hasTint |= tint.HasValue;
-            var target = tint ?? Colors.Black;
+            var target = tint ?? PageColor;
             var stops = new List<GradientBitmap.Stop>(_brush.ColorStops.Count);
             foreach (var stop in _brush.ColorStops)
             {
@@ -244,7 +239,7 @@ internal static partial class AmbientTint
                 stop.StartAnimation(nameof(CompositionColorGradientStop.Color), animation);
                 animation.Dispose();
             }
-            _bitmap.Show(new GradientBitmap.Ramp(_brush.StartPoint, _brush.EndPoint, stops.ToArray()), _baseWash);
+            _bitmap.Show(new GradientBitmap.Ramp(_brush.StartPoint, _brush.EndPoint, stops.ToArray()), PageWash);
         }
 
         public void Dispose()

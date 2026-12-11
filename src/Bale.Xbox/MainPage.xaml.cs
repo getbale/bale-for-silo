@@ -48,7 +48,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     public MainPage()
     {
         InitializeComponent();
-        DitheredGradient.Attach(Aurora);
+        AccentGradient.Attach(PageRoot);
         TvNameText.Text = DeviceIdentity.Current().DeviceName;
         var serverActions = Rail.Attach(ServerActions);
         serverActions.Pin = false;

@@ -59,7 +59,7 @@ public static class AccentMarkReference
         return 0xFF000000 | Blend(16) | Blend(8) | Blend(0);
     }
 
-    private static double Luminance(uint color)
+    public static double Luminance(uint color)
     {
         double Linear(int shift)
         {

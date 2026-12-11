@@ -4,7 +4,6 @@ using Windows.UI.Composition;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Shapes;
 
 namespace Bale.Xbox.Services;
 
@@ -33,14 +32,6 @@ internal sealed partial class DitheredGradient : IUiResource, IDisposable
     private (int Revision, int Width, int Height) _started;
     private int _revision;
     private bool _disposed;
-
-    internal static void Attach(Rectangle rectangle)
-    {
-        if (rectangle.Fill is not LinearGradientBrush fallback) return;
-        var gradient = new DitheredGradient(rectangle, GradientBitmap.Mode.Gradient,
-            showFallback: visible => rectangle.Fill = visible ? fallback : null);
-        gradient.Show(GradientBitmap.Ramp.FromXaml(fallback));
-    }
 
     internal DitheredGradient(FrameworkElement host, GradientBitmap.Mode mode,
         SpriteVisual? fallback = null, CubicBezierEasingFunction? easing = null, Action<bool>? showFallback = null)

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}"
-    Background="{StaticResource SkylineBackground}">
+    Background="{StaticResource SkylinePageBackground}">
 
   <!-- TvSectionBrowseScreen.kt / TvCatalogGrid.kt: the renderer is shared; personal chrome is optional.
        The grid is the Stage 4 MediaGrid (Themes/MediaCards.xaml, Services/MediaGrid): each source picks a MediaGridSpec. -->

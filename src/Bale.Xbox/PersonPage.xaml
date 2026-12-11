@@ -5,7 +5,7 @@
     xmlns:views="using:Bale.Xbox.Views"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}"
-    Background="{StaticResource SkylineBackground}">
+    Background="{StaticResource SkylinePageBackground}">
   <Page.Resources>
     <DataTemplate x:Key="PersonFilterTemplate" x:DataType="views:PersonFilterView">
       <ToggleButton Content="{x:Bind Label, Mode=OneWay}" IsChecked="{x:Bind Selected}" Style="{StaticResource SkylinePersonFilterStyle}" Click="OnFilterClick" Loaded="OnFilterLoaded" />

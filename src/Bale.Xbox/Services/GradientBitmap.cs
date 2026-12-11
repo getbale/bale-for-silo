@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 
 internal static partial class GradientBitmap
 {
-    internal enum Mode : uint { Gradient, Opaque, Mask, RadialMask }
+    internal enum Mode : uint { Gradient, Opaque, Mask, RadialMask, Radial }
 
     [StructLayout(LayoutKind.Sequential)]
     internal readonly struct Stop(float offset, Color color)
@@ -22,13 +22,7 @@ internal static partial class GradientBitmap
         public readonly float A = color.A;
     }
 
-    internal sealed record Ramp(Vector2 Start, Vector2 End, Stop[] Stops)
-    {
-        public static Ramp FromXaml(LinearGradientBrush brush) => new(
-            new((float)brush.StartPoint.X, (float)brush.StartPoint.Y),
-            new((float)brush.EndPoint.X, (float)brush.EndPoint.Y),
-            brush.GradientStops.OrderBy(stop => stop.Offset).Select(stop => new Stop((float)stop.Offset, stop.Color)).ToArray());
-    }
+    internal sealed record Ramp(Vector2 Start, Vector2 End, Stop[] Stops);
 
     internal static (int Width, int Height) PixelSize(FrameworkElement host)
     {
@@ -71,7 +65,10 @@ internal static partial class GradientBitmap
         int width, int height, Mode mode, Ramp top, Ramp? under, CancellationToken cancellation)
     {
         var pixels = new byte[checked(width * height * 4)];
-        if (!Render(width, height, mode, top, under, pixels))
+        var rendered = mode == Mode.Radial
+            ? RenderRadial(width, height, top, pixels)
+            : Render(width, height, mode, top, under, pixels);
+        if (!rendered)
             throw new InvalidOperationException("Invalid gradient bitmap recipe.");
         cancellation.ThrowIfCancellationRequested();
 
@@ -91,6 +88,24 @@ internal static partial class GradientBitmap
             stream.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// An opaque elliptical gradient (Start = centre, End = radii). The native renderer draws ellipses only as alpha
+    /// masks, so each colour channel is drawn as a mask and copied over: its levels are dithered like any gradient's.
+    /// </summary>
+    private static bool RenderRadial(int width, int height, Ramp ramp, byte[] pixels)
+    {
+        var mask = new byte[pixels.Length];
+        for (var channel = 0; channel < 3; channel++)
+        {
+            var stops = Array.ConvertAll(ramp.Stops, stop => new Stop(stop.Offset, Color.FromArgb(
+                (byte)(channel == 0 ? stop.B : channel == 1 ? stop.G : stop.R), 0, 0, 0)));
+            if (!Render(width, height, Mode.RadialMask, ramp with { Stops = stops }, null, mask)) return false;
+            for (var i = 0; i < pixels.Length; i += 4) pixels[i + channel] = mask[i + 3];
+        }
+        for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        return true;
     }
 
     [StructLayout(LayoutKind.Sequential)]

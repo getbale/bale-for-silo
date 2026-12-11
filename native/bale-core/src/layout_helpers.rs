@@ -115,6 +115,47 @@ pub fn accent_text_from_server_color(chars: Option<&[u16]>) -> u32 {
     derive_accent(chars.and_then(accent_parse_utf16), 4.5, true)
 }
 
+const BACKDROP_MAX_SATURATION: f64 = 0.7;
+const BACKDROP_MIN_VALUE: f64 = 0.45;
+const BACKDROP_MAX_VALUE: f64 = 0.8;
+const BACKDROP_CONTRAST: f64 = 4.5;
+
+/// The accent backdrop (ui-tokens.md §2.2): the accent's hue with its saturation and brightness clamped, mixed toward
+/// the page colour until white text on it reaches 4.5:1.
+pub fn accent_backdrop_from_server_color(chars: Option<&[u16]>) -> u32 {
+    let accent = chars.and_then(accent_parse_utf16).unwrap_or(ACCENT_DEFAULT);
+    let channel = |shift: u32| ((accent >> shift) & 0xFF) as f64 / 255.0;
+    let (r, g, b) = (channel(16), channel(8), channel(0));
+    let max = max_dotnet(r, max_dotnet(g, b));
+    let range = max - min_dotnet(r, min_dotnet(g, b));
+    // Hue in sixths of the circle.
+    let sixths = if range == 0.0 {
+        0.0
+    } else if r == max {
+        ((g - b) / range).rem_euclid(6.0)
+    } else if g == max {
+        2.0 + (b - r) / range
+    } else {
+        4.0 + (r - g) / range
+    };
+    let saturation = if max == 0.0 { 0.0 } else { range / max };
+    let saturation = min_dotnet(saturation, BACKDROP_MAX_SATURATION);
+    let value = clamp_dotnet(max, BACKDROP_MIN_VALUE, BACKDROP_MAX_VALUE);
+    // HSV to RGB by each channel's distance from its own hue.
+    let encode = |offset: f64, shift: u32| -> u32 {
+        let k = (offset + sixths).rem_euclid(6.0);
+        let fall = clamp_dotnet(min_dotnet(k, 4.0 - k), 0.0, 1.0);
+        ((value * (1.0 - saturation * fall) * 255.0).round_ties_even() as u32) << shift
+    };
+    let clamped = 0xFF00_0000 | encode(5.0, 16) | encode(3.0, 8) | encode(1.0, 0);
+
+    let white = luminance(TEXT_PRIMARY) + 0.05;
+    (0..=ACCENT_STEPS)
+        .map(|step| mix_argb(clamped, PAGE_BACKGROUND, step as f64 / ACCENT_STEPS as f64))
+        .find(|&candidate| white / (luminance(candidate) + 0.05) >= BACKDROP_CONTRAST)
+        .unwrap_or(PAGE_BACKGROUND)
+}
+
 // ---- EdgeFadeMask ----
 
 #[repr(C)]

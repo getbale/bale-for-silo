@@ -44,7 +44,7 @@ public sealed partial class BackBar : UserControl
         // Page dialogs and popovers retain their z-order above the bar.
         var index = page switch
         {
-            SettingsPage => 1,
+            SettingsPage => 2, // Above the accent gradient and the page frame.
             DetailPage => root.Children.ToList().FindIndex(child => child is DetailActionPopover),
             PersonPage or ServerListPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
             _ => root.Children.Count,

@@ -20,7 +20,7 @@ public sealed partial class PageFrame
 #if DEBUG_SERVER
         if (!ReferenceEquals(Window.Current?.Content, this)) return;
 
-        Background ??= new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Black);
+        Background ??= LayoutV2.Surface;
         var previous = _current?.Child;
         _compactFade = (previous is ShellPage && navigation.Content is DetailPage)
             || (previous is DetailPage && navigation.Content is ShellPage);

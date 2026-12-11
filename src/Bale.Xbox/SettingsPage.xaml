@@ -5,7 +5,7 @@
     xmlns:controls="using:Bale.Xbox.Controls"
     NavigationCacheMode="Required"
     FontFamily="{StaticResource SkylineFont}"
-    Background="{StaticResource SkylineBackground}">
+    Background="{StaticResource SkylinePageBackground}">
   <!-- TvSettingsScreen.kt: this is an outer-frame route, not content beneath the top menu. -->
   <Grid x:Name="Root" PreviewKeyDown="OnPreviewKeyDown" PreviewKeyUp="OnPreviewKeyUp">
     <Border x:Name="SubtitlePreview" Style="{StaticResource SkylineSettingsSubtitlePreviewStyle}" Visibility="Collapsed" />

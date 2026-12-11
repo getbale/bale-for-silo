@@ -167,6 +167,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _hint.VerticalAlignment = VerticalAlignment.Top;
         _hint.Margin = new Thickness(Tokens.ContentLeft, Layout.HintTop, Tokens.Platform.Width - Tokens.ContentRight, 0);
         Root.Children.Insert(4, _hint);
+        AccentGradient.Attach(Root);
 
         // Row options and the Add row list: a panel on the page's overlay layer, at the row's (or pill's) right end.
         _panel.Width = Layout.OptionsWidth;

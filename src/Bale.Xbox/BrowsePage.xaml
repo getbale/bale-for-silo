@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     xmlns:views="using:Bale.Xbox.Views"
-    Background="{StaticResource SkylineBackground}">
+    Background="{StaticResource SkylinePageBackground}">
 
   <Page.Resources>
     <DataTemplate x:Key="RowTemplate" x:DataType="views:RowView">
