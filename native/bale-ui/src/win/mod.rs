@@ -8,6 +8,7 @@ pub mod home;
 mod motion;
 pub mod narrator;
 mod pictures;
+mod rows;
 pub mod sample;
 mod search;
 mod slot;

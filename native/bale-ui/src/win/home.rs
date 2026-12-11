@@ -19,12 +19,13 @@ use windows_core::{Interface, Result};
 use windows_future::AsyncActionCompletedHandler;
 use windows_numerics::Vector2;
 
-use super::card::{CardView, Rings};
+use super::card::CardView;
 use super::entry;
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::narrator;
 use super::pictures::{Loader, UploadBudget};
+use super::rows::{Fading, RowView};
 use super::search::SearchView;
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
 use super::text::{Font, Text};
@@ -119,22 +120,6 @@ pub struct Where {
 enum Target {
     Card(usize, usize),
     Backdrop(usize, usize),
-}
-
-/// Content that crossfades: the newest layer on top, older ones until the fade has ended.
-struct Fading {
-    parent: ContainerVisual,
-    layers: Vec<(u64, ContainerVisual, Vec<Drawn>)>,
-    batch: Option<CompositionScopedBatch>,
-}
-
-struct RowView {
-    visual: ContainerVisual,
-    strip: ContainerVisual,
-    rings: Rings,
-    focused: Option<usize>,
-    cards: BTreeMap<usize, CardView>,
-    _heading: Drawn,
 }
 
 struct TabView {
@@ -888,7 +873,7 @@ impl HomeView {
                     .card()
                     .filter(|card| active && card.0 == row)
                     .map(|card| card.1);
-                view.set_focus(gfx, motion, &layout, shape, scale, focused)?;
+                view.set_focus(gfx, motion, slots(&layout, shape), scale, focused)?;
             }
             if searching {
                 return scene.bar.show(motion, None, page.tab());
@@ -925,7 +910,7 @@ impl HomeView {
             let view = match scene.rows.entry(row) {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    let view = RowView::new(gfx, &layout, scale, data)?;
+                    let view = RowView::new(gfx, &layout, scale, &data.title, slots)?;
                     view.visual.SetOffset(point(0.0, px(page.top(row))))?;
                     let x = -px(rail_offset(&layout, page, row, data.shape));
                     view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
@@ -1174,123 +1159,6 @@ impl HomeView {
             return Ok(());
         };
         card.pulse(&self.motion, slots, scene.scale)
-    }
-}
-
-impl Fading {
-    fn new(compositor: &Compositor) -> Result<Self> {
-        Ok(Self {
-            parent: compositor.CreateContainerVisual()?,
-            layers: Vec::new(),
-            batch: None,
-        })
-    }
-
-    /// Fades `drawn` in over what is shown; `out` fades that out as well (text, which the new layer doesn't cover).
-    /// The first content appears at once. `ended` gets the new layer's id on the UI thread.
-    fn show(
-        &mut self,
-        gfx: &Graphics,
-        motion: &Motion,
-        drawn: Vec<Drawn>,
-        out: bool,
-        ms: u64,
-        ended: impl Fn(u64) + Send + 'static,
-    ) -> Result<()> {
-        let layer = gfx.compositor.CreateContainerVisual()?;
-        for item in &drawn {
-            layer.Children()?.InsertAtTop(&item.visual)?;
-        }
-        self.parent.Children()?.InsertAtTop(&layer)?;
-        let id = self.layers.last().map_or(0, |(id, ..)| id + 1);
-        if !self.layers.is_empty() {
-            layer.SetOpacity(0.0)?;
-            let old = &self.layers;
-            self.batch = Some(motion.batch(
-                || {
-                    motion.fade(&layer.cast()?, 1.0, ms)?;
-                    if out {
-                        for (_, visual, _) in old {
-                            motion.fade(&visual.cast()?, 0.0, ms)?;
-                        }
-                    }
-                    Ok(())
-                },
-                move || ended(id),
-            )?);
-        }
-        self.layers.push((id, layer, drawn));
-        Ok(())
-    }
-
-    /// Layer `id` is fully shown: the ones under it go.
-    fn ended(&mut self, id: u64) -> Result<()> {
-        // A layer whose own fade-in was replaced by a fade-out ends too; only the newest covers the others.
-        if self.layers.last().is_none_or(|(newest, ..)| *newest != id) {
-            return Ok(());
-        }
-        let parent = self.parent.Children()?;
-        for (_, visual, _) in self.layers.drain(..self.layers.len() - 1) {
-            parent.Remove(&visual)?;
-        }
-        Ok(())
-    }
-}
-
-impl RowView {
-    fn new(gfx: &Graphics, layout: &Layout, scale: f32, row: &Row) -> Result<Self> {
-        let px = |epx: f32| (epx * scale).round();
-        let visual = gfx.compositor.CreateContainerVisual()?;
-        let heading = gfx.text(&Text {
-            text: &row.title,
-            font: Font::Semibold,
-            size: layout.heading.size * scale,
-            line: px(layout.heading.line),
-            color: color::PRIMARY,
-            max_width: px(layout.content_right - layout.content_left),
-            max_lines: 1,
-            spacing: 0.0,
-        })?;
-        heading.place(px(layout.content_left), 0.0)?;
-        visual.Children()?.InsertAtTop(&heading.visual)?;
-        let strip = gfx.compositor.CreateContainerVisual()?;
-        visual.Children()?.InsertAtTop(&strip)?;
-        let rings = Rings::new(gfx, &strip, layout, scale, slots(layout, row.shape))?;
-        Ok(Self {
-            rings,
-            visual,
-            strip,
-            focused: None,
-            cards: BTreeMap::new(),
-            _heading: heading,
-        })
-    }
-
-    /// Moves the ring and the bright caption to `focused`.
-    fn set_focus(
-        &mut self,
-        gfx: &Graphics,
-        motion: &Motion,
-        layout: &Layout,
-        shape: Shape,
-        scale: f32,
-        focused: Option<usize>,
-    ) -> Result<()> {
-        if self.focused == focused {
-            return Ok(());
-        }
-        let px = |epx: f32| (epx * scale).round();
-        if let Some(card) = self.focused.and_then(|old| self.cards.get(&old)) {
-            card.set_focused(gfx, motion, false)?;
-        }
-        let slots = slots(layout, shape);
-        let at = focused.map(|new| (px(slots.left + new as f32 * slots.pitch), 0.0));
-        self.rings.show(motion, at)?;
-        if let Some(card) = focused.and_then(|new| self.cards.get(&new)) {
-            card.set_focused(gfx, motion, true)?;
-        }
-        self.focused = focused;
-        Ok(())
     }
 }
 
