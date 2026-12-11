@@ -397,3 +397,39 @@ fn display_size_and_unit_give_the_aspect_ratio() {
         assert_eq!((c.sar_num, c.sar_den), want, "{extra:?}");
     }
 }
+
+// ---- Left to libavformat ----
+
+/// B6, B14, B17 and cropping: the open fails as unsupported, and only then.
+#[test]
+fn files_with_unsupported_features_are_refused() {
+    let file = |entry: Vec<u8>| {
+        let t = tracks_of(&[video(1, &[]), entry]);
+        let c = cluster(0, &[simple_block(1, 0, true, &[1; 20])]);
+        open_error(mkv(&[info(1_000_000), t, c]), false)
+    };
+    let scale = |x: f64| el(0x23314F, &x.to_be_bytes());
+    let no = Some(Error::Unsupported);
+    for (entry, want) in [
+        (track(2, 1, Some("V_PRORES"), &[]), no),
+        (track(2, 17, Some("D_WEBVTT/SUBTITLES"), &[]), no),
+        (track(2, 17, Some("S_TEXT/WEBVTT"), &[]), None),
+        (track(2, 17, Some("S_TEXT/UTF8"), &[scale(2.0)]), no),
+        (track(2, 17, Some("S_TEXT/UTF8"), &[scale(1.0)]), None),
+        (
+            track(2, 17, Some("S_TEXT/UTF8"), &[el(0x23314F, &[])]),
+            None,
+        ),
+        // A track that is no stream doesn't matter.
+        (track(2, 18, Some("V_PRORES"), &[scale(2.0)]), None),
+    ] {
+        assert_eq!(file(entry.clone()), want, "{entry:?}");
+    }
+    for crop in [0x54AA, 0x54BB, 0x54CC, 0x54DD] {
+        assert_eq!(picture(&[uint_el(crop, 2)]).err(), no);
+        assert_eq!(picture(&[uint_el(crop, 0)]).err(), None);
+        // Only a video track's crop counts.
+        let v = el(0xE0, &uint_el(crop, 2));
+        assert_eq!(file(track(2, 17, Some("S_TEXT/UTF8"), &[v])), None);
+    }
+}

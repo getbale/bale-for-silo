@@ -62,10 +62,15 @@ mod id {
     pub const CODEC_PRIVATE: u32 = 0x63A2;
     pub const CODEC_DELAY: u32 = 0x56AA;
     pub const SEEK_PRE_ROLL: u32 = 0x56BB;
+    pub const TRACK_TIMESTAMP_SCALE: u32 = 0x23314F;
     pub const VIDEO: u32 = 0xE0;
     pub const AUDIO: u32 = 0xE1;
     pub const PIXEL_WIDTH: u32 = 0xB0;
     pub const PIXEL_HEIGHT: u32 = 0xBA;
+    pub const PIXEL_CROP_BOTTOM: u32 = 0x54AA;
+    pub const PIXEL_CROP_TOP: u32 = 0x54BB;
+    pub const PIXEL_CROP_LEFT: u32 = 0x54CC;
+    pub const PIXEL_CROP_RIGHT: u32 = 0x54DD;
     pub const DISPLAY_WIDTH: u32 = 0x54B0;
     pub const DISPLAY_HEIGHT: u32 = 0x54BA;
     pub const DISPLAY_UNIT: u32 = 0x54B2;
@@ -195,6 +200,7 @@ struct VideoHdr {
     max_fall: Option<u64>,
     /// R x,y, G x,y, B x,y, white x,y, luminance max, min.
     mastering: [Option<f64>; 10],
+    cropped: bool,
     projection: u64,
     yaw_or_pitch: bool,
     roll: Option<f64>,
@@ -2146,6 +2152,8 @@ fn sample_aspect(v: &VideoHdr) -> Option<(u32, u32)> {
 
 /// One TrackEntry, None for a track that is no stream (see [`stream_kind`]): its blocks are skipped as an unknown
 /// track's.
+///
+/// [`Error::Unsupported`] = the file has something only libavformat handles: the whole open is left to it.
 fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
     let (mut track_type, mut codec_id) = (0, String::new());
     for c in ebml::children(b) {
@@ -2159,6 +2167,10 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
     let Some(kind) = stream_kind(track_type, &codec_id) else {
         return Ok(None);
     };
+    // Frames stored without their header (the ProRes frame atom) or in a shape of their own (WebVTT in WebM).
+    if codec_id == "V_PRORES" || codec_id.starts_with("D_WEBVTT") {
+        return Err(Error::Unsupported);
+    }
     let mut t = MkvTrack {
         number: 0,
         kind,
@@ -2200,6 +2212,9 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
             id::LANGUAGE => t.language = Some(ebml::string(v)),
             id::CODEC_PRIVATE => t.codec_private = v.to_vec(),
             id::CODEC_DELAY => t.codec_delay_ns = ebml::uint(v).min(1 << 50),
+            id::TRACK_TIMESTAMP_SCALE if !v.is_empty() && ebml::float(v) != 1.0 => {
+                return Err(Error::Unsupported);
+            }
             id::SEEK_PRE_ROLL => t.seek_preroll_ns = ebml::uint(v).min(1 << 50),
             id::VIDEO => t.video = Some(parse_video(v)?),
             id::AUDIO => {
@@ -2296,6 +2311,10 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
         }
     } else {
         t.video = t.video.filter(|_| t.kind == Kind::Video);
+        // bale_demux has no cropping to report.
+        if t.video.as_ref().is_some_and(|v| v.cropped) {
+            return Err(Error::Unsupported);
+        }
     }
     Ok(Some(t))
 }
@@ -2307,6 +2326,10 @@ fn parse_video(b: &[u8]) -> Result<VideoHdr> {
         match cid {
             id::PIXEL_WIDTH => v.width = ebml::uint(x),
             id::PIXEL_HEIGHT => v.height = ebml::uint(x),
+            id::PIXEL_CROP_BOTTOM
+            | id::PIXEL_CROP_TOP
+            | id::PIXEL_CROP_LEFT
+            | id::PIXEL_CROP_RIGHT => v.cropped |= ebml::uint(x) != 0,
             id::DISPLAY_WIDTH if !x.is_empty() => v.display_width = Some(ebml::uint(x)),
             id::DISPLAY_HEIGHT if !x.is_empty() => v.display_height = Some(ebml::uint(x)),
             id::DISPLAY_UNIT => v.display_unit = ebml::uint(x),
