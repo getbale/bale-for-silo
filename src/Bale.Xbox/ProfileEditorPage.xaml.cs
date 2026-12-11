@@ -1,70 +1,69 @@
-using Bale.Xbox.Controls;
 using Bale.Core.Api.Models;
 using Bale.Core.Auth;
+using Bale.Core.Layout;
 using Bale.Core.Profiles;
+using Bale.Core.Settings;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using Windows.Foundation;
-using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Automation;
-using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
 
-/// <summary>TvProfileForm.kt, TvCreateProfileViewModel.kt and TvEditProfileViewModel.kt.</summary>
+/// <summary>New profile and Edit profile.</summary>
 public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFocus
 {
-    private readonly Rail _stylesRail;
-    private readonly Rail _ratingsRail;
-    private readonly Rail _librariesRail;
+    private const string AnyRating = "any";
+    private const string AllLibraries = "";
     private readonly ProfileManagementPrompt _reverify;
+    private readonly FieldKeyboard _keyboard;
+    private readonly OptionPanel _options;
+    // The picture can depend on the name (Initials): load it once typing pauses, not for each letter.
+    private readonly DispatcherTimer _pictureDelay = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private ProfileEditorNavigation? _request;
     private ProfileNavigation? _household;
     private ProfileForm _form = new();
     private IReadOnlyList<Profile> _profiles = [];
-    private List<ProfileChoiceView> _styles = [];
-    private List<ProfileChoiceView> _ratings = [];
-    private List<ProfilePresetView> _presets = [];
-    private List<ProfileLibraryView> _libraries = [];
+    private IReadOnlyList<UserLibrary> _libraries = [];
     private IReadOnlySet<string>? _assignable;
     private CancellationTokenSource? _lifetime;
     private Control? _lastFocus;
-    private int _lastAvatar;
+    private Uri? _pictureUrl;
+    private ImageSource? _pictureImage;
+    private string? _error;
     private bool _active;
+    private bool _filling;
     private bool _saving;
-    private bool _editingPin;
+    private bool _deleting;
+    private bool _choosingPin;
     private bool _loadingLibraries;
     private bool _librariesLoaded;
     private string? _librariesError;
     internal bool IsProfilePreview => _household?.IsPreview == true;
     private bool IsCurrent => _active && _household is { } household
         && (household.IsPreview || ReferenceEquals(Session.Client?.Profiles, household.Repository));
+    private bool IsBusy => _saving || _deleting;
 
     public ProfileEditorPage()
     {
         InitializeComponent();
+        BuildLayout();
         AccentGradient.Attach(Root);
-        _stylesRail = Rail.Attach(Styles);
-        _ratingsRail = Rail.Attach(Ratings);
-        _librariesRail = Rail.Attach(LibraryModes);
-        _stylesRail.Pin = _ratingsRail.Pin = _librariesRail.Pin = false;
-        _stylesRail.EntryItem = () => _styles.FirstOrDefault(style => style.Selected);
-        _ratingsRail.EntryItem = () => _ratings.FirstOrDefault(rating => rating.Selected);
-        _librariesRail.EntryItem = () => _form.Access.LibraryRestrictionsEnabled ? ChooseLibraries : AllLibraries;
+        _keyboard = new(ColumnLayout);
+        _options = new(Root, ButtonTemplateSource.Template, FocusTarget);
         _reverify = new(PinPrompt, profile => new ProfileView(profile, ProfileAvatars.ImageUrl(profile.AvatarUrl, _household!.ResolveAvatar)));
-        TextPrompt.Confirmed += OnTextConfirmed;
-        foreach (var (button, label) in new (Button, TextBlock)[] {
-            (CancelButton, CancelLabel), (ShuffleButton, ShuffleLabel), (RemovePinButton, RemovePinLabel), (RetryLibraries, RetryLibrariesLabel) })
+        PinPrompt.PinEntered += OnPinChosen;
+        PinPrompt.Dismissed += () => { if (_choosingPin) ClosePinPad(); };
+        DeletePrompt.Confirmed += OnDeleteConfirmed;
+        DeletePrompt.Dismissed += RestoreFocus;
+        _pictureDelay.Tick += (_, _) =>
         {
-            // The Focused state inks the ContentPresenter black, but each icon binds to its label's
-            // own Foreground, which inheritance doesn't change: set it so the glyph flips with the text
-            // (TvHeroActionPill.kt draws icon and label in one content color).
-            button.GotFocus += (_, _) => label.Foreground = new SolidColorBrush(Colors.Black);
-            button.LostFocus += (_, _) => label.ClearValue(TextBlock.ForegroundProperty);
-        }
+            _pictureDelay.Stop();
+            if (_active) ShowPicture();
+        };
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs args)
@@ -72,21 +71,26 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         base.OnNavigatedTo(args);
         if (args.Parameter is not ProfileEditorNavigation request) return;
         _active = true;
+        _request = request;
         _household = request.Household;
         var lifetime = _lifetime = new();
+        _keyboard.Attach();
         _reverify.Activate(_household.Repository.Management);
-        _form = new(request.Profile);
+        // Back from the picture page keeps the half-filled form.
+        var draft = args.NavigationMode == NavigationMode.Back ? request.Draft : null;
+        request.Draft = null;
+        _form = draft ?? new(request.Profile);
         SetupForm();
         _ = LoadLibrariesAsync();
-        if (request.Profile is not null)
-        {
-            ShowLoadingFields(true);
-        }
+        var loading = request.Profile is not null && draft is null;
+        _lastFocus = draft is null ? NameBox : ChangePictureButton;
+        if (loading) ShowLoadingFields(true);
+        else RestoreFocus();
         try
         {
             _profiles = await _household.Repository.ListAsync(lifetime.Token);
             if (!IsCurrent) return;
-            if (request.Profile is { } selected)
+            if (loading && request.Profile is { } selected)
             {
                 if (_profiles.FirstOrDefault(profile => profile.Id == selected.Id) is { } loaded)
                 {
@@ -101,14 +105,14 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         {
             Log.Error("Profile editor load", ex);
             // Create's duplicate pre-check is best effort; the server still enforces uniqueness.
-            if (IsCurrent && request.Profile is not null) SetError(ProfileRepository.ErrorMessage(ex, "Failed to load profile"));
+            if (IsCurrent && loading) SetError(ProfileRepository.ErrorMessage(ex, "Failed to load profile"));
         }
         finally
         {
-            if (IsCurrent)
+            if (IsCurrent && loading)
             {
                 ShowLoadingFields(false);
-                FocusRetry.Until(Styles, () => !IsCurrent || _stylesRail.Focus());
+                RestoreFocus();
             }
         }
     }
@@ -117,100 +121,206 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     {
         _active = false;
         _lifetime?.Cancel();
+        _pictureDelay.Stop();
+        _keyboard.Detach();
+        _options.Close(restore: false);
         _reverify.Deactivate();
-        if (args.SourcePageType != typeof(ProfilesPage)) _household?.Repository.Management.End();
-        TextPrompt.Hide(restoreFocus: false);
+        // The picture page comes back here, so it keeps the household unlocked.
+        if (args.SourcePageType != typeof(ProfilesPage) && args.SourcePageType != typeof(ProfilePicturePage))
+            _household?.Repository.Management.End();
+        _choosingPin = false;
         PinPrompt.Hide(restoreFocus: false);
+        DeletePrompt.Hide();
         ShowLoadingFields(false);
         base.OnNavigatedFrom(args);
     }
 
     private void SetupForm()
     {
-        Title.Text = _form.IsEditing ? "Edit Profile" : "New Profile";
-        Subtitle.Text = _form.IsEditing ? "Pick a look and update this profile." : "Pick a look and give it a name.";
-        SubmitLabel.Text = _form.IsEditing ? "Save Changes" : "Create Profile";
-        CancelButton.Visibility = _form.IsEditing ? Visibility.Collapsed : Visibility.Visible;
-        _styles = ProfileAvatarPresets.Styles.Select(style => new ProfileChoiceView(style.Id, style.Label)).ToList();
-        Styles.ItemsSource = _styles;
-        _ratings = ProfileAccessLimits.RatingOptions(_form.Access.MaxContentRating).Select(rating => new ProfileChoiceView(rating, rating ?? "Any")).ToList();
-        Ratings.ItemsSource = _ratings;
-        PopulatePresets();
-        RefreshIdentity();
-        RefreshAccess();
+        Title.Text = _form.IsEditing ? "Edit profile" : "New profile";
+        _save.Text = SaveLabel;
+        DeleteButton.Visibility = _form.IsEditing && _request?.Profile is { } profile && ProfileManagementGate.CanDelete(profile)
+            ? Visibility.Visible : Visibility.Collapsed;
+        _filling = true;
+        NameBox.Text = _form.Name;
+        _filling = false;
+        ShowName();
+        ShowPicture();
+        ShowAccess();
     }
 
-    private void PopulatePresets()
+    private string SaveLabel => _form.IsEditing ? "Save" : "Create profile";
+
+    private void ShowName()
     {
-        var initials = _form.AvatarStyleId == "initials";
-        InitialsHint.Visibility = initials ? Visibility.Visible : Visibility.Collapsed;
-        Avatars.Visibility = ShuffleButton.Visibility = initials ? Visibility.Collapsed : Visibility.Visible;
-        _presets = ProfileAvatarPresets.Batch(_form.AvatarStyleId, _form.AvatarBatch).Select(preset => new ProfilePresetView(preset)).ToList();
-        Avatars.ItemsSource = _presets;
-        _lastAvatar = Math.Max(0, _presets.FindIndex(preset => preset.Preset.Seed == _form.ActivePresetSeed));
+        var named = !string.IsNullOrWhiteSpace(_form.Name);
+        CardName.Text = named ? _form.Name : "Name";
+        CardName.Foreground = named ? LayoutV2.White : LayoutV2.CaptionColor;
+        _save.Ready = named;
     }
 
-    private void RefreshIdentity()
+    private void ShowPicture()
     {
-        foreach (var style in _styles) style.Update(style.Key == _form.AvatarStyleId);
-        foreach (var preset in _presets) preset.Update(_form.ActivePresetSeed);
-        PreviewName.Text = string.IsNullOrWhiteSpace(_form.Name) ? "Your Name" : _form.Name;
-        var tint = ProfileAvatarPresets.PreviewTint(PreviewName.Text, _form.EffectiveAvatar);
-        PreviewArt.Background = new SolidColorBrush(Color.FromArgb((byte)(tint >> 24), (byte)(tint >> 16), (byte)(tint >> 8), (byte)tint));
-        PreviewHint.Visibility = string.IsNullOrWhiteSpace(_form.Name) ? Visibility.Visible : Visibility.Collapsed;
-        PreviewInitial.Text = string.IsNullOrWhiteSpace(_form.Name) ? "Y" : _form.Name[..1].ToUpperInvariant();
-        var url = ProfileAvatars.ImageUrl(_form.PreviewAvatarUrl, _household!.ResolveAvatar)
-            ?? ProfileAvatarPresets.Parse(_form.EffectiveAvatar)?.ImageUrl;
-        PreviewImage.ImageSource = url is null ? null : ProfileView.AvatarImage(url, 140);
-        PinBadge.Visibility = RemovePinButton.Visibility = _form.PinEnabled ? Visibility.Visible : Visibility.Collapsed;
-        NameField.Content = string.IsNullOrEmpty(_form.Name) ? "Profile name" : _form.Name;
-        NameField.Foreground = new SolidColorBrush(Color.FromArgb(string.IsNullOrEmpty(_form.Name) ? (byte)107 : (byte)224, 255, 255, 255));
-        PinField.Content = _form.Pin.Length > 0 ? new string('•', _form.Pin.Length)
-            : _form.IsEditing ? "New 4-Digit PIN (leave blank to keep)" : "4-Digit PIN";
-        PinField.Foreground = new SolidColorBrush(Color.FromArgb(_form.Pin.Length == 0 ? (byte)107 : (byte)224, 255, 255, 255));
+        var tint = ProfileAvatarPresets.PreviewTint(_form.Name, _form.EffectiveAvatar);
+        var url = _household!.PictureUrl(_form);
+        var image = url is null ? null : url == _pictureUrl ? _pictureImage
+            : ProfileView.AvatarImage(url, (int)ProfilesLayout.Xbox.EditorPictureSize);
+        _pictureUrl = url;
+        _pictureImage = image;
+        _picture.Show(new SolidColorBrush(LayoutV2.FromArgb(tint)),
+            string.IsNullOrWhiteSpace(_form.Name) ? string.Empty : _form.Name[..1].ToUpperInvariant(), image);
     }
 
-    private void RefreshAccess()
+    private void ShowAccess()
     {
         var access = _form.Access;
-        foreach (var rating in _ratings) rating.Update(rating.Key == access.MaxContentRating,
-            rating.Key is { } value && ProfileAccessLimits.UnderCeiling(value, access.MaxContentRating));
-        RatingCaption.Text = ProfileAccessLimits.RatingCaption(access.MaxContentRating);
-        AllLibraries.IsChecked = !access.LibraryRestrictionsEnabled;
-        ChooseLibraries.IsChecked = access.LibraryRestrictionsEnabled;
-        RestrictedLibraries.Visibility = access.LibraryRestrictionsEnabled ? Visibility.Visible : Visibility.Collapsed;
-        ChildBadge.Visibility = access.IsChild ? Visibility.Visible : Visibility.Collapsed;
-        SwitchTrack.Background = new SolidColorBrush(Color.FromArgb(access.IsChild ? (byte)255 : (byte)51, 255, 255, 255));
-        SwitchThumb.Fill = new SolidColorBrush(access.IsChild ? Colors.Black : Colors.White);
-        SwitchThumb.HorizontalAlignment = access.IsChild ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        AutomationProperties.SetItemStatus(ChildSwitch, access.IsChild ? "On" : "Off");
-        foreach (var library in _libraries) library.Update(access.AllowedLibraryIds);
-        UpdateSegmentWidths();
+        SetValue(PinRow, _pinValue, OnOff(_form.PinEnabled));
+        SetValue(KidsRow, _kidsValue, OnOff(access.IsChild));
+        SetValue(RatingRow, _ratingValue, access.MaxContentRating ?? "Any");
+        SetValue(LibrariesRow, _librariesValue, _librariesError is not null && !_loadingLibraries ? "Try again"
+            : !_librariesLoaded ? "Loading…"
+            : !access.LibraryRestrictionsEnabled ? "All"
+            : $"{_libraries.Count(library => access.AllowedLibraryIds.Contains(library.Id!))} of {_libraries.Count}");
+        ShowDescription();
+
+        static string OnOff(bool on) => on ? "On" : "Off";
+    }
+
+    /// <summary>The focused row's description. An error takes its place until something changes.</summary>
+    private void ShowDescription()
+    {
+        Description.Foreground = _error is null ? DescriptionInk : ErrorInk;
+        Description.Text = _error
+            ?? (ReferenceEquals(_lastFocus, PinRow) ? "Asks for a 4-digit PIN before this profile opens."
+            : ReferenceEquals(_lastFocus, KidsRow) ? "Limits this profile to kid-friendly ratings and the libraries you choose."
+            : ReferenceEquals(_lastFocus, RatingRow) ? ProfileAccessLimits.RatingCaption(_form.Access.MaxContentRating)
+            : ReferenceEquals(_lastFocus, LibrariesRow) ? LibrariesDescription()
+            : string.Empty);
+
+        string LibrariesDescription() => _librariesError ?? (_librariesLoaded && _libraries.Count == 0
+            ? "No libraries are available to assign." : "Choose which libraries this profile can watch.");
+    }
+
+    private void SetError(string? error)
+    {
+        _error = error;
+        ShowDescription();
+    }
+
+    private void OnNameChanged(object sender, TextChangedEventArgs args)
+    {
+        if (_filling) return;
+        _form.Name = NameBox.Text.Trim();
+        SetError(null);
+        ShowName();
+        _pictureDelay.Stop();
+        _pictureDelay.Start();
+    }
+
+    private void OnPinClick(object sender, RoutedEventArgs args)
+    {
+        if (IsBusy) return;
+        if (!_form.PinEnabled)
+        {
+            OpenPinPad();
+            return;
+        }
+        _options.ShowChoices(PinRow, new("PIN", (SettingsChoice[])[new("change", "Change PIN"), new("remove", "Remove PIN")], null),
+            SettingsTextV2.ChoiceHint, choice =>
+            {
+                if (choice == "change")
+                {
+                    OpenPinPad();
+                    return;
+                }
+                _form.TogglePin(false);
+                SetError(null);
+                ShowAccess();
+            });
+    }
+
+    private void OpenPinPad()
+    {
+        _choosingPin = true;
+        PinPrompt.Show(new ProfileView(new Profile { Id = _form.ProfileId, Name = _form.Name }, _household!.PictureUrl(_form)), "Choose a PIN");
+    }
+
+    private void OnPinChosen(string pin)
+    {
+        if (!_choosingPin) return;
+        _form.ConfirmPin(pin);
+        SetError(null);
+        ShowAccess();
+        ClosePinPad();
+    }
+
+    private void ClosePinPad()
+    {
+        _choosingPin = false;
+        PinPrompt.Hide(restoreFocus: false);
+        FocusTarget(PinRow);
+    }
+
+    private void OnKidsClick(object sender, RoutedEventArgs args)
+    {
+        if (IsBusy) return;
+        _form.Access = _form.Access.WithChild(!_form.Access.IsChild);
+        SetError(null);
+        ShowAccess();
+    }
+
+    private void OnRatingClick(object sender, RoutedEventArgs args)
+    {
+        if (IsBusy) return;
+        var current = _form.Access.MaxContentRating;
+        var options = ProfileAccessLimits.RatingOptions(current).Select(rating => new SettingsChoice(rating ?? AnyRating, rating ?? "Any")).ToArray();
+        _options.ShowChoices(RatingRow, new("Maximum rating", options, current ?? AnyRating), SettingsTextV2.ChoiceHint, choice =>
+        {
+            _form.Access = _form.Access.WithRating(choice == AnyRating ? null : choice);
+            SetError(null);
+            ShowAccess();
+        });
+    }
+
+    private async void OnLibrariesClick(object sender, RoutedEventArgs args)
+    {
+        if (IsBusy) return;
+        if (!_librariesLoaded) // Loading, or failed: "Try again".
+        {
+            await LoadLibrariesAsync();
+            return;
+        }
+        var options = _libraries.Select(library => new SettingsChoice(library.Id!, library.Name ?? string.Empty))
+            .Prepend(new(AllLibraries, "All libraries")).ToArray();
+        var first = options.FirstOrDefault(option => IsChecked(option.Id));
+        _options.ShowChecks(LibrariesRow, new("Libraries", options, first?.Id), "Press Back when you're done", IsChecked, id =>
+        {
+            var access = _form.Access;
+            _form.Access = id == AllLibraries ? access.WithRestrictions(false)
+                : access.LibraryRestrictionsEnabled ? access.WithLibrary(id, !access.AllowedLibraryIds.Contains(id))
+                : access.WithRestrictions(true).WithLibrary(id, true);
+            SetError(null);
+            ShowAccess();
+        });
+
+        bool IsChecked(string id) => id == AllLibraries ? !_form.Access.LibraryRestrictionsEnabled
+            : _form.Access.LibraryRestrictionsEnabled && _form.Access.AllowedLibraryIds.Contains(id);
     }
 
     private async Task LoadLibrariesAsync()
     {
         if (_loadingLibraries || !IsCurrent || _lifetime is not { } lifetime) return;
         _loadingLibraries = true;
-        var retry = _librariesError is not null;
-        var handoff = retry && ReferenceEquals(FocusManager.GetFocusedElement(), RetryLibraries);
-        if (retry) RetryLibrariesLabel.Text = "Loading…"; // Keep the focused retry button mounted and enabled.
+        ShowAccess();
         try
         {
             var libraries = await _household!.Repository.ListLibrariesAsync(lifetime.Token);
             if (!IsCurrent || lifetime.IsCancellationRequested) return;
-            // All assignable IDs validate changed payloads, while TV only renders non-reading libraries.
+            // All assignable IDs validate changed payloads, while TV only shows non-reading libraries.
             _assignable = libraries.Where(library => !string.IsNullOrEmpty(library.Id)).Select(library => library.Id!).ToHashSet();
-            _libraries = ProfileLibraries.ShownOnTv(libraries).Select(library => new ProfileLibraryView(library)).ToList();
-            Libraries.ItemsSource = _libraries;
-            foreach (var library in _libraries) library.Update(_form.Access.AllowedLibraryIds);
+            _libraries = ProfileLibraries.ShownOnTv(libraries).ToArray();
             _librariesLoaded = true;
             _librariesError = null;
-            // Only hand off if the user stayed on Retry; completing a background read must not steal focus.
-            handoff &= ReferenceEquals(FocusManager.GetFocusedElement(), RetryLibraries);
-            RetryLibraries.Visibility = Visibility.Collapsed;
-            if (handoff && _form.Access.LibraryRestrictionsEnabled)
-                FocusRetry.Until(Libraries, () => !IsCurrent || (_libraries.Count > 0 ? FocusLibrary(0) : _librariesRail.Focus()));
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex)
@@ -221,87 +331,30 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         finally
         {
             _loadingLibraries = false;
-            if (IsCurrent)
-            {
-                RetryLibraries.Visibility = _librariesError is null ? Visibility.Collapsed : Visibility.Visible;
-                RetryLibrariesLabel.Text = "Try Again";
-                LibrariesStatus.Text = _librariesError ?? (_librariesLoaded ? "No libraries are available to assign." : "Loading libraries…");
-                LibrariesStatus.Visibility = _librariesError is not null || !_librariesLoaded || _libraries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            }
+            if (IsCurrent) ShowAccess();
         }
     }
 
-    private void OnStyleClick(object sender, RoutedEventArgs args)
+    private void OnChangePictureClick(object sender, RoutedEventArgs args)
     {
-        if (sender is not FrameworkElement { DataContext: ProfileChoiceView style } || style.Key is null) return;
-        _form.SelectStyle(style.Key);
-        PopulatePresets();
-        RefreshIdentity();
-    }
-    private void OnShuffleClick(object sender, RoutedEventArgs args) { _form.Shuffle(); PopulatePresets(); RefreshIdentity(); }
-    private void OnAvatarClick(object sender, RoutedEventArgs args)
-    {
-        if (sender is not FrameworkElement { DataContext: ProfilePresetView preset }) return;
-        _form.SelectAvatar(preset.Preset);
-        RefreshIdentity();
-    }
-    private void OnNameClick(object sender, RoutedEventArgs args) { _editingPin = false; TextPrompt.Show(_form.Name, pin: false); }
-    private void OnPinClick(object sender, RoutedEventArgs args) { _editingPin = true; TextPrompt.Show(_form.Pin, pin: true); }
-    private void OnTextConfirmed(string value)
-    {
-        if (_editingPin) _form.ConfirmPin(value); else _form.Name = value.Trim();
-        SetError(null);
-        RefreshIdentity();
-    }
-    private void OnRemovePinClick(object sender, RoutedEventArgs args)
-    {
-        _form.TogglePin(false);
-        RefreshIdentity();
-        FocusTarget(PinField);
-    }
-    private void OnChildClick(object sender, RoutedEventArgs args)
-    {
-        _form.Access = _form.Access.WithChild(!_form.Access.IsChild);
-        SetError(null);
-        RefreshAccess();
-    }
-    private void OnRatingClick(object sender, RoutedEventArgs args)
-    {
-        if (sender is not FrameworkElement { DataContext: ProfileChoiceView rating }) return;
-        _form.Access = _form.Access.WithRating(rating.Key);
-        RefreshAccess();
-    }
-    private void OnAllLibrariesClick(object sender, RoutedEventArgs args) => SetRestrictions(false);
-    private void OnChooseLibrariesClick(object sender, RoutedEventArgs args) => SetRestrictions(true);
-    private void SetRestrictions(bool enabled) { _form.Access = _form.Access.WithRestrictions(enabled); SetError(null); RefreshAccess(); }
-    private void OnLibraryClick(object sender, RoutedEventArgs args)
-    {
-        if (sender is not FrameworkElement { DataContext: ProfileLibraryView library }) return;
-        _form.Access = _form.Access.WithLibrary(library.Id, !library.Allowed);
-        SetError(null);
-        RefreshAccess();
-    }
-    private async void OnRetryLibrariesClick(object sender, RoutedEventArgs args) => await LoadLibrariesAsync();
-    private void OnSegmentsSizeChanged(object sender, SizeChangedEventArgs args) => UpdateSegmentWidths();
-    private void UpdateSegmentWidths()
-    {
-        if (_ratings.Count > 0 && Ratings.ActualWidth > 0 && Ratings.ItemsPanelRoot is StackPanel ratingsPanel)
-        {
-            var width = Math.Max(0, (Ratings.ActualWidth - ratingsPanel.Spacing * (_ratings.Count - 1)) / _ratings.Count);
-            for (var i = 0; i < _ratings.Count; i++) _ratings[i].SetGeometry(width, i, _ratings.Count);
-        }
-        if (LibraryModes.ActualWidth > 0 && LibraryModes.ItemsPanelRoot is StackPanel modesPanel)
-            AllLibraries.Width = ChooseLibraries.Width = Math.Max(0, (LibraryModes.ActualWidth - modesPanel.Spacing) / 2);
+        if (!IsBusy) ChangePicture();
     }
 
-    private async void OnSubmitClick(object sender, RoutedEventArgs args)
+    internal void ChangePicture()
     {
-        if (_saving || !IsCurrent || _lifetime is not { } lifetime) return;
+        if (!IsCurrent || _request is not { } request || _household is not { } household) return;
+        request.Draft = _form;
+        Frame.Navigate(typeof(ProfilePicturePage), new ProfilePictureNavigation(household, _form));
+    }
+
+    private async void OnSaveClick(object sender, RoutedEventArgs args)
+    {
+        if (IsBusy || !IsCurrent || _lifetime is not { } lifetime) return;
         var error = string.IsNullOrWhiteSpace(_form.Name) ? "Enter a profile name" : _form.Validate(_profiles, _assignable);
         if (error is not null) { SetError(error); return; }
         _saving = true;
         SetError(null);
-        SubmitLabel.Text = "Saving...";
+        _save.Text = "Saving…";
         try
         {
             var repository = _household!.Repository;
@@ -326,130 +379,76 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         finally
         {
             _saving = false;
-            SubmitLabel.Text = _form.IsEditing ? "Save Changes" : "Create Profile";
+            _save.Text = SaveLabel;
         }
     }
 
-    private void SetError(string? error)
+    private void OnDeleteClick(object sender, RoutedEventArgs args)
     {
-        ErrorText.Text = error ?? string.Empty;
-        ErrorText.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+        if (!IsBusy && IsCurrent && _request?.Profile is { } profile) DeletePrompt.ShowDeleteProfile(profile.Name ?? string.Empty);
     }
-    private void OnCancelClick(object sender, RoutedEventArgs args) => ReturnToPicker();
+
+    private async void OnDeleteConfirmed()
+    {
+        if (IsBusy || !IsCurrent || _lifetime is not { } lifetime || _household is not { } household
+            || _request?.Profile is not { Id: { } id } profile || !ProfileManagementGate.CanDelete(profile)) return;
+        _deleting = true;
+        SetError(null);
+        RestoreFocus();
+        var selected = !household.IsPreview && Session.Client?.ProfileId == id;
+        try
+        {
+            await household.Repository.DeleteAsync(id, lifetime.Token);
+            if (!IsCurrent || lifetime.IsCancellationRequested) return;
+            if (!household.IsPreview)
+            {
+                // Core cleared the live deleted selection before the picker reloads. Clear any remembered pick too.
+                if (AppSettings.ProfileId == id)
+                {
+                    AppSettings.ProfileId = null;
+                    AppSettings.ProfileName = null;
+                    AppSettings.ProfileAvatar = null;
+                }
+                if (selected) { Session.ProfileName = null; Session.ProfileAvatar = null; }
+                Session.Persist();
+            }
+            ReturnToPicker();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Log.Error("Profile delete", ex);
+            if (IsCurrent) SetError(ProfileRepository.ErrorMessage(ex, $"Failed to delete {profile.Name}"));
+        }
+        finally
+        {
+            _deleting = false;
+            RestoreFocus();
+        }
+    }
+
     private void ReturnToPicker()
     {
         if (Frame.CanGoBack) Frame.GoBack();
         else if (Frame.Navigate(typeof(ProfilesPage), _household) && _household?.IsPreview != true) Frame.BackStack.Clear();
     }
+
     public bool OnBack()
     {
-        if (TextPrompt.Dismiss() || _reverify.Dismiss()) return true;
+        if (_keyboard.IsVisible) { _keyboard.Hide(); return true; }
+        if (_options.Close() || DeletePrompt.Dismiss()) return true;
+        if (_choosingPin) return PinPrompt.Dismiss();
+        if (_reverify.Dismiss() || _deleting) return true;
         ReturnToPicker();
         return true;
     }
-    public void RestoreFocus() => FocusRetry.Until(EditorLayout, () => !IsCurrent || TextPrompt.IsOpen || PinPrompt.IsOpen
-        || (_lastFocus?.Focus(FocusState.Programmatic) ?? _stylesRail.Focus()));
 
-    private void OnFormGotFocus(object sender, RoutedEventArgs args)
+    public void RestoreFocus()
     {
-        if (FocusManager.GetFocusedElement() is not Control focused) return;
-        _lastFocus = focused;
-        if (FindData<ProfilePresetView>(focused) is { } preset) _lastAvatar = Math.Max(0, _presets.IndexOf(preset));
-        Reveal(focused);
-    }
-    private void Reveal(FrameworkElement target)
-    {
-        if (!SettingsInput.IsWithin(target, FormScroller)) return;
-        var bounds = target.TransformToVisual(FormScroller).TransformBounds(new Rect(0, 0, target.ActualWidth, target.ActualHeight));
-        if (bounds.Top < 0) FormScroller.ChangeView(null, Math.Max(0, FormScroller.VerticalOffset + bounds.Top), null, disableAnimation: true);
-        else if (bounds.Bottom > FormScroller.ViewportHeight)
-            FormScroller.ChangeView(null, FormScroller.VerticalOffset + bounds.Bottom - FormScroller.ViewportHeight, null, disableAnimation: true);
-    }
-    private void FocusTarget(Control control) => FocusRetry.Until(EditorLayout, () => !IsCurrent || control.Focus(FocusState.Keyboard));
-    private static T? FindData<T>(DependencyObject? element) where T : class
-    {
-        for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
-            if (node is FrameworkElement { DataContext: T value }) return value;
-        return null;
-    }
-    private bool FocusAvatar(int index) => FocusItem(Avatars, _presets.ElementAtOrDefault(index));
-    private bool FocusLibrary(int index) => FocusItem(Libraries, _libraries.ElementAtOrDefault(index));
-    private static bool FocusItem(ItemsControl list, object? view)
-    {
-        if (view is null || list.ItemsPanelRoot is not { } panel) return false;
-        // GridView gives ContentControl; a plain ItemsControl's presenter projects only as FrameworkElement.
-        var container = panel.Children.OfType<FrameworkElement>().FirstOrDefault(element =>
-            element is ContentControl control ? ReferenceEquals(control.Content, view) : ReferenceEquals(element.DataContext, view));
-        return container is not null && FocusManager.FindFirstFocusableElement(container) is Control target && target.Focus(FocusState.Keyboard);
-    }
-    private void EnterAvatars()
-    {
-        if (_form.AvatarStyleId == "initials") FocusTarget(NameField);
-        else FocusRetry.Until(Avatars, () => !IsCurrent || FocusAvatar(_lastAvatar));
-    }
-    private void EnterLibraryRows(bool last = false)
-    {
-        if (!_form.Access.LibraryRestrictionsEnabled) { if (last) _librariesRail.Focus(); else FocusTarget(SubmitButton); }
-        else if (_librariesError is not null) FocusTarget(RetryLibraries);
-        else if (_libraries.Count > 0) FocusRetry.Until(Libraries, () => !IsCurrent || FocusLibrary(last ? _libraries.Count - 1 : 0));
-        else if (last) _librariesRail.Focus(); else FocusTarget(SubmitButton);
+        if (_lastFocus is { Visibility: Visibility.Visible } last) FocusTarget(last);
+        else FocusTarget(NameBox);
     }
 
-    private void OnFormPreviewKeyDown(object sender, KeyRoutedEventArgs args)
-    {
-        var x = SettingsInput.HorizontalStep(args.Key);
-        var y = SettingsInput.VerticalStep(args.Key);
-        if (x == 0 && y == 0) return;
-        if (FocusManager.GetFocusedElement() is not Control focused) return;
-        if (SettingsInput.IsWithin(focused, Avatars) && FindData<ProfilePresetView>(focused) is { } preset)
-        {
-            args.Handled = true;
-            var index = _presets.IndexOf(preset);
-            var target = index + x + y * 6;
-            if (x != 0) { if (target >= 0 && target < _presets.Count && target / 6 == index / 6) FocusAvatar(target); }
-            else if (target >= 0 && target < _presets.Count) FocusAvatar(target);
-            else if (y > 0) FocusTarget(NameField);
-            else FocusTarget(ShuffleButton);
-            return;
-        }
-        var inStyles = SettingsInput.IsWithin(focused, Styles);
-        var inRatings = SettingsInput.IsWithin(focused, Ratings);
-        var inModes = SettingsInput.IsWithin(focused, LibraryModes);
-        if (x != 0)
-        {
-            // TvProfileForm.kt explicitly links Name → PIN → Child. Keep those vertical links;
-            // the PIN section's trailing Remove pill has a deliberate Right / Left utility link.
-            // Grid edges above and every other field/vertical library row still stop horizontally.
-            if (!inStyles && !inRatings && !inModes)
-            {
-                args.Handled = true;
-                if (focused == PinField && x > 0 && RemovePinButton.Visibility == Visibility.Visible) FocusTarget(RemovePinButton);
-                else if (focused == RemovePinButton && x < 0) FocusTarget(PinField);
-            }
-            return;
-        }
-        args.Handled = true;
-        if (focused == CancelButton) { if (y > 0) _stylesRail.Focus(); }
-        else if (inStyles)
-        {
-            if (y > 0) { if (_form.AvatarStyleId == "initials") FocusTarget(NameField); else FocusTarget(ShuffleButton); }
-            else if (!_form.IsEditing) FocusTarget(CancelButton);
-        }
-        else if (focused == ShuffleButton) { if (y > 0) EnterAvatars(); else _stylesRail.Focus(); }
-        else if (focused == NameField) { if (y > 0) FocusTarget(PinField); else if (_form.AvatarStyleId == "initials") _stylesRail.Focus(); else EnterAvatars(); }
-        else if (focused == PinField) FocusTarget(y > 0 ? ChildSwitch : NameField);
-        else if (focused == RemovePinButton) FocusTarget(y > 0 ? PinField : NameField);
-        else if (focused == ChildSwitch) { if (y > 0) _ratingsRail.Focus(); else FocusTarget(PinField); }
-        else if (inRatings) { if (y > 0) _librariesRail.Focus(); else FocusTarget(ChildSwitch); }
-        else if (inModes) { if (y > 0) EnterLibraryRows(); else _ratingsRail.Focus(); }
-        else if (focused == RetryLibraries) { if (y > 0) FocusTarget(SubmitButton); else _librariesRail.Focus(); }
-        else if (FindData<ProfileLibraryView>(focused) is { } library)
-        {
-            var index = _libraries.IndexOf(library) + y;
-            if (index < 0) _librariesRail.Focus();
-            else if (index >= _libraries.Count) FocusTarget(SubmitButton);
-            else FocusLibrary(index);
-        }
-        else if (focused == SubmitButton && y < 0) EnterLibraryRows(last: true);
-    }
+    private void FocusTarget(Control control) => FocusRetry.Until(EditorLayout, () => !IsCurrent || PinPrompt.IsOpen || DeletePrompt.IsOpen
+        || _options.IsOpen || control.Focus(FocusState.Programmatic));
 }

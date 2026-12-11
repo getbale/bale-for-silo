@@ -202,9 +202,10 @@ namespace Bale.Xbox.Services;
 ///   POST /show/server/discovery  preview two identity-confirmed nearby rows
 ///   POST /show/login/expired  preview Login with the session-expired notice
 ///   POST /show/server     preview manual server entry; Back returns to the signed-in page
-///   POST /show/profiles/manage  preview Manage/Done, Add and non-primary deletion in a disposable household
+///   POST /show/profiles/manage  preview Manage/Done and Add in a disposable household
 ///   POST /show/profile/create  preview Create Profile; Save only changes the fixture
-///   POST /show/profile/edit  preview Edit Profile; Save only changes the fixture
+///   POST /show/profile/edit  preview Edit Profile; Save and Delete only change the fixture
+///   POST /show/profile/pin   preview the PIN pad over the fixture picker
 ///   POST /show/home       close a disposable preview and return to the signed-in app
 ///
 /// Only started on sideloaded builds (see App). Anyone on the LAN can reach it while it runs, so it
@@ -1020,6 +1021,8 @@ internal sealed partial class DebugServer
             case ("POST", "/show/profiles/manage"):
             case ("POST", "/show/profile/create"):
             case ("POST", "/show/profile/edit"):
+            case ("POST", "/show/profile/picture"):
+            case ("POST", "/show/profile/pin"):
             case ("POST", "/show/home"):
                 var showStatus = "200 OK";
                 var showBody = await OnUiAsync(() =>
@@ -1031,7 +1034,7 @@ internal sealed partial class DebugServer
                 return (showStatus, showBody);
 
             default:
-                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art&bottom-hint=glow|ghost|off (or reset=1), GET /layout-check?page=auto|home|library|foryou|detail-movie|detail-series&tolerance=0..4, GET /scroll-row, POST /scroll-row?offset=-4..4|slow=1..60|action=reset, GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /present-engine, POST /present-engine?seconds=0..120, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-delivery, POST /frame-delivery?mode={native|managed|off}, GET /frame-log, POST /frame-log?mode={on|off}, GET /stream-adapter, POST /stream-adapter?mode={pooled|builtin|rust}, GET /player-backend, POST /player-backend?mode={mediaplayer|engine}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /idle-test, POST /idle-test?action={display-pulse|smtc-playing|smtc-stopped}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|home}\n");
+                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art&bottom-hint=glow|ghost|off (or reset=1), GET /layout-check?page=auto|home|library|foryou|detail-movie|detail-series&tolerance=0..4, GET /scroll-row, POST /scroll-row?offset=-4..4|slow=1..60|action=reset, GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /present-engine, POST /present-engine?seconds=0..120, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-delivery, POST /frame-delivery?mode={native|managed|off}, GET /frame-log, POST /frame-log?mode={on|off}, GET /stream-adapter, POST /stream-adapter?mode={pooled|builtin|rust}, GET /player-backend, POST /player-backend?mode={mediaplayer|engine}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /idle-test, POST /idle-test?action={display-pulse|smtc-playing|smtc-stopped}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home}\n");
         }
     }
 
@@ -1048,18 +1051,20 @@ internal sealed partial class DebugServer
             return ("200 OK", "returned to the signed-in app; session unchanged\n");
         }
 
-        if (path is "/show/profiles/manage" or "/show/profile/create" or "/show/profile/edit")
+        if (path is "/show/profiles/manage" or "/show/profile/create" or "/show/profile/edit" or "/show/profile/picture" or "/show/profile/pin")
         {
             CloseAuthPreview(frame, all: true);
             var profiles = new ProfilePreview();
             var household = new ProfileNavigation(profiles,
-                static value => Uri.TryCreate(value, UriKind.Absolute, out var url) ? url : null, IsPreview: true);
+                static value => Uri.TryCreate(value, UriKind.Absolute, out var url) ? url : null, IsPreview: true,
+                StartPin: path == "/show/profile/pin");
             // Keep the fixture picker under both editors: Save/Back cannot enter the real household.
             frame.Navigate(typeof(ProfilesPage), household);
-            if (path != "/show/profiles/manage")
+            if (path is not ("/show/profiles/manage" or "/show/profile/pin"))
             {
-                var edit = path == "/show/profile/edit" ? profiles.Snapshot.First(profile => profile.IsPrimary != true) : null;
+                var edit = path is "/show/profile/edit" or "/show/profile/picture" ? profiles.Snapshot.First(profile => profile.IsPrimary != true) : null;
                 frame.Navigate(typeof(ProfileEditorPage), new ProfileEditorNavigation(household, edit));
+                if (path == "/show/profile/picture") (frame.Content as ProfileEditorPage)?.ChangePicture();
             }
             return ("200 OK", "profile preview opened; Save/Delete only change this disposable household; primary PIN 1234; Back or show home returns; signed-in profile unchanged\n");
         }
@@ -1102,12 +1107,13 @@ internal sealed partial class DebugServer
     {
         var closed = false;
         while (frame.Content is MainPage { IsAuthPreview: true } or ServerListPage { IsAuthPreview: true } or ChangeAccountPage { IsAuthPreview: true }
-            or ProfilesPage { IsProfilePreview: true } or ProfileEditorPage { IsProfilePreview: true })
+            or ProfilesPage { IsProfilePreview: true } or ProfileEditorPage { IsProfilePreview: true }
+            or ProfilePicturePage { IsProfilePreview: true })
         {
             if (!frame.CanGoBack)
             {
                 // Profile previews must never re-resolve, select or persist a real profile, even without an opener.
-                if (frame.Content is ProfilesPage or ProfileEditorPage) break;
+                if (frame.Content is ProfilesPage or ProfileEditorPage or ProfilePicturePage) break;
                 Session.ContinueToHome(frame);
                 closed = true;
                 break;
