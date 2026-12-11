@@ -50,7 +50,6 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.Equal("SkylineModalDialog", Named(LoadXaml("Controls/SignOutDialog.xaml"), "Dialog").Name.LocalName);
         Assert.Equal("SkylineModalDialog", Named(LoadXaml("Controls/ConnectionDialog.xaml"), "Dialog").Name.LocalName);
         Assert.Equal("SkylineModalDialog", Named(LoadXaml("Controls/LinkQrDialog.xaml"), "Dialog").Name.LocalName);
-        Assert.Equal("SkylineModalDialog", Named(LoadXaml("Controls/ProfileTextDialog.xaml"), "Dialog").Name.LocalName);
 
         Assert.False(File.Exists(Path.Combine(XboxXamlRoot, "Controls", "SettingsConfirmDialog.xaml")));
         Assert.False(File.Exists(Path.Combine(XboxXamlRoot, "Controls", "RequestDialog.xaml")));

@@ -15,8 +15,8 @@ public static class ProfileAvatarPresets
         new("identicon", "Identicon", "Geometric patterns"),
         new("initials", "Initials", "Letter-based with bold backgrounds"),
         new("bottts-neutral", "Bottts", "Modular robot faces"),
-        new("fun-emoji", "Fun Emoji", "Big, colorful faces"),
-        new("pixel-art-neutral", "Pixel Art", "Retro pixel characters"),
+        new("fun-emoji", "Fun emoji", "Big, colorful faces"),
+        new("pixel-art-neutral", "Pixel art", "Retro pixel characters"),
     ];
 
     public static IReadOnlyList<Preset> Batch(string styleId, int batch = 0)

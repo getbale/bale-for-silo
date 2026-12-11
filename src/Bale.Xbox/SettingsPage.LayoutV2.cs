@@ -29,6 +29,9 @@ public sealed partial class SettingsPage
     private ScrollViewer? _scrollV2;
     private TextBlock? _descriptionV2;
     private CategoryV2 _categoryV2;
+    private OptionPanel? _panelV2;
+
+    private OptionPanel PanelV2 => _panelV2 ??= new(Root, V2ButtonTemplateSource.Template, FocusTarget);
 
     private void BuildFrameV2()
     {

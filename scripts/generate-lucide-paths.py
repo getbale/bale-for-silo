@@ -11,7 +11,7 @@ OUTPUT = ROOT / "src/Bale.Xbox/Views/LucidePaths.g.cs"
 ICONS = ("search", "house", "film", "tv", "music", "book-headphones", "layers", "sparkles", "calendar", "calendar-days", "calendar-x",
          "play", "rotate-ccw", "square-play", "plus", "check", "ellipsis", "undo-2", "grip-vertical", "eye", "eye-off",
          "chevrons-up-down", "user", "lock", "smartphone", "history", "inbox", "settings",
-         "users", "user-plus", "arrow-left-right", "log-out", "info")
+         "users", "user-plus", "arrow-left-right", "log-out", "info", "pencil", "refresh-cw")
 NUMBER = r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?"
 
 

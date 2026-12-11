@@ -60,7 +60,7 @@ public sealed class ProfilePreviewTests
         // Source guards only: Linux cannot execute the UWP navigation host or its debug server.
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DebugServer.cs.txt"));
         Assert.StartsWith("#if DEBUG_SERVER", source);
-        foreach (var route in new[] { "profiles/manage", "profile/create", "profile/edit" })
+        foreach (var route in new[] { "profiles/manage", "profile/create", "profile/edit", "profile/picture", "profile/pin" })
             Assert.Contains($"case (\"POST\", \"/show/{route}\"):", source);
         var profileBranch = source[source.IndexOf("        if (path is \"/show/profiles/manage\"", StringComparison.Ordinal)
             ..source.IndexOf("        // Only disposable fixtures:", StringComparison.Ordinal)];
@@ -71,9 +71,9 @@ public sealed class ProfilePreviewTests
         Assert.DoesNotContain("Session.", profileBranch);
         Assert.DoesNotContain("AppSettings.", profileBranch);
         Assert.Contains("or ProfilesPage { IsProfilePreview: true } or ProfileEditorPage { IsProfilePreview: true }", source);
-        Assert.Contains("if (frame.Content is ProfilesPage or ProfileEditorPage) break;", source);
+        Assert.Contains("if (frame.Content is ProfilesPage or ProfileEditorPage or ProfilePicturePage) break;", source);
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
-        foreach (var route in new[] { "profiles manage", "profile create", "profile edit" })
+        foreach (var route in new[] { "profiles manage", "profile create", "profile edit", "profile picture", "profile pin" })
             Assert.Contains($"\"{route}\") route={route.Replace(' ', '/')} ;;", script);
     }
 

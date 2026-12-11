@@ -210,14 +210,16 @@
 #   scripts/bale-debug.sh show login expired    preview the session-expired Login notice
 #   scripts/bale-debug.sh show login password   preview password fields, reveal and local validation/errors
 #   scripts/bale-debug.sh show servers          preview Settings › Accounts (sign out / remove) on an in-memory list
-#   scripts/bale-debug.sh show accounts         preview Change Account (server rail + account cards) in memory
+#   scripts/bale-debug.sh show accounts         preview Change Account (servers + account rows) in memory
 #   scripts/bale-debug.sh show server           preview manual server entry and advanced options
 #   scripts/bale-debug.sh show server http-warning  preview Connect / Cancel origin consent
 #   scripts/bale-debug.sh show server discovery  preview two nearby rows (no LAN browsing)
 # Profile previews use a fresh in-memory household: Save/Delete never change real profiles or selection.
-#   scripts/bale-debug.sh show profiles manage  preview Manage/Done, Add and Delete (primary PIN 1234)
+#   scripts/bale-debug.sh show profiles manage  preview Manage/Done and Add (primary PIN 1234)
 #   scripts/bale-debug.sh show profile create   preview Create Profile over the fixture picker
-#   scripts/bale-debug.sh show profile edit     preview Edit Profile over the fixture picker
+#   scripts/bale-debug.sh show profile edit     preview Edit Profile and Delete over the fixture picker
+#   scripts/bale-debug.sh show profile picture  preview Choose a picture over the fixture editor
+#   scripts/bale-debug.sh show profile pin      preview the PIN pad over the fixture picker
 #   scripts/bale-debug.sh show home             return from a disposable preview to the signed-in app
 set -euo pipefail
 
@@ -1451,9 +1453,11 @@ case "${1:-}" in
       "profiles manage") route=profiles/manage ;;
       "profile create") route=profile/create ;;
       "profile edit") route=profile/edit ;;
+      "profile picture") route=profile/picture ;;
+      "profile pin") route=profile/pin ;;
       home) route=home ;;
       *)
-        echo "usage: scripts/bale-debug.sh show {login|login expired|login password|servers|accounts|server|server http-warning|server discovery|profiles manage|profile create|profile edit|home}" >&2
+        echo "usage: scripts/bale-debug.sh show {login|login expired|login password|servers|accounts|server|server http-warning|server discovery|profiles manage|profile create|profile edit|profile picture|profile pin|home}" >&2
         exit 2
         ;;
     esac

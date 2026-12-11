@@ -36,4 +36,6 @@ internal static class LucidePaths
     internal const string ArrowLeftRight = "M 8 3 4 7 l 4 4 M 4 7 h 16 M 16 21 l 4 -4 -4 -4 M 20 17 H 4";
     internal const string LogOut = "M 16 17 l 5 -5 -5 -5 M 21 12 H 9 M 9 21 H 5 a 2 2 0 0 1 -2 -2 V 5 a 2 2 0 0 1 2 -2 h 4";
     internal const string Info = "M 2 12 A 10 10 0 0 1 22 12 A 10 10 0 0 1 2 12 Z M 12 16 v -4 M 12 8 h .01";
+    internal const string Pencil = "M 21.174 6.812 a 1 1 0 0 0 -3.986 -3.987 L 3.842 16.174 a 2 2 0 0 0 -.5 .83 l -1.321 4.352 a .5 .5 0 0 0 .623 .622 l 4.353 -1.32 a 2 2 0 0 0 .83 -.497 z M 15 5 l 4 4";
+    internal const string RefreshCw = "M 3 12 a 9 9 0 0 1 9 -9 9.75 9.75 0 0 1 6.74 2.74 L 21 8 M 21 3 v 5 h -5 M 21 12 a 9 9 0 0 1 -9 9 9.75 9.75 0 0 1 -6.74 -2.74 L 3 16 M 8 16 H 3 v 5";
 }

@@ -2,140 +2,24 @@
     x:Class="Bale.Xbox.ProfilesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:views="using:Bale.Xbox.Views"
     xmlns:controls="using:Bale.Xbox.Controls"
-    Background="{StaticResource SkylinePageBackground}">
+    FontFamily="{StaticResource SkylineFont}">
 
+  <!-- ui-pages.md B.2 item 10. Sizes, colors and gaps come from the layout tokens (ProfilesPage.LayoutV2.cs). -->
   <Grid x:Name="Root">
-    <!-- TvProfileSelectionScreen.kt: six 128dp columns, 14dp gaps, round 110dp avatars. -->
-    <Grid x:Name="PickerPanel" Margin="{StaticResource SkylineProfilesPickerInset}">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" />
-      </Grid.RowDefinitions>
-      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-        <TextBlock Text="Who's watching?" FontSize="{StaticResource SkylineProfileTitleSize}" FontWeight="ExtraBold" HorizontalAlignment="Center" />
-        <TextBlock x:Name="AccountText" Text=" " FontSize="{StaticResource SkylineAuthCaptionSize}" Foreground="{StaticResource SkylineSecondary}"
-                   HorizontalAlignment="Center" Margin="0,7,0,0" />
-        <GridView x:Name="Profiles" Margin="0,20,0,0" MaxWidth="852" MaxHeight="310" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnProfileClick"
-                  GotFocus="OnProfileFocus" LostFocus="OnProfileBlur" PreviewKeyDown="OnProfilesPreviewKeyDown" HorizontalAlignment="Center"
-                  Padding="0" ItemContainerStyle="{StaticResource SkylineProfileItemStyle}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                  ScrollViewer.VerticalScrollBarVisibility="Hidden">
-          <GridView.ItemsPanel>
-            <ItemsPanelTemplate>
-              <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="6" />
-            </ItemsPanelTemplate>
-          </GridView.ItemsPanel>
-          <GridView.ItemTemplate>
-            <DataTemplate x:DataType="views:ProfileView">
-              <Grid Width="{StaticResource SkylineProfileColumnWidth}" AutomationProperties.Name="{x:Bind AccessibleName}">
-                <!-- Keep every managed cell tall enough even when the first (primary) has no Delete. -->
-                <Border Style="{StaticResource SkylineProfileManageExtentStyle}" Visibility="{x:Bind ManageVisibility}" />
-                <StackPanel>
-                <Grid x:Name="Art" Width="{StaticResource SkylineProfileAvatarSize}" Height="{StaticResource SkylineProfileAvatarSize}" HorizontalAlignment="Center">
-                  <!-- Behind the avatar and its badges: TvProfileSelectionScreen.kt focusRing is a drawBehind on the
-                       tile, so the KIDS pill and lock cover the ring. It stays outside the managed avatar's 0.6 opacity. -->
-                  <Ellipse x:Name="FocusRing" Margin="-7.5" StrokeThickness="3" Stroke="{StaticResource SkylineFocusRing}" Opacity="0" />
-                  <Grid Visibility="{x:Bind ProfileVisibility}" Opacity="{x:Bind AvatarOpacity}">
-                  <Ellipse Fill="{x:Bind AvatarFill}" />
-                  <TextBlock Text="{x:Bind Initial}" FontSize="36" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  <Ellipse>
-                    <Ellipse.Fill><ImageBrush ImageSource="{x:Bind Avatar}" Stretch="UniformToFill" /></Ellipse.Fill>
-                  </Ellipse>
-                  <Ellipse Stroke="{StaticResource SkylineProfileAvatarBorder}" StrokeThickness="{StaticResource SkylineProfileAvatarBorderWidth}" />
-                  <!-- MarqueeProfileAvatar.kt: badges sit outside the circular crop, inside Art's focus scale. -->
-                  <Border Width="{StaticResource SkylineProfileLockSize}" Height="{StaticResource SkylineProfileLockSize}" CornerRadius="{StaticResource SkylineProfileLockRadius}"
-                          Background="{StaticResource SkylineProfileLockFill}" BorderBrush="Black" BorderThickness="{StaticResource SkylineProfileLockBorder}"
-                          HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="{StaticResource SkylineProfileLockOffset}" Visibility="{x:Bind LockVisibility}">
-                    <!-- LockGlyph draws a shackle and rounded body, not a platform font icon. -->
-                    <Viewbox Width="{StaticResource SkylineProfileLockIconSize}" Height="{StaticResource SkylineProfileLockIconSize}"
-                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                      <Grid Width="24" Height="24">
-                        <Path Width="24" Height="24" Stroke="{StaticResource SkylineSecondary}" StrokeThickness="3.84"
-                              Data="M5.76,8.16 A6.24,7.2 0 0 1 18.24,8.16" />
-                        <Path Width="24" Height="24" Fill="{StaticResource SkylineSecondary}"
-                              Data="M5.76,8.16 H9.6 V11.04 H5.76 Z M14.4,8.16 H18.24 V11.04 H14.4 Z" />
-                        <Path Width="24" Height="24" Fill="{StaticResource SkylineSecondary}"
-                              Data="M5.28,10.56 H18.72 A2.88,2.88 0 0 1 21.6,13.44 V21.12 A2.88,2.88 0 0 1 18.72,24 H5.28 A2.88,2.88 0 0 1 2.4,21.12 V13.44 A2.88,2.88 0 0 1 5.28,10.56 Z" />
-                      </Grid>
-                    </Viewbox>
-                  </Border>
-                  <Border Height="{StaticResource SkylineProfileKidsHeight}" CornerRadius="{StaticResource SkylineProfileKidsRadius}"
-                          Background="White" Padding="{StaticResource SkylineProfileKidsPadding}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                          Margin="{StaticResource SkylineProfileKidsOffset}" Visibility="{x:Bind KidsVisibility}">
-                    <TextBlock Text="KIDS" FontSize="{StaticResource SkylineProfileKidsSize}" FontWeight="Black" CharacterSpacing="{StaticResource SkylineProfileKidsTracking}"
-                               Foreground="Black" VerticalAlignment="Center" />
-                  </Border>
-                  </Grid>
-                  <Grid Visibility="{x:Bind AddVisibility}">
-                    <Ellipse x:Name="AddFill" Fill="{StaticResource SkylineProfileAddFocusFill}" Opacity="0" />
-                    <!-- TvProfileSelectionScreen.kt: 6dp on / 5dp off at 2dp stroke.
-                         Keep StrokeDashArray inline: its style setter doesn't apply on UWP. -->
-                    <Ellipse x:Name="AddOutline" Style="{StaticResource SkylineProfileAddOutlineStyle}" StrokeDashArray="3,2.5" />
-                    <Viewbox Style="{StaticResource SkylineProfileAddIconStyle}"><Path x:Name="AddIcon" Width="24" Height="24" Fill="{StaticResource SkylineProfileAddInk}" Data="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6Z" /></Viewbox>
-                  </Grid>
-                  <Viewbox Style="{StaticResource SkylineProfilePencilStyle}" Visibility="{x:Bind PencilVisibility}"><Path Width="24" Height="24" Fill="{StaticResource SkylineFocusRing}" Data="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25m17.71-10.2a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z" /></Viewbox>
-                </Grid>
-                <TextBlock x:Name="ProfileCaption" Text="{x:Bind Name}" FontSize="{StaticResource SkylineProfileNameSize}" FontWeight="SemiBold"
-                           Foreground="{StaticResource SkylineSecondary}" HorizontalAlignment="Center" Margin="0,13,0,0"
-                           TextTrimming="CharacterEllipsis" MaxWidth="{StaticResource SkylineProfileColumnWidth}"
-                           TextWrapping="Wrap" MaxLines="{x:Bind CaptionMaxLines}" TextAlignment="Center" />
-                <Button x:Name="DeleteButton" Style="{StaticResource SkylineProfileDeleteStyle}" Visibility="{x:Bind DeleteVisibility}" Click="OnDeleteProfileClick" AutomationProperties.Name="Delete profile">
-                  <StackPanel Style="{StaticResource SkylineMarqueeCompactContentStyle}">
-                    <Viewbox Style="{StaticResource SkylineMarqueeCompactIconStyle}"><Path x:Name="DeleteIcon" Fill="{StaticResource SkylineSecondary}" Data="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12M19 4h-3.5l-1-1h-5l-1 1H5v2h14Z" /></Viewbox>
-                    <TextBlock Text="Delete" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-                </StackPanel>
-              </Grid>
-            </DataTemplate>
-          </GridView.ItemTemplate>
-        </GridView>
-        <!-- TvProfileSelectionScreen.kt: an existing grid keeps only 14sp error text, 18dp below it. -->
-        <TextBlock x:Name="InlineErrorText" Style="{StaticResource SkylineProfileInlineErrorStyle}" Visibility="Collapsed" />
-      </StackPanel>
-      <!-- rail-layout: non-card — Profile picker actions. -->
-      <ItemsControl x:Name="PickerActions" Grid.Row="1" HorizontalAlignment="Center" PreviewKeyDown="OnPickerActionsPreviewKeyDown">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <!-- TvProfileSelectionScreen.kt: household-primary Manage/Done, never account-role gated. -->
-        <Button x:Name="ManageButton" Click="OnManageClick" GotFocus="OnPickerActionFocus" LostFocus="OnPickerActionBlur"
-                Style="{StaticResource SkylineMarqueeCompactGlassStyle}" AutomationProperties.Name="Manage" Visibility="Collapsed">
-          <StackPanel Style="{StaticResource SkylineMarqueeCompactContentStyle}">
-            <Viewbox x:Name="ManageIconBox" Style="{StaticResource SkylineMarqueeCompactIconStyle}">
-              <Path x:Name="ManageIcon" Width="24" Height="24" Fill="{StaticResource SkylinePrimary}" Data="M10 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8m0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4M2 20v-2c0-2.7 5.3-4 8-4 1.1 0 2.4.2 3.5.5l-.5 2c-1-.3-2.1-.5-3-.5-3 0-6 1.5-6 2v0h7v2H2m19-8 1.4 1.4-1 1.6.1.6 1.8.7v2l-1.8.7-.1.6 1 1.6L21 22.6l-1.6-1-.6.1-.7 1.8h-2l-.7-1.8-.6-.1-1.6 1-1.4-1.4 1-1.6-.1-.6-1.8-.7v-2l1.8-.7.1-.6-1-1.6 1.4-1.4 1.6 1 .6-.1.7-1.8h2l.7 1.8.6.1L21 12m-4 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" />
-            </Viewbox>
-            <TextBlock x:Name="ManageLabel" Text="Manage" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <!-- TvProfileSelectionScreen.kt: "Change account" (Outlined.SwitchAccount) where "Change server" was, then
-             AutoMirrored Outlined Logout. -->
-        <Button x:Name="ChangeAccountButton" Click="OnChangeAccountClick" GotFocus="OnPickerActionFocus" LostFocus="OnPickerActionBlur"
-                Style="{StaticResource SkylineMarqueeCompactGlassStyle}" AutomationProperties.Name="Change account">
-          <StackPanel Style="{StaticResource SkylineMarqueeCompactContentStyle}">
-            <Viewbox Style="{StaticResource SkylineMarqueeCompactIconStyle}">
-              <Path x:Name="ChangeAccountIcon" Width="24" Height="24" Fill="{StaticResource SkylinePrimary}"
-                    Data="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zm-6-7c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm0-4c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm6 8.58c0-2.5-3.97-3.58-6-3.58s-6 1.08-6 3.58V14h12v-1.42zM10.31 12c.69-.56 2.38-1.12 3.69-1.12s3.01.56 3.69 1.12h-7.38z" />
-            </Viewbox>
-            <TextBlock Text="Change account" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="SignOutButton" Click="OnSignOutClick" GotFocus="OnPickerActionFocus" LostFocus="OnPickerActionBlur"
-                Style="{StaticResource SkylineMarqueeCompactGlassStyle}" AutomationProperties.Name="Sign out">
-          <StackPanel Style="{StaticResource SkylineMarqueeCompactContentStyle}">
-            <Viewbox Style="{StaticResource SkylineMarqueeCompactIconStyle}">
-              <Path x:Name="SignOutIcon" Width="24" Height="24" Fill="{StaticResource SkylinePrimary}"
-                    Data="M17,8l-1.41,1.41L17.17,11H9v2h8.17l-1.58,1.58L17,16l4-4L17,8z M5,5h7V3H5C3.9,3,3,3.9,3,5v14c0,1.1,0.9,2,2,2h7v-2H5V5z" />
-            </Viewbox>
-            <TextBlock Text="Sign out" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-      </ItemsControl>
+    <Button x:Name="ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
+    <controls:BackBar x:Name="TopBar" />
+    <Grid x:Name="PickerPanel" PreviewKeyDown="OnPickerPreviewKeyDown">
+      <!-- The household primary's Manage profiles, never account-role gated. -->
+      <controls:FlowRow x:Name="PickerActions" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+        <Button x:Name="ManageButton" Content="Manage profiles" Click="OnManageClick" GotFocus="OnPickerActionFocus" Visibility="Collapsed" />
+        <Button x:Name="ChangeAccountButton" Content="Change account" Click="OnChangeAccountClick" GotFocus="OnPickerActionFocus" />
+        <Button x:Name="SignOutButton" Content="Sign out" Click="OnSignOutClick" GotFocus="OnPickerActionFocus" />
+        <Button x:Name="DoneButton" Content="Done" Click="OnDoneClick" GotFocus="OnPickerActionFocus" Visibility="Collapsed" />
+      </controls:FlowRow>
     </Grid>
 
-    <!-- TvProfileSelectionScreen.kt / StatusViews.kt: first-load loading/error replace the picker,
-         including its utility actions. TvErrorScreen's 24dp spacing applies around its extra 8dp spacer. -->
+    <!-- First-load loading/error replace the picker, including its buttons. -->
     <controls:AppStartScreen x:Name="StartScreen" />
     <Grid x:Name="FullScreenErrorPanel" Style="{StaticResource SkylineProfileErrorScreenStyle}" Visibility="Collapsed">
       <StackPanel Style="{StaticResource SkylineProfileErrorContentStyle}">
@@ -146,27 +30,8 @@
     </Grid>
 
     <controls:ProfilePinDialog x:Name="PinPrompt" />
-
-    <Grid x:Name="RememberPanel" Background="{StaticResource SkylinePinScrim}" Visibility="Collapsed" PreviewKeyDown="OnRememberPreviewKeyDown">
-      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="600" Spacing="18">
-        <TextBlock x:Name="RememberTitle" FontSize="{StaticResource SkylineProfileTitleSize}" FontWeight="ExtraBold" TextAlignment="Center" TextWrapping="Wrap" />
-        <!-- TvProfileSelectionScreen.kt (6b832ca73), as Apple TV's alert: the explanation, then Ask Every Time
-             and Remember side by side with focus on Remember; Back answers Ask Every Time. -->
-        <TextBlock Text="Bale can skip Who's Watching and open this profile when it starts on this TV. You can change this later in Settings &gt; General &gt; Profile Selection."
-                   FontSize="{StaticResource SkylineAuthCaptionSize}" Foreground="{StaticResource SkylineSecondary}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
-        <!-- rail-layout: non-card — Remember-profile confirmation actions. -->
-        <ItemsControl x:Name="RememberActions" HorizontalAlignment="Center">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="11" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <Button Content="Ask Every Time" Click="OnRememberNotNowClick" Style="{StaticResource SkylineButtonStyle}" />
-          <Button x:Name="RememberYesButton" Content="Remember" Click="OnRememberYesClick" Style="{StaticResource SkylineButtonStyle}" />
-        </ItemsControl>
-      </StackPanel>
-    </Grid>
-
+    <controls:SkylineModalDialog x:Name="RememberPrompt" />
     <controls:SignOutDialog x:Name="SignOutPrompt" />
-    <controls:ConnectionDialog x:Name="DeletePrompt" />
     <controls:LeaveDialog x:Name="LeavePromptHost" />
   </Grid>
 </Page>

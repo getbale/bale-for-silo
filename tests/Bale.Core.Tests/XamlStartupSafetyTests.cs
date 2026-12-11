@@ -390,6 +390,7 @@ public sealed class XamlStartupSafetyTests
     [InlineData("ChangeAccountPage.xaml.cs", "PageRoot")]
     [InlineData("ProfilesPage.xaml.cs", "Root")]
     [InlineData("ProfileEditorPage.xaml.cs", "Root")]
+    [InlineData("ProfilePicturePage.xaml.cs", "Root")]
     [InlineData("SettingsPage.RowsV2.cs", "Root")]
     [InlineData("ServerListPage.xaml.cs", "Root")]
     [InlineData("HomeSectionsPage.xaml.cs", "Root")]

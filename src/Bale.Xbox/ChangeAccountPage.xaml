@@ -4,77 +4,16 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}">
+  <!-- ui-pages.md B.2 item 10, "Change account": the saved servers, and the shown server's accounts beside them.
+       Sizes, colors and gaps come from the layout tokens (ChangeAccountPage.LayoutV2.cs). -->
   <Grid x:Name="PageRoot">
-  <!-- TvChangeAccountScreen.kt: Roku's first-run column without its card. The wordmark, the headline and its line,
-       then the server rail and the shown server's accounts; Left/Right between them, Up/Down within each. -->
-  <Grid x:Name="Root" Style="{StaticResource SkylineAuthLayoutStyle}" PreviewKeyDown="OnPreviewKeyDown">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="{StaticResource SkylineAuthHeaderRow}" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-      <RowDefinition Height="Auto" />
-    </Grid.RowDefinitions>
-    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left">
-      <TextBlock Text="BALE" FontSize="{StaticResource SkylineWordmarkSize}" FontWeight="Black" CharacterSpacing="340" VerticalAlignment="Center" />
-      <TextBlock Text="a client for Silo" FontSize="{StaticResource SkylineCardSubtitleSize}" Foreground="{StaticResource SkylineTertiary}" VerticalAlignment="Center" />
-    </StackPanel>
-    <StackPanel Grid.Row="1">
-      <TextBlock Text="Change account" Style="{StaticResource SkylineLoginTitleStyle}" MaxLines="1" />
-      <TextBlock Text="Choose a server, then the account to use on it." Style="{StaticResource SkylineLoginInstructionsStyle}" />
-    </StackPanel>
-    <Grid Grid.Row="2" Margin="0,20,0,0">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="{StaticResource SkylineChangeAccountRailWidth}" />
-        <ColumnDefinition Width="20" />
-        <ColumnDefinition Width="{StaticResource SkylineChangeAccountPaneWidth}" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
-      <!-- TvChangeAccountScreen.kt ScrollingColumn: each column's rows take only the room they need, up to the space
-           left, then scroll; Add server follows the rail's rows. The arrow row under each column always takes its
-           height, so the columns don't move when an arrow shows. -->
-      <Grid VerticalAlignment="Top">
-        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <!-- rail-layout: non-card — TvChangeAccountScreen.kt's server rail, with Add server under it. -->
-        <ScrollViewer x:Name="RailScroller" Style="{StaticResource SkylineSettingsDetailScrollerStyle}" VerticalAlignment="Top"
-                      ViewChanged="OnScrollerViewChanged" SizeChanged="OnScrollerSizeChanged">
-          <StackPanel x:Name="RailRows" Spacing="4" Padding="0,2" SizeChanged="OnScrollerSizeChanged" />
-        </ScrollViewer>
-        <Button x:Name="AddServerButton" Grid.Row="1" Margin="0,8,0,0" Style="{StaticResource SkylineChangeAccountRailRowStyle}"
-                Click="OnAddServerClick" GotFocus="OnRowGotFocus" AutomationProperties.Name="Add server">
-          <StackPanel Orientation="Horizontal" Spacing="9">
-            <Viewbox Width="28" Height="16"><Path Data="M19,13H13V19H11V13H5V11H11V5H13V11H19Z" Fill="{Binding Foreground, ElementName=AddServerLabel}" /></Viewbox>
-            <TextBlock x:Name="AddServerLabel" Text="Add server" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <StackPanel Grid.Row="2" Style="{StaticResource SkylineChangeAccountScrollArrowRowStyle}">
-          <Viewbox x:Name="RailMoreAbove" Style="{StaticResource SkylineChangeAccountScrollArrowStyle}" AutomationProperties.Name="More above">
-            <Path Width="24" Height="24" Fill="{StaticResource SkylineChangeAccountScrollArrowFill}" Data="M7.41,15.41 L12,10.83 L16.59,15.41 L18,14 L12,8 L6,14 Z" />
-          </Viewbox>
-          <Viewbox x:Name="RailMoreBelow" Style="{StaticResource SkylineChangeAccountScrollArrowStyle}" AutomationProperties.Name="More below">
-            <Path Width="24" Height="24" Fill="{StaticResource SkylineChangeAccountScrollArrowFill}" Data="M7.41,8.59 L12,13.17 L16.59,8.59 L18,10 L12,16 L6,10 Z" />
-          </Viewbox>
-        </StackPanel>
-      </Grid>
-      <Grid Grid.Column="2" VerticalAlignment="Top">
-        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <!-- rail-layout: non-card — TvChangeAccountScreen.kt's account cards, then "Add an account". -->
-        <ScrollViewer x:Name="PaneScroller" Style="{StaticResource SkylineSettingsDetailScrollerStyle}" VerticalAlignment="Top"
-                      ViewChanged="OnScrollerViewChanged" SizeChanged="OnScrollerSizeChanged">
-          <StackPanel x:Name="PaneRows" Spacing="8" Padding="6,3" SizeChanged="OnScrollerSizeChanged" />
-        </ScrollViewer>
-        <StackPanel Grid.Row="1" Style="{StaticResource SkylineChangeAccountScrollArrowRowStyle}">
-          <Viewbox x:Name="PaneMoreAbove" Style="{StaticResource SkylineChangeAccountScrollArrowStyle}" AutomationProperties.Name="More above">
-            <Path Width="24" Height="24" Fill="{StaticResource SkylineChangeAccountScrollArrowFill}" Data="M7.41,15.41 L12,10.83 L16.59,15.41 L18,14 L12,8 L6,14 Z" />
-          </Viewbox>
-          <Viewbox x:Name="PaneMoreBelow" Style="{StaticResource SkylineChangeAccountScrollArrowStyle}" AutomationProperties.Name="More below">
-            <Path Width="24" Height="24" Fill="{StaticResource SkylineChangeAccountScrollArrowFill}" Data="M7.41,8.59 L12,13.17 L16.59,8.59 L18,10 L12,16 L6,10 Z" />
-          </Viewbox>
-        </StackPanel>
-      </Grid>
+    <Button x:Name="ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
+    <controls:BackBar x:Name="TopBar" />
+    <Grid x:Name="Root" PreviewKeyDown="OnPreviewKeyDown">
+      <TextBlock x:Name="Title" Text="Change account" HorizontalAlignment="Left" VerticalAlignment="Top" />
+      <TextBlock x:Name="ErrorText" Text="Couldn't change to that account. Try again." HorizontalAlignment="Left"
+                 TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed" />
     </Grid>
-    <TextBlock x:Name="ErrorText" Grid.Row="3" Margin="0,8,0,0" FontSize="12.04" Foreground="{StaticResource SkylineAuthError}"
-               Text="Couldn't change to that account. Try again." Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-  </Grid>
-  <controls:LeaveDialog x:Name="LeavePromptHost" />
+    <controls:LeaveDialog x:Name="LeavePromptHost" />
   </Grid>
 </Page>

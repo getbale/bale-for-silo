@@ -106,7 +106,7 @@
     <!-- Exercise device-local preferences with a minimal LocalSettings/vault stand-in. -->
     <Compile Include="../../src/Bale.Xbox/Services/AppSettings.cs" Link="AppSettings.cs" />
     <None Include="../../src/Bale.Xbox/SettingsPage.xaml" Link="SettingsPage.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/SettingsPage.ChoiceV2.cs" Link="SettingsChoiceV2.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/Controls/OptionPanel.cs" Link="OptionPanel.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/SettingsPage.AccentV2.cs" Link="SettingsAccentV2.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/SettingsPage.LayoutV2.cs" Link="SettingsLayoutV2.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/SettingsPage.RowsV2.cs" Link="SettingsRowsV2.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -283,8 +283,6 @@
     <None Include="../../src/Bale.Xbox/DetailPage.xaml" Link="DetailPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/SearchPage.xaml" Link="SearchPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ProfileEditorPage.xaml" Link="ProfileEditorPage.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/ProfileEditorPage.xaml.cs" Link="ProfileEditorPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/ProfileTextDialog.xaml" Link="ProfileTextDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/ConnectionDialog.xaml" Link="ConnectionDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ChangeAccountPage.xaml" Link="ChangeAccountPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/SignOutDialog.xaml" Link="SignOutDialog.xaml" CopyToOutputDirectory="PreserveNewest" />

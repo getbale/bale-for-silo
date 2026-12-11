@@ -70,8 +70,8 @@ public sealed partial class SurfaceShadow : DependencyObject
             // TvMarquee.kt uses Android elevation (12dp buttons).
             // UWP has no equivalent: approximate that elevation with a masked blur/offset.
             // Skyline.xaml also owns focus-glow color/opacity/offset; no resource lookup or implicit transition.
-            // A shared template can serve pills of different heights (SkylineProfileSubmitStyle and
-            // its 24dp SkylineProfileSmallActionStyle). The mask is drawn under the capsule, so a
+            // A shared template can serve pills of different heights (a style and
+            // a smaller one based on it). The mask is drawn under the capsule, so a
             // tighter radius than the control's shows as square corners around a focused pill.
             if (element is Control { CornerRadius.TopLeft: var corner } && mask is Rectangle rectangle && rectangle.RadiusX < corner)
             {

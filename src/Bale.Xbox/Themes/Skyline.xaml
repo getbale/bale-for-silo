@@ -24,7 +24,6 @@
   <SolidColorBrush x:Key="SkylineSurfaceElevated" Color="#FF15171C" />
   <SolidColorBrush x:Key="SkylinePrimary" Color="#FFEDEDED" />
   <SolidColorBrush x:Key="SkylineSecondary" Color="#BFEDEDED" />
-  <SolidColorBrush x:Key="SkylineTertiary" Color="#B3FFFFFF" />
   <!-- docs/ui/ui-spec.md §2.2: text tertiary, the same value as the v2 card captions. -->
   <SolidColorBrush x:Key="SkylineLayoutV2RowCount" Color="#FFC8CCD2" />
   <SolidColorBrush x:Key="SkylineCaptionTitle" Color="#C7FFFFFF" />
@@ -133,8 +132,6 @@
   <Thickness x:Key="SkylineMediaGridItemMargin">0,0,20,0</Thickness>
   <Thickness x:Key="SkylinePersonalFallbackCaptionInset">48,94,48,0</Thickness>
   <Thickness x:Key="SkylineSettingsLayoutInset">48,40,48,40</Thickness>
-  <Thickness x:Key="SkylineProfilesPickerInset">48,30,48,30</Thickness>
-  <Thickness x:Key="SkylineProfileEditorInset">48,30,48,0</Thickness>
   <Thickness x:Key="SkylineDetailSeasonInset">48,4,48,4</Thickness>
   <Thickness x:Key="SkylineDetailNoEpisodesInset">48,8,48,8</Thickness>
   <Thickness x:Key="SkylineDetailEpisodeRailInset">48,6,0,6</Thickness>
@@ -195,7 +192,6 @@
   <CornerRadius x:Key="SkylineSubPill">12</CornerRadius>
 
   <!-- Type (Type.kt and component sizes, x 0.86). -->
-  <x:Double x:Key="SkylineWordmarkSize">13</x:Double>
   <x:Double x:Key="SkylineTabSize">12.9</x:Double>
   <x:Double x:Key="SkylinePillSize">11.2</x:Double>
   <x:Double x:Key="SkylineMarqueeTitleSize">37.8</x:Double>
@@ -207,7 +203,6 @@
   <x:Double x:Key="SkylineBadgeSize">9</x:Double>
   <x:Double x:Key="SkylineRowTitleSize">15.5</x:Double>
   <x:Double x:Key="SkylineCardTitleSize">13.3</x:Double>
-  <x:Double x:Key="SkylineCardSubtitleSize">12</x:Double>
   <x:Double x:Key="SkylineCardOverlaySize">11.5</x:Double>
   <x:Double x:Key="SkylineDropdownRowSize">13</x:Double>
   <x:Double x:Key="SkylineDropdownHeaderSize">9</x:Double>
@@ -670,14 +665,6 @@
     <Setter Property="TextAlignment" Value="Center" /><Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
 
-  <Style x:Key="SkylineTextBoxStyle" TargetType="TextBox">
-    <Setter Property="FontSize" Value="{StaticResource SkylineBodySize}" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="CornerRadius" Value="{StaticResource SkylineRowRadius}" />
-    <Setter Property="Padding" Value="12,7" />
-    <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource SkylinePrimary}" />
-  </Style>
-
   <!--
     Search only (TvSearchScreen.kt / Color.kt / Type.kt). Keep this separate from the shared
     TextBox style: the 20sp text, leading icon and ElevatedSurface @ 80% belong to SearchStage.
@@ -1051,7 +1038,6 @@
     </Setter>
   </Style>
 
-
   <!-- TvItemDetailScreen.kt / TvSquaredButtons.kt: dp maps 1:1; 13sp labels use the TV 0.86 font scale. -->
   <x:Double x:Key="SkylineDetailActionGap">9</x:Double>
   <x:Double x:Key="SkylineMaterialIconCanvas">24</x:Double>
@@ -1142,7 +1128,6 @@
       </Setter.Value>
     </Setter>
   </Style>
-
 
   <!-- CardActionMenu status panel. -->
   <Style x:Key="SkylineDetailDialogPanelStyle" TargetType="Border">
@@ -1844,15 +1829,6 @@
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="TextAlignment" Value="Center" />
   </Style>
-  <!-- TvProfileSelectionScreen.kt: 14sp, MarqueeColors.Error (MarqueeBackdrop.kt), top padding 18dp. -->
-  <Style x:Key="SkylineProfileInlineErrorStyle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="FontSize" Value="12.04" />
-    <Setter Property="Foreground" Value="#FFFF6961" />
-    <Setter Property="Margin" Value="0,18,0,0" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
-  </Style>
   <!-- StatusViews.kt: TV Material Button with 32/12dp content padding, Type.kt labelLarge 18/22sp.
        ButtonDefaults.kt supplies a capsule, surfaceVariant/onSurface at 80%, and focused scale 1.1;
        ColorDarkTokens.kt / PaletteTokens.kt inverseOnSurface is Neutral20 (#313033). -->
@@ -1903,74 +1879,6 @@
   <!-- Profile picker utilities: TvProfileSelectionScreen.kt uses TvMarquee.kt Glass + compact.
        38dp * 0.8 height, 20dp * 0.7 padding, 14.5sp * 0.85 * 0.86 text; 14dp icon with 7dp gap.
        MarqueeBackdrop.kt supplies GlassFill (white 8%), Hairline (white 14%) and Ink (#EDEDED). -->
-  <Style x:Key="SkylineMarqueeCompactGlassStyle" TargetType="Button">
-    <Setter Property="Height" Value="30.4" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="MinWidth" Value="0" />
-    <Setter Property="CornerRadius" Value="15.2" />
-    <Setter Property="Padding" Value="14,0" />
-    <Setter Property="Background" Value="#14FFFFFF" />
-    <Setter Property="BorderBrush" Value="#24FFFFFF" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="FontSize" Value="10.5995" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="services:SurfaceShadow.Elevation" Value="12" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Grid RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-            <Border x:Name="ShadowHost" Opacity="0" IsHitTestVisible="False">
-              <Rectangle x:Name="ShadowMask" RadiusX="15.2" RadiusY="15.2" Fill="Black" />
-            </Border>
-            <Border x:Name="Capsule" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
-            <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
-                              FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
-                              Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" />
-                <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Content.Opacity" Value="0.45" /></VisualState.Setters></VisualState>
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="Capsule.Background" Value="{StaticResource SkylinePrimary}" />
-                    <Setter Target="Capsule.BorderThickness" Value="0" />
-                    <Setter Target="Content.Foreground" Value="{StaticResource SkylineBackground}" />
-                    <Setter Target="ShadowHost.Opacity" Value="1" />
-                  </VisualState.Setters>
-                  <!-- TvMarquee.kt lifts the entire compact capsule 1.06, without changing its layout slot. -->
-                  <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="ScaleX" To="1.06" Duration="0:0:0.12" />
-                    <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="ScaleY" To="1.06" Duration="0:0:0.12" />
-                  </Storyboard>
-                </VisualState>
-                <VisualState x:Name="PointerFocused" /><VisualState x:Name="Unfocused" />
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-  <Style x:Key="SkylineMarqueeCompactContentStyle" TargetType="StackPanel">
-    <Setter Property="Orientation" Value="Horizontal" />
-    <Setter Property="Spacing" Value="7" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineMarqueeCompactIconStyle" TargetType="Viewbox">
-    <Setter Property="Width" Value="14" />
-    <Setter Property="Height" Value="14" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
 
   <!-- Shared modal dialog: TVSettingsConfirmationOverlay (TVSettingsComponents.swift:488-583) and
        TVSettingsPaneRowStyle (:249-299). Scrim 62% black, radius 15, padding 24/21, content-sized card,
@@ -2129,91 +2037,11 @@
 
   <!-- Auth/profile-only metrics: TvProfileSelectionScreen.kt, TvPinEntryDialog.kt, TvMarquee.kt.
        Geometry is dp 1:1; type is sp x 0.86. Keep this group independent of shared browse styles. -->
-  <x:Double x:Key="SkylineProfileTitleSize">27.5</x:Double>
-  <x:Double x:Key="SkylineProfileNameSize">12.9</x:Double>
-  <x:Double x:Key="SkylineAuthCaptionSize">12.0</x:Double>
-  <x:Double x:Key="SkylinePinNameSize">16.3</x:Double>
-  <x:Double x:Key="SkylineProfileAvatarSize">110</x:Double>
-  <CornerRadius x:Key="SkylineProfileAvatarRadius">55</CornerRadius>
-  <x:Double x:Key="SkylineProfileColumnWidth">128</x:Double>
-  <!-- MarqueeProfileAvatar.kt: TvProfileSelectionScreen.kt passes size 110 and baseSize 92.
-       Badge geometry scales by 110/92 before Art applies the existing focus lift. -->
-  <x:Double x:Key="SkylineProfileLockSize">35.869566</x:Double>
-  <CornerRadius x:Key="SkylineProfileLockRadius">17.934783</CornerRadius>
-  <Thickness x:Key="SkylineProfileLockBorder">2.51087</Thickness>
-  <Thickness x:Key="SkylineProfileLockOffset">0,0,-2.869565,-2.869565</Thickness>
-  <x:Double x:Key="SkylineProfileLockIconSize">15.065217</x:Double>
-  <x:Double x:Key="SkylineProfileKidsHeight">26.304348</x:Double>
-  <CornerRadius x:Key="SkylineProfileKidsRadius">13.152174</CornerRadius>
-  <x:Double x:Key="SkylineProfileKidsSize">11.31087</x:Double>
-  <Thickness x:Key="SkylineProfileKidsPadding">9.86413,0,9.86413,0</Thickness>
-  <Thickness x:Key="SkylineProfileKidsOffset">0,-2.630435,-6.576087,0</Thickness>
-  <!-- 0.4sp tracking at 11 * 110/92 sp, rounded to UWP's integer thousandths of an em. -->
-  <x:Int32 x:Key="SkylineProfileKidsTracking">30</x:Int32>
-  <SolidColorBrush x:Key="SkylineProfileLockFill" Color="#FF1C1C1E" />
-  <!-- MarqueeProfileAvatar.kt: ID-selected radial fill is pre-rendered; 1dp white at 14% rim. -->
-  <SolidColorBrush x:Key="SkylineProfileAvatarBorder" Color="#24FFFFFF" />
-  <x:Double x:Key="SkylineProfileAvatarBorderWidth">1</x:Double>
-  <SolidColorBrush x:Key="SkylinePinKeyFill" Color="#21FFFFFF" />
-  <SolidColorBrush x:Key="SkylinePinScrim" Color="#59000000" />
-
-  <!-- The avatar draws its own round ring, not the GridView's rectangular selection chrome. -->
-  <Style x:Key="SkylineProfileItemStyle" TargetType="GridViewItem" BasedOn="{StaticResource SkylineGridItemStyle}">
-    <Setter Property="Width" Value="{StaticResource SkylineProfileColumnWidth}" />
-    <Setter Property="Margin" Value="7,16,7,18" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="GridViewItem">
-          <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                            HorizontalAlignment="Center" VerticalAlignment="Top" />
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-
 
   <!-- Login: TvMarquee.kt / TvLoginScreen.kt. Geometry is dp 1:1; text is sp x 0.86.
        The current official Login screenshot has a single status line, not a second phone heading. -->
-  <GridLength x:Key="SkylineAuthHeaderRow">32</GridLength>
-  <SolidColorBrush x:Key="SkylineAuthSecondary" Color="#9EEDEDED" />
-  <SolidColorBrush x:Key="SkylineAuthHairline" Color="#24FFFFFF" />
-  <SolidColorBrush x:Key="SkylineAuthError" Color="#FFFF6961" />
-  <SolidColorBrush x:Key="SkylineAuthWarning" Color="#FFF4C869" />
   <Style x:Key="SkylineAuthLayoutStyle" TargetType="Grid">
     <Setter Property="Margin" Value="{StaticResource SkylineAuthLayoutInset}" />
-  </Style>
-  <Style x:Key="SkylineLoginTitleStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="37.84" />
-    <Setter Property="LineHeight" Value="41.28" />
-    <Setter Property="FontWeight" Value="ExtraBold" />
-    <Setter Property="CharacterSpacing" Value="-23" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="Margin" Value="0,22,0,0" />
-  </Style>
-  <Style x:Key="SkylineAuthBodyStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="12.04" />
-    <Setter Property="LineHeight" Value="16.25" />
-    <Setter Property="Foreground" Value="{StaticResource SkylineAuthSecondary}" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-  </Style>
-  <Style x:Key="SkylineLoginInstructionsStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineAuthBodyStyle}">
-    <Setter Property="Margin" Value="0,13,0,0" />
-  </Style>
-
-
-
-
-  <!-- TvPinEntryDialog.kt: 50dp circular keys; no implicit transitions inside templates. -->
-  <Style x:Key="SkylinePinKeyStyle" TargetType="Button" BasedOn="{StaticResource SkylineButtonStyle}">
-    <Setter Property="Width" Value="50" />
-    <Setter Property="Height" Value="50" />
-    <Setter Property="CornerRadius" Value="25" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="FontSize" Value="18.9" />
-    <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="Background" Value="{StaticResource SkylinePinKeyFill}" />
-    <Setter Property="BorderThickness" Value="1" />
   </Style>
 
   <!-- Wave 2 detail extras + people: TvDetailTrailersSection.kt, TvDetailFactsTable.kt,
@@ -3020,10 +2848,6 @@
     <Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="{StaticResource SkylineFocusRing}" />
   </Style>
   <Style x:Key="SkylineSettingsPaneBlurbStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineSettingsSmallTextStyle}"><Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" /></Style>
-  <Style x:Key="SkylineSettingsDetailScrollerStyle" TargetType="ScrollViewer">
-    <Setter Property="HorizontalScrollMode" Value="Disabled" /><Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
-    <Setter Property="VerticalScrollMode" Value="Auto" /><Setter Property="VerticalScrollBarVisibility" Value="Hidden" /><Setter Property="IsTabStop" Value="False" />
-  </Style>
   <!-- A tvOS pane is one VStack(spacing: 8) of headers, rows and footers (TVGeneralSettingsView.swift:28,
        TVPlaybackSettingsView.swift:18, TVSubtitleSettingsView.swift:18, TVSettingsView.swift:504): groups and the rows in a
        group are 4 epx apart, and each group header adds its own 13 above and 3 below (TVSettingsSectionHeader,
@@ -3386,312 +3210,5 @@
     <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
     <Setter Property="ZoomMode" Value="Disabled" />
     <Setter Property="IsTabStop" Value="False" />
-  </Style>
-  <!-- TvProfileSelectionScreen.kt: dimmed avatars, white edit pencil, dashed Add and compact Plain Delete. -->
-  <Style x:Key="SkylineProfileManageExtentStyle" TargetType="Border"><Setter Property="Height" Value="184" /><Setter Property="IsHitTestVisible" Value="False" /></Style>
-  <Style x:Key="SkylineProfileDeleteStyle" TargetType="Button" BasedOn="{StaticResource SkylineMarqueeCompactGlassStyle}"><Setter Property="Margin" Value="0,4,0,0" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" /></Style>
-  <Style x:Key="SkylineProfilePencilStyle" TargetType="Viewbox"><Setter Property="Width" Value="30" /><Setter Property="Height" Value="30" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="IsHitTestVisible" Value="False" /></Style>
-  <Style x:Key="SkylineProfileAddIconStyle" TargetType="Viewbox" BasedOn="{StaticResource SkylineProfilePencilStyle}"><Setter Property="Width" Value="33" /><Setter Property="Height" Value="33" /></Style>
-  <Style x:Key="SkylineProfileAddOutlineStyle" TargetType="Ellipse"><Setter Property="Stroke" Value="#40FFFFFF" /><Setter Property="StrokeThickness" Value="2" /></Style>
-  <SolidColorBrush x:Key="SkylineProfileAddInk" Color="#66FFFFFF" />
-  <SolidColorBrush x:Key="SkylineProfileAddFocusFill" Color="#24FFFFFF" />
-
-  <!-- TvProfileForm.kt / TvProfileAccessControls.kt. Geometry is dp; type is sp × 0.86. -->
-  <Style x:Key="SkylineProfileEditorLayoutStyle" TargetType="Grid"><Setter Property="Margin" Value="{ThemeResource SkylineProfileEditorInset}" /></Style>
-  <Style x:Key="SkylineProfileEditorTitleStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="30.96" /><Setter Property="LineHeight" Value="34.4" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="White" /></Style>
-  <Style x:Key="SkylineProfileEditorSubtitleStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="13.76" /><Setter Property="LineHeight" Value="17.2" /><Setter Property="Foreground" Value="#8CFFFFFF" /></Style>
-  <Style x:Key="SkylineProfilePreviewColumnStyle" TargetType="StackPanel"><Setter Property="Width" Value="180" /><Setter Property="Margin" Value="0,8,0,0" /><Setter Property="Spacing" Value="24" /></Style>
-  <Style x:Key="SkylineProfilePreviewArtStyle" TargetType="Border"><Setter Property="Width" Value="140" /><Setter Property="Height" Value="140" /><Setter Property="CornerRadius" Value="18" /><Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="#24FFFFFF" /><Setter Property="Background" Value="#FF3D376B" /><Setter Property="HorizontalAlignment" Value="Center" /></Style>
-  <Style x:Key="SkylineProfilePreviewNameStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="17.2" /><Setter Property="LineHeight" Value="22.36" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#B8FFFFFF" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="Margin" Value="0,12,0,0" /><Setter Property="MaxWidth" Value="180" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
-  <!-- TvProfileForm.kt's verticalScroll clips top/bottom only; the side overhang keeps a focused pill's
-       lift and glow from being cut at the column edge. The stack pads the 16dp back in. -->
-  <Style x:Key="SkylineProfileFormScrollerStyle" TargetType="ScrollViewer"><Setter Property="Width" Value="612" /><Setter Property="Margin" Value="-16,0,-16,0" /><Setter Property="IsTabStop" Value="False" /><Setter Property="HorizontalScrollMode" Value="Disabled" /><Setter Property="HorizontalScrollBarVisibility" Value="Disabled" /><Setter Property="VerticalScrollBarVisibility" Value="Hidden" /><Setter Property="ZoomMode" Value="Disabled" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
-  <Style x:Key="SkylineProfileFormStackStyle" TargetType="StackPanel"><Setter Property="Spacing" Value="8" /><Setter Property="Padding" Value="16,0,16,48" /></Style>
-  <Style x:Key="SkylineProfileSectionStyle" TargetType="StackPanel"><Setter Property="Spacing" Value="8" /></Style>
-  <Style x:Key="SkylineProfileSectionTitleStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="12.04" /><Setter Property="LineHeight" Value="14.62" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CharacterSpacing" Value="114" /><Setter Property="Foreground" Value="#80FFFFFF" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
-  <Style x:Key="SkylineProfileHintStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="12.04" /><Setter Property="Foreground" Value="#80FFFFFF" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
-  <Style x:Key="SkylineProfilePanelLabelStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="15.48" /><Setter Property="LineHeight" Value="18.92" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="Margin" Value="0,0,0,10" /></Style>
-  <Style x:Key="SkylineProfileAccessPanelStyle" TargetType="Border"><Setter Property="CornerRadius" Value="16" /><Setter Property="Background" Value="#0AFFFFFF" /><Setter Property="BorderBrush" Value="#1AFFFFFF" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Padding" Value="18,16" /></Style>
-  <Style x:Key="SkylineProfileAccessSeparatorStyle" TargetType="Border"><Setter Property="Height" Value="1" /><Setter Property="Margin" Value="0,18" /><Setter Property="Background" Value="#1AFFFFFF" /></Style>
-  <!-- TvHeroActionPill.kt: Filled submit, Hollow utilities. A single content presenter also
-       supports inline Material icons; their ink follows the inherited label foreground. -->
-  <Style x:Key="SkylineProfileSubmitStyle" TargetType="Button">
-    <Setter Property="Height" Value="58" /><Setter Property="CornerRadius" Value="29" /><Setter Property="MinHeight" Value="0" /><Setter Property="MinWidth" Value="0" />
-    <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Background" Value="#EBFFFFFF" /><Setter Property="Foreground" Value="Black" /><Setter Property="BorderBrush" Value="#6BFFFFFF" /><Setter Property="BorderThickness" Value="1.2" />
-    <Setter Property="Padding" Value="32,0" /><Setter Property="FontSize" Value="15.48" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="services:SurfaceShadow.Elevation" Value="20" /><Setter Property="services:SurfaceShadow.Color" Value="White" /><Setter Property="services:SurfaceShadow.Opacity" Value="0.20" /><Setter Property="services:SurfaceShadow.OffsetScale" Value="0" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Grid RenderTransformOrigin="0.5,0.5">
-        <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-        <Border x:Name="ShadowHost" Opacity="0" IsHitTestVisible="False"><Rectangle x:Name="ShadowMask" RadiusX="11" RadiusY="11" Fill="White" /></Border>
-        <Border x:Name="Capsule" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
-        <Border x:Name="FocusContour" BorderBrush="#DB000000" BorderThickness="2.2" CornerRadius="{TemplateBinding CornerRadius}" Margin="-2.2" Opacity="0" IsHitTestVisible="False" />
-        <Border x:Name="FocusRim" BorderBrush="#FAFFFFFF" BorderThickness="2.2" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
-        <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" FontFamily="{TemplateBinding FontFamily}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Content.Opacity" Value="0.48" /></VisualState.Setters></VisualState></VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" /><VisualState x:Name="Focused"><VisualState.Setters>
-            <Setter Target="Capsule.Background" Value="#FFEDEDED" /><Setter Target="Content.Foreground" Value="Black" /><Setter Target="FocusContour.Opacity" Value="1" /><Setter Target="FocusRim.Opacity" Value="1" /><Setter Target="ShadowHost.Opacity" Value="1" /><Setter Target="Lift.ScaleX" Value="1.05" /><Setter Target="Lift.ScaleY" Value="1.05" />
-          </VisualState.Setters></VisualState></VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Grid>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="SkylineProfileSmallActionStyle" TargetType="Button" BasedOn="{StaticResource SkylineProfileSubmitStyle}"><Setter Property="Height" Value="24" /><Setter Property="CornerRadius" Value="12" /><Setter Property="FontSize" Value="13.76" /><Setter Property="FontWeight" Value="Medium" /><Setter Property="Padding" Value="10,0" /><Setter Property="Background" Value="#6B000000" /><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="#3DFFFFFF" /></Style>
-  <Style x:Key="SkylineProfileCancelStyle" TargetType="Button" BasedOn="{StaticResource SkylineProfileSmallActionStyle}"><Setter Property="Height" Value="22" /><Setter Property="CornerRadius" Value="11" /></Style>
-  <Style x:Key="SkylineProfileRetryLibrariesStyle" TargetType="Button" BasedOn="{StaticResource SkylineProfileSmallActionStyle}"><Setter Property="Height" Value="32" /><Setter Property="CornerRadius" Value="16" /><Setter Property="Padding" Value="14,0" /></Style>
-  <Style x:Key="SkylineProfileActionContentStyle" TargetType="StackPanel"><Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="10" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
-  <Style x:Key="SkylineProfileActionIconStyle" TargetType="Viewbox"><Setter Property="Width" Value="18" /><Setter Property="Height" Value="18" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
-  <Style x:Key="SkylineProfileSubmitIconStyle" TargetType="Viewbox" BasedOn="{StaticResource SkylineProfileActionIconStyle}"><Setter Property="Width" Value="20" /><Setter Property="Height" Value="20" /></Style>
-
-  <!-- One presenter: avatar cells contain elements, so unlike SkylineTabStyle they must never present Content twice. -->
-  <Style x:Key="SkylineProfileChoiceStyle" TargetType="ToggleButton">
-    <Setter Property="Height" Value="28" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="Padding" Value="7,6" />
-    <Setter Property="CornerRadius" Value="14" /><Setter Property="FontSize" Value="12.04" /><Setter Property="FontWeight" Value="Medium" />
-    <Setter Property="Foreground" Value="#BFFFFFFF" /><Setter Property="Background" Value="#0FFFFFFF" /><Setter Property="BorderBrush" Value="#2EFFFFFF" />
-    <Setter Property="BorderThickness" Value="1" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-      <Grid RenderTransformOrigin="0.5,0.5">
-        <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
-        <Border x:Name="FocusWash" Background="#26FFFFFF" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <Border x:Name="SelectedFill" Background="White" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"
-                          FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" FontFamily="{TemplateBinding FontFamily}"
-                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-        <Border x:Name="FocusOutline" BorderBrush="#E6FFFFFF" BorderThickness="1.5" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates">
-            <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled" />
-            <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="SelectedFill.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="Black" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="SelectedFill.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="Black" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="SelectedFill.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="Black" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedDisabled"><VisualState.Setters><Setter Target="SelectedFill.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="Black" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="Indeterminate" />
-          </VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates">
-            <VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" />
-            <VisualState x:Name="Focused"><VisualState.Setters><Setter Target="FocusOutline.Opacity" Value="1" /><Setter Target="FocusWash.Opacity" Value="1" /><Setter Target="Lift.ScaleX" Value="1.03" /><Setter Target="Lift.ScaleY" Value="1.03" /></VisualState.Setters></VisualState>
-          </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Grid>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="SkylineProfileAvatarChoiceStyle" TargetType="ToggleButton" BasedOn="{StaticResource SkylineProfileChoiceStyle}">
-    <Setter Property="Width" Value="91.5" /><Setter Property="Height" Value="46" /><Setter Property="Padding" Value="2" /><Setter Property="CornerRadius" Value="18" /><Setter Property="Background" Value="#0AFFFFFF" /><Setter Property="BorderBrush" Value="#1FFFFFFF" />
-    <Setter Property="services:SurfaceShadow.Elevation" Value="16" /><Setter Property="services:SurfaceShadow.Color" Value="White" /><Setter Property="services:SurfaceShadow.Opacity" Value="0.18" /><Setter Property="services:SurfaceShadow.OffsetScale" Value="0" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-      <Grid RenderTransformOrigin="0.5,0.5">
-        <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-        <Border x:Name="ShadowHost" Opacity="0" IsHitTestVisible="False"><Rectangle x:Name="ShadowMask" RadiusX="18" RadiusY="18" Fill="White" /></Border>
-        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" />
-        <Border x:Name="SelectedStroke" BorderBrush="White" BorderThickness="2" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-        <Border x:Name="FocusStroke" BorderBrush="#80FFFFFF" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled" />
-            <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="SelectedStroke.Opacity" Value="1" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="SelectedStroke.Opacity" Value="1" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="SelectedStroke.Opacity" Value="1" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedDisabled"><VisualState.Setters><Setter Target="SelectedStroke.Opacity" Value="1" /></VisualState.Setters></VisualState>
-          </VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" /><VisualState x:Name="Focused"><VisualState.Setters><Setter Target="FocusStroke.Opacity" Value="1" /><Setter Target="ShadowHost.Opacity" Value="1" /><Setter Target="Lift.ScaleX" Value="1.08" /><Setter Target="Lift.ScaleY" Value="1.08" /></VisualState.Setters></VisualState></VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Grid>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <!-- TvSegment: these two presenters receive strings only, never an avatar/UI element.
-       Separating selected ink avoids conflicts between ToggleButton's Checked and Focused groups. -->
-  <Style x:Key="SkylineProfileSegmentStyle" TargetType="ToggleButton" BasedOn="{StaticResource SkylineProfileChoiceStyle}">
-    <Setter Property="Height" Value="48" /><Setter Property="Padding" Value="0" /><Setter Property="FontSize" Value="15.48" /><Setter Property="Foreground" Value="#9EFFFFFF" /><Setter Property="Background" Value="#08FFFFFF" /><Setter Property="BorderBrush" Value="#29FFFFFF" /><Setter Property="CornerRadius" Value="5" />
-    <Setter Property="services:SurfaceShadow.Elevation" Value="14" /><Setter Property="services:SurfaceShadow.Color" Value="White" /><Setter Property="services:SurfaceShadow.Opacity" Value="0.45" /><Setter Property="services:SurfaceShadow.OffsetScale" Value="0" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-      <Grid RenderTransformOrigin="0.5,0.5">
-        <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-        <Border x:Name="ShadowHost" Opacity="0" IsHitTestVisible="False"><Rectangle x:Name="ShadowMask" RadiusX="5" RadiusY="5" Fill="White" /></Border>
-        <Border x:Name="RestFill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" />
-        <Border x:Name="FocusWash" Background="#42FFFFFF" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <Border x:Name="SelectedFill" Background="White" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" FontWeight="Medium" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-        <ContentPresenter x:Name="SelectedContent" Content="{TemplateBinding Content}" Foreground="Black" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" FontWeight="SemiBold" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Opacity="0" />
-        <Border x:Name="FocusStroke" BorderBrush="#E6FFFFFF" BorderThickness="2" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False" />
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled" /><VisualState x:Name="Indeterminate" />
-            <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="SelectedFill.Opacity" Value="1" /><Setter Target="SelectedContent.Opacity" Value="1" /><Setter Target="Content.Opacity" Value="0" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="SelectedFill.Opacity" Value="1" /><Setter Target="SelectedContent.Opacity" Value="1" /><Setter Target="Content.Opacity" Value="0" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="SelectedFill.Opacity" Value="1" /><Setter Target="SelectedContent.Opacity" Value="1" /><Setter Target="Content.Opacity" Value="0" /></VisualState.Setters></VisualState>
-            <VisualState x:Name="CheckedDisabled"><VisualState.Setters><Setter Target="SelectedFill.Opacity" Value="1" /><Setter Target="SelectedContent.Opacity" Value="1" /><Setter Target="Content.Opacity" Value="0" /></VisualState.Setters></VisualState>
-          </VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" /><VisualState x:Name="Focused"><VisualState.Setters>
-            <Setter Target="RestFill.Opacity" Value="0" /><Setter Target="FocusWash.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="White" /><Setter Target="FocusStroke.Opacity" Value="1" /><Setter Target="ShadowHost.Opacity" Value="1" /><Setter Target="Lift.ScaleX" Value="1.06" /><Setter Target="Lift.ScaleY" Value="1.06" />
-          </VisualState.Setters></VisualState></VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Grid>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <!-- TvProfileForm.kt asks for a 584dp column, but its Row has 800dp left after the 180 preview and 40 gap,
-       so Compose shrinks it to 580. Six 91.5 cells plus 6dp gutters fit; the final gutter overhangs. -->
-  <Style x:Key="SkylineProfileAvatarListStyle" TargetType="GridView"><Setter Property="Width" Value="586" /><Setter Property="Margin" Value="0,0,-6,0" /><Setter Property="Height" Value="154" /><Setter Property="SelectionMode" Value="None" /><Setter Property="IsItemClickEnabled" Value="False" /><Setter Property="IsTabStop" Value="False" /><Setter Property="Padding" Value="0" /><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" /><Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" /></Style>
-  <Style x:Key="SkylineProfileAvatarItemStyle" TargetType="GridViewItem"><Setter Property="IsTabStop" Value="False" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0,0,6,6" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GridViewItem"><ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" /></ControlTemplate></Setter.Value></Setter></Style>
-  <Style x:Key="SkylineProfileAvatarImageStyle" TargetType="Image"><Setter Property="Width" Value="42" /><Setter Property="Height" Value="42" /><Setter Property="Stretch" Value="UniformToFill" /></Style>
-  <Style x:Key="SkylineProfileInitialsHintStyle" TargetType="Border"><Setter Property="Padding" Value="14" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Background" Value="#0AFFFFFF" /><Setter Property="BorderBrush" Value="#14FFFFFF" /><Setter Property="BorderThickness" Value="1" /></Style>
-
-  <Style x:Key="SkylineProfileEntryStyle" TargetType="Button">
-    <Setter Property="Height" Value="52" /><Setter Property="MinWidth" Value="0" /><Setter Property="Padding" Value="18,0" /><Setter Property="FontSize" Value="15.48" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Left" /><Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Foreground" Value="#E0FFFFFF" /><Setter Property="Background" Value="#33000000" /><Setter Property="CornerRadius" Value="6" />
-    <Setter Property="BorderBrush" Value="#33FFFFFF" /><Setter Property="BorderThickness" Value="1" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Grid RenderTransformOrigin="0.5,0.5">
-        <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
-        <Border x:Name="FocusStroke" BorderBrush="#9EFFFFFF" BorderThickness="1.5" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-        <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled" /></VisualStateGroup><VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" /><VisualState x:Name="Focused"><VisualState.Setters><Setter Target="FocusStroke.Opacity" Value="1" /><Setter Target="Lift.ScaleX" Value="1.01" /><Setter Target="Lift.ScaleY" Value="1.01" /></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
-      </Grid>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <!-- Switch and check rows keep one content instance; icons are inline Paths in the page. -->
-  <Style x:Key="SkylineProfileSwitchStyle" TargetType="Button" BasedOn="{StaticResource SkylineProfileEntryStyle}">
-    <Setter Property="Height" Value="Auto" /><Setter Property="Padding" Value="16,12" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Foreground" Value="White" /><Setter Property="Background" Value="#14FFFFFF" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <!-- Rows rest transparent; Background supplies only their focused wash (8% switch, 10% library). -->
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Grid RenderTransformOrigin="0.5,0.5">
-        <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-        <Border x:Name="FocusWash" Background="{TemplateBinding Background}" BorderBrush="#59FFFFFF" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" />
-        <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" />
-        <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled" /></VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" /><VisualState x:Name="Focused"><VisualState.Setters><Setter Target="FocusWash.Opacity" Value="1" /><Setter Target="Content.Foreground" Value="White" /><Setter Target="Lift.ScaleX" Value="1.02" /><Setter Target="Lift.ScaleY" Value="1.02" /></VisualState.Setters></VisualState></VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-      </Grid>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="SkylineProfileLibraryCheckStyle" TargetType="Button" BasedOn="{StaticResource SkylineProfileSwitchStyle}"><Setter Property="Padding" Value="12" /><Setter Property="Background" Value="#1AFFFFFF" /></Style>
-  <Style x:Key="SkylineProfileSwitchTitleStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="17.2" /><Setter Property="LineHeight" Value="21.5" /><Setter Property="FontWeight" Value="Medium" /></Style>
-  <Style x:Key="SkylineProfileSwitchSubtitleStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="13.76" /><Setter Property="LineHeight" Value="17.2" /><Setter Property="Foreground" Value="#8CFFFFFF" /><Setter Property="Margin" Value="0,2,0,0" /></Style>
-  <Style x:Key="SkylineProfileTextDialogStyle" TargetType="Border"><Setter Property="Width" Value="320" /><Setter Property="Padding" Value="24" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Background" Value="{StaticResource SkylineSurfaceElevated}" /><Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
-  <Style x:Key="SkylineProfileTextTitleStyle" TargetType="TextBlock"><Setter Property="FontSize" Value="16.34" /><Setter Property="LineHeight" Value="18.92" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
-  <!-- TvTextInputDialog.kt: outlined 56dp inputs stretch inside the 320dp card. Keep the native
-       editing parts, but not Login's fixed widths, credential icons or white Marquee focus fill. -->
-  <Style x:Key="SkylineProfileTextFieldStyle" TargetType="TextBox" BasedOn="{StaticResource SkylineTextBoxStyle}">
-    <Setter Property="MinHeight" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="BorderThickness" Value="1" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Width" Value="Auto" /><Setter Property="Height" Value="56" /><Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="FontSize" Value="13.76" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#9EEDEDED" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Padding" Value="16,0" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
-      <Grid>
-        <Border x:Name="Field" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" />
-        <Border Background="{StaticResource SkylineSurfaceElevated}" Padding="4,0" Margin="12,-8,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
-          <ContentControl Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" FontSize="10.32" IsTabStop="False" IsHitTestVisible="False" />
-        </Border>
-        <ScrollViewer x:Name="ContentElement" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled" IsTabStop="False" />
-        <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
-          <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Disabled" />
-          <VisualState x:Name="Focused"><VisualState.Setters><Setter Target="Field.BorderBrush" Value="{StaticResource SkylinePrimary}" /><Setter Target="Field.BorderThickness" Value="2" /></VisualState.Setters></VisualState>
-        </VisualStateGroup></VisualStateManager.VisualStateGroups>
-      </Grid>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="SkylineProfileTextPasswordStyle" TargetType="PasswordBox">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" /><Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="MinHeight" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="BorderThickness" Value="1" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Width" Value="Auto" /><Setter Property="Height" Value="56" /><Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="FontSize" Value="13.76" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#9EEDEDED" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Padding" Value="16,0" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="PasswordBox">
-      <Grid>
-        <Border x:Name="Field" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" />
-        <Border Background="{StaticResource SkylineSurfaceElevated}" Padding="4,0" Margin="12,-8,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
-          <ContentControl Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" FontSize="10.32" IsTabStop="False" IsHitTestVisible="False" />
-        </Border>
-        <ScrollViewer x:Name="ContentElement" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" ZoomMode="Disabled" IsTabStop="False" />
-        <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
-          <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Disabled" />
-          <VisualState x:Name="Focused"><VisualState.Setters><Setter Target="Field.BorderBrush" Value="{StaticResource SkylinePrimary}" /><Setter Target="Field.BorderThickness" Value="2" /></VisualState.Setters></VisualState>
-        </VisualStateGroup></VisualStateManager.VisualStateGroups>
-      </Grid>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="SkylineProfileTextActionStyle" TargetType="Button" BasedOn="{StaticResource SkylineSearchRetryStyle}"><Setter Property="FontSize" Value="12.04" /><Setter Property="Padding" Value="16,8" /><Setter Property="Margin" Value="0" /></Style>
-  <SolidColorBrush x:Key="SkylineProfileTextScrim" Color="#D9000000" />
-  <!-- TvChangeAccountScreen.kt (Roku AccountsScreen at half scale): a 260dp rail of 44dp rows 4 apart, a 20dp gap,
-       then 380dp-wide 64dp account cards 8 apart. Text is sp × 0.86 (14 → 12.04, 17 → 14.62, 21 → 18.06, 9 → 7.74). Focused rows and cards fill #EDEDED with black text; a focused card
-       grows 3%. The shown server keeps a white 14% fill; cards rest on white 7% under the hairline. -->
-  <GridLength x:Key="SkylineChangeAccountRailWidth">260</GridLength>
-  <GridLength x:Key="SkylineChangeAccountPaneWidth">380</GridLength>
-  <Style x:Key="SkylineChangeAccountRailRowStyle" TargetType="Button">
-    <Setter Property="Height" Value="44" /><Setter Property="Padding" Value="8,0" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" /><Setter Property="FontSize" Value="12.04" />
-    <Setter Property="FontWeight" Value="Medium" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Surface.Opacity" Value="0.5" /></VisualState.Setters></VisualState></VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" /><VisualState x:Name="Focused"><VisualState.Setters><Setter Target="Surface.Background" Value="#FFEDEDED" /><Setter Target="Label.Foreground" Value="Black" /></VisualState.Setters></VisualState></VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-        <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
-      </Border>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="SkylineChangeAccountCardStyle" TargetType="Button">
-    <Setter Property="Height" Value="64" /><Setter Property="Padding" Value="12,0" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Background" Value="#12FFFFFF" />
-    <Setter Property="BorderBrush" Value="{StaticResource SkylineAuthHairline}" /><Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" /><Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-              CornerRadius="15" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
-        <Border.RenderTransform><ScaleTransform x:Name="Scale" /></Border.RenderTransform>
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Surface.Opacity" Value="0.5" /></VisualState.Setters></VisualState></VisualStateGroup>
-          <VisualStateGroup x:Name="FocusStates"><VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" /><VisualState x:Name="Focused"><VisualState.Setters><Setter Target="Surface.Background" Value="#FFEDEDED" /><Setter Target="Surface.BorderBrush" Value="Transparent" /><Setter Target="Label.Foreground" Value="Black" /><Setter Target="Scale.ScaleX" Value="1.03" /><Setter Target="Scale.ScaleY" Value="1.03" /></VisualState.Setters></VisualState></VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
-        <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
-      </Border>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <!-- Roku server_mark.png: the warm square with the username's initial in cream. -->
-  <LinearGradientBrush x:Key="SkylineChangeAccountTileFill" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#FFEAA65C" Offset="0" /><GradientStop Color="#FFA8521D" Offset="0.5" /><GradientStop Color="#FF5E290D" Offset="1" />
-  </LinearGradientBrush>
-  <Style x:Key="SkylineChangeAccountTileStyle" TargetType="Border">
-    <Setter Property="Width" Value="40" /><Setter Property="Height" Value="40" /><Setter Property="CornerRadius" Value="8.8" />
-    <Setter Property="Background" Value="{StaticResource SkylineChangeAccountTileFill}" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineChangeAccountTileTextStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="18.06" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="#FFFFF6EA" />
-    <Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineChangeAccountNameStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="14.62" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="MaxLines" Value="1" /><Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
-  <Style x:Key="SkylineChangeAccountDetailStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="12.04" /><Setter Property="Opacity" Value="0.4" /><Setter Property="Margin" Value="0,1,0,0" /><Setter Property="MaxLines" Value="1" /><Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
-  <!-- The badge: uppercase 9sp (7.74) SemiBold tracked 0.8sp in a pill; the warning badge uses the warning colour. -->
-  <Style x:Key="SkylineChangeAccountBadgeStyle" TargetType="Border">
-    <Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="8,4" /><Setter Property="Margin" Value="11,0,0,0" />
-    <Setter Property="BorderThickness" Value="1" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineChangeAccountBadgeTextStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="7.74" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="CharacterSpacing" Value="89" />
-  </Style>
-  <!-- TvChangeAccountScreen.kt ScrollingColumn / ScrollArrow: a 26dp row (4 above the icons) under each column, centred
-       22dp Material KeyboardArrowUp / KeyboardArrowDown in MarqueeColors.InkSecondary (#EDEDED at 62%), shown while rows
-       wait above / below. Not focusable. -->
-  <SolidColorBrush x:Key="SkylineChangeAccountScrollArrowFill" Color="#9EEDEDED" />
-  <Style x:Key="SkylineChangeAccountScrollArrowRowStyle" TargetType="StackPanel">
-    <Setter Property="Orientation" Value="Horizontal" /><Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="Height" Value="26" /><Setter Property="Padding" Value="0,4,0,0" />
-  </Style>
-  <Style x:Key="SkylineChangeAccountScrollArrowStyle" TargetType="Viewbox">
-    <Setter Property="Width" Value="22" /><Setter Property="Height" Value="22" /><Setter Property="Visibility" Value="Collapsed" />
-  </Style>
-  <Style x:Key="SkylineChangeAccountMarkStyle" TargetType="Border">
-    <Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /><Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Background" Value="#33FFFFFF" /><Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 </ResourceDictionary>

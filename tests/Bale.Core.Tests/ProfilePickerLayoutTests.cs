@@ -2,70 +2,81 @@ using System.Xml.Linq;
 
 namespace Bale.Core.Tests;
 
-/// <summary>TvProfileSelectionScreen.kt declarative guards; not a UWP build or render check.</summary>
+/// <summary>Who's watching, Manage profiles and the PIN pad (ui-pages.md B.2 item 10). Source guards; not a UWP build or
+/// render check. The numbers are ProfilesLayoutTests'.</summary>
 public sealed class ProfilePickerLayoutTests
 {
     private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static XDocument Load(string name) => XDocument.Load(Path.Combine(AppContext.BaseDirectory, name));
     private static XElement Named(XDocument document, string name) => document.Descendants()
         .Single(element => (string?)element.Attribute(Xaml + "Name") == name);
+    private static XDocument Picker => XDocument.Load(Path.Combine(AppContext.BaseDirectory, "ProfilesPage.xaml"));
+    private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
+    private static string Method(string source, string signature)
+    {
+        var start = source.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, signature);
+        return source[start..source.IndexOf("\n    }", start, StringComparison.Ordinal)];
+    }
 
     [Fact]
-    public void ManagePrecedesExistingUtilitiesAndReusesThePickerPinPrompt()
+    public void ManagePrecedesTheOtherButtonsAndReusesThePickerPinPrompt()
     {
-        var picker = Load("ProfilesPage.xaml");
+        var picker = Picker;
         var actions = Named(picker, "PickerActions").Elements(Ui + "Button");
-        Assert.Equal(["ManageButton", "ChangeAccountButton", "SignOutButton"], actions.Select(button => (string?)button.Attribute(Xaml + "Name")));
-        Assert.Equal("OnManageClick", (string?)Named(picker, "ManageButton").Attribute("Click"));
+        Assert.Equal(["ManageButton", "ChangeAccountButton", "SignOutButton", "DoneButton"], actions.Select(button => (string?)button.Attribute(Xaml + "Name")));
         Assert.Equal("Collapsed", (string?)Named(picker, "ManageButton").Attribute("Visibility"));
+        Assert.Equal("Collapsed", (string?)Named(picker, "DoneButton").Attribute("Visibility"));
         Assert.Single(picker.Descendants(), element => element.Name.LocalName == "ProfilePinDialog");
-        Assert.Equal("ConnectionDialog", Named(picker, "DeletePrompt").Name.LocalName);
+        // Translated buttons wrap instead of being cut off.
+        Assert.Equal("FlowRow", Named(picker, "PickerActions").Name.LocalName);
     }
 
     [Fact]
-    public void OnlyTheAvatarIsDimmedWithTheRingBehindBadgesAndThePencilAboveIt()
+    public void ManagingShowsOnlyDoneAndHidesAdd()
     {
-        var picker = Load("ProfilesPage.xaml");
-        var art = Named(picker, "Art");
-        var avatar = art.Elements(Ui + "Grid").Single(element => (string?)element.Attribute("Opacity") == "{x:Bind AvatarOpacity}");
-        Assert.Equal("{x:Bind ProfileVisibility}", (string?)avatar.Attribute("Visibility"));
-        var pencil = art.Elements(Ui + "Viewbox").Single();
-        Assert.Equal("{x:Bind PencilVisibility}", (string?)pencil.Attribute("Visibility"));
-        // TvProfileSelectionScreen.kt's focusRing is drawBehind, below the avatar's KIDS/lock badges.
-        Assert.Equal("FocusRing", (string?)art.Elements().First().Attribute(Xaml + "Name"));
-        Assert.Same(pencil, art.Elements().Last());
-        var delete = Named(picker, "DeleteButton");
-        Assert.Equal("{x:Bind DeleteVisibility}", (string?)delete.Attribute("Visibility"));
-        Assert.Equal("OnDeleteProfileClick", (string?)delete.Attribute("Click"));
+        var rebuild = Method(Source("ProfilesPage.Management.cs"), "private void RebuildProfiles(");
+        Assert.Contains("if (canManage && !managing && CanAddProfile) views.Add(", rebuild);
+        Assert.Contains("ManageButton.Visibility = canManage && !managing ?", rebuild);
+        Assert.Contains("ChangeAccountButton.Visibility = SignOutButton.Visibility = managing ?", rebuild);
+        Assert.Contains("DoneButton.Visibility = managing ?", rebuild);
+        Assert.Contains("TopBar.ShowBack = managing;", Method(Source("ProfilesPage.LayoutV2.cs"), "private void ShowHeading("));
     }
 
     [Fact]
-    public void AddUsesTheOfficialDashedCircleAndManagedCellsReserveDeleteHeight()
+    public void BackAnswersAnOpenPromptThenFinishesManagingBeforeItLeaves()
     {
-        var theme = Load("Skyline.xaml");
-        XElement Style(string key) => theme.Root!.Elements(Ui + "Style")
-            .Single(style => (string?)style.Attribute(Xaml + "Key") == key);
-        string? Value(string key, string property) => (string?)Style(key).Elements(Ui + "Setter")
-            .Single(setter => (string?)setter.Attribute("Property") == property).Attribute("Value");
-        Assert.Equal("2", Value("SkylineProfileAddOutlineStyle", "StrokeThickness"));
-        Assert.Equal("3,2.5", (string?)Named(Load("ProfilesPage.xaml"), "AddOutline").Attribute("StrokeDashArray"));
-        Assert.DoesNotContain(Style("SkylineProfileAddOutlineStyle").Elements(Ui + "Setter"),
-            setter => (string?)setter.Attribute("Property") == "StrokeDashArray");
-        Assert.Equal("30", Value("SkylineProfilePencilStyle", "Width"));
-        Assert.Equal("33", Value("SkylineProfileAddIconStyle", "Width"));
-        Assert.Equal("184", Value("SkylineProfileManageExtentStyle", "Height"));
+        var back = Method(Source("ProfilesPage.xaml.cs"), "public bool OnBack()");
+        var order = new[] { "RememberPrompt.Dismiss()", "ClosePin();", "FinishManaging();", "DebugServer.CloseAuthPreview(Frame)", "Session.TryCancelProfileSwitch(Frame)", "LeavePromptHost.Show();" }
+            .Select(text => back.IndexOf(text, StringComparison.Ordinal)).ToArray();
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+        // Dismissing the offer is "Ask every time".
+        Assert.Contains("RememberPrompt.Dismissed += () => AnswerRememberOffer(remember: false);", Source("ProfilesPage.xaml.cs"));
     }
 
-    [Theory]
-    [InlineData("SkylineProfileAddIconStyle")]
-    [InlineData("SkylineProfilePencilStyle")]
-    public void AddAndPencilPathsPreserveTheMaterialIconViewport(string key)
+    [Fact]
+    public void LeavingThePickerEndsManagingExceptForTheEditor() =>
+        Assert.Contains("if (e.SourcePageType != typeof(ProfileEditorPage)) _gate?.Done();", Source("ProfilesPage.xaml.cs"));
+
+    [Fact]
+    public void ThePickerStaysUpBehindThePinPad()
     {
-        var icon = Load("ProfilesPage.xaml").Descendants(Ui + "Viewbox")
-            .Single(element => (string?)element.Attribute("Style") == $"{{StaticResource {key}}}")
-            .Elements(Ui + "Path").Single();
-        Assert.Equal("24", (string?)icon.Attribute("Width"));
-        Assert.Equal("24", (string?)icon.Attribute("Height"));
+        var page = Source("ProfilesPage.xaml.cs");
+        Assert.DoesNotContain("PickerPanel", Method(page, "private void OpenPin("));
+        Assert.DoesNotContain("PickerPanel", Method(page, "private void ClosePin("));
+        var pad = Source(Path.Combine("Controls", "ProfilePinDialog.xaml.cs"));
+        Assert.Contains("FocusRetry.Until(this, () => !IsOpen || _five.Focus(FocusState.Programmatic));", pad);
+        Assert.Contains("if (digit == 5) _five = key;", pad);
+        // The keyboard's Backspace deletes a digit; it never cancels.
+        var keys = Method(pad, "private void OnPinPreviewKeyDown(");
+        Assert.True(keys.IndexOf("DeleteDigit();", StringComparison.Ordinal) > keys.IndexOf("args.Key == VirtualKey.Back", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void NothingOnThePickerScales()
+    {
+        Assert.DoesNotContain("Scale", Source("ProfilesPage.LayoutV2.cs"));
+        Assert.DoesNotContain("Scale", Source("ProfilesPage.xaml.cs"));
     }
 }

@@ -1,0 +1,30 @@
+<Page
+    x:Class="Bale.Xbox.ProfilePicturePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Bale.Xbox.Controls"
+    FontFamily="{StaticResource SkylineFont}">
+  <!-- ui-pages.md B.2 item 10, "Choose a picture". Sizes and gaps come from the layout tokens. -->
+  <Grid x:Name="Root">
+    <Button x:Name="ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
+    <Button x:Name="PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
+    <controls:BackBar x:Name="TopBar" />
+    <Grid x:Name="Body" PreviewKeyDown="OnPreviewKeyDown">
+      <TextBlock x:Name="Title" Text="Choose a picture" HorizontalAlignment="Left" VerticalAlignment="Top" />
+      <Grid x:Name="PillRow" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <!-- Longer names scroll under the focus instead of being cut off. -->
+        <ScrollViewer x:Name="PillScroller" IsTabStop="False" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden"
+                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+          <!-- rail-layout: non-card — picture style pills. -->
+          <StackPanel x:Name="Pills" Orientation="Horizontal" />
+        </ScrollViewer>
+        <Button x:Name="ShuffleButton" Grid.Column="1" Click="OnShuffleClick" AutomationProperties.Name="Shuffle" />
+      </Grid>
+      <Canvas x:Name="Pictures" />
+      <StackPanel x:Name="Preview" HorizontalAlignment="Left" VerticalAlignment="Center">
+        <TextBlock x:Name="PreviewName" TextAlignment="Center" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Page>

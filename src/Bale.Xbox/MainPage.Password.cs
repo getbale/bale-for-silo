@@ -25,7 +25,7 @@ public sealed partial class MainPage
     /// <summary>The password form, with the code still live in the card beside it.</summary>
     private void ShowPasswordScreen(bool keepFocus = false)
     {
-        if (!keepFocus) HideKeyboard();
+        if (!keepFocus) _keyboard.Hide();
         _codeNotice = null;
         ServerPanel.Visibility = Visibility.Collapsed;
         CodePanel.Visibility = PasswordPanel.Visibility = Visibility.Visible;
@@ -77,7 +77,7 @@ public sealed partial class MainPage
     private async void OnSignInClick(object sender, RoutedEventArgs args)
     {
         if (_passwordBusy || !_options.PasswordAvailable || _loginServer is not { } server) return;
-        HideKeyboard();
+        _keyboard.Hide();
         if (AuthInputRules.ValidationError(UsernameBox.Text, PasswordInput.Password) is { } error)
         {
             ShowPasswordError(error);

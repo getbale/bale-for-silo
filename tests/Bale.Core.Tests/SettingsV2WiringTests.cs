@@ -6,11 +6,11 @@ public class SettingsV2WiringTests
     [Fact]
     public void BackFromAChoiceReturnsToItsOpeningRowBeforeRemovingTheLayer()
     {
-        var choice = Read("SettingsChoiceV2");
-        InOrder(choice, "var origin = _modalReturnV2;", "FocusTarget(origin);", "Root.Children.Remove(layer);");
+        var choice = Read("OptionPanel");
+        InOrder(choice, "var origin = _origin;", "focusOrigin(origin);", "root.Children.Remove(layer);");
 
         var page = Read("SettingsPage.cs");
-        InOrder(page, "if (CloseModalV2())", "_sheetRow = null;", "return BackV2();");
+        InOrder(page, "if (PanelV2.Close())", "_sheetRow = null;", "return BackV2();");
     }
 
     // PM-Settings-5 / RT-1: the swatch picker leaves the opening row attached.

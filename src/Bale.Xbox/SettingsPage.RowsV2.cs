@@ -219,7 +219,7 @@ public sealed partial class SettingsPage
             var current = read();
             var id = current.DeviceOverride ? current.Value ? "on" : "off" : SettingsChoice.UseProfileId;
             SettingsChoice[] choices = [SettingsChoice.UseProfile, new("on", SettingsTextV2.On), new("off", SettingsTextV2.Off)];
-            ShowChoicesV2(_sourceRows[source].Button, new(title, choices, id),
+            PanelV2.ShowChoices(_sourceRows[source].Button, new(title, choices, id),
                 SettingsTextV2.ChoiceHint, async chosen => await save(client, chosen));
         }, () =>
         {
@@ -234,7 +234,7 @@ public sealed partial class SettingsPage
         var current = AppSettings.AudioLanguage;
         SettingsChoice[] choices =
             [new(SettingsLanguages.Unset, SettingsTextV2.ProfileSetting), .. SettingsLanguages.SubtitleOptions(current, null).Skip(1)];
-        ShowChoicesV2(row, new(SettingsTextV2.AudioLanguage, choices, current ?? SettingsLanguages.Unset),
+        PanelV2.ShowChoices(row, new(SettingsTextV2.AudioLanguage, choices, current ?? SettingsLanguages.Unset),
             SettingsTextV2.ChoiceHint, id =>
             {
                 try { AppSettings.AudioLanguage = id == SettingsLanguages.Unset ? null : id; }

@@ -1,4 +1,3 @@
-using System.Numerics;
 using Bale.Core.Auth;
 using Bale.Core.Profiles;
 using Bale.Xbox.Controls;
@@ -6,11 +5,9 @@ using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Microsoft.Kiota.Abstractions;
 using Windows.System;
-using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
@@ -18,7 +15,6 @@ namespace Bale.Xbox;
 /// <summary>Who's watching, including the remote-first PIN and first-pick remember offer.</summary>
 public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
 {
-    private readonly Rail _actions;
     private CancellationTokenSource? _loading;
     private CancellationTokenSource? _pinVerification;
     private ProfileView? _pinProfile;
@@ -31,19 +27,17 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     public ProfilesPage()
     {
         InitializeComponent();
+        BuildLayout();
         AccentGradient.Attach(Root);
         NavigationCacheMode = NavigationCacheMode.Required;
         _reverify = new(PinPrompt, ViewFor);
-        DeletePrompt.Confirmed += OnDeleteConfirmed;
-        DeletePrompt.Dismissed += () => { _deleteCandidate = null; RestoreFocus(); };
-        _actions = Rail.Attach(PickerActions);
-        _actions.Pin = false;
-        Rail.Attach(RememberActions).Pin = false;
         RetryButton.PreviewKeyDown += OnRetryPreviewKeyDown;
         PinPrompt.PinEntered += pin => _ = VerifyPinAsync(pin);
         PinPrompt.Dismissed += () => { if (_pinProfile is not null) ClosePin(); };
         SignOutPrompt.SignOutRequested += OnSignOutRequested;
         SignOutPrompt.Dismissed += RestoreSignOutFocus;
+        RememberPrompt.SecondaryClicked += () => AnswerRememberOffer(remember: true);
+        RememberPrompt.Dismissed += () => AnswerRememberOffer(remember: false);
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -56,23 +50,22 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         if (household is null) return;
         var returning = e.NavigationMode == NavigationMode.Back && ReferenceEquals(_household?.Repository, household.Repository);
         _pinProfile = _chosen = null;
-        _pinForManagement = _verifying = _deleting = false;
-        _mutation = _pinVerification = null;
-        _deleteCandidate = null;
-        RememberPanel.Visibility = Visibility.Collapsed;
+        _pinForManagement = _verifying = false;
+        _pinVerification = null;
+        RememberPrompt.Hide();
         if (!returning)
         {
             _lastProfileIndex = 0;
-            _lastDelete = _focusInUtilities = false;
+            _focusInUtilities = false;
             _lastAction = null;
         }
         if (!ReferenceEquals(_household?.Repository, household.Repository))
         {
             _profiles = [];
-            Profiles.ItemsSource = null;
+            ClearTiles();
             _gate = new(household.Repository.Management);
             _lastProfileIndex = 0;
-            _lastDelete = _focusInUtilities = false;
+            _focusInUtilities = false;
             _lastAction = null;
         }
         _household = household;
@@ -82,6 +75,15 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         if (household.StartAdd && e.NavigationMode != NavigationMode.Back && CanUsePicker && _gate is { } gate && _profiles.Count > 0
             && CanAddProfile)
             ApplyManagementAction(gate.Request(_profiles, add: true));
+#if DEBUG_SERVER
+        if (household is { IsPreview: true, StartPin: true } && e.NavigationMode != NavigationMode.Back && CanUsePicker
+            && _profiles.FirstOrDefault(profile => profile.HasPin == true) is { } locked)
+        {
+            _gate?.Done();
+            RebuildProfiles(restoreFocus: false);
+            OpenPin(ViewFor(locked));
+        }
+#endif
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -90,14 +92,13 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         _active = false;
         _loading?.Cancel();
         _pinVerification?.Cancel();
-        _mutation?.Cancel();
         _reverify.Deactivate();
         if (e.SourcePageType != typeof(ProfileEditorPage)) _gate?.Done();
         if (!IsProfilePreview && e.SourcePageType != typeof(ProfileEditorPage) && e.SourcePageType != typeof(ChangeAccountPage))
             Session.ForgetProfileSwitchReturn();
         PinPrompt.Hide(restoreFocus: false);
         SignOutPrompt.Hide();
-        DeletePrompt.Hide();
+        RememberPrompt.Hide();
         LeavePromptHost.Hide();
     }
 
@@ -106,14 +107,14 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     public bool OnBack()
     {
         if (LeavePromptHost.IsOpen) return true;
-        if (DeletePrompt.Dismiss() || _reverify.Dismiss() || SignOutPrompt.Dismiss()) return true;
+        if (RememberPrompt.Dismiss() || _reverify.Dismiss() || SignOutPrompt.Dismiss()) return true;
         if (_pinProfile is not null)
         {
             ClosePin();
         }
-        else if (RememberPanel.Visibility == Visibility.Visible)
+        else if (CanUsePicker && PickerPanel.Visibility == Visibility.Visible && _gate?.IsManaging == true)
         {
-            AnswerRememberOffer(remember: false);
+            FinishManaging(); // Back does the same as Done.
         }
         else
         {
@@ -121,7 +122,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
             if (IsProfilePreview) return DebugServer.CloseAuthPreview(Frame);
 #endif
             // ProfileSelectionView.swift: Back dismisses the switch only after its child prompts have had a turn.
-            if (_leaving || _deleting || Session.TryCancelProfileSwitch(Frame)) return true;
+            if (_leaving || Session.TryCancelProfileSwitch(Frame)) return true;
             LeavePromptHost.Show();
         }
         return true;
@@ -197,16 +198,20 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         }
     }
 
-    private void SetAccountName(string? name) => AccountText.Text = string.IsNullOrEmpty(name) ? " " : $"Signed in as {name}";
+    private void SetAccountName(string? name)
+    {
+        _accountName = name;
+        ShowHeading(_gate?.IsManaging == true);
+    }
 
     private void SetLoadState(bool isLoading, string? error = null)
     {
-        var state = new ProfilePickerState(isLoading, Profiles.Items.Count, error);
+        var state = new ProfilePickerState(isLoading, _tiles.Count, error);
         PickerPanel.Visibility = state.ShowPicker ? Visibility.Visible : Visibility.Collapsed;
         StartScreen.Visibility = state.ShowLoading ? Visibility.Visible : Visibility.Collapsed;
-        FullScreenErrorText.Text = InlineErrorText.Text = error ?? string.Empty;
+        FullScreenErrorText.Text = _inlineError.Text = error ?? string.Empty;
         FullScreenErrorPanel.Visibility = state.ShowFullScreenError ? Visibility.Visible : Visibility.Collapsed;
-        InlineErrorText.Visibility = state.ShowInlineError ? Visibility.Visible : Visibility.Collapsed;
+        _inlineError.Visibility = state.ShowInlineError ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowError(string error)
@@ -216,164 +221,6 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         {
             // StatusViews.kt: Retry is the only focusable control on the full-screen error.
             FocusRetry.Until(FullScreenErrorPanel, () => !_active || FullScreenErrorPanel.Visibility != Visibility.Visible || RetryButton.Focus(FocusState.Programmatic));
-        }
-    }
-
-    private void OnProfileFocus(object sender, RoutedEventArgs e)
-    {
-        var focused = FocusManager.GetFocusedElement() as DependencyObject;
-        if (ProfileContainer(focused) is { Content: ProfileView view } item)
-        {
-            _lastProfileIndex = Math.Max(Profiles.IndexFromContainer(item), 0);
-            _lastDelete = focused is Button;
-            _focusInUtilities = false;
-            Windows.UI.Xaml.Automation.AutomationProperties.SetName(item, view.AccessibleName);
-            ApplyProfileFocus(item, focused: ReferenceEquals(focused, item));
-        }
-    }
-
-    private void OnProfileBlur(object sender, RoutedEventArgs e)
-    {
-        if (ProfileContainer(e.OriginalSource as DependencyObject) is { } item)
-            ApplyProfileFocus(item, focused: false);
-    }
-
-    private static void ApplyProfileFocus(ContentControl item, bool focused)
-    {
-        if (item.ContentTemplateRoot is not FrameworkElement root)
-        {
-            return;
-        }
-
-        // TvProfileSelectionScreen.kt: lift only the avatar 1.12, with a white ring and no glow.
-        if (root.FindName("Art") is FrameworkElement art)
-        {
-            art.ScaleTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(120) };
-            art.CenterPoint = new Vector3((float)art.ActualWidth / 2, (float)art.ActualHeight / 2, 0);
-            var scale = focused ? 1.12f : 1f;
-            art.Scale = new Vector3(scale, scale, 1);
-        }
-        if (root.FindName("FocusRing") is UIElement ring)
-        {
-            ring.Opacity = focused ? 1 : 0;
-        }
-        if (root.FindName("AddFill") is UIElement addFill) addFill.Opacity = focused ? 1 : 0;
-        if (root.FindName("AddOutline") is Windows.UI.Xaml.Shapes.Ellipse outline)
-            outline.Stroke = new SolidColorBrush(Color.FromArgb(focused ? (byte)179 : (byte)64, 255, 255, 255));
-        if (root.FindName("AddIcon") is Windows.UI.Xaml.Shapes.Path addIcon)
-            addIcon.Fill = new SolidColorBrush(Color.FromArgb(focused ? (byte)255 : (byte)102, 255, 255, 255));
-        if (root.FindName("DeleteButton") is Button deleteButton)
-        {
-            deleteButton.Translation = new Vector3(0, focused ? 9 : 0, 0);
-            if (root.FindName("DeleteIcon") is Windows.UI.Xaml.Shapes.Path deleteIcon)
-                deleteIcon.Fill = new SolidColorBrush(ReferenceEquals(FocusManager.GetFocusedElement(), deleteButton) ? Colors.Black : Color.FromArgb(191, 237, 237, 237));
-        }
-        if (root.FindName("ProfileCaption") is TextBlock caption)
-        {
-            caption.Foreground = new SolidColorBrush(focused ? Colors.White : Color.FromArgb(191, 237, 237, 237));
-            // Move the name 13 → 22 below the avatar without changing layout: a taller focused tile
-            // overflows its ItemsWrapGrid cell (sized from the first tile) and gets clipped.
-            caption.Translation = new Vector3(0, focused ? 9 : 0, 0);
-        }
-    }
-
-    private bool FocusProfile(int index, bool delete = false)
-    {
-        if (index < 0 || index >= Profiles.Items.Count || Profiles.ItemsPanelRoot is not { } panel)
-        {
-            return false;
-        }
-
-        // Native AOT reports ContentControl, and ContainerFromIndex can return null (Rail.cs).
-        var container = panel.Children.OfType<ContentControl>().FirstOrDefault(item => ReferenceEquals(item.Content, Profiles.Items[index]));
-        if (!delete) return container?.Focus(FocusState.Programmatic) == true;
-        return container?.ContentTemplateRoot is FrameworkElement root && root.FindName("DeleteButton") is Button { Visibility: Visibility.Visible } button
-            && button.Focus(FocusState.Programmatic);
-    }
-
-    private void RestoreProfileFocus() => FocusRetry.Until(Profiles,
-        () => !_active || PickerPanel.Visibility != Visibility.Visible || PinPrompt.IsOpen || DeletePrompt.IsOpen
-            || FocusProfile(_lastProfileIndex, _lastDelete));
-
-    private void OnProfilesPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        var (x, y) = Direction(e.Key);
-        if (x == 0 && y == 0)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        var focused = FocusManager.GetFocusedElement() as DependencyObject;
-        var item = ProfileContainer(focused);
-        if (item?.Content is not ProfileView view) return;
-        var onDelete = focused is Button;
-
-        var index = Profiles.IndexFromContainer(item);
-        if (index < 0)
-        {
-            return;
-        }
-
-        var columns = Math.Min(6, Profiles.Items.Count);
-        if (x != 0)
-        {
-            var target = index + x;
-            if (target >= 0 && target < Profiles.Items.Count && target / columns == index / columns)
-            {
-                FocusProfile(target, onDelete);
-            }
-        }
-        else if (y < 0 && onDelete) FocusProfile(index);
-        else if (y < 0 && index >= columns)
-        {
-            var previous = (ProfileView)Profiles.Items[index - columns];
-            FocusProfile(index - columns, previous.DeleteVisibility == Visibility.Visible);
-        }
-        else if (y > 0)
-        {
-            if (!onDelete && view.DeleteVisibility == Visibility.Visible) FocusProfile(index, delete: true);
-            else if (index + columns < Profiles.Items.Count)
-            {
-                FocusProfile(index + columns);
-            }
-            else if (index / columns == (Profiles.Items.Count - 1) / columns)
-            {
-                _actions.Focus(FocusState.Keyboard);
-            }
-            // No tile directly below in an incomplete row: stay, never move diagonally.
-        }
-    }
-
-    private void OnPickerActionFocus(object sender, RoutedEventArgs e)
-    {
-        _focusInUtilities = true;
-        _lastAction = sender as Control;
-        ColorPickerAction(sender, focused: true);
-    }
-
-    private void OnPickerActionBlur(object sender, RoutedEventArgs e) => ColorPickerAction(sender, focused: false);
-
-    private void ColorPickerAction(object sender, bool focused)
-    {
-        // TvMarquee.kt uses the same Ink for its label and icon; a Path does not inherit Foreground.
-        var icon = ReferenceEquals(sender, ManageButton) ? ManageIcon : ReferenceEquals(sender, ChangeAccountButton) ? ChangeAccountIcon : SignOutIcon;
-        icon.Fill = new SolidColorBrush(focused ? Colors.Black : Color.FromArgb(255, 237, 237, 237));
-    }
-
-    private void OnPickerActionsPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        var (_, y) = Direction(e.Key);
-        if (y != 0)
-        {
-            e.Handled = true;
-            if (y < 0)
-            {
-                if (Profiles.Items.Count > 0)
-                {
-                    FocusProfile(_lastProfileIndex, _lastDelete);
-                }
-            }
         }
     }
 
@@ -387,9 +234,9 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         }
     }
 
-    private void OnProfileClick(object sender, ItemClickEventArgs e)
+    private void OnProfileClick(ProfileView chosen)
     {
-        if (!CanUsePicker || e.ClickedItem is not ProfileView chosen || FocusManager.GetFocusedElement() is Button) return;
+        if (!CanUsePicker) return;
         if (chosen.IsAdd) { ApplyManagementAction(_gate!.Request(_profiles, add: true)); return; }
         if (string.IsNullOrEmpty(chosen.Profile.Id)) return;
         if (_gate?.IsManaging == true) { OpenEditor(chosen.Profile); return; }
@@ -407,7 +254,6 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         _pinForManagement = management;
         _verifying = false;
         PinPrompt.Show(chosen, management ? "Enter this PIN to manage profiles" : "Enter your PIN");
-        PickerPanel.Visibility = Visibility.Collapsed;
     }
 
     private void ClosePin()
@@ -421,7 +267,6 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         _pinProfile = null;
         _verifying = false;
         PinPrompt.Hide(restoreFocus: false);
-        PickerPanel.Visibility = Visibility.Visible;
         RestoreFocus();
     }
 
@@ -455,7 +300,6 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
                 if (management)
                 {
                     ReturnFocusToProfile(chosen.Profile.Id);
-                    PickerPanel.Visibility = Visibility.Visible;
                     ApplyManagementAction(_gate!.CompletePin(proof));
                 }
                 else CompleteSelection(chosen);
@@ -490,7 +334,6 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     {
         if (IsProfilePreview)
         {
-            PickerPanel.Visibility = Visibility.Visible;
             ShowError($"Preview selected {chosen.Name}; signed-in profile unchanged.");
             RestoreFocus();
             return;
@@ -500,20 +343,18 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         Session.ProfileAvatar = chosen.AvatarUrl;
         if (!AppSettings.ProfileRememberOfferAnswered)
         {
-            // TvProfileSelectionScreen.kt offers the first pick once; dismissal means keep asking.
-            PickerPanel.Visibility = Visibility.Collapsed;
-            RememberTitle.Text = $"Open {chosen.Name} automatically?";
-            RememberPanel.Visibility = Visibility.Visible;
-            FocusRetry.Until(RememberPanel, () => !_active || RememberPanel.Visibility != Visibility.Visible || RememberYesButton.Focus(FocusState.Programmatic));
+            // Offered on the first pick, once; dismissal means keep asking.
+            RememberPrompt.ShowModal(
+                title: $"Open {chosen.Name} automatically?",
+                message: "Bale can skip Who's watching and open this profile when it starts on this TV. You can change this later in Settings.",
+                primaryLabel: "Ask every time",
+                secondaryLabel: "Remember",
+                initialFocus: SkylineModalDialogAction.Secondary);
             return;
         }
 
         OpenHome();
     }
-
-    private void OnRememberYesClick(object sender, RoutedEventArgs e) => AnswerRememberOffer(remember: true);
-
-    private void OnRememberNotNowClick(object sender, RoutedEventArgs e) => AnswerRememberOffer(remember: false);
 
     private void AnswerRememberOffer(bool remember)
     {
@@ -524,14 +365,6 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         AppSettings.OpenProfileAutomatically = remember;
         AppSettings.ProfileRememberOfferAnswered = true;
         OpenHome();
-    }
-
-    private void OnRememberPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (Direction(e.Key).Y != 0)
-        {
-            e.Handled = true;
-        }
     }
 
     private void OpenHome()
