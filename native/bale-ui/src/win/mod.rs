@@ -5,6 +5,7 @@ pub mod entry;
 mod gfx;
 pub mod grid;
 pub mod home;
+pub mod landing;
 mod motion;
 pub mod narrator;
 mod pictures;

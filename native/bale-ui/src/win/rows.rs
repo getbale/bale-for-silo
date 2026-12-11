@@ -74,6 +74,19 @@ impl Fading {
         Ok(())
     }
 
+    /// Takes every layer away at once.
+    pub fn clear(&mut self) -> Result<()> {
+        self.batch = None;
+        self.parent.Children()?.RemoveAll()?;
+        self.layers.clear();
+        Ok(())
+    }
+
+    /// How many layers are held (two while they crossfade).
+    pub fn len(&self) -> usize {
+        self.layers.len()
+    }
+
     /// Layer `id` is fully shown: the ones under it go.
     pub fn ended(&mut self, id: u64) -> Result<()> {
         // A layer whose own fade-in was replaced by a fade-out ends too; only the newest covers the others.

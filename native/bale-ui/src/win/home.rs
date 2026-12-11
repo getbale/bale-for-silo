@@ -24,7 +24,7 @@ use super::entry;
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::narrator;
-use super::pictures::{Loader, UploadBudget};
+use super::pictures::{Fit, Loader, UploadBudget};
 use super::rows::{Fading, RowView};
 use super::search::SearchView;
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
@@ -937,7 +937,9 @@ impl HomeView {
                 view.strip.Children()?.InsertAtTop(&card_view.visual)?;
                 let priority = 2 * distance + u32::from(!on_screen.contains(&column)) + 1;
                 let size = (px(slots.width) as u32, px(slots.height) as u32);
-                let id = self.loader.request(&card.picture, size, false, priority);
+                let id = self
+                    .loader
+                    .request(&card.picture, size, Fit::Centre, priority);
                 self.requests.insert(id, Target::Card(row, column));
                 card_view.request = Some(id);
                 view.cards.insert(column, card_view);
@@ -1055,7 +1057,7 @@ impl HomeView {
                 px(layout.backdrop.width) as u32,
                 px(layout.backdrop.height) as u32,
             );
-            let id = self.loader.request(&card.backdrop, size, true, 0);
+            let id = self.loader.request(&card.backdrop, size, Fit::TopRight, 0);
             self.requests.insert(id, Target::Backdrop(row, column));
             scene.backdrop_request = Some(id);
         }

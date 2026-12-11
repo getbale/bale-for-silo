@@ -36,12 +36,22 @@ pub struct Pixels {
     pub data: Vec<u8>,
 }
 
+/// How a picture meets its box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    /// Covers the box, cropped around its centre (cards).
+    Centre,
+    /// Covers the box, its top right kept (a backdrop).
+    TopRight,
+    /// Inside the box, uncropped: the picture is as large as fits (a logo).
+    Inside,
+}
+
 struct Job {
     path: PathBuf,
     width: u32,
     height: u32,
-    /// Kept when cropping: the centre, or (a backdrop) the top right.
-    top_right: bool,
+    fit: Fit,
 }
 
 type Finished = (u64, Result<Pixels, String>);
@@ -81,12 +91,12 @@ impl Loader {
         Ok(loader)
     }
 
-    /// Asks for `path` covering a `width` x `height` box. Lower `priority` numbers come first.
+    /// Asks for `path` in a `width` x `height` box, as `fit` says. Lower `priority` numbers come first.
     pub fn request(
         &mut self,
         path: &Path,
         (width, height): (u32, u32),
-        top_right: bool,
+        fit: Fit,
         priority: u32,
     ) -> u64 {
         self.next += 1;
@@ -94,7 +104,7 @@ impl Loader {
             path: path.to_owned(),
             width,
             height,
-            top_right,
+            fit,
         };
         lock(&self.shared.queue).push(self.next, priority, job);
         self.shared.waiting.notify_one();
@@ -181,9 +191,6 @@ fn work(shared: &Shared) {
 }
 
 fn decode(factory: &IWICImagingFactory, bytes: &[u8], job: &Job) -> windows_core::Result<Pixels> {
-    let (width, height) = (job.width, job.height);
-    let stride = width * 4;
-    let mut data = vec![0; (stride * height) as usize];
     // SAFETY: `bytes` outlives the stream and everything that reads it (all dropped on return), and `data` is
     // `height` rows of `stride` bytes, as CopyPixels is told.
     unsafe {
@@ -194,8 +201,19 @@ fn decode(factory: &IWICImagingFactory, bytes: &[u8], job: &Job) -> windows_core
             .GetFrame(0)?;
         let (mut from_width, mut from_height) = (0, 0);
         frame.GetSize(&mut from_width, &mut from_height)?;
-        let scale = (f64::from(width) / f64::from(from_width.max(1)))
-            .max(f64::from(height) / f64::from(from_height.max(1)));
+        let (across, down) = (
+            f64::from(job.width) / f64::from(from_width.max(1)),
+            f64::from(job.height) / f64::from(from_height.max(1)),
+        );
+        let (scale, width, height) = if job.fit == Fit::Inside {
+            let scale = across.min(down);
+            let fitted = |from: u32| ((f64::from(from) * scale).round() as u32).max(1);
+            (scale, fitted(from_width), fitted(from_height))
+        } else {
+            (across.max(down), job.width, job.height)
+        };
+        let stride = width * 4;
+        let mut data = vec![0; (stride * height) as usize];
         let scaled = |from: u32, to: u32| ((f64::from(from) * scale).round() as u32).max(to);
         let (scaled_width, scaled_height) =
             (scaled(from_width, width), scaled(from_height, height));
@@ -216,19 +234,20 @@ fn decode(factory: &IWICImagingFactory, bytes: &[u8], job: &Job) -> windows_core
             WICBitmapPaletteTypeCustom,
         )?;
         let (spare_x, spare_y) = (scaled_width - width, scaled_height - height);
+        let top_right = job.fit == Fit::TopRight;
         let crop = WICRect {
-            X: if job.top_right { spare_x } else { spare_x / 2 } as i32,
-            Y: if job.top_right { 0 } else { spare_y / 2 } as i32,
+            X: if top_right { spare_x } else { spare_x / 2 } as i32,
+            Y: if top_right { 0 } else { spare_y / 2 } as i32,
             Width: width as i32,
             Height: height as i32,
         };
         converter.CopyPixels(&crop, stride, &mut data)?;
+        Ok(Pixels {
+            width,
+            height,
+            data,
+        })
     }
-    Ok(Pixels {
-        width,
-        height,
-        data,
-    })
 }
 
 /// The UI thread's share of a turn given to uploading pictures before input gets another look.

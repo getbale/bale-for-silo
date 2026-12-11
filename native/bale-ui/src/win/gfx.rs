@@ -23,9 +23,9 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_PROPERTIES,
     D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
     D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-    D2D1_LINE_JOIN_ROUND, D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
-    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
-    ID2D1DeviceContext, ID2D1Factory1,
+    D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
+    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1,
 };
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0};
 use windows::Win32::Graphics::Direct3D11::{
@@ -192,6 +192,41 @@ impl Graphics {
                 context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
                 let brush = context.CreateSolidColorBrush(&rgba, None)?;
                 context.DrawTextLayout(origin, &layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            }
+            Ok(())
+        })
+    }
+
+    /// A rounded box `width` x `height` pixels in `fill`, with an outline `line` thick in `outline` inside its edge
+    /// (a score box on the metadata line).
+    pub fn draw_box(
+        &self,
+        (width, height): (f32, f32),
+        radius: f32,
+        fill: u32,
+        (outline, line): (u32, f32),
+    ) -> Result<Drawn> {
+        let (fill, outline) = (rgba(fill), rgba(outline));
+        self.draw(width.ceil() as i32, height.ceil() as i32, 0, |context| {
+            let half = line / 2.0;
+            let shape = |inset: f32| D2D1_ROUNDED_RECT {
+                rect: D2D_RECT_F {
+                    left: inset,
+                    top: inset,
+                    right: width - inset,
+                    bottom: height - inset,
+                },
+                radiusX: (radius - inset).max(0.0),
+                radiusY: (radius - inset).max(0.0),
+            };
+            // SAFETY: the context is inside BeginDraw/EndDraw and every argument outlives its call.
+            unsafe {
+                let brush = context.CreateSolidColorBrush(&fill, None)?;
+                context.FillRoundedRectangle(&shape(0.0), &brush);
+                if line > 0.0 && outline.a > 0.0 {
+                    let pen = context.CreateSolidColorBrush(&outline, None)?;
+                    context.DrawRoundedRectangle(&shape(half), &pen, line, None);
+                }
             }
             Ok(())
         })

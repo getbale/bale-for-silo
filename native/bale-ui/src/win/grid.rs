@@ -21,7 +21,7 @@ use windows_numerics::Vector2;
 use super::card::{CardView, Rings};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
-use super::pictures::{Loader, UploadBudget};
+use super::pictures::{Fit, Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::{BadgeStyle, Face};
@@ -1365,7 +1365,7 @@ impl GridView {
                 let distance =
                     (self.grid.slot(index) / self.grid.columns()).abs_diff(focus_row) as u32;
                 let priority = 2 * distance + u32::from(!on_screen.contains(&index)) + 1;
-                let id = self.loader.request(path, size, false, priority);
+                let id = self.loader.request(path, size, Fit::Centre, priority);
                 self.requests.insert(id, index);
                 card.request = Some(id);
             }
@@ -1431,7 +1431,7 @@ impl GridView {
 }
 
 /// A heading (semibold, primary) or hint (caption, quaternary) line of a centred message.
-fn message_line(
+pub(super) fn message_line(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
@@ -1457,13 +1457,13 @@ fn message_line(
 }
 
 /// Places `drawn` centred across a `width` pixels wide window, its top at `y`.
-fn centre(drawn: &Drawn, width: f32, y: f32) -> Result<()> {
+pub(super) fn centre(drawn: &Drawn, width: f32, y: f32) -> Result<()> {
     let ink = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
     drawn.place(((width - ink) / 2.0).round(), y)
 }
 
 /// A text pill (ui-components B.4 Pills): white with dark ink when focused, white 10 % with a 60 % label at rest.
-fn pill(
+pub(super) fn pill(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
@@ -1642,14 +1642,14 @@ fn selector_pill(
 }
 
 /// The skeleton's one light, aligned to the screen and seen through every placeholder (ui-components Loading).
-struct Sweep {
-    clock: windows::UI::Composition::CompositionPropertySet,
+pub(super) struct Sweep {
+    pub(super) clock: windows::UI::Composition::CompositionPropertySet,
     brush: windows::UI::Composition::CompositionLinearGradientBrush,
     width: f32,
 }
 
 impl Sweep {
-    fn new(gfx: &Graphics, window: f32) -> Result<Self> {
+    pub(super) fn new(gfx: &Graphics, window: f32) -> Result<Self> {
         let compositor = &gfx.compositor;
         let clock = compositor.CreatePropertySet()?;
         let width = (window / 2.0).round();
@@ -1690,7 +1690,7 @@ impl Sweep {
     }
 
     /// One placeholder: the card rest fill at its corners, with the light passing through it.
-    fn tile(
+    pub(super) fn tile(
         &self,
         gfx: &Graphics,
         (x, y): (f32, f32),
