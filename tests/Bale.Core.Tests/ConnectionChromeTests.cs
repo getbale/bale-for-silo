@@ -10,26 +10,23 @@ public class ConnectionChromeTests
     private static readonly XDocument Theme = Document("Skyline.xaml");
 
     [Fact]
-    public void ChangeAccountKeepsRokuRailAndCardGeometry()
+    public void ChangeAccountDrawsTheSpecsRowsAndListsWithSharedParts()
     {
-        // TvChangeAccountScreen.kt: 260dp rail of 44dp rows, 380dp pane of 64dp cards; focus fills #EDEDED, cards grow 3%.
-        Assert.Equal("260", Resource("SkylineChangeAccountRailWidth").Value);
-        Assert.Equal("380", Resource("SkylineChangeAccountPaneWidth").Value);
-        var rail = Style("SkylineChangeAccountRailRowStyle");
-        Assert.Equal("44", Value(rail, "Height"));
-        Assert.Equal("8", Attribute(Named(rail, "Surface"), "CornerRadius"));
-        Assert.Equal("#FFEDEDED", StateValue(Named(rail, "Focused"), "Surface.Background"));
-        Assert.Equal("Black", StateValue(Named(rail, "Focused"), "Label.Foreground"));
-        var card = Style("SkylineChangeAccountCardStyle");
-        Assert.Equal("64", Value(card, "Height"));
-        Assert.Equal("15", Attribute(Named(card, "Surface"), "CornerRadius"));
-        Assert.Equal("1.03", StateValue(Named(card, "Focused"), "Scale.ScaleX"));
-        Assert.Equal("1.03", StateValue(Named(card, "Focused"), "Scale.ScaleY"));
-        Assert.Equal("40", Value(Style("SkylineChangeAccountTileStyle"), "Width"));
-        var page = Document("ChangeAccountPage.xaml").Root!;
-        Assert.Contains(page.Descendants(Ui + "TextBlock"), element => (string?)element.Attribute("Text") == "Change account");
-        Assert.Contains(page.Descendants(Ui + "TextBlock"), element => (string?)element.Attribute("Text") == "Choose a server, then the account to use on it.");
-        Assert.Equal("Add server", (string?)Named(page, "AddServerLabel").Attribute("Text"));
+        // ui-pages.md B.2 item 10: code-built rows; the shared list fade instead of arrows; no server mark or badge.
+        string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
+        var layout = Source("ChangeAccountPage.LayoutV2.cs");
+        var page = Source("ChangeAccountPage.xaml.cs");
+        Assert.Contains("VerticalListFadeHost.Wrap(scroller, rowHeight + tokens.GapSmall", layout);
+        Assert.Contains("SettingsScroll.Reveal(scroller, rows, button, animate: true)", layout);
+        Assert.Contains("layout.AccountRowHeight / 2, RestFill", layout);
+        Assert.Contains("LucidePaths.Check", layout);
+        Assert.Contains("RailRow(\"Add a server\", null, OnAddServer)", page);
+        Assert.Contains("account.NeedsSignIn ? \"Sign in again\"", page);
+        // No Back button as the root page; Up from the first row goes to it otherwise.
+        Assert.Contains("TopBar.ShowBack = !IsRoot;", page);
+        Assert.Equal(2, page.Split("BackBar.FocusFrom(focused)").Length - 1);
+        // Both names hold one line of any length.
+        Assert.Contains("LayoutV2.TextLine(block, font);", layout);
     }
 
     [Theory]
@@ -150,8 +147,6 @@ public class ConnectionChromeTests
     }
 
     [Theory]
-    [InlineData("SkylineChangeAccountRailRowStyle")]
-    [InlineData("SkylineChangeAccountCardStyle")]
     [InlineData("SkylineAuthFieldStyle")]
     [InlineData("SkylineAuthPasswordStyle")]
     public void NewTemplatesHaveNoImplicitTransitions(string key) =>
