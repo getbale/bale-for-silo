@@ -1,5 +1,4 @@
-//! Lucide icons (ISC licence, docs/ui/icons/lucide/LICENSE) from the UI spec's own SVG files, read into figures that a
-//! backend strokes with a round pen 2 units wide (ui-components.md, Icons).
+//! Lucide icons (ISC licence, icons/LICENSE), read into figures that a backend strokes with a round pen 2 units wide (ui-components.md, Icons).
 
 /// The grid the icons are drawn on.
 pub const GRID: f32 = 24.0;
@@ -22,7 +21,7 @@ impl Icon {
     fn svg(self) -> &'static str {
         macro_rules! lucide {
             ($name:literal) => {
-                include_str!(concat!("../../../docs/ui/icons/lucide/", $name, ".svg"))
+                include_str!(concat!("../icons/", $name, ".svg"))
             };
         }
         match self {
