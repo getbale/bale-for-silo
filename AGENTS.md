@@ -322,6 +322,10 @@ When the app dies with nothing logged, it's native: add `Log.Info` breadcrumbs, 
 - Commit messages: imperative subject, a body that says *why*, and end with the agent's
   `Co-Authored-By` line. Don't put backticks in `git commit -m` inside double quotes (the shell runs them).
 - Comments explain why, and cite the official client file a behavior or value came from.
+- **Rust code that replaces FFmpeg (demuxers, decoders, anything else): no reading other implementations** (owner,
+  2026-12-10; delegates too). Don't open the source of FFmpeg or any other implementation of the format, not even to
+  check behaviour. Work from specifications, public API headers, and other programs run as black boxes (compare their
+  output). Code already written stays. Ask the owner before deviating.
 - The name is **Bale**, "a client for Silo". Silo's trademark policy forbids naming it "Silo …".
   AGPL-3.0, like Silo. Third-party assets are listed in `THIRD_PARTY_NOTICES.md`.
 - Never commit server addresses, a real console IP, tokens or API keys; scripts read `XBOX_HOST` from the
