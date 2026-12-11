@@ -20,9 +20,9 @@ internal static class RatingBoxView
     internal static Border Create(RatingBox box, LayoutTokens tokens)
     {
         var colors = box.Colors;
-        var text = new TextBlock
+        TextBlock Label(string score) => new()
         {
-            Text = box.Text,
+            Text = score,
             FontFamily = LayoutV2.Inter,
             FontWeight = FontWeights.Bold,
             FontSize = tokens.Caption.Size,
@@ -30,20 +30,22 @@ internal static class RatingBoxView
             LineHeight = tokens.RatingBoxHeight - 2 * tokens.RatingBoxOutline,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.NoWrap,
+            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = colors.InkGradient
-                ? new LinearGradientBrush
-                {
-                    StartPoint = new Point(0, 0.5),
-                    EndPoint = new Point(1, 0.5),
-                    GradientStops =
-                    {
-                        new GradientStop { Color = LayoutV2.FromArgb(colors.Ink), Offset = 0 },
-                        new GradientStop { Color = LayoutV2.FromArgb(colors.InkTo), Offset = 1 },
-                    },
-                }
-                : new SolidColorBrush(LayoutV2.FromArgb(colors.Ink)),
         };
+        var text = Label(box.Text);
+        text.Foreground = colors.InkGradient
+            ? new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5),
+                GradientStops =
+                {
+                    new GradientStop { Color = LayoutV2.FromArgb(colors.Ink), Offset = 0 },
+                    new GradientStop { Color = LayoutV2.FromArgb(colors.InkTo), Offset = 1 },
+                },
+            }
+            : new SolidColorBrush(LayoutV2.FromArgb(colors.Ink));
         var border = new Border
         {
             Height = tokens.RatingBoxHeight,
@@ -56,6 +58,12 @@ internal static class RatingBoxView
             IsHitTestVisible = false,
             Child = text,
         };
+        if (box.WidthSample is { } sample)
+        {
+            var widest = Label(sample);
+            widest.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            border.MinWidth = widest.DesiredSize.Width + 2 * (tokens.RatingBoxPaddingX + tokens.RatingBoxOutline);
+        }
         // Read as "IMDb 7.6" whether or not the box shows the name (DisplayRating.swift accessibilityText).
         AutomationProperties.SetName(border, $"{box.SourceName} {box.Score}");
         return border;

@@ -10,13 +10,23 @@ public sealed record RatingBox(string Source, string SourceName, bool ShowsName,
 {
     /// <summary>The box's text: "7.6", or "RT 95%" when the name shows.</summary>
     public string Text => ShowsName ? $"{SourceName} {Score}" : Score;
+
+    /// <summary>The widest usual score of this source: its box is never narrower. Null: the box fits its text.</summary>
+    public string? WidthSample => ShowsName ? null : Source switch
+    {
+        // 4 is Inter's widest figure.
+        "imdb" or "tmdb" or "letterboxd" => "4.4",
+        "rt_critic" or "rt_audience" or "trakt" => "44%",
+        "metacritic" => "44",
+        _ => null,
+    };
 }
 
 /// <summary>
 /// ui-pages.md B.1 "Ratings on the metadata line" (owner 12-08): at most two scores, the first two the server lists
 /// for the title in the server's order (Silo's own are IMDb then TMDB, models/rating_sources.go), each in its source's
 /// colours. The score keeps the server's scale and formatting (DisplayRating.swift: clients render <c>display</c>
-/// verbatim).
+/// verbatim), except that "10.0" reads "10".
 /// </summary>
 public static class RatingBoxes
 {
@@ -36,8 +46,11 @@ public static class RatingBoxes
             bool unknown = LayoutColors.RatingKey(rating.Source) == LayoutColors.OtherRatingSource;
             bool sharesColors = colors.Where((_, j) => j != i).Contains(colors[i]);
             var name = !string.IsNullOrWhiteSpace(rating.Name) ? rating.Name.Trim() : rating.Source.Trim();
-            boxes.Add(new(rating.Source, name, (unknown || sharesColors) && name.Length > 0, rating.Display.Trim(), colors[i]));
+            boxes.Add(new(rating.Source, name, (unknown || sharesColors) && name.Length > 0, Score(rating), colors[i]));
         }
         return boxes;
     }
+
+    // A perfect score reads "10", so it fits its source's box.
+    private static string Score(DisplayRating rating) => rating.Display.Trim() is "10.0" ? "10" : rating.Display.Trim();
 }

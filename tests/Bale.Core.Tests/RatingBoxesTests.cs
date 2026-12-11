@@ -58,4 +58,17 @@ public sealed class RatingBoxesTests
         Assert.Equal(["tmdb", "letterboxd"], LayoutColors.RatingSources.Where(source => LayoutColors.Rating(source).InkGradient));
         Assert.False(LayoutColors.Rating("other").InkGradient);
     }
+
+    [Fact]
+    public void EachSourceHasOneBoxWidthUnlessItsNameShows()
+    {
+        var boxes = RatingBoxes.Choose([R("imdb", "IMDb", "10.0"), R("rt_critic", "RT", "9%")]);
+        Assert.Equal(["10", "9%"], boxes.Select(box => box.Text));
+        Assert.Equal(["4.4", "44%"], boxes.Select(box => box.WidthSample));
+        // Every source with its own colours has one; a box with a name fits its text.
+        Assert.All(LayoutColors.RatingSources, source => Assert.NotNull(RatingBoxes.Choose([R(source, "Name", "5")])[0].WidthSample));
+        Assert.All(RatingBoxes.Choose([R("rt_critic", "RT", "95%"), R("rt_audience", "RT Audience", "88%")]),
+            box => Assert.Null(box.WidthSample));
+        Assert.Null(RatingBoxes.Choose([R("kinopoisk", "Kinopoisk", "7.9")])[0].WidthSample);
+    }
 }
