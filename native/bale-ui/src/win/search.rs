@@ -25,6 +25,12 @@ pub struct SearchView {
     list: ContainerVisual,
     lines: Vec<Drawn>,
     shown: Option<String>,
+    /// How far the keyboard pushes the page up.
+    lift: f32,
+    /// The titles listed and their tops in the list, whose place and line size follow.
+    found: Vec<(String, f32)>,
+    list_at: (f32, f32),
+    list_size: (f32, f32),
 }
 
 struct FieldView {
@@ -108,10 +114,8 @@ impl SearchView {
         };
         let fields = [field(SEARCH, Icon::Search)?, field(PASSWORD, Icon::Lock)?];
         let list = compositor.CreateContainerVisual()?;
-        list.SetOffset(point(
-            places.left,
-            px(top + FIELDS as f32 * pitch + layout.gap_m),
-        ))?;
+        let list_at = (places.left, px(top + FIELDS as f32 * pitch + layout.gap_m));
+        list.SetOffset(point(list_at.0, list_at.1))?;
         page.Children()?.InsertAtTop(&list)?;
         Ok(Self {
             root,
@@ -120,6 +124,13 @@ impl SearchView {
             list,
             lines: Vec::new(),
             shown: None,
+            lift: 0.0,
+            found: Vec::new(),
+            list_at,
+            list_size: (
+                px(layout.content_right - layout.content_left),
+                px(layout.body.line),
+            ),
         })
     }
 
@@ -144,12 +155,35 @@ impl SearchView {
             lift =
                 (bottom - state.occluded.Y).clamp(0.0, (self.fields[active].top - safe).max(0.0));
         }
+        self.lift = lift;
         motion.slide_y(&self.page.cast()?, -lift, timing::SCROLL)?;
         for (index, field) in self.fields.iter_mut().enumerate() {
             field.show(gfx, motion, layout, scale, &places, state, index)?;
             entry::set_placed(index, field.placed(&places, lift));
         }
         self.show_list(gfx, layout, scale, &state.text, titles)
+    }
+
+    /// A field's box, where the keyboard left it.
+    pub fn field_box(&self, field: usize, layout: &Layout, scale: f32) -> Rect {
+        let field = self.fields[field].field_box(&Places::new(layout, scale));
+        Rect {
+            Y: field.Y - self.lift,
+            ..field
+        }
+    }
+
+    /// The titles listed, each with its box.
+    pub fn results(&self) -> impl Iterator<Item = (&str, Rect)> {
+        self.found.iter().map(|(title, top)| {
+            let rect = Rect {
+                X: self.list_at.0,
+                Y: self.list_at.1 + top - self.lift,
+                Width: self.list_size.0,
+                Height: self.list_size.1,
+            };
+            (title.as_str(), rect)
+        })
     }
 
     fn show_list(
@@ -193,6 +227,11 @@ impl SearchView {
             self.list.Children()?.InsertAtTop(&line.visual)?;
             self.lines.push(line);
         }
+        let step = layout.body.line + layout.gap_s;
+        self.found = (1..)
+            .zip(found)
+            .map(|(line, title)| (title.clone(), px(line as f32 * step)))
+            .collect();
         self.shown = Some(text.to_owned());
         Ok(())
     }

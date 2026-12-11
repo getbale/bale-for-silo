@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use bale_ui::icon::Icon;
-use bale_ui::win::home::{Card, Content, Row, Shape};
+use bale_ui::win::home::{Card, Content, Row, Shape, Tab};
 
 const ROWS: [(&str, Shape); 6] = [
     ("Continue Watching", Shape::Wide),
@@ -118,15 +118,19 @@ pub fn home(pictures: &Path) -> Content {
                 cards: (0..CARDS).map(|column| card(row, column, shape)).collect(),
             })
             .collect(),
-        // Search, Home, Movies, TV, For You, Calendar.
-        tabs: vec![
-            Icon::Search,
-            Icon::House,
-            Icon::Film,
-            Icon::Tv,
-            Icon::Sparkles,
-            Icon::Calendar,
-        ],
+        tabs: [
+            (Icon::Search, "Search"),
+            (Icon::House, "Home"),
+            (Icon::Film, "Movies"),
+            (Icon::Tv, "TV Shows"),
+            (Icon::Sparkles, "For You"),
+            (Icon::Calendar, "Calendar"),
+        ]
+        .map(|(icon, name)| Tab {
+            icon,
+            name: name.to_owned(),
+        })
+        .into(),
         selected_tab: 1,
         search: SEARCH.map(str::to_owned).to_vec(),
     }

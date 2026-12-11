@@ -112,6 +112,31 @@ impl Page {
         self.row.saturating_sub(1)..(self.row + 3).min(self.rails.len())
     }
 
+    /// Puts focus on a card, as a screen reader does. False when there is no such card.
+    pub fn focus_card(&mut self, row: usize, column: usize) -> bool {
+        let Some(rail) = self.rails.get_mut(row) else {
+            return false;
+        };
+        while rail.focus() != column {
+            if !rail.step(if rail.focus() < column { 1 } else { -1 }) {
+                return false;
+            }
+        }
+        self.row = row;
+        self.zone = Zone::Rows;
+        true
+    }
+
+    /// Puts focus on a tab of the bar.
+    pub fn focus_tab(&mut self, tab: usize) -> bool {
+        if tab >= self.tabs {
+            return false;
+        }
+        self.tab = tab;
+        self.zone = Zone::Bar;
+        true
+    }
+
     pub fn apply(&mut self, action: Action) -> Outcome {
         if self.rails.is_empty() {
             return Outcome::Nothing;
@@ -264,5 +289,17 @@ mod tests {
         for action in [Up, Down, Left, Right, Select, Back] {
             assert_eq!(page.apply(action), Outcome::Nothing);
         }
+    }
+
+    #[test]
+    fn a_screen_reader_puts_focus_anywhere() {
+        let mut page = Page::new(&[(4, 20, 100.0), (8, 3, 100.0)], 5, 1);
+        assert!(page.focus_card(1, 2));
+        assert_eq!(page.card(), Some((1, 2)));
+        assert!(page.focus_tab(4));
+        assert_eq!((page.card(), page.tab()), (None, 4));
+        assert!(page.focus_card(0, 10) && page.focus_card(0, 0));
+        assert_eq!((page.card(), page.rail(0).first()), (Some((0, 0)), 0));
+        assert!(!page.focus_card(2, 0) && !page.focus_card(1, 3) && !page.focus_tab(5));
     }
 }

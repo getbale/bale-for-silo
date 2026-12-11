@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use bale_ui::input::Action;
 use bale_ui::log;
 use bale_ui::win::UiThread;
-use bale_ui::win::{entry, home};
+use bale_ui::win::{entry, home, narrator};
 use serde_json::{Value, json};
 use windows::System::MemoryManager;
 
@@ -132,6 +132,10 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
                 place()
             })??
         }
+        "/uia" => {
+            let on_ui = ui.clone();
+            ask(ui, move || accessible(&on_ui))??
+        }
         "/mem" => ask(ui, memory)??,
         "/stats" => ask(ui, stats)??,
         // As if the graphics device had been lost.
@@ -145,7 +149,7 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
         _ => {
             return Err((
                 "404 Not Found",
-                "try /where /key /hold /smooth /text /mem /stats /rebuild /log",
+                "try /where /key /hold /smooth /text /uia /mem /stats /rebuild /log",
             ));
         }
     }))
@@ -258,6 +262,54 @@ fn search(fields: entry::Fields) -> Value {
         "keyboard_visible": fields.keyboard,
         "keyboard_covers": [covered.X, covered.Y, covered.Width, covered.Height],
     })
+}
+
+/// The page as its UI Automation provider tells it.
+fn accessible(ui: &UiThread) -> Result<Value, Failure> {
+    let (seen, stale) = narrator::dump(ui).map_err(|error| {
+        log::write(&format!("the provider failed: {error}"));
+        UNAVAILABLE
+    })?;
+    let elements: Vec<Value> = seen
+        .into_iter()
+        .map(|at| {
+            let mut element = json!({
+                "depth": at.depth,
+                "type": match at.control_type {
+                    50000 => "button".to_owned(),
+                    50004 => "edit".to_owned(),
+                    50007 => "list item".to_owned(),
+                    50008 => "list".to_owned(),
+                    50021 => "tool bar".to_owned(),
+                    50033 => "pane".to_owned(),
+                    other => other.to_string(),
+                },
+                "name": at.name,
+                "box": at.frame,
+            });
+            for (key, yes) in [
+                ("focused", at.focused),
+                ("focusable", at.focusable),
+                ("password", at.password),
+                ("invokable", at.invokable),
+            ] {
+                if yes {
+                    element[key] = true.into();
+                }
+            }
+            match at.value {
+                Some(Ok(value)) => element["value"] = value.into(),
+                Some(Err(error)) => element["value_error"] = error.into(),
+                None => {}
+            }
+            element
+        })
+        .collect();
+    Ok(json!({
+        "elements": elements,
+        // Should be 0x80040201, element not available.
+        "answer_for_a_gone_element": format!("{stale:#010x}"),
+    }))
 }
 
 /// A percent-encoded query value.

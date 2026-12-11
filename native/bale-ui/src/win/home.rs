@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use windows::Foundation::TypedEventHandler;
+use windows::Foundation::{Rect, TypedEventHandler};
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 use windows::UI::Composition::{
     CompositionScopedBatch, Compositor, ContainerVisual, ShapeVisual, SpriteVisual, Visual,
@@ -23,10 +23,12 @@ use windows_numerics::Vector2;
 use super::entry;
 use super::gfx::{Drawn, EdgeFade, Graphics, point};
 use super::motion::Motion;
+use super::narrator;
 use super::pictures::Loader;
 use super::search::SearchView;
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
 use super::text::{Font, Text};
+use crate::access::{BAR, Frame, Place, RESULTS, ROOT, Role, Tree, result_id, row_id};
 use crate::focus::{Outcome, Page, Zone};
 use crate::icon::Icon;
 use crate::input::Action;
@@ -67,10 +69,16 @@ pub struct Row {
 }
 
 #[derive(Clone, Debug)]
+pub struct Tab {
+    pub icon: Icon,
+    pub name: String,
+}
+
+#[derive(Clone, Debug)]
 pub struct Content {
     pub rows: Vec<Row>,
     /// The top bar's tabs.
-    pub tabs: Vec<Icon>,
+    pub tabs: Vec<Tab>,
     pub selected_tab: usize,
     /// The titles the Search page filters.
     pub search: Vec<String>,
@@ -291,6 +299,14 @@ impl HomeView {
 
     /// Handles a key. False when nothing changed (an edge).
     pub fn input(&mut self, action: Action) -> Result<bool> {
+        let changed = self.act(action)?;
+        if changed {
+            self.publish();
+        }
+        Ok(changed)
+    }
+
+    fn act(&mut self, action: Action) -> Result<bool> {
         if self.searching {
             return self.search_input(action);
         }
@@ -309,7 +325,7 @@ impl HomeView {
     }
 
     fn on_search_tab(&self) -> bool {
-        self.page.zone() == Zone::Bar && self.content.tabs[self.page.tab()] == Icon::Search
+        self.page.zone() == Zone::Bar && self.content.tabs[self.page.tab()].icon == Icon::Search
     }
 
     /// A key on the Search page that is not for its active field.
@@ -373,7 +389,146 @@ impl HomeView {
             &self.content.search,
         )?;
         entry::layout_changed();
+        self.publish();
         Ok(())
+    }
+
+    /// Puts focus where a screen reader wants it, and presses what is there if asked.
+    pub fn go_to(&mut self, place: Place, press: bool) -> Result<()> {
+        let moved = match place {
+            Place::Field(field) if self.searching && field < entry::FIELDS => {
+                return self.focus_field(field);
+            }
+            Place::Card(row, column) if !self.searching => self.page.focus_card(row, column),
+            Place::Tab(tab) if !self.searching => self.page.focus_tab(tab),
+            _ => false,
+        };
+        if !moved {
+            return Ok(());
+        }
+        self.after_move()?;
+        self.publish();
+        if press {
+            self.input(Action::Select)?;
+        }
+        Ok(())
+    }
+
+    /// Replaces a field's text, as a screen reader does.
+    pub fn set_field(&mut self, field: usize, text: &str) -> Result<()> {
+        if !self.searching || field >= entry::FIELDS {
+            return Ok(());
+        }
+        entry::focus(Some(field));
+        entry::set_text(text);
+        self.show_fields()
+    }
+
+    /// Gives Narrator the page as it is, once Narrator has asked for it.
+    pub fn publish(&self) {
+        if narrator::wanted()
+            && let Some(scene) = &self.scene
+        {
+            narrator::publish(self.access(scene));
+        }
+    }
+
+    fn access(&self, scene: &Scene) -> Tree {
+        let (layout, page) = (&scene.layout, &self.page);
+        let px = |epx: f32| (epx * scene.scale).round();
+        let frame = |left, top, width, height| Frame {
+            left: px(left),
+            top: px(top),
+            width: px(width),
+            height: px(height),
+        };
+        let boxed = |r: Rect| Frame {
+            left: r.X,
+            top: r.Y,
+            width: r.Width,
+            height: r.Height,
+        };
+        let full = layout.content_right - layout.content_left;
+        let mut tree = Tree::default();
+        let name = if self.searching { "Search" } else { "Home" };
+        let window = Frame {
+            left: 0.0,
+            top: 0.0,
+            width: self.window.0,
+            height: self.window.1,
+        };
+        tree.add(0, ROOT, Role::Page, name, window);
+
+        let bar = frame(layout.content_left, layout.bar_top, full, layout.bar_height);
+        tree.add(ROOT, BAR, Role::Bar, "Navigation", bar);
+        let pitch = layout.bar_height + layout.gap_s;
+        for (index, tab) in self.content.tabs.iter().enumerate() {
+            let left = bar_left(layout, self.content.tabs.len()) + index as f32 * pitch;
+            let place = frame(left, layout.bar_top, layout.bar_height, layout.bar_height);
+            tree.add(BAR, Place::Tab(index).id(), Role::Button, &tab.name, place);
+        }
+
+        if self.searching {
+            let fields = entry::fields();
+            if let Some(search) = &scene.search {
+                for (field, name) in [(entry::SEARCH, "Search"), (entry::PASSWORD, "Password")] {
+                    let place = boxed(search.field_box(field, layout, scene.scale));
+                    let id = Place::Field(field).id();
+                    tree.add(ROOT, id, Role::Edit, name, place);
+                    if let Some(node) = tree.nodes.last_mut() {
+                        node.password = field == entry::PASSWORD;
+                        if !node.password {
+                            node.value.clone_from(&fields.text);
+                        }
+                    }
+                }
+                let results: Vec<_> = search.results().collect();
+                let around = results
+                    .first()
+                    .map_or(Frame::default(), |(_, first)| Frame {
+                        height: first.Height * results.len() as f32,
+                        ..boxed(*first)
+                    });
+                tree.add(ROOT, RESULTS, Role::List, "Results", around);
+                for (index, (title, place)) in results.into_iter().enumerate() {
+                    tree.add(RESULTS, result_id(index), Role::Item, title, boxed(place));
+                }
+            }
+            tree.focus = Place::Field(fields.active.unwrap_or(entry::SEARCH)).id();
+            return tree;
+        }
+
+        for (&row, view) in &scene.rows {
+            let data = &self.content.rows[row];
+            let slots = slots(layout, data.shape);
+            let top = layout.first_row_line + page.top(row) - page.offset();
+            let height = layout.row_height(slots);
+            let place = frame(layout.content_left, top, full, height);
+            tree.add(ROOT, row_id(row), Role::List, &data.title, place);
+            let scrolled = rail_offset(layout, page, row, data.shape);
+            for &column in view.cards.keys() {
+                let left = slots.left + column as f32 * slots.pitch - scrolled;
+                let place = frame(left, top + layout.heading_to_art, slots.width, slots.height);
+                let name = format!(
+                    "{}, {} of {}",
+                    data.cards[column].title,
+                    column + 1,
+                    data.cards.len()
+                );
+                tree.add(
+                    row_id(row),
+                    Place::Card(row, column).id(),
+                    Role::Item,
+                    &name,
+                    place,
+                );
+            }
+        }
+        tree.focus = match page.card() {
+            Some((row, column)) => Place::Card(row, column).id(),
+            None => Place::Tab(page.tab()).id(),
+        };
+        tree
     }
 
     fn show_bar(&self) -> Result<()> {
@@ -625,6 +780,7 @@ impl HomeView {
         if self.searching {
             self.show_search()?;
         }
+        self.publish();
         Ok(())
     }
 
@@ -650,17 +806,15 @@ impl HomeView {
         wordmark.place(px(layout.content_left), top)?;
         children.InsertAtTop(&wordmark.visual)?;
 
-        let count = self.content.tabs.len() as f32;
-        let group = count * layout.bar_height + (count - 1.0).max(0.0) * layout.gap_s;
-        let mut left = (layout.platform.width - group) / 2.0;
+        let mut left = bar_left(layout, self.content.tabs.len());
         let mut tabs = Vec::new();
-        for &icon in &self.content.tabs {
+        for tab in &self.content.tabs {
             let x = px(left);
             let pill = gfx.fill(color::BAR_PILL, side, side)?;
             pill.SetClip(&circle)?;
             pill.SetOffset(point(x, top))?;
             children.InsertAtTop(&pill)?;
-            let icon = gfx.icon(icon, icon_size, color::PRIMARY)?;
+            let icon = gfx.icon(tab.icon, icon_size, color::PRIMARY)?;
             icon.place(x + icon_inset, top + icon_inset)?;
             children.InsertAtTop(&icon.visual)?;
             // The current page's accent bar: as wide as the icon's ink, between it and the pill's bottom.
@@ -761,6 +915,7 @@ impl HomeView {
             with("trim", |view| {
                 if view.generation == generation {
                     view.trim_rows()?;
+                    view.publish();
                 }
                 Ok(())
             });
@@ -1270,6 +1425,13 @@ impl Bar {
         }
         Ok(())
     }
+}
+
+/// The left edge of the tabs, which are centred on the screen.
+fn bar_left(layout: &Layout, tabs: usize) -> f32 {
+    let count = tabs as f32;
+    let width = count * layout.bar_height + (count - 1.0).max(0.0) * layout.gap_s;
+    (layout.platform.width - width) / 2.0
 }
 
 fn slots(layout: &Layout, shape: Shape) -> &Slots {

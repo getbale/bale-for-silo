@@ -9,6 +9,7 @@ use bale_ui::input::{Action, HoldGate};
 use bale_ui::log;
 use bale_ui::win::entry;
 use bale_ui::win::home::{self, HomeView};
+use bale_ui::win::narrator;
 use bale_ui::win::{UiThread, ms_since_process_start};
 use windows::ApplicationModel::Activation::IActivatedEventArgs;
 use windows::ApplicationModel::Core::{
@@ -21,8 +22,9 @@ use windows::Storage::ApplicationData;
 use windows::System::VirtualKey;
 use windows::UI::Composition::{CompositionTarget, Compositor};
 use windows::UI::Core::{
-    BackRequestedEventArgs, CoreProcessEventsOption, CoreVirtualKeyStates, CoreWindow,
-    CoreWindowActivationState, KeyEventArgs, SystemNavigationManager, WindowActivatedEventArgs,
+    AutomationProviderRequestedEventArgs, BackRequestedEventArgs, CoreProcessEventsOption,
+    CoreVirtualKeyStates, CoreWindow, CoreWindowActivationState, KeyEventArgs,
+    SystemNavigationManager, WindowActivatedEventArgs,
 };
 use windows::UI::ViewManagement::{
     ApplicationView, ApplicationViewBoundsMode, ApplicationViewScaling,
@@ -150,6 +152,14 @@ impl IFrameworkView_Impl for View_Impl {
                 let state = args.ok()?.WindowActivationState()?;
                 entry::window_active(state != CoreWindowActivationState::Deactivated);
                 Ok(())
+            },
+        ))?;
+        let ui = UiThread::new(window.Dispatcher()?);
+        window.AutomationProviderRequested(&TypedEventHandler::new(
+            move |window: Ref<CoreWindow>, args: Ref<AutomationProviderRequestedEventArgs>| {
+                let args = args.ok()?;
+                args.SetAutomationProvider(&narrator::provider(window.ok()?, &ui)?)?;
+                args.SetHandled(true)
             },
         ))?;
         // B also arrives as a key, which the page handles. Unhandled, this would close the app.

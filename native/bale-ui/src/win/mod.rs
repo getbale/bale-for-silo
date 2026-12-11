@@ -4,6 +4,7 @@ pub mod entry;
 mod gfx;
 pub mod home;
 mod motion;
+pub mod narrator;
 mod pictures;
 mod search;
 mod system;

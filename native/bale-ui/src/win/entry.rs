@@ -468,6 +468,11 @@ pub fn type_text(text: &str) -> bool {
     changed(|edit| edit.insert(text))
 }
 
+/// Replaces all of the active field's text.
+pub fn set_text(text: &str) -> bool {
+    changed(|edit| edit.replace(0..edit.len(), text))
+}
+
 /// Runs an edit on the active field, and tells the text services what came of it.
 fn changed(work: impl FnOnce(&mut Edit) -> Option<Change>) -> bool {
     let done = state(|s| {
