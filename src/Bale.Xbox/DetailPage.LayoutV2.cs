@@ -30,6 +30,7 @@ public sealed partial class DetailPage
         var tokens = LayoutV2.Tokens;
         ConfigureV2Actions();
         LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
+        AccentGradient.Attach(ErrorPanel);
         UseLayoutRounding = false;
         Background = null;
         // PM-Detail-Scroll: the last section needs room below it to reach the first-row line.

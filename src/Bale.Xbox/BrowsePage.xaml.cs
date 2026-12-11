@@ -67,6 +67,9 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         EmptyPanel.Children.Clear();
         EmptyPanel.Children.Add(LayoutV2.ScreenCentredMessage(EmptyTitle, EmptyMessage, RefreshButton, out _));
         LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
+        // No featured title, so no backdrop: the page background of the pages without one.
+        AccentGradient.Attach(EmptyPanel);
+        AccentGradient.Attach(ErrorPanel);
         RowsScroller.Margin = LayoutV2.TopGap(LayoutV2.Tokens.FirstRowLine);
         Rows.Padding = new Thickness(0, 0, 0, LayoutV2.Tokens.LandingViewportHeight);
         Background = null;

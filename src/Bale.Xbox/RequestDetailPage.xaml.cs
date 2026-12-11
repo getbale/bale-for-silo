@@ -47,6 +47,7 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
     {
         InitializeComponent();
         LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
+        AccentGradient.Attach(ErrorPanel);
         Recommendations.ItemsSource = _recommendations;
         _actionRail = Rail.Attach(Actions);
         _actionRail.Pin = false;
