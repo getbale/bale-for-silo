@@ -440,8 +440,9 @@ impl GridView {
         let px = |epx: f32| (epx * scale).round();
         let compositor = self.gfx.compositor.clone();
         let (width, height) = self.window;
+        // No backdrop: the host's page background (Bale's shell gradient) shows through, as under the XAML grid, and
+        // the masks fade the cards themselves out.
         let root = self.root.Children()?;
-        root.InsertAtTop(&self.gfx.fill(color::PAGE, width, height)?)?;
 
         // §2.3 rule 4: the grid is drawn directly between the first row's art top and the bottom safe line; across
         // the L gap under the title and in the bottom margin a picture of the same visuals is drawn through the mask.
