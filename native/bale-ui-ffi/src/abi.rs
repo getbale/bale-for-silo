@@ -11,11 +11,16 @@ use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::grid::Move;
 use ui::icon::Glyph;
 use ui::input::{Action, HoldGate};
+use ui::landing::Move as LandingMove;
 use ui::log;
 use ui::win::grid::{
     self, Control, Event, GridView, Header, Item, Letters, More, State as GridState,
 };
 use ui::win::home::{self, HomeView};
+use ui::win::landing::{
+    self, Card as LandingCard, Event as LandingEvent, Hero, LandingView, Rating, Row as LandingRow,
+    Shape as LandingShape, State as LandingState,
+};
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface, Result};
@@ -24,7 +29,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 4;
+const ABI_VERSION: u32 = 5;
 
 const OK: i32 = 0;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
@@ -43,6 +48,7 @@ const KEY_TIMES: usize = 1000;
 enum Kind {
     Home,
     Grid,
+    Landing,
 }
 
 impl Kind {
@@ -50,6 +56,7 @@ impl Kind {
         match self {
             Self::Home => home::installed(),
             Self::Grid => grid::installed(),
+            Self::Landing => landing::installed(),
         }
     }
 }
@@ -114,15 +121,6 @@ fn page(handle: u64, what: &str, work: impl FnOnce(&mut Open) -> i32) -> i32 {
     })
 }
 
-/// Runs `work` on the page. It may be gone afterwards: `home::with` closes one that panics.
-fn view(what: &str, work: impl FnOnce(&mut HomeView) -> Result<()>) -> i32 {
-    if home::with(what, work).is_some() {
-        OK
-    } else {
-        E_UNEXPECTED
-    }
-}
-
 /// Runs `work` on the grid page. It may be gone afterwards: `grid::with` closes one that panics.
 fn grid_view(what: &str, work: impl FnOnce(&mut GridView) -> Result<()>) -> i32 {
     if grid::with(what, work).is_some() {
@@ -135,6 +133,7 @@ fn grid_view(what: &str, work: impl FnOnce(&mut GridView) -> Result<()>) -> i32 
 fn close() {
     home::uninstall();
     grid::uninstall();
+    landing::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -432,6 +431,10 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Some(moved) => (moved != Move::Nothing, grid_reply(moved)),
                 None => return E_UNEXPECTED,
             },
+            Kind::Landing => match landing::with("key", |view| view.input(action)) {
+                Some(moved) => (moved != LandingMove::Nothing, landing_reply(moved)),
+                None => return E_UNEXPECTED,
+            },
         };
         if changed {
             if open.key_ms.len() == KEY_TIMES {
@@ -452,29 +455,61 @@ fn grid_reply(moved: Move) -> Reply {
     }
 }
 
-/// Runs `home` or `grid` on the open page, whichever it is.
-fn either(
-    open: &Open,
-    what: &str,
-    home: impl FnOnce(&mut HomeView) -> Result<()>,
-    grid: impl FnOnce(&mut GridView) -> Result<()>,
-) -> i32 {
-    match open.kind {
-        Kind::Home => view(what, home),
-        Kind::Grid => grid_view(what, grid),
+/// The reply to a landing's move: it leaves up or back, or keeps the key.
+fn landing_reply(moved: LandingMove) -> Reply {
+    match moved {
+        LandingMove::LeaveUp => Reply::LeaveUp,
+        LandingMove::Back => Reply::LeaveBack,
+        _ => Reply::Handled,
     }
+}
+
+/// What every page does alike: the host's focus, a resize, a suspension and a return.
+trait Common {
+    fn set_active(&mut self, active: bool) -> Result<()>;
+    fn resize(&mut self, window: (f32, f32)) -> Result<()>;
+    fn trim(&self);
+    fn check_device(&mut self);
+}
+
+macro_rules! common {
+    ($view:ty) => {
+        impl Common for $view {
+            fn set_active(&mut self, active: bool) -> Result<()> {
+                <$view>::set_active(self, active)
+            }
+            fn resize(&mut self, window: (f32, f32)) -> Result<()> {
+                <$view>::resize(self, window)
+            }
+            fn trim(&self) {
+                <$view>::trim(self)
+            }
+            fn check_device(&mut self) {
+                <$view>::check_device(self)
+            }
+        }
+    };
+}
+
+common!(HomeView);
+common!(GridView);
+common!(LandingView);
+
+/// Runs `work` on the open page, whichever it is.
+fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
+    let done = match open.kind {
+        Kind::Home => home::with(what, |view| work(view)),
+        Kind::Grid => grid::with(what, |view| work(view)),
+        Kind::Landing => landing::with(what, |view| work(view)),
+    };
+    if done.is_some() { OK } else { E_UNEXPECTED }
 }
 
 /// The host's focus came to the page (non-zero) or left it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_focus(handle: u64, focused: i32) -> i32 {
     page(handle, "focus", |open| {
-        either(
-            open,
-            "focus",
-            |view| view.set_active(focused != 0),
-            |view| view.set_active(focused != 0),
-        )
+        either(open, "focus", |view| view.set_active(focused != 0))
     })
 }
 
@@ -487,12 +522,7 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
         if let Err(error) = to_host_units(&open.root, scale) {
             return error.code().0;
         }
-        either(
-            open,
-            "resize",
-            |view| view.resize(size),
-            |view| view.resize(size),
-        )
+        either(open, "resize", |view| view.resize(size))
     })
 }
 
@@ -500,18 +530,10 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_suspend(handle: u64) -> i32 {
     page(handle, "suspend", |open| {
-        either(
-            open,
-            "suspend",
-            |view| {
-                view.trim();
-                Ok(())
-            },
-            |view| {
-                view.trim();
-                Ok(())
-            },
-        )
+        either(open, "suspend", |view| {
+            view.trim();
+            Ok(())
+        })
     })
 }
 
@@ -519,18 +541,10 @@ pub extern "C" fn bale_ui_suspend(handle: u64) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
     page(handle, "resume", |open| {
-        either(
-            open,
-            "resume",
-            |view| {
-                view.check_device();
-                Ok(())
-            },
-            |view| {
-                view.check_device();
-                Ok(())
-            },
-        )
+        either(open, "resume", |view| {
+            view.check_device();
+            Ok(())
+        })
     })
 }
 
@@ -693,6 +707,309 @@ pub extern "C" fn bale_ui_grid_focus_item(handle: u64, index: i32) -> i32 {
         return E_INVALIDARG;
     };
     on_grid(handle, "focus item", |view| view.focus_item(index))
+}
+
+/// Opens a landing page (Home, a library's Recommended, For You) in `container`, which the host has put in its page
+/// under its top bar. `events(kind, first, second, text, text_length)` is called on the UI thread, never inside a call
+/// to the DLL; see the crate's documentation. The page starts with its skeleton.
+///
+/// # Safety
+/// As `bale_ui_open`; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_landing_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(events) = events else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink =
+                    Arc::new(move |event: LandingEvent| deliver_landing(handle, events, event));
+                let view = LandingView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sink,
+                )?;
+                landing::install(view);
+                Ok(Kind::Landing)
+            },
+        )
+    }
+}
+
+/// Gives a landing's `event` to the host, if `handle`'s page is still the open one.
+fn deliver_landing(handle: u64, events: Events, event: LandingEvent) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let index = |index: usize| i32::try_from(index).unwrap_or(i32::MAX);
+    let (kind, first, second, text) = match event {
+        LandingEvent::Activate { row, column, id } => (1, index(row), index(column), id),
+        LandingEvent::WantPictures(keys) => (2, -1, -1, json!(keys).to_string()),
+        LandingEvent::Focus { row, column, name } => {
+            (3, row.map_or(-1, index), index(column), name)
+        }
+        LandingEvent::Hero { row, column, id } => (4, index(row), index(column), id),
+        LandingEvent::Button => (5, -1, -1, String::new()),
+    };
+    events(kind, first, second, text.as_ptr(), text.len());
+}
+
+/// Runs `work` on `handle`'s landing page.
+fn on_landing(handle: u64, what: &str, work: impl FnOnce(&mut LandingView) -> Result<()>) -> i32 {
+    page(handle, what, |open| {
+        if open.kind != Kind::Landing {
+            return E_HANDLE;
+        }
+        if landing::with(what, work).is_some() {
+            OK
+        } else {
+            E_UNEXPECTED
+        }
+    })
+}
+
+/// Sets the landing's rows from UTF-8 JSON (the crate's documentation has its shape), focus on card (`row`,
+/// `column`) when there is one (a return to the page), else on the first; the hero shows it at once.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_landing_set_rows(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+    row: i32,
+    column: i32,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some((rows, style)) = parse_landing_rows(json) else {
+        return E_INVALIDARG;
+    };
+    let focus = usize::try_from(row).ok().zip(usize::try_from(column).ok());
+    on_landing(handle, "rows", |view| view.set_rows(rows, style, focus))
+}
+
+/// What the landing shows: 0 its rows, 1 its skeleton, 2 the empty state (`heading`, `hint` and the button `label`,
+/// which may be empty: no button), 3 the error state (`heading`, and `label` on its button). Texts are UTF-8; null with
+/// length 0 when not needed.
+///
+/// # Safety
+/// The texts point to their lengths' bytes, or are null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_landing_set_state(
+    handle: u64,
+    state: i32,
+    heading: *const u8,
+    heading_length: usize,
+    hint: *const u8,
+    hint_length: usize,
+    label: *const u8,
+    label_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (heading, hint, label) = unsafe {
+        (
+            text(heading, heading_length).unwrap_or_default().to_owned(),
+            text(hint, hint_length).unwrap_or_default().to_owned(),
+            text(label, label_length).unwrap_or_default().to_owned(),
+        )
+    };
+    let state = match state {
+        0 => LandingState::Content,
+        1 => LandingState::Loading,
+        2 => LandingState::Empty {
+            heading,
+            hint,
+            button: (!label.is_empty()).then_some(label),
+        },
+        3 => LandingState::Error {
+            message: heading,
+            button: label,
+        },
+        _ => return E_INVALIDARG,
+    };
+    on_landing(handle, "state", |view| view.set_state(state))
+}
+
+/// What the host learned of a card after it set the rows (UTF-8 JSON): `{"id", "metadata": [text, ...] | null,
+/// "ratings": [...], "details": text | null}`, as a card's hero has them; null keeps what the card had.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_landing_set_hero(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(json) else {
+        return E_INVALIDARG;
+    };
+    let (Some(id), Some(ratings)) = (
+        value.get("id").and_then(Value::as_str),
+        parse_ratings(value.get("ratings")),
+    ) else {
+        return E_INVALIDARG;
+    };
+    let metadata = parse_texts(value.get("metadata"));
+    let details = value
+        .get("details")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    on_landing(handle, "hero", |view| {
+        view.set_hero(id, metadata, ratings, details)
+    })
+}
+
+/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
+///
+/// # Safety
+/// `key` and `path` point to their lengths' bytes; `path` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_landing_picture(
+    handle: u64,
+    key: *const u8,
+    key_length: usize,
+    path: *const u8,
+    path_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
+    let Some(key) = key else {
+        return E_POINTER;
+    };
+    let path = path.map(std::path::PathBuf::from);
+    on_landing(handle, "picture", |view| view.picture(key, path))
+}
+
+/// Puts focus on card (`row`, `column`) without a slide, as a return to the page does.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_landing_focus_card(handle: u64, row: i32, column: i32) -> i32 {
+    let (Ok(row), Ok(column)) = (usize::try_from(row), usize::try_from(column)) else {
+        return E_INVALIDARG;
+    };
+    on_landing(handle, "focus card", |view| view.focus_card(row, column))
+}
+
+fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>)> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let style = match value.get("badge_style") {
+        None | Some(Value::Null) => None,
+        Some(style) => Some(parse_style(style)?),
+    };
+    let rows = value
+        .get("rows")?
+        .as_array()?
+        .iter()
+        .map(|row| {
+            let cards = row
+                .get("cards")?
+                .as_array()?
+                .iter()
+                .map(parse_landing_card)
+                .collect::<Option<Vec<_>>>()?;
+            Some(LandingRow {
+                title: row.get("title")?.as_str()?.to_owned(),
+                shape: match row.get("shape").and_then(Value::as_str) {
+                    Some("wide") => LandingShape::Wide,
+                    Some("poster") | None => LandingShape::Poster,
+                    Some(_) => return None,
+                },
+                cards,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some((rows, style))
+}
+
+fn parse_landing_card(card: &Value) -> Option<LandingCard> {
+    let item = parse_item(card)?;
+    let hero = card.get("hero").unwrap_or(&Value::Null);
+    let string = |key: &str| hero.get(key).and_then(Value::as_str).map(str::to_owned);
+    Some(LandingCard {
+        id: item.id,
+        name: item.name,
+        face: item.face,
+        picture: item.picture,
+        explore: card
+            .get("explore")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        hero: Hero {
+            title: string("title").unwrap_or_default(),
+            logo: string("logo"),
+            backdrop: string("backdrop"),
+            metadata: parse_texts(hero.get("metadata")).unwrap_or_default(),
+            ratings: parse_ratings(hero.get("ratings"))?,
+            synopsis: string("synopsis").unwrap_or_default(),
+            details: string("details").unwrap_or_default(),
+        },
+    })
+}
+
+fn parse_texts(value: Option<&Value>) -> Option<Vec<String>> {
+    value?
+        .as_array()?
+        .iter()
+        .map(|text| text.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A hero's score boxes; none when absent, `None` when malformed.
+fn parse_ratings(value: Option<&Value>) -> Option<Vec<Rating>> {
+    let Some(value) = value.filter(|v| !v.is_null()) else {
+        return Some(Vec::new());
+    };
+    value
+        .as_array()?
+        .iter()
+        .map(|rating| {
+            let colour = |key: &str| {
+                rating
+                    .get(key)
+                    .and_then(Value::as_u64)
+                    .and_then(|c| u32::try_from(c).ok())
+            };
+            Some(Rating {
+                text: rating.get("text")?.as_str()?.to_owned(),
+                sample: rating
+                    .get("sample")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                fill: colour("fill")?,
+                ink: colour("ink")?,
+                outline: colour("outline").unwrap_or(0),
+            })
+        })
+        .collect()
 }
 
 fn parse_header(json: &str) -> Option<Header> {
@@ -925,6 +1242,33 @@ fn page_stats(open: &Open) -> Option<Value> {
         "p50": keys.get(keys.len() / 2),
         "max": keys.last(),
     });
+    if open.kind == Kind::Landing {
+        let (at, memory, gpu) = landing::with("stats", |view| {
+            Ok((view.place(), view.memory(), view.gpu_memory()?))
+        })?;
+        return Some(json!({
+            "kind": "landing",
+            "state": at.state,
+            "row": at.row,
+            "column": at.column,
+            "rows": at.rows,
+            "hero": at.hero,
+            "realised_rows": at.realised_rows,
+            "realised_cards": at.realised_cards,
+            "pictures_shown": at.pictures_shown,
+            "pending_pictures": at.pending,
+            "picture_files": at.files,
+            "wanted_pictures": at.wanted,
+            "backdrops_shown": at.backdrops_shown,
+            "backdrop_ahead": at.backdrop_ahead,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
     if open.kind == Kind::Grid {
         let (at, memory, gpu) = grid::with("stats", |view| {
             Ok((view.place(), view.memory(), view.gpu_memory()?))

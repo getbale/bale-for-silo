@@ -9,10 +9,11 @@
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
-//! - One page at a time, Home (`bale_ui_open`) or a grid (`bale_ui_grid_open`); `bale_ui_key`, `bale_ui_focus`,
-//!   `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and `bale_ui_close` take either.
+//! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) or a landing (`bale_ui_landing_open`);
+//!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
+//!   `bale_ui_close` take any of them.
 //!
-//! ## The grid pages (ABI 4)
+//! ## The grid pages (ABI 4, unchanged in 5)
 //!
 //! History, Watchlist, Favorites, Explore all, a Collection and a library's Collections list (ui-pages.md B.2 item
 //! 2). The host keeps the server calls, the artwork cache and its own panels (Sort, Filter); the DLL draws and drives
@@ -52,6 +53,32 @@
 //!   column was opened from a card: focus the new first card; 0: it was opened from "Jump to letter", which keeps
 //!   focus). While the column is open, event 3 names the highlighted entry with `index` -1.
 //!   Leaving up and going back are `bale_ui_key`'s replies, so that one press is one step for the host.
+//!
+//! ## The landing pages (ABI 5)
+//!
+//! Home, a library's Recommended and For You (ui-pages.md B.1): the hero over rows of rails, under the host's top bar.
+//! The host keeps the server calls, the artwork cache, the top bar and Back; the DLL draws the page and moves focus in
+//! it.
+//!
+//! - `bale_ui_landing_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`: the
+//!   page starts with its skeleton.
+//! - `bale_ui_landing_set_rows(handle, json, row, column)`: `{"badge_style": {...} | null, "rows": [{"title", "shape":
+//!   "poster" | "wide", "cards": [...]}]}`. A card is a grid item (`id`, `title`, `name`, `picture`, `progress`,
+//!   `watched`, `episodes_left`, `badges`) with `explore` (the row's Explore all end card) and `hero`: `{"title",
+//!   "logo" (a picture key, or null), "backdrop" (a key, or null), "metadata": [the line's text, then with one genre
+//!   fewer each], "ratings": [{"text", "sample" (the source's longest score, or null), "fill", "ink", "outline"}],
+//!   "synopsis", "details"}`. Focus goes to card (`row`, `column`) when there is one (-1: the first card), and the hero
+//!   shows it at once.
+//! - `bale_ui_landing_set_state(handle, state, heading, hint, label)`: 0 the rows, 1 the skeleton, 2 empty (heading,
+//!   hint, and a button when `label` isn't empty), 3 error (heading, and the button `label`).
+//! - `bale_ui_landing_set_hero(handle, json)`: `{"id", "metadata": [...] | null, "ratings": [...], "details": text |
+//!   null}`, what the host learned of a card later (the title's ratings and credit).
+//! - `bale_ui_landing_picture(handle, key, path)`, `bale_ui_landing_focus_card(handle, row, column)`: as the grid's.
+//! - `events(kind, first, second, text, length)`: 1 activate (`first` row, `second` column, `text` the card's id); 2
+//!   the pictures wanted now (`text` a JSON array of keys, nearest first: download those, release any other); 3 focus
+//!   (`first` row or -1 for the state's button, `second` column, `text` its name); 4 the hero settled on a card (row,
+//!   column, its id: time for its ratings and credit); 5 the state's button was chosen. Up from the first row and Back
+//!   are `bale_ui_key`'s replies.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
