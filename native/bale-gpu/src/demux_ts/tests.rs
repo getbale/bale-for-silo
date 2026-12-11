@@ -989,3 +989,19 @@ fn truehd_after_a_seek_waits_for_a_major_sync() {
     assert_ne!(same.data, t[0].data);
     assert_eq!(t[1].pts, t[0].pts + t[0].duration);
 }
+
+/// A/52 Table 5.18 at 32 kHz: a 192 kbit/s frame is 576 words, 1152 bytes, the odd frmsizecod the same.
+#[test]
+fn ac3_frame_sizes_at_32_khz() {
+    for (code, words) in [(0u8, 96), (1, 96), (20, 576), (21, 576), (37, 1920)] {
+        let head = [0x0B, 0x77, 0, 0, 0x80 | code, 8 << 3, 0x40, 0, 0, 0];
+        let es::Probe::Frame(f) = es::audio_frame(es::Codec::Ac3, &head) else {
+            panic!("{code}");
+        };
+        assert_eq!(
+            (f.len, f.rate, f.samples),
+            (words * 2, 32000, 1536),
+            "{code}"
+        );
+    }
+}

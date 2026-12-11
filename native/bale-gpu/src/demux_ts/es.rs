@@ -184,7 +184,8 @@ fn ac3(b: &[u8]) -> Probe {
     let words = match fscod {
         0 => AC3_WORDS_48[frmsizecod / 2] as usize,
         1 => (AC3_BITRATES[frmsizecod / 2] as usize * 1000 * 1536 / 44100 / 16) + (frmsizecod & 1),
-        _ => AC3_BITRATES[frmsizecod / 2] as usize * 3 * 2,
+        // 48 ms a frame: 3 words for every kbit/s.
+        _ => AC3_BITRATES[frmsizecod / 2] as usize * 3,
     };
     // acmod and lfeon follow bsid/bsmod with optional fields in between.
     let acmod = b[6] >> 5;
