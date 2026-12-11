@@ -50,13 +50,14 @@ texture space the system adds.
 
 ## What is kept in memory
 
-- **Rows**: the one above the focused row to three below it.
+- **Rows**: the one above the focused row to two below it.
 - **Cards**: those in the slots (8 posters or 4 landscape cards) and two more on each side.
 - Pictures are decoded on two threads at their drawn size. Rows and cards left behind go when the scroll ends.
 - Card corners use one `CompositionGeometricClip` per card size, shared by all cards. A mask brush would need a mask
   surface and a second texture read per card.
+- The rails' side fade is a real mask: each margin shows a `CompositionVisualSurface` of the rows through a small
+  gradient. That is an offscreen picture of the two margins only (about 0.35 MB each at 1080p), not of whole rows.
 
 ## Not like Bale
 
-No text field, Narrator, card menus, rating boxes or caption scrolling; tab icons are letters; the hold pace is fixed;
-the rails' side fade is drawn over them in the page colour instead of as an opacity mask.
+No text field, Narrator, card menus, rating boxes or caption scrolling; tab icons are letters; the hold pace is fixed.

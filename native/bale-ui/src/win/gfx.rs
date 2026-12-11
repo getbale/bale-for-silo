@@ -9,8 +9,8 @@ use windows::Foundation::Size;
 use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::UI::Color;
 use windows::UI::Composition::{
-    CompositionClip, CompositionDrawingSurface, CompositionGraphicsDevice, Compositor, ShapeVisual,
-    SpriteVisual,
+    CompositionClip, CompositionDrawingSurface, CompositionGraphicsDevice, CompositionStretch,
+    Compositor, ShapeVisual, SpriteVisual, Visual,
 };
 use windows::Win32::Foundation::{HMODULE, POINT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -47,7 +47,7 @@ pub struct Drawn {
     pub width: i32,
     pub height: i32,
     pub inset: i32,
-    _surface: CountedSurface,
+    surface: CountedSurface,
 }
 
 impl Drawn {
@@ -62,6 +62,12 @@ impl Drawn {
     pub fn content_width(&self) -> f32 {
         (self.width - 2 * self.inset) as f32
     }
+}
+
+/// The picture of a strip of other visuals, drawn through a horizontal fade.
+pub struct EdgeFade {
+    pub visual: SpriteVisual,
+    _mask: Drawn,
 }
 
 struct CountedSurface {
@@ -257,7 +263,49 @@ impl Graphics {
             width,
             height,
             inset,
-            _surface: counted,
+            surface: counted,
+        })
+    }
+
+    /// Shows the `size` strip of `source` at `at`, in its place, fading from clear to opaque to the right (`rises`)
+    /// or to the left. The compositor keeps the strip's picture up to date, animations included.
+    pub fn edge_fade(
+        &self,
+        source: &Visual,
+        at: Vector3,
+        size: Vector2,
+        rises: bool,
+    ) -> Result<EdgeFade> {
+        let (width, height) = (size.X.max(1.0) as u32, 4);
+        let row = (0..width).flat_map(|x| {
+            let share = (x as f32 + 0.5) / width as f32;
+            let alpha = if rises { share } else { 1.0 - share };
+            [(alpha * 255.0).round() as u8; 4]
+        });
+        let row: Vec<u8> = row.collect();
+        let mask = self.picture(&Pixels {
+            width,
+            height,
+            data: row.repeat(height as usize),
+        })?;
+        let mask_brush = self
+            .compositor
+            .CreateSurfaceBrushWithSurface(&mask.surface.surface)?;
+        mask_brush.SetStretch(CompositionStretch::Fill)?;
+        let strip = self.compositor.CreateVisualSurface()?;
+        strip.SetSourceVisual(source)?;
+        strip.SetSourceOffset(Vector2 { X: at.X, Y: at.Y })?;
+        strip.SetSourceSize(size)?;
+        let brush = self.compositor.CreateMaskBrush()?;
+        brush.SetSource(&self.compositor.CreateSurfaceBrushWithSurface(&strip)?)?;
+        brush.SetMask(&mask_brush)?;
+        let visual = self.compositor.CreateSpriteVisual()?;
+        visual.SetBrush(&brush)?;
+        visual.SetSize(size)?;
+        visual.SetOffset(at)?;
+        Ok(EdgeFade {
+            visual,
+            _mask: mask,
         })
     }
 

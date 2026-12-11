@@ -19,7 +19,7 @@ use windows::UI::Composition::{
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
-use super::gfx::{Drawn, Graphics, point};
+use super::gfx::{Drawn, EdgeFade, Graphics, point};
 use super::motion::Motion;
 use super::pictures::Loader;
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
@@ -145,6 +145,7 @@ struct Scene {
     backdrop: Fading,
     hero: Fading,
     rows_scroll: ContainerVisual,
+    _edges: Vec<EdgeFade>,
     rows: BTreeMap<usize, RowView>,
     bar: Bar,
     /// The hero's text is for this card.
@@ -417,32 +418,39 @@ impl HomeView {
         let hero = Fading::new(&compositor)?;
         children.InsertAtTop(&hero.parent)?;
 
-        // The rows scroll under a clip on the first-row line.
+        // The rows scroll under a clip on the first-row line. Between the safe edges they are drawn directly; in the
+        // two margins a picture of the same visuals is drawn through a mask (§2.3 rule 4), so what is behind the
+        // rows shows through as they fade. Only the margins need an offscreen surface that way.
+        let line = px(layout.first_row_line);
+        let (left, right) = (px(layout.safe_left), px(layout.safe_right));
         let rows_clip = compositor.CreateContainerVisual()?;
         rows_clip.SetSize(Vector2 {
             X: width,
             Y: height,
         })?;
-        let line = px(layout.first_row_line);
-        rows_clip.SetClip(&compositor.CreateInsetClipWithInsets(0.0, line, 0.0, 0.0)?)?;
+        rows_clip.SetClip(&compositor.CreateInsetClipWithInsets(
+            left,
+            line,
+            width - right,
+            0.0,
+        )?)?;
+        // The picture's source: no transform or clip of its own.
+        let rows_host = compositor.CreateContainerVisual()?;
         let rows_scroll = compositor.CreateContainerVisual()?;
-        rows_clip.Children()?.InsertAtTop(&rows_scroll)?;
+        rows_host.Children()?.InsertAtTop(&rows_scroll)?;
+        rows_clip.Children()?.InsertAtTop(&rows_host)?;
         children.InsertAtTop(&rows_clip)?;
-
-        // The rows' edge fade (§2.3 rule 4). The rows sit on the page colour (the backdrop is at least 85 % covered
-        // there), so fading to that colour looks like the spec's opacity mask without a full-width offscreen layer.
-        for (left, right, from, to) in [
-            (0.0, layout.safe_left, 1.0, 0.0),
-            (layout.safe_right, layout.platform.width, 0.0, 1.0),
-        ] {
-            let fade = self.gfx.gradient(
-                &[(0.0, page_at(from)), (1.0, page_at(to))],
-                false,
-                px(right) - px(left),
-                height - line,
-            )?;
-            fade.SetOffset(point(px(left), line))?;
-            children.InsertAtTop(&fade)?;
+        let mut edges = Vec::new();
+        for (from, to, rises) in [(0.0, left, true), (right, width, false)] {
+            let size = Vector2 {
+                X: to - from,
+                Y: height - line,
+            };
+            let edge = self
+                .gfx
+                .edge_fade(&rows_host.cast()?, point(from, line), size, rises)?;
+            children.InsertAtTop(&edge.visual)?;
+            edges.push(edge);
         }
 
         let bar = self.build_bar(&layout, scale)?;
@@ -452,6 +460,7 @@ impl HomeView {
             backdrop,
             hero,
             rows_scroll,
+            _edges: edges,
             rows: BTreeMap::new(),
             bar,
             shown: None,
