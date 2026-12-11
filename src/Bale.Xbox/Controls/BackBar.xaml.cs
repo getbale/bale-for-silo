@@ -37,7 +37,11 @@ public sealed partial class BackBar : UserControl
     {
         // Inline catalog and collection pages live in the shell's frame, beneath its own top bar.
         if (content is not (DetailPage or PersonPage or CatalogGridPage
-            or RequestDetailPage or SettingsPage or HomeSectionsPage or ServerListPage)
+            or RequestDetailPage or SettingsPage or HomeSectionsPage or ServerListPage
+#if DEBUG_SERVER
+            or RustGridPage
+#endif
+            )
             || content is not Page { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;
 
         var bar = new BackBar { _frame = frame };
