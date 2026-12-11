@@ -42,6 +42,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_hero(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focus_card(ulong handle, int row, int column);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
 
     /// <summary>A grid page's event (the DLL's event kinds 1 to 6), on the UI thread.</summary>
     internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10 }
@@ -259,6 +260,15 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         fixed (byte* k = name)
         fixed (byte* p = file)
             Check("landing picture", bale_ui_landing_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
+    }
+
+    /// <summary>The focused card's art at rest, in view pixels from the page's top left; null when no card has focus.</summary>
+    internal Windows.Foundation.Rect? FocusedArt()
+    {
+        float* rect = stackalloc float[4];
+        var hr = bale_ui_landing_focused_art(_handle, rect);
+        Check("focused art", hr);
+        return hr == 0 ? new Windows.Foundation.Rect(rect[0], rect[1], rect[2], rect[3]) : null;
     }
 
     internal void FocusCard(int row, int column) => Check("focus card", bale_ui_landing_focus_card(_handle, row, column));

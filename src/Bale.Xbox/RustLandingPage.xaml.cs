@@ -22,8 +22,9 @@ namespace Bale.Xbox;
 /// The landings native/bale-ui draws (ui-pages.md B.1: Home, a library's Recommended, For You), for the debug switch
 /// `rust-landing` (docs/debug-tools.md); BrowsePage otherwise. The same feeds and parameters as BrowsePage: this page
 /// loads the rows, fetches artwork and the hero's ratings and credit, and keeps the shell's top bar and Back; Rust
-/// draws the hero and the rows and moves focus. Not here: the card menu (long-press/Menu), the synopsis reader, a
-/// library's partial-refill warning, Home's realtime refresh.
+/// draws the hero and the rows and moves focus. The card menu, its synopsis reader and a library's partial-refill
+/// warning are BrowsePage's XAML over the Rust page (RustLandingPage.Menu.cs); Home keeps HomeFeedState's quiet
+/// refreshes, retries and the events socket's realtime reads as BrowsePage does.
 /// </summary>
 public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
 {
@@ -50,6 +51,12 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
     private int _heroVersion;
+    private HomeWatchState? _homeWatch;
+    private CancellationTokenSource? _homeLoad;
+    private HomeLoadRequest? _homeRequest;
+    // The card under focus while the rows have it (Rust's Focus event), for the card menu; -1 when none.
+    private int _focusRow = -1;
+    private int _focusColumn = -1;
 
     public RustLandingPage()
     {
@@ -60,7 +67,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
-        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+        // The card keeps its ring while its menu or reader is open over it (CardFocus.ApplyRingOnly).
+        Host.LostFocus += (_, _) => { if (!MenuIsOpen) _rust?.SetFocused(false); };
+        InitMenu();
     }
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
@@ -77,6 +86,8 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     public bool OnBack()
     {
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
+        if (CloseMenu()) return true;
+        if (LeaveWarning()) return true;
         // Back from the page is the shell's (BK-1: another landing goes Home, Home asks to leave).
         return false;
     }
@@ -111,18 +122,49 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _rust.SetFocused(false);
         Host.Focus(FocusState.Programmatic);
         _life = new CancellationTokenSource();
-        if (_hasResult)
+        if (_feed == Feed.Home)
         {
-            // Back from Detail: the rows kept, focus on the card left; Home reads its feed again quietly.
+            // HomeFeedState: what Home holds now, then a return's quiet read (OnShown), the events socket's reads, and
+            // the first load if there was none.
+            ShowHome(_rust);
+            StartHomeLoad(_home.OnShown());
+            StartHomeWatch();
+            if (!_hasResult) StartHomeLoad(_home.BeginLoad());
+            return;
+        }
+        if (_hasResult && _rows.Count > 0)
+        {
+            // Back from Detail: the rows kept, focus on the card left.
             ShowRows(_rust);
-            if (_feed == Feed.Home) _ = LoadAsync(quiet: true);
+            ShowLibraryWarning(_libraryWarning);
             return;
         }
         _ = LoadAsync(quiet: false);
     }
 
+    private void ShowHome(DebugRustUi rust)
+    {
+        switch (_home.Status)
+        {
+            case HomeFeedStatus.Loading:
+                rust.SetLandingState(DebugRustUi.LandingState.Loading);
+                break;
+            case HomeFeedStatus.Error:
+                ShowError(rust, _home.Error!);
+                break;
+            default:
+                Apply(rust, _home.Rows, null);
+                break;
+        }
+    }
+
     private void Close()
     {
+        CloseMenu(restore: false);
+        StopHomeWatch();
+        _home.OnHidden();
+        // HomeViewModel.onHidden drops a quiet read; the one filling an empty Home goes on, for the next showing.
+        if (_homeRequest is { Quiet: true }) _homeLoad?.Cancel();
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
         _life?.Cancel();
@@ -144,7 +186,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         var token = life.Token;
         if (_feed == Feed.Home)
         {
-            await LoadHomeAsync(rust, client, quiet, token);
+            StartHomeLoad(quiet ? _home.RequestRefresh() : _home.BeginLoad());
             return;
         }
         if (_loading) return;
@@ -166,6 +208,8 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             }
             if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !ReferenceEquals(client, Session.Client)) return;
             Apply(rust, rows, error);
+            // TvLibraryDetailScreen.kt keeps a partly filled feed usable, with a bottom warning and Retry.
+            if (_feed == Feed.Library) ShowLibraryWarning(_rows.Count > 0 ? error : null);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -174,8 +218,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         {
             Log.Error(_feed == Feed.Library ? $"Rust landing: library {_libraryId} load" : "Rust landing: For You load", ex);
             if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
-            // As BrowsePage: a page with rows keeps them.
+            // As BrowsePage: a page with rows keeps them, a library's under its refill warning.
             if (_rows.Count == 0) ShowError(rust, $"Couldn't load this page. {ex.Message}");
+            else if (_feed == Feed.Library) ShowLibraryWarning($"Couldn't load this page. {ex.Message}");
         }
         finally
         {
@@ -183,28 +228,118 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         }
     }
 
-    /// <summary>BrowsePage.LoadHomeAsync's states (HomeFeedState): the skeleton, the rows, empty with Refresh, the error.</summary>
-    private async Task LoadHomeAsync(DebugRustUi rust, SiloClient client, bool quiet, CancellationToken token)
+    private void StartHomeLoad(HomeLoadRequest? request)
     {
-        var request = quiet ? _home.RequestRefresh() : _home.BeginLoad();
-        if (request is null) return;
-        if (_home.Status == HomeFeedStatus.Loading) rust.SetLandingState(DebugRustUi.LandingState.Loading);
+        if (request is not null) _ = LoadHomeAsync(request);
+    }
+
+    /// <summary>
+    /// BrowsePage.LoadHomeAsync: one HomeFeedState read and its states (the skeleton, the rows, empty with Refresh, the
+    /// error). The state takes the result even while the page is away (a first load finishing under Detail); the
+    /// page shows it when it is there. Then the read's retry, else the refresh that waited (ContinueHome).
+    /// </summary>
+    private async Task LoadHomeAsync(HomeLoadRequest request)
+    {
+        if (Session.Client is not { } client) return;
+        var profileId = client.ProfileId;
+        using var load = new CancellationTokenSource();
+        _homeLoad = load;
+        _homeRequest = request;
+        if (_home.Status == HomeFeedStatus.Loading) _rust?.SetLandingState(DebugRustUi.LandingState.Loading);
+        bool Owns() => ReferenceEquals(client, Session.Client) && client.ProfileId == profileId;
         try
         {
             var empty = DebugServer.TakeHomeEmptyOrThrow();
-            var rows = empty ? Array.Empty<MediaRow>() : await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, token);
-            if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !_home.Apply(request, rows)) return;
-            Apply(rust, _home.Rows, null);
+            var rows = empty ? Array.Empty<MediaRow>() : await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, load.Token);
+            if (!Owns() || !_home.Apply(request, rows)) return;
+            if (_rust is { } rust) Apply(rust, _home.Rows, null);
+            else
+            {
+                _hasResult = true;
+                _rows = _home.Rows.Where(row => row.Cards.Count > 0).ToList();
+            }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (OperationCanceledException) when (load.IsCancellationRequested)
         {
+            // HomeViewModel.onHidden defers this quiet refresh until the next visible Home.
         }
         catch (Exception ex)
         {
-            if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !_home.Fail(request, ex)) return;
+            if (!Owns() || !_home.Fail(request, ex)) return;
             Log.Error("Rust landing: Home load", ex);
-            if (_home.Status == HomeFeedStatus.Error) ShowError(rust, _home.Error!);
+            if (_home.Status == HomeFeedStatus.Error && _rust is { } rust) ShowError(rust, _home.Error!);
         }
+        finally
+        {
+            if (ReferenceEquals(_homeLoad, load))
+            {
+                _homeLoad = null;
+                _homeRequest = null;
+            }
+            if (Owns() && _rust is not null) ContinueHome(client, profileId);
+        }
+    }
+
+    /// <summary>After a read: its retry (HomeViewModel.kt refreshFromRealtime, 1b4732d90), else the refresh that waited.</summary>
+    private void ContinueHome(SiloClient client, string? profileId)
+    {
+        if (_home.PendingRetry is { } retry) _ = RetryHomeAsync(retry, client, profileId);
+        else StartHomeLoad(_home.TakePendingRefresh());
+    }
+
+    private async Task RetryHomeAsync(HomeRetry retry, SiloClient client, string? profileId)
+    {
+        Log.Info($"Rust landing: Home retry {retry.Retry} in {retry.Delay.TotalSeconds:0} s");
+        await Task.Delay(retry.Delay);
+        // A hidden Home, another read meanwhile, or another session or profile drops it (StartRetry answers null).
+        if (_rust is not null && ReferenceEquals(client, Session.Client) && client.ProfileId == profileId)
+            StartHomeLoad(_home.StartRetry(retry));
+    }
+
+    /// <summary>BrowsePage.StartHomeWatch: while Home is shown, the events socket's user_state signals re-read it quietly.</summary>
+    private void StartHomeWatch()
+    {
+        if (_homeWatch is not null || !_home.IsShown || Session.Client is not { ProfileId: { Length: > 0 } profileId } client) return;
+        HomeWatchState? watch = null;
+        try
+        {
+            watch = new HomeWatchState(client, profileId,
+                () => _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => OnHomeWatchRefresh(watch!, client, profileId)),
+                note => Log.Info("Rust landing: Home events: " + note));
+            _homeWatch = watch;
+            watch.Start();
+        }
+        catch (Exception error)
+        {
+            // Home keeps its own reads without the socket.
+            Log.Error("Rust landing: Home events", error);
+            watch?.Dispose();
+            _homeWatch = null;
+        }
+    }
+
+    private void OnHomeWatchRefresh(HomeWatchState watch, SiloClient client, string profileId)
+    {
+        try
+        {
+            if (!ReferenceEquals(_homeWatch, watch)) return;
+            if (_rust is null || !ReferenceEquals(client, Session.Client) || client.ProfileId != profileId)
+            {
+                StopHomeWatch();
+                return;
+            }
+            StartHomeLoad(_home.RequestRefresh());
+        }
+        catch (Exception error)
+        {
+            Log.Error("Rust landing: Home events refresh", error);
+        }
+    }
+
+    private void StopHomeWatch()
+    {
+        _homeWatch?.Dispose();
+        _homeWatch = null;
     }
 
     private void Apply(DebugRustUi rust, IReadOnlyList<MediaRow> rows, string? error)
@@ -253,16 +388,20 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private void ShowRows(DebugRustUi rust)
     {
         var prefs = MenuCardOverlays.Current;
+        var raster = XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
         CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false,
-            LayoutV2.Tokens.Poster.Width, XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p);
-        var rows = _rows.Select(row => RustLandingItems.Row(row, card =>
-            row.Shape == CardShape.Poster && !card.IsCollection ? Badges(card, prefs, metrics) : Array.Empty<RustGridBadge>())).ToList();
+            LayoutV2.Tokens.Poster.Width, raster);
+        // Wide cards measure their own badges (CardOverlayLayer), as Continue Watching shows them.
+        CardOverlayMetrics? wideMetrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Wide.Width, true,
+            LayoutV2.Tokens.Poster.Width, raster);
+        var rows = _rows.Select(row => RustLandingItems.Row(row, card => card.IsCollection ? Array.Empty<RustGridBadge>()
+            : Badges(card, prefs, row.Shape == CardShape.Poster ? metrics : wideMetrics))).ToList();
         _pictures.Clear();
         foreach (var card in _rows.SelectMany(row => row.Cards))
             foreach (var uri in new[] { card.ImageUrl, card.BackdropUrl, card.LogoUrl })
                 if (uri is not null) _pictures[uri.ToString()] = uri;
         var focus = RustLandingItems.Focus(_rows, _remembered);
-        rust.SetRows(RustLandingItems.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic), -1, -1);
+        rust.SetRows(RustLandingItems.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, wideMetrics), -1, -1);
         // Every row back on its own card first (FR-*), then the focused one.
         for (var i = 0; i < _rows.Count; i++)
         {
@@ -317,6 +456,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
                 }
                 break;
             case DebugRustUi.LandingEventKind.Focus:
+                (_focusRow, _focusColumn) = first >= 0 ? (first, second) : (-1, -1);
                 if (first >= 0 && RustLandingItems.Target(_rows, first, second) is { } target)
                 {
                     _remembered = target;
@@ -409,6 +549,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
         _leaving = false;
+        if (MenuKey(e) || WarningKey(e)) return;
         // The key itself: XAML reads a controller's A as Space and its D-pad as arrows.
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
@@ -430,6 +571,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
 
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
+        if (MenuKeyUp(e)) return;
         if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
     }
 

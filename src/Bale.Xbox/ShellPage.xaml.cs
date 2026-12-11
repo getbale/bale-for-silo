@@ -378,10 +378,10 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     internal OverlayMenuPanel? GetCardMenuOverlay(Page page) =>
         ReferenceEquals(ContentFrame.Content, page) ? ContentCardMenu : null;
 
-    internal bool HasLandingPage(BrowsePage browse) => ReferenceEquals(ContentFrame.Content, browse);
+    internal bool HasLandingPage(Page page) => ReferenceEquals(ContentFrame.Content, page);
 
-    internal SkylineModalDialog? GetLandingReader(BrowsePage browse) =>
-        HasLandingPage(browse) ? LandingSynopsisReader : null;
+    internal SkylineModalDialog? GetLandingReader(Page page) =>
+        HasLandingPage(page) ? LandingSynopsisReader : null;
 
     private BrowsePage? _sharedHeroLanding;
 #if DEBUG_SERVER

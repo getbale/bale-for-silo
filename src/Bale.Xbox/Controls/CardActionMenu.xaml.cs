@@ -32,7 +32,12 @@ public sealed partial class CardActionMenu : UserControl
     public bool IsOpen => _activeV2Menu?.IsOpen == true;
     internal Control? FocusTarget => _activeV2Menu?.FocusTarget;
 
-    internal void Show(IReadOnlyList<CardMenuEntry> entries, ContentControl origin, OverlayMenuPanel? shellPanel)
+    internal void Show(IReadOnlyList<CardMenuEntry> entries, ContentControl origin, OverlayMenuPanel? shellPanel) =>
+        Show(entries, menu => CardAnchor(menu, origin), shellPanel);
+
+    /// <summary>Opens on a card that is no XAML control (a Rust page's): <paramref name="anchor"/> gives the top edge
+    /// of its art in the menu's coordinates.</summary>
+    internal void Show(IReadOnlyList<CardMenuEntry> entries, Func<UIElement, Rect> anchor, OverlayMenuPanel? shellPanel)
     {
         ClearStatus();
         var menu = shellPanel ?? V2Menu;
@@ -40,7 +45,7 @@ public sealed partial class CardActionMenu : UserControl
         menu.Dismissed += OnV2Dismissed;
         IsHitTestVisible = shellPanel is null;
         menu.Show(null, entries.Select(entry => new OverlayMenuRow(entry.Label, () => Chosen?.Invoke(entry.Action))).ToArray(),
-            () => CardAnchor(menu, origin), cardAnchor: true);
+            () => anchor(menu), cardAnchor: true);
     }
 
     public void Hide()

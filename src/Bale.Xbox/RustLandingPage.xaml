@@ -9,5 +9,15 @@
     <controls:RustGridHost x:Name="Host"
         HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
         IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+
+    <!-- BrowsePage.xaml's: TvLibraryDetailScreen.kt.RecommendedTab keeps partial scoped shelves usable, with a bottom
+         warning and Retry (RustLandingPage.Menu.cs). -->
+    <Border x:Name="LibraryRefillWarning" Style="{StaticResource SkylineLibraryRefillWarningStyle}" Visibility="Collapsed">
+      <Grid Style="{StaticResource SkylineLibraryRefillContentStyle}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <TextBlock x:Name="LibraryRefillText" Style="{StaticResource SkylineLibraryRefillWarningTextStyle}" />
+        <Button x:Name="LibraryRefillRetryButton" Grid.Column="1" Content="Retry" Style="{StaticResource SkylineButtonStyle}" />
+      </Grid>
+    </Border>
   </Grid>
 </Page>
