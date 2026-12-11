@@ -315,7 +315,7 @@ public sealed partial class CardOverlayLayer : UserControl
         TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Brush(ink),
     };
 
-    private static (CardOverlayColor Fill, CardOverlayColor Text, CardOverlayColor Border) ColorsFor(
+    internal static (CardOverlayColor Fill, CardOverlayColor Text, CardOverlayColor Border) ColorsFor(
         CardOverlayPreferences prefs, CardOverlayBadge badge)
     {
         var accent = CardOverlayColor.Parse(badge.Accent);

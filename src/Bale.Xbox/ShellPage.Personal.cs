@@ -38,6 +38,14 @@ public sealed partial class ShellPage
         };
         shell._personalReturnToProfile = IsWithin(FocusManager.GetFocusedElement() as DependencyObject, shell.ProfilePanel);
         shell.ClosePanels();
+#if DEBUG_SERVER
+        // The debug switch rust-grid: Watch History drawn by native/bale-ui (docs/debug-tools.md).
+        if (source is HistoryCatalogSource && DebugRustGrid.Enabled)
+        {
+            shell.Frame.Navigate(typeof(RustGridPage), new CatalogGridEntry(source, client));
+            return;
+        }
+#endif
         shell.Frame.Navigate(typeof(CatalogGridPage), new CatalogGridEntry(source, client));
     }
 }

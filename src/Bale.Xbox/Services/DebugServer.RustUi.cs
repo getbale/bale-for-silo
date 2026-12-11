@@ -10,6 +10,14 @@ internal sealed partial class DebugServer
 {
     private const string RustHomeUsage = "usage: GET /rust-home or POST /rust-home?action={open|close}\n";
 
+    private const string RustGridUsage = "usage: GET /rust-grid or POST /rust-grid?mode={on|off}\n";
+
+    private static async Task<(string Status, string Body)> RustGridStatsAsync()
+    {
+        var (status, body) = await RustHomeStatsAsync();
+        return (status, "rust-grid: " + (DebugRustGrid.Enabled ? "on" : "off") + "\n" + body);
+    }
+
     private static async Task<(string Status, string Body)> RustHomeStatsAsync()
     {
         var stats = await OnFfmpegUiAsync(() =>

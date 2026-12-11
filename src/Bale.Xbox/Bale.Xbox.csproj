@@ -56,7 +56,8 @@
     <PackageReference Include="Microsoft.UI.Xaml" Version="[2.8.7]" />
   </ItemGroup>
 
-  <!-- Debug-server builds only: the Rust Home page (RustHomePage, docs/debug-tools.md `rust-home`). cargo builds
+  <!-- Debug-server builds only: the Rust Home page (RustHomePage, docs/debug-tools.md `rust-home`) and the Rust grid
+       (RustGridPage, `rust-grid`). cargo builds
        native/bale-ui-ffi and native/bale-ui-test/make-assets.py the pictures before msbuild; without them the build
        still works, and the command says what is missing. -->
   <ItemGroup Condition="'$(BaleDebugServer)' == 'true'">
@@ -65,6 +66,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(BaleDebugServer)' != 'true'">
     <Page Remove="RustHomePage.xaml" />
+    <Page Remove="RustGridPage.xaml" />
   </ItemGroup>
 
   <!-- Production fallback: native decoders, activation and license texts ship in every build. -->
