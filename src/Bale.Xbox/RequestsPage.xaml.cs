@@ -43,6 +43,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     public RequestsPage()
     {
         InitializeComponent();
+        LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
         Rows.ItemsSource = _rows;
         RowsScroller.BringIntoViewRequested += (_, args) => args.Handled = true;
         PreviewKeyDown += OnPreviewKeyDown;

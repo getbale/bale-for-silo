@@ -61,6 +61,8 @@ public sealed partial class CatalogGridPage
         title.Children.Add(_alignedCount);
         titleLine.Children.Add(title);
 
+        LayoutV2.CentreError(ErrorPanel, ErrorMessage, RetryButton, ErrorClearFiltersButton);
+
         ToolbarSlot.Margin = new Thickness(tokens.GapSmall, 0, 0, 0);
         PersonalMediaKinds.Margin = new Thickness(0);
         foreach (var button in new[] { PersonalMovies, PersonalTvShows })

@@ -164,11 +164,10 @@
     </ScrollViewer>
 
     <Canvas x:Name="LoadingTiles" Visibility="Collapsed" IsHitTestVisible="False" />
-    <StackPanel x:Name="ErrorPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Visibility="Collapsed">
-      <TextBlock x:Name="ErrorText" FontSize="{StaticResource SkylineBodySize}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
-                 Foreground="{StaticResource SkylineSecondary}" />
-      <Button x:Name="RetryButton" Content="Try Again" Style="{StaticResource SkylineButtonStyle}" HorizontalAlignment="Center" Click="OnRetryClick" />
-    </StackPanel>
+    <Grid x:Name="ErrorPanel" Visibility="Collapsed">
+      <TextBlock x:Name="ErrorText" Style="{StaticResource SkylineHomeStateTitleStyle}" />
+      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeStateActionStyle}" Click="OnRetryClick" />
+    </Grid>
 
     <!-- TVActionPopoverMenu (TVActionPopoverMenu.swift:35-503): side-anchored More popover without a dark scrim (D8). -->
     <controls:DetailActionPopover x:Name="MorePopover" />

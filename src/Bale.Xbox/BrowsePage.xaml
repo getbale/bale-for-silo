@@ -76,9 +76,9 @@
         <Button x:Name="RefreshButton" Content="Refresh" Style="{StaticResource SkylineHomeStateActionStyle}" Click="OnRetryClick" />
       </StackPanel>
     </Grid>
-    <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylineHomeErrorStyle}" Visibility="Collapsed">
+    <Grid x:Name="ErrorPanel" Visibility="Collapsed">
       <TextBlock x:Name="ErrorText" Style="{StaticResource SkylineHomeStateTitleStyle}" />
-      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeErrorActionStyle}" Click="OnRetryClick" />
-    </StackPanel>
+      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeStateActionStyle}" Click="OnRetryClick" />
+    </Grid>
   </Grid>
 </Page>

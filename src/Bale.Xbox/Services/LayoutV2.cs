@@ -135,6 +135,24 @@ internal static class LayoutV2
         return layout;
     }
 
+    // B.2 item 4: an error is laid out as an empty state, its message as the heading and Retry as the action. A second
+    // action goes one S under the first.
+    internal static void CentreError(Panel panel, TextBlock message, ButtonBase retry, ButtonBase? second = null)
+    {
+        panel.Children.Clear();
+        var layout = ScreenCentredMessage(message, new TextBlock { Visibility = Visibility.Collapsed }, retry, out _);
+        if (second is not null)
+        {
+            SizePill(second);
+            second.HorizontalAlignment = HorizontalAlignment.Center;
+            second.VerticalAlignment = VerticalAlignment.Top;
+            second.Margin = TopGap(Tokens.GapMedium + Tokens.PillHeight + Tokens.GapSmall);
+            Grid.SetRow(second, 2);
+            layout.Children.Add(second);
+        }
+        panel.Children.Add(layout);
+    }
+
     internal static Thickness TopGap(double gap) => new(0, gap, 0, 0);
 
     // Mixed-case labels sit on their optical centre (ui-spec §B.1): the normal line box, raised by the Inter metrics offset

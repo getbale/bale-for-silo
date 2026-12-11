@@ -24,11 +24,6 @@ public sealed partial class CatalogGridPage
             _personalMediaRail = Rail.Attach(PersonalMediaKinds);
             _personalMediaRail.Pin = false;
         }
-        if (_entry.Source is not LibraryCatalogSource) return;
-        // TvPersonalScreens.kt keeps controls mounted on loading/error/empty queries. Put states
-        // INSIDE the scrolling grid, rather than covering the pills with a whole-surface state.
-        ContentArea.Children.Remove(ErrorPanel);
-        GridStates.Children.Add(ErrorPanel);
     }
 
     private void UpdatePersonalState()

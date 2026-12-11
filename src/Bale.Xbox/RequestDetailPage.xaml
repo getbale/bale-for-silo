@@ -91,9 +91,9 @@
     <Button x:Name="LoadingOwner" Style="{StaticResource SkylineRequestDetailLoaderStyle}" AutomationProperties.Name="Loading request details">
       <controls:BaleLoadingMark />
     </Button>
-    <StackPanel x:Name="ErrorPanel" Style="{StaticResource SkylineHomeErrorStyle}" Visibility="Collapsed">
+    <Grid x:Name="ErrorPanel" Visibility="Collapsed">
       <TextBlock x:Name="ErrorText" Style="{StaticResource SkylineHomeStateTitleStyle}" />
-      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeErrorActionStyle}" Click="OnRetryClick" />
-    </StackPanel>
+      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeStateActionStyle}" Click="OnRetryClick" />
+    </Grid>
   </Grid>
 </Page>
