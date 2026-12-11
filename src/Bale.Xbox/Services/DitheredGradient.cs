@@ -20,6 +20,7 @@ internal sealed partial class DitheredGradient : IUiResource, IDisposable
     private readonly SpriteVisual? _fallback;
     private ContainerVisual? _root;
     private readonly Action<bool>? _showFallback;
+    private readonly GradientBitmap.Shared? _shared;
     private readonly CubicBezierEasingFunction? _easing;
     private readonly GradientBitmap.Mode _mode;
     private GradientBitmap.Ramp? _top;
@@ -34,11 +35,13 @@ internal sealed partial class DitheredGradient : IUiResource, IDisposable
     private bool _disposed;
 
     internal DitheredGradient(FrameworkElement host, GradientBitmap.Mode mode,
-        SpriteVisual? fallback = null, CubicBezierEasingFunction? easing = null, Action<bool>? showFallback = null)
+        SpriteVisual? fallback = null, CubicBezierEasingFunction? easing = null, Action<bool>? showFallback = null,
+        GradientBitmap.Shared? shared = null)
     {
         _host = host;
         _mode = mode;
         _showFallback = showFallback;
+        _shared = shared;
         _easing = easing;
         _fallback = fallback;
         host.Loaded += OnLoaded;
@@ -82,6 +85,11 @@ internal sealed partial class DitheredGradient : IUiResource, IDisposable
         var (width, height) = GradientBitmap.PixelSize(_host);
         if (width == 0 || height == 0 || _started == (_revision, width, height)) return default;
         _started = (_revision, width, height);
+        if (_shared?.Find(width, height, top) is { } ready)
+        {
+            Present(_root, ready);
+            return new(Surfaces: 1);
+        }
         var pending = _pending = new();
         _ = UpdateAsync(width, height, top, _under, pending);
         return new(Surfaces: 1);
@@ -98,35 +106,10 @@ internal sealed partial class DitheredGradient : IUiResource, IDisposable
                 || !_host.IsLoaded || (width, height) != GradientBitmap.PixelSize(_host)
                 || _root is not { } root) return;
 
-            var compositor = root.Compositor;
-            var next = new Layer(compositor, surface);
+            _shared?.Keep(width, height, top, surface);
+            var shown = surface;
             surface = null;
-            var previous = _current;
-            if (previous is not null && _easing is { } easing)
-            {
-                next.Visual.Opacity = 0;
-                root.Children.InsertAtTop(next.Visual);
-                _current = next;
-                _outgoing = previous;
-                var batch = _fade = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-                batch.Completed += OnFaded;
-                using var animation = compositor.CreateScalarKeyFrameAnimation();
-                animation.InsertKeyFrame(0, 0);
-                animation.InsertKeyFrame(1, 1, easing);
-                animation.Duration = TimeSpan.FromMilliseconds(500);
-                next.Visual.StartAnimation(nameof(Visual.Opacity), animation);
-                batch.End();
-            }
-            else
-            {
-                root.Children.InsertAtTop(next.Visual);
-                _current = next;
-                Remove(previous);
-            }
-            _showFallback?.Invoke(false);
-#if DEBUG_SERVER
-            UiResidency.ArtworkChanged();
-#endif
+            Present(root, shown);
         }
         catch (OperationCanceledException) when (pending.IsCancellationRequested) { }
         catch (Exception ex) { Log.Error("Gradient bitmap", ex); }
@@ -137,6 +120,38 @@ internal sealed partial class DitheredGradient : IUiResource, IDisposable
             pending.Dispose();
             Restore(); // Coalesce changes during the render to the current request.
         }
+    }
+
+    private void Present(ContainerVisual root, LoadedImageSurface surface)
+    {
+        var compositor = root.Compositor;
+        var next = new Layer(compositor, surface, owned: _shared is null);
+        var previous = _current;
+        if (previous is not null && _easing is { } easing)
+        {
+            next.Visual.Opacity = 0;
+            root.Children.InsertAtTop(next.Visual);
+            _current = next;
+            _outgoing = previous;
+            var batch = _fade = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+            batch.Completed += OnFaded;
+            using var animation = compositor.CreateScalarKeyFrameAnimation();
+            animation.InsertKeyFrame(0, 0);
+            animation.InsertKeyFrame(1, 1, easing);
+            animation.Duration = TimeSpan.FromMilliseconds(500);
+            next.Visual.StartAnimation(nameof(Visual.Opacity), animation);
+            batch.End();
+        }
+        else
+        {
+            root.Children.InsertAtTop(next.Visual);
+            _current = next;
+            Remove(previous);
+        }
+        _showFallback?.Invoke(false);
+#if DEBUG_SERVER
+        UiResidency.ArtworkChanged();
+#endif
     }
 
     private void OnFaded(object sender, CompositionBatchCompletedEventArgs args)
@@ -236,12 +251,14 @@ internal sealed partial class DitheredGradient : IUiResource, IDisposable
     private sealed partial class Layer : IDisposable
     {
         private readonly LoadedImageSurface _surface;
+        private readonly bool _owned;
         private readonly CompositionSurfaceBrush _brush;
         public SpriteVisual Visual { get; }
 
-        public Layer(Compositor compositor, LoadedImageSurface surface)
+        public Layer(Compositor compositor, LoadedImageSurface surface, bool owned)
         {
             _surface = surface;
+            _owned = owned;
             _brush = compositor.CreateSurfaceBrush(surface);
             _brush.Stretch = CompositionStretch.Fill;
             // Bilinear filtering averages the R2 pattern before the final 8-bit output.
@@ -264,7 +281,7 @@ internal sealed partial class DitheredGradient : IUiResource, IDisposable
             Visual.Brush = null;
             _brush.Surface = null;
             _brush.Dispose();
-            _surface.Dispose();
+            if (_owned) _surface.Dispose();
         }
     }
 }

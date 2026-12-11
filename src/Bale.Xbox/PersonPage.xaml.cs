@@ -32,6 +32,7 @@ public sealed partial class PersonPage : Page, IRestoresFocus
     public PersonPage()
     {
         InitializeComponent();
+        AccentGradient.Attach(Root);
         // PersonDetailView.swift:425-437: TVCatalogGrid's six columns of grid posters.
         _works = MediaGrid.Attach(Works, _cards, MediaGridSpec.Posters, routed: true);
         ConfigureLayoutV2();

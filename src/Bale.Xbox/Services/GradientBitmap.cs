@@ -24,6 +24,26 @@ internal static partial class GradientBitmap
 
     internal sealed record Ramp(Vector2 Start, Vector2 End, Stop[] Stops);
 
+    /// <summary>The latest bitmap of several hosts that draw the same ramp at the same size. UI thread only.</summary>
+    internal sealed class Shared
+    {
+        private (int Width, int Height, Ramp Ramp, LoadedImageSurface Surface)? _latest;
+
+        internal LoadedImageSurface? Find(int width, int height, Ramp ramp) =>
+            _latest is { } latest && latest.Width == width && latest.Height == height && ReferenceEquals(latest.Ramp, ramp)
+                ? latest.Surface : null;
+
+        // A host may still show the one it replaces, which then goes with that host's brush.
+        internal void Keep(int width, int height, Ramp ramp, LoadedImageSurface surface) => _latest = (width, height, ramp, surface);
+
+        /// <summary>Once every host has dropped its brush (UiResidency).</summary>
+        internal void Release()
+        {
+            _latest?.Surface.Dispose();
+            _latest = null;
+        }
+    }
+
     internal static (int Width, int Height) PixelSize(FrameworkElement host)
     {
         if (!host.IsLoaded || host.ActualWidth <= 0 || host.ActualHeight <= 0) return default;

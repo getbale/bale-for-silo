@@ -51,6 +51,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     public CalendarPage()
     {
         InitializeComponent();
+        AccentGradient.Attach(Root);
         _selectedDay = _today;
         ApplyLayout();
         _grid = MediaGrid.Attach(Releases, _cards, MediaGridSpec.Calendar, routed: true);

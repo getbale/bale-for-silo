@@ -393,6 +393,10 @@ public sealed class XamlStartupSafetyTests
     [InlineData("SettingsPage.RowsV2.cs", "Root")]
     [InlineData("ServerListPage.xaml.cs", "Root")]
     [InlineData("HomeSectionsPage.xaml.cs", "Root")]
+    [InlineData("CatalogGridPage.xaml.cs", "Root")]
+    [InlineData("SearchPage.xaml.cs", "SearchRoot")]
+    [InlineData("CalendarPage.xaml.cs", "Root")]
+    [InlineData("PersonPage.xaml.cs", "Root")]
     public void PagesWithoutArtworkShowTheAccentGradient(string file, string root)
     {
         // ui-tokens.md §2.2, Accent gradient.

@@ -135,6 +135,7 @@ internal static class UiResidency
         var counts = State.Release(reason);
         var logos = Artwork.ReleaseMemoryCache();
         AmbientTint.ReleaseMemory();
+        AccentGradient.ReleaseMemory();
         UpdateDescription();
         Log.Info($"ui resources: {(reason == UiResidencyReason.Playback ? "playback" : "suspend")} released {counts} logos={logos} samples_cancelled=true");
     }
