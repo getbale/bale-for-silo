@@ -53,6 +53,9 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// <summary>The page that is open, if any: there is one at a time.</summary>
     internal static DebugRustUi? Current { get; private set; }
 
+    /// <summary>False once closed, also when a newer page took the DLL's one page (OpenPage).</summary>
+    internal bool IsOpen => _handle != 0;
+
     /// <summary>Opens the Home page in <paramref name="container"/>; null (and logged) when it can't.</summary>
     internal static DebugRustUi? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale) => OpenPage(compositor, container, width, height, scale, null, null);
@@ -77,6 +80,10 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 Log.Info($"Rust UI: bale_ui ABI {abi}, expected {ExpectedAbi}");
                 return null;
             }
+            // bale_ui.dll holds one page per thread and refuses a second: a page pushed over another (a Collection
+            // from the Collections list) opens before the old page's Unloaded. The newest page wins; the old one
+            // sees IsOpen false and opens again when it is shown again.
+            Current?.Dispose();
             // References for this call only: Rust adds its own for what it keeps.
             nativeCompositor = WinRT.MarshalInspectable<object>.FromManaged(compositor);
             nativeContainer = WinRT.MarshalInspectable<object>.FromManaged(container);

@@ -140,6 +140,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_rust is { IsOpen: false }) Close();
         if (_rust is not null || _entry is not { } entry) return;
         var navigated = _navigated;
         _navigated = false;
@@ -195,7 +196,9 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         };
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private void OnUnloaded(object sender, RoutedEventArgs e) => Close();
+
+    private void Close()
     {
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
