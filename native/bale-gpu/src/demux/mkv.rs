@@ -5,8 +5,8 @@
 //! - open reads level-1 elements up to the first Cluster. Masters (SeekHead, Info, Tracks, Chapters) are read
 //!   whole into memory within the header budget and parsed from the slice; Attachments are walked child by child
 //!   and their FileData is skipped (fonts are never read; cover art only through `read_attachment`). Cues are
-//!   only located (lazy) unless the config asks for them. On a seekable source the SeekHead's Chapters and
-//!   Attachments after the clusters are followed; Cues stay lazy.
+//!   only located (lazy) unless the config asks for them. On a seekable source the SeekHead's Info, Tracks,
+//!   Chapters and Attachments after the clusters are followed; Cues stay lazy. No usable track: E_UNSUPPORTED.
 //! - read_packet walks clusters. A SimpleBlock's laces are read one per call, when their turn comes. A
 //!   BlockGroup is read payload first: its frames go into packet memory as the Block is met, and the later
 //!   children (BlockDuration, ReferenceBlock, DiscardPadding, BlockAdditions) patch timing and flags afterwards.
@@ -213,7 +213,7 @@ struct MkvTrack {
     encodings: Vec<Encoding>,
     dovi: Vec<u8>,
     vorbis: Option<codec::VorbisDur>,
-    /// CodecDelay in ticks (rounded half up), audio only.
+    /// CodecDelay in ticks (rounded half up), audio only; set once open has read Info.
     delay_ticks: i64,
     /// CodecDelay in samples (skip_samples of the first packet).
     delay_samples: u32,
@@ -444,7 +444,8 @@ impl Mkv {
             seen.push(e.id);
             ctx.reader.seek(end)?;
         }
-        // SeekHead targets after the clusters, seekable sources only: Chapters and Attachments (Cues stay lazy).
+        // SeekHead targets after the clusters, seekable sources only: Info, Tracks, Chapters and Attachments (Cues
+        // stay lazy).
         if ctx.reader.seekable() {
             let back = ctx.reader.pos();
             let mut followed = 0;
@@ -457,7 +458,10 @@ impl Mkv {
                     continue;
                 }
                 if seen.contains(&target)
-                    || !matches!(target, id::CHAPTERS | id::ATTACHMENTS | id::SEEK_HEAD)
+                    || !matches!(
+                        target,
+                        id::INFO | id::TRACKS | id::CHAPTERS | id::ATTACHMENTS | id::SEEK_HEAD
+                    )
                 {
                     continue;
                 }
@@ -494,6 +498,18 @@ impl Mkv {
                 }
             }
             ctx.reader.seek(back)?;
+        }
+        // Nothing to play without tracks. Info or Tracks after the clusters that could not be read (a forward-only
+        // source, a wrong SeekHead) leave the timestamps or everything unknown: both are left to libavformat.
+        let listed = |target: u32| seek_head.iter().any(|s| s.0 == target);
+        if m.tracks.is_empty() || (!seen.contains(&id::INFO) && listed(id::INFO)) {
+            return Err(Error::Unsupported);
+        }
+        // Only now is TimestampScale known for certain: Info may follow Tracks.
+        for t in &mut m.tracks {
+            if t.kind == Kind::Audio {
+                t.delay_ticks = ns_ticks_half_up(t.codec_delay_ns, m.timestamp_scale);
+            }
         }
         if let Some(d) = duration_ticks.filter(|d| d.is_finite() && *d >= 0.0) {
             let us = d * m.timestamp_scale as f64 / 1000.0;
@@ -570,7 +586,9 @@ impl Mkv {
         for c in ebml::children(b) {
             let (cid, v) = c?;
             if cid == id::TRACK_ENTRY {
-                let t = parse_track(v, self.timestamp_scale)?;
+                let Some(t) = parse_track(v)? else {
+                    continue;
+                };
                 // Track numbers are unique; a duplicate's blocks would be ambiguous.
                 if t.number == 0 || self.tracks.iter().any(|x| x.number == t.number) {
                     return Err(Error::Data);
@@ -2032,11 +2050,42 @@ fn parse_seek_head(b: &[u8], out: &mut Vec<(u32, u64)>) -> Result<()> {
     Ok(())
 }
 
-fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
+/// The kind of stream FFmpeg 9.1 makes of a track, None when it makes none (measured with ffprobe): only the
+/// types video, audio, subtitle and metadata (33), whose CodecID starts with the type's letter.
+fn stream_kind(track_type: u64, codec_id: &str) -> Option<Kind> {
+    let letter = codec_id.bytes().next()?;
+    match track_type {
+        1 => (letter == b'V').then_some(Kind::Video),
+        2 => (letter == b'A').then_some(Kind::Audio),
+        17 => matches!(letter, b'S' | b'D').then_some(Kind::Subtitle),
+        // A metadata stream is what its codec is.
+        33 => matches!(letter, b'S' | b'D').then(|| match codec::identify(codec_id, &[], 0).0 {
+            0 => Kind::Data,
+            _ => Kind::Subtitle,
+        }),
+        _ => None,
+    }
+}
+
+/// One TrackEntry, None for a track that is no stream (see [`stream_kind`]): its blocks are skipped as an unknown
+/// track's.
+fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
+    let (mut track_type, mut codec_id) = (0, String::new());
+    for c in ebml::children(b) {
+        let (cid, v) = c?;
+        match cid {
+            id::TRACK_TYPE => track_type = ebml::uint(v),
+            id::CODEC_ID => codec_id = ebml::string(v),
+            _ => {}
+        }
+    }
+    let Some(kind) = stream_kind(track_type, &codec_id) else {
+        return Ok(None);
+    };
     let mut t = MkvTrack {
         number: 0,
-        kind: Kind::Data,
-        codec_id: String::new(),
+        kind,
+        codec_id,
         codec_private: Vec::new(),
         default_duration_ns: None,
         codec_delay_ns: 0,
@@ -2061,14 +2110,6 @@ fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
         let (cid, v) = c?;
         match cid {
             id::TRACK_NUMBER => t.number = ebml::uint(v),
-            id::TRACK_TYPE => {
-                t.kind = match ebml::uint(v) {
-                    1 => Kind::Video,
-                    2 => Kind::Audio,
-                    17 => Kind::Subtitle,
-                    _ => Kind::Data,
-                }
-            }
             id::FLAG_DEFAULT => t.flags.0 = ebml::uint(v) != 0,
             id::FLAG_FORCED => t.flags.1 = ebml::uint(v) != 0,
             id::FLAG_HEARING_IMPAIRED => t.flags.2 = ebml::uint(v) != 0,
@@ -2080,7 +2121,6 @@ fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
             }
             id::NAME => t.name = Some(ebml::string(v)),
             id::LANGUAGE => t.language = Some(ebml::string(v)),
-            id::CODEC_ID => t.codec_id = ebml::string(v),
             id::CODEC_PRIVATE => t.codec_private = v.to_vec(),
             id::CODEC_DELAY => t.codec_delay_ns = ebml::uint(v).min(1 << 50),
             id::SEEK_PRE_ROLL => t.seek_preroll_ns = ebml::uint(v).min(1 << 50),
@@ -2173,7 +2213,6 @@ fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
         .map(|e| e.2)
         .collect();
     if t.kind == Kind::Audio {
-        t.delay_ticks = ns_ticks_half_up(t.codec_delay_ns, scale);
         t.delay_samples = ns_to_samples(t.codec_delay_ns, t.output_rate());
         if t.codec_id == "A_VORBIS" {
             t.vorbis = codec::VorbisDur::from_codec_private(&t.codec_private);
@@ -2181,7 +2220,7 @@ fn parse_track(b: &[u8], scale: u64) -> Result<MkvTrack> {
     } else {
         t.video = t.video.filter(|_| t.kind == Kind::Video);
     }
-    Ok(t)
+    Ok(Some(t))
 }
 
 fn parse_video(b: &[u8]) -> Result<VideoHdr> {

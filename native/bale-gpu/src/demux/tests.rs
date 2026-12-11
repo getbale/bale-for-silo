@@ -1,6 +1,8 @@
 //! Unit tests of the demux layer: in-memory sources (seekable and forward-only), a counting allocator, and
 //! synthetic Matroska files built here.
 
+mod mkv_spec;
+
 use super::demuxer::{Kind, NOPTS, Packet, SeekRequest};
 use super::handle::Handle;
 use super::io::{Error, Limits, Mem, PADDING, PacketAlloc, Result, Source};
