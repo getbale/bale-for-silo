@@ -258,10 +258,17 @@ public sealed partial class ShellPage
             existing.FocusLibraryContent();
             return;
         }
+#if DEBUG_SERVER
+        if (ContentFrame.Content is RustGridPage rust && rust.ShowsLibrary(library.Id!, scope))
+        {
+            rust.RestoreFocus();
+            return;
+        }
+#endif
         var query = new LibraryBrowseQuery(library.Id!, scope, new());
         query = query with { Filter = LibraryBrowseSettings.Load(client, query) };
         var source = new LibraryCatalogSource(library.Name ?? tab.Title, query, client.LibraryBrowse);
-        ShowContent(typeof(CatalogGridPage), new CatalogGridEntry(source, client));
+        ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));
     }
 
     private void OnLibraryCascadeKeyDown(object sender, KeyRoutedEventArgs e)

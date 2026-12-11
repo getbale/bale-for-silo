@@ -19,7 +19,7 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The grid pages native/bale-ui draws (ui-pages.md B.2 item 2; RustGridPages.Supports: History, Watchlist, Favorites,
-/// Explore all, a Collection and a library's Collections), for the debug switch `rust-grid` (docs/debug-tools.md);
+/// Explore all, a Collection, a library's Collections and Browse), for the debug switch `rust-grid` (docs/debug-tools.md);
 /// CatalogGridPage otherwise. The same source, results and return card as CatalogGridPage: this page loads, pages and
 /// fetches artwork, Rust draws the cards and the title line's pills and moves focus; the Sort panel and Filter modal stay
 /// XAML (LibraryBrowseOverlay) over it.
@@ -120,6 +120,11 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         return true;
     }
 
+    /// <summary>This library's Browse is the page (CatalogGridPage.ShowsLibrary).</summary>
+    internal bool ShowsLibrary(string libraryId, string? mediaScope) => _entry is { } entry && entry.IsCurrent(Session.Client)
+        && _library?.Query is { CollectionId: null, PersonalList: null } query && query.LibraryId == libraryId
+        && query.MediaType == mediaScope;
+
     internal bool ShowsLibraryCollections(string libraryId, string? mediaScope) =>
         _entry is { Source: LibraryCollectionsSource source } entry && entry.IsCurrent(Session.Client)
         && source.LibraryId == libraryId && source.MediaScope == mediaScope;
@@ -178,15 +183,18 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
 
     private void ConfigureOverlay(CatalogGridEntry entry)
     {
-        if (_overlay is not null || entry.Source is not LibraryCatalogSource { IsPersonal: true } and not LibraryCatalogSource { IsCollection: true })
-            return;
-        var library = (LibraryCatalogSource)entry.Source;
+        if (_overlay is not null || entry.Source is not LibraryCatalogSource library) return;
         _library = library;
         var overlay = new LibraryBrowseOverlay();
         _overlay = overlay;
         OverlaySlot.Child = overlay;
         OverlaySlot.Visibility = Visibility.Visible;
-        overlay.Configure(library, preserve: false);
+        var browse = RustGridPages.IsLibraryBrowse(library);
+        overlay.Configure(library, browse && LibraryBrowseSettings.Preserve(entry.Client, library.Query));
+        overlay.PreserveChanged += preserve =>
+        {
+            if (browse) LibraryBrowseSettings.SetPreserve(entry.Client, library.Query, preserve);
+        };
         overlay.FilterChanged += filter => _ = ChangeFilterAsync(filter);
         overlay.PanelClosed += filter =>
         {
@@ -223,6 +231,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
     private async Task RefreshAsync(DebugRustUi rust, CancellationToken cancellation)
     {
         if (_entry is not { } entry) return;
+        // PM-Grid-1: a library's Browse enters on Sort the first time (CatalogGridPage's _libraryInitialFocus).
+        var initialSort = RustGridPages.IsLibraryBrowse(entry.Source) && !entry.Results.HasLoaded;
         _restoring = true;
         try
         {
@@ -243,6 +253,11 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         {
             // A pill's change keeps focus on that pill (CatalogGridPage's _libraryReloadFocus).
             rust.FocusControl(control);
+            return;
+        }
+        if (initialSort && entry.Results.Error is null && !entry.Results.Unavailable && IndexOf(RustGridControlKind.Sort) is { } first)
+        {
+            rust.FocusControl(first);
             return;
         }
         if (entry.Results.Items.Count == 0 || entry.Results.Error is not null)
@@ -281,6 +296,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         if (request.Append) rust.SetMore(DebugRustUi.GridMore.Loading);
         try
         {
+            if (RustGridPages.IsLibraryBrowse(entry.Source)) DebugServer.ThrowIfCatalogFaulted();
             var page = await entry.Source.LoadPageAsync(entry.Client.Browse, RustGridPages.Artwork(entry.Source), request.Continuation,
                 cancellation);
             if (cancellation.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !entry.Results.Apply(request, page)) return;
@@ -307,6 +323,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         if (RustGridPages.ShowsError(entry.Source, results) && (!append || results.Error is null))
         {
             SendHeader();
+            rust.SetAction(RustGridPages.ErrorAction(entry.Source));
             rust.SetState(DebugRustUi.GridState.Error, RustGridPages.ErrorText(entry.Source, results));
             return;
         }
@@ -333,6 +350,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         if (results.Items.Count == 0 && (results.HasLoaded || results.Unavailable))
         {
             var empty = RustGridPages.EmptyState(entry.Source, results);
+            rust.SetAction(RustGridPages.EmptyAction(entry.Source, results));
             rust.SetState(DebugRustUi.GridState.Empty, empty.Title, empty.Body);
         }
         else
@@ -393,6 +411,12 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
                 break;
             case DebugRustUi.GridEventKind.Control:
                 if (first >= 0 && first < _controls.Count) _ = UseControlAsync(first, _controls[first]);
+                break;
+            case DebugRustUi.GridEventKind.Action:
+                _ = ClearFiltersAsync();
+                break;
+            case DebugRustUi.GridEventKind.Letter:
+                _ = PickLetterAsync(first, second != 0);
                 break;
             case DebugRustUi.GridEventKind.ControlFocus:
                 _control = first;
@@ -487,7 +511,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         _controls = shown ? RustGridPages.Controls(entry.Source, entry.InlinePersonal && _library?.Query.PersonalList == "favorites") : [];
         var count = shown ? RustGridPages.Count(entry.Source, results, _collections.Count) : null;
         var caption = entry is { InlinePersonal: true, SavedListFallback: true } ? SavedListCaption : null;
-        rust.SetHeader(RustGridPages.HeaderJson(count, caption, _controls));
+        rust.SetHeader(RustGridPages.HeaderJson(count, caption, _controls,
+            _library is { } library && RustGridPages.IsLibraryBrowse(library) ? RustGridPages.LetterOf(library.Query.Filter) : null));
     }
 
     private int? IndexOf(RustGridControlKind kind)
@@ -526,6 +551,44 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         }
     }
 
+    /// <summary>
+    /// The empty page's or the error's Clear filters: facets and letter cleared, sort kept; focus to Sort from the empty
+    /// page (TVLibraryGridView.swift:293-299), to Filter from the error (CatalogGridPage).
+    /// </summary>
+    private async Task ClearFiltersAsync()
+    {
+        if (_library is not { } library || _entry is not { } entry || !entry.IsCurrent(Session.Client)) return;
+        var error = entry.Results.Error is not null;
+        _control = IndexOf(error ? RustGridControlKind.Filter : RustGridControlKind.Sort);
+        var cleared = library.Query.Filter.ApplyFacets(new());
+        if (LibraryBrowsePreferences.Serialize(cleared) == LibraryBrowsePreferences.Serialize(library.Query.Filter)
+            && cleared.NamePrefix == library.Query.Filter.NamePrefix)
+        {
+            // Nothing to clear: the same query again, as tvOS's Clear does.
+            await ReloadAsync();
+            return;
+        }
+        await ChangeFilterAsync(cleared);
+    }
+
+    /// <summary>
+    /// An A–Z pick (PM-Grid-3): the grid reloads at the letter, focus on its first card when the column was opened from
+    /// a card, else back on "Jump to letter".
+    /// </summary>
+    private async Task PickLetterAsync(int entry, bool fromCard)
+    {
+        if (_library is not { } library || entry < 0 || entry >= RustGridPages.Letters.Count) return;
+        _control = fromCard ? null : IndexOf(RustGridControlKind.Jump);
+        var filter = library.Query.Filter.SelectPrefix(RustGridPages.Letters[entry]);
+        if (filter.NamePrefix == library.Query.Filter.NamePrefix)
+        {
+            // The same letter: nothing reloads; focus already went back.
+            if (fromCard) _control = null;
+            return;
+        }
+        await ChangeFilterAsync(filter, prefixChanged: true);
+    }
+
     private async Task OpenFiltersAsync(LibraryCatalogSource library, LibraryBrowseOverlay overlay)
     {
         if (_filterOpening || _life is not { } life) return;
@@ -545,10 +608,11 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         finally { _filterOpening = false; }
     }
 
-    private async Task ChangeFilterAsync(LibraryBrowseFilter filter)
+    private async Task ChangeFilterAsync(LibraryBrowseFilter filter, bool prefixChanged = false)
     {
         if (_library is not { } library || _entry is not { } entry || !entry.IsCurrent(Session.Client)) return;
-        if (LibraryBrowsePreferences.Serialize(library.Query.Filter) == LibraryBrowsePreferences.Serialize(filter))
+        if (!prefixChanged && library.Query.Filter.NamePrefix == filter.NamePrefix
+            && LibraryBrowsePreferences.Serialize(library.Query.Filter) == LibraryBrowsePreferences.Serialize(filter))
         {
             _overlay?.Update();
             return;

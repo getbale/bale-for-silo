@@ -8,7 +8,7 @@ namespace Bale.Core.Browse;
 public enum RustGridGlyph { None, Sort, Filter, Clear }
 
 /// <summary>What a header pill does when chosen.</summary>
-public enum RustGridControlKind { Movies, TvShows, Sort, Filter, Clear }
+public enum RustGridControlKind { Movies, TvShows, Sort, Filter, Clear, Jump }
 
 /// <summary>One pill on the grid's title line, as CatalogGridPage's toolbar and media kinds show it.</summary>
 public sealed record RustGridControl(RustGridControlKind Kind, string Label, string? Detail, RustGridGlyph Glyph, string? Badge,
@@ -20,9 +20,36 @@ public sealed record RustGridControl(RustGridControlKind Kind, string Label, str
 /// </summary>
 public static class RustGridPages
 {
-    /// <summary>History, Watchlist, Favorites, Explore all, a Collection and a library's Collections list.</summary>
+    /// <summary>
+    /// History, Watchlist, Favorites, Explore all, a Collection, a library's Collections list and a library's Browse.
+    /// </summary>
     public static bool Supports(ICatalogGridSource source) => source is HistoryCatalogSource or SectionBrowseSource
-        or LibraryCollectionsSource or LibraryCatalogSource { IsPersonal: true } or LibraryCatalogSource { IsCollection: true };
+        or LibraryCollectionsSource or LibraryCatalogSource;
+
+    /// <summary>A library's Browse (Movies, TV Shows, ...): neither a saved list nor a Collection.</summary>
+    public static bool IsLibraryBrowse(ICatalogGridSource source) =>
+        source is LibraryCatalogSource { IsPersonal: false, IsCollection: false };
+
+    /// <summary>The A–Z column's entries (ui-pages.md B.2 item 3): All, #, A–Z.</summary>
+    public static IReadOnlyList<string> Letters { get; } =
+        ["All", "#", .. Enumerable.Range('A', 26).Select(letter => ((char)letter).ToString())];
+
+    /// <summary>The entry a filter's name prefix is: All without one, # for digits.</summary>
+    public static int LetterOf(LibraryBrowseFilter filter) => filter.NamePrefix switch
+    {
+        null => 0,
+        "0-9" => 1,
+        [var letter] when letter is >= 'A' and <= 'Z' => 2 + (letter - 'A'),
+        _ => 0,
+    };
+
+    /// <summary>The empty page's one action (B.2 item 4): Clear filters where filters hid every title.</summary>
+    public static string? EmptyAction(ICatalogGridSource source, CatalogGridResults results) =>
+        !results.Unavailable && EmptyState(source, results).ClearFilters ? "Clear filters" : null;
+
+    /// <summary>The error's second action under Retry: Clear filters on a filtered library Browse.</summary>
+    public static string? ErrorAction(ICatalogGridSource source) =>
+        source is LibraryCatalogSource { CanClearErrorFilters: true } ? "Clear filters" : null;
 
     /// <summary>Pages reloaded on every visit, so that a change made on Detail shows (CatalogGridPage.IsPersonalGrid).</summary>
     public static bool RefreshesOnReturn(ICatalogGridSource source) =>
@@ -39,13 +66,18 @@ public static class RustGridPages
         LibraryCatalogSource { Query.PersonalList: "watchlist" } => "Couldn't load your watchlist.",
         LibraryCatalogSource { IsPersonal: true } => "Couldn't load your favorites.",
         LibraryCatalogSource { IsCollection: true } => "Failed to load collection",
+        LibraryCatalogSource => results.Error ?? "Failed to load library",
         _ => results.Error ?? "Couldn't load this row.",
     };
 
     /// <summary>The message a failed first page of <paramref name="source"/> keeps (CatalogGridPage.LoadAsync).</summary>
-    public static string? FailureMessage(ICatalogGridSource source, Exception error) => source is LibraryCollectionsSource
-        ? (string.IsNullOrWhiteSpace(error.Message) ? "Failed to load collections" : error.Message)
-        : null;
+    public static string? FailureMessage(ICatalogGridSource source, Exception error) => source switch
+    {
+        LibraryCollectionsSource => string.IsNullOrWhiteSpace(error.Message) ? "Failed to load collections" : error.Message,
+        // TvLibraryDetailViewModel.kt loadBrowse: the server's feedback, or a prefixed network failure.
+        _ when IsLibraryBrowse(source) => LibraryBrowseFeed.ErrorMessage(error),
+        _ => null,
+    };
 
     /// <summary>Whether a 404 means the row is gone (Explore all only), as CatalogGridPage.LoadAsync decides.</summary>
     public static bool NotFoundIsUnavailable(ICatalogGridSource source) => source is SectionBrowseSource;
@@ -83,17 +115,20 @@ public static class RustGridPages
             Error: null, LoadMoreError: null } && results.Items.Count > 0
             ? CountFormat.Noun(results.Items.Count, "item", "items") : null,
         LibraryCollectionsSource => LibraryCollectionsGrid.CountLabel(collections),
+        // The library's total, once loaded (LibraryBrowseToolbar.UpdateCount).
+        LibraryCatalogSource browse => results.HasLoaded && browse.Total is > 0 and var total
+            ? CountFormat.Noun(total, "item", "items") : null,
         _ => null,
     };
 
     /// <summary>
     /// The pills on the title line: inline Favorites' Movies and TV Shows, then Sort, Filter and Clear filters on the
-    /// saved lists and a Collection (LibraryBrowseToolbar; no Jump to letter there).
+    /// saved lists, a Collection and a library's Browse (LibraryBrowseToolbar), and on Browse "Jump to letter".
     /// </summary>
     public static IReadOnlyList<RustGridControl> Controls(ICatalogGridSource source, bool inlineFavorites)
     {
         var controls = new List<RustGridControl>();
-        if (source is not LibraryCatalogSource library || !(library.IsPersonal || library.IsCollection)) return controls;
+        if (source is not LibraryCatalogSource library) return controls;
         if (inlineFavorites)
         {
             controls.Add(new(RustGridControlKind.Movies, "Movies", null, RustGridGlyph.None, null,
@@ -111,6 +146,8 @@ public static class RustGridPages
             active > 0 ? $"Filter, {active} active" : "Filter"));
         if (active > 0)
             controls.Add(new(RustGridControlKind.Clear, "Clear filters", null, RustGridGlyph.Clear, null, false, "Clear filters"));
+        if (IsLibraryBrowse(source))
+            controls.Add(new(RustGridControlKind.Jump, "Jump to letter", null, RustGridGlyph.None, null, false, "Jump to letter"));
         return controls;
     }
 
@@ -139,8 +176,10 @@ public static class RustGridPages
     }
 
     /// <summary>bale_ui_grid_set_header's JSON.</summary>
-    public static string HeaderJson(string? count, string? caption, IEnumerable<RustGridControl> controls)
+    public static string HeaderJson(string? count, string? caption, IEnumerable<RustGridControl> controls,
+        int? letter = null)
     {
+        var list = controls.ToList();
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
@@ -150,7 +189,7 @@ public static class RustGridPages
             if (caption is null) json.WriteNull("caption");
             else json.WriteString("caption", caption);
             json.WriteStartArray("controls");
-            foreach (var control in controls)
+            foreach (var control in list)
             {
                 json.WriteStartObject();
                 json.WriteString("label", control.Label);
@@ -165,6 +204,15 @@ public static class RustGridPages
                 json.WriteEndObject();
             }
             json.WriteEndArray();
+            var jump = list.FindIndex(control => control.Kind == RustGridControlKind.Jump);
+            if (letter is { } chosen && jump >= 0)
+            {
+                json.WriteStartObject("letters");
+                json.WriteNumber("jump", jump);
+                json.WriteNumber("chosen", chosen);
+                json.WriteEndObject();
+            }
+            else json.WriteNull("letters");
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
