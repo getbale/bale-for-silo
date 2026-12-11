@@ -5,12 +5,14 @@ using Bale.Core.Detail;
 namespace Bale.Core.Browse;
 
 /// <summary>A score box on the landing hero's metadata line, as bale_ui.dll draws it (colours 0xAARRGGBB).</summary>
-public sealed record RustLandingRating(string Text, string? Sample, uint Fill, uint Ink, uint Outline);
+/// <param name="InkTo">The score's ink at its right end (RatingBoxView's two-tone gradient); <paramref name="Ink"/> when plain.</param>
+public sealed record RustLandingRating(string Text, string? Sample, uint Fill, uint Ink, uint Outline, uint InkTo);
 
 /// <summary>What the Rust landing's hero shows for a card (ui-pages.md B.1).</summary>
 /// <param name="Metadata">The metadata line's text, then with one genre fewer each, down to the first.</param>
+/// <param name="Subtitle">The title's second part (DetailTitle.Split), on its own smaller line under it; empty if none.</param>
 public sealed record RustLandingHero(string Title, string? Logo, string? Backdrop, IReadOnlyList<string> Metadata,
-    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details);
+    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details, string Subtitle = "");
 
 /// <summary>One card of a Rust landing row: a title card, or the row's Explore all end card.</summary>
 public sealed record RustLandingCard(RustGridItem Item, bool Explore, RustLandingHero Hero);
@@ -45,14 +47,19 @@ public static class RustLandingItems
     /// The hero as CompactHeroLayer.ShowLanding shows it, before the title's detail has loaded: the card's own facts and
     /// scores; <see cref="Enriched"/> adds the detail's.
     /// </summary>
-    public static RustLandingHero Hero(MediaCard card) => new(
-        DetailTitle.Split(card.Title).Title.ToUpperInvariant(),
-        card.LogoUrl?.ToString(),
-        card.BackdropUrl?.ToString(),
-        MetadataTexts(card.CompactMetadata),
-        Ratings(card.CompactMetadata),
-        (card.Type == "episode" ? HeroMetadata.EpisodeSynopsis(card.EpisodeTitle, card.Overview) : card.Overview) ?? string.Empty,
-        DetailsLine.Landing(null, card.OverlayResolution, card.OverlayAudioChannels));
+    public static RustLandingHero Hero(MediaCard card)
+    {
+        var (title, subtitle) = DetailTitle.Split(card.Title);
+        return new(
+            title.ToUpperInvariant(),
+            card.LogoUrl?.ToString(),
+            card.BackdropUrl?.ToString(),
+            MetadataTexts(card.CompactMetadata),
+            Ratings(card.CompactMetadata),
+            (card.Type == "episode" ? HeroMetadata.EpisodeSynopsis(card.EpisodeTitle, card.Overview) : card.Overview) ?? string.Empty,
+            DetailsLine.Landing(null, card.OverlayResolution, card.OverlayAudioChannels),
+            subtitle?.ToUpperInvariant() ?? string.Empty);
+    }
 
     /// <summary>CompactHeroLayer.EnrichLanding: the title's own ratings and credit (an episode's series credit).</summary>
     public static RustLandingHero Enriched(MediaCard card, ItemDetail detail, ItemDetail? parent = null)
@@ -81,7 +88,7 @@ public static class RustLandingItems
 
     public static IReadOnlyList<RustLandingRating> Ratings(HeroMetadata? metadata) => LayoutV2Editorial.RatingBoxes(metadata)
         .Select(box => new RustLandingRating(box.Text, box.WidthSample, box.Colors.Fill, box.Colors.Ink,
-            WithAlpha(box.Colors.Outline, box.Colors.OutlineOpacity)))
+            WithAlpha(box.Colors.Outline, box.Colors.OutlineOpacity), box.Colors.InkTo))
         .ToList();
 
     private static uint WithAlpha(uint color, double opacity) =>
@@ -160,6 +167,7 @@ public static class RustLandingItems
     {
         json.WriteStartObject();
         json.WriteString("title", hero.Title);
+        json.WriteString("subtitle", hero.Subtitle);
         if (hero.Logo is { } logo) json.WriteString("logo", logo);
         else json.WriteNull("logo");
         if (hero.Backdrop is { } backdrop) json.WriteString("backdrop", backdrop);
@@ -189,6 +197,7 @@ public static class RustLandingItems
             else json.WriteNull("sample");
             json.WriteNumber("fill", rating.Fill);
             json.WriteNumber("ink", rating.Ink);
+            json.WriteNumber("ink_to", rating.InkTo);
             json.WriteNumber("outline", rating.Outline);
             json.WriteEndObject();
         }

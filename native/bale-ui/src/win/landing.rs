@@ -21,7 +21,7 @@ use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 use super::card::CardView;
-use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
+use super::gfx::{Drawn, EdgeFade, Fade, Graphics, Shade, point};
 use super::grid::{Sweep, centre, message_line, pill};
 use super::motion::Motion;
 use super::pictures::{Fit, Loader, Pixels, UploadBudget};
@@ -40,6 +40,20 @@ const TITLE: TextSize = TextSize {
     size: 28.0,
     line: 32.0,
 };
+
+/// The subtitle line under a split title (Themes/Skyline.xaml SkylineDetailSubtitleStyle against its title style:
+/// 17.2 / 36 of the title's size, line 18.9, letter spacing 38/1000 em, white at 0xF2, 2 apart), in the title's
+/// scale here.
+const SUBTITLE: TextSize = TextSize {
+    size: 28.0 * 17.2 / 36.0,
+    line: 28.0 * 18.9 / 36.0,
+};
+const SUBTITLE_COLOR: u32 = 0xF2FF_FFFF;
+const SUBTITLE_SPACING: f32 = 38.0 / 1000.0;
+const SUBTITLE_GAP: f32 = 2.0 * 28.0 / 36.0;
+
+/// The hero title's own shadow (TitleBlock.AttachTitleShadow): black at 0.55, blur 8, 2 down, in epx.
+const TITLE_SHADOW: (f32, f32, f32) = (0.55, 8.0, 2.0);
 
 /// The Explore all end card (Themes/Skyline.xaml SkylineExploreAllCardStyle): white over the page at rest and
 /// focused, its circle, and its label's opacity.
@@ -70,6 +84,8 @@ pub struct Rating {
     pub sample: Option<String>,
     pub fill: u32,
     pub ink: u32,
+    /// The ink at the score's right end (a two-tone score); `ink` when plain.
+    pub ink_to: u32,
     pub outline: u32,
 }
 
@@ -78,6 +94,8 @@ pub struct Rating {
 pub struct Hero {
     /// In the logo slot when there is no logo, or it could not be had.
     pub title: String,
+    /// The title's second part, on a smaller line under it (TitleBlock.SetTitle); empty if none.
+    pub subtitle: String,
     /// The host's keys for the logo and the backdrop.
     pub logo: Option<String>,
     pub backdrop: Option<String>,
@@ -1218,6 +1236,7 @@ impl LandingView {
             }
             let line = self.gfx.text(&text)?;
             line.place(left, px(top))?;
+            self.gfx.shadowed(&line, &art_shades(&layout, scale))?;
             drawn.push(line);
         }
         let ms = if again { 0 } else { timing::FOCUS };
@@ -1254,12 +1273,7 @@ impl LandingView {
             .as_ref()
             .is_some_and(|key| matches!(self.files.get(key), Some(None)));
         let drawn = if logo.is_none() || failed {
-            vec![title(
-                &self.gfx,
-                &scene.layout,
-                scene.scale,
-                &card.hero.title,
-            )?]
+            title(&self.gfx, &scene.layout, scene.scale, &card.hero)?
         } else {
             Vec::new()
         };
@@ -1351,7 +1365,7 @@ impl LandingView {
                 }
                 Some(None) => {
                     // No logo after all: the title stands in.
-                    let drawn = vec![title(&self.gfx, &layout, scale, &hero.title)?];
+                    let drawn = title(&self.gfx, &layout, scale, &hero)?;
                     scene.logo_shown = Some(key.clone());
                     show_fading(
                         &self.gfx,
@@ -1522,24 +1536,74 @@ fn show_fading(
     })
 }
 
-/// The title in the logo slot (Inter Tight Black, two lines, bottom on the slot's bottom).
-fn title(gfx: &Graphics, layout: &Layout, scale: f32, text: &str) -> Result<Drawn> {
+/// The title in the logo slot (Inter Tight Black, bottom on the slot's bottom): two lines, or one and its subtitle
+/// under it (TitleBlock.SetTitle), each under the title's own shadow.
+fn title(gfx: &Graphics, layout: &Layout, scale: f32, hero: &Hero) -> Result<Vec<Drawn>> {
     let px = |epx: f32| (epx * scale).round();
+    let shades = [Shade {
+        color: 0,
+        opacity: TITLE_SHADOW.0,
+        blur: TITLE_SHADOW.1 * scale,
+        y: TITLE_SHADOW.2 * scale,
+    }];
+    let (left, bottom) = (px(layout.content_left), px(layout.logo.bottom));
+    let mut drawn = Vec::new();
+    let mut bottom_of_title = bottom;
+    if !hero.subtitle.is_empty() {
+        let size = SUBTITLE.size * scale;
+        let subtitle = gfx.text(&Text {
+            text: &hero.subtitle,
+            font: Font::Title,
+            size,
+            line: px(SUBTITLE.line),
+            color: SUBTITLE_COLOR,
+            max_width: px(layout.logo_width),
+            max_lines: 1,
+            spacing: SUBTITLE_SPACING * size,
+        })?;
+        let top = bottom - (subtitle.height - 2 * subtitle.inset) as f32;
+        subtitle.place(left, top)?;
+        gfx.shadowed(&subtitle, &shades)?;
+        bottom_of_title = top - px(SUBTITLE_GAP);
+        drawn.push(subtitle);
+    }
     let title = gfx.text(&Text {
-        text,
+        text: &hero.title,
         font: Font::Title,
         size: TITLE.size * scale,
         line: px(TITLE.line),
         color: color::PRIMARY,
         max_width: px(layout.logo_width),
-        max_lines: 2,
+        max_lines: if hero.subtitle.is_empty() { 2 } else { 1 },
         spacing: 0.0,
     })?;
     title.place(
-        px(layout.content_left),
-        px(layout.logo.bottom) - (title.height - 2 * title.inset) as f32,
+        left,
+        bottom_of_title - (title.height - 2 * title.inset) as f32,
     )?;
-    Ok(title)
+    gfx.shadowed(&title, &shades)?;
+    drawn.insert(0, title);
+    Ok(drawn)
+}
+
+/// Text on artwork (ui-tokens.md "Text on artwork shadow"): a contact shadow, black 17.5 %, 0.5u blur, then black
+/// 25 %, 1.5u blur, 0.5u down.
+fn art_shades(layout: &Layout, scale: f32) -> [Shade; 2] {
+    let u = layout.platform.height / 270.0 * scale;
+    [
+        Shade {
+            color: 0,
+            opacity: 0.175,
+            blur: 0.5 * u,
+            y: 0.0,
+        },
+        Shade {
+            color: 0,
+            opacity: 0.25,
+            blur: 1.5 * u,
+            y: 0.5 * u,
+        },
+    ]
 }
 
 /// Gives a closure that makes a [`Text`] of a borrowed string the signature that lets it borrow any.
@@ -1642,6 +1706,7 @@ fn metadata_line(
         let room = width - boxes_width(shown, true);
         let line = gfx.text(&text(first, room))?;
         line.place(x, top)?;
+        gfx.shadowed(&line, &art_shades(layout, scale))?;
         x += (line.visual.Size()?.X - 2.0 * line.inset as f32).min(room);
         drawn.push(line);
     }
@@ -1650,14 +1715,18 @@ fn metadata_line(
         if i > 0 || !first.is_empty() {
             let separator = gfx.text(&text(dot, width))?;
             separator.place(x, top)?;
+            gfx.shadowed(&separator, &art_shades(layout, scale))?;
             x += dot_width;
             drawn.push(separator);
         }
         let ink_text = score(&rating.text, rating.ink);
-        let label = gfx.text(&Text {
-            max_width: box_width - 2.0 * pad,
-            ..ink_text
-        })?;
+        let label = gfx.text_ink(
+            &Text {
+                max_width: box_width - 2.0 * pad,
+                ..ink_text
+            },
+            rating.ink_to,
+        )?;
         // The box: its fill at its corners, the outline inside its edge, the score centred.
         let surface = gfx.draw_box(
             (*box_width, box_height),

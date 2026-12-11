@@ -965,6 +965,7 @@ fn parse_landing_card(card: &Value) -> Option<LandingCard> {
             .unwrap_or(false),
         hero: Hero {
             title: string("title").unwrap_or_default(),
+            subtitle: string("subtitle").unwrap_or_default(),
             logo: string("logo"),
             backdrop: string("backdrop"),
             metadata: parse_texts(hero.get("metadata")).unwrap_or_default(),
@@ -1006,6 +1007,7 @@ fn parse_ratings(value: Option<&Value>) -> Option<Vec<Rating>> {
                     .map(str::to_owned),
                 fill: colour("fill")?,
                 ink: colour("ink")?,
+                ink_to: colour("ink_to").or_else(|| colour("ink"))?,
                 outline: colour("outline").unwrap_or(0),
             })
         })

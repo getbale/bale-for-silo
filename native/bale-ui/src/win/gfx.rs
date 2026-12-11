@@ -17,15 +17,17 @@ use windows::Win32::Foundation::{HMODULE, POINT};
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT,
     D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED,
-    D2D1_FIGURE_END_OPEN, D2D1_PIXEL_FORMAT,
+    D2D1_FIGURE_END_OPEN, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_PROPERTIES,
     D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
-    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-    D2D1_LINE_JOIN_ROUND, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
+    D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_LINE_JOIN_ROUND,
+    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
     D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Brush, ID2D1DeviceContext,
+    ID2D1Factory1, ID2D1RenderTarget,
 };
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0};
 use windows::Win32::Graphics::Direct3D11::{
@@ -65,6 +67,15 @@ impl Drawn {
         self.visual
             .SetOffset(point(x.round() - inset, y.round() - inset))
     }
+}
+
+/// A drop shadow: its colour (0xRRGGBB, alpha ignored), opacity, blur and downward offset in pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shade {
+    pub color: u32,
+    pub opacity: f32,
+    pub blur: f32,
+    pub y: f32,
 }
 
 /// Where an edge fade becomes opaque: towards the right, the left, the bottom or the top.
@@ -179,9 +190,15 @@ impl Graphics {
 
     /// Text on a surface of its own, no bigger than its glyphs need.
     pub fn text(&self, text: &Text) -> Result<Drawn> {
+        self.text_ink(text, text.color)
+    }
+
+    /// `text` with its ink running from its colour on the left to `to` on the right of the text (a rating box's
+    /// two-tone score, RatingBoxView); `to` equal to its colour is plain text.
+    pub fn text_ink(&self, text: &Text, to: u32) -> Result<Drawn> {
         const INSET: i32 = 2;
         let (layout, width, height) = self.text.layout(text)?;
-        let rgba = rgba(text.color);
+        let (from, to) = (rgba(text.color), (to != text.color).then(|| rgba(to)));
         self.draw(width + 2 * INSET, height + 2 * INSET, INSET, |context| {
             let origin = Vector2 {
                 X: INSET as f32,
@@ -190,11 +207,86 @@ impl Graphics {
             // SAFETY: the context is inside BeginDraw/EndDraw and every argument outlives the call.
             unsafe {
                 context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-                let brush = context.CreateSolidColorBrush(&rgba, None)?;
+                let brush: ID2D1Brush = match to {
+                    None => context.CreateSolidColorBrush(&from, None)?.cast()?,
+                    Some(to) => {
+                        let stops = [
+                            D2D1_GRADIENT_STOP {
+                                position: 0.0,
+                                color: from,
+                            },
+                            D2D1_GRADIENT_STOP {
+                                position: 1.0,
+                                color: to,
+                            },
+                        ];
+                        let stops = ID2D1RenderTarget::CreateGradientStopCollection(
+                            context,
+                            &stops,
+                            D2D1_GAMMA_2_2,
+                            D2D1_EXTEND_MODE_CLAMP,
+                        )?;
+                        let y = INSET as f32 + height as f32 / 2.0;
+                        context
+                            .CreateLinearGradientBrush(
+                                &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                                    startPoint: Vector2 {
+                                        X: INSET as f32,
+                                        Y: y,
+                                    },
+                                    endPoint: Vector2 {
+                                        X: (INSET + width) as f32,
+                                        Y: y,
+                                    },
+                                },
+                                None,
+                                &stops,
+                            )?
+                            .cast()?
+                    }
+                };
                 context.DrawTextLayout(origin, &layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
             }
             Ok(())
         })
+    }
+
+    /// Puts `drawn` under drop shadows of its own shape, the first nearest (text on artwork, tokens
+    /// artwork_text_shadow; the hero title's own): its picture moves into a layer per shadow.
+    pub fn shadowed(&self, drawn: &Drawn, shades: &[Shade]) -> Result<()> {
+        let size = drawn.visual.Size()?;
+        let inner = self.compositor.CreateSpriteVisual()?;
+        inner.SetSize(size)?;
+        inner.SetBrush(&drawn.visual.Brush()?)?;
+        drawn.visual.SetBrush(
+            &self
+                .compositor
+                .CreateColorBrushWithColor(Color::default())?,
+        )?;
+        let mut child: Visual = inner.cast()?;
+        for shade in shades {
+            let shadow = self.compositor.CreateDropShadow()?;
+            shadow.SetBlurRadius(shade.blur)?;
+            shadow.SetOffset(Vector3 {
+                X: 0.0,
+                Y: shade.y,
+                Z: 0.0,
+            })?;
+            let [_, r, g, b] = shade.color.to_be_bytes();
+            shadow.SetColor(Color {
+                A: 255,
+                R: r,
+                G: g,
+                B: b,
+            })?;
+            shadow.SetOpacity(shade.opacity)?;
+            let layer = self.compositor.CreateLayerVisual()?;
+            layer.SetSize(size)?;
+            layer.SetShadow(&shadow)?;
+            layer.Children()?.InsertAtTop(&child)?;
+            child = layer.cast()?;
+        }
+        drawn.visual.Children()?.InsertAtTop(&child)
     }
 
     /// A rounded box `width` x `height` pixels in `fill`, with an outline `line` thick in `outline` inside its edge
