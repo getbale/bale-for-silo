@@ -28,7 +28,9 @@ The script takes any package folder; its messages say "Bale" for this one too.
 ## Keys
 
 Arrows, D-pad or left stick move; Enter or A presses the card in; Escape or B goes to the first card. Up from the
-first row reaches the top bar. A held direction moves every 250 ms.
+first row reaches the top bar, where Enter or A on Search opens the Search page. Its two fields take typing from a USB
+keyboard at once; Enter or A shows the on-screen keyboard, whose done key submits (see `/log`). Escape or B closes the
+keyboard, then the page. A held direction moves every 250 ms.
 
 ## Debug server
 
@@ -40,6 +42,7 @@ Port 8791, only in builds with the `debug-server` feature (`build.sh` turns it o
 | `/key?name=up` | one press (`up`, `down`, `left`, `right`, `enter`, `escape`), then as `/where` |
 | `/hold?name=right&ms=3000` | a press held for `ms`, with the system's repeats; answers after it as `/where` |
 | `/smooth?name=right&ms=4000` | a hold, with how long the UI thread kept urgent work waiting and the time between its commits (p50, p95, max) |
+| `/text?value=abc` | types percent-encoded text into the focused field, then as `/where` |
 | `/mem` | app memory and limit (MemoryManager), GPU usage and budget (DXGI), drawing surfaces |
 | `/stats` | startup milliseconds since the process began, UI-thread milliseconds per key, surfaces |
 | `/rebuild` | draws everything on a new graphics device, as after a lost one |
@@ -65,4 +68,4 @@ texture space the system adds.
 
 ## Not like Bale
 
-No text field, Narrator, card menus, rating boxes or caption scrolling; the top bar's tabs don't expand into labels; the hold pace is fixed.
+No Narrator, card menus, rating boxes or caption scrolling; the top bar's tabs don't expand into labels; the hold pace is fixed.

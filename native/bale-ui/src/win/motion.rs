@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Composition::{
-    CompositionBatchTypes, CompositionEasingFunction, CompositionScopedBatch, Compositor, Visual,
+    AnimationIterationBehavior, CompositionBatchTypes, CompositionEasingFunction,
+    CompositionScopedBatch, Compositor, Visual,
 };
 use windows_core::{HSTRING, Interface, Result, h};
 use windows_numerics::{Vector2, Vector3};
@@ -60,6 +61,24 @@ impl Motion {
         animation.InsertKeyFrameWithEasingFunction(1.0, at(1.0), &self.ease_out)?;
         animation.SetDuration(Duration::from_millis(ms * 2).into())?;
         visual.StartAnimation(h!("Scale"), &animation)
+    }
+
+    /// Blinks `visual`, starting shown.
+    pub fn blink(&self, visual: &Visual) -> Result<()> {
+        let animation = self.compositor.CreateScalarKeyFrameAnimation()?;
+        let steady = self.compositor.CreateLinearEasingFunction()?;
+        for (at, opacity) in [(0.0, 1.0), (0.5, 1.0), (0.501, 0.0), (1.0, 0.0)] {
+            animation.InsertKeyFrameWithEasingFunction(at, opacity, &steady)?;
+        }
+        animation.SetDuration(Duration::from_millis(1060).into())?;
+        animation.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+        visual.StartAnimation(h!("Opacity"), &animation)
+    }
+
+    /// Hides what [`Self::blink`] blinks.
+    pub fn stop_blink(&self, visual: &Visual) -> Result<()> {
+        visual.StopAnimation(h!("Opacity"))?;
+        visual.SetOpacity(0.0)
     }
 
     /// Runs `start`, then `done` on the UI thread once the animations it started have ended or been replaced. The

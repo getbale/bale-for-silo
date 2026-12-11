@@ -54,6 +54,19 @@ const SPECIAL: [(usize, usize, &str); 8] = [
     (4, 0, "硝子の季節"),
 ];
 
+const SEARCH: [&str; 10] = [
+    "Quiet Harbor",
+    "Paper Lanterns",
+    "The Second Best Ferry",
+    "Straßenbahn",
+    "Café at the End of the Line",
+    "夜明けの灯台守",
+    "かんじの本",
+    "حارس المنارة القديمة",
+    "Winter Almanac",
+    "👍 Approved",
+];
+
 const PLOTS: [&str; 4] = [
     "A lighthouse keeper finds a letter addressed to the next keeper, and the next keeper is not due for another \
      forty years. Somebody on the mainland already knows what it says.",
@@ -115,5 +128,6 @@ pub fn home(pictures: &Path) -> Content {
             Icon::Calendar,
         ],
         selected_tab: 1,
+        search: SEARCH.map(str::to_owned).to_vec(),
     }
 }

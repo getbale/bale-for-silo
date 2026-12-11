@@ -8,13 +8,15 @@ use std::path::Path;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
     DWRITE_FONT_WEIGHT, DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
-    DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
-    DWRITE_TEXT_RANGE, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
-    DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP, DWriteCreateFactory, IDWriteFactory5,
-    IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout, IDWriteTextLayout1,
+    DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_LEADING,
+    DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE, DWRITE_TRIMMING,
+    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
+    DWriteCreateFactory, IDWriteFactory5, IDWriteFontCollection, IDWriteTextFormat,
+    IDWriteTextLayout, IDWriteTextLayout1,
 };
 use windows_core::{HSTRING, Interface, Result, h};
 
+use crate::edit::right_to_left;
 use crate::log;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -54,6 +56,9 @@ struct FormatKey {
     wraps: bool,
     right_to_left: bool,
 }
+
+/// More than the longest field text takes.
+const WIDEST: f32 = 16384.0;
 
 pub struct TextEngine {
     factory: IDWriteFactory5,
@@ -109,13 +114,36 @@ impl TextEngine {
         ))
     }
 
+    /// A field's one line, laid out whole: its layout, width in pixels, and whether it is read from the right.
+    pub fn field(&self, text: &Text) -> Result<(IDWriteTextLayout, f32, bool)> {
+        let units: Vec<u16> = text.text.encode_utf16().collect();
+        let format = self.format(text)?;
+        let right_to_left = right_to_left(text.text);
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        // SAFETY: the slice and the metrics live through the calls.
+        unsafe {
+            let layout = self
+                .factory
+                .CreateTextLayout(&units, &format, WIDEST, text.line)?;
+            layout.SetTrimming(&DWRITE_TRIMMING::default(), None)?;
+            layout.GetMetrics(&mut metrics)?;
+            let width = metrics.widthIncludingTrailingWhitespace.ceil();
+            if right_to_left {
+                // From its own right edge, spaces at its end included.
+                layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
+                layout.SetMaxWidth(width)?;
+            }
+            Ok((layout, width, right_to_left))
+        }
+    }
+
     fn format(&self, text: &Text) -> Result<IDWriteTextFormat> {
         let key = FormatKey {
             font: text.font,
             size: text.size.to_bits(),
             line: text.line.to_bits(),
             wraps: text.max_lines > 1,
-            right_to_left: starts_right_to_left(text.text),
+            right_to_left: right_to_left(text.text),
         };
         if let Some(format) = self.formats.borrow().get(&key) {
             return Ok(format.clone());
@@ -168,13 +196,6 @@ impl TextEngine {
         self.formats.borrow_mut().insert(key, format.clone());
         Ok(format)
     }
-}
-
-/// Whether the first letter with a direction is Hebrew, Arabic or a related script's.
-fn starts_right_to_left(text: &str) -> bool {
-    text.chars()
-        .find(|c| c.is_alphabetic())
-        .is_some_and(|c| matches!(c as u32, 0x590..=0x8FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFC))
 }
 
 fn load(factory: &IDWriteFactory5, path: &Path) -> Result<Family> {

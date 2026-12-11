@@ -6,6 +6,10 @@ license = "AGPL-3.0-only"
 description = "Bale's Rust UI library: pure layout and focus models, and a Windows.UI.Composition backend"
 publish = false
 
+[dependencies]
+# The tables that say which code points a reader sees as one character.
+unicode-segmentation = "1.13"
+
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62.2"
 windows-future = "0.3.2"
@@ -22,6 +26,10 @@ features = [
     "UI",
     "UI_Composition",
     "UI_Core",
+    "UI_Text",
+    "UI_Text_Core",
+    "UI_ViewManagement",
+    "UI_ViewManagement_Core",
     "Win32_Foundation",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_Direct2D_Common",

@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -20,15 +21,17 @@ use windows::Win32::Graphics::Direct2D::Common::{
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_PROPERTIES,
-    D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_LINE_JOIN_ROUND, D2D1_STROKE_STYLE_PROPERTIES,
-    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1,
+    D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+    D2D1_LINE_JOIN_ROUND, D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
+    ID2D1DeviceContext, ID2D1Factory1,
 };
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
 };
+use windows::Win32::Graphics::DirectWrite::{DWRITE_HIT_TEST_METRICS, IDWriteTextLayout};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Dxgi::{
     DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter3, IDXGIDevice,
@@ -44,6 +47,7 @@ use super::pictures::Pixels;
 use super::system::{GpuMemory, Memory};
 use super::text::{Text, TextEngine};
 use crate::icon::{self, Icon, Segment};
+use crate::layout::color;
 
 /// A drawing surface shown by one sprite, in physical pixels. `inset`: how far the content's top left is from the
 /// surface's (text has room for overhanging glyphs).
@@ -67,6 +71,16 @@ impl Drawn {
 pub struct EdgeFade {
     pub visual: SpriteVisual,
     _mask: Drawn,
+}
+
+/// A text field's line as drawn, and its layout for finding positions in it.
+pub struct FieldText {
+    pub drawn: Drawn,
+    pub layout: IDWriteTextLayout,
+    pub width: f32,
+    pub right_to_left: bool,
+    /// Where the field put it.
+    pub left: f32,
 }
 
 struct CountedSurface {
@@ -161,6 +175,68 @@ impl Graphics {
                 context.DrawTextLayout(origin, &layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
             }
             Ok(())
+        })
+    }
+
+    /// A text field's line. Nothing is cut off: the field scrolls it.
+    pub fn field_text(
+        &self,
+        text: &Text,
+        selection: &Range<usize>,
+        composition: Option<&Range<usize>>,
+        target: Option<&Range<usize>>,
+    ) -> Result<FieldText> {
+        const INSET: i32 = 2;
+        let (layout, width, right_to_left) = self.text.field(text)?;
+        let line = text.line;
+        let ink = rgba(text.color);
+        let mut boxes = Vec::new();
+        for (left, right) in spans(&layout, selection)? {
+            boxes.push((left, right, 0.0, line, rgba(color::SELECTION)));
+        }
+        // An input method's text is underlined, and the part being converted more heavily.
+        let thin = (line / 16.0).round().max(1.0);
+        for (range, thick) in [(composition, thin), (target, 2.0 * thin)] {
+            if let Some(range) = range {
+                for (left, right) in spans(&layout, range)? {
+                    boxes.push((left, right, line - thick, line, ink));
+                }
+            }
+        }
+        let size = (width as i32 + 2 * INSET, line as i32 + 2 * INSET);
+        let drawn = self.draw(size.0, size.1, INSET, |context| {
+            let inset = INSET as f32;
+            // SAFETY: the context is inside BeginDraw/EndDraw and every argument outlives its call.
+            unsafe {
+                for (left, right, top, bottom, color) in &boxes {
+                    let brush = context.CreateSolidColorBrush(color, None)?;
+                    context.FillRectangle(
+                        &D2D_RECT_F {
+                            left: inset + left,
+                            top: inset + top,
+                            right: inset + right,
+                            bottom: inset + bottom,
+                        },
+                        &brush,
+                    );
+                }
+                context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+                let brush = context.CreateSolidColorBrush(&ink, None)?;
+                context.DrawTextLayout(
+                    Vector2 { X: inset, Y: inset },
+                    &layout,
+                    &brush,
+                    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
+                );
+            }
+            Ok(())
+        })?;
+        Ok(FieldText {
+            drawn,
+            layout,
+            width,
+            right_to_left,
+            left: 0.0,
         })
     }
 
@@ -471,6 +547,37 @@ impl Graphics {
         self.clips.borrow_mut().insert(key, clip.clone());
         Ok(clip)
     }
+}
+
+/// Where the caret stands before the text unit `at`.
+pub fn text_x(layout: &IDWriteTextLayout, at: usize) -> f32 {
+    let (mut x, mut y, mut metrics) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
+    // SAFETY: the out pointers are to live locals.
+    let found =
+        unsafe { layout.HitTestTextPosition(at as u32, false, &mut x, &mut y, &mut metrics) };
+    if found.is_ok() { x } else { 0.0 }
+}
+
+/// The stretches a range covers on its line; mixed directions can make several.
+fn spans(layout: &IDWriteTextLayout, range: &Range<usize>) -> Result<Vec<(f32, f32)>> {
+    if range.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut found = [DWRITE_HIT_TEST_METRICS::default(); 16];
+    let mut count = 0;
+    // SAFETY: the out pointers are to live locals, and the call is told how many metrics fit.
+    unsafe {
+        layout.HitTestTextRange(
+            range.start as u32,
+            range.len() as u32,
+            0.0,
+            0.0,
+            Some(&mut found),
+            &mut count,
+        )?;
+    }
+    let found = found.iter().take(count as usize);
+    Ok(found.map(|m| (m.left, m.left + m.width)).collect())
 }
 
 pub fn point(x: f32, y: f32) -> Vector3 {

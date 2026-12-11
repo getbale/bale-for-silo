@@ -1,6 +1,7 @@
-//! Bale's Rust UI library. `layout`, `icon`, `rail`, `focus`, `input`, `queue` and `log` are plain Rust, tested on Linux;
+//! Bale's Rust UI library. `layout`, `edit`, `icon`, `rail`, `focus`, `input`, `queue` and `log` are plain Rust, tested on Linux;
 //! `win` draws them with Windows.UI.Composition visuals and is the only module with `unsafe` code.
 
+pub mod edit;
 pub mod focus;
 pub mod icon;
 pub mod input;

@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use bale_ui::input::{Action, HoldGate};
 use bale_ui::log;
+use bale_ui::win::entry;
 use bale_ui::win::home::{self, HomeView};
 use bale_ui::win::{UiThread, ms_since_process_start};
 use windows::ApplicationModel::Activation::IActivatedEventArgs;
@@ -17,10 +18,11 @@ use windows::ApplicationModel::Core::{
 use windows::ApplicationModel::SuspendingEventArgs;
 use windows::Foundation::{EventHandler, TypedEventHandler};
 use windows::Storage::ApplicationData;
+use windows::System::VirtualKey;
 use windows::UI::Composition::{CompositionTarget, Compositor};
 use windows::UI::Core::{
-    BackRequestedEventArgs, CoreProcessEventsOption, CoreWindow, KeyEventArgs,
-    SystemNavigationManager,
+    BackRequestedEventArgs, CoreProcessEventsOption, CoreVirtualKeyStates, CoreWindow,
+    CoreWindowActivationState, KeyEventArgs, SystemNavigationManager, WindowActivatedEventArgs,
 };
 use windows::UI::ViewManagement::{
     ApplicationView, ApplicationViewBoundsMode, ApplicationViewScaling,
@@ -45,19 +47,30 @@ thread_local! {
 
 /// Handles a key: the window's events and the debug server's commands both come here.
 pub fn key(key: i32, repeat: bool) -> bool {
-    let Some(action) = Action::from_key(key) else {
-        return false;
-    };
-    let now = ms_since_process_start() as u64;
-    if INPUT.with_borrow_mut(|input| input.gate.accept(action, repeat, now)) {
-        let started = Instant::now();
-        let changed = home::with("key", |view| view.input(action)) == Some(true);
-        if changed {
-            let ms = started.elapsed().as_secs_f32() * 1000.0;
-            INPUT.with_borrow_mut(|input| input.times.push(ms));
+    let started = Instant::now();
+    let changed = match entry::key(key, shift_down(), repeat) {
+        entry::Key::Taken => return true,
+        entry::Key::Edited => home::with("text", HomeView::show_fields).is_some(),
+        entry::Key::NotText => {
+            let Some(action) = Action::from_key(key) else {
+                return false;
+            };
+            let now = ms_since_process_start() as u64;
+            INPUT.with_borrow_mut(|input| input.gate.accept(action, repeat, now))
+                && home::with("key", |view| view.input(action)) == Some(true)
         }
+    };
+    if changed {
+        let ms = started.elapsed().as_secs_f32() * 1000.0;
+        INPUT.with_borrow_mut(|input| input.times.push(ms));
     }
     true
+}
+
+fn shift_down() -> bool {
+    CoreWindow::GetForCurrentThread()
+        .and_then(|window| window.GetKeyState(VirtualKey::Shift))
+        .is_ok_and(|state| state.contains(CoreVirtualKeyStates::Down))
 }
 
 /// UI-thread milliseconds of the keys so far.
@@ -132,6 +145,13 @@ impl IFrameworkView_Impl for View_Impl {
             home::with("resize", |view| view.resize(size));
             Ok(())
         }))?;
+        window.Activated(&TypedEventHandler::new(
+            |_, args: Ref<WindowActivatedEventArgs>| {
+                let state = args.ok()?.WindowActivationState()?;
+                entry::window_active(state != CoreWindowActivationState::Deactivated);
+                Ok(())
+            },
+        ))?;
         // B also arrives as a key, which the page handles. Unhandled, this would close the app.
         SystemNavigationManager::GetForCurrentView()?.BackRequested(&EventHandler::new(
             |_, args: Ref<BackRequestedEventArgs>| args.ok()?.SetHandled(true),

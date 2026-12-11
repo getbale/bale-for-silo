@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use bale_ui::input::Action;
 use bale_ui::log;
 use bale_ui::win::UiThread;
-use bale_ui::win::home;
+use bale_ui::win::{entry, home};
 use serde_json::{Value, json};
 use windows::System::MemoryManager;
 
@@ -120,6 +120,18 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
             let (key, ms) = (named_key()?, length()?);
             smooth(ui, key, ms)?
         }
+        "/text" => {
+            let text = parameter("value")
+                .and_then(decode)
+                .ok_or((BAD_REQUEST, "value must be UTF-8 text, percent-encoded"))?;
+            ask(ui, move || {
+                if !entry::type_text(&text) {
+                    return Err((BAD_REQUEST, "no text field has focus, or it is full"));
+                }
+                home::with("text", home::HomeView::show_fields);
+                place()
+            })??
+        }
         "/mem" => ask(ui, memory)??,
         "/stats" => ask(ui, stats)??,
         // As if the graphics device had been lost.
@@ -133,7 +145,7 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
         _ => {
             return Err((
                 "404 Not Found",
-                "try /where /key /hold /smooth /mem /stats /rebuild /log",
+                "try /where /key /hold /smooth /text /mem /stats /rebuild /log",
             ));
         }
     }))
@@ -229,7 +241,40 @@ fn place() -> Result<Value, Failure> {
         "pending_pictures": at.pending,
         "realised_rows": at.realised_rows,
         "realised_cards": at.realised_cards,
+        "search": at.fields.map(search),
     }))
+}
+
+/// The Search page's fields; of the password, only its length.
+fn search(fields: entry::Fields) -> Value {
+    let covered = fields.occluded;
+    let selection = fields.active.map(|field| &fields.selections[field]);
+    json!({
+        "field": fields.active.map(|field| if field == entry::PASSWORD { "password" } else { "search" }),
+        "text": fields.text,
+        "password_length": fields.password_length,
+        "selection": selection.map(|s| [s.start, s.end]),
+        "composition": fields.composition.map(|c| [c.start, c.end]),
+        "keyboard_visible": fields.keyboard,
+        "keyboard_covers": [covered.X, covered.Y, covered.Width, covered.Height],
+    })
+}
+
+/// A percent-encoded query value.
+fn decode(value: &str) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut rest = value.bytes();
+    while let Some(byte) = rest.next() {
+        bytes.push(match byte {
+            b'+' => b' ',
+            b'%' => {
+                let mut digit = || char::from(rest.next()?).to_digit(16);
+                (digit()? * 16 + digit()?) as u8
+            }
+            other => other,
+        });
+    }
+    String::from_utf8(bytes).ok()
 }
 
 fn memory() -> Result<Value, Failure> {

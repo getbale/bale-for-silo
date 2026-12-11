@@ -20,9 +20,11 @@ use windows_core::{Interface, Result};
 use windows_future::AsyncActionCompletedHandler;
 use windows_numerics::Vector2;
 
+use super::entry;
 use super::gfx::{Drawn, EdgeFade, Graphics, point};
 use super::motion::Motion;
 use super::pictures::Loader;
+use super::search::SearchView;
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
 use super::text::{Font, Text};
 use crate::focus::{Outcome, Page, Zone};
@@ -70,6 +72,8 @@ pub struct Content {
     /// The top bar's tabs.
     pub tabs: Vec<Icon>,
     pub selected_tab: usize,
+    /// The titles the Search page filters.
+    pub search: Vec<String>,
 }
 
 /// Milestones in milliseconds since the process started.
@@ -100,6 +104,8 @@ pub struct Where {
     pub pending: usize,
     pub realised_rows: Vec<usize>,
     pub realised_cards: usize,
+    /// The Search page's fields, while it is open.
+    pub fields: Option<entry::Fields>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,6 +143,7 @@ struct RowView {
 struct TabView {
     pill: SpriteVisual,
     icon: Drawn,
+    mark: SpriteVisual,
     cursor: ShapeVisual,
 }
 
@@ -150,6 +157,8 @@ struct Bar {
 struct Scene {
     layout: Layout,
     scale: f32,
+    stage: ContainerVisual,
+    search: Option<SearchView>,
     backdrop: Fading,
     hero: Fading,
     rows_scroll: ContainerVisual,
@@ -170,6 +179,8 @@ pub struct HomeView {
     ui: UiThread,
     content: Content,
     page: Page,
+    /// The Search page is open over Home.
+    searching: bool,
     root: ContainerVisual,
     window: (f32, f32),
     scene: Option<Scene>,
@@ -247,6 +258,7 @@ impl HomeView {
             ui,
             content,
             page,
+            searching: false,
             root: root.clone(),
             window,
             scene: None,
@@ -279,11 +291,101 @@ impl HomeView {
 
     /// Handles a key. False when nothing changed (an edge).
     pub fn input(&mut self, action: Action) -> Result<bool> {
+        if self.searching {
+            return self.search_input(action);
+        }
         match self.page.apply(action) {
+            Outcome::Selected if self.on_search_tab() => {
+                self.searching = true;
+                entry::open(&self.ui);
+                entry::focus(Some(entry::SEARCH));
+                self.show_search()?;
+                Ok(true)
+            }
             Outcome::Nothing => Ok(false),
             Outcome::Selected => self.pulse().map(|()| true),
             Outcome::Moved => self.after_move().map(|()| true),
         }
+    }
+
+    fn on_search_tab(&self) -> bool {
+        self.page.zone() == Zone::Bar && self.content.tabs[self.page.tab()] == Icon::Search
+    }
+
+    /// A key on the Search page that is not for its active field.
+    fn search_input(&mut self, action: Action) -> Result<bool> {
+        let active = entry::fields().active.unwrap_or(entry::SEARCH);
+        match action {
+            Action::Back => {
+                entry::focus(None);
+                self.searching = false;
+                if let Some(scene) = &mut self.scene {
+                    if let Some(search) = scene.search.take() {
+                        self.root.Children()?.Remove(&search.root)?;
+                    }
+                    scene.stage.SetIsVisible(true)?;
+                }
+                self.show_bar()?;
+                Ok(true)
+            }
+            Action::Up if active > 0 => self.focus_field(active - 1).map(|()| true),
+            Action::Down if active + 1 < entry::FIELDS => {
+                self.focus_field(active + 1).map(|()| true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn focus_field(&mut self, field: usize) -> Result<()> {
+        entry::focus(Some(field));
+        self.show_fields()
+    }
+
+    /// Puts the Search page up in Home's place, under the bar.
+    fn show_search(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let search = SearchView::new(&self.gfx, &scene.layout, scene.scale)?;
+        self.root
+            .Children()?
+            .InsertAbove(&search.root, &scene.stage)?;
+        scene.search = Some(search);
+        scene.stage.SetIsVisible(false)?;
+        self.show_bar()?;
+        self.show_fields()
+    }
+
+    /// Draws the Search page's fields as they are now.
+    pub fn show_fields(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let Some(search) = &mut scene.search else {
+            return Ok(());
+        };
+        search.show(
+            &self.gfx,
+            &self.motion,
+            &scene.layout,
+            scene.scale,
+            &entry::fields(),
+            &self.content.search,
+        )?;
+        entry::layout_changed();
+        Ok(())
+    }
+
+    fn show_bar(&self) -> Result<()> {
+        let Some(scene) = &self.scene else {
+            return Ok(());
+        };
+        let page = &self.page;
+        if self.searching {
+            return scene.bar.show(&self.motion, None, page.tab());
+        }
+        let focused = (page.zone() == Zone::Bar).then(|| page.tab());
+        scene.bar.show(&self.motion, focused, page.selected_tab())
     }
 
     pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
@@ -339,6 +441,7 @@ impl HomeView {
             page_offset: self.page.offset(),
             pending: self.requests.len(),
             realised_rows: scene.map_or(Vec::new(), |s| s.rows.keys().copied().collect()),
+            fields: self.searching.then(entry::fields),
             realised_cards: scene.map_or(0, |s| s.rows.values().map(|r| r.cards.len()).sum()),
         }
     }
@@ -420,10 +523,13 @@ impl HomeView {
         let scale = scale_for(self.window, &XBOX);
         let px = |epx: f32| (epx * scale).round();
         let compositor = self.gfx.compositor.clone();
-        let children = self.root.Children()?;
         let (width, height) = self.window;
-
-        children.InsertAtTop(&self.gfx.fill(color::PAGE, width, height)?)?;
+        let root = self.root.Children()?;
+        root.InsertAtTop(&self.gfx.fill(color::PAGE, width, height)?)?;
+        // Everything of Home but the bar, hidden while the Search page is open.
+        let stage = compositor.CreateContainerVisual()?;
+        root.InsertAtTop(&stage)?;
+        let children = stage.Children()?;
 
         // B.1 item 3: the backdrop, then its horizontal and vertical scrims.
         let b = layout.backdrop;
@@ -500,6 +606,8 @@ impl HomeView {
         self.scene = Some(Scene {
             layout,
             scale,
+            stage,
+            search: None,
             backdrop,
             hero,
             rows_scroll,
@@ -513,7 +621,11 @@ impl HomeView {
         self.realise()?;
         self.trim_rows()?;
         self.move_to_targets(false)?;
-        self.show_hero()
+        self.show_hero()?;
+        if self.searching {
+            self.show_search()?;
+        }
+        Ok(())
     }
 
     fn build_bar(&self, layout: &Layout, scale: f32) -> Result<Bar> {
@@ -542,7 +654,7 @@ impl HomeView {
         let group = count * layout.bar_height + (count - 1.0).max(0.0) * layout.gap_s;
         let mut left = (layout.platform.width - group) / 2.0;
         let mut tabs = Vec::new();
-        for (index, &icon) in self.content.tabs.iter().enumerate() {
+        for &icon in &self.content.tabs {
             let x = px(left);
             let pill = gfx.fill(color::BAR_PILL, side, side)?;
             pill.SetClip(&circle)?;
@@ -551,25 +663,29 @@ impl HomeView {
             let icon = gfx.icon(icon, icon_size, color::PRIMARY)?;
             icon.place(x + icon_inset, top + icon_inset)?;
             children.InsertAtTop(&icon.visual)?;
-            if index == self.content.selected_tab {
-                // The current page's accent bar: as wide as the icon's ink, between it and the pill's bottom.
-                let (width, height) = (
-                    px(layout.top_bar_icon * 16.0 / 24.0),
-                    px(layout.top_bar_mark_height),
-                );
-                let ink = (layout.bar_height - layout.top_bar_icon) / 2.0
-                    + layout.top_bar_icon * 22.0 / 24.0;
-                let mark = gfx.fill(color::ACCENT, width, height)?;
-                mark.SetClip(&gfx.rounded_clip(width, height, height / 2.0)?)?;
-                let y = px((ink + layout.bar_height - layout.top_bar_mark_height) / 2.0);
-                mark.SetOffset(point(x + ((side - width) / 2.0).round(), top + y))?;
-                children.InsertAtTop(&mark)?;
-            }
+            // The current page's accent bar: as wide as the icon's ink, between it and the pill's bottom.
+            let (width, height) = (
+                px(layout.top_bar_icon * 16.0 / 24.0),
+                px(layout.top_bar_mark_height),
+            );
+            let ink =
+                (layout.bar_height - layout.top_bar_icon) / 2.0 + layout.top_bar_icon * 22.0 / 24.0;
+            let mark = gfx.fill(color::ACCENT, width, height)?;
+            mark.SetOpacity(0.0)?;
+            mark.SetClip(&gfx.rounded_clip(width, height, height / 2.0)?)?;
+            let y = px((ink + layout.bar_height - layout.top_bar_mark_height) / 2.0);
+            mark.SetOffset(point(x + ((side - width) / 2.0).round(), top + y))?;
+            children.InsertAtTop(&mark)?;
             let cursor = gfx.outline(side, side, side / 2.0, px(layout.top_bar_cursor))?;
             cursor.SetOffset(point(x, top))?;
             cursor.SetOpacity(0.0)?;
             children.InsertAtTop(&cursor)?;
-            tabs.push(TabView { pill, icon, cursor });
+            tabs.push(TabView {
+                pill,
+                icon,
+                mark,
+                cursor,
+            });
             left += layout.bar_height + layout.gap_s;
         }
 
@@ -610,6 +726,7 @@ impl HomeView {
             return Ok(());
         };
         let (page, motion, content) = (&self.page, &self.motion, &self.content);
+        let searching = self.searching;
         let (layout, scale) = (scene.layout, scene.scale);
         let px = |epx: f32| (epx * scale).round();
         let y = px(layout.first_row_line - page.offset());
@@ -631,7 +748,11 @@ impl HomeView {
                 let focused = page.card().filter(|card| card.0 == row).map(|card| card.1);
                 view.set_focus(motion, &layout, shape, scale, focused)?;
             }
-            scene.bar.set_focus(motion, page)
+            if searching {
+                return scene.bar.show(motion, None, page.tab());
+            }
+            let tab = (page.zone() == Zone::Bar).then(|| page.tab());
+            scene.bar.show(motion, tab, page.selected_tab())
         };
         if !animate {
             return start();
@@ -1122,22 +1243,30 @@ impl CardView {
 }
 
 impl Bar {
-    /// B.4 Top bar's two looks, and the cursor on the focused tab.
-    fn set_focus(&self, motion: &Motion, page: &Page) -> Result<()> {
-        let focused = page.zone() == Zone::Bar;
+    /// B.4 Top bar's two looks, the cursor on the focused tab, and the accent bar under the current page's.
+    fn show(&self, motion: &Motion, focused: Option<usize>, current: usize) -> Result<()> {
+        let on = |yes: bool| f32::from(u8::from(yes));
         for (index, tab) in self.tabs.iter().enumerate() {
-            let current = index == page.selected_tab();
-            let pill = match (current, focused) {
+            let is_current = index == current;
+            let pill = match (is_current, focused.is_some()) {
                 (true, true) => 0.90,
                 (true, false) => 0.45,
                 (false, true) => 0.70,
                 (false, false) => 0.35,
             };
-            let ink = if current || focused { 1.0 } else { 0.35 };
-            let cursor = f32::from(u8::from(focused && index == page.tab()));
+            let ink = if is_current || focused.is_some() {
+                1.0
+            } else {
+                0.35
+            };
             motion.fade(&tab.pill.cast()?, pill, timing::BAR)?;
             motion.fade(&tab.icon.visual.cast()?, ink, timing::BAR)?;
-            motion.fade(&tab.cursor.cast()?, cursor, timing::FOCUS)?;
+            motion.fade(&tab.mark.cast()?, on(is_current), timing::BAR)?;
+            motion.fade(
+                &tab.cursor.cast()?,
+                on(focused == Some(index)),
+                timing::FOCUS,
+            )?;
         }
         Ok(())
     }

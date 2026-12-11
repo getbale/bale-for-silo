@@ -1,9 +1,11 @@
 //! The Windows backend: Windows.UI.Composition visuals, Direct2D/DirectWrite text and WIC pictures.
 
+pub mod entry;
 mod gfx;
 pub mod home;
 mod motion;
 mod pictures;
+mod search;
 mod system;
 mod text;
 

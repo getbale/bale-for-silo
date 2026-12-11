@@ -97,6 +97,9 @@ pub struct Layout {
     pub top_bar_cursor: f32,
     pub top_bar_mark_height: f32,
     pub top_bar_icon: f32,
+    pub button_height: f32,
+    /// The icon in a text field (B.2 item 9's render).
+    pub field_icon: f32,
 }
 
 impl Layout {
@@ -205,7 +208,13 @@ impl Layout {
             top_bar_cursor: u(1.0),
             top_bar_mark_height: u(0.75),
             top_bar_icon: u(8.0),
+            button_height: u(20.0),
+            field_icon: u(7.0),
         }
+    }
+
+    pub fn safe_top(&self) -> f32 {
+        self.bar_top
     }
 
     /// A row's height from its heading to the end of its card titles.
@@ -235,6 +244,12 @@ pub mod color {
     /// The tertiary text colour (#C8CCD2) as white over the page: card titles at rest are the white text's surface
     /// at this opacity, so focus needs no second surface.
     pub const TERTIARY_OPACITY: f32 = 0.78;
+    /// A text field at rest: white 6 %; with focus it is white, with these inks.
+    pub const FIELD: u32 = 0x0FFF_FFFF;
+    pub const FIELD_INK: u32 = 0xFF11_1111;
+    pub const FIELD_HINT: u32 = 0xFF6B_6F77;
+    /// Selected text's ground in a focused field: the accent at 40 %.
+    pub const SELECTION: u32 = 0x662B_B3E8;
     pub const SCRIM_MIDDLE: f32 = 0.60;
     pub const SCRIM_ROW: f32 = 0.85;
 
