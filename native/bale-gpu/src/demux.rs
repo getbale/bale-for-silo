@@ -17,7 +17,8 @@
 //! Output follows FFmpeg's demuxers as the wrapper sees them; the rules were measured with ffprobe 9.0.2 and,
 //! since 2026-12, FFmpeg 9.1 (74e43935, the wrapper's build) on synthetic fixtures and real files. For the 9.1
 //! rules (durations, seek direction and timestamp search, parser cuts) libavformat's source was read to learn
-//! the behaviour; no FFmpeg code was copied or translated.
+//! the behaviour; no FFmpeg code was copied or translated. Since 2026-12-10 new work uses only the specifications and
+//! black-box runs (ffprobe, programs linked against libavformat's public API); no FFmpeg source is read.
 
 pub mod audio_params;
 pub mod demuxer;

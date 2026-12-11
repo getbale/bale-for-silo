@@ -1,5 +1,5 @@
-//! Matroska/WebM demuxer, written from the Matroska specification (RFC 9559) and ffprobe's observable output
-//! (no FFmpeg code was read or translated).
+//! Matroska/WebM demuxer, written from the Matroska specification (RFC 9559) and FFmpeg's behaviour. For what
+//! was read of FFmpeg and what new work may use, see [`crate::demux`] (demux.rs).
 //!
 //! Parsing is strictly in file order, so a forward-only source is never read backwards:
 //! - open reads level-1 elements up to the first Cluster. Masters (SeekHead, Info, Tracks, Chapters) are read
@@ -633,7 +633,7 @@ impl Mkv {
     }
 
     fn parse_chapters(&mut self, b: &[u8]) -> Result<()> {
-        // First edition only, as FFmpeg.
+        // First edition only (FFmpeg gives the chapters of every edition).
         let Some(ed) =
             ebml::children(b).find_map(|c| c.ok().filter(|(i, _)| *i == id::EDITION_ENTRY))
         else {
