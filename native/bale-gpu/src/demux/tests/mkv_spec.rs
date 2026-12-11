@@ -433,3 +433,138 @@ fn files_with_unsupported_features_are_refused() {
         assert_eq!(file(track(2, 17, Some("S_TEXT/UTF8"), &[v])), None);
     }
 }
+
+// ---- Blocks ----
+
+/// BlockGroup of a Block (track, time, payload) and more children.
+fn block_group(number: u8, rel: i16, flags: u8, payload: &[u8], more: &[Vec<u8>]) -> Vec<u8> {
+    let mut b = vec![0x80 | number];
+    b.extend_from_slice(&rel.to_be_bytes());
+    b.push(flags);
+    b.extend_from_slice(payload);
+    el(0xA0, &[el(0xA1, &b), more.concat()].concat())
+}
+
+/// B8: a frame of zero bytes is no packet; the frames around it keep their times.
+#[test]
+fn empty_frames_are_no_packets() {
+    let t = tracks_of(&[video(1, &[uint_el(0x23E383, 40_000_000)]), pcm(2, &[])]);
+    // Xiph lacing: 3 frames of 192, 0 and 192 bytes.
+    let mut laces = vec![2, 192, 0];
+    laces.extend([7; 384]);
+    let mut laced = vec![0x82, 0, 0, 0x82];
+    laced.extend(&laces);
+    let c = cluster(
+        0,
+        &[
+            simple_block(1, 0, true, &[1; 20]),
+            simple_block(1, 40, false, &[]),
+            block_group(1, 80, 0, &[], &[]),
+            simple_block(1, 120, false, &[2; 20]),
+            el(0xA3, &laced),
+            block_group(2, 10, 2, &laces, &[]),
+        ],
+    );
+    let rows = rows_of(mkv(&[info(1_000_000), t, c]));
+    let got: Vec<_> = rows.iter().map(|r| (r.0, r.1, r.3)).collect();
+    assert_eq!(
+        got,
+        [
+            (0, 0, 20),
+            (0, 120, 20),
+            (1, 0, 192),
+            (1, 1, 192),
+            (1, 10, 192),
+            (1, 11, 192)
+        ]
+    );
+}
+
+/// HDR10+ as the codec draft's 6.2.3 allows it: any BlockMore, any BlockAddID mapped to T.35.
+#[test]
+fn hdr10_plus_is_found() {
+    let hdr = [&[0xB5, 0, 0x3C, 0, 1, 4][..], &[9; 20]].concat();
+    let more = |id: Option<u64>, data: &[u8]| {
+        let id = id.map_or(Vec::new(), |i| uint_el(0xEE, i));
+        el(0xA6, &[id, el(0xA5, data)].concat())
+    };
+    let mapping = |value: u64, ty: u64| {
+        el(
+            0x41E4,
+            &[uint_el(0x41F0, value), uint_el(0x41E7, ty)].concat(),
+        )
+    };
+    let other = [1, 2, 3].as_slice();
+    for (mappings, mores, want) in [
+        (vec![], vec![more(Some(4), &hdr)], (4, &hdr[..])),
+        (
+            vec![mapping(5, 4)],
+            vec![more(Some(5), &hdr)],
+            (4, &hdr[..]),
+        ),
+        (
+            vec![mapping(2, 0x79), mapping(4, 4)],
+            vec![more(Some(2), other), more(Some(4), &hdr)],
+            (4, &hdr[..]),
+        ),
+        (
+            vec![mapping(4, 4), mapping(6, 4)],
+            vec![more(Some(4), other), more(Some(6), &hdr)],
+            (4, &hdr[..]),
+        ),
+        // Not HDR10+: the first BlockMore, as it is.
+        (
+            vec![],
+            vec![more(None, other), more(Some(5), &hdr)],
+            (1, other),
+        ),
+    ] {
+        let t = tracks_of(&[video(1, &mappings)]);
+        let group = block_group(1, 0, 0, &[1; 20], &[el(0x75A1, &mores.concat())]);
+        let (mut h, live) = open(mkv(&[info(1_000_000), t, cluster(0, &[group])]), false);
+        let mut p = h.read_packet().unwrap().unwrap();
+        let (id, data) = p.block_additional.take().unwrap();
+        assert_eq!((id, &data[..]), want);
+        free(p.data.take().unwrap());
+        live.set(live.get() - 1);
+    }
+}
+
+/// B9: a Segment size that is too small, or a second file joined to the first, doesn't end the reading; other
+/// bytes after the Segment do.
+#[test]
+fn reading_goes_on_past_the_segment() {
+    let whole = file(&[], 8);
+    let size_at = el(0x1A45DFA3, &str_el(0x4282, "matroska")).len() + 4;
+    let clusters: Vec<usize> = whole
+        .windows(4)
+        .enumerate()
+        .filter(|(_, w)| *w == [0x1F, 0x43, 0xB6, 0x75])
+        .map(|(i, _)| i)
+        .collect();
+    let all = rows_of(whole.clone());
+    assert_eq!(all.len(), 16);
+    // The Segment ends before a cluster, inside one, and before the first.
+    for end in [clusters[2], clusters[5] + 40, clusters[0]] {
+        let mut short = whole.clone();
+        let size = (end - size_at - 8) as u64;
+        short[size_at + 1..size_at + 8].copy_from_slice(&size.to_be_bytes()[1..]);
+        assert_eq!(rows_of(short.clone()), all, "{end}");
+        assert_eq!(landing(&short, &seek_to(250)), (0, 240));
+    }
+    let twice: Vec<Row> = [&all[..], &all].concat();
+    let joined = [whole.clone(), whole.clone()].concat();
+    assert_eq!(rows_of(joined.clone()), twice);
+    assert_eq!(landing(&joined, &seek_to(250)), (0, 240));
+    let (mut h, live) = open(joined, true);
+    assert_eq!(drain(&mut h, &live), (twice.clone(), None));
+    // Unknown sizes: the first file's Segment and last Cluster.
+    let mut live = whole.clone();
+    for at in [size_at, clusters[7] + 4] {
+        live[at..at + 8].copy_from_slice(&[0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]);
+    }
+    assert_eq!(rows_of([live, whole.clone()].concat()), twice);
+    for junk in [&[0xA3, 0x81, 0x81][..], &[0; 100], b"TAG and some text"] {
+        assert_eq!(rows_of([whole.clone(), junk.to_vec()].concat()), all);
+    }
+}

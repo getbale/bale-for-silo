@@ -104,6 +104,7 @@ mod id {
     pub const CONTENT_COMP_ALGO: u32 = 0x4254;
     pub const CONTENT_COMP_SETTINGS: u32 = 0x4255;
     pub const BLOCK_ADDITION_MAPPING: u32 = 0x41E4;
+    pub const BLOCK_ADD_ID_VALUE: u32 = 0x41F0;
     pub const BLOCK_ADD_ID_TYPE: u32 = 0x41E7;
     pub const BLOCK_ADD_ID_EXTRA_DATA: u32 = 0x41ED;
     pub const CLUSTER: u32 = 0x1F43B675;
@@ -233,6 +234,8 @@ struct MkvTrack {
     /// Frame-scope encodings in decoding order (highest ContentEncodingOrder first).
     encodings: Vec<Encoding>,
     dovi: Vec<u8>,
+    /// BlockAddIDs mapped to ITU-T T.35 metadata (BlockAddIDType 4).
+    t35_ids: Vec<u64>,
     vorbis: Option<codec::VorbisDur>,
     /// CodecDelay in ticks (rounded half up), audio only; set once open has read Info.
     delay_ticks: i64,
@@ -284,7 +287,8 @@ struct GroupExtras {
     duration: Option<i64>,
     has_reference: bool,
     discard_padding_ns: i64,
-    addition: Option<(u64, Vec<u8>)>,
+    /// The first BlockAdditions: (BlockAddID, BlockAdditional) of each BlockMore.
+    additions: Option<Vec<(u64, Vec<u8>)>>,
 }
 
 pub struct Mkv {
@@ -444,7 +448,9 @@ impl Mkv {
         loop {
             let r = &mut ctx.reader;
             let here = r.pos();
-            if m.segment_end.is_some_and(|e| here >= e) {
+            if m.segment_end.is_some_and(|e| here >= e)
+                && !(m.goes_on(r) && m.segment_end.is_none())
+            {
                 break;
             }
             let Some(e) = ebml::read_header(r)? else {
@@ -833,6 +839,23 @@ impl Mkv {
 
     // ---- Cluster walk ----
 
+    /// Whether the file goes on past the end of its Segment, the reader's position: the Segment's size was too small
+    /// (the current Cluster runs on, or another level-1 element follows), or another file is joined to it.
+    fn goes_on(&mut self, r: &mut Reader) -> bool {
+        if r.size().is_some_and(|s| r.pos() >= s) {
+            return false;
+        }
+        let next = match r.peek(12).map(ebml::parse_header) {
+            Ok(Ok(Some((next, ..)))) => next,
+            _ => return false,
+        };
+        let same_segment = self.cluster_end.is_some() || is_level1(next);
+        if same_segment {
+            self.segment_end = None;
+        }
+        same_segment || matches!(next, id::EBML | id::SEGMENT)
+    }
+
     /// One element at the walk position. False at the end of the segment / source.
     fn step(&mut self, ctx: &mut Ctx) -> Result<bool> {
         let r = &mut ctx.reader;
@@ -841,7 +864,7 @@ impl Mkv {
             self.in_cluster = false;
             self.cluster_end = None;
         }
-        if self.segment_end.is_some_and(|e| here >= e) {
+        if self.segment_end.is_some_and(|e| here >= e) && !self.goes_on(r) {
             return Ok(false);
         }
         self.elem_start = here;
@@ -867,6 +890,12 @@ impl Mkv {
                     self.format.flags |= FMT_LIVE;
                 }
             }
+            // Another Matroska file joined to this one, whose Cluster (if any) had no size: read on.
+            id::EBML if self.cluster_end.is_none() && e.size <= MAX_EBML_HEADER => {
+                self.in_cluster = false;
+                r.skip(e.size)?;
+            }
+            id::SEGMENT if !self.in_cluster => self.segment_end = e.end(),
             id::TIMESTAMP if self.in_cluster => {
                 if e.size > 8 {
                     return Err(Error::Data);
@@ -1051,7 +1080,7 @@ impl Mkv {
         Ok(())
     }
 
-    /// The next lace of the current SimpleBlock, timed. None when the block is done.
+    /// The next lace of the current SimpleBlock, timed. None when the block is done, or for an empty frame.
     fn next_lace(&mut self, ctx: &mut Ctx) -> Result<Option<Packet>> {
         let Some(mut lace) = self.lace.take() else {
             return Ok(None);
@@ -1076,6 +1105,12 @@ impl Mkv {
                 return Err(e);
             }
         };
+        if mem.is_none() {
+            // An empty frame is no packet (FFmpeg drops it too).
+            lace.idx += 1;
+            self.lace = Some(lace);
+            return Ok(None);
+        }
         let mut p = Packet::new(lace.ti as u32);
         p.pos = lace.pos as i64;
         p.data = mem;
@@ -1263,8 +1298,11 @@ impl Mkv {
                         .map(|d| default_block_duration(d, n as i128, self.timestamp_scale))
                 });
                 let key = !ex.has_reference;
-                let mut addition = ex.addition;
+                let mut addition = pick_addition(ex.additions.unwrap_or_default(), &t.t35_ids);
                 for (i, mut p) in frames.into_iter().enumerate() {
+                    if p.data.is_none() {
+                        continue;
+                    }
                     let (pts, dur) = self.frame_time(
                         &mut lace,
                         i,
@@ -1278,9 +1316,7 @@ impl Mkv {
                     } else {
                         p.flags &= !PKT_KEY;
                     }
-                    if i == 0 {
-                        p.block_additional = addition.take();
-                    }
+                    p.block_additional = addition.take();
                     self.out.push_back(p);
                 }
                 self.spare_sizes = lace.sizes;
@@ -1337,11 +1373,12 @@ impl Mkv {
                 id::DISCARD_PADDING if c.size <= 8 => {
                     ex.discard_padding_ns = ebml::sint(&ctx.reader.read_vec(c.size as usize)?);
                 }
-                id::BLOCK_ADDITIONS if ex.addition.is_none() => {
+                id::BLOCK_ADDITIONS if ex.additions.is_none() => {
                     if c.size > ctx.limits.max_packet_bytes as u64 {
                         return Err(Error::Limit);
                     }
                     let b = ctx.reader.read_vec(c.size as usize)?;
+                    let list = ex.additions.insert(Vec::new());
                     for more in ebml::children(&b) {
                         let (mid, mb) = more?;
                         if mid != id::BLOCK_MORE {
@@ -1357,8 +1394,7 @@ impl Mkv {
                             }
                         }
                         if let Some(d) = data {
-                            ex.addition = Some((aid, d));
-                            break;
+                            list.push((aid, d));
                         }
                     }
                 }
@@ -1598,9 +1634,6 @@ impl Mkv {
         let mut pos = from;
         let over = |at: u64| at.saturating_sub(from) > cap;
         'clusters: loop {
-            if self.segment_end.is_some_and(|e| pos >= e) {
-                break;
-            }
             if over(pos) {
                 return Ok(true);
             }
@@ -1612,6 +1645,10 @@ impl Mkv {
                 Err(e) => return Err(e),
             };
             if c.id != id::CLUSTER {
+                // Clusters past the Segment's end: its size was too small (see goes_on).
+                if self.segment_end.is_some_and(|e| pos >= e) {
+                    break;
+                }
                 match c.end() {
                     Some(e) => {
                         pos = e;
@@ -2061,6 +2098,25 @@ fn ns_to_samples(ns: u64, rate: f64) -> u32 {
     (ns as f64 * rate / 1e9).round().clamp(0.0, u32::MAX as f64) as u32
 }
 
+/// The BlockAddIDType of ITU-T T.35 metadata, and the BlockAddID of HDR10+ in files without a mapping.
+const T35: u64 = 4;
+
+/// The one BlockMore a packet carries (bale_demux.h): the HDR10+ one (a T.35 ID, the SMPTE ST 2094-40 header of
+/// codec draft 6.2.3), else the first. An ID mapped to T.35 becomes 4.
+fn pick_addition(mut list: Vec<(u64, Vec<u8>)>, t35_ids: &[u64]) -> Option<(u64, Vec<u8>)> {
+    const HDR10_PLUS: [u8; 6] = [0xB5, 0x00, 0x3C, 0x00, 0x01, 0x04];
+    for (id, _) in &mut list {
+        if t35_ids.contains(id) {
+            *id = T35;
+        }
+    }
+    let i = list
+        .iter()
+        .position(|(id, data)| *id == T35 && data.starts_with(&HDR10_PLUS))
+        .unwrap_or(0);
+    (i < list.len()).then(|| list.swap_remove(i))
+}
+
 fn inflate(data: &[u8], max: usize) -> Result<Vec<u8>> {
     use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_zlib_with_limit};
     decompress_to_vec_zlib_with_limit(data, max).map_err(|e| {
@@ -2186,6 +2242,7 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
         video: None,
         encodings: Vec::new(),
         dovi: Vec::new(),
+        t35_ids: Vec::new(),
         vorbis: None,
         delay_ticks: 0,
         delay_samples: 0,
@@ -2269,14 +2326,18 @@ fn parse_track(b: &[u8]) -> Result<Option<MkvTrack>> {
                 }
             }
             id::BLOCK_ADDITION_MAPPING => {
-                let (mut ty, mut extra) = (0u64, &[][..]);
+                let (mut ty, mut value, mut extra) = (0u64, None, &[][..]);
                 for g in ebml::children(v) {
                     let (gid, gv) = g?;
                     match gid {
+                        id::BLOCK_ADD_ID_VALUE => value = Some(ebml::uint(gv)),
                         id::BLOCK_ADD_ID_TYPE => ty = ebml::uint(gv),
                         id::BLOCK_ADD_ID_EXTRA_DATA => extra = gv,
                         _ => {}
                     }
+                }
+                if let Some(value) = value.filter(|_| ty == T35) {
+                    t.t35_ids.push(value);
                 }
                 // dvcC / dvvC: the Dolby Vision configuration record.
                 if (ty == 0x6476_6343 || ty == 0x6476_7643)

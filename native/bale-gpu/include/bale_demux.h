@@ -403,9 +403,11 @@ typedef struct BaleDemuxPacket {
     uint32_t reserved0;              /*  76: zero */
     const uint8_t* new_extradata;    /*  80: AV_PKT_DATA_NEW_EXTRADATA (MP4 stsd change, later), NULL */
     uint64_t new_extradata_size;     /*  88 */
-    const uint8_t* block_additional; /*  96: Matroska BlockAdditional (first BlockMore), NULL */
+    const uint8_t* block_additional; /*  96: Matroska BlockAdditional: the HDR10+ BlockMore, else
+                                             the first, NULL */
     uint64_t block_additional_size;  /* 104 */
-    uint64_t block_add_id;           /* 112: its BlockAddID (4 = ITU-T T.35, HDR10+ in WebM) */
+    uint64_t block_add_id;           /* 112: its BlockAddID (4 = ITU-T T.35 (HDR10+), also when a
+                                             BlockAdditionMapping gives T.35 another ID) */
     uint32_t reserved[6];            /* 120: zero */
 } BaleDemuxPacket;                   /* 144 */
 
