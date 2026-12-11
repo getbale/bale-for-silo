@@ -57,6 +57,16 @@ public sealed class Stage6DialogsAndPopoverTests
     }
 
     [Fact]
+    public void SigningOutIsOneTwoButtonDialogThatDecidesTheServersFateWhenConfirmed()
+    {
+        var dialog = File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SignOutDialog.xaml.cs"));
+        Assert.Contains("AccountsSettings.SignOutTitle(account)", dialog, StringComparison.Ordinal);
+        Assert.Contains("Dialog.Show(title, AccountsSettings.SignOutMessage(RemovesServer), AccountsSettings.SignOut);", dialog, StringComparison.Ordinal);
+        Assert.Contains("SignOutRequested?.Invoke(RemovesServer);", dialog, StringComparison.Ordinal);
+        Assert.DoesNotContain("AdditionalDestructive", File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SkylineModalDialog.xaml.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DetailAndPersonUseTheSharedReaderWhileRequestSynopsisStaysStatic()
     {
         var detail = LoadXaml("DetailPage.xaml");

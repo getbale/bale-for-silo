@@ -554,7 +554,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
 
     private void RestoreSignOutFocus()
     {
-        // TvProfileSelectionScreen.kt keeps the utility row mounted behind TvSignOutDialog.kt.
+        // TvProfileSelectionScreen.kt keeps the utility row mounted behind the dialog.
         FocusRetry.Until(SignOutButton, () => !_active || _leaving || SignOutPrompt.IsOpen
             || PickerPanel.Visibility != Visibility.Visible || SignOutButton.Focus(FocusState.Programmatic));
     }

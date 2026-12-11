@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     FontFamily="{StaticResource SkylineFont}" IsTabStop="False" IsHitTestVisible="False">
   <!-- TVSettingsConfirmationOverlay (TVSettingsComponents.swift:488-583): 62% black scrim, radius 15,
-       24/21 epx padding, content-sized card, 130 epx row-style buttons (160 with three), 8 epx gap. -->
+       24/21 epx padding, content-sized card, 130 epx row-style buttons, 8 epx gap. -->
   <Grid x:Name="ModalLayer" Background="{StaticResource SkylineDialogScrim}" Visibility="Collapsed"
         PreviewKeyDown="OnPreviewKeyDown" PreviewKeyUp="OnPreviewKeyUp" Tapped="OnBackgroundTapped">
     <Grid x:Name="DialogCard" Style="{StaticResource SkylineDialogCardStyle}">
@@ -38,7 +38,6 @@
           <Button x:Name="PrimaryButton" Content="Cancel" Style="{StaticResource SkylineDialogButtonStyle}" Click="OnPrimaryClick" />
           <Button x:Name="SecondaryButton" Style="{StaticResource SkylineDialogButtonStyle}" Click="OnSecondaryClick" Visibility="Collapsed" />
           <Button x:Name="DestructiveButton" Style="{StaticResource SkylineDialogDestructiveButtonStyle}" Click="OnDestructiveClick" Visibility="Collapsed" />
-          <Button x:Name="AdditionalDestructiveButton" Style="{StaticResource SkylineDialogDestructiveButtonStyle}" Click="OnAdditionalDestructiveClick" Visibility="Collapsed" />
         </ItemsControl>
       </StackPanel>
       <Button x:Name="V2ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />

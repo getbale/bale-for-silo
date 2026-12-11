@@ -111,7 +111,7 @@ public class SubtitleSettingsWiringTests
     public void TheResetDialogUsesTheSharedModal()
     {
         var dialog = XDocument.Parse(Read("SkylineModalDialog.xaml"));
-        Assert.Equal(["PrimaryButton", "SecondaryButton", "DestructiveButton", "AdditionalDestructiveButton"],
+        Assert.Equal(["PrimaryButton", "SecondaryButton", "DestructiveButton"],
             Named(dialog, "Actions").Elements(Ui + "Button").Select(element => (string?)element.Attribute(Xaml + "Name")));
         Assert.Equal("{StaticResource SkylineDialogDestructiveButtonStyle}", Named(dialog, "DestructiveButton").Attribute("Style")?.Value);
         Assert.Equal("Rectangle", Named(dialog, "ShadowMask").Name.LocalName);

@@ -4,6 +4,5 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}" IsTabStop="False" IsHitTestVisible="False">
-  <!-- AccountRemovalConfirmation.swift:23 / TVSettingsConfirmationOverlay via shared SkylineModalDialog. -->
   <controls:SkylineModalDialog x:Name="Dialog" />
 </UserControl>
