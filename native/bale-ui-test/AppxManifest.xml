@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- build.sh stamps the package version. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  IgnorableNamespaces="uap">
+
+  <!-- The publisher is the subject of the throwaway certificate build.sh signs with. -->
+  <Identity Name="Bale.UiTest" Publisher="CN=Bale UI Test" Version="0.1.0.0" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Bale UI Test</DisplayName>
+    <PublisherDisplayName>Bale</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <!-- An Xbox Series X|S in Developer Mode; the universal family lets it install on a PC too. -->
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Xbox" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="bale-ui-test.exe" EntryPoint="BaleUiTest.App">
+      <uap:VisualElements
+        DisplayName="Bale UI Test"
+        Description="A measurement of Bale's Home page without XAML"
+        BackgroundColor="#0C0D10"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#0C0D10" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <!-- The debug server listens on the local network. -->
+  <Capabilities>
+    <Capability Name="internetClientServer" />
+    <Capability Name="privateNetworkClientServer" />
+  </Capabilities>
+</Package>

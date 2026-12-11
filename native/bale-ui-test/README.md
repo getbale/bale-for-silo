@@ -1,0 +1,62 @@
+# Bale UI test app
+
+One question: can Bale's UI be plain Rust, without XAML or .NET? This app draws a Home-like page (top bar, hero, six
+rails of 20 cards) with [`bale-ui`](../bale-ui): Windows.UI.Composition visuals, DirectWrite text and WIC pictures in
+a CoreWindow. It has no server and no account: titles are invented and pictures are generated at build time. It
+installs beside Bale as `Bale.UiTest`.
+
+## Build (on Linux)
+
+Needs Rust with the `x86_64-pc-windows-msvc` target, `uv`, `openssl`, the Windows SDK and CRT libraries splatted by
+`xwin` (`XWIN_DIR`, the folder with `crt/` and `sdk/`), and `makemsix` and `osslsigncode` (`MSIX_TOOLS_DIR`, the
+folder with `msix-build/` and `osslsigncode-build/`). The linker is the one in rustup's toolchain.
+
+    XWIN_DIR=<...> MSIX_TOOLS_DIR=<...> native/bale-ui-test/build.sh 0.1.0.1 <output folder>
+
+It leaves a signed `.msix` and its `.cer`. Use a new version for every build: reinstalling a version can drop the
+app's inbound networking.
+
+Checks: `cargo nextest run` in `../bale-ui` (Linux), and in both crates `cargo clippy --all-targets -- -D warnings`
+with and without `--target x86_64-pc-windows-msvc` (here also with `--all-features`).
+
+## Install
+
+    XBOX_HOST=<console> scripts/deploy-xbox.sh <output folder>
+
+The script takes any package folder; its messages say "Bale" for this one too.
+
+## Keys
+
+Arrows, D-pad or left stick move; Enter or A presses the card in; Escape or B goes to the first card. Up from the
+first row reaches the top bar. A held direction moves every 250 ms.
+
+## Debug server
+
+Port 8791, only in builds with the `debug-server` feature (`build.sh` turns it on). No sign-in: trusted networks only.
+
+| Request | Answer |
+| --- | --- |
+| `/where` | focus, scroll targets (epx), realised rows and cards, pictures still loading |
+| `/key?name=up` | one press (`up`, `down`, `left`, `right`, `enter`, `escape`), then as `/where` |
+| `/hold?name=right&ms=3000` | a press held for `ms`, with the system's repeats; answers after it as `/where` |
+| `/mem` | app memory and limit (MemoryManager), GPU usage and budget (DXGI), drawing surfaces |
+| `/stats` | startup milliseconds since the process began, UI-thread milliseconds per key, surfaces |
+| `/rebuild` | draws everything on a new graphics device, as after a lost one |
+| `/log` | the log, also in `LocalState/bale-ui-test.log` |
+
+`all_visible_pictures` counts the focused row's cards on screen and the hero's backdrop. A key's time is what the UI
+thread spends on it; the animations run in the system compositor. `surface_bytes` is width x height x 4, without the
+texture space the system adds.
+
+## What is kept in memory
+
+- **Rows**: the one above the focused row to three below it.
+- **Cards**: those in the slots (8 posters or 4 landscape cards) and two more on each side.
+- Pictures are decoded on two threads at their drawn size. Rows and cards left behind go when the scroll ends.
+- Card corners use one `CompositionGeometricClip` per card size, shared by all cards. A mask brush would need a mask
+  surface and a second texture read per card.
+
+## Not like Bale
+
+No text field, Narrator, card menus, rating boxes or caption scrolling; tab icons are letters; the hold pace is fixed;
+the rails' side fade is drawn over them in the page colour instead of as an opacity mask.

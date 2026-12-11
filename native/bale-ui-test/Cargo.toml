@@ -1,0 +1,36 @@
+[package]
+name = "bale-ui-test"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "Test app: Bale's Home page drawn by bale-ui in a plain CoreWindow app, without XAML or .NET"
+publish = false
+
+[features]
+# An HTTP server on port 8791 that drives and measures the app (README.md).
+debug-server = ["dep:serde_json"]
+
+[target.'cfg(windows)'.dependencies]
+bale-ui = { path = "../bale-ui" }
+serde_json = { version = "1.0", optional = true }
+windows-core = "0.62.2"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62.2"
+features = [
+    "ApplicationModel",
+    "ApplicationModel_Activation",
+    "ApplicationModel_Core",
+    "Foundation",
+    "Storage",
+    "Storage_Search",
+    "System",
+    "UI_Composition",
+    "UI_Core",
+    "UI_ViewManagement",
+    "Win32_System_WinRT",
+]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1

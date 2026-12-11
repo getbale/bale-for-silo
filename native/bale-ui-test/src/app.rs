@@ -1,0 +1,215 @@
+//! The app's view: window, input and life cycle around the Home page.
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use bale_ui::input::{Action, HoldGate};
+use bale_ui::log;
+use bale_ui::win::home::{self, HomeView};
+use bale_ui::win::{UiThread, ms_since_process_start};
+use windows::ApplicationModel::Activation::IActivatedEventArgs;
+use windows::ApplicationModel::Core::{
+    CoreApplication, CoreApplicationView, IFrameworkView, IFrameworkView_Impl,
+    IFrameworkViewSource, IFrameworkViewSource_Impl,
+};
+use windows::ApplicationModel::SuspendingEventArgs;
+use windows::Foundation::{EventHandler, TypedEventHandler};
+use windows::Storage::ApplicationData;
+use windows::UI::Composition::{CompositionTarget, Compositor};
+use windows::UI::Core::{
+    BackRequestedEventArgs, CoreProcessEventsOption, CoreWindow, KeyEventArgs,
+    SystemNavigationManager,
+};
+use windows::UI::ViewManagement::{
+    ApplicationView, ApplicationViewBoundsMode, ApplicationViewScaling,
+};
+use windows_core::{HSTRING, Ref, Result, implement};
+
+use crate::content;
+
+/// UI-thread state outside the page.
+#[derive(Default)]
+struct Input {
+    gate: HoldGate,
+    /// UI-thread milliseconds of each key that did something.
+    times: Vec<f32>,
+    /// Kept for the life of the window: dropping it removes the visuals.
+    target: Option<CompositionTarget>,
+}
+
+thread_local! {
+    static INPUT: RefCell<Input> = RefCell::default();
+}
+
+/// Handles a key: the window's events and the debug server's commands both come here.
+pub fn key(key: i32, repeat: bool) -> bool {
+    let Some(action) = Action::from_key(key) else {
+        return false;
+    };
+    let now = ms_since_process_start() as u64;
+    if INPUT.with_borrow_mut(|input| input.gate.accept(action, repeat, now)) {
+        let started = Instant::now();
+        let changed = home::with("key", |view| view.input(action)) == Some(true);
+        if changed {
+            let ms = started.elapsed().as_secs_f32() * 1000.0;
+            INPUT.with_borrow_mut(|input| input.times.push(ms));
+        }
+    }
+    true
+}
+
+/// UI-thread milliseconds of the keys so far.
+#[cfg(feature = "debug-server")]
+pub fn key_times() -> Vec<f32> {
+    INPUT.with_borrow(|input| input.times.clone())
+}
+
+pub fn run() -> Result<()> {
+    let source: IFrameworkViewSource = Source.into();
+    CoreApplication::Run(&source)
+}
+
+#[implement(IFrameworkViewSource)]
+struct Source;
+
+impl IFrameworkViewSource_Impl for Source_Impl {
+    fn CreateView(&self) -> Result<IFrameworkView> {
+        Ok(View.into())
+    }
+}
+
+#[implement(IFrameworkView)]
+struct View;
+
+impl IFrameworkView_Impl for View_Impl {
+    fn Initialize(&self, view: Ref<CoreApplicationView>) -> Result<()> {
+        match ApplicationData::Current()?.LocalFolder()?.Path() {
+            Ok(folder) => {
+                let path = PathBuf::from(folder.to_os_string()).join("bale-ui-test.log");
+                if let Err(error) = log::open(&path) {
+                    log::write(&format!("no log file: {error}"));
+                }
+            }
+            Err(error) => log::write(&format!("no local folder: {error}")),
+        }
+        // A scale of 1: the page does its own scaling from 960 x 540, in whole pixels.
+        let scaling = ApplicationViewScaling::TrySetDisableLayoutScaling(true);
+        log::write(&format!("layout scaling off: {scaling:?}"));
+        view.ok()?
+            .Activated(&TypedEventHandler::<_, IActivatedEventArgs>::new(
+                |view: Ref<CoreApplicationView>, _| view.ok()?.CoreWindow()?.Activate(),
+            ))?;
+        Ok(())
+    }
+
+    fn SetWindow(&self, window: Ref<CoreWindow>) -> Result<()> {
+        let window = window.ok()?;
+        // The whole screen: the page keeps its own safe margins.
+        let mode = ApplicationView::GetForCurrentView()?
+            .SetDesiredBoundsMode(ApplicationViewBoundsMode::UseCoreWindow);
+        log::write(&format!("whole screen: {mode:?}"));
+        window.KeyDown(&TypedEventHandler::new(|_, args: Ref<KeyEventArgs>| {
+            let args = args.ok()?;
+            if key(args.VirtualKey()?.0, args.KeyStatus()?.WasKeyDown) {
+                args.SetHandled(true)?;
+            }
+            Ok(())
+        }))?;
+        window.SizeChanged(&TypedEventHandler::new(|window: Ref<CoreWindow>, _| {
+            let size = size(window.ok()?)?;
+            log::write(&format!("window: {size:?}"));
+            home::with("resize", |view| view.resize(size));
+            Ok(())
+        }))?;
+        // B also arrives as a key, which the page handles. Unhandled, this would close the app.
+        SystemNavigationManager::GetForCurrentView()?.BackRequested(&EventHandler::new(
+            |_, args: Ref<BackRequestedEventArgs>| args.ok()?.SetHandled(true),
+        ))?;
+        Ok(())
+    }
+
+    fn Load(&self, _entry: &HSTRING) -> Result<()> {
+        Ok(())
+    }
+
+    fn Run(&self) -> Result<()> {
+        let window = CoreWindow::GetForCurrentThread()?;
+        let started = start(&window);
+        if let Err(error) = &started {
+            log::write(&format!("no page: {error}"));
+        }
+        window.Activate()?;
+        // With no page the app still runs, so the debug server can say why.
+        window
+            .Dispatcher()?
+            .ProcessEvents(CoreProcessEventsOption::ProcessUntilQuit)?;
+        // This thread's values (the page, its devices) must not be destroyed while the process unloads.
+        bale_ui::win::end_process(0)
+    }
+
+    fn Uninitialize(&self) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// The window's size. With layout scaling off, its units are physical pixels.
+fn size(window: &CoreWindow) -> Result<(f32, f32)> {
+    let bounds = window.Bounds()?;
+    Ok((bounds.Width.round(), bounds.Height.round()))
+}
+
+fn start(window: &CoreWindow) -> Result<()> {
+    let ui = UiThread::new(window.Dispatcher()?);
+    #[cfg(feature = "debug-server")]
+    crate::debug::start(ui.clone());
+    let exe = std::env::current_exe()
+        .map_err(|error| windows_core::Error::new(windows_core::HRESULT(-1), error.to_string()))?;
+    let package = exe.parent().map(PathBuf::from).unwrap_or_default();
+    let compositor = Compositor::new()?;
+    let root = compositor.CreateContainerVisual()?;
+    let target = compositor.CreateTargetForCurrentView()?;
+    target.SetRoot(&root)?;
+    INPUT.with_borrow_mut(|input| input.target = Some(target));
+    let size = size(window)?;
+    log::write(&format!("window: {size:?}"));
+    let view = HomeView::new(
+        &compositor,
+        &root,
+        size,
+        &package.join("Assets").join("Fonts"),
+        ui.clone(),
+        content::home(&package.join("Assets").join("Pictures")),
+    )?;
+    home::install(view);
+
+    // These arrive on another thread.
+    let on_ui = ui.clone();
+    CoreApplication::Suspending(&EventHandler::new(
+        move |_, args: Ref<SuspendingEventArgs>| {
+            let deferral = args.ok()?.SuspendingOperation()?.GetDeferral()?;
+            on_ui.post(move || {
+                log::write("suspending");
+                home::with("trim", |view| {
+                    view.trim();
+                    Ok(())
+                });
+                if let Err(error) = deferral.Complete() {
+                    log::write(&format!("suspending: {error}"));
+                }
+            });
+            Ok(())
+        },
+    ))?;
+    CoreApplication::Resuming(&EventHandler::new(move |_, _| {
+        ui.post(|| {
+            log::write("resuming");
+            home::with("resume", |view| {
+                view.check_device();
+                Ok(())
+            });
+        });
+        Ok(())
+    }))?;
+    Ok(())
+}
