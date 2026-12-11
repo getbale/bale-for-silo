@@ -26,8 +26,9 @@ public sealed partial class BrowsePage
     {
         if (!IsHome || !CanFocusHome || _homeArtworkQueued || _prepareReturnArtwork || UiResidency.IsSuppressed) return;
         _homeArtworkQueued = true;
-        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, async () =>
         {
+            await UiResidency.UntilMotionEndsAsync();
             _homeArtworkQueued = false;
             if (_prepareReturnArtwork) return;
             try { LoadHomeArtwork(); }

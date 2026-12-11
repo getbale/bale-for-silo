@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Bale.Core.Playback;
 using Windows.Foundation;
@@ -25,6 +26,13 @@ internal static class UiResidency
     private static readonly List<WeakReference<FrameworkElement>> Pages = new();
     private static FrameworkElement? _root;
     private static bool _queued;
+    private static bool _scanAgain;
+    private static bool _waiting;
+    private static long _motionEnds;
+    private static long _settlesAt;
+    private static long _scannedAt = -ScanGapMilliseconds;
+    private const int SettleMilliseconds = 2000;
+    private const int ScanGapMilliseconds = 3000;
     private static bool _hasReleased;
     private static string _description = "foreground releases=0 resumes=0";
 #if DEBUG_SERVER
@@ -48,7 +56,7 @@ internal static class UiResidency
         Pages.RemoveAll(reference => !reference.TryGetTarget(out _));
         if (!Pages.Any(reference => reference.TryGetTarget(out var old) && ReferenceEquals(old, page)))
             Pages.Add(new(page));
-        QueueVisible();
+        QueueRevealed();
     }
 
     internal static void NavigationChanged(PageFrame frame, object content)
@@ -147,44 +155,126 @@ internal static class UiResidency
         // follows if LeavingBackground precedes the first loaded/measured foreground layout.
         RestoreVisible();
         Log.Info($"ui resources: {(reason == UiResidencyReason.Playback ? "playback-return" : "resume")} restored {State.Restored} (visible; remaining lazy)");
+        QueueRevealed();
+    }
+
+    private static void OnLayoutUpdated(object? sender, object args)
+    {
+        // Until something has been released there is nothing to restore.
+        if (_hasReleased) QueueSparingly();
+    }
+
+    private static void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs args) => QueueRevealed();
+
+#if DEBUG_SERVER
+    internal static void ArtworkChanged() => QueueSparingly();
+#endif
+
+    /// <summary>A navigation, a scroll or a resume reveals art; so do the layouts that follow it for a while.</summary>
+    private static void QueueRevealed()
+    {
+        _settlesAt = Environment.TickCount64 + SettleMilliseconds;
         QueueVisible();
     }
 
-    private static void OnLayoutUpdated(object? sender, object args) => QueueVisible();
-    private static void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs args) => QueueVisible();
+    /// <summary>
+    /// Layouts come with every focus move and on every frame of a width animation, and rarely reveal anything. A scan
+    /// makes a managed wrapper for each element it visits (Home: about 3,700), whose collection pauses the app for
+    /// tens of milliseconds: one scan each few seconds, after the last one asked for.
+    /// </summary>
+    private static async void QueueSparingly()
+    {
+        var wait = Environment.TickCount64 < _settlesAt ? 0 : _scannedAt + ScanGapMilliseconds - Environment.TickCount64;
+        if (wait <= 0)
+        {
+            QueueVisible();
+            return;
+        }
+        if (_waiting) return;
+        _waiting = true;
+        await Task.Delay((int)wait);
+        _waiting = false;
+        QueueVisible();
+    }
 
-#if DEBUG_SERVER
-    internal static void ArtworkChanged() => QueueVisible();
-#endif
+    /// <summary>
+    /// A width animation lays the page out on every frame, and each layout would start the artwork scans below:
+    /// on a page full of cards they cost the animation its frames. They wait until it has ended.
+    /// </summary>
+    internal static void NoteLayoutMotion(int milliseconds) =>
+        _motionEnds = Math.Max(_motionEnds, Environment.TickCount64 + milliseconds + 50);
+
+    internal static async Task UntilMotionEndsAsync()
+    {
+        while (_motionEnds - Environment.TickCount64 is > 0 and var left) await Task.Delay((int)left);
+    }
 
     private static void QueueVisible()
     {
-        if (_queued || IsSuppressed || _root is null) return;
+        if (IsSuppressed || _root is null) return;
 #if !DEBUG_SERVER
         if (!_hasReleased) return;
 #endif
+        _scanAgain = true;
+        if (_queued) return;
         _queued = true;
-        _ = _root.Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+        _ = _root.Dispatcher.RunAsync(CoreDispatcherPriority.Low, async () =>
         {
-            _queued = false;
-            if (!IsSuppressed)
+            try
             {
-                if (_hasReleased) RestoreVisible();
-                else
+                while (_scanAgain && !IsSuppressed)
                 {
-#if DEBUG_SERVER
-                    // Discover realized Image/brush sizes for auto-sized decodes on the first foreground too.
-                    try
-                    {
-                        Visit(_root, visibleOnly: true);
-                        VisitPopups(visibleOnly: true);
-                    }
-                    catch (Exception ex) { Log.Info($"ui resources: artwork scan hr=0x{unchecked((uint)ex.HResult):X8}"); }
-#endif
-                    UpdateDescription();
+                    _scanAgain = false;
+                    await ScanVisibleAsync();
                 }
             }
+            catch (Exception ex) { Log.Info($"ui resources: visible scan hr=0x{unchecked((uint)ex.HResult):X8}"); }
+            finally { _queued = false; }
         });
+    }
+
+    /// <summary>
+    /// The visible scan after a layout. A page of cards takes tens of milliseconds to walk, so this walks it a few
+    /// milliseconds at a time and leaves the frames between to input and animation. A change behind it lays out or
+    /// scrolls again, which scans again.
+    /// </summary>
+    private static async Task ScanVisibleAsync()
+    {
+        const int sliceMilliseconds = 3;
+        await UntilMotionEndsAsync();
+        if (_root is not { } root || IsSuppressed) return;
+#if DEBUG_SERVER
+        if (_hasReleased)
+        {
+            // Re-entry ablation "residency" (RestoreVisible).
+            if (root is PageFrame { Content: ShellPage { DebugIsReentry: true } } && !DebugReentry.Switches.Enabled("residency"))
+            {
+                UpdateDescription();
+                return;
+            }
+            DebugUiMemory.State.Count(DebugUiCounter.ResidencyScan);
+        }
+#endif
+        // Last in, first out, children pushed in reverse: the tree's own order, as Visit walks it.
+        var pending = new Stack<(DependencyObject Node, Rect Bounds)>();
+        var window = Window.Current.Bounds;
+        foreach (var popup in VisualTreeHelper.GetOpenPopups(Window.Current))
+            if (popup.Child is { } child) pending.Push((child, window));
+        pending.Push((root, window));
+        var slice = Stopwatch.StartNew();
+        while (pending.TryPop(out var next))
+        {
+            if (VisitNode(next.Node, visibleOnly: true, null, next.Bounds) is { } bounds)
+                for (var i = VisualTreeHelper.GetChildrenCount(next.Node) - 1; i >= 0; i--)
+                    pending.Push((VisualTreeHelper.GetChild(next.Node, i), bounds));
+            if (slice.ElapsedMilliseconds < sliceMilliseconds) continue;
+            await root.Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => { });
+            await UntilMotionEndsAsync();
+            if (IsSuppressed) return;
+            slice.Restart();
+        }
+        _scannedAt = Environment.TickCount64;
+        UpdateDescription();
     }
 
     internal static Task PrepareVisibleDiskArtworkAsync(FrameworkElement page, CancellationToken cancellation)
@@ -238,9 +328,16 @@ internal static class UiResidency
 
     private static void Visit(DependencyObject node, bool visibleOnly, List<IUiResource>? sources = null, Rect? viewport = null)
     {
+        if (VisitNode(node, visibleOnly, sources, viewport ?? Window.Current.Bounds) is not { } bounds) return;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            Visit(VisualTreeHelper.GetChild(node, i), visibleOnly, sources, bounds);
+    }
+
+    /// <summary>One element of a scan: the viewport its children are seen through, or null when none of them can show.</summary>
+    private static Rect? VisitNode(DependencyObject node, bool visibleOnly, List<IUiResource>? sources, Rect bounds)
+    {
         if (visibleOnly && node is FrameworkElement element
-            && (!element.IsLoaded || element.Visibility != Visibility.Visible)) return;
-        var bounds = viewport ?? Window.Current.Bounds;
+            && (!element.IsLoaded || element.Visibility != Visibility.Visible)) return null;
         if (node is ScrollViewer scroller)
         {
             // Independent/composited scrolling need not produce LayoutUpdated. Observe the
@@ -253,7 +350,7 @@ internal static class UiResidency
             if (visibleOnly && scroller.ActualWidth > 0 && scroller.ActualHeight > 0)
             {
                 bounds.Intersect(Bounds(scroller));
-                if (bounds.Width <= 0 || bounds.Height <= 0) return;
+                if (bounds.Width <= 0 || bounds.Height <= 0) return null;
             }
         }
         // Only transform actual image/shadow hosts, not every text/template node. Carry the
@@ -279,8 +376,7 @@ internal static class UiResidency
             Brush(shape.Fill, node as FrameworkElement, bounds, visibleOnly, sources);
             Brush(shape.Stroke, node as FrameworkElement, bounds, visibleOnly, sources);
         }
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-            Visit(VisualTreeHelper.GetChild(node, i), visibleOnly, sources, bounds);
+        return bounds;
     }
 
     private static void Brush(Brush? brush, FrameworkElement? owner, Rect bounds, bool restore, List<IUiResource>? sources)

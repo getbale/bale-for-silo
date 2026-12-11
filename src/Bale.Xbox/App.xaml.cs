@@ -129,6 +129,7 @@ public sealed partial class App : Application
             Window.Current.Content = frame;
             _uiDispatcher = frame.Dispatcher;
             UiResidency.Attach(frame);
+            UiCollection.Start();
             Window.Current.VisibilityChanged += (_, args) => Session.SetForeground(args.Visible);
             frame.PreviewKeyDown += OnPreviewKeyDown;
             frame.PreviewKeyUp += OnPreviewKeyUp;
@@ -182,6 +183,7 @@ public sealed partial class App : Application
     /// </summary>
     private static void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        UiCollection.NoteInput();
         if (!PageFrame.IsTransitioning && sender is Frame { Content: ShellPage shell }) shell.NoteLandingFocusInput();
         if (PageFrame.IsTransitioning)
             e.Handled = true;

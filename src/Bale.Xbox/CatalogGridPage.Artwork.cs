@@ -43,8 +43,9 @@ public sealed partial class CatalogGridPage
     {
         if (!IsSectionGrid || !_active || _prepareSectionArtwork || _sectionArtworkQueued) return;
         _sectionArtworkQueued = true;
-        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, async () =>
         {
+            await UiResidency.UntilMotionEndsAsync();
             _sectionArtworkQueued = false;
             if (_prepareSectionArtwork) return;
             try { LoadSectionArtwork(diskOnly: false); }

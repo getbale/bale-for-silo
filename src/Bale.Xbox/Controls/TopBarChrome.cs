@@ -159,6 +159,7 @@ internal class TopBarChrome
         string property, double from, double to, int milliseconds, bool dependent = false)
     {
         if (from == to) return;
+        if (dependent) UiResidency.NoteLayoutMotion(milliseconds);
         var animation = new DoubleAnimation
         {
             From = from,

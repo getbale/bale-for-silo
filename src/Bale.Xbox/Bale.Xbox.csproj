@@ -127,4 +127,9 @@
 
   <Import Project="Build\FfmpegWrapperVersion.targets" />
 
+  <!-- 32 MB (hex) of new objects between collections: .NET finds no cache size on the Xbox and picks a few MB, which the
+       menus' UI wrappers fill every few presses, each time pausing an animation (Services/UiCollection.cs). -->
+  <ItemGroup>
+    <IlcArg Include="--runtimeopt:GCgen0size=2000000" />
+  </ItemGroup>
 </Project>
