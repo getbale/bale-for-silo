@@ -63,7 +63,8 @@ internal class TopBarChrome
         _labelWidth = _label.DesiredSize.Width;
         _labelHeight = _label.DesiredSize.Height;
         Canvas.SetLeft(_label, TopBarLayout.LabelLeft(_tokens));
-        Canvas.SetTop(_label, (_tokens.TopBarHeight - _labelHeight) / 2);
+        // Lifted like every button label, so the letters look centred (ui-spec B.4 Top bar).
+        Canvas.SetTop(_label, (_tokens.TopBarHeight - _labelHeight - _tokens.ButtonLabelMarginBottom) / 2);
 
         _mark = new Border
         {
