@@ -36,7 +36,7 @@ public class CalendarDayViewStateTests
     {
         var day = new DateOnly(2026, 12, 5);
         var days = CalendarDayViewState.Picker(day, CalendarPickerLevel.Days, day, _ => true);
-        Assert.Equal(35, days.Count);
+        Assert.Equal(42, days.Count);
         Assert.Equal(DayOfWeek.Monday, days[0].Date.DayOfWeek);
         Assert.True(days[0].Dim);
         Assert.False(days[0].Release);

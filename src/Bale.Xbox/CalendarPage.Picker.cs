@@ -14,7 +14,9 @@ namespace Bale.Xbox;
 public sealed partial class CalendarPage
 {
     private readonly List<Button> _pickerButtons = new();
-    private readonly Stack<(DateOnly Shown, DateOnly Origin)> _pickerLevels = new();
+    // The title buttons on show, in reading order.
+    private readonly List<Button> _pickerTitles = new();
+    private readonly Stack<(CalendarPickerLevel Level, DateOnly Shown, DateOnly Origin)> _pickerLevels = new();
     private bool _pickerBackPressed;
     private CalendarPickerLevel _pickerLevel;
     private DateOnly _pickerShown;
@@ -37,11 +39,16 @@ public sealed partial class CalendarPage
         PickerShadowMask.RadiusX = PickerShadowMask.RadiusY = Tokens.PanelRadius;
         PickerContents.Padding = new Thickness(Tokens.GapSmall);
         PickerToday.Margin = LayoutV2.TopGap(Tokens.GapSmall);
-        PickerGrid.Margin = LayoutV2.TopGap(Tokens.GapSmall);
-        StylePill(PickerTitle);
-        StylePill(PickerToday);
-        KeepWhite(PickerTitle);
-        KeepWhite(PickerToday);
+        PickerHead.Height = Tokens.TabHeight;
+        PickerHead.Spacing = 0; // It would also count the collapsed children.
+        foreach (var button in new[] { PickerMonthButton, PickerYearButton, PickerToday })
+        {
+            StylePill(button);
+            KeepWhite(button);
+        }
+        StyleText(PickerDecade, Tokens.Body);
+        PickerDecade.Foreground = LayoutV2.White;
+        PickerDecade.FontWeight = FontWeights.SemiBold;
     }
 
     private static void KeepWhite(Button button)
@@ -80,18 +87,17 @@ public sealed partial class CalendarPage
 
     private void DrawPicker(int? indexHint = null)
     {
-        var decade = _pickerShown.Year / 10 * 10;
-        PickerTitle.Content = _pickerLevel switch
-        {
-            CalendarPickerLevel.Days => CalendarLocale.MonthYear(_pickerShown, UiCulture, full: true),
-            CalendarPickerLevel.Months => _pickerShown.Year.ToString(UiCulture),
-            _ => $"{decade.ToString(UiCulture)} – {(decade + 9).ToString(UiCulture)}",
-        };
+        DrawPickerHead();
         PickerToday.Content = CalendarLocale.Today(UiCulture);
 
         var cells = CalendarDayViewState.Picker(_pickerShown, _pickerLevel, _today, PickerHasRelease);
         int columns = CalendarDayViewState.Columns(_pickerLevel);
-        var gap = _pickerLevel == CalendarPickerLevel.Days ? Tokens.CalendarPickerCellGap : Tokens.GapSmall;
+        var onDays = _pickerLevel == CalendarPickerLevel.Days;
+        var gap = onDays ? Tokens.CalendarPickerCellGap : Tokens.GapSmall;
+        // Every level is as tall as the days, so the title and Today stay where they are.
+        var rowGap = onDays ? Tokens.CalendarPickerCellGap : Tokens.CalendarPickerLevelGap;
+        var inset = onDays ? 0 : rowGap / 2;
+        PickerGrid.Margin = new Thickness(0, Tokens.GapSmall + inset, 0, inset);
         DrawWeekdays(cells);
         PickerGrid.Children.Clear();
         PickerGrid.RowDefinitions.Clear();
@@ -109,7 +115,7 @@ public sealed partial class CalendarPage
         {
             if (index % columns == 0)
             {
-                if (index > 0) PickerGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(gap) });
+                if (index > 0) PickerGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(rowGap) });
                 PickerGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(Tokens.TabHeight) });
             }
             var cell = cells[index];
@@ -160,11 +166,35 @@ public sealed partial class CalendarPage
         if (_pickerLevel == CalendarPickerLevel.Days) _ = LoadPickerMonthAsync();
     }
 
+    private void DrawPickerHead()
+    {
+        var decade = _pickerShown.Year / 10 * 10;
+        PickerMonthButton.Content = CalendarLocale.FullMonth(_pickerShown, UiCulture);
+        PickerYearButton.Content = _pickerShown.Year.ToString(UiCulture);
+        PickerDecade.Text = $"{decade.ToString(UiCulture)} – {(decade + 9).ToString(UiCulture)}";
+        _pickerTitles.Clear();
+        if (_pickerLevel == CalendarPickerLevel.Days) _pickerTitles.Add(PickerMonthButton);
+        if (_pickerLevel != CalendarPickerLevel.Years) _pickerTitles.Add(PickerYearButton);
+        if (CalendarLocale.YearFirst(UiCulture)) _pickerTitles.Reverse();
+        PickerMonthButton.Visibility = Show(_pickerTitles.Contains(PickerMonthButton));
+        PickerYearButton.Visibility = Show(_pickerTitles.Contains(PickerYearButton));
+        PickerDecade.Visibility = Show(_pickerTitles.Count == 0);
+        for (int index = 0; index < _pickerTitles.Count; index++)
+        {
+            int from = PickerHead.Children.IndexOf(_pickerTitles[index]);
+            if (from != index) PickerHead.Children.Move((uint)from, (uint)index);
+            _pickerTitles[index].Margin = new Thickness(index == 0 ? 0 : Tokens.GapSmall, 0, 0, 0);
+        }
+
+        static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void DrawWeekdays(IReadOnlyList<CalendarPickerCell> cells)
     {
         PickerWeekdays.Children.Clear();
         PickerWeekdays.Visibility = _pickerLevel == CalendarPickerLevel.Days ? Visibility.Visible : Visibility.Collapsed;
         if (_pickerLevel != CalendarPickerLevel.Days) return;
+        PickerWeekdays.Height = Tokens.Caption.LineHeight;
         PickerWeekdays.Spacing = Tokens.CalendarPickerCellGap;
         PickerWeekdays.Margin = LayoutV2.TopGap(Tokens.CalendarPickerCellGap);
         foreach (var cell in cells.Take(CalendarDayViewState.StripCount))
@@ -198,6 +228,9 @@ public sealed partial class CalendarPage
             .OrderBy(i => i % columns == column ? 0 : 1)
             .ThenBy(i => Math.Abs(i - index)).First();
     }
+
+    /// <summary>The focused cell, -1 when a button has focus.</summary>
+    private int PickerCellIndex() => _pickerFocus is Button button ? _pickerButtons.IndexOf(button) : -1;
 
     private void FocusPickerCell(int index) => FocusPicker(_pickerButtons[index]);
 
@@ -252,17 +285,21 @@ public sealed partial class CalendarPage
     {
         var next = CalendarDayViewState.Page(_pickerShown, _pickerLevel, direction);
         if (next == _pickerShown) return;
-        int index = _pickerButtons.IndexOf(_pickerFocus as Button ?? PickerTitle);
+        int index = PickerCellIndex();
         _pickerShown = next;
         DrawPicker(index >= 0 ? index : null);
     }
 
-    private void OnPickerTitleClick(object sender, RoutedEventArgs e)
+    private void OnPickerMonthClick(object sender, RoutedEventArgs e) => OpenPickerLevel(CalendarPickerLevel.Months);
+
+    private void OnPickerYearClick(object sender, RoutedEventArgs e) => OpenPickerLevel(CalendarPickerLevel.Years);
+
+    private void OpenPickerLevel(CalendarPickerLevel level)
     {
-        if (_pickerLevel == CalendarPickerLevel.Years) return;
-        _pickerLevels.Push((_pickerShown, _pickerOrigin));
+        if (_pickerLevel == level) return;
+        _pickerLevels.Push((_pickerLevel, _pickerShown, _pickerOrigin));
         _pickerOrigin = _pickerShown;
-        _pickerLevel++;
+        _pickerLevel = level;
         DrawPicker();
     }
 
@@ -273,10 +310,10 @@ public sealed partial class CalendarPage
             SelectPickerDay(date);
             return;
         }
-        _pickerLevels.Pop();
+        _pickerLevels.Clear();
         _pickerShown = date;
         _pickerOrigin = date;
-        _pickerLevel--;
+        _pickerLevel = CalendarPickerLevel.Days;
         DrawPicker();
     }
 
@@ -331,8 +368,7 @@ public sealed partial class CalendarPage
         if (_pickerLevel == CalendarPickerLevel.Days) ClosePicker(restore: true);
         else
         {
-            _pickerLevel--;
-            (_pickerShown, _pickerOrigin) = _pickerLevels.Pop();
+            (_pickerLevel, _pickerShown, _pickerOrigin) = _pickerLevels.Pop();
             DrawPicker();
         }
     }
@@ -365,7 +401,13 @@ public sealed partial class CalendarPage
 
     private void MovePickerHorizontal(int direction)
     {
-        int index = _pickerButtons.IndexOf(_pickerFocus as Button ?? PickerTitle);
+        int title = _pickerTitles.IndexOf(_pickerFocus as Button ?? PickerToday);
+        if (title >= 0)
+        {
+            if (_pickerTitles.ElementAtOrDefault(title + direction) is { } other) FocusPicker(other);
+            return;
+        }
+        int index = PickerCellIndex();
         if (index < 0) return;
         int columns = CalendarDayViewState.Columns(_pickerLevel);
         int next = index + direction;
@@ -377,16 +419,23 @@ public sealed partial class CalendarPage
     private void MovePickerVertical(int direction)
     {
         int columns = CalendarDayViewState.Columns(_pickerLevel);
-        if (ReferenceEquals(_pickerFocus, PickerTitle) && direction > 0)
+        if (_pickerTitles.Contains(_pickerFocus as Button ?? PickerToday))
+        {
+            if (direction < 0) return;
             FocusPickerCell(NearestPickerIndex(InitialPickerIndex(_pickerCells) % columns, columns));
+        }
         else if (ReferenceEquals(_pickerFocus, PickerToday) && direction < 0)
             FocusPickerCell(NearestPickerIndex(_pickerButtons.Count - columns, columns));
         else
         {
-            int index = _pickerButtons.IndexOf(_pickerFocus as Button ?? PickerTitle);
+            int index = PickerCellIndex();
             if (index < 0) return;
             int next = index + direction * columns;
-            if (next < 0) FocusPicker(PickerTitle);
+            if (next < 0)
+            {
+                // The title button above: the second one from the right half.
+                if (_pickerTitles.Count > 0) FocusPicker(_pickerTitles[index * 2 > columns ? _pickerTitles.Count - 1 : 0]);
+            }
             else if (next >= _pickerButtons.Count) FocusPicker(PickerToday);
             else if (_pickerButtons[next].IsEnabled) FocusPickerCell(next);
         }

@@ -424,6 +424,13 @@ public sealed class UiTokensSpecTests
         Assert.Equal(Math.Floor(width * 0.4 / t.Platform.Step) * t.Platform.Step, t.GridShelfLabelMaxWidth, 10);
         tokens.UnionWith([nameof(t.GridShelfLabelMaxWidth), nameof(LayoutTokens.GridSectionDimOpacity)]);
 
+        // B.2 item 6: the renderer's row gap on the picker's months and years levels.
+        Assert.Contains("(6 * day_gap + C.TXT[\"cap\"][1] + 2 * C.TAB_H - C.G_S) / 4",
+            File.ReadAllText(FindUiSpecFile("ui-layout-overlays.py")));
+        Assert.Equal((6 * t.CalendarPickerCellGap + t.Caption.LineHeight + 2 * t.TabHeight - t.GapSmall) / 4,
+            t.CalendarPickerLevelGap, 10);
+        tokens.Add(nameof(t.CalendarPickerLevelGap));
+
         AssertMembers(typeof(LayoutTokens), tokens.Concat(NotInSpec.Keys));
         AssertMembers(typeof(LayoutColors), colors);
         Assert.Empty(tokens.Intersect(NotInSpec.Keys));

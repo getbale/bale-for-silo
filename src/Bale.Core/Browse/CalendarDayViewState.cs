@@ -13,6 +13,8 @@ public static class CalendarDayViewState
     public static DateOnly Last { get; } = new(2100, 12, 31);
     public const int StripCount = 7;
     public const int StripCenter = StripCount / 2;
+    /// <summary>The weeks on the picker's days level, whatever the month needs.</summary>
+    public const int PickerWeeks = 6;
     public const double DimOpacity = 0.35;
 
     public static bool Contains(DateOnly date) => date >= First && date <= Last;
@@ -65,9 +67,7 @@ public static class CalendarDayViewState
         if (level == CalendarPickerLevel.Days)
         {
             int prefix = ((int)month.Start.DayOfWeek + 6) % StripCount;
-            int length = prefix + month.End.Day;
-            int count = (length + StripCount - 1) / StripCount * StripCount;
-            return Enumerable.Range(-prefix, count).Select(offset =>
+            return Enumerable.Range(-prefix, PickerWeeks * StripCount).Select(offset =>
             {
                 var date = month.Start.AddDays(offset);
                 bool outside = date.Month != shown.Month;

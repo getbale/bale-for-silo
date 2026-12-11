@@ -177,6 +177,9 @@ public sealed class LayoutTokens
     public double CalendarPickerCellWidth => _t.CalendarPickerCellWidth;
     public double CalendarPickerCellGap => _t.CalendarPickerCellGap;
     public double CalendarPickerWidth => _t.CalendarPickerWidth;
+    /// <summary>Between the four rows of months or years, with half above and below: as tall as the weekdays and six weeks.</summary>
+    public double CalendarPickerLevelGap =>
+        (6 * CalendarPickerCellGap + Caption.LineHeight + 2 * TabHeight - GapSmall) / 4;
     public double CalendarTriangleWidth => _t.CalendarTriangleWidth;
     public double CalendarTriangleHeight => _t.CalendarTriangleHeight;
     public double CalendarTriangleOffset => _t.CalendarTriangleOffset;

@@ -50,6 +50,9 @@ public static partial class CalendarLocale
     public static string FullDate(DateOnly date, CultureInfo culture) => Format(date, Get(culture).EmptyDate, culture);
     public static string MonthYear(DateOnly date, CultureInfo culture, bool full = false) =>
         Format(date, full ? Get(culture).FullMonthYear : Get(culture).MonthYear, culture);
+    public static string FullMonth(DateOnly date, CultureInfo culture) => Get(culture).StandaloneFullMonths[date.Month - 1];
+    /// <summary>The language writes the year before the month.</summary>
+    public static bool YearFirst(CultureInfo culture) => Get(culture).FullMonthYear.StartsWith("{y", StringComparison.Ordinal);
     public static string Month(DateOnly date, CultureInfo culture) => Get(culture).StandaloneShortMonths[date.Month - 1];
     public static string Weekday(DateOnly date, CultureInfo culture) =>
         Get(culture).ShortWeekdays[((int)date.DayOfWeek + 6) % 7];
