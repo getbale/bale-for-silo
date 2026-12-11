@@ -67,7 +67,16 @@ impl Drawn {
     }
 }
 
-/// The picture of a strip of other visuals, drawn through a horizontal fade.
+/// Where an edge fade becomes opaque: towards the right, the left, the bottom or the top.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fade {
+    ToRight,
+    ToLeft,
+    Down,
+    Up,
+}
+
+/// The picture of a strip of other visuals, drawn through a fade.
 pub struct EdgeFade {
     pub visual: SpriteVisual,
     _mask: Drawn,
@@ -416,26 +425,39 @@ impl Graphics {
         })
     }
 
-    /// Shows the `size` strip of `source` at `at`, in its place, fading from clear to opaque to the right (`rises`)
-    /// or to the left. The compositor keeps the strip's picture up to date, animations included.
+    /// Shows the `size` strip of `source` at `at`, in its place, fading from clear to opaque in the direction `fade`
+    /// names. The compositor keeps the strip's picture up to date, animations included.
     pub fn edge_fade(
         &self,
         source: &Visual,
         at: Vector3,
         size: Vector2,
-        rises: bool,
+        fade: Fade,
     ) -> Result<EdgeFade> {
-        let (width, height) = (size.X.max(1.0) as u32, 4);
-        let row = (0..width).flat_map(|x| {
-            let share = (x as f32 + 0.5) / width as f32;
-            let alpha = if rises { share } else { 1.0 - share };
-            [(alpha * 255.0).round() as u8; 4]
-        });
-        let row: Vec<u8> = row.collect();
+        let vertical = matches!(fade, Fade::Down | Fade::Up);
+        let steps = if vertical { size.Y } else { size.X }.max(1.0) as u32;
+        let alphas: Vec<u8> = (0..steps)
+            .map(|step| {
+                let share = (step as f32 + 0.5) / steps as f32;
+                let alpha = if matches!(fade, Fade::ToRight | Fade::Down) {
+                    share
+                } else {
+                    1.0 - share
+                };
+                (alpha * 255.0).round() as u8
+            })
+            .collect();
+        let (width, height, data) = if vertical {
+            let data = alphas.iter().flat_map(|&a| [a; 16]).collect();
+            (4, steps, data)
+        } else {
+            let row: Vec<u8> = alphas.iter().flat_map(|&a| [a; 4]).collect();
+            (steps, 4, row.repeat(4))
+        };
         let mask = self.picture(&Pixels {
             width,
             height,
-            data: row.repeat(height as usize),
+            data,
         })?;
         let mask_brush = self
             .compositor
@@ -499,8 +521,20 @@ impl Graphics {
         Ok(visual)
     }
 
-    /// A rounded outline `line` thick whose outer edge is a `width` x `height` box with `radius` corners.
+    /// A white rounded outline `line` thick whose outer edge is a `width` x `height` box with `radius` corners.
     pub fn outline(&self, width: f32, height: f32, radius: f32, line: f32) -> Result<ShapeVisual> {
+        self.outline_in(u32::MAX, width, height, radius, line)
+    }
+
+    /// [`Self::outline`] in `color`.
+    pub fn outline_in(
+        &self,
+        color: u32,
+        width: f32,
+        height: f32,
+        radius: f32,
+        line: f32,
+    ) -> Result<ShapeVisual> {
         let geometry = self.compositor.CreateRoundedRectangleGeometry()?;
         let half = line / 2.0;
         geometry.SetOffset(Vector2 { X: half, Y: half })?;
@@ -513,7 +547,7 @@ impl Graphics {
             Y: radius - half,
         })?;
         let shape = self.compositor.CreateSpriteShapeWithGeometry(&geometry)?;
-        shape.SetStrokeBrush(&self.compositor.CreateColorBrushWithColor(argb(u32::MAX))?)?;
+        shape.SetStrokeBrush(&self.compositor.CreateColorBrushWithColor(argb(color))?)?;
         shape.SetStrokeThickness(line)?;
         let visual = self.compositor.CreateShapeVisual()?;
         visual.SetSize(Vector2 {
@@ -584,7 +618,7 @@ pub fn point(x: f32, y: f32) -> Vector3 {
     Vector3 { X: x, Y: y, Z: 0.0 }
 }
 
-fn argb(color: u32) -> Color {
+pub(super) fn argb(color: u32) -> Color {
     let [a, r, g, b] = color.to_be_bytes();
     Color {
         A: a,

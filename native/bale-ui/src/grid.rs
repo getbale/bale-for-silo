@@ -74,6 +74,9 @@ pub struct Grid {
     focus: usize,
     /// The row resting on the first line, once any scroll has ended.
     top: usize,
+    /// A footer under the last row takes focus (a failed next page's Retry).
+    footer: bool,
+    on_footer: bool,
 }
 
 impl Grid {
@@ -83,6 +86,8 @@ impl Grid {
             count,
             focus: 0,
             top: 0,
+            footer: false,
+            on_footer: false,
         }
     }
 
@@ -121,6 +126,20 @@ impl Grid {
         *self = Self::new(self.columns, count);
     }
 
+    /// Shows or takes away the footer under the last row. Focus on a footer that goes returns to its card.
+    pub fn set_footer(&mut self, footer: bool) {
+        self.footer = footer;
+        if !footer && self.on_footer {
+            self.on_footer = false;
+            self.rest();
+        }
+    }
+
+    /// Whether the footer has focus rather than a card.
+    pub fn on_footer(&self) -> bool {
+        self.on_footer
+    }
+
     /// The page scroll target, in epx: the resting row on the first line.
     pub fn offset(&self, pitch: f32) -> f32 {
         self.top as f32 * pitch
@@ -132,6 +151,7 @@ impl Grid {
         if index >= self.count {
             return false;
         }
+        self.on_footer = false;
         self.focus = index;
         self.rest();
         true
@@ -145,12 +165,31 @@ impl Grid {
                 _ => Move::Nothing,
             };
         }
+        if self.on_footer {
+            return match action {
+                Action::Select => Move::Selected,
+                Action::Back => Move::Back,
+                Action::Up => {
+                    self.on_footer = false;
+                    self.rest();
+                    Move::Moved
+                }
+                _ => Move::Nothing,
+            };
+        }
         let column = self.focus % self.columns;
         let target = match action {
             Action::Select => return Move::Selected,
             Action::Back => return Move::Back,
             Action::Up if self.row() == 0 => return Move::LeaveUp,
             Action::Up => Some(self.focus - self.columns),
+            // The footer is below every card of the last row.
+            Action::Down if self.footer && self.row() + 1 == self.rows() => {
+                self.on_footer = true;
+                // The last row on the first line, the footer on the second.
+                self.top = self.row();
+                return Move::Moved;
+            }
             // Nothing directly below stays put: never sideways onto a short last row.
             Action::Down => Some(self.focus + self.columns).filter(|&i| i < self.count),
             Action::Left => (column > 0).then(|| self.focus - 1),
@@ -357,6 +396,30 @@ mod tests {
         grid.apply(Down);
         assert!(grid.near_end(4));
         assert!(!Grid::new(8, 0).near_end(4));
+    }
+
+    #[test]
+    fn down_from_the_last_row_reaches_a_footer_and_up_returns() {
+        let mut grid = Grid::new(8, 20);
+        grid.set_footer(true);
+        grid.focus_card(13);
+        // Nothing below the second row's sixth card, and it is not the last row: no footer either.
+        assert_eq!(grid.apply(Down), Move::Nothing);
+        run(&mut grid, &[Left; 4]);
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert_eq!((grid.focus(), grid.row()), (17, 2));
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert!(grid.on_footer());
+        assert_eq!(grid.top(), 2);
+        for action in [Left, Right, Down] {
+            assert_eq!(grid.apply(action), Move::Nothing);
+        }
+        assert_eq!(grid.apply(Select), Move::Selected);
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert_eq!((grid.on_footer(), grid.focus(), grid.top()), (false, 17, 1));
+        grid.apply(Down);
+        grid.set_footer(false);
+        assert_eq!((grid.on_footer(), grid.top()), (false, 1));
     }
 
     #[test]

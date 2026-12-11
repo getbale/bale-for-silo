@@ -230,3 +230,19 @@ fn decode(factory: &IWICImagingFactory, bytes: &[u8], job: &Job) -> windows_core
         data,
     })
 }
+
+/// The UI thread's share of a turn given to uploading pictures before input gets another look.
+pub struct UploadBudget(std::time::Instant);
+
+impl UploadBudget {
+    const SHARE: std::time::Duration = std::time::Duration::from_millis(4);
+
+    pub fn start() -> Self {
+        Self(std::time::Instant::now())
+    }
+
+    /// Whether the rest waits for another turn.
+    pub fn spent(&self) -> bool {
+        self.0.elapsed() > Self::SHARE
+    }
+}

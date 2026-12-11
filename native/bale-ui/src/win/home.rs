@@ -6,9 +6,7 @@
 //!
 //! [`Rail::realised`]: crate::rail::Rail::realised
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -21,23 +19,23 @@ use windows_core::{Interface, Result};
 use windows_future::AsyncActionCompletedHandler;
 use windows_numerics::Vector2;
 
+use super::card::{CardView, Rings};
 use super::entry;
-use super::gfx::{Drawn, EdgeFade, Graphics, point};
+use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::narrator;
-use super::pictures::Loader;
+use super::pictures::{Loader, UploadBudget};
 use super::search::SearchView;
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
 use super::text::{Font, Text};
 use crate::access::{BAR, Frame, Place, RESULTS, ROOT, Role, Tree, result_id, row_id};
+use crate::card::Face;
 use crate::focus::{Outcome, Page, Zone};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, Slots, TextSize, XBOX, color, scale_for, timing};
 use crate::log;
 
-/// The UI thread's share of a turn given to uploading pictures before input gets another look.
-const UPLOAD_BUDGET: Duration = Duration::from_millis(4);
 /// The hero title's size on landings (Inter Tight Black, two lines in the logo slot).
 const TITLE: TextSize = TextSize {
     size: 28.0,
@@ -130,20 +128,10 @@ struct Fading {
     batch: Option<CompositionScopedBatch>,
 }
 
-struct CardView {
-    visual: ContainerVisual,
-    art: ContainerVisual,
-    picture: Option<Drawn>,
-    caption: Drawn,
-    request: Option<u64>,
-}
-
 struct RowView {
     visual: ContainerVisual,
     strip: ContainerVisual,
-    /// Two rings taking turns: the new one fades in while the old one fades out.
-    rings: [ShapeVisual; 2],
-    ring: usize,
+    rings: Rings,
     focused: Option<usize>,
     cards: BTreeMap<usize, CardView>,
     _heading: Drawn,
@@ -207,56 +195,7 @@ pub struct HomeView {
     rebuilding: bool,
 }
 
-thread_local! {
-    static VIEW: RefCell<Option<HomeView>> = const { RefCell::new(None) };
-}
-
-/// Makes `view` the page of this thread.
-pub fn install(view: HomeView) {
-    VIEW.set(Some(view));
-}
-
-/// Ends the page of this thread, and takes its visuals out of the host's.
-pub fn uninstall() {
-    // Dropped outside the borrow: the page's last calls may come back here.
-    let view = VIEW.with(|slot| slot.try_borrow_mut().ok().and_then(|mut slot| slot.take()));
-    if catch_unwind(AssertUnwindSafe(|| drop(view))).is_err() {
-        log::write("closing the page panicked");
-    }
-}
-
-/// Whether this thread has a page.
-pub fn installed() -> bool {
-    VIEW.with(|slot| slot.try_borrow().is_ok_and(|slot| slot.is_some()))
-}
-
-/// Runs `work` on the page of this thread. A failure is logged, and rebuilds the page when the device is lost. A panic
-/// ends the page alone, where the build unwinds: the host of the DLL must survive it.
-pub fn with<R>(what: &str, work: impl FnOnce(&mut HomeView) -> Result<R>) -> Option<R> {
-    catch_unwind(AssertUnwindSafe(|| run(what, work))).unwrap_or_else(|_| {
-        log::write(&format!("{what} panicked: closing the page"));
-        uninstall();
-        None
-    })
-}
-
-fn run<R>(what: &str, work: impl FnOnce(&mut HomeView) -> Result<R>) -> Option<R> {
-    VIEW.with(|slot| {
-        let Ok(mut slot) = slot.try_borrow_mut() else {
-            log::write(&format!("{what}: the page is busy"));
-            return None;
-        };
-        let view = slot.as_mut()?;
-        match work(view) {
-            Ok(value) => Some(value),
-            Err(error) => {
-                log::write(&format!("{what} failed: {error}"));
-                view.recover();
-                None
-            }
-        }
-    })
-}
+super::slot::page_slot!(HomeView);
 
 impl Drop for HomeView {
     fn drop(&mut self) {
@@ -791,14 +730,14 @@ impl HomeView {
         rows_clip.Children()?.InsertAtTop(&rows_host)?;
         children.InsertAtTop(&rows_clip)?;
         let mut edges = Vec::new();
-        for (from, to, rises) in [(0.0, left, true), (right, width, false)] {
+        for (from, to, fade) in [(0.0, left, Fade::ToRight), (right, width, Fade::ToLeft)] {
             let size = Vector2 {
                 X: to - from,
                 Y: height - line,
             };
             let edge = self
                 .gfx
-                .edge_fade(&rows_host.cast()?, point(from, line), size, rises)?;
+                .edge_fade(&rows_host.cast()?, point(from, line), size, fade)?;
             children.InsertAtTop(&edge.visual)?;
             edges.push(edge);
         }
@@ -1001,7 +940,12 @@ impl HomeView {
                     continue;
                 }
                 let card = &data.cards[column];
-                let mut card_view = CardView::new(gfx, &layout, scale, slots, card)?;
+                let face = Face {
+                    title: card.title.clone(),
+                    progress: card.progress,
+                    ..Face::default()
+                };
+                let mut card_view = CardView::new(gfx, &layout, scale, slots, &face, None)?;
                 // Beside the strip's start by whole pixels, so every card rests on the pixel grid.
                 let x = px(slots.left + column as f32 * slots.pitch);
                 card_view.visual.SetOffset(point(x, 0.0))?;
@@ -1013,11 +957,8 @@ impl HomeView {
                 card_view.request = Some(id);
                 view.cards.insert(column, card_view);
             }
-            for ring in &view.rings {
-                // Kept above the cards added since.
-                view.strip.Children()?.Remove(ring)?;
-                view.strip.Children()?.InsertAtTop(ring)?;
-            }
+            // Kept above the cards added since.
+            view.rings.raise(&view.strip)?;
         }
         Ok(())
     }
@@ -1142,10 +1083,9 @@ impl HomeView {
             // Uploading now would delay the page itself: changes reach the compositor when the thread is idle.
             return Ok(());
         }
-        let started = Instant::now();
+        let budget = UploadBudget::start();
         while let Some((id, picture)) = self.loader.take_finished() {
-            let target = self.requests.remove(&id);
-            match (target, picture) {
+            match (self.requests.remove(&id), picture) {
                 // No longer wanted.
                 (None, _) => {}
                 (Some(target), Err(error)) => {
@@ -1156,7 +1096,7 @@ impl HomeView {
                     self.show_picture(target, id, drawn)?;
                 }
             }
-            if started.elapsed() > UPLOAD_BUDGET {
+            if budget.spent() {
                 self.ui.post_idle(|| {
                     with("pictures", HomeView::show_pictures);
                 });
@@ -1184,14 +1124,7 @@ impl HomeView {
                     .filter(|card| card.request == Some(id));
                 if let Some(card) = card {
                     card.request = None;
-                    // Above the panel fill, under the progress bar.
-                    let children = card.art.Children()?;
-                    let fill = children.First()?.Current()?;
-                    drawn.visual.SetOpacity(0.0)?;
-                    children.InsertAbove(&drawn.visual, &fill)?;
-                    self.motion
-                        .fade(&drawn.visual.cast()?, 1.0, timing::FOCUS)?;
-                    card.picture = Some(drawn);
+                    card.show_picture(&self.motion, drawn)?;
                 }
             }
             Target::Backdrop(row, column) => {
@@ -1228,7 +1161,7 @@ impl HomeView {
                 self.page
                     .rail(row)
                     .on_screen()
-                    .all(|column| view.cards.get(&column).is_some_and(|c| c.picture.is_some()))
+                    .all(|column| view.cards.get(&column).is_some_and(CardView::has_picture))
             })
     }
 
@@ -1240,11 +1173,7 @@ impl HomeView {
         let Some(card) = scene.rows.get(&row).and_then(|v| v.cards.get(&column)) else {
             return Ok(());
         };
-        let size = Vector2 {
-            X: slots.width * scene.scale,
-            Y: slots.height * scene.scale,
-        };
-        self.motion.pulse(&card.art.cast()?, size, timing::FOCUS)
+        card.pulse(&self.motion, slots, scene.scale)
     }
 }
 
@@ -1326,24 +1255,11 @@ impl RowView {
         visual.Children()?.InsertAtTop(&heading.visual)?;
         let strip = gfx.compositor.CreateContainerVisual()?;
         visual.Children()?.InsertAtTop(&strip)?;
-        let slots = slots(layout, row.shape);
-        let reach = px(layout.focus_reach);
-        let ring = || -> Result<ShapeVisual> {
-            let ring = gfx.outline(
-                px(slots.width) + 2.0 * reach,
-                px(slots.height) + 2.0 * reach,
-                px(slots.radius) + reach,
-                px(layout.focus_line),
-            )?;
-            ring.SetOpacity(0.0)?;
-            strip.Children()?.InsertAtTop(&ring)?;
-            Ok(ring)
-        };
+        let rings = Rings::new(gfx, &strip, layout, scale, slots(layout, row.shape))?;
         Ok(Self {
-            rings: [ring()?, ring()?],
+            rings,
             visual,
             strip,
-            ring: 0,
             focused: None,
             cards: BTreeMap::new(),
             _heading: heading,
@@ -1363,86 +1279,17 @@ impl RowView {
             return Ok(());
         }
         let px = |epx: f32| (epx * scale).round();
-        if let Some(old) = self.focused {
-            motion.fade(&self.rings[self.ring].cast()?, 0.0, timing::FOCUS)?;
-            if let Some(card) = self.cards.get(&old) {
-                motion.fade(
-                    &card.caption.visual.cast()?,
-                    color::TERTIARY_OPACITY,
-                    timing::FOCUS,
-                )?;
-            }
+        if let Some(card) = self.focused.and_then(|old| self.cards.get(&old)) {
+            card.set_focused(motion, false)?;
         }
-        if let Some(new) = focused {
-            self.ring ^= 1;
-            let ring = &self.rings[self.ring];
-            let slots = slots(layout, shape);
-            let reach = px(layout.focus_reach);
-            let x = px(slots.left + new as f32 * slots.pitch);
-            ring.SetOffset(point(x - reach, -reach))?;
-            motion.fade(&ring.cast()?, 1.0, timing::FOCUS)?;
-            if let Some(card) = self.cards.get(&new) {
-                motion.fade(&card.caption.visual.cast()?, 1.0, timing::FOCUS)?;
-            }
+        let slots = slots(layout, shape);
+        let at = focused.map(|new| (px(slots.left + new as f32 * slots.pitch), 0.0));
+        self.rings.show(motion, at)?;
+        if let Some(card) = focused.and_then(|new| self.cards.get(&new)) {
+            card.set_focused(motion, true)?;
         }
         self.focused = focused;
         Ok(())
-    }
-}
-
-impl CardView {
-    fn new(
-        gfx: &Graphics,
-        layout: &Layout,
-        scale: f32,
-        slots: &Slots,
-        card: &Card,
-    ) -> Result<Self> {
-        let px = |epx: f32| (epx * scale).round();
-        let (width, height) = (px(slots.width), px(slots.height));
-        let visual = gfx.compositor.CreateContainerVisual()?;
-        let art = gfx.compositor.CreateContainerVisual()?;
-        art.SetSize(Vector2 {
-            X: width,
-            Y: height,
-        })?;
-        art.SetClip(&gfx.rounded_clip(width, height, px(slots.radius))?)?;
-        art.Children()?
-            .InsertAtBottom(&gfx.fill(color::PANEL, width, height)?)?;
-        if let Some(progress) = card.progress {
-            let inset = px(layout.gap_m);
-            let (track, bar) = (width - 2.0 * inset, px(layout.progress_height));
-            for (fill, wide) in [
-                (color::TRACK, track),
-                (color::ACCENT, (track * progress.clamp(0.0, 1.0)).round()),
-            ] {
-                let part = gfx.fill(fill, wide, bar)?;
-                part.SetClip(&gfx.rounded_clip(wide, bar, bar / 2.0)?)?;
-                part.SetOffset(point(inset, height - inset))?;
-                art.Children()?.InsertAtTop(&part)?;
-            }
-        }
-        visual.Children()?.InsertAtTop(&art)?;
-        let caption = gfx.text(&Text {
-            text: &card.title,
-            font: Font::Regular,
-            size: layout.body.size * scale,
-            line: px(layout.body.line),
-            color: color::PRIMARY,
-            max_width: width,
-            max_lines: 1,
-            spacing: 0.0,
-        })?;
-        caption.place(0.0, height + px(layout.gap_s))?;
-        caption.visual.SetOpacity(color::TERTIARY_OPACITY)?;
-        visual.Children()?.InsertAtTop(&caption.visual)?;
-        Ok(Self {
-            visual,
-            art,
-            picture: None,
-            caption,
-            request: None,
-        })
     }
 }
 
