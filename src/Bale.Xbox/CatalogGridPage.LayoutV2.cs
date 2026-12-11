@@ -35,7 +35,7 @@ public sealed partial class CatalogGridPage
         var controls = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = tokens.GapSmall,
+            // No Spacing: it also counts collapsed children, which pushed the pills off the content's right edge.
             VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(controls, 1);
@@ -61,7 +61,7 @@ public sealed partial class CatalogGridPage
         title.Children.Add(_alignedCount);
         titleLine.Children.Add(title);
 
-        ToolbarSlot.Margin = new Thickness(0);
+        ToolbarSlot.Margin = new Thickness(tokens.GapSmall, 0, 0, 0);
         PersonalMediaKinds.Margin = new Thickness(0);
         foreach (var button in new[] { PersonalMovies, PersonalTvShows })
             LayoutV2Pill.Attach(button, V2PillTemplateSource.Template);

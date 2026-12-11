@@ -42,15 +42,22 @@ public sealed partial class LibraryBrowseToolbar : UserControl
         foreach (var button in new[] { SortButton, FilterButton, ClearButton })
         {
             if (button.Content is not StackPanel row) continue;
-            row.Spacing = LayoutV2.Tokens.GapSmall;
+            // As above: the collapsed filter badge would leave a gap at the pill's right end.
+            row.Spacing = 0;
             foreach (var icon in row.Children.OfType<Viewbox>())
+            {
                 icon.Width = icon.Height = LayoutV2.Tokens.ButtonIconSize;
+                icon.Margin = new Thickness(0, 0, LayoutV2.Tokens.GapSmall, 0);
+            }
         }
         var template = V2PillTemplateSource.Template;
         LayoutV2Pill.Attach(SortButton, template, SortLabel, SortDirection);
         _filterPill = LayoutV2Pill.Attach(FilterButton, template, FilterLabel);
         LayoutV2Pill.Attach(ClearButton, template, ClearLabel);
         _jumpPill = LayoutV2Pill.Attach(JumpButton, template, JumpLabel);
+        // After Attach, which sets the labels' margins.
+        SortDirection.Margin = SortDirection.Margin with { Left = LayoutV2.Tokens.GapSmall };
+        FilterBadge.Margin = new Thickness(LayoutV2.Tokens.GapSmall, 0, 0, 0);
     }
 
     internal Control JumpFocusTarget => JumpButton;
