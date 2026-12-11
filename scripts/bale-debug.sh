@@ -79,6 +79,7 @@
 #   scripts/bale-debug.sh rusthttp               Rust HTTP spike: download the speed probe with bale_core's Rust HTTP/TLS stack for 10 s (JSON report)
 #   scripts/bale-debug.sh fetchbench [blocks]     Rust HTTP spike: while an original plays, 1 MiB range fetches (3 in flight) via C# then Rust then Rust then C#; latency summary
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
+#   scripts/bale-debug.sh rust-landing [on|off|stats] Home, a library's Recommended and For You drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-grid [on|off|stats] History, Watchlist, Favorites, Explore all, Collections, Library Browse drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh gc                     GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 #   scripts/bale-debug.sh gc latency <batch|interactive|sustained|default>  change latency app-wide now; default restores the saved pre-playback mode; playback acquires sustained automatically
@@ -889,6 +890,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/rust-grid"
     else
       curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-grid?mode=$2"
+    fi
+    ;;
+  rust-landing)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-landing [on|off|stats]' >&2
+      exit 2
+    fi
+    if [[ "${2-stats}" == stats ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/rust-landing"
+    else
+      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-landing?mode=$2"
     fi
     ;;
   gc)

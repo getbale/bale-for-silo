@@ -48,6 +48,9 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-grid on          # the grid pages open as RustGridPage (drawn by native/bale-ui, real data and artwork) instead of CatalogGridPage: History, Watchlist and Favorites (profile menu and For You's saved lists, with Sort/Filter pills whose panels stay XAML), Explore all, a Collection, a library's Collections (shelves) and a library's Browse (A–Z column drawn by Rust); kept across starts, off by default; takes effect on the next open
 ./scripts/bale-debug.sh rust-grid off         # back to the XAML grid
 ./scripts/bale-debug.sh rust-grid [stats]     # the switch + the open page's JSON (kind "grid": cards, pictures held, GPU memory) + app memory and handles; open/leave a grid page repeatedly to look for leaks
+./scripts/bale-debug.sh rust-landing on       # Home, a library's Recommended and For You open as RustLandingPage (hero, rows, Explore all, collection cards drawn by native/bale-ui; top bar, Back and Detail as BrowsePage) instead of BrowsePage; kept across starts, off by default; takes effect on the next tab change. Not there yet: the card menu
+./scripts/bale-debug.sh rust-landing off      # back to BrowsePage
+./scripts/bale-debug.sh rust-landing [stats]  # the switch + the open page's JSON (kind "landing": rows, hero, pictures and backdrops held, GPU memory) + app memory and handles
 ./scripts/bale-debug.sh targets               # controls goto can reach
 ./scripts/bale-debug.sh tree                  # visible element tree with bounds
 ./scripts/xbox-screenshot.sh out.png          # what's on the TV

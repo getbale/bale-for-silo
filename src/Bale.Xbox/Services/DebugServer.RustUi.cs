@@ -18,6 +18,14 @@ internal sealed partial class DebugServer
         return (status, "rust-grid: " + (DebugRustGrid.Enabled ? "on" : "off") + "\n" + body);
     }
 
+    private const string RustLandingUsage = "usage: GET /rust-landing or POST /rust-landing?mode={on|off}\n";
+
+    private static async Task<(string Status, string Body)> RustLandingStatsAsync()
+    {
+        var (status, body) = await RustHomeStatsAsync();
+        return (status, "rust-landing: " + (DebugRustLanding.Enabled ? "on" : "off") + "\n" + body);
+    }
+
     private static async Task<(string Status, string Body)> RustHomeStatsAsync()
     {
         var stats = await OnFfmpegUiAsync(() =>
