@@ -107,7 +107,7 @@ public class ShowAudiobooksTests
     public void TheShellFiltersItsTabsAndRefiltersOnTheWayBackFromSettings()
     {
         var code = Read("ShellPage.cs.txt");
-        var show = Section(code, "private void ShowRootTabs(", "private async Task LoadProfileSubtitleAsync(");
+        var show = Section(code, "private void ShowRootTabs(", "private async Task RefreshProfileRowAsync(");
         Assert.Contains("LibraryTabs.Visible(", show);
         Assert.Contains("Tabs.ItemsSource = _tabs.ToList();", show);
         var navigated = Section(code, "protected override async void OnNavigatedTo(", "private void ShowRootTabs(");

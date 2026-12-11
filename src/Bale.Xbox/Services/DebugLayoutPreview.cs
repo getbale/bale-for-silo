@@ -84,8 +84,6 @@ internal static class DebugLayoutPreview
                 Override("SkylineSafeXAuth", auth);
                 Override("SkylineSafeXPushed", pushed);
                 Override("SkylineTopBarInset", new Thickness(chrome, 28, chrome, 0));
-                OverrideInset("SkylineProfilePanelInset", new Thickness(0, 66, chrome, 0),
-                    typeof(SkylinePanel), FrameworkElement.MarginProperty, "SkylineProfilePanelStyle");
 
                 OverrideInset("SkylineBrowseRailInset", new Thickness(chrome, 7, content, 7),
                     typeof(ListView), RailLayout.ContentInsetProperty, "SkylineBrowseRailStyle");

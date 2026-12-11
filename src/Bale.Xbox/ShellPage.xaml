@@ -120,79 +120,39 @@
 
     <views:ForYouSelector x:Name="ForYouPanel" Width="230" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" />
 
-    <!-- TvMainShell.kt: no page scrim, and directional focus stays inside this dropdown. -->
-    <controls:SkylinePanel x:Name="ProfilePanel" Style="{StaticResource SkylineProfilePanelStyle}" Visibility="Collapsed">
-      <StackPanel Spacing="2">
-        <Grid Margin="16,6" ColumnSpacing="10">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="32" />
-            <ColumnDefinition Width="*" />
-          </Grid.ColumnDefinitions>
-          <Border Width="32" Height="32" CornerRadius="16" Background="#29FFFFFF">
-            <Grid>
-              <TextBlock x:Name="PanelInitial" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-              <Ellipse x:Name="PanelPicture" Visibility="Collapsed" />
-            </Grid>
-          </Border>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock x:Name="PanelProfileName" FontSize="12.9" LineHeight="15.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="PanelServer" FontSize="11.2" LineHeight="13.8" Foreground="#61EDEDED" TextTrimming="CharacterEllipsis" />
-          </StackPanel>
-        </Grid>
-        <!-- TvMainShell.kt TvProfileDropdown (tvOS / Roku order): no divider under the header; History,
-             Requests, then one divider; Settings, the profile row (Switch / Add / none by profile count),
-             the account row and Sign Out in the destructive red. Watchlist and Favorites live under For You. -->
-        <Button x:Name="HistoryRow" Tag="history" Style="{StaticResource SkylineProfileMenuRowStyle}" Click="OnPersonalListClick" GotFocus="OnProfileRowFocus" LostFocus="OnProfileRowBlur">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Viewbox Style="{StaticResource SkylineProfileMenuIconStyle}"><Path Style="{StaticResource SkylineProfileMenuIconPathStyle}" Data="M13,3 C8.03,3 4,7.03 4,12 H1 L4.89,15.89 L4.96,16.03 L9,12 H6 C6,8.13 9.13,5 13,5 C16.87,5 20,8.13 20,12 C20,15.87 16.87,19 13,19 C11.07,19 9.32,18.21 8.06,16.94 L6.64,18.36 C8.27,19.99 10.51,21 13,21 C17.97,21 22,16.97 22,12 C22,7.03 17.97,3 13,3 Z M12,8 V13 L16.28,15.54 L17,14.33 L13.5,12.25 V8 Z" /></Viewbox>
-            <TextBlock Text="History" Style="{StaticResource SkylineProfileMenuLabelStyle}" />
-          </StackPanel>
-        </Button>
-        <!-- TvMainShell.kt: Requests is a capability-gated profile row immediately after History, not a root tab. -->
-        <Button x:Name="RequestsRow" Style="{StaticResource SkylineProfileMenuRowStyle}" Click="OnRequestsClick" GotFocus="OnProfileRowFocus" LostFocus="OnProfileRowBlur" Visibility="Collapsed">
-          <StackPanel Style="{StaticResource SkylineSettingsProfileMenuContentStyle}">
-            <Viewbox Style="{StaticResource SkylineProfileMenuIconStyle}"><Path Style="{StaticResource SkylineProfileMenuIconPathStyle}" Data="M19,3 H4.99 C3.88,3 3.01,3.9 3.01,5 L3,19 C3,20.1 3.88,21 4.99,21 H19 C20.1,21 21,20.1 21,19 V5 C21,3.9 20.1,3 19,3 Z M19,15 H15 C15,16.66 13.65,18 12,18 C10.35,18 9,16.66 9,15 H5 V5 H19 Z" /></Viewbox>
-            <TextBlock Text="Requests" Style="{StaticResource SkylineProfileMenuLabelStyle}" />
-          </StackPanel>
-        </Button>
-        <Rectangle Height="1" Fill="#1AFFFFFF" Margin="12,4" />
-        <Button x:Name="SettingsRow" Style="{StaticResource SkylineProfileMenuRowStyle}" Click="OnSettingsClick" GotFocus="OnProfileRowFocus" LostFocus="OnProfileRowBlur">
-          <StackPanel Style="{StaticResource SkylineSettingsProfileMenuContentStyle}">
-            <Viewbox Style="{StaticResource SkylineProfileMenuIconStyle}"><Path Style="{StaticResource SkylineProfileMenuIconPathStyle}" Data="M19.43,12.98 C19.47,12.66 19.5,12.34 19.5,12 C19.5,11.66 19.47,11.34 19.43,11.02 L21.54,9.37 L19.54,5.91 L17.05,6.91 C16.54,6.52 15.98,6.19 15.37,5.94 L15,3 H9 L8.63,5.94 C8.02,6.19 7.46,6.52 6.95,6.91 L4.46,5.91 L2.46,9.37 L4.57,11.02 C4.53,11.34 4.5,11.66 4.5,12 C4.5,12.34 4.53,12.66 4.57,12.98 L2.46,14.63 L4.46,18.09 L6.95,17.09 C7.46,17.48 8.02,17.81 8.63,18.06 L9,21 H15 L15.37,18.06 C15.98,17.81 16.54,17.48 17.05,17.09 L19.54,18.09 L21.54,14.63 Z M12,15.5 C10.07,15.5 8.5,13.93 8.5,12 C8.5,10.07 10.07,8.5 12,8.5 C13.93,8.5 15.5,10.07 15.5,12 C15.5,13.93 13.93,15.5 12,15.5 Z" /></Viewbox>
-            <TextBlock Text="Settings" Style="{StaticResource SkylineProfileMenuLabelStyle}" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="SwitchProfileRow" Style="{StaticResource SkylineProfileMenuRowStyle}" Click="OnSwitchProfileClick" GotFocus="OnProfileRowFocus" LostFocus="OnProfileRowBlur">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Viewbox Style="{StaticResource SkylineProfileMenuIconStyle}"><Path Style="{StaticResource SkylineProfileMenuIconPathStyle}" Data="M16,11 C17.66,11 18.99,9.66 18.99,8 C18.99,6.34 17.66,5 16,5 C14.34,5 13,6.34 13,8 C13,9.66 14.34,11 16,11 Z M8,11 C9.66,11 10.99,9.66 10.99,8 C10.99,6.34 9.66,5 8,5 C6.34,5 5,6.34 5,8 C5,9.66 6.34,11 8,11 Z M8,13 C5.67,13 1,14.17 1,16.5 V19 H15 V16.5 C15,14.17 10.33,13 8,13 Z M16,13 C15.71,13 15.38,13.02 15.03,13.05 C16.19,13.89 17,15.02 17,16.5 V19 H23 V16.5 C23,14.17 18.33,13 16,13 Z" /></Viewbox>
-            <TextBlock Text="Switch Profile" Style="{StaticResource SkylineProfileMenuLabelStyle}" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="AddProfileRow" Style="{StaticResource SkylineProfileMenuRowStyle}" Click="OnAddProfileClick" GotFocus="OnProfileRowFocus" LostFocus="OnProfileRowBlur" Visibility="Collapsed">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Viewbox Style="{StaticResource SkylineProfileMenuIconStyle}"><Path Style="{StaticResource SkylineProfileMenuIconPathStyle}" Data="M15,12 C17.21,12 19,10.21 19,8 C19,5.79 17.21,4 15,4 C12.79,4 11,5.79 11,8 C11,10.21 12.79,12 15,12 Z M6,10 V7 H4 V10 H1 V12 H4 V15 H6 V12 H9 V10 Z M15,14 C12.33,14 7,15.34 7,18 V20 H23 V18 C23,15.34 17.67,14 15,14 Z" /></Viewbox>
-            <TextBlock Text="Add Profile" Style="{StaticResource SkylineProfileMenuLabelStyle}" />
-          </StackPanel>
-        </Button>
-        <!-- Multi-account spec §4.3: Change Account (Filled.SwitchAccount) replaces Switch Server. -->
-        <Button x:Name="ChangeAccountRow" Style="{StaticResource SkylineProfileMenuRowStyle}" Click="OnChangeAccountClick" GotFocus="OnProfileRowFocus" LostFocus="OnProfileRowBlur">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Viewbox Style="{StaticResource SkylineProfileMenuIconStyle}"><Path Style="{StaticResource SkylineProfileMenuIconPathStyle}" Data="M4,6 H2 V20 C2,21.1 2.9,22 4,22 H18 V20 H4 Z M20,2 H8 C6.9,2 6,2.9 6,4 V16 C6,17.1 6.9,18 8,18 H20 C21.1,18 22,17.1 22,16 V4 C22,2.9 21.1,2 20,2 Z M14,4 C15.66,4 17,5.34 17,7 C17,8.66 15.66,10 14,10 C12.34,10 11,8.66 11,7 C11,5.34 12.34,4 14,4 Z M20,16 H8 V14.47 C8,11.97 11.97,10.89 14,10.89 C16.03,10.89 20,11.97 20,14.47 Z" /></Viewbox>
-            <TextBlock Text="Change Account" Style="{StaticResource SkylineProfileMenuLabelStyle}" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="SignOutRow" Style="{StaticResource SkylineProfileMenuRowStyle}" Click="OnSignOutClick" GotFocus="OnProfileRowFocus" LostFocus="OnProfileRowBlur">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Viewbox Style="{StaticResource SkylineProfileMenuIconStyle}"><Path Style="{StaticResource SkylineProfileMenuIconPathStyle}" Fill="#FFFF6961" Data="M17,7 L15.59,8.41 L18.17,11 H8 V13 H18.17 L15.59,15.58 L17,17 L22,12 Z M4,5 H12 V3 H4 C2.89,3 2,3.9 2,5 V19 C2,20.1 2.89,21 4,21 H12 V19 H4 Z" /></Viewbox>
-            <TextBlock Text="Sign Out" Style="{StaticResource SkylineProfileMenuLabelStyle}" Foreground="#FFFF6961" />
-          </StackPanel>
-        </Button>
-      </StackPanel>
-    </controls:SkylinePanel>
+    <!-- ui-components.md B.4, Profile menu. No scrim, and directional focus stays inside; sizes come from the layout tokens
+         (ShellPage.Profile.cs). -->
+    <Button x:Name="ProfileRowTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
+    <Grid x:Name="ProfilePanel" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+      <Border x:Name="ProfileShadow" IsHitTestVisible="False"><Rectangle x:Name="ProfileShadowMask" Fill="#FF000000" /></Border>
+      <Border x:Name="ProfileSurface">
+        <StackPanel>
+          <Grid x:Name="ProfileHeader">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Border x:Name="PanelAvatar" Background="#29FFFFFF" VerticalAlignment="Center">
+              <Grid>
+                <TextBlock x:Name="PanelInitial" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Ellipse x:Name="PanelPicture" Visibility="Collapsed" />
+              </Grid>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="PanelProfileName" FontWeight="SemiBold" />
+              <TextBlock x:Name="PanelServer" />
+            </StackPanel>
+          </Grid>
+          <Button x:Name="HistoryRow" Content="History" Click="OnPersonalListClick" Tag="history" />
+          <Button x:Name="RequestsRow" Content="Requests" Click="OnRequestsClick" Visibility="Collapsed" />
+          <Button x:Name="SettingsRow" Content="Settings" Click="OnSettingsClick" />
+          <Button x:Name="SwitchProfileRow" Content="Switch profile" Click="OnSwitchProfileClick" />
+          <Button x:Name="AddProfileRow" Content="Add profile" Click="OnAddProfileClick" Visibility="Collapsed" />
+          <Button x:Name="ChangeAccountRow" Content="Change account" Click="OnChangeAccountClick" />
+          <Button x:Name="SignOutRow" Content="Sign out" Click="OnSignOutClick" />
+        </StackPanel>
+      </Border>
+    </Grid>
 
     <Grid x:Name="CalendarOverlayHost" />
     <controls:OverlayMenuPanel x:Name="ContentCardMenu" />
-    <!-- TvMainShell.kt closes the dropdown before opening the shared TvSignOutDialog.kt modal. -->
     <controls:SignOutDialog x:Name="SignOutPrompt" />
     <controls:SkylineModalDialog x:Name="LandingSynopsisReader" />
     <controls:LeaveDialog x:Name="LeavePromptHost" />

@@ -109,7 +109,6 @@
   <x:Double x:Key="SkylinePickerWidth">380</x:Double>
   <x:Double x:Key="SkylinePickerMaxHeight">460</x:Double>
   <Thickness x:Key="SkylineTopBarInset">48,28,48,0</Thickness>
-  <Thickness x:Key="SkylineProfilePanelInset">0,66,48,0</Thickness>
   <Thickness x:Key="SkylineBrowseRailInset">48,7,48,7</Thickness>
   <x:Double x:Key="SkylineHomePosterWidth">88</x:Double>
   <x:Double x:Key="SkylineHomePosterHeight">132</x:Double>
@@ -499,30 +498,6 @@
     </Setter>
   </Style>
   <Style TargetType="controls:SkylinePanel" BasedOn="{StaticResource SkylinePanelChromeStyle}" />
-
-  <!-- TvMainShell.ProfileDropdownRow: no scrim, 240dp panel, 8dp row corners,
-       15/18sp labels and the official filled Material icons. -->
-  <Style x:Key="SkylineProfilePanelStyle" TargetType="controls:SkylinePanel" BasedOn="{StaticResource SkylinePanelChromeStyle}">
-    <Setter Property="Width" Value="240" /><Setter Property="Margin" Value="{ThemeResource SkylineProfilePanelInset}" />
-    <Setter Property="Padding" Value="0,6" />
-    <Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="VerticalAlignment" Value="Top" />
-  </Style>
-  <Style x:Key="SkylineProfileMenuRowStyle" TargetType="Button" BasedOn="{StaticResource SkylinePanelRowStyle}">
-    <Setter Property="Height" Value="Auto" /><Setter Property="MinHeight" Value="0" />
-    <Setter Property="Padding" Value="12,8" /><Setter Property="Margin" Value="8,0" />
-    <Setter Property="FontSize" Value="12.9" /><Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Foreground" Value="#E6EDEDED" />
-  </Style>
-  <Style x:Key="SkylineProfileMenuLabelStyle" TargetType="TextBlock">
-    <Setter Property="LineHeight" Value="15.48" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineProfileMenuIconStyle" TargetType="Viewbox">
-    <Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineProfileMenuIconPathStyle" TargetType="Path">
-    <Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Fill" Value="#E6EDEDED" />
-  </Style>
 
   <!-- TvSkylineSectionFeed.kt / TvMediaRow.kt: 20dp between cards in every media rail. -->
   <Thickness x:Key="SkylineCardItemGap">0,0,20,0</Thickness>
@@ -3099,9 +3074,6 @@
         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF55575A" Offset="0" /><GradientStop Color="#FF101113" Offset="1" /></LinearGradientBrush>
       </Setter.Value>
     </Setter>
-  </Style>
-  <Style x:Key="SkylineSettingsProfileMenuContentStyle" TargetType="StackPanel">
-    <Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="10" />
   </Style>
   <!-- Requests: TvRequestsPage.kt, TvRequestComponents.kt and TvRequestDetailScreen.kt.
        Geometry is dp 1:1; 14/15.5/18.5sp text is multiplied by TvUiFontScale (.86). -->
