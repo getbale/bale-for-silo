@@ -14,12 +14,16 @@ use windows::UI::Composition::{
 };
 use windows::Win32::Foundation::{HMODULE, POINT};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+    D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT,
+    D2D1_COLOR_F, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
+    D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_BITMAP_PROPERTIES, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-    D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1,
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_PROPERTIES,
+    D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_LINE_JOIN_ROUND, D2D1_STROKE_STYLE_PROPERTIES,
+    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1,
 };
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0};
 use windows::Win32::Graphics::Direct3D11::{
@@ -39,12 +43,12 @@ use windows_numerics::{Matrix3x2, Vector2, Vector3};
 use super::pictures::Pixels;
 use super::system::{GpuMemory, Memory};
 use super::text::{Text, TextEngine};
+use crate::icon::{self, Icon, Segment};
 
 /// A drawing surface shown by one sprite, in physical pixels. `inset`: how far the content's top left is from the
 /// surface's (text has room for overhanging glyphs).
 pub struct Drawn {
     pub visual: SpriteVisual,
-    pub width: i32,
     pub height: i32,
     pub inset: i32,
     surface: CountedSurface,
@@ -56,11 +60,6 @@ impl Drawn {
         let inset = self.inset as f32;
         self.visual
             .SetOffset(point(x.round() - inset, y.round() - inset))
-    }
-
-    /// The content's width, without the surface's room around it.
-    pub fn content_width(&self) -> f32 {
-        (self.width - 2 * self.inset) as f32
     }
 }
 
@@ -165,6 +164,81 @@ impl Graphics {
         })
     }
 
+    /// An icon in a `size` x `size` box.
+    pub fn icon(&self, icon: Icon, size: f32, color: u32) -> Result<Drawn> {
+        let scale = size / icon::GRID;
+        let rgba = rgba(color);
+        let side = size.ceil() as i32;
+        self.draw(side, side, 0, |context| {
+            let at = |p: icon::Point| Vector2 {
+                X: p.x * scale,
+                Y: p.y * scale,
+            };
+            // SAFETY: the context is inside BeginDraw/EndDraw, and every argument outlives its call.
+            unsafe {
+                let factory = context.GetFactory()?;
+                let path = factory.CreatePathGeometry()?;
+                let sink = path.Open()?;
+                for figure in icon.figures() {
+                    sink.BeginFigure(at(figure.start), D2D1_FIGURE_BEGIN_HOLLOW);
+                    for segment in figure.segments {
+                        match segment {
+                            Segment::Line(to) => sink.AddLine(at(to)),
+                            Segment::Cubic(a, b, to) => sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                                point1: at(a),
+                                point2: at(b),
+                                point3: at(to),
+                            }),
+                            Segment::Arc {
+                                radius,
+                                rotation,
+                                large,
+                                clockwise,
+                                to,
+                            } => sink.AddArc(&D2D1_ARC_SEGMENT {
+                                point: at(to),
+                                size: D2D_SIZE_F {
+                                    width: radius.x * scale,
+                                    height: radius.y * scale,
+                                },
+                                rotationAngle: rotation,
+                                sweepDirection: if clockwise {
+                                    D2D1_SWEEP_DIRECTION_CLOCKWISE
+                                } else {
+                                    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE
+                                },
+                                arcSize: if large {
+                                    D2D1_ARC_SIZE_LARGE
+                                } else {
+                                    D2D1_ARC_SIZE_SMALL
+                                },
+                            }),
+                        }
+                    }
+                    sink.EndFigure(if figure.closed {
+                        D2D1_FIGURE_END_CLOSED
+                    } else {
+                        D2D1_FIGURE_END_OPEN
+                    });
+                }
+                sink.Close()?;
+                let pen = factory.CreateStrokeStyle(
+                    &D2D1_STROKE_STYLE_PROPERTIES {
+                        startCap: D2D1_CAP_STYLE_ROUND,
+                        endCap: D2D1_CAP_STYLE_ROUND,
+                        dashCap: D2D1_CAP_STYLE_ROUND,
+                        lineJoin: D2D1_LINE_JOIN_ROUND,
+                        ..Default::default()
+                    },
+                    None,
+                )?;
+                let brush = context.CreateSolidColorBrush(&rgba, None)?;
+                context.DrawGeometry(&path, &brush, icon::STROKE * scale, &pen);
+            }
+            Ok(())
+        })
+    }
+
     /// A decoded picture on a surface of its size.
     pub fn picture(&self, pixels: &Pixels) -> Result<Drawn> {
         let (width, height) = (pixels.width, pixels.height);
@@ -260,7 +334,6 @@ impl Graphics {
         visual.SetBrush(&brush)?;
         Ok(Drawn {
             visual,
-            width,
             height,
             inset,
             surface: counted,

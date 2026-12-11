@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use bale_ui::icon::Icon;
 use bale_ui::win::home::{Card, Content, Row, Shape};
 
 const ROWS: [(&str, Shape); 6] = [
@@ -104,8 +105,15 @@ pub fn home(pictures: &Path) -> Content {
                 cards: (0..CARDS).map(|column| card(row, column, shape)).collect(),
             })
             .collect(),
-        // Search, Home, Movies, TV, Favorites, Calendar.
-        tabs: vec!['S', 'H', 'M', 'T', 'F', 'C'],
+        // Search, Home, Movies, TV, For You, Calendar.
+        tabs: vec![
+            Icon::Search,
+            Icon::House,
+            Icon::Film,
+            Icon::Tv,
+            Icon::Sparkles,
+            Icon::Calendar,
+        ],
         selected_tab: 1,
     }
 }

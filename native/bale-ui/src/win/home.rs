@@ -25,6 +25,7 @@ use super::pictures::Loader;
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
 use super::text::{Font, Text};
 use crate::focus::{Outcome, Page, Zone};
+use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, Slots, TextSize, XBOX, color, scale_for, timing};
 use crate::log;
@@ -65,8 +66,8 @@ pub struct Row {
 #[derive(Clone, Debug)]
 pub struct Content {
     pub rows: Vec<Row>,
-    /// The top bar's tabs: the letter standing for each icon.
-    pub tabs: Vec<char>,
+    /// The top bar's tabs.
+    pub tabs: Vec<Icon>,
     pub selected_tab: usize,
 }
 
@@ -128,7 +129,7 @@ struct RowView {
 
 struct TabView {
     pill: SpriteVisual,
-    letter: Drawn,
+    icon: Drawn,
     cursor: ShapeVisual,
 }
 
@@ -477,22 +478,21 @@ impl HomeView {
         let px = |epx: f32| (epx * scale).round();
         let children = self.root.Children()?;
         let gfx = &self.gfx;
-        let label = |text: &str, font| {
-            gfx.text(&Text {
-                text,
-                font,
-                size: layout.body.size * scale,
-                line: px(layout.bar_height),
-                color: color::PRIMARY,
-                max_width: px(layout.content_right),
-                max_lines: 1,
-                spacing: if text.len() > 1 { 4.0 * scale } else { 0.0 },
-            })
-        };
         let (top, side) = (px(layout.bar_top), px(layout.bar_height));
         let circle = gfx.rounded_clip(side, side, side / 2.0)?;
 
-        let wordmark = label("BALE", Font::Bold)?;
+        let wordmark = gfx.text(&Text {
+            text: "BALE",
+            font: Font::Bold,
+            size: layout.body.size * scale,
+            line: px(layout.bar_height),
+            color: color::PRIMARY,
+            max_width: px(layout.content_right),
+            max_lines: 1,
+            spacing: 4.0 * scale,
+        })?;
+        let icon_size = px(layout.top_bar_icon);
+        let icon_inset = ((side - icon_size) / 2.0).round();
         wordmark.place(px(layout.content_left), top)?;
         children.InsertAtTop(&wordmark.visual)?;
 
@@ -500,15 +500,15 @@ impl HomeView {
         let group = count * layout.bar_height + (count - 1.0).max(0.0) * layout.gap_s;
         let mut left = (layout.platform.width - group) / 2.0;
         let mut tabs = Vec::new();
-        for (index, letter) in self.content.tabs.iter().enumerate() {
+        for (index, &icon) in self.content.tabs.iter().enumerate() {
             let x = px(left);
             let pill = gfx.fill(color::BAR_PILL, side, side)?;
             pill.SetClip(&circle)?;
             pill.SetOffset(point(x, top))?;
             children.InsertAtTop(&pill)?;
-            let letter = label(letter.encode_utf8(&mut [0; 4]), Font::Semibold)?;
-            letter.place(x + (side - letter.content_width()) / 2.0, top)?;
-            children.InsertAtTop(&letter.visual)?;
+            let icon = gfx.icon(icon, icon_size, color::PRIMARY)?;
+            icon.place(x + icon_inset, top + icon_inset)?;
+            children.InsertAtTop(&icon.visual)?;
             if index == self.content.selected_tab {
                 // The current page's accent bar: as wide as the icon's ink, between it and the pill's bottom.
                 let (width, height) = (
@@ -527,22 +527,18 @@ impl HomeView {
             cursor.SetOffset(point(x, top))?;
             cursor.SetOpacity(0.0)?;
             children.InsertAtTop(&cursor)?;
-            tabs.push(TabView {
-                pill,
-                letter,
-                cursor,
-            });
+            tabs.push(TabView { pill, icon, cursor });
             left += layout.bar_height + layout.gap_s;
         }
 
-        // The profile button: a plain circle here.
+        // The profile button: there is no avatar here.
         let x = px(layout.content_right) - side;
         let pill = gfx.fill(color::BAR_PILL, side, side)?;
         pill.SetClip(&circle)?;
         pill.SetOffset(point(x, top))?;
         children.InsertAtTop(&pill)?;
-        let profile = label("P", Font::Semibold)?;
-        profile.place(x + (side - profile.content_width()) / 2.0, top)?;
+        let profile = gfx.icon(Icon::User, icon_size, color::PRIMARY)?;
+        profile.place(x + icon_inset, top + icon_inset)?;
         children.InsertAtTop(&profile.visual)?;
         Ok(Bar {
             tabs,
@@ -1090,10 +1086,10 @@ impl Bar {
                 (false, true) => 0.70,
                 (false, false) => 0.35,
             };
-            let letter = if current || focused { 1.0 } else { 0.35 };
+            let ink = if current || focused { 1.0 } else { 0.35 };
             let cursor = f32::from(u8::from(focused && index == page.tab()));
             motion.fade(&tab.pill.cast()?, pill, timing::BAR)?;
-            motion.fade(&tab.letter.visual.cast()?, letter, timing::BAR)?;
+            motion.fade(&tab.icon.visual.cast()?, ink, timing::BAR)?;
             motion.fade(&tab.cursor.cast()?, cursor, timing::FOCUS)?;
         }
         Ok(())
