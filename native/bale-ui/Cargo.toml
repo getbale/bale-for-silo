@@ -1,0 +1,38 @@
+[package]
+name = "bale-ui"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "Bale's Rust UI library: pure layout and focus models, and a Windows.UI.Composition backend"
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62.2"
+windows-future = "0.3.2"
+windows-numerics = "0.3.1"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62.2"
+features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Graphics",
+    "Graphics_DirectX",
+    "System",
+    "UI",
+    "UI_Composition",
+    "UI_Core",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Imaging",
+    "Win32_System_Com",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_WinRT_Composition",
+]

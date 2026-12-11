@@ -1,0 +1,206 @@
+//! Text layout with DirectWrite in physical pixels: Inter and Inter Tight from the package, and the system's own
+//! fonts for the scripts they lack (a text format with a private collection still falls back to the system's).
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::Path;
+
+use windows::Win32::Graphics::DirectWrite::{
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT, DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+    DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
+    DWRITE_TEXT_RANGE, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+    DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP, DWriteCreateFactory, IDWriteFactory5,
+    IDWriteFontCollection, IDWriteTextFormat, IDWriteTextLayout, IDWriteTextLayout1,
+};
+use windows_core::{HSTRING, Interface, Result, h};
+
+use crate::log;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Font {
+    Regular,
+    Semibold,
+    Bold,
+    /// Inter Tight Black: a hero title without logo art.
+    Title,
+}
+
+/// A piece of text to draw; sizes in physical pixels.
+#[derive(Clone, Copy, Debug)]
+pub struct Text<'a> {
+    pub text: &'a str,
+    pub font: Font,
+    pub size: f32,
+    pub line: f32,
+    pub color: u32,
+    /// The widest it may be; longer text ends in an ellipsis on its last line.
+    pub max_width: f32,
+    pub max_lines: u32,
+    /// Extra space after each character.
+    pub spacing: f32,
+}
+
+struct Family {
+    collection: IDWriteFontCollection,
+    name: HSTRING,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct FormatKey {
+    font: Font,
+    size: u32,
+    line: u32,
+    wraps: bool,
+    right_to_left: bool,
+}
+
+pub struct TextEngine {
+    factory: IDWriteFactory5,
+    inter: Family,
+    tight: Family,
+    formats: RefCell<HashMap<FormatKey, IDWriteTextFormat>>,
+}
+
+impl TextEngine {
+    pub fn new(fonts: &Path) -> Result<Self> {
+        // SAFETY: creates the process's shared factory.
+        let factory: IDWriteFactory5 = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? };
+        Ok(Self {
+            inter: load(&factory, &fonts.join("InterVariable.ttf"))?,
+            tight: load(&factory, &fonts.join("InterTight-Black.ttf"))?,
+            factory,
+            formats: RefCell::default(),
+        })
+    }
+
+    /// The laid out text and its size in whole pixels.
+    pub fn layout(&self, text: &Text) -> Result<(IDWriteTextLayout, i32, i32)> {
+        let units: Vec<u16> = text.text.encode_utf16().collect();
+        let format = self.format(text)?;
+        let max_height = text.line * text.max_lines as f32;
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        // SAFETY: the slices and the metrics live through the calls.
+        let layout = unsafe {
+            let layout =
+                self.factory
+                    .CreateTextLayout(&units, &format, text.max_width, max_height)?;
+            if text.spacing != 0.0 {
+                let all = DWRITE_TEXT_RANGE {
+                    startPosition: 0,
+                    length: units.len() as u32,
+                };
+                layout.cast::<IDWriteTextLayout1>()?.SetCharacterSpacing(
+                    0.0,
+                    text.spacing,
+                    0.0,
+                    all,
+                )?;
+            }
+            layout.GetMetrics(&mut metrics)?;
+            layout
+        };
+        let lines = metrics.lineCount.clamp(1, text.max_lines);
+        let width = (metrics.left + metrics.width).clamp(1.0, text.max_width);
+        Ok((
+            layout,
+            width.ceil() as i32,
+            (lines as f32 * text.line).ceil() as i32,
+        ))
+    }
+
+    fn format(&self, text: &Text) -> Result<IDWriteTextFormat> {
+        let key = FormatKey {
+            font: text.font,
+            size: text.size.to_bits(),
+            line: text.line.to_bits(),
+            wraps: text.max_lines > 1,
+            right_to_left: starts_right_to_left(text.text),
+        };
+        if let Some(format) = self.formats.borrow().get(&key) {
+            return Ok(format.clone());
+        }
+        let (family, weight) = match text.font {
+            Font::Regular => (&self.inter, 400),
+            Font::Semibold => (&self.inter, 600),
+            Font::Bold => (&self.inter, 700),
+            Font::Title => (&self.tight, 900),
+        };
+        // Inter's ascent and descent (ui-tokens.yaml tokens.inter): the line box is centred on them.
+        const ASCENT: f32 = 1984.0 / 2048.0;
+        const DESCENT: f32 = 494.0 / 2048.0;
+        let baseline = (text.line + (ASCENT - DESCENT) * text.size) / 2.0;
+        // SAFETY: every argument lives through the calls.
+        let format = unsafe {
+            let format = self.factory.CreateTextFormat(
+                &family.name,
+                &family.collection,
+                DWRITE_FONT_WEIGHT(weight),
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                text.size,
+                h!("en-US"),
+            )?;
+            format.SetLineSpacing(
+                DWRITE_LINE_SPACING_METHOD_UNIFORM,
+                text.line,
+                baseline.round(),
+            )?;
+            format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+            format.SetWordWrapping(if key.wraps {
+                DWRITE_WORD_WRAPPING_WRAP
+            } else {
+                DWRITE_WORD_WRAPPING_NO_WRAP
+            })?;
+            if key.right_to_left {
+                // Read from the right, but kept on the left edge its card or line starts on.
+                format.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
+                format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
+            }
+            let trimming = DWRITE_TRIMMING {
+                granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+                ..Default::default()
+            };
+            let ellipsis = self.factory.CreateEllipsisTrimmingSign(&format)?;
+            format.SetTrimming(&trimming, &ellipsis)?;
+            format
+        };
+        self.formats.borrow_mut().insert(key, format.clone());
+        Ok(format)
+    }
+}
+
+/// Whether the first letter with a direction is Hebrew, Arabic or a related script's.
+fn starts_right_to_left(text: &str) -> bool {
+    text.chars()
+        .find(|c| c.is_alphabetic())
+        .is_some_and(|c| matches!(c as u32, 0x590..=0x8FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFC))
+}
+
+fn load(factory: &IDWriteFactory5, path: &Path) -> Result<Family> {
+    // SAFETY: the path string lives through the call; the rest are calls on live interfaces.
+    unsafe {
+        let file = factory.CreateFontFileReference(&HSTRING::from(path.as_os_str()), None)?;
+        let builder = factory.CreateFontSetBuilder()?;
+        builder.AddFontFile(&file)?;
+        let collection: IDWriteFontCollection = factory
+            .CreateFontCollectionFromFontSet(&builder.CreateFontSet()?)?
+            .cast()?;
+        // The file's name table says what the family is called; a variable font's optical sizes may add a second
+        // family, whose name is longer.
+        let mut names = Vec::new();
+        for index in 0..collection.GetFontFamilyCount() {
+            let strings = collection.GetFontFamily(index)?.GetFamilyNames()?;
+            let mut name = vec![0u16; strings.GetStringLength(0)? as usize + 1];
+            strings.GetString(0, &mut name)?;
+            name.pop();
+            names.push(HSTRING::from_wide(&name));
+        }
+        log::write(&format!("font {:?}: {names:?}", path.file_name()));
+        let name = names
+            .into_iter()
+            .min_by_key(|name| name.len())
+            .ok_or_else(windows_core::Error::empty)?;
+        Ok(Family { collection, name })
+    }
+}

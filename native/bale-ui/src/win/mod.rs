@@ -1,0 +1,10 @@
+//! The Windows backend: Windows.UI.Composition visuals, Direct2D/DirectWrite text and WIC pictures.
+
+mod gfx;
+pub mod home;
+mod motion;
+mod pictures;
+mod system;
+mod text;
+
+pub use system::{GpuMemory, Memory, UiThread, end_process, ms_since_process_start};

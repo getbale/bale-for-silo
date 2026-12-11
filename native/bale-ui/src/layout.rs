@@ -1,0 +1,306 @@
+//! Sizes and places of the TV surface in epx (960x540 canvas), derived from the platform inputs with the formulas of
+//! docs/ui/ui-tokens.yaml. The tests compare them with docs/ui/tokens/ui-tokens.xbox.json's numbers.
+
+/// The platform inputs (ui-tokens.md §2.1): canvas, title-safe insets and rounding step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Platform {
+    pub width: f32,
+    pub height: f32,
+    pub safe_side: f32,
+    pub safe_top: f32,
+    pub step: f32,
+}
+
+pub const XBOX: Platform = Platform {
+    width: 960.0,
+    height: 540.0,
+    safe_side: 48.0,
+    safe_top: 27.0,
+    step: 0.5,
+};
+
+/// A font size and its line height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextSize {
+    pub size: f32,
+    pub line: f32,
+}
+
+/// The slot grid of one card kind (§2.3 rule 2) and its art height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slots {
+    pub count: usize,
+    pub width: f32,
+    pub height: f32,
+    pub pitch: f32,
+    pub left: f32,
+    pub radius: f32,
+}
+
+/// A vertical band: top and bottom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Band {
+    pub top: f32,
+    pub bottom: f32,
+}
+
+impl Band {
+    pub fn height(&self) -> f32 {
+        self.bottom - self.top
+    }
+}
+
+/// The backdrop's frame and scrim stops (B.1 item 3).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Backdrop {
+    pub left: f32,
+    pub width: f32,
+    pub height: f32,
+    pub middle_x: f32,
+    pub clear_x: f32,
+    pub clear_y: f32,
+    pub row_y: f32,
+}
+
+/// Every size the Home page reads, in epx.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Layout {
+    pub platform: Platform,
+    pub gap_s: f32,
+    pub gap_m: f32,
+    pub gap_l: f32,
+    pub caption: TextSize,
+    pub body: TextSize,
+    pub heading: TextSize,
+    pub bar_height: f32,
+    pub focus_line: f32,
+    pub focus_offset: f32,
+    pub focus_reach: f32,
+    pub safe_left: f32,
+    pub safe_right: f32,
+    pub safe_bottom: f32,
+    pub content_left: f32,
+    pub content_right: f32,
+    pub poster: Slots,
+    pub wide: Slots,
+    pub heading_to_art: f32,
+    pub first_row_line: f32,
+    pub bar_top: f32,
+    pub logo: Band,
+    pub metadata: Band,
+    pub synopsis: Band,
+    pub details: Band,
+    pub synopsis_width: f32,
+    pub logo_width: f32,
+    pub backdrop: Backdrop,
+    pub progress_height: f32,
+    pub top_bar_cursor: f32,
+    pub top_bar_mark_height: f32,
+    pub top_bar_icon: f32,
+}
+
+impl Layout {
+    pub fn new(p: Platform) -> Self {
+        let snap = |x: f32| (x / p.step + 0.001).floor() * p.step;
+        let unit = p.height / 270.0;
+        let u = |n: f32| snap(n * unit);
+        let snap_unit = |x: f32| snap((x / unit).floor() * unit);
+
+        let (gap_s, gap_m, gap_l) = (u(4.0), u(8.0), u(12.0));
+        let text = |size: f32, line: f32| TextSize {
+            size: u(size),
+            line: u(line),
+        };
+        let (caption, body, heading) = (text(5.0, 8.0), text(6.0, 8.0), text(8.0, 10.0));
+        let bar_height = u(14.0);
+        let (focus_line, focus_offset) = (u(1.0), u(2.0));
+        let focus_reach = focus_line + focus_offset;
+        let safe_left = snap(p.safe_side);
+        let safe_right = snap(p.width - p.safe_side);
+        let safe_bottom = snap(p.height - p.safe_top);
+        let content_left = safe_left + focus_reach;
+        let content_right = safe_right - focus_reach;
+        let content = content_right - content_left;
+
+        let fit = |min: f32, aspect: f32, radius: f32| {
+            let count = ((content + gap_m) / (u(min) + gap_m)).floor();
+            let width = snap((content - (count - 1.0) * gap_m) / count);
+            let spare = content - count * width - (count - 1.0) * gap_m;
+            Slots {
+                count: count as usize,
+                width,
+                height: snap(width / aspect),
+                pitch: width + gap_m,
+                left: content_left + snap(spare / 2.0),
+                radius: u(radius),
+            }
+        };
+        let poster = fit(44.0, 2.0 / 3.0, 3.0);
+        let wide = fit(96.0, 16.0 / 9.0, 6.0);
+
+        let heading_to_art = heading.line + gap_m;
+        let under_art = gap_s + body.line;
+        let episodes = bar_height + gap_m + wide.height + under_art;
+        let cast = heading_to_art + snap_unit(poster.width) + under_art + caption.line;
+        let tallest = [poster.height, wide.height]
+            .map(|art| heading_to_art + art + under_art)
+            .into_iter()
+            .chain([episodes, cast])
+            .fold(0.0, f32::max);
+        let first_row_line = safe_bottom - tallest;
+
+        // B.1: each band ends above the next band down; the button band stays empty on landings.
+        let band = |bottom: f32, height: f32| Band {
+            top: bottom - height,
+            bottom,
+        };
+        let bar_top = snap(p.safe_top);
+        let buttons = band(first_row_line - gap_l, u(20.0));
+        let details = band(buttons.top - gap_m, body.line);
+        let synopsis = band(details.top - gap_s, 2.0 * body.line);
+        let metadata = band(synopsis.top - gap_s, body.line);
+        let logo_bottom = metadata.top - gap_m;
+        let room = logo_bottom - (bar_top + bar_height) - gap_m;
+        let logo = band(logo_bottom, snap_unit(room.clamp(0.0, u(40.0))));
+
+        let backdrop_left = content_left + snap(content / 4.0);
+        Self {
+            platform: p,
+            gap_s,
+            gap_m,
+            gap_l,
+            caption,
+            body,
+            heading,
+            bar_height,
+            focus_line,
+            focus_offset,
+            focus_reach,
+            safe_left,
+            safe_right,
+            safe_bottom,
+            content_left,
+            content_right,
+            poster,
+            wide,
+            heading_to_art,
+            first_row_line,
+            bar_top,
+            logo,
+            metadata,
+            synopsis,
+            details,
+            synopsis_width: snap(content / 2.0),
+            logo_width: snap(content * 0.4),
+            backdrop: Backdrop {
+                left: backdrop_left,
+                width: p.width - backdrop_left,
+                height: first_row_line + 4.0 * gap_m,
+                middle_x: content_left + snap(content / 2.0),
+                clear_x: content_left + snap(3.0 * content / 4.0),
+                clear_y: details.top,
+                row_y: first_row_line,
+            },
+            progress_height: u(1.5),
+            top_bar_cursor: u(1.0),
+            top_bar_mark_height: u(0.75),
+            top_bar_icon: u(8.0),
+        }
+    }
+
+    /// A row's height from its heading to the end of its card titles.
+    pub fn row_height(&self, slots: &Slots) -> f32 {
+        self.heading_to_art + slots.height + self.gap_s + self.body.line
+    }
+}
+
+/// Physical pixels per epx for a window, letterboxing nothing: the smaller of the two ratios.
+pub fn scale_for(window_px: (f32, f32), platform: &Platform) -> f32 {
+    (window_px.0 / platform.width)
+        .min(window_px.1 / platform.height)
+        .max(0.1)
+}
+
+/// Colours, as 0xAARRGGBB (ui-tokens.yaml `colors`).
+pub mod color {
+    pub const PAGE: u32 = 0xFF0C_0D10;
+    pub const PRIMARY: u32 = 0xFFFF_FFFF;
+    pub const SECONDARY: u32 = 0xFFD6_D6D6;
+    pub const QUATERNARY: u32 = 0xFF8A_8E96;
+    pub const PANEL: u32 = 0xFF1C_1E23;
+    pub const BAR_PILL: u32 = 0xFF2A_2C31;
+    pub const ACCENT: u32 = 0xFF2B_B3E8;
+    /// Progress track: white 30 % (the approved Home render).
+    pub const TRACK: u32 = 0x4DFF_FFFF;
+    /// The tertiary text colour (#C8CCD2) as white over the page: card titles at rest are the white text's surface
+    /// at this opacity, so focus needs no second surface.
+    pub const TERTIARY_OPACITY: f32 = 0.78;
+    pub const SCRIM_MIDDLE: f32 = 0.60;
+    pub const SCRIM_ROW: f32 = 0.85;
+
+    /// `color` at `alpha` (0 to 1).
+    pub fn with_alpha(color: u32, alpha: f32) -> u32 {
+        let alpha = (alpha.clamp(0.0, 1.0) * 255.0).round() as u32;
+        (color & 0x00FF_FFFF) | (alpha << 24)
+    }
+}
+
+/// Times in milliseconds (behavior-spec §11).
+pub mod timing {
+    /// TM-1: focus visual change.
+    pub const FOCUS: u64 = 120;
+    /// TM-2: rail and page scroll, ease-out cubic.
+    pub const SCROLL: u64 = 250;
+    /// TM-3: held-direction pace.
+    pub const HOLD_PACE: u64 = 250;
+    /// TM-5: focus rest before the hero changes.
+    pub const HERO_DWELL: u64 = 150;
+    /// TM-13: top bar rest to focused.
+    pub const BAR: u64 = 150;
+    /// Backdrop crossfade (today's Bale, MaskedArt.Fade).
+    pub const BACKDROP: u64 = 500;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xbox_matches_the_committed_tokens() {
+        let l = Layout::new(XBOX);
+        assert_eq!((l.content_left, l.content_right), (54.0, 906.0));
+        assert_eq!((l.poster.count, l.poster.width), (8, 92.5));
+        assert_eq!((l.poster.height, l.poster.pitch), (138.5, 108.5));
+        assert_eq!((l.wide.count, l.wide.width), (4, 201.0));
+        assert_eq!((l.wide.height, l.wide.pitch), (113.0, 217.0));
+        assert_eq!((l.poster.left, l.wide.left), (54.0, 54.0));
+        assert_eq!((l.poster.radius, l.wide.radius), (6.0, 12.0));
+        assert_eq!(l.heading_to_art, 36.0);
+        assert_eq!(l.first_row_line, 314.5);
+        assert_eq!((l.logo.top, l.logo.bottom), (72.5, 138.5));
+        assert_eq!((l.metadata.top, l.metadata.bottom), (154.5, 170.5));
+        assert_eq!((l.synopsis.top, l.synopsis.bottom), (178.5, 210.5));
+        assert_eq!((l.details.top, l.details.bottom), (218.5, 234.5));
+        assert_eq!((l.synopsis_width, l.logo_width), (426.0, 340.5));
+        assert_eq!((l.backdrop.left, l.backdrop.width), (267.0, 693.0));
+        assert_eq!((l.backdrop.height, l.backdrop.clear_y), (378.5, 218.5));
+        assert_eq!((l.backdrop.middle_x, l.backdrop.clear_x), (480.0, 693.0));
+        assert_eq!(l.row_height(&l.poster), 198.5);
+        assert_eq!(l.row_height(&l.wide), 173.0);
+        assert_eq!(l.progress_height, 3.0);
+        assert_eq!(l.top_bar_mark_height, 1.5);
+    }
+
+    #[test]
+    fn scale_follows_the_window() {
+        assert_eq!(scale_for((1920.0, 1080.0), &XBOX), 2.0);
+        assert_eq!(scale_for((3840.0, 2160.0), &XBOX), 4.0);
+        assert_eq!(scale_for((1920.0, 1200.0), &XBOX), 2.0);
+    }
+
+    #[test]
+    fn alpha_replaces_the_top_byte() {
+        assert_eq!(color::with_alpha(0xFF0C_0D10, 0.0), 0x000C_0D10);
+        assert_eq!(color::with_alpha(0x000C_0D10, 1.0), 0xFF0C_0D10);
+    }
+}

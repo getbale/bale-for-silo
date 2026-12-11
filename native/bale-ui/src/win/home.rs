@@ -1,0 +1,1104 @@
+//! The Home page: a top bar, the hero of the focused card and a stack of rails. It draws what `focus::Page` says and
+//! keeps visuals and surfaces only for the rows and cards near focus ([`Page::realised_rows`], [`Rail::realised`]).
+//!
+//! There is one view, owned by the UI thread ([`install`], [`with`]), because the callbacks the system takes (timers,
+//! animation ends, dispatched work) must be `Send` and so cannot hold it.
+//!
+//! [`Rail::realised`]: crate::rail::Rail::realised
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use windows::Foundation::TypedEventHandler;
+use windows::System::{DispatcherQueue, DispatcherQueueTimer};
+use windows::UI::Composition::{
+    CompositionScopedBatch, Compositor, ContainerVisual, ShapeVisual, SpriteVisual, Visual,
+};
+use windows_core::{Interface, Result};
+use windows_numerics::Vector2;
+
+use super::gfx::{Drawn, Graphics, point};
+use super::motion::Motion;
+use super::pictures::Loader;
+use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
+use super::text::{Font, Text};
+use crate::focus::{Outcome, Page, Zone};
+use crate::input::Action;
+use crate::layout::{Layout, Slots, TextSize, XBOX, color, scale_for, timing};
+use crate::log;
+
+/// The UI thread's share of a turn given to uploading pictures before input gets another look.
+const UPLOAD_BUDGET: Duration = Duration::from_millis(4);
+/// The hero title's size on landings (Inter Tight Black, two lines in the logo slot).
+const TITLE: TextSize = TextSize {
+    size: 28.0,
+    line: 32.0,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Poster,
+    Wide,
+}
+
+#[derive(Clone, Debug)]
+pub struct Card {
+    pub title: String,
+    pub metadata: String,
+    pub synopsis: String,
+    pub cast: String,
+    pub picture: PathBuf,
+    pub backdrop: PathBuf,
+    /// Watched share, 0 to 1.
+    pub progress: Option<f32>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub title: String,
+    pub shape: Shape,
+    pub cards: Vec<Card>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Content {
+    pub rows: Vec<Row>,
+    /// The top bar's tabs: the letter standing for each icon.
+    pub tabs: Vec<char>,
+    pub selected_tab: usize,
+}
+
+/// Milestones in milliseconds since the process started.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Startup {
+    pub first_commit: Option<f64>,
+    pub all_pictures: Option<f64>,
+}
+
+/// Where focus and the scroll targets are.
+#[derive(Clone, Debug)]
+pub struct Where {
+    pub zone: Zone,
+    pub row: usize,
+    pub column: usize,
+    pub tab: usize,
+    pub title: String,
+    /// The focused row's and the page's scroll targets, in epx.
+    pub rail_offset: f32,
+    pub page_offset: f32,
+    /// Pictures asked for and not shown yet.
+    pub pending: usize,
+    pub realised_rows: Vec<usize>,
+    pub realised_cards: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Target {
+    Card(usize, usize),
+    Backdrop(usize, usize),
+}
+
+/// Content that crossfades: the newest layer on top, older ones until the fade has ended.
+struct Fading {
+    parent: ContainerVisual,
+    layers: Vec<(u64, ContainerVisual, Vec<Drawn>)>,
+    batch: Option<CompositionScopedBatch>,
+}
+
+struct CardView {
+    visual: ContainerVisual,
+    art: ContainerVisual,
+    picture: Option<Drawn>,
+    caption: Drawn,
+    request: Option<u64>,
+}
+
+struct RowView {
+    visual: ContainerVisual,
+    strip: ContainerVisual,
+    /// Two rings taking turns: the new one fades in while the old one fades out.
+    rings: [ShapeVisual; 2],
+    ring: usize,
+    focused: Option<usize>,
+    cards: BTreeMap<usize, CardView>,
+    _heading: Drawn,
+}
+
+struct TabView {
+    pill: SpriteVisual,
+    letter: Drawn,
+    cursor: ShapeVisual,
+}
+
+struct Bar {
+    tabs: Vec<TabView>,
+    _wordmark: Drawn,
+    _profile: Drawn,
+}
+
+/// The visuals of a page, dropped and rebuilt as one (a resize, a lost device).
+struct Scene {
+    layout: Layout,
+    scale: f32,
+    backdrop: Fading,
+    hero: Fading,
+    rows_scroll: ContainerVisual,
+    rows: BTreeMap<usize, RowView>,
+    bar: Bar,
+    /// The hero's text is for this card.
+    shown: Option<(usize, usize)>,
+    /// The backdrop on its way, and the one it is for.
+    backdrop_request: Option<u64>,
+    backdrop_for: Option<(usize, usize)>,
+}
+
+pub struct HomeView {
+    gfx: Graphics,
+    motion: Motion,
+    loader: Loader,
+    ui: UiThread,
+    content: Content,
+    page: Page,
+    root: ContainerVisual,
+    window: (f32, f32),
+    scene: Option<Scene>,
+    requests: HashMap<u64, Target>,
+    dwell: DispatcherQueueTimer,
+    /// The newest move's animations. When they end, the rows and cards that scrolled away are dropped.
+    move_batch: Option<CompositionScopedBatch>,
+    generation: u64,
+    startup: Startup,
+    pictures_settled: bool,
+    rebuilding: bool,
+}
+
+thread_local! {
+    static VIEW: RefCell<Option<HomeView>> = const { RefCell::new(None) };
+}
+
+/// Makes `view` the page of this thread.
+pub fn install(view: HomeView) {
+    VIEW.set(Some(view));
+}
+
+/// Runs `work` on the page of this thread. A failure is logged, and rebuilds the page when the device is lost.
+pub fn with<R>(what: &str, work: impl FnOnce(&mut HomeView) -> Result<R>) -> Option<R> {
+    VIEW.with(|slot| {
+        let Ok(mut slot) = slot.try_borrow_mut() else {
+            log::write(&format!("{what}: the page is busy"));
+            return None;
+        };
+        let view = slot.as_mut()?;
+        match work(view) {
+            Ok(value) => Some(value),
+            Err(error) => {
+                log::write(&format!("{what} failed: {error}"));
+                view.recover();
+                None
+            }
+        }
+    })
+}
+
+impl HomeView {
+    /// `window`: its size in physical pixels. `fonts`: the folder of the packaged fonts.
+    pub fn new(
+        compositor: &Compositor,
+        root: &ContainerVisual,
+        window: (f32, f32),
+        fonts: &std::path::Path,
+        ui: UiThread,
+        content: Content,
+    ) -> Result<Self> {
+        let dwell = DispatcherQueue::GetForCurrentThread()?.CreateTimer()?;
+        dwell.SetInterval(Duration::from_millis(timing::HERO_DWELL).into())?;
+        dwell.SetIsRepeating(false)?;
+        dwell.Tick(&TypedEventHandler::new(|_, _| {
+            with("hero", HomeView::show_hero);
+            Ok(())
+        }))?;
+        let notify = ui.clone();
+        let loader = Loader::new(move || {
+            notify.post_idle(|| {
+                with("pictures", HomeView::show_pictures);
+            });
+        })
+        .map_err(|error| {
+            windows_core::Error::new(windows::Win32::Foundation::E_FAIL, error.to_string())
+        })?;
+        let page = Page::new(&[], 0, 0);
+        let mut view = Self {
+            gfx: Graphics::new(compositor, fonts)?,
+            motion: Motion::new(compositor)?,
+            loader,
+            ui,
+            content,
+            page,
+            root: root.clone(),
+            window,
+            scene: None,
+            requests: HashMap::new(),
+            dwell,
+            move_batch: None,
+            generation: 0,
+            startup: Startup::default(),
+            pictures_settled: false,
+            rebuilding: false,
+        };
+        let layout = Layout::new(XBOX);
+        let rows: Vec<_> = view
+            .content
+            .rows
+            .iter()
+            .map(|row| {
+                let slots = slots(&layout, row.shape);
+                let height = layout.row_height(slots) + layout.gap_m;
+                (slots.count, row.cards.len(), height)
+            })
+            .collect();
+        view.page = Page::new(&rows, view.content.tabs.len(), view.content.selected_tab);
+        view.build()?;
+        view.on_commit(|startup| &mut startup.first_commit)?;
+        Ok(view)
+    }
+
+    /// Handles a key. False when nothing changed (an edge).
+    pub fn input(&mut self, action: Action) -> Result<bool> {
+        match self.page.apply(action) {
+            Outcome::Nothing => Ok(false),
+            Outcome::Selected => self.pulse().map(|()| true),
+            Outcome::Moved => self.after_move().map(|()| true),
+        }
+    }
+
+    pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
+        if window == self.window {
+            return Ok(());
+        }
+        self.window = window;
+        self.build()
+    }
+
+    /// Draws everything again on a new device.
+    pub fn rebuild(&mut self) -> Result<()> {
+        self.rebuilding = false;
+        // Dropped first: its surfaces belong to the old device.
+        self.clear()?;
+        self.gfx.recreate_device()?;
+        self.build()
+    }
+
+    /// After a suspension the device may be gone.
+    pub fn check_device(&mut self) {
+        self.recover();
+    }
+
+    pub fn trim(&self) {
+        self.gfx.trim();
+    }
+
+    pub fn startup(&self) -> Startup {
+        self.startup
+    }
+
+    pub fn memory(&self) -> Memory {
+        self.gfx.memory()
+    }
+
+    pub fn gpu_memory(&self) -> Result<GpuMemory> {
+        self.gfx.gpu_memory()
+    }
+
+    pub fn place(&self) -> Where {
+        let (row, column) = self.page.hero();
+        let layout = Layout::new(XBOX);
+        let content = &self.content.rows[row];
+        let scene = self.scene.as_ref();
+        Where {
+            zone: self.page.zone(),
+            row,
+            column,
+            tab: self.page.tab(),
+            title: content.cards[column].title.clone(),
+            rail_offset: rail_offset(&layout, &self.page, row, content.shape),
+            page_offset: self.page.offset(),
+            pending: self.requests.len(),
+            realised_rows: scene.map_or(Vec::new(), |s| s.rows.keys().copied().collect()),
+            realised_cards: scene.map_or(0, |s| s.rows.values().map(|r| r.cards.len()).sum()),
+        }
+    }
+
+    fn recover(&mut self) {
+        if !self.rebuilding && self.gfx.is_lost() {
+            log::write("graphics device lost: rebuilding the page");
+            self.rebuilding = true;
+            self.ui.post_idle(|| {
+                with("rebuild", HomeView::rebuild);
+            });
+        }
+    }
+
+    /// Notes, in `field`, when the changes made so far reach the screen's compositor.
+    fn on_commit(&self, field: fn(&mut Startup) -> &mut Option<f64>) -> Result<()> {
+        use windows_future::AsyncActionCompletedHandler;
+        let commit = self.gfx.compositor.RequestCommitAsync()?;
+        let ui = self.ui.clone();
+        commit.SetCompleted(&AsyncActionCompletedHandler::new(move |_, _| {
+            let now = ms_since_process_start();
+            ui.post(move || {
+                with("startup", |view| {
+                    field(&mut view.startup).get_or_insert(now);
+                    log::write(&format!("startup: {:?}", view.startup));
+                    Ok(())
+                });
+            });
+            Ok(())
+        }))
+    }
+
+    fn clear(&mut self) -> Result<()> {
+        for id in std::mem::take(&mut self.requests).into_keys() {
+            self.loader.cancel(id);
+        }
+        self.dwell.Stop()?;
+        self.move_batch = None;
+        self.generation += 1;
+        self.root.Children()?.RemoveAll()?;
+        self.scene = None;
+        Ok(())
+    }
+
+    fn build(&mut self) -> Result<()> {
+        self.clear()?;
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let px = |epx: f32| (epx * scale).round();
+        let compositor = self.gfx.compositor.clone();
+        let children = self.root.Children()?;
+        let (width, height) = self.window;
+
+        children.InsertAtTop(&self.gfx.fill(color::PAGE, width, height)?)?;
+
+        // B.1 item 3: the backdrop, then its horizontal and vertical scrims.
+        let b = layout.backdrop;
+        let backdrop = Fading::new(&compositor)?;
+        backdrop.parent.SetOffset(point(px(b.left), 0.0))?;
+        children.InsertAtTop(&backdrop.parent)?;
+        let page_at = |alpha| color::with_alpha(color::PAGE, alpha);
+        let across = |x: f32| (x - b.left) / b.width;
+        let scrim = self.gfx.gradient(
+            &[
+                (0.0, page_at(1.0)),
+                (across(b.middle_x), page_at(color::SCRIM_MIDDLE)),
+                (across(b.clear_x), page_at(0.0)),
+            ],
+            false,
+            px(b.width),
+            px(b.height),
+        )?;
+        scrim.SetOffset(point(px(b.left), 0.0))?;
+        children.InsertAtTop(&scrim)?;
+        let fall = b.height - b.clear_y;
+        let scrim = self.gfx.gradient(
+            &[
+                (0.0, page_at(0.0)),
+                ((b.row_y - b.clear_y) / fall, page_at(color::SCRIM_ROW)),
+                (1.0, page_at(1.0)),
+            ],
+            true,
+            px(b.width),
+            px(fall),
+        )?;
+        scrim.SetOffset(point(px(b.left), px(b.clear_y)))?;
+        children.InsertAtTop(&scrim)?;
+
+        let hero = Fading::new(&compositor)?;
+        children.InsertAtTop(&hero.parent)?;
+
+        // The rows scroll under a clip on the first-row line.
+        let rows_clip = compositor.CreateContainerVisual()?;
+        rows_clip.SetSize(Vector2 {
+            X: width,
+            Y: height,
+        })?;
+        let line = px(layout.first_row_line);
+        rows_clip.SetClip(&compositor.CreateInsetClipWithInsets(0.0, line, 0.0, 0.0)?)?;
+        let rows_scroll = compositor.CreateContainerVisual()?;
+        rows_clip.Children()?.InsertAtTop(&rows_scroll)?;
+        children.InsertAtTop(&rows_clip)?;
+
+        // The rows' edge fade (§2.3 rule 4). The rows sit on the page colour (the backdrop is at least 85 % covered
+        // there), so fading to that colour looks like the spec's opacity mask without a full-width offscreen layer.
+        for (left, right, from, to) in [
+            (0.0, layout.safe_left, 1.0, 0.0),
+            (layout.safe_right, layout.platform.width, 0.0, 1.0),
+        ] {
+            let fade = self.gfx.gradient(
+                &[(0.0, page_at(from)), (1.0, page_at(to))],
+                false,
+                px(right) - px(left),
+                height - line,
+            )?;
+            fade.SetOffset(point(px(left), line))?;
+            children.InsertAtTop(&fade)?;
+        }
+
+        let bar = self.build_bar(&layout, scale)?;
+        self.scene = Some(Scene {
+            layout,
+            scale,
+            backdrop,
+            hero,
+            rows_scroll,
+            rows: BTreeMap::new(),
+            bar,
+            shown: None,
+            backdrop_request: None,
+            backdrop_for: None,
+        });
+        self.realise()?;
+        self.trim_rows()?;
+        self.move_to_targets(false)?;
+        self.show_hero()
+    }
+
+    fn build_bar(&self, layout: &Layout, scale: f32) -> Result<Bar> {
+        let px = |epx: f32| (epx * scale).round();
+        let children = self.root.Children()?;
+        let gfx = &self.gfx;
+        let label = |text: &str, font| {
+            gfx.text(&Text {
+                text,
+                font,
+                size: layout.body.size * scale,
+                line: px(layout.bar_height),
+                color: color::PRIMARY,
+                max_width: px(layout.content_right),
+                max_lines: 1,
+                spacing: if text.len() > 1 { 4.0 * scale } else { 0.0 },
+            })
+        };
+        let (top, side) = (px(layout.bar_top), px(layout.bar_height));
+        let circle = gfx.rounded_clip(side, side, side / 2.0)?;
+
+        let wordmark = label("BALE", Font::Bold)?;
+        wordmark.place(px(layout.content_left), top)?;
+        children.InsertAtTop(&wordmark.visual)?;
+
+        let count = self.content.tabs.len() as f32;
+        let group = count * layout.bar_height + (count - 1.0).max(0.0) * layout.gap_s;
+        let mut left = (layout.platform.width - group) / 2.0;
+        let mut tabs = Vec::new();
+        for (index, letter) in self.content.tabs.iter().enumerate() {
+            let x = px(left);
+            let pill = gfx.fill(color::BAR_PILL, side, side)?;
+            pill.SetClip(&circle)?;
+            pill.SetOffset(point(x, top))?;
+            children.InsertAtTop(&pill)?;
+            let letter = label(letter.encode_utf8(&mut [0; 4]), Font::Semibold)?;
+            letter.place(x + (side - letter.content_width()) / 2.0, top)?;
+            children.InsertAtTop(&letter.visual)?;
+            if index == self.content.selected_tab {
+                // The current page's accent bar: as wide as the icon's ink, between it and the pill's bottom.
+                let (width, height) = (
+                    px(layout.top_bar_icon * 16.0 / 24.0),
+                    px(layout.top_bar_mark_height),
+                );
+                let ink = (layout.bar_height - layout.top_bar_icon) / 2.0
+                    + layout.top_bar_icon * 22.0 / 24.0;
+                let mark = gfx.fill(color::ACCENT, width, height)?;
+                mark.SetClip(&gfx.rounded_clip(width, height, height / 2.0)?)?;
+                let y = px((ink + layout.bar_height - layout.top_bar_mark_height) / 2.0);
+                mark.SetOffset(point(x + ((side - width) / 2.0).round(), top + y))?;
+                children.InsertAtTop(&mark)?;
+            }
+            let cursor = gfx.outline(side, side, side / 2.0, px(layout.top_bar_cursor))?;
+            cursor.SetOffset(point(x, top))?;
+            cursor.SetOpacity(0.0)?;
+            children.InsertAtTop(&cursor)?;
+            tabs.push(TabView {
+                pill,
+                letter,
+                cursor,
+            });
+            left += layout.bar_height + layout.gap_s;
+        }
+
+        // The profile button: a plain circle here.
+        let x = px(layout.content_right) - side;
+        let pill = gfx.fill(color::BAR_PILL, side, side)?;
+        pill.SetClip(&circle)?;
+        pill.SetOffset(point(x, top))?;
+        children.InsertAtTop(&pill)?;
+        let profile = label("P", Font::Semibold)?;
+        profile.place(x + (side - profile.content_width()) / 2.0, top)?;
+        children.InsertAtTop(&profile.visual)?;
+        Ok(Bar {
+            tabs,
+            _wordmark: wordmark,
+            _profile: profile,
+        })
+    }
+
+    fn after_move(&mut self) -> Result<()> {
+        // The cards at the target exist before anything moves; those left behind stay until it has ended.
+        self.realise()?;
+        self.move_to_targets(true)?;
+        let hero = self.page.hero();
+        if self.scene.as_ref().is_some_and(|s| s.shown != Some(hero)) {
+            // TM-5: the hero waits until focus rests.
+            self.dwell.Stop()?;
+            self.dwell.Start()?;
+        }
+        Ok(())
+    }
+
+    /// Scrolls, rings, captions and the bar to where the page model is.
+    fn move_to_targets(&mut self, animate: bool) -> Result<()> {
+        self.generation += 1;
+        let generation = self.generation;
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let (page, motion, content) = (&self.page, &self.motion, &self.content);
+        let (layout, scale) = (scene.layout, scene.scale);
+        let px = |epx: f32| (epx * scale).round();
+        let y = px(layout.first_row_line - page.offset());
+        if !animate {
+            scene.rows_scroll.SetOffset(point(0.0, y))?;
+        }
+        let mut start = || -> Result<()> {
+            if animate {
+                motion.slide_y(&scene.rows_scroll.cast::<Visual>()?, y, timing::SCROLL)?;
+            }
+            for (&row, view) in &mut scene.rows {
+                let shape = content.rows[row].shape;
+                let x = -px(rail_offset(&layout, page, row, shape));
+                if animate {
+                    motion.slide_x(&view.strip.cast()?, x, timing::SCROLL)?;
+                } else {
+                    view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
+                }
+                let focused = page.card().filter(|card| card.0 == row).map(|card| card.1);
+                view.set_focus(motion, &layout, shape, scale, focused)?;
+            }
+            scene.bar.set_focus(motion, page)
+        };
+        if !animate {
+            return start();
+        }
+        self.move_batch = Some(motion.batch(start, move || {
+            with("trim", |view| {
+                if view.generation == generation {
+                    view.trim_rows()?;
+                }
+                Ok(())
+            });
+        })?);
+        Ok(())
+    }
+
+    /// Adds the rows and cards the page's target shows or may show next.
+    fn realise(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let (gfx, page, content) = (&self.gfx, &self.page, &self.content);
+        let (layout, scale) = (scene.layout, scene.scale);
+        let px = |epx: f32| (epx * scale).round();
+        for row in page.realised_rows() {
+            let data = &content.rows[row];
+            let slots = slots(&layout, data.shape);
+            let view = match scene.rows.entry(row) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let view = RowView::new(gfx, &layout, scale, data)?;
+                    view.visual.SetOffset(point(0.0, px(page.top(row))))?;
+                    let x = -px(rail_offset(&layout, page, row, data.shape));
+                    view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
+                    scene.rows_scroll.Children()?.InsertAtTop(&view.visual)?;
+                    entry.insert(view)
+                }
+            };
+            let distance = row.abs_diff(page.row()) as u32;
+            let on_screen = page.rail(row).on_screen();
+            for column in page.rail(row).realised() {
+                if view.cards.contains_key(&column) {
+                    continue;
+                }
+                let card = &data.cards[column];
+                let mut card_view = CardView::new(gfx, &layout, scale, slots, card)?;
+                // Beside the strip's start by whole pixels, so every card rests on the pixel grid.
+                let x = px(slots.left + column as f32 * slots.pitch);
+                card_view.visual.SetOffset(point(x, 0.0))?;
+                view.strip.Children()?.InsertAtTop(&card_view.visual)?;
+                let priority = 2 * distance + u32::from(!on_screen.contains(&column)) + 1;
+                let size = (px(slots.width) as u32, px(slots.height) as u32);
+                let id = self.loader.request(&card.picture, size, false, priority);
+                self.requests.insert(id, Target::Card(row, column));
+                card_view.request = Some(id);
+                view.cards.insert(column, card_view);
+            }
+            for ring in &view.rings {
+                // Kept above the cards added since.
+                view.strip.Children()?.Remove(ring)?;
+                view.strip.Children()?.InsertAtTop(ring)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Drops the rows and cards that are no longer near the target.
+    fn trim_rows(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let rows: BTreeSet<_> = self.page.realised_rows().collect();
+        let mut dropped = Vec::new();
+        let gone: Vec<_> = scene
+            .rows
+            .keys()
+            .copied()
+            .filter(|row| !rows.contains(row))
+            .collect();
+        for row in gone {
+            if let Some(view) = scene.rows.remove(&row) {
+                scene.rows_scroll.Children()?.Remove(&view.visual)?;
+                dropped.extend(view.cards.into_values().filter_map(|card| card.request));
+            }
+        }
+        for (&row, view) in &mut scene.rows {
+            let keep = self.page.rail(row).realised();
+            let gone: Vec<_> = view
+                .cards
+                .keys()
+                .copied()
+                .filter(|column| !keep.contains(column))
+                .collect();
+            for column in gone {
+                if let Some(card) = view.cards.remove(&column) {
+                    view.strip.Children()?.Remove(&card.visual)?;
+                    dropped.extend(card.request);
+                }
+            }
+        }
+        for id in dropped {
+            self.loader.cancel(id);
+            self.requests.remove(&id);
+        }
+        Ok(())
+    }
+
+    /// Shows the hero of the card focus rests on: its text at once, its backdrop when decoded.
+    fn show_hero(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let (row, column) = self.page.hero();
+        if scene.shown == Some((row, column)) {
+            return Ok(());
+        }
+        let (layout, scale) = (scene.layout, scene.scale);
+        let px = |epx: f32| (epx * scale).round();
+        let card = &self.content.rows[row].cards[column];
+        let (left, width) = (px(layout.content_left), px(layout.synopsis_width));
+        let body = |text, color, lines| Text {
+            text,
+            font: Font::Regular,
+            size: layout.body.size * scale,
+            line: px(layout.body.line),
+            color,
+            max_width: width,
+            max_lines: lines,
+            spacing: 0.0,
+        };
+        let title = self.gfx.text(&Text {
+            font: Font::Title,
+            size: TITLE.size * scale,
+            line: px(TITLE.line),
+            max_width: px(layout.logo_width),
+            ..body(&card.title, color::PRIMARY, 2)
+        })?;
+        title.place(
+            left,
+            px(layout.logo.bottom) - (title.height - 2 * title.inset) as f32,
+        )?;
+        let mut drawn = vec![title];
+        for (text, top) in [
+            (
+                body(&card.metadata, color::SECONDARY, 1),
+                layout.metadata.top,
+            ),
+            (body(&card.synopsis, color::PRIMARY, 2), layout.synopsis.top),
+            (body(&card.cast, color::QUATERNARY, 1), layout.details.top),
+        ] {
+            let line = self.gfx.text(&text)?;
+            line.place(left, px(top))?;
+            drawn.push(line);
+        }
+        scene
+            .hero
+            .show(&self.gfx, &self.motion, drawn, true, timing::FOCUS, |id| {
+                with("hero fade", |view| match &mut view.scene {
+                    Some(scene) => scene.hero.ended(id),
+                    None => Ok(()),
+                });
+            })?;
+        scene.shown = Some((row, column));
+
+        if let Some(id) = scene.backdrop_request.take() {
+            self.loader.cancel(id);
+            self.requests.remove(&id);
+        }
+        if scene.backdrop_for != Some((row, column)) {
+            let size = (
+                px(layout.backdrop.width) as u32,
+                px(layout.backdrop.height) as u32,
+            );
+            let id = self.loader.request(&card.backdrop, size, true, 0);
+            self.requests.insert(id, Target::Backdrop(row, column));
+            scene.backdrop_request = Some(id);
+        }
+        Ok(())
+    }
+
+    /// Uploads decoded pictures, a few milliseconds at a time.
+    fn show_pictures(&mut self) -> Result<()> {
+        let started = Instant::now();
+        while let Some((id, picture)) = self.loader.take_finished() {
+            let target = self.requests.remove(&id);
+            match (target, picture) {
+                // No longer wanted.
+                (None, _) => {}
+                (Some(target), Err(error)) => {
+                    log::write(&format!("picture of {target:?}: {error}"));
+                }
+                (Some(target), Ok(pixels)) => {
+                    let drawn = self.gfx.picture(&pixels)?;
+                    self.show_picture(target, id, drawn)?;
+                }
+            }
+            if started.elapsed() > UPLOAD_BUDGET {
+                self.ui.post_idle(|| {
+                    with("pictures", HomeView::show_pictures);
+                });
+                break;
+            }
+        }
+        if !self.pictures_settled && self.visible_pictures_shown() {
+            self.pictures_settled = true;
+            self.on_commit(|startup| &mut startup.all_pictures)?;
+        }
+        Ok(())
+    }
+
+    fn show_picture(&mut self, target: Target, id: u64, drawn: Drawn) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        match target {
+            Target::Card(row, column) => {
+                let card = scene
+                    .rows
+                    .get_mut(&row)
+                    .and_then(|view| view.cards.get_mut(&column))
+                    .filter(|card| card.request == Some(id));
+                if let Some(card) = card {
+                    card.request = None;
+                    // Above the panel fill, under the progress bar.
+                    let children = card.art.Children()?;
+                    let fill = children.First()?.Current()?;
+                    drawn.visual.SetOpacity(0.0)?;
+                    children.InsertAbove(&drawn.visual, &fill)?;
+                    self.motion
+                        .fade(&drawn.visual.cast()?, 1.0, timing::FOCUS)?;
+                    card.picture = Some(drawn);
+                }
+            }
+            Target::Backdrop(row, column) => {
+                if scene.backdrop_request == Some(id) {
+                    scene.backdrop_request = None;
+                    scene.backdrop_for = Some((row, column));
+                    scene.backdrop.show(
+                        &self.gfx,
+                        &self.motion,
+                        vec![drawn],
+                        false,
+                        timing::BACKDROP,
+                        |id| {
+                            with("backdrop fade", |view| match &mut view.scene {
+                                Some(scene) => scene.backdrop.ended(id),
+                                None => Ok(()),
+                            });
+                        },
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the focused row's cards on screen and the backdrop are drawn.
+    fn visible_pictures_shown(&self) -> bool {
+        let Some(scene) = &self.scene else {
+            return false;
+        };
+        let row = self.page.row();
+        scene.backdrop_for == Some(self.page.hero())
+            && scene.rows.get(&row).is_some_and(|view| {
+                self.page
+                    .rail(row)
+                    .on_screen()
+                    .all(|column| view.cards.get(&column).is_some_and(|c| c.picture.is_some()))
+            })
+    }
+
+    fn pulse(&self) -> Result<()> {
+        let (Some(scene), Some((row, column))) = (&self.scene, self.page.card()) else {
+            return Ok(());
+        };
+        let slots = slots(&scene.layout, self.content.rows[row].shape);
+        let Some(card) = scene.rows.get(&row).and_then(|v| v.cards.get(&column)) else {
+            return Ok(());
+        };
+        let size = Vector2 {
+            X: slots.width * scene.scale,
+            Y: slots.height * scene.scale,
+        };
+        self.motion.pulse(&card.art.cast()?, size, timing::FOCUS)
+    }
+}
+
+impl Fading {
+    fn new(compositor: &Compositor) -> Result<Self> {
+        Ok(Self {
+            parent: compositor.CreateContainerVisual()?,
+            layers: Vec::new(),
+            batch: None,
+        })
+    }
+
+    /// Fades `drawn` in over what is shown; `out` fades that out as well (text, which the new layer doesn't cover).
+    /// The first content appears at once. `ended` gets the new layer's id on the UI thread.
+    fn show(
+        &mut self,
+        gfx: &Graphics,
+        motion: &Motion,
+        drawn: Vec<Drawn>,
+        out: bool,
+        ms: u64,
+        ended: impl Fn(u64) + Send + 'static,
+    ) -> Result<()> {
+        let layer = gfx.compositor.CreateContainerVisual()?;
+        for item in &drawn {
+            layer.Children()?.InsertAtTop(&item.visual)?;
+        }
+        self.parent.Children()?.InsertAtTop(&layer)?;
+        let id = self.layers.last().map_or(0, |(id, ..)| id + 1);
+        if !self.layers.is_empty() {
+            layer.SetOpacity(0.0)?;
+            let old = &self.layers;
+            self.batch = Some(motion.batch(
+                || {
+                    motion.fade(&layer.cast()?, 1.0, ms)?;
+                    if out {
+                        for (_, visual, _) in old {
+                            motion.fade(&visual.cast()?, 0.0, ms)?;
+                        }
+                    }
+                    Ok(())
+                },
+                move || ended(id),
+            )?);
+        }
+        self.layers.push((id, layer, drawn));
+        Ok(())
+    }
+
+    /// Layer `id` is fully shown: the ones under it go.
+    fn ended(&mut self, id: u64) -> Result<()> {
+        // A layer whose own fade-in was replaced by a fade-out ends too; only the newest covers the others.
+        if self.layers.last().is_none_or(|(newest, ..)| *newest != id) {
+            return Ok(());
+        }
+        let parent = self.parent.Children()?;
+        for (_, visual, _) in self.layers.drain(..self.layers.len() - 1) {
+            parent.Remove(&visual)?;
+        }
+        Ok(())
+    }
+}
+
+impl RowView {
+    fn new(gfx: &Graphics, layout: &Layout, scale: f32, row: &Row) -> Result<Self> {
+        let px = |epx: f32| (epx * scale).round();
+        let visual = gfx.compositor.CreateContainerVisual()?;
+        let heading = gfx.text(&Text {
+            text: &row.title,
+            font: Font::Semibold,
+            size: layout.heading.size * scale,
+            line: px(layout.heading.line),
+            color: color::PRIMARY,
+            max_width: px(layout.content_right - layout.content_left),
+            max_lines: 1,
+            spacing: 0.0,
+        })?;
+        heading.place(px(layout.content_left), 0.0)?;
+        visual.Children()?.InsertAtTop(&heading.visual)?;
+        let strip = gfx.compositor.CreateContainerVisual()?;
+        visual.Children()?.InsertAtTop(&strip)?;
+        let slots = slots(layout, row.shape);
+        let reach = px(layout.focus_reach);
+        let ring = || -> Result<ShapeVisual> {
+            let ring = gfx.outline(
+                px(slots.width) + 2.0 * reach,
+                px(slots.height) + 2.0 * reach,
+                px(slots.radius) + reach,
+                px(layout.focus_line),
+            )?;
+            ring.SetOpacity(0.0)?;
+            strip.Children()?.InsertAtTop(&ring)?;
+            Ok(ring)
+        };
+        Ok(Self {
+            rings: [ring()?, ring()?],
+            visual,
+            strip,
+            ring: 0,
+            focused: None,
+            cards: BTreeMap::new(),
+            _heading: heading,
+        })
+    }
+
+    /// Moves the ring and the bright caption to `focused`.
+    fn set_focus(
+        &mut self,
+        motion: &Motion,
+        layout: &Layout,
+        shape: Shape,
+        scale: f32,
+        focused: Option<usize>,
+    ) -> Result<()> {
+        if self.focused == focused {
+            return Ok(());
+        }
+        let px = |epx: f32| (epx * scale).round();
+        if let Some(old) = self.focused {
+            motion.fade(&self.rings[self.ring].cast()?, 0.0, timing::FOCUS)?;
+            if let Some(card) = self.cards.get(&old) {
+                motion.fade(
+                    &card.caption.visual.cast()?,
+                    color::TERTIARY_OPACITY,
+                    timing::FOCUS,
+                )?;
+            }
+        }
+        if let Some(new) = focused {
+            self.ring ^= 1;
+            let ring = &self.rings[self.ring];
+            let slots = slots(layout, shape);
+            let reach = px(layout.focus_reach);
+            let x = px(slots.left + new as f32 * slots.pitch);
+            ring.SetOffset(point(x - reach, -reach))?;
+            motion.fade(&ring.cast()?, 1.0, timing::FOCUS)?;
+            if let Some(card) = self.cards.get(&new) {
+                motion.fade(&card.caption.visual.cast()?, 1.0, timing::FOCUS)?;
+            }
+        }
+        self.focused = focused;
+        Ok(())
+    }
+}
+
+impl CardView {
+    fn new(
+        gfx: &Graphics,
+        layout: &Layout,
+        scale: f32,
+        slots: &Slots,
+        card: &Card,
+    ) -> Result<Self> {
+        let px = |epx: f32| (epx * scale).round();
+        let (width, height) = (px(slots.width), px(slots.height));
+        let visual = gfx.compositor.CreateContainerVisual()?;
+        let art = gfx.compositor.CreateContainerVisual()?;
+        art.SetSize(Vector2 {
+            X: width,
+            Y: height,
+        })?;
+        art.SetClip(&gfx.rounded_clip(width, height, px(slots.radius))?)?;
+        art.Children()?
+            .InsertAtBottom(&gfx.fill(color::PANEL, width, height)?)?;
+        if let Some(progress) = card.progress {
+            let inset = px(layout.gap_m);
+            let (track, bar) = (width - 2.0 * inset, px(layout.progress_height));
+            for (fill, wide) in [
+                (color::TRACK, track),
+                (color::ACCENT, (track * progress.clamp(0.0, 1.0)).round()),
+            ] {
+                let part = gfx.fill(fill, wide, bar)?;
+                part.SetClip(&gfx.rounded_clip(wide, bar, bar / 2.0)?)?;
+                part.SetOffset(point(inset, height - inset))?;
+                art.Children()?.InsertAtTop(&part)?;
+            }
+        }
+        visual.Children()?.InsertAtTop(&art)?;
+        let caption = gfx.text(&Text {
+            text: &card.title,
+            font: Font::Regular,
+            size: layout.body.size * scale,
+            line: px(layout.body.line),
+            color: color::PRIMARY,
+            max_width: width,
+            max_lines: 1,
+            spacing: 0.0,
+        })?;
+        caption.place(0.0, height + px(layout.gap_s))?;
+        caption.visual.SetOpacity(color::TERTIARY_OPACITY)?;
+        visual.Children()?.InsertAtTop(&caption.visual)?;
+        Ok(Self {
+            visual,
+            art,
+            picture: None,
+            caption,
+            request: None,
+        })
+    }
+}
+
+impl Bar {
+    /// B.4 Top bar's two looks, and the cursor on the focused tab.
+    fn set_focus(&self, motion: &Motion, page: &Page) -> Result<()> {
+        let focused = page.zone() == Zone::Bar;
+        for (index, tab) in self.tabs.iter().enumerate() {
+            let current = index == page.selected_tab();
+            let pill = match (current, focused) {
+                (true, true) => 0.90,
+                (true, false) => 0.45,
+                (false, true) => 0.70,
+                (false, false) => 0.35,
+            };
+            let letter = if current || focused { 1.0 } else { 0.35 };
+            let cursor = f32::from(u8::from(focused && index == page.tab()));
+            motion.fade(&tab.pill.cast()?, pill, timing::BAR)?;
+            motion.fade(&tab.letter.visual.cast()?, letter, timing::BAR)?;
+            motion.fade(&tab.cursor.cast()?, cursor, timing::FOCUS)?;
+        }
+        Ok(())
+    }
+}
+
+fn slots(layout: &Layout, shape: Shape) -> &Slots {
+    match shape {
+        Shape::Poster => &layout.poster,
+        Shape::Wide => &layout.wide,
+    }
+}
+
+/// How far row `row` is scrolled, in epx.
+fn rail_offset(layout: &Layout, page: &Page, row: usize, shape: Shape) -> f32 {
+    page.rail(row).first() as f32 * slots(layout, shape).pitch
+}

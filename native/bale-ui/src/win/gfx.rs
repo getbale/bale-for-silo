@@ -1,0 +1,395 @@
+//! The graphics device and everything that draws pixels: text and picture surfaces, and the vector visuals.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::Path;
+use std::rc::Rc;
+
+use windows::Foundation::Size;
+use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
+use windows::UI::Color;
+use windows::UI::Composition::{
+    CompositionClip, CompositionDrawingSurface, CompositionGraphicsDevice, Compositor, ShapeVisual,
+    SpriteVisual,
+};
+use windows::Win32::Foundation::{HMODULE, POINT};
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_BITMAP_PROPERTIES, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+    D2D1CreateFactory, ID2D1DeviceContext, ID2D1Factory1,
+};
+use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
+};
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::Win32::Graphics::Dxgi::{
+    DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO, IDXGIAdapter3, IDXGIDevice,
+    IDXGIDevice3,
+};
+use windows::Win32::System::WinRT::Composition::{
+    ICompositionDrawingSurfaceInterop, ICompositorInterop,
+};
+use windows_core::{Interface, Result};
+use windows_numerics::{Matrix3x2, Vector2, Vector3};
+
+use super::pictures::Pixels;
+use super::system::{GpuMemory, Memory};
+use super::text::{Text, TextEngine};
+
+/// A drawing surface shown by one sprite, in physical pixels. `inset`: how far the content's top left is from the
+/// surface's (text has room for overhanging glyphs).
+pub struct Drawn {
+    pub visual: SpriteVisual,
+    pub width: i32,
+    pub height: i32,
+    pub inset: i32,
+    _surface: CountedSurface,
+}
+
+impl Drawn {
+    /// Puts the content's top left at whole pixels.
+    pub fn place(&self, x: f32, y: f32) -> Result<()> {
+        let inset = self.inset as f32;
+        self.visual
+            .SetOffset(point(x.round() - inset, y.round() - inset))
+    }
+
+    /// The content's width, without the surface's room around it.
+    pub fn content_width(&self) -> f32 {
+        (self.width - 2 * self.inset) as f32
+    }
+}
+
+struct CountedSurface {
+    surface: CompositionDrawingSurface,
+    bytes: usize,
+    count: Rc<Cell<Memory>>,
+}
+
+impl Drop for CountedSurface {
+    fn drop(&mut self) {
+        let mut memory = self.count.get();
+        memory.surfaces -= 1;
+        memory.surface_bytes -= self.bytes;
+        self.count.set(memory);
+    }
+}
+
+pub struct Graphics {
+    pub compositor: Compositor,
+    device: ID3D11Device,
+    surfaces: CompositionGraphicsDevice,
+    text: TextEngine,
+    /// One clip per size and radius, shared by every card of a kind.
+    clips: RefCell<HashMap<[u32; 3], CompositionClip>>,
+    memory: Rc<Cell<Memory>>,
+}
+
+impl Graphics {
+    pub fn new(compositor: &Compositor, fonts: &Path) -> Result<Self> {
+        let (device, surfaces) = create_device(compositor)?;
+        Ok(Self {
+            compositor: compositor.clone(),
+            device,
+            surfaces,
+            text: TextEngine::new(fonts)?,
+            clips: RefCell::default(),
+            memory: Rc::default(),
+        })
+    }
+
+    /// Replaces a lost device. Every surface made before is dead: the caller draws them again.
+    pub fn recreate_device(&mut self) -> Result<()> {
+        (self.device, self.surfaces) = create_device(&self.compositor)?;
+        Ok(())
+    }
+
+    /// Whether the device is gone (a driver reset, or the console taking it away).
+    pub fn is_lost(&self) -> bool {
+        // SAFETY: a query on a live device.
+        unsafe { self.device.GetDeviceRemovedReason() }.is_err()
+    }
+
+    /// Lets the driver free its caches before a suspension.
+    pub fn trim(&self) {
+        if let Ok(dxgi) = self.device.cast::<IDXGIDevice3>() {
+            // SAFETY: a call on a live device, with no drawing in progress on this thread.
+            unsafe { dxgi.Trim() };
+        }
+    }
+
+    pub fn memory(&self) -> Memory {
+        self.memory.get()
+    }
+
+    pub fn gpu_memory(&self) -> Result<GpuMemory> {
+        let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+        // SAFETY: `info` is a live local of the type the call writes.
+        unsafe {
+            let adapter: IDXGIAdapter3 = self.device.cast::<IDXGIDevice>()?.GetAdapter()?.cast()?;
+            adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info)?;
+        }
+        Ok(GpuMemory {
+            usage: info.CurrentUsage,
+            budget: info.Budget,
+        })
+    }
+
+    /// Text on a surface of its own, no bigger than its glyphs need.
+    pub fn text(&self, text: &Text) -> Result<Drawn> {
+        const INSET: i32 = 2;
+        let (layout, width, height) = self.text.layout(text)?;
+        let rgba = rgba(text.color);
+        self.draw(width + 2 * INSET, height + 2 * INSET, INSET, |context| {
+            let origin = Vector2 {
+                X: INSET as f32,
+                Y: INSET as f32,
+            };
+            // SAFETY: the context is inside BeginDraw/EndDraw and every argument outlives the call.
+            unsafe {
+                context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+                let brush = context.CreateSolidColorBrush(&rgba, None)?;
+                context.DrawTextLayout(origin, &layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            }
+            Ok(())
+        })
+    }
+
+    /// A decoded picture on a surface of its size.
+    pub fn picture(&self, pixels: &Pixels) -> Result<Drawn> {
+        let (width, height) = (pixels.width, pixels.height);
+        self.draw(width as i32, height as i32, 0, |context| {
+            let properties = D2D1_BITMAP_PROPERTIES {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: 96.0,
+                dpiY: 96.0,
+            };
+            let target = D2D_RECT_F {
+                left: 0.0,
+                top: 0.0,
+                right: width as f32,
+                bottom: height as f32,
+            };
+            debug_assert!(pixels.data.len() >= (width * height * 4) as usize);
+            // SAFETY: `pixels.data` holds `height` rows of `width` 4-byte pixels (Pixels' invariant), and D2D
+            // copies them before CreateBitmap returns. The context is inside BeginDraw/EndDraw.
+            unsafe {
+                // The base interface's CreateBitmap: no bitmap options or colour context needed.
+                let target_context: &windows::Win32::Graphics::Direct2D::ID2D1RenderTarget =
+                    context;
+                let bitmap = target_context.CreateBitmap(
+                    D2D_SIZE_U { width, height },
+                    Some(pixels.data.as_ptr().cast()),
+                    width * 4,
+                    &properties,
+                )?;
+                context.DrawBitmap(
+                    &bitmap,
+                    Some(&target),
+                    1.0,
+                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                    None,
+                    None,
+                );
+            }
+            Ok(())
+        })
+    }
+
+    fn draw(
+        &self,
+        width: i32,
+        height: i32,
+        inset: i32,
+        paint: impl FnOnce(&ID2D1DeviceContext) -> Result<()>,
+    ) -> Result<Drawn> {
+        let (width, height) = (width.max(1), height.max(1));
+        let size = Size {
+            Width: width as f32,
+            Height: height as f32,
+        };
+        let surface = self.surfaces.CreateDrawingSurface(
+            size,
+            DirectXPixelFormat::B8G8R8A8UIntNormalized,
+            DirectXAlphaMode::Premultiplied,
+        )?;
+        let interop: ICompositionDrawingSurfaceInterop = surface.cast()?;
+        let mut at = POINT::default();
+        // SAFETY: the whole surface is drawn in one BeginDraw/EndDraw pair on the UI thread (`paint` cannot start
+        // another: it only gets the context), and EndDraw runs whatever `paint` returns.
+        unsafe {
+            let context: ID2D1DeviceContext = interop.BeginDraw(None, &mut at)?;
+            // Small surfaces share a texture: the drawing starts at the offset BeginDraw gives.
+            context.SetTransform(&Matrix3x2::translation(at.x as f32, at.y as f32));
+            context.Clear(Some(&D2D1_COLOR_F::default()));
+            let painted = paint(&context);
+            interop.EndDraw()?;
+            painted?;
+        }
+        let bytes = (width * height * 4) as usize;
+        let mut memory = self.memory.get();
+        memory.surfaces += 1;
+        memory.surface_bytes += bytes;
+        self.memory.set(memory);
+        let counted = CountedSurface {
+            surface,
+            bytes,
+            count: self.memory.clone(),
+        };
+        let visual = self.compositor.CreateSpriteVisual()?;
+        visual.SetSize(Vector2 {
+            X: size.Width,
+            Y: size.Height,
+        })?;
+        let brush = self
+            .compositor
+            .CreateSurfaceBrushWithSurface(&counted.surface)?;
+        visual.SetBrush(&brush)?;
+        Ok(Drawn {
+            visual,
+            width,
+            height,
+            inset,
+            _surface: counted,
+        })
+    }
+
+    /// A plain rectangle.
+    pub fn fill(&self, color: u32, width: f32, height: f32) -> Result<SpriteVisual> {
+        let visual = self.compositor.CreateSpriteVisual()?;
+        visual.SetBrush(&self.compositor.CreateColorBrushWithColor(argb(color))?)?;
+        visual.SetSize(Vector2 {
+            X: width,
+            Y: height,
+        })?;
+        Ok(visual)
+    }
+
+    /// A rectangle filled with a gradient between (position 0 to 1, colour) stops, left to right or top to bottom.
+    pub fn gradient(
+        &self,
+        stops: &[(f32, u32)],
+        vertical: bool,
+        width: f32,
+        height: f32,
+    ) -> Result<SpriteVisual> {
+        let brush = self.compositor.CreateLinearGradientBrush()?;
+        brush.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        brush.SetEndPoint(if vertical {
+            Vector2 { X: 0.0, Y: 1.0 }
+        } else {
+            Vector2 { X: 1.0, Y: 0.0 }
+        })?;
+        for &(offset, color) in stops {
+            let stop = self
+                .compositor
+                .CreateColorGradientStopWithOffsetAndColor(offset, argb(color))?;
+            brush.ColorStops()?.Append(&stop)?;
+        }
+        let visual = self.compositor.CreateSpriteVisual()?;
+        visual.SetBrush(&brush)?;
+        visual.SetSize(Vector2 {
+            X: width,
+            Y: height,
+        })?;
+        Ok(visual)
+    }
+
+    /// A rounded outline `line` thick whose outer edge is a `width` x `height` box with `radius` corners.
+    pub fn outline(&self, width: f32, height: f32, radius: f32, line: f32) -> Result<ShapeVisual> {
+        let geometry = self.compositor.CreateRoundedRectangleGeometry()?;
+        let half = line / 2.0;
+        geometry.SetOffset(Vector2 { X: half, Y: half })?;
+        geometry.SetSize(Vector2 {
+            X: width - line,
+            Y: height - line,
+        })?;
+        geometry.SetCornerRadius(Vector2 {
+            X: radius - half,
+            Y: radius - half,
+        })?;
+        let shape = self.compositor.CreateSpriteShapeWithGeometry(&geometry)?;
+        shape.SetStrokeBrush(&self.compositor.CreateColorBrushWithColor(argb(u32::MAX))?)?;
+        shape.SetStrokeThickness(line)?;
+        let visual = self.compositor.CreateShapeVisual()?;
+        visual.SetSize(Vector2 {
+            X: width,
+            Y: height,
+        })?;
+        visual.Shapes()?.Append(&shape)?;
+        Ok(visual)
+    }
+
+    /// A rounded-rectangle clip. It needs no surface, unlike a mask brush (a mask surface per card size, and a
+    /// second sampler per card).
+    pub fn rounded_clip(&self, width: f32, height: f32, radius: f32) -> Result<CompositionClip> {
+        let key = [width, height, radius].map(f32::to_bits);
+        if let Some(clip) = self.clips.borrow().get(&key) {
+            return Ok(clip.clone());
+        }
+        let geometry = self.compositor.CreateRoundedRectangleGeometry()?;
+        geometry.SetSize(Vector2 {
+            X: width,
+            Y: height,
+        })?;
+        geometry.SetCornerRadius(Vector2 {
+            X: radius,
+            Y: radius,
+        })?;
+        let clip: CompositionClip = self
+            .compositor
+            .CreateGeometricClipWithGeometry(&geometry)?
+            .cast()?;
+        self.clips.borrow_mut().insert(key, clip.clone());
+        Ok(clip)
+    }
+}
+
+pub fn point(x: f32, y: f32) -> Vector3 {
+    Vector3 { X: x, Y: y, Z: 0.0 }
+}
+
+fn argb(color: u32) -> Color {
+    let [a, r, g, b] = color.to_be_bytes();
+    Color {
+        A: a,
+        R: r,
+        G: g,
+        B: b,
+    }
+}
+
+fn rgba(color: u32) -> D2D1_COLOR_F {
+    let [a, r, g, b] = color.to_be_bytes().map(|c| f32::from(c) / 255.0);
+    D2D1_COLOR_F { r, g, b, a }
+}
+
+fn create_device(compositor: &Compositor) -> Result<(ID3D11Device, CompositionGraphicsDevice)> {
+    let mut device = None;
+    // SAFETY: the out pointer is a live local; the interfaces passed on are the ones just created.
+    unsafe {
+        D3D11CreateDevice(
+            None,
+            D3D_DRIVER_TYPE_HARDWARE,
+            HMODULE::default(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            Some(&[D3D_FEATURE_LEVEL_11_0]),
+            D3D11_SDK_VERSION,
+            Some(&mut device),
+            None,
+            None,
+        )?;
+        let device: ID3D11Device = device.ok_or_else(windows_core::Error::empty)?;
+        let factory: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+        let d2d = factory.CreateDevice(&device.cast::<IDXGIDevice>()?)?;
+        let interop: ICompositorInterop = compositor.cast()?;
+        Ok((device, interop.CreateGraphicsDevice(&d2d)?))
+    }
+}
