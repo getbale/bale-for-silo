@@ -373,13 +373,13 @@ impl<S: Source> TsDemuxer<S> {
             // Done once a PMT was read, every audio/video track has two packets (video: the frame
             // duration needs two dts; H.264/HEVC: two that have one, as a PES may carry several
             // access units) and every H.264/HEVC track has its parameter sets; subtitle and data
-            // tracks are not waited for.
+            // tracks are not waited for, except data that may turn out to be audio.
             let tracks = &self.parser.tracks;
             seen.resize(tracks.len(), 0);
             if !tracks.is_empty()
-                && tracks
-                    .iter()
-                    .all(|t| !t.codec.is_av() || seen[t.index] >= 2)
+                && tracks.iter().all(|t| {
+                    !t.codec.is_av() && !self.parser.to_sniff(t.index) || seen[t.index] >= 2
+                })
                 && tracks.iter().all(|t| {
                     !t.codec.au_split()
                         || (t.extradata.is_some() && self.parser.st[t.index].frame_dur != 0)
