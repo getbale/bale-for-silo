@@ -121,7 +121,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         DetachFocusBoundary();
         CloseCustomAccentV2(restore: false);
         CloseAccentV2(restore: false);
-        CloseModalV2(restore: false);
+        PanelV2.Close(restore: false);
         _sheet = null;
         _subtitlePicker = null;
         ResetPrompt.Hide();
@@ -223,7 +223,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
                 var current = settings.Appearance.Value;
                 preview = id => update(SubtitleSettingsPickers.Apply(picker, id, current) ?? current);
             }
-            ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, SettingsTextV2.ChoiceHint, OnPickerChosen, sample, preview);
+            PanelV2.ShowChoices(v2.Button, model with { Title = v2.Label.Text }, SettingsTextV2.ChoiceHint, OnPickerChosen, sample, preview);
         }
     }
 
@@ -270,7 +270,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         if (ResetPrompt.Dismiss()) return true;
         if (LinkPrompt.Dismiss()) return true;
         if (CloseCustomAccentV2() || CloseAccentV2()) return true;
-        if (CloseModalV2())
+        if (PanelV2.Close())
         {
             _sheet = null;
             _subtitlePicker = null;
@@ -291,10 +291,10 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         }
         var vertical = SettingsInput.VerticalStep(e.Key);
         var horizontal = SettingsInput.HorizontalStep(e.Key);
-        if (_modalV2 is not null)
+        if (PanelV2.IsOpen)
         {
             if (_customSwatchesV2.Length > 0 && (vertical != 0 || horizontal != 0)) MoveCustomAccentV2(horizontal, vertical);
-            else if (vertical != 0) MoveChoiceV2(vertical);
+            else if (vertical != 0) PanelV2.Move(vertical);
             e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;
             return;
         }
@@ -325,11 +325,8 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         try
         {
             // No focus leaves the open sheet: it goes back to the sheet's current option (TVSettingsPickerSheet's claimFocus).
-            if (OwnsSettings && _modalV2 is { } modal && !SettingsInput.IsWithin(e.NewFocusedElement, modal))
-            {
-                if (_modalFocusV2 is not { } choice || !e.TrySetNewFocusedElement(choice)) e.Cancel = true;
-            }
-            if (OwnsSettings && _modalV2 is null && _accentPanelV2 is { } palette &&
+            if (OwnsSettings) PanelV2.HoldFocus(e);
+            if (OwnsSettings && !PanelV2.IsOpen && _accentPanelV2 is { } palette &&
                 !SettingsInput.IsWithin(e.NewFocusedElement, palette))
             {
                 if (!e.TrySetNewFocusedElement(_swatchesV2[_swatchIndexV2])) e.Cancel = true;

@@ -21,7 +21,7 @@ public sealed partial class MainPage
 
     private void ShowServerEntry(string? server, string? error = null, bool discover = true)
     {
-        HideKeyboard();
+        _keyboard.Hide();
         ServerPanel.Visibility = PhoneCard.Visibility = Card.Visibility = Visibility.Visible;
         CodePanel.Visibility = PasswordPanel.Visibility = CodeCard.Visibility = Visibility.Collapsed;
         ServerBox.Text = server ?? string.Empty;
@@ -96,7 +96,7 @@ public sealed partial class MainPage
     private async void OnConnectClick(object sender, RoutedEventArgs args)
     {
         if (_connecting || HttpPrompt.IsOpen) return;
-        HideKeyboard();
+        _keyboard.Hide();
         try { await ProbeServerAsync(ServerSetupAddress.Candidates(ServerBox.Text, _scheme, PortBox.Text), ConnectButton); }
         catch (ArgumentException ex)
         {
@@ -153,7 +153,7 @@ public sealed partial class MainPage
             _pendingServer = result;
             if (Servers.RequiresHttpApproval(server))
             {
-                HideKeyboard();
+                _keyboard.Hide();
                 Log.Info("HTTP setup gate awaiting exact-origin consent");
                 ShowHttpPrompt(server, opener);
                 return;

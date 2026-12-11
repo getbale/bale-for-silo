@@ -49,8 +49,10 @@ public sealed class ProfileForm
         ClearAvatar();
     }
 
-    public void SelectAvatar(ProfileAvatarPresets.Preset preset)
+    /// <param name="batch">The batch the picture came from, so the picker opens on it again.</param>
+    public void SelectAvatar(ProfileAvatarPresets.Preset preset, int batch = 0)
     {
+        AvatarBatch = batch;
         AvatarStyleId = preset.StyleId;
         SelectedAvatar = preset.Reference;
         SelectedAvatarSeed = preset.Seed;

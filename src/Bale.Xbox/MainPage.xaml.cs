@@ -5,7 +5,6 @@ using Bale.Core.Connection;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.UI.Core;
-using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -32,8 +31,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     private bool _chooseProfile;
     private bool _fromAccounts;
     private bool _sessionAdopted;
-    private InputPane? _inputPane;
-    private bool _keyboardVisible;
+    private readonly FieldKeyboard _keyboard;
     private Button? _httpPromptOpener;
 #if DEBUG_SERVER
     // The debug server's sign-in previews (ShowPreview): disposable fixtures, no network, vault or storage.
@@ -49,6 +47,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         InitializeComponent();
         AccentGradient.Attach(PageRoot);
         BuildLayout();
+        _keyboard = new(AuthLayout);
         HttpPrompt.Confirmed += OnHttpConfirmed;
         HttpPrompt.Dismissed += OnHttpDismissed;
     }
@@ -57,9 +56,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     {
         base.OnNavigatedTo(args);
         _active = true;
-        _inputPane = InputPane.GetForCurrentView();
-        _inputPane.Showing += OnInputPaneShowing;
-        _inputPane.Hiding += OnInputPaneHiding;
+        _keyboard.Attach();
         try
         {
 #if DEBUG_SERVER
@@ -114,13 +111,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     {
         _active = false;
         StopConnectionWork();
-        HideKeyboard();
-        if (_inputPane is { } pane)
-        {
-            pane.Showing -= OnInputPaneShowing;
-            pane.Hiding -= OnInputPaneHiding;
-            _inputPane = null;
-        }
+        _keyboard.Detach();
         base.OnNavigatedFrom(args);
     }
 
@@ -340,7 +331,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     /// <summary>The code page, around whatever its card is showing.</summary>
     private void ShowCodeScreen()
     {
-        HideKeyboard();
+        _keyboard.Hide();
         ServerPanel.Visibility = Visibility.Collapsed;
         CodePanel.Visibility = Visibility.Visible;
         PasswordPanel.Visibility = Visibility.Collapsed;
@@ -467,7 +458,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     public bool OnBack()
     {
         if (LeavePromptHost.IsOpen) return true;
-        if (_keyboardVisible) { HideKeyboard(); return true; }
+        if (_keyboard.IsVisible) { _keyboard.Hide(); return true; }
         if (HttpPrompt.Dismiss()) return true;
         if (CancelConnect()) return true;
         if (PasswordOpen && !_passwordOnly)
@@ -519,29 +510,5 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
             }
         }
         catch (Exception ex) { Log.Error("Change server forget", ex); }
-    }
-
-    private void OnInputPaneShowing(InputPane sender, InputPaneVisibilityEventArgs args)
-    {
-        if (!_active) return;
-        _keyboardVisible = true;
-        AuthLayout.Padding = new Thickness(0, 0, 0, args.OccludedRect.Height);
-        args.EnsuredFocusedElementInView = true;
-        AuthLayout.UpdateLayout();
-        if (FocusManager.GetFocusedElement() is FrameworkElement field)
-            field.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-    }
-
-    private void OnInputPaneHiding(InputPane sender, InputPaneVisibilityEventArgs args)
-    {
-        _keyboardVisible = false;
-        AuthLayout.Padding = new Thickness(0);
-    }
-
-    private void HideKeyboard()
-    {
-        _inputPane?.TryHide();
-        _keyboardVisible = false;
-        AuthLayout.Padding = new Thickness(0);
     }
 }

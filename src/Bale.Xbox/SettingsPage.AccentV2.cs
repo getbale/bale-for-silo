@@ -76,7 +76,7 @@ public sealed partial class SettingsPage
     {
         int shades = SettingsAccent.ShadeCount;
         int hues = SettingsAccent.Custom.Count / shades;
-        var panel = OpenModalV2(opener, SettingsTextV2.CustomAccent, SettingsTextV2.CustomAccentHint,
+        var panel = PanelV2.Open(opener, SettingsTextV2.CustomAccent, SettingsTextV2.CustomAccentHint,
             hues * Metrics.TabHeight + (hues - 1) * Metrics.GapSmall + 2 * Metrics.DialogPadding);
         var grid = new Grid();
         panel.Children.Add(grid);
@@ -105,7 +105,7 @@ public sealed partial class SettingsPage
             Grid.SetRow(button, 2 * (index % shades));
             button.GotFocus += (_, _) =>
             {
-                _modalFocusV2 = button;
+                PanelV2.Focused(button);
                 _customSwatchIndexV2 = item;
                 hex.Text = color;
             };
@@ -119,20 +119,20 @@ public sealed partial class SettingsPage
         }
 
         _customSwatchIndexV2 = SettingsAccent.CustomFocus(stored);
-        FocusModalV2(_customSwatchesV2[_customSwatchIndexV2]);
+        PanelV2.Focus(_customSwatchesV2[_customSwatchIndexV2]);
     }
 
     private void MoveCustomAccentV2(int horizontal, int vertical)
     {
         int index = SettingsAccent.MoveCustom(_customSwatchIndexV2, horizontal, vertical);
-        FocusModalV2(_customSwatchesV2[index]);
+        PanelV2.Focus(_customSwatchesV2[index]);
     }
 
     private bool CloseCustomAccentV2(bool restore = true)
     {
         if (_customSwatchesV2.Length == 0) return false;
         _customSwatchesV2 = [];
-        return CloseModalV2(restore);
+        return PanelV2.Close(restore);
     }
 
     private bool CloseAccentV2(bool restore = true)

@@ -1,19 +1,29 @@
 using Bale.Core.Auth;
+using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.System;
-using Windows.UI;
+using Windows.UI.Text;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
+using Windows.UI.Xaml.Shapes;
 
 namespace Bale.Xbox.Controls;
 
-/// <summary>TvPinEntryDialog.kt. Verification belongs to the caller; this never selects or persists a profile.</summary>
+/// <summary>The PIN pad (ui-pages.md B.2 item 10). Verification belongs to the caller; this never selects or persists a profile.</summary>
 public sealed partial class ProfilePinDialog : UserControl
 {
+    private static readonly SolidColorBrush RestFill = PillChrome.Brush(LayoutColors.FillOnDark, LayoutColors.PillFillOpacity);
+    private static readonly SolidColorBrush FocusedInk = PillChrome.Brush(LayoutColors.FocusedText);
+    private static readonly SolidColorBrush StatusInk = PillChrome.Brush(LayoutColors.TextTertiary);
+    private static readonly SolidColorBrush ErrorInk = PillChrome.Brush(LayoutColors.DestructiveOnDark);
+    private static readonly SolidColorBrush EmptyDot = PillChrome.Brush(LayoutColors.FillOnDark, 0.40);
     private readonly ProfilePin _pin = new();
+    private readonly ProfilePicture _picture = new(ProfilesLayout.Xbox.PinPictureSize);
+    private Button _five = null!;
     private UIElement? _focusRoot;
     private Control? _opener;
     private string _prompt = "Enter your PIN";
@@ -26,7 +36,78 @@ public sealed partial class ProfilePinDialog : UserControl
     public ProfilePinDialog()
     {
         InitializeComponent();
+        Build();
         Unloaded += (_, _) => Hide(restoreFocus: false);
+    }
+
+    private void Build()
+    {
+        var tokens = LayoutV2.Tokens;
+        var layout = ProfilesLayout.Xbox;
+        PinPanel.Background = PillChrome.Brush(LayoutColors.Scrim, LayoutColors.DialogScrimOpacity);
+        Card.Width = layout.PinPanelWidth;
+        Surface.Background = PillChrome.Brush(LayoutColors.DialogSurface);
+        Surface.CornerRadius = new CornerRadius(tokens.PanelRadius);
+        ShadowMask.RadiusX = ShadowMask.RadiusY = tokens.PanelRadius;
+        Contents.Padding = new Thickness(tokens.GapLarge);
+
+        PictureHost.Child = _picture.Root;
+        LayoutV2.TextLine(PinName, tokens.Heading);
+        PinName.FontFamily = PinStatus.FontFamily = LayoutV2.Inter;
+        PinName.FontWeight = FontWeights.SemiBold;
+        PinName.Foreground = LayoutV2.White;
+        PinName.Margin = LayoutV2.TopGap(tokens.GapSmall);
+        PinStatus.FontSize = tokens.Body.Size;
+        PinStatus.LineHeight = tokens.Body.LineHeight;
+        PinStatus.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        PinStatus.TextWrapping = TextWrapping.WrapWholeWords;
+        PinStatus.Margin = LayoutV2.TopGap(tokens.Unit);
+
+        PinDots.Spacing = layout.PinDotGap;
+        PinDots.Margin = new Thickness(0, tokens.GapMedium, 0, tokens.GapLarge);
+        for (var index = 0; index < 4; index++)
+            PinDots.Children.Add(new Ellipse { Width = layout.PinDotSize, Height = layout.PinDotSize, StrokeThickness = layout.PinDotStroke });
+
+        PinKeypad.ColumnSpacing = PinKeypad.RowSpacing = layout.PinKeyGap;
+        for (var column = 0; column < 3; column++)
+            PinKeypad.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(tokens.ButtonHeight) });
+        for (var row = 0; row < 4; row++)
+            PinKeypad.RowDefinitions.Add(new RowDefinition { Height = new GridLength(tokens.ButtonHeight) });
+        for (var digit = 1; digit <= 9; digit++)
+        {
+            var key = Key(digit.ToString(System.Globalization.CultureInfo.InvariantCulture), (digit - 1) / 3, (digit - 1) % 3);
+            if (digit == 5) _five = key;
+        }
+        Key("0", 3, 1);
+        AutomationProperties.SetName(Key("⌫", 3, 2), "Backspace");
+    }
+
+    private Button Key(string text, int row, int column)
+    {
+        var tokens = LayoutV2.Tokens;
+        var label = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Center, FontWeight = FontWeights.Medium, Foreground = LayoutV2.White };
+        LayoutV2.CenterButtonLabel(label);
+        label.FontSize = tokens.Heading.Size;
+        var button = new Button { Width = tokens.ButtonHeight, Height = tokens.ButtonHeight, FontFamily = LayoutV2.Inter };
+        var surface = LayoutV2.Button(button, ButtonTemplateSource.Template, label, tokens.ButtonHeight / 2, RestFill, new Thickness(0));
+        AutomationProperties.SetName(button, text);
+        button.GotFocus += (_, _) => Paint(true);
+        button.LostFocus += (_, _) => Paint(false);
+        button.Click += (_, _) =>
+        {
+            if (text.Length == 1 && char.IsAsciiDigit(text[0])) EnterDigit(text[0]);
+            else DeleteDigit();
+        };
+        Grid.SetRow(button, row);
+        Grid.SetColumn(button, column);
+        PinKeypad.Children.Add(button);
+        return button;
+
+        void Paint(bool focused)
+        {
+            surface.Background = focused ? LayoutV2.White : RestFill;
+            label.Foreground = focused ? FocusedInk : LayoutV2.White;
+        }
     }
 
     public void Show(ProfileView profile, string prompt = "Enter your PIN")
@@ -37,22 +118,23 @@ public sealed partial class ProfilePinDialog : UserControl
         _pin.Clear();
         _error = _verifying = false;
         PinName.Text = profile.Name;
-        PinInitial.Text = profile.Initial;
-        PinAvatarFill.Fill = profile.AvatarFill;
-        PinAvatarBrush.ImageSource = profile.Avatar;
+        PinName.Visibility = string.IsNullOrEmpty(profile.Name) ? Visibility.Collapsed : Visibility.Visible;
+        _picture.Show(profile);
         ClearError();
         PaintDots();
         _focusRoot = Window.Current.Content;
         if (_focusRoot is not null) _focusRoot.GettingFocus += OnGettingFocus;
         PinPanel.Visibility = Visibility.Visible;
+        SurfaceShadow.Attach(ShadowHost, ShadowMask, LayoutV2.FloatingSurfaceShadow);
         IsHitTestVisible = true;
-        FocusRetry.Until(this, () => !IsOpen || PinFiveButton.Focus(FocusState.Programmatic));
+        FocusRetry.Until(this, () => !IsOpen || _five.Focus(FocusState.Programmatic));
     }
 
     public void Hide(bool restoreFocus = true)
     {
         var wasOpen = IsOpen;
         PinPanel.Visibility = Visibility.Collapsed;
+        UiShadow.Detach(ShadowHost);
         IsHitTestVisible = false;
         _pin.Clear();
         _verifying = false;
@@ -85,7 +167,7 @@ public sealed partial class ProfilePinDialog : UserControl
         _verifying = false;
         _error = true;
         PinStatus.Text = message;
-        PinStatus.Foreground = new SolidColorBrush(Color.FromArgb(255, 255, 138, 128));
+        PinStatus.Foreground = ErrorInk;
         PaintDots();
     }
 
@@ -94,17 +176,9 @@ public sealed partial class ProfilePinDialog : UserControl
         try
         {
             if (!IsOpen || SettingsInput.IsWithin(args.NewFocusedElement, this)) return;
-            if (!args.TrySetNewFocusedElement(PinFiveButton)) args.Cancel = true;
+            if (!args.TrySetNewFocusedElement(_five)) args.Cancel = true;
         }
         catch (Exception ex) { Log.Error("Profile PIN focus", ex); }
-    }
-
-    private void OnPinCancelClick(object sender, RoutedEventArgs args) => Dismiss();
-    private void OnPinKeyClick(object sender, RoutedEventArgs args)
-    {
-        if (sender is not Button { Tag: string tag }) return;
-        if (tag == "delete") DeleteDigit();
-        else if (tag.Length == 1) EnterDigit(tag[0]);
     }
 
     private void OnPinPreviewKeyDown(object sender, KeyRoutedEventArgs args)
@@ -134,19 +208,13 @@ public sealed partial class ProfilePinDialog : UserControl
         if (x == 0 && y == 0) return;
         args.Handled = true;
         if (FocusManager.GetFocusedElement() is not Button focused) return;
-        if (focused == PinCancelButton)
-        {
-            if (y < 0) PinZeroButton.Focus(FocusState.Keyboard);
-            return;
-        }
         if (!PinKeypad.Children.Contains(focused)) return;
         var row = Grid.GetRow(focused);
         var column = Grid.GetColumn(focused);
         var target = PinKeypad.Children.OfType<Button>().FirstOrDefault(button =>
-            Grid.GetRow(button) == row + y * 2 && Grid.GetColumn(button) == column + x * 2);
-        if (target is not null) target.Focus(FocusState.Keyboard);
-        else if (y > 0 && focused == PinZeroButton) PinCancelButton.Focus(FocusState.Keyboard);
-        // TvPinEntryDialog.kt: empty cells and every keypad edge stay put, never move diagonally.
+            Grid.GetRow(button) == row + y && Grid.GetColumn(button) == column + x);
+        target?.Focus(FocusState.Keyboard);
+        // Empty cells and every keypad edge stay put, never move diagonally.
     }
 
     private void EnterDigit(char digit)
@@ -173,18 +241,17 @@ public sealed partial class ProfilePinDialog : UserControl
     {
         _error = false;
         PinStatus.Text = _prompt;
-        PinStatus.Foreground = new SolidColorBrush(Color.FromArgb(191, 237, 237, 237));
+        PinStatus.Foreground = StatusInk;
     }
 
     private void PaintDots()
     {
         var index = 0;
-        foreach (var dot in PinDots.Children.OfType<Border>())
+        foreach (var dot in PinDots.Children.OfType<Ellipse>())
         {
-            var filled = _error || index++ < _pin.Digits.Length;
-            var ink = _error ? Color.FromArgb(255, 255, 138, 128) : Colors.White;
-            dot.BorderBrush = new SolidColorBrush(ink);
-            dot.Background = new SolidColorBrush(filled ? ink : Colors.Transparent);
+            var filled = index++ < _pin.Digits.Length;
+            dot.Fill = filled ? LayoutV2.White : null;
+            dot.Stroke = filled ? null : EmptyDot;
         }
     }
 }

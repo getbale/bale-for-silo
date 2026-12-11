@@ -254,13 +254,13 @@ public sealed partial class MainPage
     {
         var current = FocusManager.GetFocusedElement() as Control;
         var field = current is TextBox or PasswordBox;
-        if (_keyboardVisible)
+        if (_keyboard.IsVisible)
         {
             if (args.Key != VirtualKey.Enter || !field) return;
             args.Handled = true;
             if (ReferenceEquals(current, UsernameBox))
             {
-                HideKeyboard();
+                _keyboard.Hide();
                 PasswordInput.Focus(FocusState.Programmatic);
             }
             else if (ReferenceEquals(current, PasswordInput))
@@ -273,7 +273,7 @@ public sealed partial class MainPage
         if (field && args.Key is VirtualKey.Enter or VirtualKey.GamepadA)
         {
             args.Handled = field;
-            if (field && !_connecting && !_passwordBusy) _inputPane?.TryShow();
+            if (field && !_connecting && !_passwordBusy) _keyboard.Show();
             return;
         }
         int vertical = SettingsInput.VerticalStep(args.Key), horizontal = SettingsInput.HorizontalStep(args.Key);
@@ -316,15 +316,6 @@ public sealed partial class MainPage
     private void RevealFocus()
     {
         var (panel, copy) = ServerPanel.Visibility == Visibility.Visible ? (ServerPanel, ServerCopy) : (CodePanel, CodeCopy);
-        if (!_active || HttpPrompt.IsOpen || panel.ViewportHeight <= 0
-            || FocusManager.GetFocusedElement() is not FrameworkElement control || control.ActualHeight <= 0
-            || !SettingsInput.IsWithin(control, panel)) return;
-        var bounds = control.TransformToVisual(panel).TransformBounds(new Rect(0, 0, control.ActualWidth, control.ActualHeight));
-        var top = bounds.Top - copy.Padding.Top;
-        var bottom = bounds.Bottom + copy.Padding.Bottom;
-        var distance = top < 0 ? top : Math.Max(0, bottom - panel.ViewportHeight);
-        var offset = Math.Clamp(panel.VerticalOffset + distance, 0, panel.ScrollableHeight);
-        if (Math.Abs(offset - panel.VerticalOffset) > 0.5)
-            panel.ChangeView(null, offset, null, disableAnimation: true);
+        if (_active && !HttpPrompt.IsOpen) FieldKeyboard.RevealFocus(panel, copy.Padding);
     }
 }
