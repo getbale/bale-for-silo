@@ -125,6 +125,8 @@ pub struct Row {
     pub title: String,
     pub shape: Shape,
     pub cards: Vec<Card>,
+    /// The badges' look on this row's cards when it differs from the page's (wide cards measure their own).
+    pub badges: Option<BadgeStyle>,
 }
 
 /// What the page shows besides rows.
@@ -465,6 +467,21 @@ impl LandingView {
             self.settle()?;
         }
         Ok(())
+    }
+
+    /// The focused card's art at rest, in epx from the page's top left: (left, top, width, height); none when the
+    /// rows don't have focus. The host anchors the card menu on it.
+    pub fn focused_art(&self) -> Option<[f32; 4]> {
+        let scene = self.scene.as_ref()?;
+        let (row, column) = self.model.card()?;
+        let layout = &scene.layout;
+        let slots = slots(layout, self.rows.get(row)?.shape);
+        Some([
+            slots.left + column as f32 * slots.pitch - rail_offset(&self.model, row, slots),
+            layout.first_row_line + layout.heading_to_art,
+            slots.width,
+            slots.height,
+        ])
     }
 
     pub fn set_active(&mut self, active: bool) -> Result<()> {
@@ -1044,7 +1061,14 @@ impl LandingView {
                     scene.explore.insert((row, column), parts);
                     card_view
                 } else {
-                    CardView::new(gfx, &layout, scale, slots, &card.face, self.badges.as_ref())?
+                    CardView::new(
+                        gfx,
+                        &layout,
+                        scale,
+                        slots,
+                        &card.face,
+                        data.badges.as_ref().or(self.badges.as_ref()),
+                    )?
                 };
                 // Beside the strip's start by whole pixels, so every card rests on the pixel grid.
                 let x = px(slots.left + column as f32 * slots.pitch);

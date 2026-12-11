@@ -32,6 +32,7 @@ use crate::{Reply, reply};
 const ABI_VERSION: u32 = 5;
 
 const OK: i32 = 0;
+const S_FALSE: i32 = 1;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
 const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 const E_POINTER: i32 = 0x8000_4003_u32 as i32;
@@ -919,6 +920,32 @@ pub extern "C" fn bale_ui_landing_focus_card(handle: u64, row: i32, column: i32)
     on_landing(handle, "focus card", |view| view.focus_card(row, column))
 }
 
+/// The focused card's art at rest in epx from the page's top left, written to `rect` as left, top, width, height
+/// (the host anchors its card menu there); S_FALSE and nothing written when no card has focus.
+///
+/// # Safety
+/// `rect` points to four writable floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_landing_focused_art(handle: u64, rect: *mut f32) -> i32 {
+    if rect.is_null() {
+        return E_POINTER;
+    }
+    let mut found = None;
+    let hr = on_landing(handle, "focused art", |view| {
+        found = view.focused_art();
+        Ok(())
+    });
+    if hr < 0 {
+        return hr;
+    }
+    let Some(art) = found else {
+        return S_FALSE;
+    };
+    // SAFETY: the caller gives four writable floats.
+    unsafe { std::ptr::copy_nonoverlapping(art.as_ptr(), rect, 4) };
+    OK
+}
+
 fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>)> {
     let value: Value = serde_json::from_str(json).ok()?;
     let style = match value.get("badge_style") {
@@ -944,6 +971,10 @@ fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>
                     Some(_) => return None,
                 },
                 cards,
+                badges: match row.get("badge_style") {
+                    None | Some(Value::Null) => None,
+                    Some(style) => Some(parse_style(style)?),
+                },
             })
         })
         .collect::<Option<Vec<_>>>()?;

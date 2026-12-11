@@ -74,6 +74,8 @@
 //! - `bale_ui_landing_set_hero(handle, json)`: `{"id", "metadata": [...] | null, "ratings": [...], "details": text |
 //!   null}`, what the host learned of a card later (the title's ratings and credit).
 //! - `bale_ui_landing_picture(handle, key, path)`, `bale_ui_landing_focus_card(handle, row, column)`: as the grid's.
+//! - `bale_ui_landing_focused_art(handle, rect)`: the focused card's art at rest (left, top, width, height in epx), S_FALSE when no
+//!   card has focus; the host anchors its card menu on it.
 //! - `events(kind, first, second, text, length)`: 1 activate (`first` row, `second` column, `text` the card's id); 2
 //!   the pictures wanted now (`text` a JSON array of keys, nearest first: download those, release any other); 3 focus
 //!   (`first` row or -1 for the state's button, `second` column, `text` its name); 4 the hero settled on a card (row,
