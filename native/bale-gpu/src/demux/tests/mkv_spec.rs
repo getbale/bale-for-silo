@@ -977,3 +977,32 @@ fn a_good_cue_is_not_read_twice() {
     h.close();
     assert_eq!(live.get(), 0);
 }
+
+/// Two files joined, the second's times running on: a forward seek past the first's last keyframe finds the
+/// second's; a backward one stays in the first (both as FFmpeg 9.1).
+#[test]
+fn a_forward_seek_crosses_into_a_joined_file() {
+    let parts = |from: u64| {
+        let clusters =
+            (0..3).map(|c| cluster(from + c * 1000, &[simple_block(1, 0, true, &[1; 50])]));
+        let head = [info(1_000_000), tracks_of(&[video(1, &[])])];
+        mkv(&head.into_iter().chain(clusters).collect::<Vec<_>>())
+    };
+    let late = [parts(0), parts(3000)].concat();
+    let again = [parts(0), parts(0)].concat();
+    let far = |ts| SeekRequest {
+        min_ts: 1500,
+        ..forward_to(ts)
+    };
+    for (data, req, want) in [
+        (&late, far(2500), 3000),
+        (&late, far(5000), 5000),
+        (&late, far(9000), 5000),
+        (&late, seek_to(4500), 2000),
+        (&late, forward_to(900), 1000),
+        (&again, far(2500), 2000),
+        (&again, far(1900), 2000),
+    ] {
+        assert_eq!(landing(data, &req), (0, want), "{req:?}");
+    }
+}

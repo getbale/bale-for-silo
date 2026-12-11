@@ -1748,7 +1748,7 @@ impl Mkv {
             let mut seen = vec![false; self.tracks.len()];
             let mut cur = None;
             let mut full = false;
-            self.walk_keys(ctx, first, u64::MAX, |ti, ts, cpos, _| {
+            self.walk_keys(ctx, first, u64::MAX, false, |ti, ts, cpos, _| {
                 if cur != Some(cpos) {
                     cur = Some(cpos);
                     seen.iter_mut().for_each(|s| *s = false);
@@ -1775,12 +1775,13 @@ impl Mkv {
     /// Walks cluster and block headers from the level-1 element at `from` (payloads skipped) and calls
     /// `f(track index, keyframe ts, cluster position, block data position)` for each keyframe block until `f`
     /// returns false or the segment ends. Stops without error once a header starts more than `cap` bytes past
-    /// `from`; returns whether the cap stopped it.
+    /// `from`; returns whether the cap stopped it. `joined`: into another file joined to this one as well.
     fn walk_keys(
         &self,
         ctx: &mut Ctx,
         from: u64,
         cap: u64,
+        joined: bool,
         mut f: impl FnMut(usize, i64, u64, u64) -> bool,
     ) -> Result<bool> {
         let mut pos = from;
@@ -1797,8 +1798,13 @@ impl Mkv {
                 Err(e) => return Err(e),
             };
             if c.id != id::CLUSTER {
-                // Clusters past the Segment's end: its size was too small (see goes_on).
-                if self.segment_end.is_some_and(|e| pos >= e) {
+                if joined && c.id == id::SEGMENT {
+                    pos = c.data;
+                    continue;
+                }
+                // Clusters past the Segment's end: its size was too small (see goes_on). Anything else there is
+                // another file.
+                if !joined && self.segment_end.is_some_and(|e| pos >= e) {
                     break;
                 }
                 match c.end() {
@@ -1999,7 +2005,7 @@ impl Mkv {
         let mut last_ts = below.0;
         let mut next: Option<Landing> = None;
         let cap = ctx.limits.max_key_walk_bytes;
-        self.walk_keys(ctx, below.1, cap, |t, kts, cpos, at| {
+        self.walk_keys(ctx, below.1, cap, !back, |t, kts, cpos, at| {
             if t != ti {
                 return true;
             }
@@ -2118,7 +2124,7 @@ impl Mkv {
             }
             // The last keyframe at or before the target, and the first one after (or at) it.
             let (mut last, mut next) = (None, None);
-            let r = self.walk_keys(ctx, cluster, cap, |t, kts, cpos, at| {
+            let r = self.walk_keys(ctx, cluster, cap, !back, |t, kts, cpos, at| {
                 if cpos >= seen {
                     return false;
                 }
