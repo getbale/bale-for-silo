@@ -211,3 +211,126 @@ fn codec_delay_with_tracks_before_info() {
     // 100 ms are 1000 ticks of 0.1 ms.
     assert_eq!(rows[0].1, 0);
 }
+
+// ---- Seeking ----
+
+const CUES: u32 = 0x1C53BB6B;
+
+/// 4 clusters of 1 s: a video and an audio block every 40 ms, a keyframe every 200 ms, and Cues at the end with the
+/// given (time, cluster) points of the video track.
+fn cued(points: &[(u64, usize)]) -> Vec<u8> {
+    let mut parts = vec![info(1_000_000), tracks_of(&[video(1, &[]), pcm(2, &[])])];
+    let head = seek_head(&[(CUES, 0)]).len();
+    let mut at = head + parts.concat().len();
+    let mut places = Vec::new();
+    for c in 0..4u64 {
+        let blocks: Vec<Vec<u8>> = (0..25i16)
+            .flat_map(|i| {
+                [
+                    simple_block(1, i * 40, i % 5 == 0, &[i as u8; 50]),
+                    simple_block(2, i * 40, true, &[i as u8; 192]),
+                ]
+            })
+            .collect();
+        let c = cluster(c * 1000, &blocks);
+        places.push(at);
+        at += c.len();
+        parts.push(c);
+    }
+    let points: Vec<u8> = points
+        .iter()
+        .flat_map(|&(time, c)| {
+            let place = [uint_el(0xF7, 1), uint_el(0xF1, places[c] as u64)].concat();
+            el(0xBB, &[uint_el(0xB3, time), el(0xB7, &place)].concat())
+        })
+        .collect();
+    parts.push(el(CUES, &points));
+    parts.insert(0, seek_head(&[(CUES, at)]));
+    mkv(&parts)
+}
+
+/// The first packet after a seek: (track, pts), a keyframe.
+fn landing(data: &[u8], req: &SeekRequest) -> (u32, i64) {
+    let (mut h, live) = open(data.to_vec(), false);
+    h.seek(req).unwrap();
+    let (rows, _) = drain(&mut h, &live);
+    assert!(rows[0].4, "{req:?}");
+    h.close();
+    assert_eq!(live.get(), 0);
+    (rows[0].0, rows[0].1)
+}
+
+/// B1: a seek lands on the cued block, not on the first keyframe of its cluster.
+#[test]
+fn seek_lands_on_the_cued_block() {
+    let data = cued(&[(0, 0), (400, 0), (1000, 1), (1400, 1), (1800, 1), (2400, 2)]);
+    for (req, want) in [
+        (seek_to(500), 400),
+        (seek_to(1000), 1000),
+        (seek_to(1399), 1000),
+        (seek_to(1400), 1400),
+        (seek_to(1999), 1800),
+        (forward_to(401), 1000),
+        (forward_to(1200), 1400),
+        (forward_to(1800), 1800),
+        (forward_to(1900), 2400),
+    ] {
+        assert_eq!(landing(&data, &req), (0, want), "{req:?}");
+    }
+}
+
+/// A cue's time that fits no block of its cluster costs no more than that cluster; a tick of rounding nothing.
+#[test]
+fn wrong_cue_times_stay_bounded() {
+    let data = cued(&[(0, 0), (1001, 1), (2900, 1), (9000, 3)]);
+    assert_eq!(landing(&data, &seek_to(1500)), (0, 1000));
+    assert_eq!(landing(&data, &seek_to(2900)), (0, 2000));
+    let (mut h, live) = open(cued(&[(0, 0), (9000, 2)]), false);
+    h.seek(&seek_to(9000)).unwrap();
+    let (rows, _) = drain(&mut h, &live);
+    assert_eq!(rows[0].1, 3000);
+}
+
+/// One keyframe per cluster and a cue on each, as in ordinary films: the cue's cluster.
+#[test]
+fn seek_in_one_second_gops() {
+    let data = cued(&[(0, 0), (1000, 1), (2000, 2), (3000, 3)]);
+    for (req, want) in [
+        (seek_to(1500), 1000),
+        (seek_to(2000), 2000),
+        (forward_to(1001), 2000),
+        (forward_to(3000), 3000),
+    ] {
+        assert_eq!(landing(&data, &req), (0, want), "{req:?}");
+    }
+}
+
+/// B5: Cues that are cut off, or broken inside, are replaced by the scan.
+#[test]
+fn damaged_cues_fall_back_to_the_scan() {
+    let whole = cued(&[(0, 0), (1000, 1), (2000, 2), (3000, 3)]);
+    let cut = whole[..whole.len() - 60].to_vec();
+    let mut broken = whole.clone();
+    // The third CuePoint's size runs past the Cues.
+    let start = whole.windows(4).rposition(|w| w == CUES.to_be_bytes());
+    let point = (whole.len() - start.unwrap() - 12) / 4;
+    let at = whole.len() - 2 * point;
+    assert_eq!(broken[at], 0xBB);
+    broken[at + 7] = 0xFF;
+    for data in [cut, broken] {
+        assert_eq!(landing(&data, &seek_to(2500)), (0, 2400));
+        assert_eq!(landing(&data, &forward_to(1300)), (0, 1400));
+    }
+}
+
+/// B18: past the last cue a backward seek reads on from there, to the last keyframe at or before the target.
+#[test]
+fn backward_seek_past_the_last_cue() {
+    for points in [&[(0, 0)][..], &[(0, 0), (1000, 1)][..]] {
+        let data = cued(points);
+        for (ts, want) in [(2500, 2400), (3000, 3000), (9999, 3800)] {
+            assert_eq!(landing(&data, &seek_to(ts)), (0, want), "{ts}");
+        }
+        assert_eq!(landing(&data, &seek_to(0)), (0, 0));
+    }
+}

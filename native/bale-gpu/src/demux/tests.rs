@@ -1504,7 +1504,7 @@ fn forward_seek_past_the_last_keyframe_fails_in_place() {
 }
 
 /// Cues without the last keyframe (400): a forward seek past the last cue (320) reads on and finds it, as FFmpeg
-/// does, instead of failing; seeks between cues and backward ones stay on the Cues.
+/// does, instead of failing; so does a backward one. Seeks between cues stay on the Cues.
 #[test]
 fn forward_seek_past_the_last_cue_finds_later_keyframes() {
     for (req, want) in [
@@ -1514,7 +1514,9 @@ fn forward_seek_past_the_last_cue_finds_later_keyframes() {
         (forward_to(81), 160),
         (forward_to(320), 320),
         (seek_to(240), 160),
-        (seek_to(9999), 320),
+        (seek_to(320), 320),
+        (seek_to(399), 320),
+        (seek_to(9999), 400),
     ] {
         let (mut h, live) = open(two_key_clusters_cued(3), false);
         h.seek(&req).unwrap();

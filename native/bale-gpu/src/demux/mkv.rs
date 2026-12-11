@@ -10,10 +10,11 @@
 //! - read_packet walks clusters. A SimpleBlock's laces are read one per call, when their turn comes. A
 //!   BlockGroup is read payload first: its frames go into packet memory as the Block is met, and the later
 //!   children (BlockDuration, ReferenceBlock, DiscardPadding, BlockAdditions) patch timing and flags afterwards.
-//! - seek uses Cues (read on the first seek) or a one-time scan of cluster and block headers, then drops audio
-//!   and video until the seek track's keyframe (FFmpeg's measured rule; subtitles pass). The direction is
-//!   avformat_seek_file's fallback ([`backward`]): backward lands on the last keyframe at or before the target,
-//!   forward on the first at or after it, else on the last one at or after min_ts, else [`Error::Seek`]. Without Cues the scan keeps each cluster's first keyframe; the seek then
+//! - seek uses Cues (read on the first seek; damaged ones count as none) or a one-time scan of cluster and block
+//!   headers, then drops audio and video until the seek track's keyframe (FFmpeg's measured rule; subtitles
+//!   pass). The direction is avformat_seek_file's fallback ([`backward`]): backward lands on the last keyframe at
+//!   or before the target, forward on the first at or after it, else on the last one at or after min_ts, else
+//!   [`Error::Seek`]. Without Cues the scan keeps each cluster's first keyframe; the seek then
 //!   walks on (bounded) to the keyframes around the target, as FFmpeg's index of every keyframe read does.
 //!   SEEK_ANY drops whole audio/video blocks before the target until the first one at or after it. TrueHD/MLP
 //!   then wait for a major sync ([`MlpWait`]).
@@ -194,6 +195,15 @@ struct VideoHdr {
     roll: Option<f64>,
 }
 
+/// Where a seek lands: the first keyframe of the seek track from the cluster at `cluster` on whose block data is
+/// at or after `key_pos` (0 = any) and whose time, in that cluster, is at or after `cue` (the cue it came from).
+#[derive(Clone, Copy, Debug)]
+struct Landing {
+    cluster: u64,
+    key_pos: u64,
+    cue: Option<i64>,
+}
+
 /// What the cluster walk needs of a track.
 #[derive(Clone, Debug)]
 struct MkvTrack {
@@ -293,6 +303,9 @@ pub struct Mkv {
     skip_to_key: Option<usize>,
     /// Block data position the awaited keyframe must be at or after (0 = any).
     skip_pos: u64,
+    /// (cluster position, time): the seek track's blocks of that cluster before the cued time are dropped, so the
+    /// landing is the cued block.
+    skip_cue: Option<(u64, i64)>,
     /// SEEK_ANY: audio and video blocks before this are dropped until the first one at or after it.
     skip_ts: Option<i64>,
     /// Per track, after a seek: a TrueHD/MLP track waits for its first major sync (see [`MlpWait`]).
@@ -404,6 +417,7 @@ impl Mkv {
             first_packet: Vec::new(),
             skip_to_key: None,
             skip_pos: 0,
+            skip_cue: None,
             skip_ts: None,
             mlp_wait: Vec::new(),
             elem_start: 0,
@@ -839,6 +853,8 @@ impl Mkv {
                 self.in_cluster = true;
                 self.cluster_end = e.end();
                 self.cluster_ts = 0;
+                // A cue's time holds in its own cluster only: a wrong one costs no more than that cluster.
+                self.skip_cue = self.skip_cue.filter(|c| c.0 == here);
                 self.last_good = here;
                 if e.size == UNKNOWN_SIZE {
                     self.format.flags |= FMT_LIVE;
@@ -918,6 +934,15 @@ impl Mkv {
                 return Ok(());
             }
             self.skip_ts = None;
+        }
+        // One tick of tolerance for a cue time rounded differently than the block's.
+        if let Some((_, t)) = self.skip_cue
+            && self.skip_to_key == Some(ti)
+            && self.cluster_ts + rel < t.saturating_sub(1)
+        {
+            r.stats.dropped += 1;
+            r.seek(block_end)?;
+            return Ok(());
         }
         let mut sizes = std::mem::take(&mut self.spare_sizes);
         sizes.clear();
@@ -1351,6 +1376,7 @@ impl Mkv {
             // it are kept even when their pts is earlier. Subtitles pass (measured FFmpeg behaviour).
             if ti == s && p.key() && (p.pos < 0 || p.pos as u64 >= self.skip_pos) {
                 self.skip_to_key = None;
+                self.skip_cue = None;
             } else if self.tracks[ti].kind != Kind::Subtitle {
                 drop = true;
             }
@@ -1457,55 +1483,65 @@ impl Mkv {
 
     // ---- Seek index ----
 
+    /// Reads the Cues. A damaged element (cut off, broken, too large) counts as none: the cluster scan replaces
+    /// it.
     fn load_cues(&mut self, ctx: &mut Ctx) -> Result<()> {
+        let mut cues = match self.read_cues(ctx) {
+            Ok(c) => c,
+            Err(Error::Data | Error::Eof | Error::Limit) => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        cues.sort_unstable();
+        self.cues = Some(cues);
+        Ok(())
+    }
+
+    fn read_cues(&self, ctx: &mut Ctx) -> Result<Vec<(u64, i64, u64)>> {
         let mut out = Vec::new();
-        if let Some(pos) = self.cues_pos {
-            let r = &mut ctx.reader;
-            r.seek(pos)?;
-            if let Some(e) =
-                ebml::read_header(r)?.filter(|e| e.id == id::CUES && e.size != UNKNOWN_SIZE)
-            {
-                if e.size > MAX_CUES_BYTES {
-                    return Err(Error::Limit);
-                }
-                let b = r.read_vec(e.size as usize).map_err(eof_is_data)?;
-                for cp in ebml::children(&b) {
-                    let Ok((cid, v)) = cp else { break };
-                    if cid != id::CUE_POINT {
-                        continue;
-                    }
-                    let mut time = 0u64;
-                    for f in ebml::children(v) {
-                        let Ok((fid, fv)) = f else { break };
-                        match fid {
-                            id::CUE_TIME => time = ebml::uint(fv),
-                            id::CUE_TRACK_POSITIONS => {
-                                let (mut track, mut cpos) = (0u64, None);
-                                for g in ebml::children(fv) {
-                                    let Ok((gid, gv)) = g else { break };
-                                    match gid {
-                                        id::CUE_TRACK => track = ebml::uint(gv),
-                                        id::CUE_CLUSTER_POSITION => cpos = Some(ebml::uint(gv)),
-                                        _ => {}
-                                    }
-                                }
-                                if let Some(c) = cpos.and_then(|c| self.segment_data.checked_add(c))
-                                {
-                                    if out.len() >= ctx.limits.max_index_entries {
-                                        return Err(Error::Limit);
-                                    }
-                                    out.push((track, time.min(1 << 53) as i64, c));
-                                }
+        let Some(pos) = self.cues_pos else {
+            return Ok(out);
+        };
+        let r = &mut ctx.reader;
+        r.seek(pos)?;
+        let e = ebml::read_header(r)?
+            .filter(|e| e.id == id::CUES && e.size != UNKNOWN_SIZE)
+            .ok_or(Error::Data)?;
+        if e.size > MAX_CUES_BYTES {
+            return Err(Error::Limit);
+        }
+        let b = r.read_vec(e.size as usize)?;
+        for cp in ebml::children(&b) {
+            let (cid, v) = cp?;
+            if cid != id::CUE_POINT {
+                continue;
+            }
+            let mut time = 0u64;
+            for f in ebml::children(v) {
+                let Ok((fid, fv)) = f else { break };
+                match fid {
+                    id::CUE_TIME => time = ebml::uint(fv),
+                    id::CUE_TRACK_POSITIONS => {
+                        let (mut track, mut cpos) = (0u64, None);
+                        for g in ebml::children(fv) {
+                            let Ok((gid, gv)) = g else { break };
+                            match gid {
+                                id::CUE_TRACK => track = ebml::uint(gv),
+                                id::CUE_CLUSTER_POSITION => cpos = Some(ebml::uint(gv)),
+                                _ => {}
                             }
-                            _ => {}
+                        }
+                        if let Some(c) = cpos.and_then(|c| self.segment_data.checked_add(c)) {
+                            if out.len() >= ctx.limits.max_index_entries {
+                                return Err(Error::Limit);
+                            }
+                            out.push((track, time.min(1 << 53) as i64, c));
                         }
                     }
+                    _ => {}
                 }
             }
         }
-        out.sort_unstable();
-        self.cues = Some(out);
-        Ok(())
+        Ok(out)
     }
 
     /// No Cues: one walk over cluster and block headers (payloads skipped), keeping each cluster's first
@@ -1710,8 +1746,7 @@ impl Mkv {
 }
 
 impl Mkv {
-    /// (cluster position, landing keyframe's block data position or 0 = the cluster's first keyframe) for a
-    /// seek on track ti (loads the index; moves the reader).
+    /// Where a seek on track ti lands (loads the index; moves the reader).
     ///
     /// FFmpeg's rule (avformat_seek_file falls back to av_seek_frame, Matroska has no read_seek2; measured with
     /// 9.1): the direction is backward when ts is further from min_ts than from max_ts ([`backward`]). The target
@@ -1719,40 +1754,54 @@ impl Mkv {
     /// first at or after it. When there is none, avformat_seek_file tries min_ts forward; only if a keyframe is at
     /// or after that does it seek to ts backward, so the landing is the last keyframe, in min_ts..=ts. Otherwise the
     /// seek fails ([`Error::Seek`]); it never lands before min_ts.
-    /// With Cues the index is the Cues, plus the keyframes after the last cue when a forward seek finds none (FFmpeg
-    /// reads on from there too); without, every keyframe (the scan keeps each cluster's first, a walk over block
-    /// headers finds the rest).
-    fn seek_target(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<(u64, u64)> {
+    /// With Cues the index is the Cues, plus the keyframes after the last cue when ts is past it (FFmpeg reads on
+    /// from there too); without, every keyframe (the scan keeps each cluster's first, a walk over block headers
+    /// finds the rest). A cue lands on the block of its own time, not on its cluster's first keyframe.
+    fn seek_target(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<Landing> {
+        let at_pos = |(cluster, key_pos)| Landing {
+            cluster,
+            key_pos,
+            cue: None,
+        };
         let (index, scanned) = self.key_index(ctx, ti)?;
         let back = backward(req);
         let Some(first) = index.first().copied() else {
             if !back {
                 return Err(Error::Seek);
             }
-            return self.first_cluster.map(|c| (c, 0)).ok_or(Error::Data);
+            return self
+                .first_cluster
+                .map(|c| at_pos((c, 0)))
+                .ok_or(Error::Data);
         };
         let ts = req.ts.max(first.0);
         let i = index.partition_point(|e| e.0 <= ts);
         // ts >= the first entry, so there is one at or before it.
         let below = index[i - 1];
+        // An index entry: a cue stands for the block of its time, a scanned one for its cluster's first keyframe.
+        let entry = |(time, cluster): (i64, u64)| Landing {
+            cluster,
+            key_pos: 0,
+            cue: (!scanned).then_some(time),
+        };
         if !scanned {
             let at_or_after = index[index.partition_point(|e| e.0 < ts)..]
                 .first()
                 .copied();
             match (back, at_or_after) {
-                (true, _) => return Ok((below.1, 0)),
-                (false, Some(a)) => return Ok((a.1, 0)),
+                (true, _) if i < index.len() || below.0 == ts => return Ok(entry(below)),
+                (false, Some(a)) => return Ok(entry(a)),
                 // `below` is the last cue: keyframes after it may have none.
-                (false, None) => {}
+                _ => {}
             }
         }
         // The scan keeps only each cluster's first keyframe; FFmpeg indexes every keyframe it reads. Walk on from
         // the cluster of the last scanned keyframe at or before ts, noting the last keyframe at or before ts and
         // the first after it. Bounded by Limits::max_key_walk_bytes: when it is hit before a forward seek found
         // its keyframe, the next scanned cluster at or after ts takes its place.
-        let mut last = (below.1, 0);
+        let mut last = entry(below);
         let mut last_ts = below.0;
-        let mut next: Option<(u64, u64)> = None;
+        let mut next: Option<Landing> = None;
         let cap = ctx.limits.max_key_walk_bytes;
         self.walk_keys(ctx, below.1, cap, |t, kts, cpos, at| {
             if t != ti {
@@ -1760,13 +1809,13 @@ impl Mkv {
             }
             if kts <= ts {
                 if kts == ts {
-                    next = Some((cpos, at));
+                    next = Some(at_pos((cpos, at)));
                 }
-                last = (cpos, at);
+                last = at_pos((cpos, at));
                 last_ts = kts;
                 return kts < ts || back;
             }
-            next = Some((cpos, at));
+            next = Some(at_pos((cpos, at)));
             false
         })?;
         if back {
@@ -1779,7 +1828,7 @@ impl Mkv {
             .first()
             .copied();
         match after {
-            Some(a) => Ok((a.1, 0)),
+            Some(a) => Ok(entry(a)),
             None if last_ts >= req.min_ts => Ok(last),
             None => Err(Error::Seek),
         }
@@ -1863,7 +1912,7 @@ impl Demuxer for Mkv {
         // Loading the index moves the reader; on failure it goes back, so the walk (which the index code does
         // not touch) continues where it was and queued packets stay valid. EOF here is a cut-off index.
         let saved = ctx.reader.pos();
-        let (target, key_pos) = match self.seek_target(ctx, ti, req) {
+        let target = match self.seek_target(ctx, ti, req) {
             Ok(t) => t,
             Err(e) => {
                 if ctx.reader.seek(saved).is_err() {
@@ -1876,15 +1925,16 @@ impl Demuxer for Mkv {
         };
         self.reset_walk(ctx);
         self.skip_to_key = if req.any { None } else { wait };
-        self.skip_pos = key_pos;
+        self.skip_pos = target.key_pos;
+        self.skip_cue = target.cue.map(|t| (target.cluster, t));
         self.skip_ts = req.any.then_some(req.ts);
         self.mlp_wait = self
             .tracks
             .iter()
             .map(|t| matches!(t.codec_id.as_str(), "A_TRUEHD" | "A_MLP").then(MlpWait::default))
             .collect();
-        ctx.reader.seek(target)?;
-        self.last_good = target;
+        ctx.reader.seek(target.cluster)?;
+        self.last_good = target.cluster;
         Ok(())
     }
 
