@@ -33,111 +33,90 @@ public class ConnectionChromeTests
     }
 
     [Theory]
-    [InlineData("SkylineCredentialFieldStyle", "TextBox")]
-    [InlineData("SkylineCredentialPasswordStyle", "PasswordBox")]
-    public void CredentialFieldsUseNativePartsAndIndependentErrorStroke(string key, string type)
+    [InlineData("SkylineAuthFieldStyle", "TextBox")]
+    [InlineData("SkylineAuthPasswordStyle", "PasswordBox")]
+    public void SignInFieldsUseNativePartsAndTheSpecsColors(string key, string type)
     {
-        // TvMarqueeField.kt: 42dp fields, 1.04 focus scale, 1.5dp error stroke even when focused.
+        // ui-pages.md B.2 item 9: rest fill with a quaternary placeholder; focused white, #6B6F77 placeholder, #111 text.
         var style = Style(key);
         Assert.Equal(type, Attribute(style, "TargetType"));
-        Assert.Equal("42", Value(style, "Height"));
-        Assert.Equal("12.9", Value(style, "FontSize"));
-        Assert.Equal("ContentElement", Attribute(Named(style, "ContentElement"), Xaml + "Name"));
         Assert.Equal("False", Attribute(Named(style, "ContentElement"), "IsTabStop"));
         Assert.Equal("False", Attribute(Named(style, "PlaceholderTextContentPresenter"), "IsTabStop"));
-        Assert.Equal("1.5", Attribute(Named(style, "FieldError"), "BorderThickness"));
-        Assert.Equal("1", StateValue(Named(style, "Invalid"), "FieldError.Opacity"));
-        Assert.Equal("1.04", StateValue(Named(style, "Focused"), "FieldLift.ScaleX"));
-        Assert.Equal("Black", StateValue(Named(style, "Focused"), "ContentElement.Foreground"));
+        Assert.Equal("#FF8A8E96", Attribute(Named(style, "PlaceholderTextContentPresenter"), "Foreground"));
+        Assert.Equal("#FF111111", StateValue(Named(style, "Focused"), "ContentElement.Foreground"));
+        Assert.Equal("#FF6B6F77", StateValue(Named(style, "Focused"), "PlaceholderTextContentPresenter.Foreground"));
         Assert.Equal("1", StateValue(Named(style, "Focused"), "FocusedField.Opacity"));
+        // The corners are the page's (its tokens): no part may paint square ones over them.
+        Assert.All(style.Descendants(Ui + "Border"), part => Assert.Equal("{TemplateBinding CornerRadius}", (string?)part.Attribute("CornerRadius")));
     }
 
     [Fact]
-    public void PasswordRowKeepsOfficialWidthAndDoesNotUseImplicitReveal()
+    public void PasswordRowDoesNotUseImplicitReveal()
     {
-        // TvLoginScreen.kt: the field + 8dp gap + reveal action occupy one 380dp row.
-        Assert.Equal("380", Value(Style("SkylineCredentialFieldStyle"), "Width"));
-        Assert.Equal("316", Value(Style("SkylineCredentialPasswordStyle"), "Width"));
-        Assert.Equal("56", Value(Style("SkylineCredentialRevealStyle"), "Width"));
         var page = Document("MainPage.xaml").Root!;
         var password = Named(page, "PasswordInput");
         Assert.Equal("Hidden", Attribute(password, "PasswordRevealMode"));
-        Assert.Equal("True", Attribute(password, "PreventKeyboardDisplayOnProgrammaticFocus"));
         Assert.Equal("Show password", Attribute(Named(page, "RevealButton"), "AutomationProperties.Name"));
-        Assert.Equal("8", Attribute(Named(page, "PasswordRow").Descendants(Ui + "StackPanel").Single(), "Spacing"));
+        Assert.Contains(Named(page, "PasswordRow").Descendants(), element => element == password);
+        foreach (var name in new[] { "ServerBox", "PortBox", "UsernameBox", "PasswordInput" })
+            Assert.Equal("True", Attribute(Named(page, name), "PreventKeyboardDisplayOnProgrammaticFocus"));
     }
 
     [Fact]
-    public void NearbyServersUseSingleLineMarqueeGlassButtonsInsteadOfSavedServerCards()
+    public void SignInPagesShareOneCardOutsideTheColumnTheKeyboardShortens()
     {
-        // TvServerSetupScreen.kt FoundServerRows / TvMarquee.kt: 38dp Glass, 9dp gaps, inline labels.
         var page = Document("MainPage.xaml").Root!;
-        var panel = Style("SkylineConnectionNearbyPanelStyle");
-        Assert.Equal("450", Value(panel, "Width"));
-        Assert.Equal("0,24,0,0", Value(panel, "Margin"));
-        Assert.Equal("9", Value(panel, "Spacing"));
-        Assert.Equal("{StaticResource SkylineAuthTertiary}", Value(Style("SkylineConnectionNearbyCaptionStyle"), "Foreground"));
-        Assert.Equal("12.04", Value(Style("SkylineAuthBodyStyle"), "FontSize"));
-        Assert.Equal("{StaticResource SkylineAuthButtonStyle}", Attribute(Style("SkylineConnectionNearbyButtonStyle"), "BasedOn"));
-        Assert.Equal("38", Value(Style("SkylineAuthButtonStyle"), "Height"));
-        Assert.Equal("19", Value(Style("SkylineAuthButtonStyle"), "CornerRadius"));
-        Assert.Equal("20,0", Value(Style("SkylineAuthButtonStyle"), "Padding"));
-        Assert.Equal("12.47", Value(Style("SkylineAuthButtonStyle"), "FontSize"));
-        Assert.Equal("7", Value(Style("SkylineConnectionNearbyContentStyle"), "ColumnSpacing"));
-        foreach (var name in new[] { "NearbyFirst", "NearbySecond" })
-        {
-            var button = Named(page, name);
-            Assert.Equal("{StaticResource SkylineConnectionNearbyButtonStyle}", Attribute(button, "Style"));
-            Assert.Single(button.Elements(Ui + "Grid"));
-            Assert.Equal("{StaticResource SkylineConnectionNearbyNameStyle}", Attribute(Named(button, name + "Name"), "Style"));
-            Assert.Equal("{StaticResource SkylineConnectionNearbyDetailStyle}", Attribute(Named(button, name + "Address"), "Style"));
-            Assert.Equal("1", Attribute(Named(button, name + "Address"), "Grid.Column"));
-        }
-        var label = Style("SkylineConnectionNearbyNameStyle");
-        var detail = Style("SkylineConnectionNearbyDetailStyle");
-        Assert.Equal("1", Value(label, "MaxLines"));
-        Assert.Equal("NoWrap", Value(label, "TextWrapping"));
-        Assert.Equal("CharacterEllipsis", Value(label, "TextTrimming"));
-        Assert.Equal("{StaticResource SkylineConnectionNearbyNameStyle}", Attribute(detail, "BasedOn"));
-        Assert.Equal("12.04", Value(detail, "FontSize"));
-        Assert.Equal("Normal", Value(detail, "FontWeight"));
-        Assert.Equal("0.62", Value(detail, "Opacity"));
-        // Both labels inherit the marquee button's ink, including black when focused.
-        Assert.DoesNotContain(label.Elements(Ui + "Setter").Concat(detail.Elements(Ui + "Setter")),
-            setter => (string?)setter.Attribute("Property") == "Foreground");
-    }
-
-    [Fact]
-    public void ServerEntryKeepsTheOfficialPhoneCardBesideItsVerticallyScrollableCopy()
-    {
-        // TvServerSetupScreen.kt AddressEntry / TvMarquee.kt TvUsePhoneCard.
-        var page = Document("MainPage.xaml").Root!;
-        var panel = Named(page, "ServerPanel");
-        Assert.Equal(Ui + "Grid", panel.Name);
-        Assert.Equal(new[] { "{StaticResource SkylineAuthCopyColumn}", "*", "{StaticResource SkylineAuthCardColumn}" },
-            panel.Element(Ui + "Grid.ColumnDefinitions")!.Elements().Select(column => Attribute(column, "Width")).ToArray());
-        var scroller = Named(panel, "ServerScroller");
-        Assert.Equal("OnServerControlFocus", Attribute(scroller, "GotFocus"));
-        Assert.Equal("OnServerViewportChanged", Attribute(scroller, "SizeChanged"));
-        Assert.Equal("OnServerBringIntoViewRequested", Attribute(scroller, "BringIntoViewRequested"));
-        Assert.Equal("OnServerViewportChanged", Attribute(Named(panel, "ServerCopy"), "SizeChanged"));
-        Assert.Equal("Disabled", Value(Style("SkylineServerEntryScrollStyle"), "HorizontalScrollMode"));
-        Assert.Equal("Auto", Value(Style("SkylineServerEntryScrollStyle"), "VerticalScrollMode"));
-        var card = Named(panel, "ServerPhoneCard");
-        Assert.Equal("2", Attribute(card, "Grid.Column"));
-        Assert.Equal("{StaticResource SkylineServerPhoneCardStyle}", Attribute(card, "Style"));
-        Assert.Equal("{StaticResource SkylineLoginCardStyle}", Attribute(Style("SkylineServerPhoneCardStyle"), "BasedOn"));
-        Assert.Equal("Center", Value(Style("SkylineServerPhoneCardStyle"), "VerticalAlignment"));
+        var card = Named(page, "Card");
+        Assert.Contains(card.Descendants(), element => element == Named(page, "CodeCard"));
+        Assert.Contains(card.Descendants(), element => element == Named(page, "PhoneCard"));
+        Assert.DoesNotContain(Named(page, "AuthLayout").Descendants(), element => element == card);
         Assert.Contains(card.Descendants(Ui + "TextBlock"), text => (string?)text.Attribute("Text") == "Easier with a phone");
-        Assert.Contains(card.Descendants(Ui + "TextBlock"), text => (string?)text.Attribute("Text") ==
-            "Open Silo on a phone or tablet on the same Wi‑Fi and tap Set up. It finishes this for you.");
-        Assert.Equal("56", Value(Style("SkylineServerPhoneSymbolStyle"), "Width"));
-        Assert.Equal("56", Value(Style("SkylineServerPhoneSymbolStyle"), "Height"));
-        Assert.Equal("25.76", Value(Style("SkylineServerPhoneIconStyle"), "Width"));
-        Assert.Equal("17.2", Value(Style("SkylineServerPhoneTitleStyle"), "FontSize"));
-        Assert.Equal("0,17,0,0", Value(Style("SkylineServerPhoneTitleStyle"), "Margin"));
-        Assert.Equal("Center", Value(Style("SkylineServerPhoneBodyStyle"), "TextAlignment"));
-        Assert.Equal("0,7,0,0", Value(Style("SkylineServerPhoneBodyStyle"), "Margin"));
+        foreach (var name in new[] { "ServerPanel", "CodePanel" })
+        {
+            var scroller = Named(page, name);
+            Assert.Equal("{StaticResource SkylineAuthScrollerStyle}", Attribute(scroller, "Style"));
+            Assert.Equal("OnPanelFocus", Attribute(scroller, "GotFocus"));
+            Assert.Equal("OnPanelSizeChanged", Attribute(scroller, "SizeChanged"));
+            Assert.Equal("OnPanelBringIntoViewRequested", Attribute(scroller, "BringIntoViewRequested"));
+        }
+        Assert.Equal("Disabled", Value(Style("SkylineAuthScrollerStyle"), "HorizontalScrollMode"));
+        // Translated button labels are never cut off: every row of buttons wraps.
+        foreach (var name in new[] { "ServerActions", "SchemeActions", "SignInActions" })
+            Assert.Equal("FlowRow", Named(page, name).Name.LocalName);
+    }
+
+    [Fact]
+    public void PasswordPageKeepsTheCodeLiveAndAnApprovalWaitsForAPasswordInFlight()
+    {
+        static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
+        static string Method(string source, string signature)
+        {
+            var start = source.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(start >= 0, signature);
+            return source[start..source.IndexOf("\n    }", start, StringComparison.Ordinal)];
+        }
+
+        var main = Source("MainPage.xaml.cs");
+        var password = Source("MainPage.Password.cs");
+        // Opening the form doesn't touch the pairing, and a code arriving or failing never leaves the form.
+        Assert.DoesNotContain("_pairing", Method(password, "private void ShowPasswordScreen("), StringComparison.Ordinal);
+        var pairing = Method(main, "private async Task StartPairingAsync(");
+        Assert.DoesNotContain("ShowCodeScreen(", pairing, StringComparison.Ordinal);
+        Assert.DoesNotContain("PasswordPanel", Method(main, "private void ResetCodeCard("), StringComparison.Ordinal);
+        // Back leaves the form for the same code.
+        var back = Method(main, "public bool OnBack()");
+        Assert.DoesNotContain("StartLoginAsync", back, StringComparison.Ordinal);
+        Assert.Contains("_passwordLife?.Cancel();", back, StringComparison.Ordinal);
+        // The approval waits for the password, then checks that the password didn't sign in.
+        var wait = pairing.IndexOf("_passwordFlight is { } flight) await flight.Task;", StringComparison.Ordinal);
+        var check = pairing.IndexOf("if (!IsCurrent(pairing)) return;", Math.Max(wait, 0), StringComparison.Ordinal);
+        var complete = pairing.IndexOf("CompleteSignIn(", StringComparison.Ordinal);
+        Assert.True(wait >= 0 && wait < check && check < complete);
+        // Every end of a password request releases the approval.
+        var submit = Method(password, "private async void OnSignInClick(");
+        Assert.True(submit.IndexOf("finally", StringComparison.Ordinal) < submit.IndexOf("flight.TrySetResult();", StringComparison.Ordinal));
+        // Whichever signs in first ends the other.
+        Assert.Contains("_loginLife?.Cancel();", Method(main, "private void CompleteSignIn("), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -173,8 +152,8 @@ public class ConnectionChromeTests
     [Theory]
     [InlineData("SkylineChangeAccountRailRowStyle")]
     [InlineData("SkylineChangeAccountCardStyle")]
-    [InlineData("SkylineCredentialFieldStyle")]
-    [InlineData("SkylineCredentialPasswordStyle")]
+    [InlineData("SkylineAuthFieldStyle")]
+    [InlineData("SkylineAuthPasswordStyle")]
     public void NewTemplatesHaveNoImplicitTransitions(string key) =>
         Assert.DoesNotContain(Style(key).Descendants(), element => element.Name.LocalName is "BrushTransition" or "ScalarTransition");
 

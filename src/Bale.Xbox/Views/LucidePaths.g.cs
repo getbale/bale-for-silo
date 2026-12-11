@@ -25,4 +25,7 @@ internal static class LucidePaths
     internal const string Eye = "M 2.062 12.348 a 1 1 0 0 1 0 -.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1 -19.876 0 M 9 12 A 3 3 0 0 1 15 12 A 3 3 0 0 1 9 12 Z";
     internal const string EyeOff = "M 10.733 5.076 a 10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1 -1.444 2.49 M 14.084 14.158 a 3 3 0 0 1 -4.242 -4.242 M 17.479 17.499 a 10.75 10.75 0 0 1 -15.417 -5.151 1 1 0 0 1 0 -.696 10.75 10.75 0 0 1 4.446 -5.143 M 2 2 l 20 20";
     internal const string ChevronsUpDown = "M 7 15 l 5 5 5 -5 M 7 9 l 5 -5 5 5";
+    internal const string User = "M 19 21 v -2 a 4 4 0 0 0 -4 -4 H 9 a 4 4 0 0 0 -4 4 v 2 M 8 7 A 4 4 0 0 1 16 7 A 4 4 0 0 1 8 7 Z";
+    internal const string Lock = "M 5 11 H 19 A 2 2 0 0 1 21 13 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 V 13 A 2 2 0 0 1 5 11 Z M 7 11 V 7 a 5 5 0 0 1 10 0 v 4";
+    internal const string Smartphone = "M 8 2 H 16 A 2 2 0 0 1 18 4 V 20 A 2 2 0 0 1 16 22 H 8 A 2 2 0 0 1 6 20 V 4 A 2 2 0 0 1 8 2 Z M 12 18 h .01";
 }

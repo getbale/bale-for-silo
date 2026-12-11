@@ -1,8 +1,8 @@
 using Bale.Core.Connection;
+using Bale.Core.Layout;
 using Bale.Xbox.Services;
-using Windows.Foundation;
-using Windows.System;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Input;
@@ -22,15 +22,15 @@ public sealed partial class MainPage
     private void ShowServerEntry(string? server, string? error = null, bool discover = true)
     {
         HideKeyboard();
-        TvNameChip.Visibility = Visibility.Visible;
-        ServerPanel.Visibility = Visibility.Visible;
-        CodePanel.Visibility = Visibility.Collapsed;
+        ServerPanel.Visibility = PhoneCard.Visibility = Card.Visibility = Visibility.Visible;
+        CodePanel.Visibility = PasswordPanel.Visibility = CodeCard.Visibility = Visibility.Collapsed;
         ServerBox.Text = server ?? string.Empty;
         ServerError.Text = error ?? string.Empty;
         ServerError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
-        ServerBox.ApplyTemplate();
-        VisualStateManager.GoToState(ServerBox, error is null ? "Valid" : "Invalid", false);
         SetConnecting(false);
+        Balance(ServerLead, SignInLayout.Xbox.ColumnWidth);
+        Balance(PhoneText, SignInLayout.Xbox.CardWidth - 2 * LayoutV2.Tokens.GapLarge);
+        UpdateBack();
 #if DEBUG_SERVER
         if (discover && _preview is null)
 #else
@@ -49,40 +49,12 @@ public sealed partial class MainPage
         _discovery = null;
     }
 
-    private void OnServerControlFocus(object sender, RoutedEventArgs args) => RevealServerFocus();
-    private void OnServerViewportChanged(object sender, SizeChangedEventArgs args) => RevealServerFocus();
-
-    private void OnServerBringIntoViewRequested(UIElement sender, BringIntoViewRequestedEventArgs args)
-    {
-        args.Handled = true;
-        RevealServerFocus();
-    }
-
-    private void RevealServerFocus()
-    {
-        if (!_active || HttpPrompt.IsOpen || ServerPanel.Visibility != Visibility.Visible || ServerScroller.ViewportHeight <= 0
-            || FocusManager.GetFocusedElement() is not FrameworkElement control || control.ActualHeight <= 0
-            || !SettingsInput.IsWithin(control, ServerScroller)) return;
-        // TvServerSetupScreen.kt / TvMarquee.kt: overflowing copy scrolls to its focused control.
-        // Include the theme's focus-lift gutter, and never let a bring-into-view shift horizontally.
-        var bounds = control.TransformToVisual(ServerScroller).TransformBounds(new Rect(0, 0, control.ActualWidth, control.ActualHeight));
-        var top = bounds.Top - ServerCopy.Padding.Top;
-        var bottom = bounds.Bottom + ServerCopy.Padding.Bottom;
-        var distance = top < 0 ? top : Math.Max(0, bottom - ServerScroller.ViewportHeight);
-        var offset = Math.Clamp(ServerScroller.VerticalOffset + distance, 0, ServerScroller.ScrollableHeight);
-        if (Math.Abs(offset - ServerScroller.VerticalOffset) > 0.5)
-            ServerScroller.ChangeView(null, offset, null, disableAnimation: true);
-    }
-
     private void OnServerTextChanged(object sender, TextChangedEventArgs args)
     {
         if (ServerError is null || ServerSecurityHint is null || PortBox is null) return;
         ServerError.Visibility = Visibility.Collapsed;
-        VisualStateManager.GoToState(ServerBox, "Valid", false);
-        VisualStateManager.GoToState(PortBox, "Valid", false);
-        ServerSecurityHint.Text = ServerSetupAddress.UsesCleartext(ServerBox.Text, _scheme, PortBox.Text)
-            ? "This address uses unencrypted HTTP. Fine on a trusted home network; avoid it on public Wi-Fi."
-            : "Secure HTTPS is tried automatically.";
+        ServerSecurityHint.Visibility = ServerSetupAddress.UsesCleartext(ServerBox.Text, _scheme, PortBox.Text)
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnAdvancedClick(object sender, RoutedEventArgs args)
@@ -90,7 +62,6 @@ public sealed partial class MainPage
         if (_connecting) return;
         var visible = AdvancedPanel.Visibility != Visibility.Visible;
         AdvancedPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        AdvancedButton.Content = visible ? "Hide advanced options" : "Advanced options";
     }
 
     private void OnSchemeClick(object sender, RoutedEventArgs args)
@@ -106,10 +77,9 @@ public sealed partial class MainPage
     {
         _connecting = connecting;
         ServerBox.IsReadOnly = PortBox.IsReadOnly = connecting;
-        ConnectButton.Content = connecting ? "Connecting…" : "Connect";
-        // Apple 2d7a4011: while a connect runs, Back reads Cancel and stops it (an address that never answers held
-        // the screen for over half a minute).
-        ServerBackButton.Content = connecting ? "Cancel" : "Back";
+        // Apple 2d7a4011: while a connect runs, Back stops it (CancelConnect).
+        _connect.Text = connecting ? "Connecting…" : "Connect";
+        UpdateReady();
     }
 
     /// <summary>Stops a running connect quietly: no error, no HTTP question, no further address (Apple 2d7a4011).</summary>
@@ -134,18 +104,11 @@ public sealed partial class MainPage
             ServerError.Visibility = Visibility.Visible;
             if (ex is ServerAddressException { PortField: true })
             {
-                // Apple d1837b92: only the Port field's own value outlines Port, with Advanced options open so the
-                // outline is in view.
+                // Apple d1837b92: only the Port field's own value points at Port, with Advanced open so it is in view.
                 if (AdvancedPanel.Visibility != Visibility.Visible) OnAdvancedClick(this, null!);
-                PortBox.ApplyTemplate();
-                VisualStateManager.GoToState(PortBox, "Invalid", false);
                 FocusRetry.Until(ServerPanel, () => !_active || ServerPanel.Visibility != Visibility.Visible || PortBox.Focus(FocusState.Programmatic));
             }
-            else
-            {
-                VisualStateManager.GoToState(ServerBox, "Invalid", false);
-                RestoreFocus();
-            }
+            else RestoreFocus();
         }
     }
 
@@ -259,56 +222,6 @@ public sealed partial class MainPage
         ConnectButton.Focus(FocusState.Programmatic);
     }
 
-    private void OnServerBoxPreviewKeyDown(object sender, KeyRoutedEventArgs args) => OnSetupControlPreviewKeyDown(sender, args);
-    private void OnServerActionsPreviewKeyDown(object sender, KeyRoutedEventArgs args) => OnSetupControlPreviewKeyDown(sender, args);
-
-    private void OnSetupControlPreviewKeyDown(object sender, KeyRoutedEventArgs args)
-    {
-        var field = sender is TextBox text ? text : null;
-        if (_keyboardVisible)
-        {
-            if (field is not null && args.Key == VirtualKey.Enter)
-            {
-                args.Handled = true;
-                OnConnectClick(sender, args);
-            }
-            return;
-        }
-        if (field is not null && args.Key is VirtualKey.Enter or VirtualKey.GamepadA)
-        {
-            args.Handled = true;
-            if (!_connecting) _inputPane?.TryShow();
-            return;
-        }
-        var step = SettingsInput.VerticalStep(args.Key);
-        if (step != 0)
-        {
-            args.Handled = true;
-            var current = FocusManager.GetFocusedElement();
-            Control? target = null;
-            var advanced = AdvancedPanel.Visibility == Visibility.Visible;
-            if (ReferenceEquals(current, ServerBox) && step > 0) target = AdvancedButton;
-            else if (ReferenceEquals(current, AdvancedButton)) target = step < 0 ? ServerBox : advanced ? AutoButton : ConnectButton;
-            else if (SettingsInput.IsWithin(current as DependencyObject, SchemeActions))
-            {
-                // Only Auto aligns with the port/Advanced column. Other scheme columns stop vertically.
-                if (ReferenceEquals(current, AutoButton)) target = step < 0 ? AdvancedButton : PortBox;
-            }
-            else if (ReferenceEquals(current, PortBox)) target = step < 0 ? AutoButton : ConnectButton;
-            else if (SettingsInput.IsWithin(current as DependencyObject, ServerActions))
-            {
-                // Back is a second column, with no field or nearby row above/below it.
-                if (ReferenceEquals(current, ConnectButton)) target = step < 0 ? advanced ? PortBox : AdvancedButton
-                    : _nearby.Count > 0 ? NearbyFirst : null;
-            }
-            else if (ReferenceEquals(current, NearbyFirst)) target = step < 0 ? ConnectButton : _nearby.Count > 1 ? NearbySecond : null;
-            else if (ReferenceEquals(current, NearbySecond) && step < 0) target = NearbyFirst;
-            target?.Focus(FocusState.Programmatic);
-        }
-        else if ((field is not null || ReferenceEquals(sender, AdvancedButton) || ReferenceEquals(sender, NearbyFirst) || ReferenceEquals(sender, NearbySecond))
-            && SettingsInput.HorizontalStep(args.Key) != 0) args.Handled = true;
-    }
-
     private void UpdateNearby(IReadOnlyList<DiscoveredServer> servers)
     {
         if (!_active || ServerPanel.Visibility != Visibility.Visible) return;
@@ -318,15 +231,11 @@ public sealed partial class MainPage
         _nearby = servers.Take(2).ToArray();
         NearbyPanel.Visibility = _nearby.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         NearbySecond.Visibility = _nearby.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        if (_nearby.Count > 0)
+        for (var i = 0; i < _nearby.Count; i++)
         {
-            NearbyFirstName.Text = _nearby[0].Name;
-            NearbyFirstAddress.Text = "On this network · " + _nearby[0].Server.Authority;
-        }
-        if (_nearby.Count > 1)
-        {
-            NearbySecondName.Text = _nearby[1].Name;
-            NearbySecondAddress.Text = "On this network · " + _nearby[1].Server.Authority;
+            _nearbyNames[i].Text = _nearby[i].Name;
+            _nearbyAddresses[i].Text = _nearby[i].Server.Authority;
+            AutomationProperties.SetName(i == 0 ? NearbyFirst : NearbySecond, $"{_nearby[i].Name}, {_nearby[i].Server.Authority}");
         }
         if (focusedId is not null && !HttpPrompt.IsOpen)
         {

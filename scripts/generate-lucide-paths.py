@@ -10,7 +10,7 @@ SOURCE = ROOT / "docs/ui/icons/lucide"
 OUTPUT = ROOT / "src/Bale.Xbox/Views/LucidePaths.g.cs"
 ICONS = ("search", "house", "film", "tv", "music", "book-headphones", "layers", "sparkles", "calendar", "calendar-days", "calendar-x",
          "play", "rotate-ccw", "square-play", "plus", "check", "ellipsis", "undo-2", "grip-vertical", "eye", "eye-off",
-         "chevrons-up-down")
+         "chevrons-up-down", "user", "lock", "smartphone")
 NUMBER = r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?"
 
 

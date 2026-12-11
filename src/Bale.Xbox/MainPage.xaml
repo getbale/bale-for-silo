@@ -2,229 +2,129 @@
     x:Class="Bale.Xbox.MainPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Bale.Xbox.Controls">
+    xmlns:controls="using:Bale.Xbox.Controls"
+    FontFamily="{StaticResource SkylineFont}">
+  <!-- ui-pages.md B.2 item 9. Sizes, colors and gaps come from the layout tokens (MainPage.LayoutV2.cs). -->
   <Grid x:Name="PageRoot">
-  <!-- TvMarquee.kt: safe sides, left copy and a 320dp card, no signed-in shell chrome. -->
-  <Grid x:Name="AuthLayout" Style="{StaticResource SkylineAuthLayoutStyle}">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="{StaticResource SkylineAuthHeaderRow}" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
-    <Grid>
-      <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left">
-        <TextBlock Text="BALE" FontSize="{StaticResource SkylineWordmarkSize}" FontWeight="Black" CharacterSpacing="340" VerticalAlignment="Center" />
-        <TextBlock Text="a client for Silo" FontSize="{StaticResource SkylineCardSubtitleSize}" Foreground="{StaticResource SkylineTertiary}" VerticalAlignment="Center" />
-      </StackPanel>
-      <!-- TvServerSetupScreen.kt accessory: rememberTvName() in a TvMarqueeStatusChip with Outlined.Tv. -->
-      <Border x:Name="TvNameChip" Visibility="Collapsed" Style="{StaticResource SkylineServerTvChipStyle}">
-        <StackPanel Style="{StaticResource SkylineSessionNoticeContentStyle}">
-          <Viewbox Style="{StaticResource SkylineSessionNoticeIconStyle}">
-            <Path Data="M21,3H3C1.9,3 1,3.9 1,5V17C1,18.1 1.9,19 3,19H8V21H16V19H21C22.1,19 23,18.1 23,17V5C23,3.9 22.1,3 21,3M21,17H3V5H21Z" Fill="{StaticResource SkylineAuthSecondary}" />
-          </Viewbox>
-          <TextBlock x:Name="TvNameText" Style="{StaticResource SkylineServerTvNameStyle}" />
-        </StackPanel>
-      </Border>
-    </Grid>
+    <Button x:Name="ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
+    <Button x:Name="PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
 
-    <!-- TvServerSetupScreen.kt AddressEntry: scrollable copy beside TvMarquee.kt's TvUsePhoneCard. -->
-    <Grid x:Name="ServerPanel" Grid.Row="1">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="{StaticResource SkylineAuthCopyColumn}" />
-        <ColumnDefinition Width="*" MinWidth="{StaticResource SkylineAuthColumnGap}" />
-        <ColumnDefinition Width="{StaticResource SkylineAuthCardColumn}" />
-      </Grid.ColumnDefinitions>
-      <ScrollViewer x:Name="ServerScroller" Style="{StaticResource SkylineServerEntryScrollStyle}"
-                    GotFocus="OnServerControlFocus" SizeChanged="OnServerViewportChanged" BringIntoViewRequested="OnServerBringIntoViewRequested">
-      <StackPanel x:Name="ServerCopy" Style="{StaticResource SkylineServerEntryStyle}" SizeChanged="OnServerViewportChanged">
-        <TextBlock Text="Enter your&#x0A;server address" Style="{StaticResource SkylineServerEntryTitleStyle}" />
-        <TextBlock Text="Type the address you use for Silo." Style="{StaticResource SkylineServerEntryCaptionStyle}" />
-        <TextBox x:Name="ServerBox" PlaceholderText="media.example.com" InputScope="Url" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
-                 PreventKeyboardDisplayOnProgrammaticFocus="True" TextChanged="OnServerTextChanged"
-                 PreviewKeyDown="OnServerBoxPreviewKeyDown" Style="{StaticResource SkylineServerAddressStyle}" />
-        <Button x:Name="AdvancedButton" Content="Advanced options" Style="{StaticResource SkylineConnectionAdvancedButtonStyle}" Click="OnAdvancedClick" PreviewKeyDown="OnSetupControlPreviewKeyDown" />
-        <StackPanel x:Name="AdvancedPanel" Visibility="Collapsed" Spacing="10" Margin="0,10,0,0">
-          <!-- rail-layout: non-card — ServerSetupAddress.kt Auto / HTTPS / HTTP scheme options. -->
-          <ItemsControl x:Name="SchemeActions" PreviewKeyDown="OnSetupControlPreviewKeyDown">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <ToggleButton x:Name="AutoButton" IsChecked="True" Content="Auto" Tag="Auto" Style="{StaticResource SkylineConnectionSchemeStyle}" Click="OnSchemeClick" />
-            <ToggleButton x:Name="HttpsButton" Content="HTTPS" Tag="Https" Style="{StaticResource SkylineConnectionSchemeStyle}" Click="OnSchemeClick" />
-            <ToggleButton x:Name="HttpButton" Content="HTTP" Tag="Http" Style="{StaticResource SkylineConnectionSchemeStyle}" Click="OnSchemeClick" />
-          </ItemsControl>
-          <TextBox x:Name="PortBox" PlaceholderText="Port: auto" InputScope="Number" PreventKeyboardDisplayOnProgrammaticFocus="True"
-                   Style="{StaticResource SkylineConnectionPortStyle}" TextChanged="OnServerTextChanged" PreviewKeyDown="OnSetupControlPreviewKeyDown" />
-        </StackPanel>
-        <TextBlock x:Name="ServerError" Visibility="Collapsed" Style="{StaticResource SkylineServerEntryErrorStyle}" AutomationProperties.LiveSetting="Polite" />
-        <TextBlock x:Name="ServerSecurityHint" Text="Secure HTTPS is tried automatically." Style="{StaticResource SkylineServerEntryHintStyle}" />
-        <!-- rail-layout: non-card — TvServerSetupScreen.kt manual server-entry actions. -->
-        <ItemsControl x:Name="ServerActions" Style="{StaticResource SkylineServerEntryActionsStyle}" PreviewKeyDown="OnServerActionsPreviewKeyDown">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="{StaticResource SkylineAuthActionGap}" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <Button x:Name="ConnectButton" Content="Connect" Click="OnConnectClick" Style="{StaticResource SkylineAuthButtonStyle}" />
-          <Button x:Name="ServerBackButton" Content="Back" Click="OnServerBackClick" Style="{StaticResource SkylineAuthPlainButtonStyle}" />
-        </ItemsControl>
-        <!-- TvServerSetupScreen.kt FoundServerRows: 38dp Glass buttons, name then secondary detail on one line. -->
-        <StackPanel x:Name="NearbyPanel" Visibility="Collapsed" Style="{StaticResource SkylineConnectionNearbyPanelStyle}">
-          <TextBlock Text="Found nearby" Style="{StaticResource SkylineConnectionNearbyCaptionStyle}" />
-          <Button x:Name="NearbyFirst" Style="{StaticResource SkylineConnectionNearbyButtonStyle}" Click="OnNearbyClick" PreviewKeyDown="OnSetupControlPreviewKeyDown">
-            <Grid Style="{StaticResource SkylineConnectionNearbyContentStyle}">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-              <TextBlock x:Name="NearbyFirstName" Style="{StaticResource SkylineConnectionNearbyNameStyle}" />
-              <TextBlock x:Name="NearbyFirstAddress" Grid.Column="1" Style="{StaticResource SkylineConnectionNearbyDetailStyle}" />
+    <!-- The left column. The on-screen keyboard shortens it; the card beside it stays where it is. -->
+    <Grid x:Name="AuthLayout" PreviewKeyDown="OnAuthPreviewKeyDown">
+      <ScrollViewer x:Name="ServerPanel" Style="{StaticResource SkylineAuthScrollerStyle}" GotFocus="OnPanelFocus"
+                    SizeChanged="OnPanelSizeChanged" BringIntoViewRequested="OnPanelBringIntoViewRequested">
+        <StackPanel x:Name="ServerCopy" VerticalAlignment="Center" SizeChanged="OnPanelSizeChanged">
+          <TextBlock x:Name="ServerTitle" Text="Connect to your server" />
+          <TextBlock x:Name="ServerLead" Text="Type the address you use for Silo. Bale tries a secure connection first." />
+          <Grid x:Name="ServerField" HorizontalAlignment="Left">
+            <TextBox x:Name="ServerBox" PlaceholderText="media.example.com" InputScope="Url" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+                     PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnServerTextChanged" />
+          </Grid>
+          <TextBlock x:Name="ServerError" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="ServerSecurityHint" Visibility="Collapsed" Text="This address uses unencrypted HTTP. Fine on a trusted home network; avoid it on public Wi-Fi." />
+          <controls:FlowRow x:Name="ServerActions">
+            <Button x:Name="ConnectButton" Content="Connect" Click="OnConnectClick" />
+            <Button x:Name="AdvancedButton" Content="Advanced" Click="OnAdvancedClick" />
+          </controls:FlowRow>
+          <StackPanel x:Name="AdvancedPanel" Visibility="Collapsed">
+            <controls:FlowRow x:Name="SchemeActions">
+              <ToggleButton x:Name="AutoButton" IsChecked="True" Content="Auto" Tag="Auto" Click="OnSchemeClick" />
+              <ToggleButton x:Name="HttpsButton" Content="HTTPS" Tag="Https" Click="OnSchemeClick" />
+              <ToggleButton x:Name="HttpButton" Content="HTTP" Tag="Http" Click="OnSchemeClick" />
+            </controls:FlowRow>
+            <Grid x:Name="PortField" HorizontalAlignment="Left">
+              <TextBox x:Name="PortBox" PlaceholderText="Port: auto" InputScope="Number" PreventKeyboardDisplayOnProgrammaticFocus="True"
+                       Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnServerTextChanged" />
             </Grid>
-          </Button>
-          <Button x:Name="NearbySecond" Style="{StaticResource SkylineConnectionNearbyButtonStyle}" Click="OnNearbyClick" PreviewKeyDown="OnSetupControlPreviewKeyDown" Visibility="Collapsed">
-            <Grid Style="{StaticResource SkylineConnectionNearbyContentStyle}">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-              <TextBlock x:Name="NearbySecondName" Style="{StaticResource SkylineConnectionNearbyNameStyle}" />
-              <TextBlock x:Name="NearbySecondAddress" Grid.Column="1" Style="{StaticResource SkylineConnectionNearbyDetailStyle}" />
-            </Grid>
-          </Button>
-        </StackPanel>
-      </StackPanel>
-      </ScrollViewer>
-      <Border x:Name="ServerPhoneCard" Grid.Column="2" Style="{StaticResource SkylineServerPhoneCardStyle}">
-        <StackPanel>
-          <Border Style="{StaticResource SkylineServerPhoneSymbolStyle}">
-            <Viewbox Style="{StaticResource SkylineServerPhoneIconStyle}">
-              <Path Data="M16,1H8C6.34,1 5,2.34 5,4V20C5,21.66 6.34,23 8,23H16C17.66,23 19,21.66 19,20V4C19,2.34 17.66,1 16,1M16,18H8V6H16M13,22H11V20H13Z" Fill="{StaticResource SkylinePrimary}" />
-            </Viewbox>
-          </Border>
-          <TextBlock Text="Easier with a phone" Style="{StaticResource SkylineServerPhoneTitleStyle}" />
-          <TextBlock Text="Open Silo on a phone or tablet on the same Wi‑Fi and tap Set up. It finishes this for you." Style="{StaticResource SkylineServerPhoneBodyStyle}" />
-        </StackPanel>
-      </Border>
-    </Grid>
-
-    <!-- TvLoginScreen.kt / TvMarquee.kt: server context and copy opposite a single QR/code/status card. -->
-    <Grid x:Name="CodePanel" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Center">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="{StaticResource SkylineAuthCopyColumn}" />
-        <ColumnDefinition Width="*" MinWidth="{StaticResource SkylineAuthColumnGap}" />
-        <ColumnDefinition Width="{StaticResource SkylineAuthCardColumn}" />
-      </Grid.ColumnDefinitions>
-      <ScrollViewer Style="{StaticResource SkylineConnectionLoginScrollerStyle}">
-      <StackPanel Style="{StaticResource SkylineConnectionLoginCopyStyle}">
-        <!-- TvLoginScreen.kt notices: a polite status chip ABOVE the server card, not an error on it. -->
-        <Border x:Name="SessionNotice" Visibility="Collapsed" Style="{StaticResource SkylineSessionNoticeStyle}">
-          <StackPanel Style="{StaticResource SkylineSessionNoticeContentStyle}">
-            <Viewbox Style="{StaticResource SkylineSessionNoticeIconStyle}">
-              <Path Data="M11,15H13V17H11M11,7H13V13H11M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z" Fill="{StaticResource SkylineAuthSecondary}" />
-            </Viewbox>
-            <TextBlock x:Name="SessionNoticeText" Style="{StaticResource SkylineSessionNoticeTextStyle}" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
-        </Border>
-        <Border Style="{StaticResource SkylineLoginServerCardStyle}">
-          <StackPanel Orientation="Horizontal">
-            <!-- MarqueeServerMark.kt: branded mark over a serif initial, or a plain dark tile. -->
-            <Grid>
-              <Border Style="{StaticResource SkylineLoginEmptyServerMarkStyle}" />
-              <Border x:Name="ServerInitialMark" Style="{StaticResource SkylineLoginServerMarkStyle}">
-                <TextBlock x:Name="ServerInitialText" Style="{StaticResource SkylineLoginServerInitialStyle}" />
-              </Border>
-              <Border x:Name="ServerImageMark" Visibility="Collapsed" Style="{StaticResource SkylineLoginServerMarkStyle}">
-                <Border.Background><ImageBrush x:Name="ServerMarkBrush" Stretch="UniformToFill" /></Border.Background>
-              </Border>
+          <StackPanel x:Name="NearbyPanel" Visibility="Collapsed">
+            <TextBlock x:Name="NearbyTitle" Text="FOUND NEARBY" />
+            <Button x:Name="NearbyFirst" Click="OnNearbyClick" />
+            <Button x:Name="NearbySecond" Click="OnNearbyClick" Visibility="Collapsed" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <ScrollViewer x:Name="CodePanel" Visibility="Collapsed" Style="{StaticResource SkylineAuthScrollerStyle}" GotFocus="OnPanelFocus"
+                    SizeChanged="OnPanelSizeChanged" BringIntoViewRequested="OnPanelBringIntoViewRequested">
+        <StackPanel x:Name="CodeCopy" VerticalAlignment="Center" SizeChanged="OnPanelSizeChanged">
+          <StackPanel x:Name="Notices">
+            <Grid x:Name="SessionNotice" Visibility="Collapsed">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Border x:Name="SessionNoticeIcon" VerticalAlignment="Top" />
+              <TextBlock x:Name="SessionNoticeText" Grid.Column="1" AutomationProperties.LiveSetting="Polite" />
             </Grid>
-            <StackPanel Style="{StaticResource SkylineLoginServerLabelsStyle}">
-              <TextBlock x:Name="ServerNameText" Style="{StaticResource SkylineLoginServerNameStyle}" />
-              <TextBlock x:Name="ServerAddressText" Style="{StaticResource SkylineLoginServerAddressStyle}" />
+            <Grid x:Name="SecurityNotice" Visibility="Collapsed">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Border x:Name="SecurityNoticeIcon" VerticalAlignment="Top" />
+              <TextBlock x:Name="SecurityNoticeText" Grid.Column="1"><Run x:Name="ServerAddressText" /><Run Text="&#x2003;" /><Run x:Name="NotEncryptedText" Text="Not encrypted" /></TextBlock>
+            </Grid>
+          </StackPanel>
+          <TextBlock x:Name="SignInTitle" />
+          <TextBlock x:Name="SignInInstructions" />
+          <TextBlock x:Name="PhoneHint" Text="Have Silo on your phone? Open it on the same Wi‑Fi to sign in this Xbox." />
+          <StackPanel x:Name="PasswordPanel" Visibility="Collapsed">
+            <Grid x:Name="UsernameField" HorizontalAlignment="Left">
+              <TextBox x:Name="UsernameBox" PlaceholderText="Username" InputScope="PersonalFullName" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+                       PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnUsernameChanged" />
+            </Grid>
+            <StackPanel x:Name="PasswordRow" Orientation="Horizontal">
+              <Grid x:Name="PasswordField">
+                <PasswordBox x:Name="PasswordInput" PlaceholderText="Password" PasswordRevealMode="Hidden" PreventKeyboardDisplayOnProgrammaticFocus="True"
+                             Style="{StaticResource SkylineAuthPasswordStyle}" PasswordChanged="OnPasswordChanged" />
+              </Grid>
+              <Button x:Name="RevealButton" AutomationProperties.Name="Show password" Click="OnRevealClick" />
             </StackPanel>
-            <Border x:Name="SecureBadge" Style="{StaticResource SkylineLoginSecureBadgeStyle}">
-              <TextBlock Text="SECURE" Style="{StaticResource SkylineLoginSecurityTextStyle}" />
-            </Border>
-            <Border x:Name="HttpBadge" Visibility="Collapsed" Style="{StaticResource SkylineLoginHttpBadgeStyle}">
-              <TextBlock Text="HTTP" Foreground="{StaticResource SkylineAuthWarning}" Style="{StaticResource SkylineLoginSecurityTextStyle}" />
-            </Border>
+            <TextBlock x:Name="PasswordError" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="ProviderHint" Visibility="Collapsed" />
           </StackPanel>
-        </Border>
-        <TextBlock x:Name="SignInTitle" Style="{StaticResource SkylineLoginTitleStyle}" />
-        <TextBlock x:Name="SignInInstructions" Style="{StaticResource SkylineLoginInstructionsStyle}" />
-        <StackPanel x:Name="PhoneHint" Style="{StaticResource SkylineLoginHintRowStyle}">
-          <Viewbox Style="{StaticResource SkylineLoginPhoneIconStyle}">
-            <Path Data="M17,1H7A2,2 0 0,0 5,3V21A2,2 0 0,0 7,23H17A2,2 0 0,0 19,21V3A2,2 0 0,0 17,1M17,19H7V5H17M13,22H11V20H13Z" Fill="{StaticResource SkylineAuthTertiary}" />
-          </Viewbox>
-          <TextBlock Text="Have Silo on your phone? Open it on the same Wi‑Fi to sign in this TV." Style="{StaticResource SkylineLoginHintStyle}" />
+          <!-- One row for both pages: the code page's two ways in, or the password page's Sign in. It wraps when a
+               translation doesn't fit. -->
+          <controls:FlowRow x:Name="SignInActions">
+            <Button x:Name="NewCodeButton" Content="Show a new code" Click="OnNewCodeClick" Visibility="Collapsed" />
+            <Button x:Name="PasswordButton" Content="Sign in with a password" Click="OnPasswordClick" />
+            <Button x:Name="SignInButton" Content="Sign in" Click="OnSignInClick" Visibility="Collapsed" />
+            <Button x:Name="ChangeServerButton" Content="Change server" Click="OnChangeServerClick" />
+          </controls:FlowRow>
         </StackPanel>
-        <StackPanel x:Name="PasswordPanel" Visibility="Collapsed" Margin="0,20,0,0">
-          <TextBox x:Name="UsernameBox" PlaceholderText="Username" InputScope="PersonalFullName" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
-                   PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineCredentialFieldStyle}" TextChanged="OnUsernameChanged" PreviewKeyDown="OnCredentialPreviewKeyDown" />
-          <!-- rail-layout: non-card — TvLoginScreen.kt password field and reveal action. -->
-          <ItemsControl x:Name="PasswordRow" Margin="0,10,0,0" PreviewKeyDown="OnCredentialPreviewKeyDown">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <PasswordBox x:Name="PasswordInput" PlaceholderText="Password" PasswordRevealMode="Hidden" PreventKeyboardDisplayOnProgrammaticFocus="True"
-                         Style="{StaticResource SkylineCredentialPasswordStyle}" PasswordChanged="OnPasswordChanged" />
-            <Button x:Name="RevealButton" Style="{StaticResource SkylineCredentialRevealStyle}" AutomationProperties.Name="Show password" Click="OnRevealClick">
-              <Grid>
-                <TextBlock x:Name="RevealInk" />
-                <Viewbox Width="16" Height="16"><Grid>
-                  <Path x:Name="RevealIcon" Fill="{Binding Foreground, ElementName=RevealInk}" Data="M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5S21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5M12,17A5,5 0 1,1 12,7A5,5 0 0,1 12,17M12,9A3,3 0 1,0 12,15A3,3 0 0,0 12,9Z" />
-                  <Path x:Name="HideIcon" Visibility="Collapsed" Fill="{Binding Foreground, ElementName=RevealInk}" Data="M2,4.27L4.28,6.55C2.82,8.01 1.69,9.86 1,12C2.73,16.39 7,19.5 12,19.5C13.76,19.5 15.44,19.11 16.96,18.4L19.73,21.17L21.14,19.76L3.41,2.86L2,4.27M12,17A5,5 0 0,1 7,12C7,11.23 7.18,10.5 7.5,9.85L9.06,11.41A3,3 0 0,0 12.59,14.94L14.15,16.5C13.5,16.82 12.77,17 12,17M12,4.5C17,4.5 21.27,7.61 23,12C22.36,13.61 21.36,15.04 20.14,16.18L17.27,13.31C17.42,12.89 17.5,12.45 17.5,12A5.5,5.5 0 0,0 12,6.5C11.55,6.5 11.11,6.58 10.69,6.73L8.57,4.61C9.68,4.29 10.83,4.5 12,4.5Z" />
-                </Grid></Viewbox>
-              </Grid>
-            </Button>
-          </ItemsControl>
-          <TextBlock x:Name="PasswordError" Style="{StaticResource SkylineServerEntryErrorStyle}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-          <TextBlock x:Name="ProviderHint" Style="{StaticResource SkylineServerEntryHintStyle}" Visibility="Collapsed" />
-          <!-- rail-layout: non-card — TvLoginScreen.kt's Sign in and secondary actions. -->
-          <ItemsControl x:Name="PasswordActions" Margin="0,20,0,0" PreviewKeyDown="OnPasswordActionsPreviewKeyDown">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="11" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <Button x:Name="SignInButton" Content="Sign in" Style="{StaticResource SkylineAuthButtonStyle}" Click="OnSignInClick" />
-            <Button x:Name="UsePhoneButton" Content="Use your phone instead" Style="{StaticResource SkylineAuthPlainButtonStyle}" Click="OnUsePhoneClick" />
-            <Button x:Name="PasswordChangeServerButton" Content="Change server" Style="{StaticResource SkylineAuthPlainButtonStyle}" Click="OnChangeServerClick" />
-          </ItemsControl>
-        </StackPanel>
-        <!-- rail-layout: non-card — TvLoginScreen.kt CodeActions, including password sign-in. They wrap (FlowRow,
-             Android 0548b9255) when all three don't fit the copy column, as on the declined screen. -->
-        <ItemsControl x:Name="CodeActions" Style="{StaticResource SkylineLoginActionsStyle}" PreviewKeyDown="OnCodeActionsPreviewKeyDown">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><controls:FlowRow Spacing="{StaticResource SkylineAuthActionGap}" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <Button x:Name="NewCodeButton" Content="Show a new code" Click="OnNewCodeClick" Visibility="Collapsed" Style="{StaticResource SkylineAuthButtonStyle}" />
-          <Button x:Name="PasswordButton" Content="Sign in with a password" Click="OnPasswordClick" Style="{StaticResource SkylineAuthButtonStyle}" />
-          <Button x:Name="ChangeServerButton" Content="Change server" Click="OnChangeServerClick" Style="{StaticResource SkylineAuthPlainButtonStyle}" />
-        </ItemsControl>
-      </StackPanel>
       </ScrollViewer>
-      <Border x:Name="PhoneHelpCard" Grid.Column="2" Style="{StaticResource SkylineLoginCardStyle}" Visibility="Collapsed">
-        <StackPanel Spacing="18">
-          <TextBlock Text="Use your phone" Style="{StaticResource SkylineServerListTitleStyle}" />
-          <TextBlock x:Name="PhoneHelpText" Style="{StaticResource SkylineHttpDialogMessageStyle}" />
+    </Grid>
+
+    <!-- One card box for every page: the phone tip beside the server address, the live code beside both ways to sign in. -->
+    <Border x:Name="Card" HorizontalAlignment="Left" VerticalAlignment="Top">
+      <Grid VerticalAlignment="Center">
+        <StackPanel x:Name="PhoneCard">
+          <Border x:Name="PhoneIcon" HorizontalAlignment="Center" />
+          <TextBlock x:Name="PhoneTitle" Text="Easier with a phone" />
+          <TextBlock x:Name="PhoneText" Text="Open Silo on a phone or tablet on the same Wi‑Fi and tap Set up. It finishes this for you." />
         </StackPanel>
-      </Border>
-      <Border x:Name="CodeCard" Grid.Column="2" Style="{StaticResource SkylineLoginCardStyle}">
-        <StackPanel HorizontalAlignment="Center">
+        <StackPanel x:Name="CodeCard" Visibility="Collapsed">
           <StackPanel x:Name="CodeDetails">
-            <Border Style="{StaticResource SkylineLoginQrFrameStyle}">
+            <Border x:Name="QrFrame" Background="White" HorizontalAlignment="Center">
               <Grid>
-                <Image x:Name="QrImage" Style="{StaticResource SkylineLoginQrImageStyle}" AutomationProperties.Name="Scan to sign in on your phone" />
+                <Image x:Name="QrImage" Stretch="Uniform" AutomationProperties.Name="Scan to sign in on your phone" />
                 <controls:BaleLoadingMark x:Name="CodeLoadingRing" Ink="#FF111111" />
-                <TextBlock x:Name="QrFallback" Text="Use the address&#x0A;and code below" Visibility="Collapsed" Style="{StaticResource SkylineLoginQrFallbackStyle}" />
+                <TextBlock x:Name="QrFallback" Text="Use the address&#x0A;and code below" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Grid>
             </Border>
-            <!-- TvMarqueeCodeTiles: grouped tabular digits, shrinking long codes to fit. -->
-            <Viewbox Style="{StaticResource SkylineLoginCodeBoxStyle}">
-              <TextBlock x:Name="CodeText" Style="{StaticResource SkylineLoginCodeStyle}" Typography.NumeralAlignment="Tabular" Typography.SlashedZero="True" />
+            <!-- A code longer than eight characters shrinks to fit. -->
+            <Viewbox x:Name="CodeBox" StretchDirection="DownOnly" HorizontalAlignment="Center">
+              <TextBlock x:Name="CodeText" Typography.NumeralAlignment="Tabular" Typography.SlashedZero="True" />
             </Viewbox>
-            <TextBlock x:Name="ActivateText" Style="{StaticResource SkylineLoginActivateStyle}" />
+            <TextBlock x:Name="ActivateText" />
           </StackPanel>
-          <Viewbox x:Name="CodeProblemIcon" Visibility="Collapsed" Style="{StaticResource SkylineLoginProblemSymbolStyle}">
-            <Path Data="M11,15H13V17H11M11,7H13V13H11M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z" Fill="{StaticResource SkylineAuthWarning}" />
-          </Viewbox>
-          <Viewbox x:Name="CodeApprovedIcon" Visibility="Collapsed" Style="{StaticResource SkylineLoginApprovedSymbolStyle}">
-            <Path Data="M9,16.17L4.83,12L3.41,13.41L9,19L21,7L19.59,5.59Z" Fill="{StaticResource SkylineAuthLive}" />
-          </Viewbox>
-          <!-- TvLoginScreen.kt CodeCard: Opened replaces Waiting with Continue on your phone. -->
-          <StackPanel Style="{StaticResource SkylineLoginStatusRowStyle}">
+          <Border x:Name="CodeIcon" Visibility="Collapsed" HorizontalAlignment="Center" />
+          <Grid x:Name="PairingRow" HorizontalAlignment="Center">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <controls:BaleLoadingMark x:Name="PairingRing" IsInline="True" />
-            <TextBlock x:Name="PairingStatus" Text="Getting a sign-in code…" Style="{StaticResource SkylineLoginStatusStyle}" AutomationProperties.LiveSetting="Polite" />
-            <TextBlock x:Name="PairingError" Visibility="Collapsed" Style="{StaticResource SkylineLoginErrorStatusStyle}" AutomationProperties.LiveSetting="Polite" />
-          </StackPanel>
+            <TextBlock x:Name="PairingStatus" Grid.Column="1" Text="Getting a sign-in code…" AutomationProperties.LiveSetting="Polite" />
+          </Grid>
         </StackPanel>
-      </Border>
-    </Grid>
-  </Grid>
-  <controls:ConnectionDialog x:Name="HttpPrompt" />
-  <controls:LeaveDialog x:Name="LeavePromptHost" />
+      </Grid>
+    </Border>
+
+    <controls:BackBar x:Name="TopBar" />
+    <controls:ConnectionDialog x:Name="HttpPrompt" />
+    <controls:LeaveDialog x:Name="LeavePromptHost" />
   </Grid>
 </Page>
