@@ -100,7 +100,7 @@ public sealed partial class PlaybackClient
         {
             if (!features.Contains(ConnectionSpeed.BufferingQualityFeature)) features = features.Append(ConnectionSpeed.BufferingQualityFeature).ToArray();
             Speed.Update(Schedule(capabilities), null);
-            estimate = Speed.StartEstimate(DateTimeOffset.UtcNow);
+            if (!Speed.IgnoreLimits) estimate = Speed.StartEstimate(DateTimeOffset.UtcNow);
         }
         // Replans of this attempt repeat what the start negotiated (ApplePlaybackV3PlanAdapter/PlaybackSessionBridge).
         _negotiated = new(request.PlaybackAttemptId, features.Except(request.ClientFeatures, StringComparer.Ordinal).ToArray())
@@ -113,7 +113,7 @@ public sealed partial class PlaybackClient
                 ClientFeatures = features,
                 BandwidthEstimateKbps = estimate,
                 BandwidthEstimateSource = estimate is null ? null : ConnectionSpeed.ProbeSource,
-                LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), request.LearnedLimit),
+                LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
                 ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
             },
             PlaybackJson.Default.PlaybackStartRequestV3, scope, cancellationToken).ConfigureAwait(false);
@@ -147,16 +147,19 @@ public sealed partial class PlaybackClient
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
         var features = PlaybackProtocol.ReplanFeatures(request, _negotiated);
+        if (Speed.IgnoreLimits) request = request with { BandwidthEstimateKbps = null };
         return PostAsync($"/api/v2/playback/{Uri.EscapeDataString(sessionId)}/replan",
             PlaybackProtocol.BufferingQualityFields(request, features) with
             {
                 InstallationId = InstallationId(installation),
                 ClientFeatures = features,
-                LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), request.LearnedLimit),
+                LearnedLimit = PlaybackProtocol.LearnedLimit(features, BufferingQualityMode(), IgnoredLimit(request.LearnedLimit)),
                 ClientPlaybackContext = request.ClientPlaybackContext.WithoutInactiveClientTransformations(),
             }, PlaybackJson.Default.PlaybackReplanRequestV3,
             _captureScope(), cancellationToken);
     }
+
+    private string? IgnoredLimit(string? requested) => Speed.IgnoreLimits ? PlaybackProtocol.LearnedLimitIgnore : requested;
 
     private async Task<PlaybackDecision> PostAsync<T>(string path, T body, JsonTypeInfo<T> type,
         PlaybackRequestScope scope, CancellationToken cancellationToken)

@@ -45,6 +45,8 @@ internal sealed partial class EngineBackend : PlaybackBackend
     private Timer? _poll;
     private EngineSessionState _last;
     private bool _opened;
+    private readonly FrozenClock _clock = new();
+    private bool _frozen;
     private bool _ended;
     private bool _failed;
     private bool _disposed;
@@ -359,6 +361,16 @@ internal sealed partial class EngineBackend : PlaybackBackend
             if (_handle == 0 || _disposed) return;
             if (!TryState(out var state)) return;
             ReadSmoothnessEvents(state);
+            var running = _opened && !(state.Paused || state.Ended || state.Failed || state.Seeking || state.Waiting);
+            var frozen = _clock.Observe(state.Position, state.Duration, running, Environment.TickCount64);
+            if (frozen != _frozen)
+            {
+                _frozen = frozen;
+                Log.Info("engine: clock " + (frozen ? "stopped without a waiting event" : "no longer stopped"));
+                if (frozen) Smoothness.Observe(PlaybackSmoothnessEvent.Waiting, ClockSeconds);
+                else if (running) Smoothness.Observe(PlaybackSmoothnessEvent.Playing, ClockSeconds);
+            }
+            if (frozen) state.Flags |= EngineSessionState.WaitingFlag;
             var previous = _last;
             _last = state;
             _session.Update(state, previous);
@@ -715,5 +727,6 @@ internal struct EngineSessionState
     public readonly bool Ended => (Flags & 2) != 0;
     public readonly bool Failed => (Flags & 4) != 0;
     public readonly bool Seeking => (Flags & 8) != 0;
-    public readonly bool Waiting => (Flags & 16) != 0;
+    public const uint WaitingFlag = 16;
+    public readonly bool Waiting => (Flags & WaitingFlag) != 0;
 }

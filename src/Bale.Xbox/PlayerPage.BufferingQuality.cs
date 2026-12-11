@@ -90,7 +90,7 @@ public sealed partial class PlayerPage
             var controller = Buffering;
             // The outgoing source is gone already: report its reload (or pause) to the plan it belonged to.
             UpdateBufferingSignals(attempt);
-            controller.Mode = attempt.Client.Settings.BufferingQuality.Value;
+            controller.Mode = attempt.Client.Playback.Speed.IgnoreLimits ? Bale.Core.Settings.BufferingQualityMode.Never : attempt.Client.Settings.BufferingQuality.Value;
             // PlaybackClient drops source, observed throughput and learned_limit unless the attempt negotiated
             // buffering_quality_v1, so the controller always fills them in.
             controller.SendsBufferingQualityFields = true;

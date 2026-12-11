@@ -112,6 +112,8 @@
 #                                               rust: the Rust range stream and Rust IRandomAccessStream (no managed code on reads; FFmpeg and Media Foundation)
 #   scripts/bale-debug.sh present-engine [0-120] [present|frames|player]   next playback hands its routed source to IMFMediaEngine (0 = off): present = rendering mode on screen for N s, frames = frame-server for N s (every decoded frame counted), player = interactive engine player with sound, keys and a stats pane until Back (N just enables it); no args = status + last report
 #   scripts/bale-debug.sh av1-claim [1080|2160|2160-dav1d]   next playback attempt's AV1 software-decode claim: 2160 (default, as in release since 11-26) adds rav1g's 2160p60 40 Mbps entry only with rav1g and a usable rav1g.dll; dav1d claims 1080p60 | 2160-dav1d = that entry with dav1d too (memory/stress tests only) | 1080 = 1080p60 only; memory only (restart resets); no args = status
+#   scripts/bale-debug.sh network-limits [on|off|default|status]  whether the server's speed limits apply to the next playback; off
+#                                               from the first play command until restart, so the server forces no transcode; no args = status
 #   scripts/bale-debug.sh display-match [on|off|status]  match content HDMI resolution/refresh on the next playback; default off, memory only (restart resets); no args = status
 #   scripts/bale-debug.sh hdr pretend|off|status  next attempt: pretend HDR10, skip HDMI switching for console SDR tone mapping; default off, memory only
 #   scripts/bale-debug.sh idle-test [display-pulse|smtc-playing|smtc-stopped|status]  input-idle experiments: pulse a DisplayRequest or set the media session status (player's, else the view's); no args = status
@@ -1033,6 +1035,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/av1-claim"
     else
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/av1-claim" --data-urlencode "height=$2"
+    fi
+    ;;
+  network-limits)
+    if (( $# > 2 )) || [[ ${2:-status} != @(on|off|default|status) ]]; then
+      echo 'usage: scripts/bale-debug.sh network-limits [on|off|default|status]' >&2
+      exit 2
+    fi
+    if [[ ${2:-status} == status ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/network-limits"
+    else
+      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/network-limits" --data-urlencode "mode=$2"
     fi
     ;;
   display-match)

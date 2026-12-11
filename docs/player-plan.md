@@ -2563,6 +2563,10 @@ only) shows the same rows plus Source, Media bitrate, Buffering and its own coun
 pauses its playback clock. No frame arrives late, so a visibly stuttering decode can drop zero frames,
 show a healthy playing-only fps, and take much longer than the media's duration.
 
+Neither the engine's state nor its events show every wait: through an outage it reports Playing, with no waiting event,
+while its clock stands still (measured 2026-12-10). The backend therefore treats a clock that has not moved for 1 s while
+it should play as waiting (`FrozenClock`): the spinner shows and the wait counts as a stall.
+
 Every build's Stats tab adds one row, **Missed frames: N (x%)**:
 
 - `missed = engine drops + stalled seconds × stream fps` (round the final count, keeping fractional fps).

@@ -36,6 +36,11 @@ public sealed class ConnectionSpeedState
     /// 17 Mbps); a switch so a bad measurement can be kept off playback.
     /// </summary>
     public bool EstimatesEnabled { get; set; } = true;
+    /// <summary>
+    /// Debugging only: starts and replans send no estimate and <c>learned_limit: ignore</c>, so no reading or limit of
+    /// this connection makes the server transcode.
+    /// </summary>
+    public bool IgnoreLimits { get; set; }
 
     internal void Update(ConnectionSpeedSchedule? schedule, ConnectionStateV2? connection)
     {

@@ -106,6 +106,21 @@ public class ConnectionSpeedTests
     }
 
     [Fact]
+    public async Task IgnoringLimitsSendsNoEstimateAndAsksTheServerToIgnoreItsOwn()
+    {
+        var stub = new StubHandler().Enqueue(SpeedCapabilities).Enqueue(HttpStatusCode.Created, Decision);
+        using var client = Create(stub);
+        client.Playback.Speed.IgnoreLimits = true;
+        client.Playback.Speed.Update(null, new() { Probe = new(48_000, false, DateTimeOffset.UtcNow.AddHours(-1), "wifi") });
+
+        await client.Playback.StartAsync(Start(), new Installation());
+
+        using var json = JsonDocument.Parse(stub.RequestBodies[1]!);
+        Assert.False(json.RootElement.TryGetProperty("bandwidth_estimate_kbps", out _));
+        Assert.Equal("ignore", json.RootElement.GetProperty("learned_limit").GetString());
+    }
+
+    [Fact]
     public void AProbeOnAnotherHostIsNeverUsed()
     {
         using var client = Create(new StubHandler());

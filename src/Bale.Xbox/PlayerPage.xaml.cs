@@ -308,6 +308,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 attempt.Start = start;
                 // The route decodes a hardware codec in FFmpeg when these entries cannot take the file.
                 attempt.HardwareDecode = capabilities.VideoDecode.Where(decode => decode.Hardware).ToArray();
+#if DEBUG_SERVER
+                client.Playback.Speed.IgnoreLimits = DebugNetworkLimits.Ignored;
+                if (DebugNetworkLimits.Ignored) Log.Info("player: network limits off (debugging)");
+#endif
                 var decision = await client.Playback.StartAsync(start, services.Installation, ct);
 #if DEBUG_SERVER
                 DebugRecordPlaybackDecision(decision);
