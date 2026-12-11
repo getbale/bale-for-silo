@@ -52,7 +52,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             }
             catch (Exception ex) { Log.Error("Home focus memory guard", ex); }
         };
-#if DEBUG_SERVER
         Background = null;
         ContentFrame.Navigated += (_, _) =>
         {
@@ -60,7 +59,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
                 (Frame as PageFrame)?.ClearLandingHero(old);
             _sharedHeroLanding = ContentFrame.Content as BrowsePage;
         };
-#endif
         ConfigureTopBar();
 
         _libraryMenu = new TopMenuPanelMotion(LibraryMenu, LibraryPanel, LibrarySectionPanel);
@@ -376,8 +374,8 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     internal SkylineModalDialog? GetLandingReader(BrowsePage browse) =>
         HasLandingPage(browse) ? LandingSynopsisReader : null;
 
-#if DEBUG_SERVER
     private BrowsePage? _sharedHeroLanding;
+#if DEBUG_SERVER
     internal Page? DebugContentPage => ContentFrame.Content as Page;
     internal string DebugTab => _searchSelected ? "Search" : _selected?.Title ?? "none";
 #endif

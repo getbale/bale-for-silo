@@ -17,7 +17,6 @@ public sealed partial class PageFrame
 
     private void PrepareCompactHero(NavigationEventArgs navigation)
     {
-#if DEBUG_SERVER
         if (!ReferenceEquals(Window.Current?.Content, this)) return;
 
         Background ??= LayoutV2.Surface;
@@ -34,7 +33,9 @@ public sealed partial class PageFrame
                 browse.DetachLandingSynopsisForHandoff();
                 _heroLanding = new(browse);
                 _heroOwner = detail;
+#if DEBUG_SERVER
                 DebugUiMemory.State.Count(DebugUiCounter.HeroLayerReuse);
+#endif
                 detail.OnCompactHeroReady();
                 return;
             }
@@ -50,7 +51,9 @@ public sealed partial class PageFrame
             _heroLanding = null;
             _heroOwner = origin;
             hero.ReturnToLanding();
+#if DEBUG_SERVER
             DebugUiMemory.State.Count(DebugUiCounter.HeroLayerReuse);
+#endif
         }
         else
         {
@@ -59,7 +62,6 @@ public sealed partial class PageFrame
             _heroOwner = null;
             _heroLanding = null;
         }
-#endif
     }
 
 #if DEBUG_SERVER
@@ -98,7 +100,6 @@ public sealed partial class PageFrame
 
     private CompactHeroLayer? GetCompactHero(bool create)
     {
-#if DEBUG_SERVER
         if (create && _heroLayer is null && _heroHost is { } host)
         {
             var hero = new CompactHeroLayer();
@@ -106,7 +107,6 @@ public sealed partial class PageFrame
             host.Child = hero;
             _heroLayer = hero;
         }
-#endif
         return _heroLayer;
     }
 

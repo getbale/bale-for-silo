@@ -491,6 +491,24 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Fact]
+    public void ReleaseBuildsKeepTheSharedHero()
+    {
+        string Source(params string[] path) => File.ReadAllText(Path.Combine([XboxSrcRoot, .. path]));
+        // Both were once debug-only: a release build then had no artwork or title details on Home and title pages.
+        var release = WithoutDebugCode(Source("Services", "PageFrame.CompactHero.cs"));
+        Assert.Contains("new CompactHeroLayer()", release);
+        Assert.Contains("detail.OnCompactHeroReady();", release);
+        Assert.DoesNotContain("DebugUiMemory", release);
+        var shell = WithoutDebugCode(Source("ShellPage.xaml.cs"));
+        Assert.Contains("Background = null;", shell);
+        Assert.Contains("ClearLandingHero(old);", shell);
+
+        static string WithoutDebugCode(string source) =>
+            System.Text.RegularExpressions.Regex.Replace(source.Replace("\r", ""), @"^#if DEBUG_SERVER\n.*?^#endif$", "",
+                System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Singleline);
+    }
+
+    [Fact]
     public void SharedHeroPublishesBeforePagesAndFadesWithoutSliding()
     {
         string Source(params string[] path) => File.ReadAllText(Path.Combine([XboxSrcRoot, .. path]));
