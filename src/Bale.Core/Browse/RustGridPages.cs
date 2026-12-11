@@ -114,6 +114,30 @@ public static class RustGridPages
         return controls;
     }
 
+    /// <summary>
+    /// A Collections list's shelves in the server's order, empty ones left out: each card's shelf (an index into the
+    /// names; the cards come in the same order as LibraryCollectionsSource gives them), each shelf's name (null: the
+    /// unnamed one), and the collection each card opens.
+    /// </summary>
+    public static (IReadOnlyList<int> Shelf, IReadOnlyList<string?> Names, IReadOnlyList<LibraryCollection> Collections) Shelves(
+        IReadOnlyList<LibraryCollectionSection> sections)
+    {
+        var shelf = new List<int>();
+        var names = new List<string?>();
+        var collections = new List<LibraryCollection>();
+        foreach (var section in sections)
+        {
+            if (section.Collections.Count == 0) continue;
+            foreach (var collection in section.Collections)
+            {
+                shelf.Add(names.Count);
+                collections.Add(collection);
+            }
+            names.Add(section.Name.Length > 0 ? section.Name : null);
+        }
+        return (shelf, names, collections);
+    }
+
     /// <summary>bale_ui_grid_set_header's JSON.</summary>
     public static string HeaderJson(string? count, string? caption, IEnumerable<RustGridControl> controls)
     {

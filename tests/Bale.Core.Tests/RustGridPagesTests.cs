@@ -86,4 +86,18 @@ public class RustGridPagesTests
         Assert.Equal(1, doc.RootElement.GetProperty("items")[0].GetProperty("section").GetInt32());
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("sections")[1].ValueKind);
     }
+
+    [Fact]
+    public void ShelvesSkipEmptySectionsAndLeaveTheUnnamedOneWithoutAName()
+    {
+        LibraryCollection Collection(string id) => new(id, id, null, false);
+        var (shelf, names, collections) = RustGridPages.Shelves([
+            new LibraryCollectionSection("Sagas", [Collection("a"), Collection("b")]),
+            new LibraryCollectionSection("Empty", []),
+            new LibraryCollectionSection("", [Collection("c")]),
+        ]);
+        Assert.Equal([0, 0, 1], shelf);
+        Assert.Equal(["Sagas", null], names);
+        Assert.Equal("c", collections[2].Id);
+    }
 }

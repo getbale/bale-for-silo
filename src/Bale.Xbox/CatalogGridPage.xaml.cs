@@ -339,7 +339,7 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         if (_entry.Source is LibraryCollectionsSource collections && _collectionLayout is { } shelves)
         {
             var source = collections.OpenCollection(shelves.Cells[index].Collection);
-            (ShellPage.Current?.Frame ?? Frame).Navigate(typeof(CatalogGridPage), new CatalogGridEntry(source, _entry.Client));
+            (ShellPage.Current?.Frame ?? Frame).Navigate(GridPages.For(source), new CatalogGridEntry(source, _entry.Client));
             return;
         }
         // A Library tab hosts this page in the shell's nested frame; details still cover the shell.

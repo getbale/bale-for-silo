@@ -93,9 +93,16 @@ public sealed partial class ShellPage
             existing.RestoreFocus();
             return;
         }
+#if DEBUG_SERVER
+        if (ContentFrame.Content is RustGridPage rust && rust.ShowsLibraryCollections(library.Id!, scope))
+        {
+            rust.RestoreFocus();
+            return;
+        }
+#endif
         var client = Session.Client!;
         var source = new LibraryCollectionsSource(library.Id!, library.Name ?? tab.Title, scope, client.LibraryBrowse);
-        ShowContent(typeof(CatalogGridPage), new CatalogGridEntry(source, client));
+        ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));
     }
 
     private static string? LibraryMediaScope(LibraryTab tab) => tab.Type switch
