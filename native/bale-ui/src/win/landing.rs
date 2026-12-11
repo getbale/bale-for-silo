@@ -629,8 +629,10 @@ impl LandingView {
         root.InsertAtTop(&hero.parent)?;
 
         // §2.3 rule 4: the rows scroll under a clip on the first-row line; between the safe edges they are drawn
-        // directly, in the side margins a picture of them through the edge fade.
+        // directly, in the side margins a picture of them through the edge fade. The focused row ends on the safe
+        // bottom (rule 3), and nothing shows under it, as on BrowsePage: the clip's bottom is the safe line.
         let line = px(layout.first_row_line);
+        let bottom = px(layout.safe_bottom).min(height);
         let (left, right) = (px(layout.safe_left), px(layout.safe_right));
         let rows_clip = compositor.CreateContainerVisual()?;
         rows_clip.SetSize(Vector2 {
@@ -641,7 +643,7 @@ impl LandingView {
             left,
             line,
             width - right,
-            0.0,
+            height - bottom,
         )?)?;
         let rows_host = compositor.CreateContainerVisual()?;
         let rows_scroll = compositor.CreateContainerVisual()?;
@@ -652,7 +654,7 @@ impl LandingView {
         for (from, to, fade) in [(0.0, left, Fade::ToRight), (right, width, Fade::ToLeft)] {
             let size = Vector2 {
                 X: to - from,
-                Y: height - line,
+                Y: bottom - line,
             };
             let edge = self
                 .gfx
