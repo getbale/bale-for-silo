@@ -676,3 +676,107 @@ fn codec_delay_on_video_and_text() {
     let rows = rows_of(mkv(&[info(1_000_000), t, c]));
     assert_eq!((rows[0].1, rows[1].1), (100, 140));
 }
+
+// ---- Damage ----
+
+/// Bytes missing at a Cluster's end: its last block (here an audio block, then a video block) runs over the next
+/// Cluster's header. Only packets of the cut block are lost, and the packets of the next Cluster are not.
+#[test]
+fn bytes_missing_at_a_clusters_end_cost_that_block_only() {
+    let whole = file(&[], 8);
+    let starts: Vec<usize> = (0..whole.len() - 4)
+        .filter(|&i| whole[i..i + 4] == 0x1F43B675u32.to_be_bytes())
+        .collect();
+    for n in [1, 2, 3, 5, 11, 12, 13, 30, 60, 100, 150, 250] {
+        let mut data = whole.clone();
+        data.drain(starts[3] - n..starts[3]);
+        let (mut h, live) = open(data.clone(), false);
+        let (mut rows, mut errors) = (Vec::new(), 0);
+        loop {
+            let (r, e) = drain(&mut h, &live);
+            rows.extend(r);
+            match e {
+                None => break,
+                Some(e) => assert_eq!(e, Error::Data, "{n}"),
+            }
+            errors += 1;
+            assert!(errors < 10, "{n}");
+        }
+        for c in [0, 1, 4, 5, 6, 7] {
+            assert_eq!(
+                rows.iter().filter(|r| r.1 == c * 40).count(),
+                2,
+                "{n}: cluster {c}"
+            );
+        }
+        assert!(rows.iter().any(|r| r.0 == 0 && r.1 == 120), "{n}");
+        assert!(errors <= 2, "{n}: {errors}");
+        // The end stays the end.
+        assert!(matches!(h.read_packet(), Ok(None)));
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
+/// Damage that reads as a block larger than the rest of the file isn't the end of it; a file cut off anywhere is,
+/// without an error.
+#[test]
+fn an_element_past_the_end_is_the_end_only_without_a_later_cluster() {
+    let whole = file(&[], 6);
+    let starts: Vec<usize> = (0..whole.len() - 4)
+        .filter(|&i| whole[i..i + 4] == 0x1F43B675u32.to_be_bytes())
+        .collect();
+    // The video block of cluster 2 claims 16 MB; its Cluster's size is unknown, so nothing else tells.
+    let mut data = whole.clone();
+    data[starts[2] + 4..starts[2] + 12].copy_from_slice(&[0x01, 255, 255, 255, 255, 255, 255, 255]);
+    let block = (starts[2]..)
+        .find(|&i| data[i..i + 2] == [0xA3, 1])
+        .unwrap();
+    data[block + 6] = 1;
+    let (mut h, live) = open(data, false);
+    let (first, e) = drain(&mut h, &live);
+    assert_eq!((first.len(), e), (4, Some(Error::Data)));
+    let (rest, e) = drain(&mut h, &live);
+    assert_eq!((rest.len(), e), (6, None));
+    h.close();
+
+    // Cut off inside the last block, of either kind, and inside its header.
+    let len = whole.len();
+    let (all, _) = {
+        let (mut h, live) = open(whole.clone(), false);
+        drain(&mut h, &live)
+    };
+    for n in [1, 100, 195, 200, 208, 230, 300] {
+        let (mut h, live) = open(whole[..len - n].to_vec(), false);
+        let (rows, e) = drain(&mut h, &live);
+        assert_eq!(e, None, "{n}");
+        assert_eq!(rows.len(), if n < 205 { 11 } else { 10 }, "{n}");
+        assert_eq!(rows[..], all[..rows.len()]);
+        assert!(matches!(h.read_packet(), Ok(None)));
+        h.close();
+        assert_eq!(live.get(), 0);
+    }
+}
+
+/// The search for a later Cluster stops at it: one damaged block doesn't read the rest of the file.
+#[test]
+fn the_search_after_damage_reads_no_further_than_the_next_cluster() {
+    let mut data = file(&[], 400);
+    let len = data.len() as u64;
+    let start = (0..)
+        .filter(|&i| data[i..i + 4] == 0x1F43B675u32.to_be_bytes())
+        .nth(2)
+        .unwrap();
+    data.drain(start - 40..start);
+    let limits = Limits {
+        read_chunk: 4096,
+        ..Limits::default()
+    };
+    let (mut h, live) = open_with(MemSource::new(data, false), limits);
+    assert_eq!(drain(&mut h, &live).1, Some(Error::Data));
+    assert!(h.ctx.reader.stats.read_bytes < len / 4);
+    let (rows, e) = drain(&mut h, &live);
+    assert_eq!(e, None);
+    assert_eq!(rows.last().unwrap().1, 399 * 40);
+    h.close();
+}
