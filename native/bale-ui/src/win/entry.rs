@@ -384,9 +384,17 @@ pub fn focus(field: Option<usize>) {
     set_entered(true);
 }
 
-/// The window came to the front or left it.
+/// The window came to the front or left it. Leaving changes nothing here: the on-screen keyboard may be what came to
+/// the front, and leaving the field would close it. The system takes the field's focus itself when it must.
 pub fn window_active(active: bool) {
-    set_entered(active);
+    log::write(if active {
+        "window active"
+    } else {
+        "window not active"
+    });
+    if active {
+        set_entered(true);
+    }
 }
 
 fn set_entered(enter: bool) {
