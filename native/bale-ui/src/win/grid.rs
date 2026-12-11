@@ -713,7 +713,7 @@ impl GridView {
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
-        let (grid, motion) = (&self.grid, &self.motion);
+        let (grid, motion, gfx) = (&self.grid, &self.motion, &self.gfx);
         let (layout, lines, scale) = (scene.layout, scene.lines, scene.scale);
         let px = |epx: f32| (epx * scale).round();
         let y = -px(grid.offset(lines.pitch));
@@ -736,7 +736,7 @@ impl GridView {
             }
             scene.rings.show(motion, at)?;
             for (&index, card) in &scene.cards {
-                card.set_focused(motion, Some(index) == focused)?;
+                card.set_focused(gfx, motion, Some(index) == focused)?;
             }
             Ok(())
         };

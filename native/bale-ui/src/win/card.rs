@@ -2,14 +2,22 @@
 //! arrives, the progress bar, the watch-status corner, Silo's badges and the one-line caption; and the focus ring that
 //! moves between cards.
 
-use windows::UI::Composition::{ContainerVisual, ShapeVisual};
-use windows_core::{Interface, Result};
+use std::cell::RefCell;
+use std::time::Duration;
+
+use windows::UI::Composition::{
+    AnimationIterationBehavior, CompositionClip, ContainerVisual, InsetClip, ShapeVisual,
+    SpriteVisual,
+};
+use windows_core::{Interface, Result, h};
 use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
 use super::text::{Font, Text};
-use crate::card::{BadgeStyle, Face, badge_limit, place_badges};
+use crate::card::{
+    BadgeStyle, CAPTION_START_DELAY, CaptionScroll, Face, badge_limit, caption_scroll, place_badges,
+};
 use crate::icon::Icon;
 use crate::layout::{Layout, Slots, color, timing};
 
@@ -29,10 +37,33 @@ pub struct CardView {
     pub art: ContainerVisual,
     picture: Option<Drawn>,
     caption: Drawn,
+    /// The caption's text and box, for its scroll.
+    title: String,
+    caption_box: CaptionBox,
+    /// How the caption scrolls while focused; `None` when it fits.
+    scroll: Option<CaptionScroll>,
+    scrolling: RefCell<Option<Scrolling>>,
     /// The picture asked for and not shown yet.
     pub request: Option<u64>,
     /// Badge texts and icons: their surfaces live as long as the card.
     _marks: Vec<Drawn>,
+}
+
+/// Where the caption is drawn, in pixels, and its type.
+#[derive(Clone, Copy)]
+struct CaptionBox {
+    top: f32,
+    width: f32,
+    size: f32,
+    line: f32,
+}
+
+/// A focused caption's scroll: two copies of the whole title in a clip over the caption, and the clip hiding the cut one.
+struct Scrolling {
+    clip: ContainerVisual,
+    _title: Drawn,
+    _copy: SpriteVisual,
+    hide: InsetClip,
 }
 
 impl CardView {
@@ -85,17 +116,16 @@ impl CardView {
             draw_status(gfx, &art, scale, slots.width, face, &mut marks)?;
         }
         visual.Children()?.InsertAtTop(&art)?;
-        let caption = gfx.text(&Text {
-            text: &face.title,
-            font: Font::Regular,
+        let caption_box = CaptionBox {
+            top: height + px(layout.gap_s),
+            width,
             size: layout.body.size * scale,
             line: px(layout.body.line),
-            color: color::PRIMARY,
-            max_width: width,
-            max_lines: 1,
-            spacing: 0.0,
-        })?;
-        caption.place(0.0, height + px(layout.gap_s))?;
+        };
+        let text = caption_text(&face.title, &caption_box, width);
+        let caption = gfx.text(&text)?;
+        caption.place(0.0, caption_box.top)?;
+        let scroll = caption_scroll(gfx.text_width(&text)?, width, scale);
         caption.visual.SetOpacity(color::TERTIARY_OPACITY)?;
         visual.Children()?.InsertAtTop(&caption.visual)?;
         Ok(Self {
@@ -103,6 +133,10 @@ impl CardView {
             art,
             picture: None,
             caption,
+            title: face.title.clone(),
+            caption_box,
+            scroll,
+            scrolling: RefCell::new(None),
             request: None,
             _marks: marks,
         })
@@ -123,14 +157,99 @@ impl CardView {
         Ok(())
     }
 
-    /// The caption bright (focused) or at rest.
-    pub fn set_focused(&self, motion: &Motion, focused: bool) -> Result<()> {
+    /// The caption bright (focused) or at rest; a focused caption that doesn't fit scrolls. Calling it again with the
+    /// same `focused` changes nothing.
+    pub fn set_focused(&self, gfx: &Graphics, motion: &Motion, focused: bool) -> Result<()> {
         let to = if focused {
             1.0
         } else {
             color::TERTIARY_OPACITY
         };
-        motion.fade(&self.caption.visual.cast()?, to, timing::FOCUS)
+        motion.fade(&self.caption.visual.cast()?, to, timing::FOCUS)?;
+        if focused {
+            if self.scrolling.borrow().is_none()
+                && let Some(scroll) = self.scroll
+            {
+                let started = self.start_scroll(gfx, &scroll)?;
+                *self.scrolling.borrow_mut() = Some(started);
+            }
+        } else if let Some(scrolling) = self.scrolling.borrow_mut().take() {
+            self.visual.Children()?.Remove(&scrolling.clip)?;
+            scrolling.hide.StopAnimation(h!("RightInset"))?;
+            self.caption.visual.SetClip(None::<&CompositionClip>)?;
+        }
+        Ok(())
+    }
+
+    // As CardCaptionScroll: the cut caption shows for the start delay, then the whole title in its place moves.
+    fn start_scroll(&self, gfx: &Graphics, scroll: &CaptionScroll) -> Result<Scrolling> {
+        let compositor = &gfx.compositor;
+        let caption = &self.caption_box;
+        let mut text = caption_text(&self.title, caption, scroll.repeat);
+        text.color = color::PRIMARY;
+        let title = gfx.text(&text)?;
+        let inset = title.inset as f32;
+        let size = title.visual.Size()?;
+        let clip = compositor.CreateContainerVisual()?;
+        clip.SetSize(Vector2 {
+            X: caption.width,
+            Y: size.Y,
+        })?;
+        clip.SetOffset(point(0.0, caption.top - inset))?;
+        clip.SetClip(&compositor.CreateInsetClip()?)?;
+        let strip = compositor.CreateContainerVisual()?;
+        strip.SetOffset(point(0.0, inset))?;
+        title.place(0.0, 0.0)?;
+        let copy = compositor.CreateSpriteVisual()?;
+        copy.SetBrush(&title.visual.Brush()?)?;
+        copy.SetSize(size)?;
+        copy.SetOffset(point(scroll.repeat - inset, -inset))?;
+        strip.Children()?.InsertAtTop(&title.visual)?;
+        strip.Children()?.InsertAtTop(&copy)?;
+        clip.Children()?.InsertAtTop(&strip)?;
+        clip.SetOpacity(0.0)?;
+        self.visual.Children()?.InsertAtTop(&clip)?;
+
+        let delay: windows::Foundation::TimeSpan =
+            Duration::from_secs_f32(CAPTION_START_DELAY).into();
+        let linear = compositor.CreateLinearEasingFunction()?;
+        // The swap: the copy shows and the cut caption is clipped away at the same frame.
+        let show = compositor.CreateScalarKeyFrameAnimation()?;
+        show.InsertKeyFrameWithEasingFunction(1.0, 1.0, &linear)?;
+        show.SetDuration(Duration::from_millis(1).into())?;
+        show.SetDelayTime(delay)?;
+        clip.StartAnimation(h!("Opacity"), &show)?;
+        let hide = compositor.CreateInsetClip()?;
+        self.caption.visual.SetClip(&hide)?;
+        let away = compositor.CreateScalarKeyFrameAnimation()?;
+        away.InsertKeyFrameWithEasingFunction(1.0, size.X + caption.width, &linear)?;
+        away.SetDuration(Duration::from_millis(1).into())?;
+        away.SetDelayTime(delay)?;
+        hide.StartAnimation(h!("RightInset"), &away)?;
+
+        let turn = compositor.CreateScalarKeyFrameAnimation()?;
+        turn.InsertKeyFrameWithEasingFunction(0.0, 0.0, &linear)?;
+        turn.InsertKeyFrameWithEasingFunction(
+            scroll.at_end / scroll.duration,
+            -scroll.overflow,
+            &linear,
+        )?;
+        turn.InsertKeyFrameWithEasingFunction(
+            scroll.after_rest / scroll.duration,
+            -scroll.overflow,
+            &linear,
+        )?;
+        turn.InsertKeyFrameWithEasingFunction(1.0, -scroll.repeat, &linear)?;
+        turn.SetDuration(Duration::from_secs_f32(scroll.duration).into())?;
+        turn.SetDelayTime(delay)?;
+        turn.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+        strip.StartAnimation(h!("Offset.X"), &turn)?;
+        Ok(Scrolling {
+            clip,
+            _title: title,
+            _copy: copy,
+            hide,
+        })
     }
 
     /// Presses the art in and out: the card was activated.
@@ -140,6 +259,20 @@ impl CardView {
             Y: slots.height * scale,
         };
         motion.pulse(&self.art.cast()?, size, timing::FOCUS)
+    }
+}
+
+/// The caption's one line, at most `max_width` pixels wide.
+fn caption_text<'a>(title: &'a str, caption: &CaptionBox, max_width: f32) -> Text<'a> {
+    Text {
+        text: title,
+        font: Font::Regular,
+        size: caption.size,
+        line: caption.line,
+        color: color::PRIMARY,
+        max_width,
+        max_lines: 1,
+        spacing: 0.0,
     }
 }
 

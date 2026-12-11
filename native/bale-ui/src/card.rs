@@ -2,6 +2,54 @@
 //! resolved them (ui-tokens.md §2.3 rule 5), placed as Bale's XAML `CardOverlayLayer` places them. Plain Rust: the
 //! backend measures each badge's text and draws what this says.
 
+/// A focused caption that doesn't fit scrolls, as Bale's XAML cards do (Bale.Core `CaptionScroll`, Xbox
+/// `CardCaptionScroll`): after [`CAPTION_START_DELAY`] it moves left at [`CAPTION_SPEED`] until its end shows, rests
+/// [`CAPTION_END_REST`], then moves on until the copy [`CAPTION_GAP`] behind it is where it started, and repeats.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CaptionScroll {
+    /// How far the title's end is past the caption's box, in pixels.
+    pub overflow: f32,
+    /// Where the second copy starts: the title's width and the gap, in pixels.
+    pub repeat: f32,
+    /// Seconds into a turn: the end shows, then the rest is over.
+    pub at_end: f32,
+    pub after_rest: f32,
+    /// Seconds of one turn.
+    pub duration: f32,
+}
+
+/// Epx per second.
+pub const CAPTION_SPEED: f32 = 30.0;
+/// Epx between the title and its copy.
+pub const CAPTION_GAP: f32 = 16.0;
+/// Seconds.
+pub const CAPTION_START_DELAY: f32 = 1.0;
+pub const CAPTION_END_REST: f32 = 1.0;
+
+/// How a title `title` pixels wide scrolls in a caption box `viewport` pixels wide at `scale` pixels per epx; `None`
+/// when it fits.
+pub fn caption_scroll(title: f32, viewport: f32, scale: f32) -> Option<CaptionScroll> {
+    if !title.is_finite()
+        || !viewport.is_finite()
+        || viewport <= 0.0
+        || scale <= 0.0
+        || title <= viewport
+    {
+        return None;
+    }
+    let speed = CAPTION_SPEED * scale;
+    let overflow = title - viewport;
+    let repeat = title + CAPTION_GAP * scale;
+    let at_end = overflow / speed;
+    Some(CaptionScroll {
+        overflow,
+        repeat,
+        at_end,
+        after_rest: at_end + CAPTION_END_REST,
+        duration: repeat / speed + CAPTION_END_REST,
+    })
+}
+
 /// Where a badge sits on a card (the server's overlay positions).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BadgePosition {
@@ -328,5 +376,22 @@ mod tests {
         assert_eq!(placed.scrims, [(0.0, 24.0, true)]);
         let placed = place_badges(&band, CARD, &[(BottomRight, 20.0)]);
         assert_eq!(placed.badges, [Some((36.25, 126.5, 20.0))]);
+    }
+
+    #[test]
+    fn a_caption_that_fits_stays_put() {
+        assert_eq!(caption_scroll(100.0, 100.0, 2.0), None);
+        assert_eq!(caption_scroll(50.0, 0.0, 2.0), None);
+    }
+
+    #[test]
+    fn a_long_caption_scrolls_as_the_xaml_card() {
+        // 2 px per epx: 60 px a second, a 32 px gap.
+        let scroll = caption_scroll(300.0, 180.0, 2.0).unwrap();
+        assert_eq!(scroll.overflow, 120.0);
+        assert_eq!(scroll.repeat, 332.0);
+        assert!((scroll.at_end - 2.0).abs() < 1e-6);
+        assert!((scroll.after_rest - 3.0).abs() < 1e-6);
+        assert!((scroll.duration - (332.0 / 60.0 + 1.0)).abs() < 1e-6);
     }
 }

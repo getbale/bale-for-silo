@@ -167,6 +167,16 @@ impl Graphics {
         })
     }
 
+    /// How wide `text` is on one line, uncut, in pixels.
+    pub fn text_width(&self, text: &Text) -> Result<f32> {
+        let whole = Text {
+            max_width: 1.0e6,
+            max_lines: 1,
+            ..*text
+        };
+        Ok(self.text.layout(&whole)?.1 as f32)
+    }
+
     /// Text on a surface of its own, no bigger than its glyphs need.
     pub fn text(&self, text: &Text) -> Result<Drawn> {
         const INSET: i32 = 2;

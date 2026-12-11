@@ -864,7 +864,7 @@ impl HomeView {
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
-        let (page, motion, content) = (&self.page, &self.motion, &self.content);
+        let (page, motion, content, gfx) = (&self.page, &self.motion, &self.content, &self.gfx);
         let (active, searching) = (self.active, self.searching);
         let (layout, scale) = (scene.layout, scene.scale);
         let px = |epx: f32| (epx * scale).round();
@@ -888,7 +888,7 @@ impl HomeView {
                     .card()
                     .filter(|card| active && card.0 == row)
                     .map(|card| card.1);
-                view.set_focus(motion, &layout, shape, scale, focused)?;
+                view.set_focus(gfx, motion, &layout, shape, scale, focused)?;
             }
             if searching {
                 return scene.bar.show(motion, None, page.tab());
@@ -1269,6 +1269,7 @@ impl RowView {
     /// Moves the ring and the bright caption to `focused`.
     fn set_focus(
         &mut self,
+        gfx: &Graphics,
         motion: &Motion,
         layout: &Layout,
         shape: Shape,
@@ -1280,13 +1281,13 @@ impl RowView {
         }
         let px = |epx: f32| (epx * scale).round();
         if let Some(card) = self.focused.and_then(|old| self.cards.get(&old)) {
-            card.set_focused(motion, false)?;
+            card.set_focused(gfx, motion, false)?;
         }
         let slots = slots(layout, shape);
         let at = focused.map(|new| (px(slots.left + new as f32 * slots.pitch), 0.0));
         self.rings.show(motion, at)?;
         if let Some(card) = focused.and_then(|new| self.cards.get(&new)) {
-            card.set_focused(motion, true)?;
+            card.set_focused(gfx, motion, true)?;
         }
         self.focused = focused;
         Ok(())
