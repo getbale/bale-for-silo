@@ -5,7 +5,7 @@
     xmlns:views="using:Bale.Xbox.Views"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}"
-    Background="{StaticResource SkylineBackground}"
+    Background="{StaticResource SkylinePageBackground}"
     NavigationCacheMode="Disabled">
 
   <!-- TvItemDetailScreen.kt / TvDetailHero.kt: the primary series viewport stays still while

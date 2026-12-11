@@ -45,7 +45,7 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
     public ChangeAccountPage()
     {
         InitializeComponent();
-        DitheredGradient.Attach(Aurora);
+        AccentGradient.Attach(PageRoot);
     }
 
     /// <summary>Nothing behind it: no profile is open, so Back steps from the accounts to the rail, then leaves.</summary>

@@ -4,7 +4,6 @@ using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
-using Windows.System;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
@@ -14,7 +13,7 @@ using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
 
-/// <summary>TvServerSetupScreen.kt / TvLoginScreen.kt: public setup, origin consent, then phone or password sign-in.</summary>
+/// <summary>The sign-in pages (ui-pages.md B.2 item 9): server address, HTTP consent, then a phone code or a password.</summary>
 public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
 {
     public const string SessionExpired = "session-expired";
@@ -48,24 +47,8 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     public MainPage()
     {
         InitializeComponent();
-        DitheredGradient.Attach(Aurora);
-        TvNameText.Text = DeviceIdentity.Current().DeviceName;
-        var serverActions = Rail.Attach(ServerActions);
-        serverActions.Pin = false;
-        serverActions.EntryItem = () => ConnectButton;
-        var schemes = Rail.Attach(SchemeActions);
-        schemes.Pin = false;
-        schemes.EntryItem = () => AutoButton;
-        var passwordFields = Rail.Attach(PasswordRow);
-        passwordFields.Pin = false;
-        passwordFields.EntryItem = () => PasswordInput;
-        var passwordActions = Rail.Attach(PasswordActions);
-        passwordActions.Pin = false;
-        passwordActions.EntryItem = () => SignInButton.IsEnabled ? SignInButton : _passwordOnly ? PasswordChangeServerButton : UsePhoneButton;
-        var codeActions = Rail.Attach(CodeActions);
-        codeActions.Pin = false;
-        codeActions.EntryItem = () => NewCodeButton.Visibility == Visibility.Visible ? NewCodeButton
-            : PasswordButton.Visibility == Visibility.Visible ? PasswordButton : ChangeServerButton;
+        AccentGradient.Attach(PageRoot);
+        BuildLayout();
         HttpPrompt.Confirmed += OnHttpConfirmed;
         HttpPrompt.Dismissed += OnHttpDismissed;
     }
@@ -154,6 +137,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         _nearby = [];
         NearbyPanel.Visibility = Visibility.Collapsed;
         SetPasswordBusy(false);
+        _rowMemory.Clear();
     }
 
     private async Task ResolveServerAsync(Uri server)
@@ -184,7 +168,8 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         await StartLoginAsync(server);
     }
 
-    private async Task StartLoginAsync(Uri server)
+    /// <param name="stay">Ask for a new code on the page that is showing, keeping a half-typed password.</param>
+    private async Task StartLoginAsync(Uri server, bool stay = false)
     {
         _pairing?.Cancel();
         _loginLife?.Cancel();
@@ -195,13 +180,18 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         _passwordOnly = false;
         _options = new SignInOptions();
         SetPasswordBusy(false);
-        PasswordButton.Visibility = Visibility.Visible;
         StopDiscovery();
-        ShowCodeScreen(server);
+        ResetCodeCard(server);
+        if (stay && PasswordOpen) ShowPasswordScreen(keepFocus: true);
+        else
+        {
+            _codeNotice = null;
+            ShowCodeScreen();
+        }
 #if DEBUG_SERVER
         if (_preview is not null)
         {
-            ShowPreviewCode();
+            await ShowPreviewCodeAsync();
             return;
         }
 #endif
@@ -214,7 +204,8 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
             var discoveredOptions = await options.GetOptionsAsync(lifetime.Token);
             if (!IsLoginCurrent(lifetime)) return;
             _options = discoveredOptions;
-            PasswordButton.Visibility = _options.PasswordAvailable ? Visibility.Visible : Visibility.Collapsed;
+            if (!_options.PasswordAvailable && PasswordOpen) ShowCodeScreen();
+            else UpdatePage();
             Log.Info($"Sign-in providers password={_options.PasswordAvailable}");
             var capability = await client.DeviceLogin.GetCapabilityAsync(lifetime.Token);
             if (!IsLoginCurrent(lifetime)) return;
@@ -237,8 +228,8 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
 #if DEBUG_SERVER
         if (_preview is not null)
         {
-            ShowCodeScreen(server);
-            ShowPreviewCode();
+            ResetCodeCard(server);
+            await ShowPreviewCodeAsync();
             return;
         }
 #endif
@@ -248,7 +239,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         var client = Session.Client!;
         DeviceLoginTicket? ticket = null;
         var approved = false;
-        ShowCodeScreen(server);
+        ResetCodeCard(server);
         try
         {
             var identity = DeviceIdentity.Current();
@@ -264,12 +255,14 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
                     {
                         if (IsCurrent(pairing)) PairingStatus.Text = "Continue on your phone";
                     }), cancellationToken: pairing.Token);
+                // A password on its way to the server goes first: an approval waits for it, and stands if it fails.
+                while (result.Outcome == DeviceLoginOutcome.Approved && _passwordFlight is { } flight) await flight.Task;
                 if (!IsCurrent(pairing)) return;
                 switch (result.Outcome)
                 {
                     case DeviceLoginOutcome.Approved:
                         approved = true;
-                        CompleteSignIn(client, result.Tokens!, result.ProfileId, result.ProfileToken);
+                        CompleteSignIn(client, result.Tokens!, result.ProfileId, result.ProfileToken, fromCode: true);
                         return;
                     case DeviceLoginOutcome.Expired:
                         renewed = true;
@@ -283,7 +276,8 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
                         ShowCodeFailure("Sign-in was declined.", "Show a new code");
                         // tvSignIn_declinedLead (Android 0548b9255, Apple 538e2e9a): a decline withdraws the code,
                         // so the scan-the-code lead would point at nothing. The next code restores it.
-                        if (PasswordPanel.Visibility != Visibility.Visible) SignInInstructions.Text = "Show a new code to try again.";
+                        _codeDeclined = true;
+                        UpdatePage();
                         return;
                     default:
                         ShowCodeFailure("Sign-in paused.", "Show a new code");
@@ -295,7 +289,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         catch (Exception ex)
         {
             Log.Info($"Phone sign-in failed type={ex.GetType().Name}");
-            if (IsCurrent(pairing)) ShowCodeFailure(ticket is null ? "Couldn't get a sign-in code." : "Couldn't finish signing in on this TV.", "Try again");
+            if (IsCurrent(pairing)) ShowCodeFailure(ticket is null ? "Couldn't get a sign-in code." : "Couldn't finish signing in on this Xbox.", "Try again");
         }
         finally
         {
@@ -308,7 +302,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         }
     }
 
-    private void CompleteSignIn(SiloClient client, TokenPair tokens, string? profileId = null, string? profileToken = null)
+    private void CompleteSignIn(SiloClient client, TokenPair tokens, string? profileId = null, string? profileToken = null, bool fromCode = false)
     {
         // Both completions run on the UI dispatcher. Only the first current-server success may save/route.
         if (!_active || _sessionAdopted || !ReferenceEquals(Session.Client, client)
@@ -330,7 +324,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         {
             _sessionAdopted = false;
             Log.Info($"Sign-in save failed type={ex.GetType().Name}");
-            if (PasswordPanel.Visibility == Visibility.Visible) ShowPasswordError("Unable to save this session. Try again.");
+            if (!fromCode) ShowPasswordError("Unable to save this session. Try again.");
             else ShowCodeFailure("Unable to save this session. Try again.", "Try again");
             return;
         }
@@ -343,45 +337,54 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     private bool IsCurrent(CancellationTokenSource pairing) => _active && ReferenceEquals(_pairing, pairing) && !pairing.IsCancellationRequested && !_sessionAdopted;
     private bool IsLoginCurrent(CancellationTokenSource lifetime) => _active && ReferenceEquals(_loginLife, lifetime) && !lifetime.IsCancellationRequested && !_sessionAdopted;
 
-    private void ShowCodeScreen(Uri server)
+    /// <summary>The code page, around whatever its card is showing.</summary>
+    private void ShowCodeScreen()
     {
         HideKeyboard();
-        TvNameChip.Visibility = Visibility.Collapsed;
         ServerPanel.Visibility = Visibility.Collapsed;
         CodePanel.Visibility = Visibility.Visible;
         PasswordPanel.Visibility = Visibility.Collapsed;
-        CodeActions.Visibility = PhoneHint.Visibility = CodeCard.Visibility = Visibility.Visible;
-        PhoneHelpCard.Visibility = Visibility.Collapsed;
+        UpdatePage();
+        RestoreFocus();
+    }
+
+    /// <summary>The code card waits for a code. Neither sign-in page's own controls change.</summary>
+    private void ResetCodeCard(Uri server)
+    {
 #if DEBUG_SERVER
-        if (_preview is not null) ShowServerContext(new SignInServer(server, "Example server", null));
+        if (_preview is not null) _signInServer = new SignInServer(server, "Example server", null);
         else
 #endif
-        ShowServerContext(new SignInServer(server, AppSettings.GetServerName(ServerAddress.ToBaseUrl(server)), AppSettings.GetServerBranding(server)));
-        SetSignInInstructions(DeviceCodeFormat.ActivateText(ServerAddress.ToBaseUrl(server) + "/activate", string.Empty));
-        SessionNotice.Visibility = _expiredNotice ? Visibility.Visible : Visibility.Collapsed;
+        _signInServer = new SignInServer(server, AppSettings.GetServerName(ServerAddress.ToBaseUrl(server)), AppSettings.GetServerBranding(server));
+        _activate = DeviceCodeFormat.ActivateText(ServerAddress.ToBaseUrl(server) + "/activate", string.Empty);
+        _codeDeclined = false;
         CodeDetails.Visibility = Visibility.Visible;
-        CodeProblemIcon.Visibility = CodeApprovedIcon.Visibility = PairingError.Visibility = Visibility.Collapsed;
-        PairingStatus.Visibility = Visibility.Visible;
+        CodeIcon.Visibility = Visibility.Collapsed;
         QrImage.Source = null;
         QrFallback.Visibility = Visibility.Collapsed;
         CodeText.Text = ActivateText.Text = string.Empty;
         CodeLoadingRing.Visibility = PairingRing.Visibility = Visibility.Visible;
         CodeLoadingRing.IsActive = PairingRing.IsActive = true;
         PairingStatus.Text = "Getting a sign-in code…";
+        var refocus = NewCodeButton.FocusState != FocusState.Unfocused;
         NewCodeButton.Visibility = Visibility.Collapsed;
-        RestoreFocus();
+        UpdatePage();
+        if (refocus) FocusActions();
     }
 
 #if DEBUG_SERVER
-    private void ShowPreviewCode()
+    private async Task ShowPreviewCodeAsync()
     {
-        CodeText.Text = "000 000";
-        ActivateText.Text = "example.com/activate";
-        PairingStatus.Text = "Preview — no live sign-in request";
-        CodeLoadingRing.IsActive = PairingRing.IsActive = false;
-        CodeLoadingRing.Visibility = PairingRing.Visibility = Visibility.Collapsed;
-        QrFallback.Visibility = Visibility.Visible;
-        QrFallback.Text = "Preview\nNo live QR code";
+        var ticket = new DeviceLoginTicket("preview", "K7Q2XMRT", "https://example.com/activate",
+            "https://example.com/activate?code=K7Q2XMRT", DateTimeOffset.MaxValue, TimeSpan.FromSeconds(5));
+        _activate = ActivateText.Text = ticket.ActivateText;
+        UpdatePage();
+        CodeText.Text = ticket.DisplayCode.Replace(' ', '\u2002');
+        PairingStatus.Text = "Waiting for approval";
+        CodeLoadingRing.IsActive = false;
+        CodeLoadingRing.Visibility = Visibility.Collapsed;
+        try { QrImage.Source = await QrImageAsync(ticket); }
+        catch (Exception ex) { Log.Error("Preview QR", ex); }
     }
 
     internal void ShowPreview(ConnectionNavigation request)
@@ -393,7 +396,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         _options = new SignInOptions();
         _passwordOnly = false;
         SetPasswordBusy(false);
-        PasswordButton.Visibility = Visibility.Visible;
+        _codeNotice = null;
         SetConnecting(false);
         if (request.Screen is ConnectionScreen.Server or ConnectionScreen.HttpWarning or ConnectionScreen.Discovery)
         {
@@ -408,8 +411,9 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         }
         else
         {
-            ShowCodeScreen(_loginServer);
-            ShowPreviewCode();
+            ResetCodeCard(_loginServer);
+            ShowCodeScreen();
+            _ = ShowPreviewCodeAsync();
             if (request.Screen == ConnectionScreen.Password) ShowPasswordScreen();
         }
     }
@@ -430,33 +434,32 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         if (HttpPrompt.IsOpen || !_active) return;
         // TvServerSetupScreen.kt: Compose AlertDialog restores its opener. Never focus a field
         // on dismissal: the activating Enter/A KeyUp can otherwise open the Xbox keyboard.
-        FrameworkElement panel = ServerPanel.Visibility == Visibility.Visible ? ServerPanel
-            : PasswordPanel.Visibility == Visibility.Visible ? PasswordPanel : CodePanel;
+        var panel = ServerPanel.Visibility == Visibility.Visible ? ServerPanel : CodePanel;
         FocusRetry.Until(panel, () =>
         {
-            if (!_active || HttpPrompt.IsOpen || panel.Visibility != Visibility.Visible
-                || (ReferenceEquals(panel, CodePanel) && PasswordPanel.Visibility == Visibility.Visible)) return true;
+            if (!_active || HttpPrompt.IsOpen || panel.Visibility != Visibility.Visible) return true;
             if (opener is not null && SettingsInput.IsWithin(opener, panel) && opener.Focus(FocusState.Programmatic)) return true;
-            Button primary;
-            if (ReferenceEquals(panel, ServerPanel)) primary = ConnectButton;
-            else if (ReferenceEquals(panel, PasswordPanel))
-                primary = SignInButton.IsEnabled ? SignInButton : _passwordOnly ? PasswordChangeServerButton : UsePhoneButton;
-            else primary = NewCodeButton.Visibility == Visibility.Visible ? NewCodeButton
-                : PasswordButton.Visibility == Visibility.Visible ? PasswordButton : ChangeServerButton;
-            return primary.Focus(FocusState.Programmatic);
+            return PrimaryButton.Focus(FocusState.Programmatic);
         });
     }
+
+    private Button PrimaryButton => ServerPanel.Visibility == Visibility.Visible ? ConnectButton
+        : PasswordOpen ? SignInButton
+        : NewCodeButton.Visibility == Visibility.Visible ? NewCodeButton
+        : PasswordButton.Visibility == Visibility.Visible ? PasswordButton : ChangeServerButton;
+
+    private void FocusActions() =>
+        FocusRetry.Until(CodePanel, () => !_active || CodePanel.Visibility != Visibility.Visible || PrimaryButton.Focus(FocusState.Programmatic));
 
     public void RestoreFocus()
     {
         if (HttpPrompt.IsOpen || !_active) return;
         if (ServerPanel.Visibility == Visibility.Visible)
             FocusRetry.Until(ServerPanel, () => !_active || HttpPrompt.IsOpen || ServerPanel.Visibility != Visibility.Visible || ServerBox.Focus(FocusState.Programmatic));
-        else if (PasswordPanel.Visibility == Visibility.Visible)
-            FocusRetry.Until(PasswordPanel, () => !_active || HttpPrompt.IsOpen || PasswordPanel.Visibility != Visibility.Visible || UsernameBox.Focus(FocusState.Programmatic));
+        else if (PasswordOpen)
+            FocusRetry.Until(CodePanel, () => !_active || HttpPrompt.IsOpen || !PasswordOpen || UsernameBox.Focus(FocusState.Programmatic));
         else
-            FocusRetry.Until(CodePanel, () => !_active || CodePanel.Visibility != Visibility.Visible || PasswordPanel.Visibility == Visibility.Visible
-                || (PasswordButton.Visibility == Visibility.Visible ? PasswordButton : ChangeServerButton).Focus(FocusState.Programmatic));
+            FocusActions();
     }
 
     public LeaveDialog LeavePrompt => LeavePromptHost;
@@ -467,9 +470,13 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         if (_keyboardVisible) { HideKeyboard(); return true; }
         if (HttpPrompt.Dismiss()) return true;
         if (CancelConnect()) return true;
-        if (PasswordPanel.Visibility == Visibility.Visible && !_passwordOnly)
+        if (PasswordOpen && !_passwordOnly)
         {
-            OnUsePhoneClick(this, new RoutedEventArgs());
+            // The code stayed live beside the password form: the code page shows the same one.
+            _passwordLife?.Cancel();
+            ClearPassword();
+            ClearPasswordError();
+            ShowCodeScreen();
             return true;
         }
 #if DEBUG_SERVER
@@ -484,7 +491,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
 
     private async void OnNewCodeClick(object sender, RoutedEventArgs args)
     {
-        if (_loginServer is { } server) await StartLoginAsync(server);
+        if (_loginServer is { } server && !_passwordBusy) await StartLoginAsync(server, stay: true);
     }
 
     private void OnChangeServerClick(object sender, RoutedEventArgs args)
@@ -514,21 +521,6 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         catch (Exception ex) { Log.Error("Change server forget", ex); }
     }
 
-    private void OnServerBackClick(object sender, RoutedEventArgs args) => OnBack();
-    private void OnCodeActionsPreviewKeyDown(object sender, KeyRoutedEventArgs args)
-    {
-        var step = SettingsInput.VerticalStep(args.Key);
-        if (step == 0) return;
-        args.Handled = true;
-        // Wrapped actions (TvLoginScreen.kt FlowRow): Up/Down move between their lines, never out of the row.
-        if (CodeActions.ItemsPanelRoot is Controls.FlowRow flow && args.OriginalSource is UIElement source
-            && flow.LineOf(source) is >= 0 and var line
-            && flow.OnLine(line + step).OfType<Control>().FirstOrDefault(button => button.IsEnabled) is { } target)
-        {
-            target.Focus(FocusState.Keyboard);
-        }
-    }
-
     private void OnInputPaneShowing(InputPane sender, InputPaneVisibilityEventArgs args)
     {
         if (!_active) return;
@@ -552,7 +544,4 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
         _keyboardVisible = false;
         AuthLayout.Padding = new Thickness(0);
     }
-
-    private static bool IsUp(VirtualKey key) => SettingsInput.VerticalStep(key) < 0;
-    private static bool IsDown(VirtualKey key) => SettingsInput.VerticalStep(key) > 0;
 }

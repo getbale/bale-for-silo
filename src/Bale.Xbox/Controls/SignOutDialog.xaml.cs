@@ -4,55 +4,36 @@ using Windows.UI.Xaml.Controls;
 
 namespace Bale.Xbox.Controls;
 
-/// <summary>AccountRemovalConfirmation.swift / TVSettingsConfirmationOverlay keep/remove confirmation, shared by the picker, shell, settings and server list.</summary>
+/// <summary>
+/// Sign out of the open account (ui-components.md B.4), shared by the shell, Settings and Who's watching; Accounts shows
+/// the same text. Signing out of a server's only account removes the server too, as Apple TV.
+/// </summary>
 public sealed partial class SignOutDialog : UserControl
 {
     public SignOutDialog()
     {
         InitializeComponent();
-        Dialog.DestructiveClicked += () => { IsHitTestVisible = false; SignOutRequested?.Invoke(false); };
-        Dialog.AdditionalDestructiveClicked += () => { IsHitTestVisible = false; SignOutRequested?.Invoke(true); };
+        Dialog.DestructiveClicked += () => { IsHitTestVisible = false; SignOutRequested?.Invoke(RemovesServer); };
         Dialog.Dismissed += () => { IsHitTestVisible = false; Dismissed?.Invoke(); };
         Unloaded += (_, _) => Hide();
     }
 
+    /// <summary>Confirmed; true when the server goes with its only account.</summary>
     public event Action<bool>? SignOutRequested;
     public event Action? Dismissed;
     public bool IsOpen => Dialog.IsOpen;
 
-    /// <summary>
-    /// Names the account and server (the open ones by default). Sign Out leaves the other accounts
-    /// and the server; Sign Out &amp; Remove Server is offered only for the server's last account.
-    /// </summary>
-    public void Show(SavedAccount? account = null)
+    /// <summary>Read again when confirmed: an account may have been added or dropped behind the dialog.</summary>
+    private static bool RemovesServer => AppSettings.Servers.ActiveAccount is { } account
+        ? AccountsSettings.IsOnlyAccount(account, AppSettings.Servers.AccountsOn(account.ServerId))
+        : AppSettings.Servers.Active is { } server && AppSettings.Servers.AccountsOn(server.Id).Count == 0;
+
+    public void Show()
     {
         if (IsOpen) return;
-        var servers = AppSettings.Servers;
-        account ??= servers.ActiveAccount;
-        var serverId = account?.ServerId ?? servers.Active?.Id;
-        var server = servers.Snapshot.Entries.FirstOrDefault(s => s.Id == serverId)?.DisplayName;
-        var name = account?.Username is { } username && !string.IsNullOrWhiteSpace(username) ? username : null;
-        var offerRemoveServer = serverId is not null && servers.AccountsOn(serverId).Count <= 1;
-        var title = (name, server) switch
-        {
-            ({ } a, { } s) => $"Sign out of {a} on {s}?",
-            ({ } a, null) => $"Sign out of {a}?",
-            (null, { } s) => $"Sign out of {s}?",
-            _ => "Sign Out?",
-        };
-        var message = offerRemoveServer
-            ? "This account's profiles and settings leave this TV. Sign Out keeps the server saved, so you can sign in again; Sign Out & Remove Server removes it too."
-            : "This account's profiles and settings leave this TV. The server stays saved, so you can sign in again.";
+        var title = AppSettings.Servers.ActiveAccount is { } account ? AccountsSettings.SignOutTitle(account) : AccountsSettings.SignOut + "?";
         IsHitTestVisible = true;
-        Dialog.ShowModal(
-            title: title,
-            message: message,
-            primaryLabel: "Cancel",
-            destructiveLabel: "Sign Out",
-            additionalDestructiveLabel: offerRemoveServer ? "Sign Out & Remove Server" : null,
-            initialFocus: SkylineModalDialogAction.Primary,
-            primaryDismisses: true,
-            automationName: "Sign Out");
+        Dialog.Show(title, AccountsSettings.SignOutMessage(RemovesServer), AccountsSettings.SignOut);
     }
 
     public void Hide()

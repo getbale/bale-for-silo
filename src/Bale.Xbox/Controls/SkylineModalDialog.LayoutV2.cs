@@ -114,7 +114,7 @@ public sealed partial class SkylineModalDialog
         var tokens = LayoutV2.Tokens;
         setup.Remember(button, HeightProperty);
         button.Height = tokens.ButtonHeight;
-        var destructive = button == DestructiveButton || button == AdditionalDestructiveButton;
+        var destructive = button == DestructiveButton;
         var label = new TextBlock
         {
             Text = button.Content as string ?? string.Empty,

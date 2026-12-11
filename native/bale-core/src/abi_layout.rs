@@ -193,6 +193,22 @@ pub unsafe extern "C" fn bale_core_layout_accent_text_from_server_color(
     .unwrap_or(0xFF2B_B3E8)
 }
 
+/// Derives the accent backdrop ARGB value from a server color string (`len < 0` for null).
+///
+/// # Safety
+/// When `len > 0`, `chars` must point to `len` readable `u16` values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_layout_accent_backdrop_from_server_color(
+    chars: *const u16,
+    len: i32,
+) -> u32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: caller guarantees `chars`/`len` validity.
+        layout_helpers::accent_backdrop_from_server_color(unsafe { utf16_slice(chars, len) })
+    }))
+    .unwrap_or(0xFF0C_0D10)
+}
+
 // ---- EdgeFadeMask ----
 
 #[unsafe(no_mangle)]

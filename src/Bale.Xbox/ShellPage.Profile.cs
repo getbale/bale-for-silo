@@ -1,12 +1,15 @@
+using Bale.Core.Layout;
 using Bale.Core.Profiles;
 using Bale.Xbox.Services;
+using Bale.Xbox.Views;
 using Windows.System;
 using Windows.UI;
+using Windows.UI.Text;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Shapes;
 
 namespace Bale.Xbox;
 
@@ -21,6 +24,7 @@ public sealed partial class ShellPage
 
     private void InitializeProfileMenu()
     {
+        BuildProfileMenu();
         AvatarButton.GotFocus += OnAvatarFocus;
         AvatarButton.LostFocus += OnAvatarBlur;
         ProfilePanel.PreviewKeyDown += OnProfilePanelPreviewKeyDown;
@@ -33,6 +37,94 @@ public sealed partial class ShellPage
             if (!_profileDwellSuppressed && AvatarButton.FocusState != FocusState.Unfocused) OpenProfilePanel(enter: false);
         };
     }
+
+    /// <summary>ui-components.md B.4, Profile menu.</summary>
+    private void BuildProfileMenu()
+    {
+        var tokens = LayoutV2.Tokens;
+        ProfilePanel.Width = tokens.MenuPanelWidth;
+        ProfilePanel.Margin = new Thickness(0, tokens.TopBarBottom + tokens.GapSmall, tokens.Platform.Width - tokens.ContentRight, 0);
+        ProfileSurface.Background = ProfileBrush(LayoutColors.PanelSurface);
+        ProfileSurface.CornerRadius = new CornerRadius(tokens.PanelRadius);
+        ProfileShadowMask.RadiusX = ProfileShadowMask.RadiusY = tokens.PanelRadius;
+        ProfileSurface.Padding = new Thickness(tokens.MenuPanelPadding);
+
+        var avatar = tokens.TopBarHeight;
+        ProfileHeader.Height = 24 * tokens.Unit;
+        ProfileHeader.Margin = new Thickness(tokens.GapMedium, 0, tokens.GapMedium, tokens.GapSmall);
+        ProfileHeader.ColumnSpacing = ProfileIconGap;
+        PanelAvatar.Width = PanelAvatar.Height = avatar;
+        PanelAvatar.CornerRadius = new CornerRadius(avatar / 2);
+        PanelInitial.FontFamily = PanelProfileName.FontFamily = PanelServer.FontFamily = LayoutV2.Inter;
+        PanelInitial.FontSize = tokens.Body.Size;
+        LayoutV2.TextLine(PanelProfileName, tokens.Body);
+        LayoutV2.TextLine(PanelServer, tokens.Caption);
+        PanelServer.Foreground = LayoutV2.CaptionColor;
+
+        ProfileRow(HistoryRow, LucidePaths.History);
+        ProfileRow(RequestsRow, LucidePaths.Inbox);
+        ProfileRow(SettingsRow, LucidePaths.Settings);
+        ProfileRow(SwitchProfileRow, LucidePaths.Users);
+        ProfileRow(AddProfileRow, LucidePaths.UserPlus);
+        ProfileRow(ChangeAccountRow, LucidePaths.ArrowLeftRight);
+        ProfileRow(SignOutRow, LucidePaths.LogOut, destructive: true);
+    }
+
+    private static double ProfileIconGap => 6 * LayoutV2.Tokens.Unit;
+    private static SolidColorBrush ProfileBrush(uint argb) => new(LayoutV2.FromArgb(argb));
+
+    /// <summary>A one-line menu row: its icon and label, a white pill when focused.</summary>
+    private void ProfileRow(Button row, string icon, bool destructive = false)
+    {
+        var tokens = LayoutV2.Tokens;
+        var restColor = destructive ? LayoutColors.DestructiveOnDark : LayoutColors.TextPrimary;
+        var focusedColor = destructive ? LayoutColors.DestructiveOnLight : LayoutColors.FocusedText;
+        var restInk = ProfileBrush(restColor);
+        var focusedInk = ProfileBrush(focusedColor);
+        // A Path takes its ink when it is made, so each state has its own icon.
+        var restIcon = Icon(restColor);
+        var focusedIcon = Icon(focusedColor);
+        var label = new TextBlock { Text = row.Content as string ?? string.Empty };
+        LayoutV2.CenterButtonLabel(label);
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        Grid.SetColumn(label, 1);
+        var content = new Grid { ColumnSpacing = ProfileIconGap, Children = { restIcon, focusedIcon, label } };
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition());
+        var surface = new Border
+        {
+            CornerRadius = new CornerRadius(tokens.MenuRowRadius(tokens.MenuRowHeight)),
+            Padding = new Thickness(tokens.GapMedium, 0, tokens.GapMedium, 0),
+            Child = content,
+        };
+        row.Template = ProfileRowTemplateSource.Template;
+        row.Height = tokens.MenuRowHeight;
+        row.MinWidth = row.MinHeight = 0;
+        row.Padding = new Thickness(0);
+        row.HorizontalAlignment = HorizontalAlignment.Stretch;
+        row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        row.VerticalContentAlignment = VerticalAlignment.Stretch;
+        row.UseSystemFocusVisuals = false;
+        row.Content = surface;
+        AutomationProperties.SetName(row, label.Text);
+        row.GotFocus += (_, _) => Paint(true);
+        row.LostFocus += (_, _) => Paint(false);
+        Paint(false);
+
+        Viewbox Icon(uint argb) => LucideIcon.Create(icon, 7 * tokens.Unit, ink: $"#{argb:X8}");
+
+        void Paint(bool focused)
+        {
+            surface.Background = focused ? LayoutV2.White : ProfileRowRest;
+            label.Foreground = focused ? focusedInk : restInk;
+            label.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Normal;
+            restIcon.Opacity = focused ? 0 : 1;
+            focusedIcon.Opacity = focused ? 1 : 0;
+        }
+    }
+
+    // Transparent, not empty: the whole row takes the pointer.
+    private static readonly SolidColorBrush ProfileRowRest = new(Colors.Transparent);
 
     private void OnAvatarFocus(object sender, RoutedEventArgs e)
     {
@@ -64,6 +156,7 @@ public sealed partial class ShellPage
         ClosePanels();
         _profileMenuEntered = enter;
         ProfilePanel.Visibility = Visibility.Visible;
+        SurfaceShadow.Attach(ProfileShadow, ProfileShadowMask, LayoutV2.FloatingSurfaceShadow);
         UpdateTopBarFocus();
         _ = RefreshRequestsCapabilityAsync();
         // TvProfileDropdown focuses its first row, History.
@@ -135,23 +228,6 @@ public sealed partial class ShellPage
         }
     }
 
-    private void OnProfileRowFocus(object sender, RoutedEventArgs e) => ColorProfileIcon(sender, true);
-    private void OnProfileRowBlur(object sender, RoutedEventArgs e) => ColorProfileIcon(sender, false);
-
-    private void ColorProfileIcon(object sender, bool focused)
-    {
-        // A Path doesn't inherit ContentPresenter.Foreground. Recolor the content icon explicitly,
-        // as CardActionMenu does, without casting a ContentPresenter under Native AOT. Sign Out
-        // rests in the destructive red (TvPlayerChrome.StopText) and inverts like the others.
-        var destructive = ReferenceEquals(sender, SignOutRow);
-        var rest = destructive ? Color.FromArgb(255, 255, 105, 97) : Color.FromArgb(230, 237, 237, 237);
-        if (sender is ContentControl { Content: DependencyObject content })
-        {
-            if (FindChild<Shape>(content) is { } icon) icon.Fill = new SolidColorBrush(focused ? Colors.Black : rest);
-            if (destructive && FindChild<TextBlock>(content) is { } label) label.Foreground = new SolidColorBrush(focused ? Colors.Black : rest);
-        }
-    }
-
     /// <summary>ProfileMenuRow.kt: Switch Profile, Add Profile or no row, by the account's profile count and limit.</summary>
     private void ShowProfileRow(ProfileMenuRow row)
     {
@@ -175,7 +251,7 @@ public sealed partial class ShellPage
     private void OnSignOutClick(object sender, RoutedEventArgs e)
     {
         if (_signingOut) return;
-        // TvMainShell.kt hides the profile dropdown before opening TvSignOutDialog.kt.
+        // TvMainShell.kt hides the profile dropdown before opening the dialog.
         ClosePanels();
         SignOutPrompt.Show();
     }

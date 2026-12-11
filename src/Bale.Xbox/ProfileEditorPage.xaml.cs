@@ -46,6 +46,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     public ProfileEditorPage()
     {
         InitializeComponent();
+        AccentGradient.Attach(Root);
         _stylesRail = Rail.Attach(Styles);
         _ratingsRail = Rail.Attach(Ratings);
         _librariesRail = Rail.Attach(LibraryModes);

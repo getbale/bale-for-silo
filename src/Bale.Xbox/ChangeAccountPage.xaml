@@ -4,8 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}">
-  <Grid>
-  <Rectangle x:Name="Aurora" Fill="{StaticResource SkylineAurora}" IsHitTestVisible="False" />
+  <Grid x:Name="PageRoot">
   <!-- TvChangeAccountScreen.kt: Roku's first-run column without its card. The wordmark, the headline and its line,
        then the server rail and the shown server's accounts; Left/Right between them, Up/Down within each. -->
   <Grid x:Name="Root" Style="{StaticResource SkylineAuthLayoutStyle}" PreviewKeyDown="OnPreviewKeyDown">

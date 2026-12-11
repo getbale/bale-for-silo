@@ -54,6 +54,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     {
         InitializeComponent();
         Build();
+        AccentGradient.Attach(Root);
         Prompt.Confirmed += () =>
         {
             var confirm = _confirm;

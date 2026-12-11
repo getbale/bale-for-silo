@@ -299,23 +299,23 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         _tabsRefiltered = true;
     }
 
-    /// <summary>The avatar and the profile dropdown's header for the acting profile; the subtitle loads after.</summary>
+    /// <summary>The avatar and the profile dropdown's header for the acting profile; the menu's profile row follows.</summary>
     private void ShowProfileHeader()
     {
         var name = Session.ProfileName ?? Session.Client?.Account?.Username ?? "?";
         AvatarInitial.Text = PanelInitial.Text = name.Substring(0, 1).ToUpperInvariant();
         PanelProfileName.Text = name;
-        PanelServer.Text = Session.Client?.Server.Host.ToUpperInvariant() ?? string.Empty;
-        _ = LoadProfileSubtitleAsync();
+        PanelServer.Text = AppSettings.Servers.Active?.DisplayName ?? Session.Client?.Server.Host ?? string.Empty;
+        _ = RefreshProfileRowAsync();
         if (Session.ProfileAvatar is { } avatar)
         {
             AvatarPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 28), Stretch = Stretch.UniformToFill };
-            PanelPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 32), Stretch = Stretch.UniformToFill };
+            PanelPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 28), Stretch = Stretch.UniformToFill };
             AvatarPicture.Visibility = PanelPicture.Visibility = Visibility.Visible;
         }
     }
 
-    private async Task LoadProfileSubtitleAsync()
+    private async Task RefreshProfileRowAsync()
     {
         if (Session.Client is not { } client)
         {
@@ -326,7 +326,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         try
         {
             var profiles = await client.GetProfilesAsync();
-            var profile = profiles.FirstOrDefault(candidate => candidate.Id == profileId);
             if (!ReferenceEquals(client, Session.Client) || client.ProfileId != profileId)
             {
                 return;
@@ -342,22 +341,11 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 
             ShowProfileRow(ProfileMenu.Row(profiles.Count, client.Profiles.MaxProfiles));
             Session.RecordProfileCount(client, profiles.Count);
-
-            // TvMainShell.kt: only the primary profile gets the account's role; household profiles
-            // must not appear to have the owner's role. The server comes first (tvOS §5.8). Bale
-            // currently knows the server by its host. With several accounts on this server the
-            // account's username replaces the role, so the header says whose profile it is (spec §4.3).
-            var servers = AppSettings.Servers;
-            var severalAccounts = servers.Active is { } active && servers.AccountsOn(active.Id).Count > 1;
-            var subtitle = severalAccounts ? servers.ActiveAccount?.Username ?? client.Account?.Username
-                : profile?.IsPrimary == true ? client.Account?.Role?.ToString() ?? client.Account?.Username : null;
-            PanelServer.Text = string.Join("  ·  ", new[] { client.Server.Host, subtitle }
-                .Where(part => !string.IsNullOrWhiteSpace(part))).ToUpperInvariant();
         }
         catch (Exception ex)
         {
-            // The uppercase server name remains a useful caption if the optional role cannot load.
-            Log.Error("Profile subtitle", ex);
+            // The menu keeps the profile row it has.
+            Log.Error("Profile list", ex);
         }
     }
 

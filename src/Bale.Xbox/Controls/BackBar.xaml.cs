@@ -18,6 +18,7 @@ public sealed partial class BackBar : UserControl
     private readonly TopBarChrome _chrome;
     private readonly UISettings _settings = new();
     private Frame? _frame;
+    private Page? _page;
     private WeakReference<Control>? _departure;
 
     public BackBar()
@@ -44,7 +45,7 @@ public sealed partial class BackBar : UserControl
         // Page dialogs and popovers retain their z-order above the bar.
         var index = page switch
         {
-            SettingsPage => 1,
+            SettingsPage => 2, // Above the accent gradient and the page frame.
             DetailPage => root.Children.ToList().FindIndex(child => child is DetailActionPopover),
             PersonPage or ServerListPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
             _ => root.Children.Count,
@@ -52,6 +53,22 @@ public sealed partial class BackBar : UserControl
         root.Children.Insert(index < 0 ? root.Children.Count : index, bar);
         Installed.Add(page, bar);
     }
+
+    /// <summary>Sign-in (ui-pages.md B.2 item 9) owns its bar: a tagline, and Back only where it stays inside the app.</summary>
+    internal void Attach(Page page, string tagline)
+    {
+        _page = page;
+        Installed.Add(page, this);
+        var tokens = LayoutV2.Tokens;
+        Lead.Spacing = tokens.GapSmall;
+        Tagline.Text = tagline;
+        Tagline.FontFamily = LayoutV2.Inter;
+        Tagline.FontSize = tokens.Body.Size;
+        Tagline.Foreground = LayoutV2.CaptionColor;
+        Tagline.Visibility = Visibility.Visible;
+    }
+
+    internal bool ShowBack { set => BackButton.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
 
     internal static bool FocusFrom(DependencyObject source)
     {
@@ -66,6 +83,7 @@ public sealed partial class BackBar : UserControl
 
     private bool FocusBack()
     {
+        if (BackButton.Visibility != Visibility.Visible) return false;
         if (FocusManager.GetFocusedElement() is Control current)
             _departure = new(current);
         // Exclude Back from the page's automatic initial focus and normal spatial traversal.
@@ -92,7 +110,7 @@ public sealed partial class BackBar : UserControl
 
     private void OnClick(object sender, RoutedEventArgs e)
     {
-        if (_frame is { } frame) App.GoBack(frame);
+        if ((_frame ?? _page?.Frame) is { } frame) App.GoBack(frame);
     }
 
     private void OnFocus(object sender, RoutedEventArgs e) => Update(focused: true, animate: _settings.AnimationsEnabled);

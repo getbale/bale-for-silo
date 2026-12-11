@@ -17,7 +17,6 @@ public enum SkylineModalDialogAction
     Primary,
     Secondary,
     Destructive,
-    AdditionalDestructive,
 }
 
 /// <summary>
@@ -83,7 +82,6 @@ public sealed partial class SkylineModalDialog : UserControl
     public event Action? PrimaryClicked;
     public event Action? SecondaryClicked;
     public event Action? DestructiveClicked;
-    public event Action? AdditionalDestructiveClicked;
     /// <summary>Alias for <see cref="DestructiveClicked"/> for single-confirm dialogs.</summary>
     public event Action? Confirmed;
     internal event Action? Dismissing;
@@ -147,7 +145,6 @@ public sealed partial class SkylineModalDialog : UserControl
         string primaryLabel = "Cancel",
         string? secondaryLabel = null,
         string? destructiveLabel = null,
-        string? additionalDestructiveLabel = null,
         SkylineModalDialogAction initialFocus = SkylineModalDialogAction.Primary,
         bool primaryDismisses = true,
         bool secondaryDismisses = false,
@@ -182,9 +179,6 @@ public sealed partial class SkylineModalDialog : UserControl
 
         DestructiveButton.Content = destructiveLabel ?? string.Empty;
         DestructiveButton.Visibility = string.IsNullOrEmpty(destructiveLabel) ? Visibility.Collapsed : Visibility.Visible;
-
-        AdditionalDestructiveButton.Content = additionalDestructiveLabel ?? string.Empty;
-        AdditionalDestructiveButton.Visibility = string.IsNullOrEmpty(additionalDestructiveLabel) ? Visibility.Collapsed : Visibility.Visible;
 
         var visibleButtons = VisibleButtons();
         var tokens = LayoutV2.Tokens;
@@ -264,7 +258,6 @@ public sealed partial class SkylineModalDialog : UserControl
     {
         SkylineModalDialogAction.Secondary => SecondaryButton,
         SkylineModalDialogAction.Destructive => DestructiveButton,
-        SkylineModalDialogAction.AdditionalDestructive => AdditionalDestructiveButton,
         _ => PrimaryButton,
     };
 
@@ -391,12 +384,5 @@ public sealed partial class SkylineModalDialog : UserControl
         Hide();
         DestructiveClicked?.Invoke();
         Confirmed?.Invoke();
-    }
-
-    private void OnAdditionalDestructiveClick(object sender, RoutedEventArgs args)
-    {
-        if (!IsOpen || AdditionalDestructiveButton.Visibility != Visibility.Visible) return;
-        Hide();
-        AdditionalDestructiveClicked?.Invoke();
     }
 }

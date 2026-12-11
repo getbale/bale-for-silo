@@ -72,6 +72,7 @@ public sealed partial class SettingsPage
         BuildFrameV2();
         BuildRowsV2();
         Root.Background = BrushV2(LayoutColors.PageBackground);
+        AccentGradient.Attach(Root);
         _frameBuilt = true;
     }
 

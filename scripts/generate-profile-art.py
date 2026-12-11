@@ -1,18 +1,8 @@
 #!/usr/bin/env python3
-"""Pre-render the official profile light and radial avatar fills without a UWP shader.
+"""Pre-render the official radial avatar fills without a UWP shader.
 
-Sources in Silo-Server/silo-android:
-  android-shared/src/androidMain/kotlin/org/siloserver/silo/common/ui/marquee/
-    MarqueeBackdrop.kt (BrandLight, grainTile), MarqueeProfileAvatar.kt
-  androidTvApp/src/androidMain/kotlin/org/siloserver/silo/tv/ui/
-    navigation/TvAppNavigation.kt (mirrored), screens/profiles/TvProfileSelectionScreen.kt
-
-Use the Profiles mesh (stage 2), frozen at phase 0: also the official reduced-motion
-and low-RAM pose. The Ambient scrim remains declarative in Themes/Skyline.xaml.
-The old TvAuroraBackdrop.kt is no longer used by the official profile picker,
-but the shared TvProfileForm.kt still uses its Profile variant. Bake that
-ribbon-free bloom, starfield, scrims and dither separately for the editor.
-Only the Python standard library is needed. Run with --check to detect stale assets.
+Source in Silo-Server/silo-android: android-shared/src/androidMain/kotlin/org/siloserver/silo/common/ui/marquee/
+MarqueeProfileAvatar.kt. Only the Python standard library is needed. Run with --check to detect stale assets.
 """
 
 import argparse
@@ -104,133 +94,6 @@ def avatar(argb):
     return png(size, size, pixels)
 
 
-def brand_mesh():
-    blue, red, orange = (rgb(c) for c in (0xFF0034FB, 0xFFF50B4F, 0xFFFD7403))
-    # MarqueeBackdrop.kt BrandLight.PALETTES[2], in row-major order.
-    mesh = [color_lerp(c, (0, 0, 0), amount) for c, amount in (
-        (red, 0.56), (orange, 0.52), (blue, 0.56),
-        (orange, 0.70), (red, 0.66), (blue, 0.72),
-        (blue, 0.90), (red, 0.90), (orange, 0.92),
-    )]
-
-    def sample(u, v):
-        gx, gy = min(u * 2, 1.9999), min(v * 2, 1.9999)
-        cx, cy = int(gx), int(gy)
-        fx, fy = gx - cx, gy - cy
-        fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-        top_left = cy * 3 + cx
-        return tuple(byte(lerp(
-            lerp(mesh[top_left][c], mesh[top_left + 1][c], fx),
-            lerp(mesh[top_left + 3][c], mesh[top_left + 4][c], fx), fy)) for c in range(3))
-
-    image = []
-    # BrandLight.render(stage=2, phase=0): a=sin(0)=0, b=cos(0)=1.
-    top_x, bottom_x, left_y, right_y, center_x, center_y = 0.5, 0.4, 0.66, 0.6, 0.6, 0.6
-    for py in range(32):
-        row = []
-        y = (py + 0.5) / 32
-        for px in range(48):
-            x = (px + 0.5) / 48
-            row_y = (lerp(left_y, center_y, x / center_x) if x < center_x
-                     else lerp(center_y, right_y, (x - center_x) / (1 - center_x)))
-            col_x = (lerp(top_x, center_x, y / row_y) if y < row_y
-                     else lerp(center_x, bottom_x, (y - row_y) / (1 - row_y)))
-            u = 0.5 * x / col_x if x < col_x else 0.5 + 0.5 * (x - col_x) / (1 - col_x)
-            v = 0.5 * y / row_y if y < row_y else 0.5 + 0.5 * (y - row_y) / (1 - row_y)
-            row.append(sample(max(0, min(1, u)), max(0, min(1, v))))
-        image.append(row)
-    return image
-
-
-def backdrop():
-    # Match the official 48x32 bitmap's bilinear upscaling, mirrored for TV.
-    # Bake at the Xbox's 1920x1080 output so the 96x96 grain stays pixel-fine.
-    width, height = 1920, 1080
-    image = brand_mesh()
-    state = 0x9E3779B9
-    noise = []
-    for _ in range(96 * 96):
-        state = (state * 1_664_525 + 1_013_904_223) & 0xFFFFFFFF
-        noise.append((state >> 24) / 255 * 0.045)
-
-    pixels = bytearray()
-    for y in range(height):
-        sy = max(0, min(31, (y + 0.5) / height * 32 - 0.5))
-        y0, y1 = int(sy), min(31, int(sy) + 1)
-        for x in range(width):
-            sx = max(0, min(47, (1 - (x + 0.5) / width) * 48 - 0.5))
-            x0, x1 = int(sx), min(47, int(sx) + 1)
-            alpha = noise[(y % 96) * 96 + x % 96]
-            for c in range(3):
-                top = lerp(image[y0][x0][c], image[y0][x1][c], sx - x0)
-                bottom = lerp(image[y1][x0][c], image[y1][x1][c], sx - x0)
-                value = lerp(top, bottom, sy - y0) / 255
-                pixels.append(byte(lerp(value, 1, alpha)))
-    return png(width, height, pixels)
-
-
-class KotlinRandom:
-    """Seeded Kotlin Random uses XorWow; keep the official star/grain poses."""
-
-    def __init__(self, seed):
-        self.x, self.y, self.z, self.w = seed & 0xFFFFFFFF, (seed >> 31) & 0xFFFFFFFF, 0, 0
-        self.v = self.x ^ 0xFFFFFFFF
-        self.addend = ((self.x << 10) ^ (self.y >> 4)) & 0xFFFFFFFF
-        for _ in range(64):
-            self.next_int()
-
-    def next_int(self):
-        t = self.x ^ (self.x >> 2)
-        self.x, self.y, self.z, self.w = self.y, self.z, self.w, self.v
-        self.v = (self.v ^ (self.v << 4) ^ t ^ (t << 1)) & 0xFFFFFFFF
-        self.addend = (self.addend + 362437) & 0xFFFFFFFF
-        return (self.v + self.addend) & 0xFFFFFFFF
-
-    def next_float(self):
-        return (self.next_int() >> 8) / (1 << 24)
-
-
-def editor_backdrop():
-    # TvAuroraBackdrop.kt: Profile (-10°, centerY .27, intensity .66, NO ribbons).
-    # No animation/blur is involved in this variant: it can be pre-rendered at output resolution.
-    width, height = 1920, 1080
-    night = tuple(rgb(color) for color in (0xFF1C1329, 0xFF0D0A17, 0xFF070509))
-    warm = rgb(0xFFFFDCA6)
-    rng = KotlinRandom(0x5110)
-    stars = {}
-    for _ in range(90):
-        cx, cy, alpha = rng.next_float() * width, rng.next_float() * 0.62 * height, (0.25 + rng.next_float() * 0.55) * 0.65
-        # Compose draws sharp 1.5px circles; supersample only their tiny edge envelopes.
-        for y in range(max(0, math.floor(cy - 2)), min(height, math.ceil(cy + 2))):
-            for x in range(max(0, math.floor(cx - 2)), min(width, math.ceil(cx + 2))):
-                covered = sum((x + (sx + 0.5) / 4 - cx) ** 2 + (y + (sy + 0.5) / 4 - cy) ** 2 <= 2.25
-                              for sy in range(4) for sx in range(4)) / 16
-                if covered:
-                    old = stars.get((x, y), 0)
-                    stars[(x, y)] = 1 - (1 - old) * (1 - alpha * covered)
-    rng = KotlinRandom(0x6261)
-    grain = [1 if rng.next_int() >> 31 else 0 for _ in range(160 * 160)]
-    pixels = bytearray()
-    for y in range(height):
-        vertical = (y + 0.5) / height * 2
-        index = min(1, int(vertical))
-        base = tuple(lerp(a, b, vertical - index) for a, b in zip(night[index], night[index + 1]))
-        top = max(0, 1 - (y + 0.5) / (height * 0.22)) * 0.66
-        for x in range(width):
-            distance = math.hypot(x + 0.5 - width / 2, y + 0.5 - height / 2)
-            bloom = max(0, 1 - math.hypot(x + 0.5 - width * 0.7, y + 0.5 - height * 0.24) / (width * 0.55)) * 0.50 * 0.66
-            star = stars.get((x, y), 0)
-            vignette = min(1, distance / (height * 0.95)) * 0.45
-            soft = min(1, distance / (height / 2)) * 0.72
-            noise = grain[(y % 160) * 160 + x % 160]
-            for c in range(3):
-                value = min(1, base[c] + warm[c] * bloom)  # additive warm key light
-                value = lerp(value, 1, star) * (1 - vignette)
-                value = lerp(lerp(value, night[2][c], soft), night[2][c], top)
-                pixels.append(byte(lerp(value, noise, 10 / 255)))
-    return png(width, height, pixels)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare with committed PNGs without writing")
@@ -241,8 +104,6 @@ def main():
     if len(colors) != 8:
         raise SystemExit("Expected eight colors in ProfileTilePalette.cs")
     assets = {f"ProfileAvatar-{color:08X}.png": avatar(color) for color in colors}
-    assets["ProfileBackdrop.png"] = backdrop()
-    assets["ProfileEditorBackdrop.png"] = editor_backdrop()
     stale = []
     for name, data in assets.items():
         path = ASSETS / name
