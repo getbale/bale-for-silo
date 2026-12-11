@@ -95,6 +95,13 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
             "name must be up, down, left, right, enter or escape",
         ))
     };
+    let length = || {
+        parameter("ms")
+            .and_then(|ms| ms.parse().ok())
+            .filter(|ms| *ms <= LONGEST_HOLD)
+            .map(Duration::from_millis)
+            .ok_or((BAD_REQUEST, "ms must be a number up to 60000"))
+    };
     Ok(Reply::Json(match path {
         "/where" => ask(ui, place)??,
         "/key" => {
@@ -106,12 +113,12 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
         }
         "/hold" => {
             let key = named_key()?;
-            let ms = parameter("ms")
-                .and_then(|ms| ms.parse().ok())
-                .filter(|ms| *ms <= LONGEST_HOLD)
-                .ok_or((BAD_REQUEST, "ms must be a number up to 60000"))?;
-            hold(ui, key, Duration::from_millis(ms));
+            hold(ui, key, length()?);
             ask(ui, place)??
+        }
+        "/smooth" => {
+            let (key, ms) = (named_key()?, length()?);
+            smooth(ui, key, ms)?
         }
         "/mem" => ask(ui, memory)??,
         "/stats" => ask(ui, stats)??,
@@ -126,7 +133,7 @@ fn answer(target: &str, ui: &UiThread) -> Result<Reply, Failure> {
         _ => {
             return Err((
                 "404 Not Found",
-                "try /where /key /hold /mem /stats /rebuild /log",
+                "try /where /key /hold /smooth /mem /stats /rebuild /log",
             ));
         }
     }))
@@ -165,6 +172,50 @@ fn hold(ui: &UiThread, key: i32, length: Duration) {
     thread::sleep(length.saturating_sub(started.elapsed()));
 }
 
+/// Holds a key and watches the UI thread meanwhile: the time between the commits it hands the compositor, and how
+/// long it keeps urgent work waiting. The frames themselves are drawn by the system compositor, which an app cannot
+/// time.
+fn smooth(ui: &UiThread, key: i32, length: Duration) -> Result<Value, Failure> {
+    ask(ui, || {
+        home::with("commit times", home::HomeView::start_commit_times).ok_or(UNAVAILABLE)
+    })??;
+    let until = Instant::now() + length;
+    let waits = thread::scope(|scope| {
+        let watcher = scope.spawn(|| {
+            let mut waits = Vec::new();
+            while Instant::now() < until {
+                let (send, receive) = mpsc::channel();
+                let asked = Instant::now();
+                ui.post_urgent(move || {
+                    let _ = send.send(asked.elapsed());
+                });
+                match receive.recv_timeout(Duration::from_secs(5)) {
+                    Ok(wait) => waits.push(wait.as_secs_f32() * 1000.0),
+                    Err(_) => break,
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
+            waits
+        });
+        hold(ui, key, length);
+        watcher.join().unwrap_or_default()
+    });
+    let commits = ask(ui, || {
+        home::with("commit times", |view| Ok(view.commit_times())).ok_or(UNAVAILABLE)
+    })??;
+    Ok(json!({
+        "ui_thread_busy_ms": spread(waits),
+        "commit_interval_ms": spread(commits),
+        "where": ask(ui, place)??,
+    }))
+}
+
+fn spread(mut times: Vec<f32>) -> Value {
+    times.sort_by(f32::total_cmp);
+    let at = |share: f32| times.get(((times.len().max(1) - 1) as f32 * share).round() as usize);
+    json!({ "count": times.len(), "p50": at(0.5), "p95": at(0.95), "max": at(1.0) })
+}
+
 fn place() -> Result<Value, Failure> {
     let at = home::with("where", |view| Ok(view.place())).ok_or(UNAVAILABLE)?;
     Ok(json!({
@@ -196,20 +247,16 @@ fn memory() -> Result<Value, Failure> {
 fn stats() -> Result<Value, Failure> {
     let (startup, surfaces) =
         home::with("stats", |view| Ok((view.startup(), view.memory()))).ok_or(UNAVAILABLE)?;
-    let mut times = crate::app::key_times();
-    times.sort_by(f32::total_cmp);
-    let at = |share: f32| times.get(((times.len().max(1) - 1) as f32 * share).round() as usize);
     Ok(json!({
+        "process_created_unix_ms": bale_ui::win::process_created_unix_ms(),
         "startup_ms": {
+            "main": crate::app::main_ms(),
+            "page_built": startup.page_built,
             "first_commit": startup.first_commit,
+            "pictures_uploaded": startup.pictures_uploaded,
             "all_visible_pictures": startup.all_pictures,
         },
-        "key_ui_thread_ms": {
-            "count": times.len(),
-            "p50": at(0.5),
-            "p95": at(0.95),
-            "max": at(1.0),
-        },
+        "key_ui_thread_ms": spread(crate::app::key_times()),
         "surfaces": surfaces.surfaces,
         "surface_bytes": surfaces.surface_bytes,
     }))

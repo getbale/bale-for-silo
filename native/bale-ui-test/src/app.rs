@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use bale_ui::input::{Action, HoldGate};
@@ -65,7 +66,16 @@ pub fn key_times() -> Vec<f32> {
     INPUT.with_borrow(|input| input.times.clone())
 }
 
+static MAIN_MS: OnceLock<f64> = OnceLock::new();
+
+/// When the app's own code began, in milliseconds since the process was created.
+#[cfg(feature = "debug-server")]
+pub fn main_ms() -> Option<f64> {
+    MAIN_MS.get().copied()
+}
+
 pub fn run() -> Result<()> {
+    MAIN_MS.get_or_init(ms_since_process_start);
     let source: IFrameworkViewSource = Source.into();
     CoreApplication::Run(&source)
 }

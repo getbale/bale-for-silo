@@ -17,6 +17,7 @@ use windows::UI::Composition::{
     CompositionScopedBatch, Compositor, ContainerVisual, ShapeVisual, SpriteVisual, Visual,
 };
 use windows_core::{Interface, Result};
+use windows_future::AsyncActionCompletedHandler;
 use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, EdgeFade, Graphics, point};
@@ -74,7 +75,13 @@ pub struct Content {
 /// Milestones in milliseconds since the process started.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Startup {
+    /// The page's visuals, texts included, were made.
+    pub page_built: Option<f64>,
+    /// The compositor had taken the page.
     pub first_commit: Option<f64>,
+    /// The last picture on screen was uploaded.
+    pub pictures_uploaded: Option<f64>,
+    /// The compositor had taken the pictures too.
     pub all_pictures: Option<f64>,
 }
 
@@ -173,6 +180,8 @@ pub struct HomeView {
     generation: u64,
     startup: Startup,
     pictures_settled: bool,
+    /// While commits are timed: when the last one was taken, and the times between them.
+    commits: Option<(Option<Instant>, Vec<f32>)>,
     rebuilding: bool,
 }
 
@@ -247,6 +256,7 @@ impl HomeView {
             generation: 0,
             startup: Startup::default(),
             pictures_settled: false,
+            commits: None,
             rebuilding: false,
         };
         let layout = Layout::new(XBOX);
@@ -262,6 +272,7 @@ impl HomeView {
             .collect();
         view.page = Page::new(&rows, view.content.tabs.len(), view.content.selected_tab);
         view.build()?;
+        view.startup.page_built = Some(ms_since_process_start());
         view.on_commit(|startup| &mut startup.first_commit)?;
         Ok(view)
     }
@@ -332,6 +343,37 @@ impl HomeView {
         }
     }
 
+    /// Asks for commits back to back until [`Self::commit_times`] takes the times between them.
+    pub fn start_commit_times(&mut self) -> Result<()> {
+        self.commits = Some((None, Vec::new()));
+        self.next_commit()
+    }
+
+    /// The milliseconds between the commits since [`Self::start_commit_times`].
+    pub fn commit_times(&mut self) -> Vec<f32> {
+        self.commits.take().map_or(Vec::new(), |(_, times)| times)
+    }
+
+    fn next_commit(&self) -> Result<()> {
+        let commit = self.gfx.compositor.RequestCommitAsync()?;
+        let ui = self.ui.clone();
+        commit.SetCompleted(&AsyncActionCompletedHandler::new(move |_, _| {
+            let now = Instant::now();
+            ui.post(move || {
+                with("commit", |view| {
+                    let Some((last, times)) = &mut view.commits else {
+                        return Ok(());
+                    };
+                    if let Some(last) = last.replace(now) {
+                        times.push(now.saturating_duration_since(last).as_secs_f32() * 1000.0);
+                    }
+                    view.next_commit()
+                });
+            });
+            Ok(())
+        }))
+    }
+
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
             log::write("graphics device lost: rebuilding the page");
@@ -344,7 +386,6 @@ impl HomeView {
 
     /// Notes, in `field`, when the changes made so far reach the screen's compositor.
     fn on_commit(&self, field: fn(&mut Startup) -> &mut Option<f64>) -> Result<()> {
-        use windows_future::AsyncActionCompletedHandler;
         let commit = self.gfx.compositor.RequestCommitAsync()?;
         let ui = self.ui.clone();
         commit.SetCompleted(&AsyncActionCompletedHandler::new(move |_, _| {
@@ -353,7 +394,8 @@ impl HomeView {
                 with("startup", |view| {
                     field(&mut view.startup).get_or_insert(now);
                     log::write(&format!("startup: {:?}", view.startup));
-                    Ok(())
+                    // The pictures that waited for the first commit.
+                    view.show_pictures()
                 });
             });
             Ok(())
@@ -771,6 +813,10 @@ impl HomeView {
 
     /// Uploads decoded pictures, a few milliseconds at a time.
     fn show_pictures(&mut self) -> Result<()> {
+        if self.startup.first_commit.is_none() {
+            // Uploading now would delay the page itself: changes reach the compositor when the thread is idle.
+            return Ok(());
+        }
         let started = Instant::now();
         while let Some((id, picture)) = self.loader.take_finished() {
             let target = self.requests.remove(&id);
@@ -794,6 +840,7 @@ impl HomeView {
         }
         if !self.pictures_settled && self.visible_pictures_shown() {
             self.pictures_settled = true;
+            self.startup.pictures_uploaded = Some(ms_since_process_start());
             self.on_commit(|startup| &mut startup.all_pictures)?;
         }
         Ok(())

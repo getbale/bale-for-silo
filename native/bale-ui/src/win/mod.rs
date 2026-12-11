@@ -7,4 +7,6 @@ mod pictures;
 mod system;
 mod text;
 
-pub use system::{GpuMemory, Memory, UiThread, end_process, ms_since_process_start};
+pub use system::{
+    GpuMemory, Memory, UiThread, end_process, ms_since_process_start, process_created_unix_ms,
+};

@@ -39,12 +39,17 @@ Port 8791, only in builds with the `debug-server` feature (`build.sh` turns it o
 | `/where` | focus, scroll targets (epx), realised rows and cards, pictures still loading |
 | `/key?name=up` | one press (`up`, `down`, `left`, `right`, `enter`, `escape`), then as `/where` |
 | `/hold?name=right&ms=3000` | a press held for `ms`, with the system's repeats; answers after it as `/where` |
+| `/smooth?name=right&ms=4000` | a hold, with how long the UI thread kept urgent work waiting and the time between its commits (p50, p95, max) |
 | `/mem` | app memory and limit (MemoryManager), GPU usage and budget (DXGI), drawing surfaces |
 | `/stats` | startup milliseconds since the process began, UI-thread milliseconds per key, surfaces |
 | `/rebuild` | draws everything on a new graphics device, as after a lost one |
 | `/log` | the log, also in `LocalState/bale-ui-test.log` |
 
-`all_visible_pictures` counts the focused row's cards on screen and the hero's backdrop. A key's time is what the UI
+`startup_ms` counts from the moment the system created the process (`process_created_unix_ms`), which is after the
+launch button. `main` is the app's first code; `page_built` the visuals and texts made; `first_commit` the compositor
+having taken them; `pictures_uploaded` and `all_visible_pictures` the same two steps for the focused row's pictures
+and the backdrop. `/smooth` asks for commits back to back, so the interval's best case is one display frame. Neither
+of its numbers is a frame time: animations run in the system compositor, which an app cannot time. A key's time is what the UI
 thread spends on it; the animations run in the system compositor. `surface_bytes` is width x height x 4, without the
 texture space the system adds.
 

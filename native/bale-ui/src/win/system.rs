@@ -28,6 +28,11 @@ impl UiThread {
         self.run(CoreDispatcherPriority::Normal, work);
     }
 
+    /// Runs `work` before input and everything else waiting: as soon as the thread is free.
+    pub fn post_urgent(&self, work: impl FnOnce() + Send + 'static) {
+        self.run(CoreDispatcherPriority::High, work);
+    }
+
     fn run(&self, priority: CoreDispatcherPriority, work: impl FnOnce() + Send + 'static) {
         let work = Mutex::new(Some(work));
         let handler = DispatchedHandler::new(move || {
@@ -57,19 +62,31 @@ pub struct Memory {
     pub surface_bytes: usize,
 }
 
-/// Milliseconds since the system created this process.
-pub fn ms_since_process_start() -> f64 {
+/// When the system created this process, and now, in 100 ns ticks since 1601.
+fn process_times() -> Option<(u64, u64)> {
     let (mut created, mut unused) = (FILETIME::default(), [FILETIME::default(); 3]);
     let [exit, kernel, user] = &mut unused;
     // SAFETY: every pointer is to a live local; the pseudo handle needs no closing.
     let now = unsafe {
-        if GetProcessTimes(GetCurrentProcess(), &mut created, exit, kernel, user).is_err() {
-            return 0.0;
-        }
+        GetProcessTimes(GetCurrentProcess(), &mut created, exit, kernel, user).ok()?;
         GetSystemTimeAsFileTime()
     };
     let ticks = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
-    ticks(now).saturating_sub(ticks(created)) as f64 / 10_000.0
+    Some((ticks(created), ticks(now)))
+}
+
+/// Milliseconds since the system created this process.
+pub fn ms_since_process_start() -> f64 {
+    process_times().map_or(0.0, |(created, now)| {
+        now.saturating_sub(created) as f64 / 10_000.0
+    })
+}
+
+/// When the system created this process, in milliseconds since 1970.
+pub fn process_created_unix_ms() -> Option<u64> {
+    const UNIX_EPOCH_TICKS: u64 = 116_444_736_000_000_000;
+    let (created, _) = process_times()?;
+    Some(created.checked_sub(UNIX_EPOCH_TICKS)? / 10_000)
 }
 
 /// Ends the process at once. The view's thread keeps Direct3D and composition objects in thread-local values, and
