@@ -107,6 +107,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
         if (_rust is null) return;
+        // As BrowsePage's entry focus: the page takes focus, which also closes the tab's dropdown it was chosen from.
+        _rust.SetFocused(false);
+        Host.Focus(FocusState.Programmatic);
         _life = new CancellationTokenSource();
         if (_hasResult)
         {
