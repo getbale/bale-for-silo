@@ -277,7 +277,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
         if (items.Count == 0) return;
         var index = entry.ReturnItemId is { } id ? IndexOf(items, id) : -1;
         if (index < 0) index = Math.Clamp(entry.ReturnItemIndex, 0, items.Count - 1);
-        if (index > 0) rust.FocusItem(index);
+        rust.FocusItem(index);
     }
 
     /// <summary>Starts the source again after its query changed, at the top (CatalogGridPage.ReloadAsync).</summary>
@@ -419,7 +419,9 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
                 _ = PickLetterAsync(first, second != 0);
                 break;
             case DebugRustUi.GridEventKind.ControlFocus:
-                _control = first;
+                // While the page reloads, Rust holds focus on the first pill only because nothing else can take it:
+                // not the user's choice, so not the pill to come back to (an A–Z pick from a card, PM-Grid-3).
+                if (!_restoring) _control = first;
                 Host.FocusChanged(-1, text);
                 break;
             case DebugRustUi.GridEventKind.WantPictures:
