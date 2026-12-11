@@ -375,6 +375,8 @@ public sealed partial class PlayerPage
         // throughput_kbps only from one network and outside HLS (the meter belongs to the plan that just ended). On HLS the
         // segments' timing is slow-link evidence only: silo-apple sends no sample on server HLS either.
         var throughput = !record.Segmented && record.NetworkChanges == ConnectionSpeedService.NetworkChanges ? _planThroughput.Kbps : null;
+        // A sample too low for what the plan just played without a stall is the playback rate, not the connection.
+        if (throughput is { } kbps && PlanThroughput.PlaybackPaced(kbps, summary.DeliveredKbps, summary.StallCount)) throughput = null;
         summary = summary with { ThroughputKbps = throughput };
         var routeEvent = PlaybackRouteEvents.ForPlanSummary(summary, record.Context, record.InstallationId, Guid.NewGuid().ToString());
         Log.Info(string.Create(CultureInfo.InvariantCulture,

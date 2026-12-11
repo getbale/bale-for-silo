@@ -70,6 +70,9 @@ public class PlaybackTrackChangeTests
         // A later replan (seek reanchor, failure fallback) carries the switched track.
         var later = PlaybackReplan.ForTrackChange(start, plan, "mount", [], 1, 10, audioIndex: null, subtitleIndex: null);
         Assert.Equal(new PlaybackTrackIdentityV3("file:file:audio:2", 2), later.SelectedTracks.Audio);
+        // Telling the server of a switch asks under no connection limit.
+        var report = PlaybackReplan.ForAudioReport(later with { BandwidthEstimateKbps = 5000, LearnedLimit = null });
+        Assert.Equal((null, "ignore", "track_change"), (report.BandwidthEstimateKbps, report.LearnedLimit, report.Operation));
 
         var bare = Plan();
         bare.SelectedTracks = null;
@@ -111,6 +114,14 @@ public class PlaybackTrackChangeTests
         Assert.Equal("subtitle", PlaybackReplan.AudioReportChange(playing,
             Answer(plan => plan.SelectedTracks!.Subtitle = new TrackIdentityV3 { Id = "file:file:subtitle:0", Index = 0 })));
     }
+
+    [Theory]
+    [InlineData(40_845, 40_000, 0, true)]
+    [InlineData(50_000, 40_000, 0, false)]
+    [InlineData(40_845, 40_000, 1, false)]
+    [InlineData(40_845, null, 0, false)]
+    public void AThroughputSampleAtThePlaybackRateIsNotTheConnections(int kbps, int? delivered, int stalls, bool paced) =>
+        Assert.Equal(paced, PlanThroughput.PlaybackPaced(kbps, delivered, stalls));
 
     [Fact]
     public void ASubtitleAnswerOnTheSameStreamKeepsTheTransport()

@@ -177,29 +177,12 @@ public sealed partial class PlayerPage
                 adopted = true;
                 return;
             }
-            Pause(attempt);
-            DisposeSubtitles();
-            DisposeMount(attempt);
-            attempt.Plan = decision.PlaybackPlan!;
             // Saved when the replacement opens, if the answer plays the pick (OnMediaOpened, SaveTrackPicks).
             adopted = true;
 #if DEBUG_SERVER
             _debugTrackOutcome = "replanned";
 #endif
-            attempt.ServerFeatures = decision.ServerFeatures ?? [];
-            attempt.Start = PlaybackReplan.WithTracks(attempt.Start!, request.SelectedTracks);
-            attempt.PlanAttemptId = Guid.NewGuid().ToString();
-            // The viewer's newest seek made while the replan was in flight, when the new plan can start there.
-            var resume = TakeReplanSeek(attempt.Plan, position);
-            attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Plan, resume);
-            AdoptBufferingPlan(attempt, controllerInitiated: false, request.BandwidthEstimateKbps);
-            _state = "loading";
-            SetLoading(true);
-            var timeline = PlaybackTimeline.From(attempt.Plan.Timeline);
-            await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan,
-                timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);
-            await OpenedReplacementAsync(attempt);
-            UpdateTrackValues();
+            await RemountOnTracksAnswerAsync(attempt, decision, request, position, paused);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -299,9 +282,10 @@ public sealed partial class PlayerPage
 
     /// <summary>
     /// silo-apple PlayerViewModel.selectAudio: on the v3 path the server owns every audio pick. A local switch already
-    /// plays the track, so the same track_change replan only tells the session which track (and codec) plays now. Its
-    /// answer is adopted only when it keeps the stream that plays (PlaybackReplan.AudioReportChange); a refusal, failure
-    /// or other answer leaves the local switch as it is and never touches playback.
+    /// plays the track, so the same track_change replan only tells the session which track (and codec) plays now, with no
+    /// connection limit (PlaybackReplan.ForAudioReport). An answer that keeps the stream (PlaybackReplan.AudioReportChange)
+    /// is adopted in place; one that changes it is already what the server serves and is mounted. A refusal or failure
+    /// leaves the local switch as it is and never touches playback.
     /// Sent only once playback has moved on (3 s of play, up to 20 s), outside the pick's gate and seek flags, so it never runs into
     /// Media Foundation's restart after a declined (format-changing) switch. Takes the gate without waiting (busy = another
     /// change runs and carries the track itself); a seek made meanwhile waits for it (BeginReplanSeeks), never _seeking.
@@ -341,7 +325,7 @@ public sealed partial class PlayerPage
             if (!IsCurrent(attempt, media) || attempt.Plan is null) return;
             var request = PlaybackReplan.ForTrackChange(attempt.Start!, attempt.Plan, attempt.PlanAttemptId, attempt.AttemptedPlanKeys,
                 attempt.Replanned ? 2 : 1, ReplanSeekPosition(attempt), audioIndex, null);
-            request = PlaybackReplan.WithClientReplan(request, ClientBufferingReplan("track_change"));
+            request = PlaybackReplan.ForAudioReport(PlaybackReplan.WithClientReplan(request, ClientBufferingReplan("track_change")));
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(attempt.Cancellation.Token);
             deadline.CancelAfter(TimeSpan.FromSeconds(5));
             var decision = await attempt.Client.Playback.ReplanAsync(attempt.SessionId!, request, attempt.Services!.Installation, deadline.Token);
@@ -352,10 +336,11 @@ public sealed partial class PlayerPage
                 Log.Info($"player: audio report outcome={decision.Outcome} refused; the local switch stays");
                 return;
             }
-            // A fixed field name, never a value.
+            // Fixed names and the server's reason code, never other values.
             if (PlaybackReplan.AudioReportChange(attempt.Plan!, answer) is { } change)
             {
-                Log.Info("player: audio report answer changes " + change + "; the local switch stays");
+                Log.Info($"player: audio report answer changes {change} delivery={answer.Delivery} reason={answer.DecisionReason}; remounting");
+                await RemountOnAudioReportAsync(attempt, media, decision, request);
                 return;
             }
             attempt.Plan = answer;
@@ -379,6 +364,54 @@ public sealed partial class PlayerPage
         {
             _lifecycle.Release();
             EndReplanSeeks();
+        }
+    }
+
+    /// <summary>
+    /// Mounts a track_change answer in place of the playing stream, at <paramref name="position"/> or the viewer's newer seek.
+    /// Call under the lifecycle gate with the seek and remount flags set.
+    /// </summary>
+    private async Task RemountOnTracksAnswerAsync(Attempt attempt, Bale.Core.Api.Models.PlaybackDecision decision,
+        PlaybackReplanRequestV3 request, double position, bool paused)
+    {
+        Pause(attempt);
+        DisposeSubtitles();
+        DisposeMount(attempt);
+        attempt.Plan = decision.PlaybackPlan!;
+        attempt.ServerFeatures = decision.ServerFeatures ?? [];
+        attempt.Start = PlaybackReplan.WithTracks(attempt.Start!, request.SelectedTracks);
+        attempt.PlanAttemptId = Guid.NewGuid().ToString();
+        // The viewer's newest seek made while the replan was in flight, when the new plan can start there.
+        var resume = TakeReplanSeek(attempt.Plan, position);
+        attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Plan, resume);
+        AdoptBufferingPlan(attempt, controllerInitiated: false, request.BandwidthEstimateKbps);
+        _state = "loading";
+        SetLoading(true);
+        var timeline = PlaybackTimeline.From(attempt.Plan.Timeline);
+        await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan,
+            timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);
+        await OpenedReplacementAsync(attempt);
+        UpdateTrackValues();
+    }
+
+    /// <summary>
+    /// An audio report's answer that changes the stream: the server has already committed it and stops serving the one that
+    /// plays, so it is mounted (silo-server playback_v3.go ApplyReplacement).
+    /// </summary>
+    private async Task RemountOnAudioReportAsync(Attempt attempt, Mount media, Bale.Core.Api.Models.PlaybackDecision decision,
+        PlaybackReplanRequestV3 request)
+    {
+        _seeking = true;
+        _remounting = true;
+        try
+        {
+            var paused = media.Player?.PlaybackSession.PlaybackState == MediaPlaybackState.Paused;
+            await RemountOnTracksAnswerAsync(attempt, decision, request, ReplanSeekPosition(attempt), paused);
+        }
+        finally
+        {
+            _seeking = false;
+            _remounting = false;
         }
     }
 

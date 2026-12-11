@@ -165,6 +165,19 @@ public static class PlaybackReplan
         };
 
     /// <summary>
+    /// A track_change that only reports a local audio switch: no connection limit, since the file already plays at its
+    /// rate. Without an estimate the server plans Auto under its own reading of the connection, which may be lower than
+    /// the link, and its answer is committed when it comes.
+    /// </summary>
+    public static PlaybackReplanRequestV3 ForAudioReport(PlaybackReplanRequestV3 request) => request with
+    {
+        BandwidthEstimateKbps = null,
+        BandwidthEstimateSource = null,
+        ObservedThroughputKbps = null,
+        LearnedLimit = PlaybackProtocol.LearnedLimitIgnore,
+    };
+
+    /// <summary>
     /// A subtitle pick's replan answer that leaves the mounted stream alone (InPlacePlanAdoption.kt
     /// mediaMountKey; silo-apple's report replan that "keeps the stream for the answer"): same delivery, stream,
     /// file, audio track, recipe and timeline origin, and no burn-in on either side (burn-in changes the video).

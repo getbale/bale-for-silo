@@ -43,6 +43,14 @@ public sealed class PlanThroughput
     /// <summary>The plan's rate in kbps, or null with under 1,000 ms receiving or outside 100–1,000,000.</summary>
     public int? Kbps => BaleCoreThroughput.PlanKbps(in _state);
 
+    /// <summary>
+    /// A reader with a full buffer receives at the playback rate. True when Auto's 80% of <paramref name="kbps"/>
+    /// (silo-server StreamBudgetKbpsV3) would refuse the bitrate the plan just played without a stall: such a sample,
+    /// kept by the server, would lower the same file's next plan.
+    /// </summary>
+    public static bool PlaybackPaced(int kbps, int? deliveredKbps, int stalls) =>
+        stalls == 0 && deliveredKbps is { } delivered && kbps * 0.8 < delivered;
+
     /// <summary>Body bytes counted for this plan, in closed windows (tests and stats).</summary>
     public long Bytes => _state.Bytes;
 }

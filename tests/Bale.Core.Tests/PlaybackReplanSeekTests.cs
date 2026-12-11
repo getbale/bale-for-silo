@@ -167,9 +167,11 @@ public class PlaybackReplanSeekTests
             var begin = source.IndexOf("BeginReplanSeeks();", StringComparison.Ordinal);
             var position = source.IndexOf("var position = ReplanSeekPosition(attempt);", StringComparison.Ordinal);
             var take = source.IndexOf("var resume = TakeReplanSeek(attempt.Plan, position);", StringComparison.Ordinal);
-            var mount = source.IndexOf("timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);", StringComparison.Ordinal);
+            var mount = source.IndexOf("timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);", Math.Max(take, 0), StringComparison.Ordinal);
             var release = source.IndexOf("_lifecycle.Release();\n            // After the release: a seek the replacement did not take runs on whatever plays now.\n            EndReplanSeeks();", StringComparison.Ordinal);
-            Assert.True(begin > 0 && position > begin && take > position && mount > take && release > mount, file);
+            // A track change mounts its answer in a method of its own, called before the release.
+            var replaced = file.Contains("Tracks") ? source.IndexOf("await RemountOnTracksAnswerAsync(", StringComparison.Ordinal) : mount;
+            Assert.True(begin > 0 && position > begin && take > position && mount > take && replaced > position && release > replaced, file);
             Assert.Contains("PlaybackProgressive.MountSourceStart(attempt.Plan, resume);", source);
             Assert.DoesNotContain("var position = SourcePosition(attempt);", source);
         }
