@@ -860,3 +860,120 @@ fn a_block_group_is_limited_as_a_whole() {
     assert_eq!(parse(60), (17, None, 0));
     assert_eq!(parse(200), (0, Some(Error::Data), 1));
 }
+
+/// A cue on a block that is no keyframe: a backward seek goes back to the keyframe before, a forward one on to the next.
+#[test]
+fn a_cue_on_a_block_that_is_no_keyframe() {
+    // Keyframes every 200 ms, up to 3800.
+    let data = cued(&[(0, 0), (440, 0), (1080, 1), (2000, 2), (3880, 3)]);
+    for (req, want) in [
+        (seek_to(500), 400),
+        (seek_to(1100), 1000),
+        (seek_to(1190), 1000),
+        (seek_to(1300), 1200),
+        (seek_to(2000), 2000),
+        (seek_to(3880), 3800),
+        (forward_to(300), 600),
+        (forward_to(1001), 1200),
+    ] {
+        assert_eq!(landing(&data, &req), (0, want), "{req:?}");
+    }
+    // Nothing after it to land on: the last keyframe, unless that is before the range.
+    assert_eq!(
+        landing(
+            &data,
+            &SeekRequest {
+                min_ts: 3500,
+                ..forward_to(3850)
+            }
+        ),
+        (0, 3800)
+    );
+    let (mut h, live) = open(data, false);
+    // Nothing in the range at all: from the cue.
+    h.seek(&SeekRequest {
+        min_ts: 3850,
+        ..forward_to(3850)
+    })
+    .unwrap();
+    let (rows, e) = drain(&mut h, &live);
+    assert_eq!((rows[0].1, rows.len(), e), (3880, 6, None));
+    h.seek(&seek_to(0)).unwrap();
+    assert_eq!(drain(&mut h, &live).0.len(), 200);
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// A file that marks no keyframes plays from its cues.
+#[test]
+fn cues_without_keyframes_still_play() {
+    let mut data = cued(&[(0, 0), (1000, 1), (2000, 2)]);
+    let mut blocks = 0;
+    for i in 0..data.len() - 13 {
+        if data[i] == 0xA3 && data[i + 1] == 1 && data[i + 9] == 0x81 {
+            data[i + 12] = 0;
+            blocks += 1;
+        }
+    }
+    assert_eq!(blocks, 100);
+    let (mut h, live) = open(data, false);
+    h.seek(&seek_to(2500)).unwrap();
+    let (rows, e) = drain(&mut h, &live);
+    assert_eq!((rows[0].1, rows.len(), e), (2000, 100, None));
+    h.close();
+    assert_eq!(live.get(), 0);
+}
+
+/// Cues that point at no Cluster: the Clusters near them, then a scan of the file, take their place.
+#[test]
+fn cues_at_no_cluster_still_land() {
+    let whole = cued(&[(0, 0), (1000, 1), (2000, 2), (3000, 3)]);
+    // Moves the position of the cues from the `first` on by three bytes.
+    let moved = |first: usize, by: i64| {
+        let mut data = whole.clone();
+        let at: Vec<usize> = (0..data.len() - 9)
+            .filter(|&i| data[i..i + 9] == [0xF1, 1, 0, 0, 0, 0, 0, 0, 8])
+            .collect();
+        assert_eq!(at.len(), 4);
+        for &i in &at[first..] {
+            let v = i64::from_be_bytes(data[i + 9..i + 17].try_into().unwrap()) + by;
+            data[i + 9..i + 17].copy_from_slice(&v.to_be_bytes());
+        }
+        data
+    };
+    for (first, by) in [(0, 3), (0, 1 << 40), (2, 3), (3, -5)] {
+        let data = moved(first, by);
+        for (ts, want) in [(2500, 2400), (3000, 3000), (2000, 2000)] {
+            let (_, at) = landing(&data, &seek_to(ts));
+            // A good cue stands for its own block only.
+            let cue = ts / 1000 * 1000;
+            let good = (cue / 1000) < first as i64;
+            assert_eq!(at, if good { cue } else { want }, "{first} {by} {ts}");
+        }
+    }
+    assert_eq!(landing(&moved(0, 3), &forward_to(1300)), (0, 1400));
+}
+
+/// Checking a cue costs an ordinary seek no read.
+#[test]
+fn a_good_cue_is_not_read_twice() {
+    let data = cued(&[(0, 0), (1000, 1), (2000, 2), (3000, 3)]);
+    let limits = Limits {
+        read_chunk: 512,
+        ..Limits::default()
+    };
+    let (mut h, live) = open_with(MemSource::new(data, false), limits);
+    h.seek(&seek_to(0)).unwrap();
+    for ts in [2100, 1500, 2999] {
+        let before = h.ctx.reader.stats.read_bytes;
+        h.seek(&seek_to(ts)).unwrap();
+        assert_eq!(h.ctx.reader.stats.read_bytes, before);
+        let mut p = h.read_packet().unwrap().unwrap();
+        assert_eq!(p.pts, ts / 1000 * 1000);
+        free(p.data.take().unwrap());
+        live.set(live.get() - 1);
+        assert_eq!(h.ctx.reader.stats.read_bytes, before + 512);
+    }
+    h.close();
+    assert_eq!(live.get(), 0);
+}

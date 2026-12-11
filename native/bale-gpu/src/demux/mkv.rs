@@ -146,6 +146,8 @@ mod id {
     pub const CRC32: u32 = 0xBF;
 }
 
+const CLUSTER_ID: [u8; 4] = id::CLUSTER.to_be_bytes();
+
 /// Level-1 elements: an unknown-size Cluster ends where one of these starts.
 fn is_level1(i: u32) -> bool {
     matches!(
@@ -165,6 +167,8 @@ fn is_level1(i: u32) -> bool {
 const MAX_EBML_HEADER: u64 = 4096;
 /// Largest Cues element read on the first seek (1M entries of ~32 bytes; the entry count limit applies too).
 const MAX_CUES_BYTES: u64 = 64 << 20;
+/// Cue'd Clusters searched for a keyframe when the cue a seek landed on was wrong.
+const CUE_PROBES: usize = 8;
 /// SeekHead entries followed (chained SeekHeads included).
 const MAX_SEEK_HEADS: usize = 8;
 
@@ -219,6 +223,27 @@ struct Landing {
     cluster: u64,
     key_pos: u64,
     cue: Option<i64>,
+}
+
+/// A seek that landed on a cue, until the cue has proved right: its Cluster is one and a keyframe comes out.
+/// Nothing is read to check it at the seek; only when what the walk meets says otherwise does
+/// [`Mkv::reland`] look for a better place.
+#[derive(Clone, Copy, Debug)]
+struct CueCheck {
+    req: SeekRequest,
+    ti: usize,
+    cluster: u64,
+    time: i64,
+    failed: bool,
+}
+
+/// What [`Mkv::search_cues`] came to.
+enum Search {
+    Found(Landing),
+    /// Clusters, but no keyframe.
+    NoKey,
+    /// The cues point at no Cluster.
+    NoCluster,
 }
 
 /// What the cluster walk needs of a track.
@@ -326,6 +351,7 @@ pub struct Mkv {
     /// (cluster position, time): the seek track's blocks of that cluster before the cued time are dropped, so the
     /// landing is the cued block.
     skip_cue: Option<(u64, i64)>,
+    cue_check: Option<CueCheck>,
     /// SEEK_ANY: audio and video blocks before this are dropped until the first one at or after it.
     skip_ts: Option<i64>,
     /// Per track, after a seek: a TrueHD/MLP track waits for its first major sync (see [`MlpWait`]).
@@ -443,6 +469,7 @@ impl Mkv {
             skip_to_key: None,
             skip_pos: 0,
             skip_cue: None,
+            cue_check: None,
             skip_ts: None,
             mlp_wait: Vec::new(),
             elem_start: 0,
@@ -883,9 +910,23 @@ impl Mkv {
             return Ok(false);
         }
         self.elem_start = here;
-        let Some(e) = ebml::read_header(r)? else {
-            return Ok(false);
+        let e = match ebml::read_header(r) {
+            Ok(Some(e)) => e,
+            Ok(None) => return Ok(false),
+            Err(e) => {
+                // A Cluster whose size can't be read: the resync mustn't come back to it.
+                if e == Error::Data && r.peek(4)? == CLUSTER_ID {
+                    self.anchor = here + 1;
+                }
+                return Err(e);
+            }
         };
+        if e.id != id::CLUSTER
+            && let Some(c) = self.cue_check.as_mut().filter(|c| c.cluster == here)
+        {
+            c.failed = true;
+            return Ok(true);
+        }
         // More than the source holds: the file is cut off here, or this is no element at all but payload read as
         // one, because bytes are missing before it. Only another Cluster ahead tells them apart.
         if e.id != id::CLUSTER
@@ -1493,9 +1534,25 @@ impl Mkv {
         if !drop && let Some(s) = self.skip_to_key {
             // After a seek, audio and video before the seek track's first keyframe are dropped; packets after
             // it are kept even when their pts is earlier. Subtitles pass (measured FFmpeg behaviour).
-            if ti == s && p.key() && (p.pos < 0 || p.pos as u64 >= self.skip_pos) {
+            let wanted = ti == s && p.key() && (p.pos < 0 || p.pos as u64 >= self.skip_pos);
+            let time = p.pts.saturating_add(self.tracks[ti].delay_ticks);
+            if let Some(c) = &mut self.cue_check
+                && ti == s
+                && backward(&c.req)
+                && if p.key() {
+                    // After the target: the cue's time was not the block's.
+                    time > c.req.ts.max(c.time + 1)
+                } else {
+                    // The block the cue stands for is no keyframe (a forward seek reads on to the next one).
+                    self.skip_cue.is_some() && (c.time..=c.time + 1).contains(&time)
+                }
+            {
+                c.failed = true;
+                drop = true;
+            } else if wanted {
                 self.skip_to_key = None;
                 self.skip_cue = None;
+                self.cue_check = None;
             } else if self.tracks[ti].kind != Kind::Subtitle {
                 drop = true;
             }
@@ -1580,7 +1637,6 @@ impl Mkv {
     /// The next Cluster ID from `from` on, the reader left there; None at the end. Reads straight through, a buffer
     /// at a time, as far as that Cluster.
     fn find_cluster(&self, ctx: &mut Ctx, from: u64) -> Result<Option<u64>> {
-        const CLUSTER_ID: [u8; 4] = [0x1F, 0x43, 0xB6, 0x75];
         let r = &mut ctx.reader;
         // Forward-only: a point behind what was read is gone; scan on from the nearest byte still reachable.
         let from = r.nearest_reachable(from);
@@ -1612,6 +1668,7 @@ impl Mkv {
         self.resync = false;
         self.stray = false;
         self.dead = false;
+        self.cue_check = None;
         for t in &mut self.tracks {
             if let Some(v) = t.vorbis.as_mut() {
                 v.reset();
@@ -1974,6 +2031,137 @@ impl Mkv {
     }
 }
 
+impl Mkv {
+    /// Starts the walk at a landing; which packets wait for what is the caller's.
+    fn land(&mut self, ctx: &mut Ctx, target: &Landing) -> Result<()> {
+        self.reset_walk(ctx);
+        self.skip_pos = target.key_pos;
+        self.skip_cue = target.cue.map(|t| (target.cluster, t));
+        self.skip_ts = None;
+        self.mlp_wait = self
+            .tracks
+            .iter()
+            .map(|t| matches!(t.codec_id.as_str(), "A_TRUEHD" | "A_MLP").then(MlpWait::default))
+            .collect();
+        ctx.reader.seek(target.cluster)?;
+        self.last_good = target.cluster;
+        self.anchor = target.cluster;
+        Ok(())
+    }
+
+    /// The cue of the last seek was wrong: lands the seek again, on a keyframe found in the file itself.
+    fn reland(&mut self, ctx: &mut Ctx) -> Result<()> {
+        let Some(c) = self.cue_check else {
+            return Ok(());
+        };
+        let (ti, req) = (c.ti, &c.req);
+        let found = match self.search_cues(ctx, ti, req)? {
+            Search::Found(l) => Some(l),
+            // None of the Cues points at a Cluster: as if there were none.
+            Search::NoCluster => {
+                self.cues = Some(Vec::new());
+                match self.seek_target(ctx, ti, req) {
+                    Ok(l) => Some(l),
+                    Err(Error::Io) => return Err(Error::Io),
+                    Err(Error::Aborted) => return Err(Error::Aborted),
+                    Err(_) => None,
+                }
+            }
+            Search::NoKey => None,
+        };
+        match found {
+            Some(l) => {
+                self.land(ctx, &l)?;
+                self.skip_to_key = Some(ti);
+            }
+            // Nothing around the target is marked as a keyframe: play from the cue, as FFmpeg does.
+            None => {
+                let l = Landing {
+                    cluster: c.cluster,
+                    key_pos: 0,
+                    cue: None,
+                };
+                self.land(ctx, &l)?;
+                self.skip_to_key = None;
+                self.skip_ts = Some(c.time.saturating_sub(self.tracks[ti].delay_ticks));
+            }
+        }
+        Ok(())
+    }
+
+    /// The keyframe for a seek of track `ti`, read from the Clusters its cues at or before the target point at,
+    /// nearest first.
+    fn search_cues(&mut self, ctx: &mut Ctx, ti: usize, req: &SeekRequest) -> Result<Search> {
+        let (index, scanned) = self.key_index(ctx, ti)?;
+        if scanned {
+            return Ok(Search::NoCluster);
+        }
+        let back = backward(req);
+        let ts = req.ts.max(index.first().map_or(req.ts, |e| e.0));
+        let mut clusters: Vec<u64> = index.iter().filter(|e| e.0 <= ts).map(|e| e.1).collect();
+        clusters.dedup();
+        let mut any_cluster = false;
+        let mut seen = u64::MAX;
+        let mut later = None;
+        let at_key = |(_, cluster, key_pos)| Landing {
+            cluster,
+            key_pos,
+            cue: None,
+        };
+        let cap = ctx.limits.max_key_walk_bytes;
+        for &cluster in clusters.iter().rev().take(CUE_PROBES) {
+            ctx.reader.seek(cluster)?;
+            match ebml::read_header(&mut ctx.reader) {
+                Ok(Some(h)) if h.id == id::CLUSTER => any_cluster = true,
+                Ok(_) | Err(Error::Data) => continue,
+                Err(e) => return Err(e),
+            }
+            // The last keyframe at or before the target, and the first one after (or at) it.
+            let (mut last, mut next) = (None, None);
+            let r = self.walk_keys(ctx, cluster, cap, |t, kts, cpos, at| {
+                if cpos >= seen {
+                    return false;
+                }
+                if t != ti {
+                    return true;
+                }
+                let here = (kts, cpos, at);
+                if kts > ts || kts == ts && !back {
+                    next = Some(here);
+                    return false;
+                }
+                last = Some(here);
+                true
+            });
+            match r {
+                Ok(_) | Err(Error::Data | Error::Eof) => {}
+                Err(e) => return Err(e),
+            }
+            seen = cluster;
+            let hit = if back {
+                last
+            } else {
+                next.or(last.filter(|l| l.0 >= req.min_ts))
+            };
+            if let Some(k) = hit {
+                return Ok(Search::Found(at_key(k)));
+            }
+            later = later.or(next);
+            if !back {
+                break;
+            }
+        }
+        Ok(if let Some(k) = later {
+            // None at or before the target: the first one after it.
+            Search::Found(at_key(k))
+        } else if any_cluster {
+            Search::NoKey
+        } else {
+            Search::NoCluster
+        })
+    }
+}
+
 impl Demuxer for Mkv {
     fn format(&self) -> &FormatInfo {
         &self.format
@@ -1992,6 +2180,11 @@ impl Demuxer for Mkv {
             return Err(Error::Seek);
         }
         loop {
+            if self.cue_check.is_some_and(|c| c.failed)
+                && let Err(e) = self.reland(ctx)
+            {
+                return self.fail(ctx, e);
+            }
             if let Some(p) = self.out.pop_front() {
                 if let Some(p) = self.deliver(ctx, p) {
                     return Ok(Some(p));
@@ -2017,7 +2210,15 @@ impl Demuxer for Mkv {
                     Err(e) => return self.fail(ctx, e),
                 }
             }
-            match self.step(ctx) {
+            let r = self.step(ctx);
+            // Nothing that can be read where the cue points, or no keyframe up to the end.
+            if let Some(c) = &mut self.cue_check
+                && (r == Ok(false) || r == Err(Error::Data) && self.elem_start == c.cluster)
+            {
+                c.failed = true;
+                continue;
+            }
+            match r {
                 Ok(true) => {}
                 Ok(false) => return Ok(None),
                 Err(e) => return self.fail(ctx, e),
@@ -2062,19 +2263,19 @@ impl Demuxer for Mkv {
                 return Err(if e == Error::Eof { Error::Data } else { e });
             }
         };
-        self.reset_walk(ctx);
+        self.land(ctx, &target)?;
         self.skip_to_key = if req.any { None } else { wait };
-        self.skip_pos = target.key_pos;
-        self.skip_cue = target.cue.map(|t| (target.cluster, t));
         self.skip_ts = req.any.then_some(req.ts);
-        self.mlp_wait = self
-            .tracks
-            .iter()
-            .map(|t| matches!(t.codec_id.as_str(), "A_TRUEHD" | "A_MLP").then(MlpWait::default))
-            .collect();
-        ctx.reader.seek(target.cluster)?;
-        self.last_good = target.cluster;
-        self.anchor = target.cluster;
+        self.cue_check = target
+            .cue
+            .filter(|_| self.skip_to_key.is_some())
+            .map(|time| CueCheck {
+                req: *req,
+                ti,
+                cluster: target.cluster,
+                time,
+                failed: false,
+            });
         Ok(())
     }
 
@@ -2085,6 +2286,7 @@ impl Demuxer for Mkv {
         // A pending keyframe wait on a track that now delivers nothing would drop everything else.
         if discard && self.skip_to_key == Some(track) {
             self.skip_to_key = None;
+            self.cue_check = None;
         }
     }
 
