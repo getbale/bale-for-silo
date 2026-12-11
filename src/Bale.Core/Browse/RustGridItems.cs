@@ -49,65 +49,12 @@ public static class RustGridItems
         using (var json = new Utf8JsonWriter(stream))
         {
             json.WriteStartObject();
-            json.WritePropertyName("badge_style");
-            if (metrics is { } m)
-            {
-                json.WriteStartObject();
-                json.WriteBoolean("band", preset == CardOverlayPreset.Band);
-                json.WriteBoolean("flush_edges", preset is not (CardOverlayPreset.Minimal or CardOverlayPreset.Band));
-                json.WriteNumber("font_size", m.FontSize);
-                json.WriteNumber("weight", m.Weight);
-                // XAML's CharacterSpacing is in thousandths of an em.
-                json.WriteNumber("tracking", m.Tracking * m.FontSize / 1000);
-                json.WriteNumber("height", m.Height);
-                json.WriteNumber("pad_x", m.PaddingInline);
-                json.WriteNumber("pad_y", m.PaddingBlock);
-                json.WriteNumber("border", m.Border);
-                json.WriteNumber("radius", m.Radius);
-                json.WriteNumber("gap", m.StackGap);
-                json.WriteNumber("inset", m.EdgeInset);
-                json.WriteNumber("status_reserve", m.StatusReserve);
-                json.WriteNumber("scale", m.Scale);
-                json.WriteEndObject();
-            }
-            else
-            {
-                json.WriteNullValue();
-            }
+            WriteStyle(json, metrics, preset);
             json.WriteStartArray("items");
             foreach (var item in items)
             {
                 json.WriteStartObject();
-                json.WriteString("id", item.Id);
-                json.WriteString("title", item.Title);
-                json.WriteString("name", item.Name);
-                if (item.Picture is { } picture) json.WriteString("picture", picture);
-                else json.WriteNull("picture");
-                if (item.Progress is { } progress) json.WriteNumber("progress", progress);
-                else json.WriteNull("progress");
-                json.WriteBoolean("watched", item.Watched);
-                if (item.Section != 0) json.WriteNumber("section", item.Section);
-                if (item.EpisodesLeft is { } left) json.WriteNumber("episodes_left", left);
-                else json.WriteNull("episodes_left");
-                json.WriteStartArray("badges");
-                foreach (var badge in item.Badges)
-                {
-                    json.WriteStartObject();
-                    json.WriteString("position", badge.Position switch
-                    {
-                        CardOverlayPosition.TopLeft => "top_left",
-                        CardOverlayPosition.BottomLeft => "bottom_left",
-                        CardOverlayPosition.BottomRight => "bottom_right",
-                        CardOverlayPosition.LeftEdge => "left_edge",
-                        _ => "right_edge",
-                    });
-                    json.WriteString("text", badge.Text);
-                    json.WriteNumber("fill", badge.Fill);
-                    json.WriteNumber("ink", badge.Ink);
-                    json.WriteNumber("edge", badge.Edge);
-                    json.WriteEndObject();
-                }
-                json.WriteEndArray();
+                WriteItem(json, item);
                 json.WriteEndObject();
             }
             json.WriteEndArray();
@@ -124,5 +71,70 @@ public static class RustGridItems
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>`"badge_style": {...} | null`.</summary>
+    internal static void WriteStyle(Utf8JsonWriter json, CardOverlayMetrics? metrics, CardOverlayPreset preset)
+    {
+        json.WritePropertyName("badge_style");
+        if (metrics is { } m)
+        {
+            json.WriteStartObject();
+            json.WriteBoolean("band", preset == CardOverlayPreset.Band);
+            json.WriteBoolean("flush_edges", preset is not (CardOverlayPreset.Minimal or CardOverlayPreset.Band));
+            json.WriteNumber("font_size", m.FontSize);
+            json.WriteNumber("weight", m.Weight);
+            // XAML's CharacterSpacing is in thousandths of an em.
+            json.WriteNumber("tracking", m.Tracking * m.FontSize / 1000);
+            json.WriteNumber("height", m.Height);
+            json.WriteNumber("pad_x", m.PaddingInline);
+            json.WriteNumber("pad_y", m.PaddingBlock);
+            json.WriteNumber("border", m.Border);
+            json.WriteNumber("radius", m.Radius);
+            json.WriteNumber("gap", m.StackGap);
+            json.WriteNumber("inset", m.EdgeInset);
+            json.WriteNumber("status_reserve", m.StatusReserve);
+            json.WriteNumber("scale", m.Scale);
+            json.WriteEndObject();
+        }
+        else
+        {
+            json.WriteNullValue();
+        }
+    }
+
+    /// <summary>An item's fields, inside an object the caller opened.</summary>
+    internal static void WriteItem(Utf8JsonWriter json, RustGridItem item)
+    {
+        json.WriteString("id", item.Id);
+        json.WriteString("title", item.Title);
+        json.WriteString("name", item.Name);
+        if (item.Picture is { } picture) json.WriteString("picture", picture);
+        else json.WriteNull("picture");
+        if (item.Progress is { } progress) json.WriteNumber("progress", progress);
+        else json.WriteNull("progress");
+        json.WriteBoolean("watched", item.Watched);
+        if (item.Section != 0) json.WriteNumber("section", item.Section);
+        if (item.EpisodesLeft is { } left) json.WriteNumber("episodes_left", left);
+        else json.WriteNull("episodes_left");
+        json.WriteStartArray("badges");
+        foreach (var badge in item.Badges)
+        {
+            json.WriteStartObject();
+            json.WriteString("position", badge.Position switch
+            {
+                CardOverlayPosition.TopLeft => "top_left",
+                CardOverlayPosition.BottomLeft => "bottom_left",
+                CardOverlayPosition.BottomRight => "bottom_right",
+                CardOverlayPosition.LeftEdge => "left_edge",
+                _ => "right_edge",
+            });
+            json.WriteString("text", badge.Text);
+            json.WriteNumber("fill", badge.Fill);
+            json.WriteNumber("ink", badge.Ink);
+            json.WriteNumber("edge", badge.Edge);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
     }
 }

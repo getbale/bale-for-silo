@@ -1,0 +1,197 @@
+using System.Text;
+using System.Text.Json;
+using Bale.Core.Detail;
+
+namespace Bale.Core.Browse;
+
+/// <summary>A score box on the landing hero's metadata line, as bale_ui.dll draws it (colours 0xAARRGGBB).</summary>
+public sealed record RustLandingRating(string Text, string? Sample, uint Fill, uint Ink, uint Outline);
+
+/// <summary>What the Rust landing's hero shows for a card (ui-pages.md B.1).</summary>
+/// <param name="Metadata">The metadata line's text, then with one genre fewer each, down to the first.</param>
+public sealed record RustLandingHero(string Title, string? Logo, string? Backdrop, IReadOnlyList<string> Metadata,
+    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details);
+
+/// <summary>One card of a Rust landing row: a title card, or the row's Explore all end card.</summary>
+public sealed record RustLandingCard(RustGridItem Item, bool Explore, RustLandingHero Hero);
+
+public sealed record RustLandingRow(string Title, bool Wide, IReadOnlyList<RustLandingCard> Cards);
+
+/// <summary>
+/// The rows of bale_ui.dll's landing page (native/bale-ui-ffi, `bale_ui_landing_set_rows`; debug switch rust-landing):
+/// what BrowsePage's rails and CompactHeroLayer.ShowLanding show of the same <see cref="MediaRow"/>s. Picture keys are
+/// the artwork URLs themselves, so the host maps each key straight back to what it downloads.
+/// </summary>
+public static class RustLandingItems
+{
+    /// <summary>A row as BrowsePage's rail draws it: its cards, then Explore all when the row offers it.</summary>
+    public static RustLandingRow Row(MediaRow row, Func<MediaCard, IReadOnlyList<RustGridBadge>> badges)
+    {
+        var cards = row.Cards.Select(card => new RustLandingCard(Item(card, badges(card)), false, Hero(card))).ToList();
+        if (row.OffersExploreAll && cards.Count > 0)
+        {
+            // The end card names no title; the hero keeps the row's last card.
+            cards.Add(new RustLandingCard(new RustGridItem(BrowseFocus.ExploreAllKey, "Explore all", "Explore all", null, null,
+                false, null, Array.Empty<RustGridBadge>()), true, cards[^1].Hero));
+        }
+        return new(row.Title, row.Shape == CardShape.Landscape, cards);
+    }
+
+    /// <summary>A card's face: the grid's, with the row shape's art as its picture key.</summary>
+    public static RustGridItem Item(MediaCard card, IReadOnlyList<RustGridBadge> badges) =>
+        RustGridItems.From(card, badges) with { Picture = card.ImageUrl?.ToString() };
+
+    /// <summary>
+    /// The hero as CompactHeroLayer.ShowLanding shows it, before the title's detail has loaded: the card's own facts and
+    /// scores; <see cref="Enriched"/> adds the detail's.
+    /// </summary>
+    public static RustLandingHero Hero(MediaCard card) => new(
+        DetailTitle.Split(card.Title).Title.ToUpperInvariant(),
+        card.LogoUrl?.ToString(),
+        card.BackdropUrl?.ToString(),
+        MetadataTexts(card.CompactMetadata),
+        Ratings(card.CompactMetadata),
+        (card.Type == "episode" ? HeroMetadata.EpisodeSynopsis(card.EpisodeTitle, card.Overview) : card.Overview) ?? string.Empty,
+        DetailsLine.Landing(null, card.OverlayResolution, card.OverlayAudioChannels));
+
+    /// <summary>CompactHeroLayer.EnrichLanding: the title's own ratings and credit (an episode's series credit).</summary>
+    public static RustLandingHero Enriched(MediaCard card, ItemDetail detail, ItemDetail? parent = null)
+    {
+        var metadata = detail.Type == "episode" ? HeroMetadata.FromEpisode(detail, parent, useSeriesRatings: false) : null;
+        metadata ??= card.CompactMetadata;
+        if (metadata is not null) metadata = metadata with { Ratings = detail.Ratings };
+        var credit = parent is null ? detail.CreditLine : parent.CreditLine;
+        return Hero(card) with
+        {
+            Metadata = MetadataTexts(metadata),
+            Ratings = Ratings(metadata),
+            Details = DetailsLine.Landing(credit, card.OverlayResolution, card.OverlayAudioChannels),
+        };
+    }
+
+    /// <summary>TitleBlock.SetMetadata's choices as texts: all genres, then one fewer each, down to the first.</summary>
+    public static IReadOnlyList<string> MetadataTexts(HeroMetadata? metadata)
+    {
+        if (metadata is null) return Array.Empty<string>();
+        var genres = Math.Max(0, metadata.Trailing.Count - 1);
+        var texts = new List<string> { LayoutV2Editorial.Metadata(metadata) };
+        for (var count = genres - 1; count >= 1; count--) texts.Add(LayoutV2Editorial.Metadata(metadata, count));
+        return texts;
+    }
+
+    public static IReadOnlyList<RustLandingRating> Ratings(HeroMetadata? metadata) => LayoutV2Editorial.RatingBoxes(metadata)
+        .Select(box => new RustLandingRating(box.Text, box.WidthSample, box.Colors.Fill, box.Colors.Ink,
+            WithAlpha(box.Colors.Outline, box.Colors.OutlineOpacity)))
+        .ToList();
+
+    private static uint WithAlpha(uint color, double opacity) =>
+        (uint)Math.Round(Math.Clamp(opacity, 0, 1) * ((color >> 24) & 0xFF)) << 24 | (color & 0x00FF_FFFF);
+
+    /// <summary>
+    /// Where focus goes in <paramref name="rows"/>: the remembered card by its row and identity, else the nearest
+    /// (BrowseFocus.Resolve), as (row, column) of the Rust rows; null for the first card.
+    /// </summary>
+    public static (int Row, int Column)? Focus(IReadOnlyList<MediaRow> rows, BrowseReturnTarget? remembered)
+    {
+        if (remembered is null || rows.Count == 0) return null;
+        return BrowseFocus.Resolve(rows, remembered) is { } position ? (position.SectionIndex, position.ItemIndex) : null;
+    }
+
+    /// <summary>The identity BrowseFocus keeps for card <paramref name="column"/> of <paramref name="row"/>.</summary>
+    public static BrowseReturnTarget? Target(IReadOnlyList<MediaRow> rows, int row, int column)
+    {
+        if (row < 0 || row >= rows.Count || column < 0) return null;
+        var section = rows[row];
+        var key = column < section.Cards.Count ? BrowseFocus.CardKey(section, section.Cards[column])
+            : section.OffersExploreAll && column == section.Cards.Count ? BrowseFocus.ExploreAllKey : null;
+        return key is null ? null : new BrowseReturnTarget(section.Id, key, row, column);
+    }
+
+    /// <summary>`{"badge_style": ..., "rows": [...]}`, as `bale_ui_landing_set_rows` reads it.</summary>
+    public static string Json(IEnumerable<RustLandingRow> rows, CardOverlayMetrics? metrics, CardOverlayPreset preset)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            RustGridItems.WriteStyle(json, metrics, preset);
+            json.WriteStartArray("rows");
+            foreach (var row in rows)
+            {
+                json.WriteStartObject();
+                json.WriteString("title", row.Title);
+                json.WriteString("shape", row.Wide ? "wide" : "poster");
+                json.WriteStartArray("cards");
+                foreach (var card in row.Cards)
+                {
+                    json.WriteStartObject();
+                    RustGridItems.WriteItem(json, card.Item);
+                    if (card.Explore) json.WriteBoolean("explore", true);
+                    json.WritePropertyName("hero");
+                    WriteHero(json, card.Hero);
+                    json.WriteEndObject();
+                }
+                json.WriteEndArray();
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>`{"id", "metadata", "ratings", "details"}`, as `bale_ui_landing_set_hero` reads it.</summary>
+    public static string HeroJson(string id, RustLandingHero hero)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteString("id", id);
+            WriteTexts(json, "metadata", hero.Metadata);
+            WriteRatings(json, hero.Ratings);
+            json.WriteString("details", hero.Details);
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void WriteHero(Utf8JsonWriter json, RustLandingHero hero)
+    {
+        json.WriteStartObject();
+        json.WriteString("title", hero.Title);
+        if (hero.Logo is { } logo) json.WriteString("logo", logo);
+        else json.WriteNull("logo");
+        if (hero.Backdrop is { } backdrop) json.WriteString("backdrop", backdrop);
+        else json.WriteNull("backdrop");
+        WriteTexts(json, "metadata", hero.Metadata);
+        WriteRatings(json, hero.Ratings);
+        json.WriteString("synopsis", hero.Synopsis);
+        json.WriteString("details", hero.Details);
+        json.WriteEndObject();
+    }
+
+    private static void WriteTexts(Utf8JsonWriter json, string name, IReadOnlyList<string> texts)
+    {
+        json.WriteStartArray(name);
+        foreach (var text in texts) json.WriteStringValue(text);
+        json.WriteEndArray();
+    }
+
+    private static void WriteRatings(Utf8JsonWriter json, IReadOnlyList<RustLandingRating> ratings)
+    {
+        json.WriteStartArray("ratings");
+        foreach (var rating in ratings)
+        {
+            json.WriteStartObject();
+            json.WriteString("text", rating.Text);
+            if (rating.Sample is { } sample) json.WriteString("sample", sample);
+            else json.WriteNull("sample");
+            json.WriteNumber("fill", rating.Fill);
+            json.WriteNumber("ink", rating.Ink);
+            json.WriteNumber("outline", rating.Outline);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+    }
+}
