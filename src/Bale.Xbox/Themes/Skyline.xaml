@@ -2475,8 +2475,9 @@
   <!-- TvLibraryBrowseControls.kt: badge adds 2dp to a 30dp pill; radius stays exactly half-height. -->
   <x:Double x:Key="SkylineLibraryBadgeControlHeight">32</x:Double>
   <CornerRadius x:Key="SkylineLibraryBadgeControlRadius">16</CornerRadius>
+  <!-- No Spacing: it also counts collapsed pills (Clear, Jump); the pills carry leading margins. -->
   <Style x:Key="SkylineLibraryControlsRowStyle" TargetType="StackPanel">
-    <Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="8" />
+    <Setter Property="Orientation" Value="Horizontal" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style x:Key="SkylineLibraryControlContentStyle" TargetType="StackPanel">

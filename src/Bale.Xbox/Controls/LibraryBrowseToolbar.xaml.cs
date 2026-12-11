@@ -32,17 +32,12 @@ public sealed partial class LibraryBrowseToolbar : UserControl
         _alignedCount = count;
         JumpButton.Visibility = showJump ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(JumpButton, JumpLabel.Text);
-        Loaded += (_, _) =>
-        {
-            // StackPanel.Spacing also counts collapsed pills (Clear, Jump), which left gaps; leading margins don't.
-            if (Controls.ItemsPanelRoot is StackPanel panel) panel.Spacing = 0;
-        };
         foreach (var pill in new[] { FilterButton, ClearButton, JumpButton })
             pill.Margin = new Thickness(LayoutV2.Tokens.GapSmall, 0, 0, 0);
         foreach (var button in new[] { SortButton, FilterButton, ClearButton })
         {
             if (button.Content is not StackPanel row) continue;
-            // As above: the collapsed filter badge would leave a gap at the pill's right end.
+            // Spacing counts collapsed children: the filter badge would leave a gap at the pill's right end.
             row.Spacing = 0;
             foreach (var icon in row.Children.OfType<Viewbox>())
             {
