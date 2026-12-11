@@ -223,6 +223,8 @@ struct Landing {
     cluster: u64,
     key_pos: u64,
     cue: Option<i64>,
+    /// The time of the file's first keyframe when that is where it lands, in the first Cluster.
+    lead_in: Option<i64>,
 }
 
 /// A seek that landed on a cue, until the cue has proved right: its Cluster is one and a keyframe comes out.
@@ -351,6 +353,8 @@ pub struct Mkv {
     /// (cluster position, time): the seek track's blocks of that cluster before the cued time are dropped, so the
     /// landing is the cued block.
     skip_cue: Option<(u64, i64)>,
+    /// A seek to the file's first keyframe: audio from this time on passes before it.
+    lead_in: Option<i64>,
     cue_check: Option<CueCheck>,
     /// SEEK_ANY: audio and video blocks before this are dropped until the first one at or after it.
     skip_ts: Option<i64>,
@@ -469,6 +473,7 @@ impl Mkv {
             skip_to_key: None,
             skip_pos: 0,
             skip_cue: None,
+            lead_in: None,
             cue_check: None,
             skip_ts: None,
             mlp_wait: Vec::new(),
@@ -1553,6 +1558,12 @@ impl Mkv {
                 self.skip_to_key = None;
                 self.skip_cue = None;
                 self.cue_check = None;
+            } else if self.tracks[ti].kind == Kind::Audio
+                && p.pts != NOPTS
+                && self.lead_in.is_some_and(|t| p.pts >= t)
+            {
+                // Audio stored before the file's first keyframe but not due before it: FFmpeg gives it after a seek
+                // to the start (measured with 9.1); elsewhere it drops it.
             } else if self.tracks[ti].kind != Kind::Subtitle {
                 drop = true;
             }
@@ -1964,6 +1975,7 @@ impl Mkv {
             cluster,
             key_pos,
             cue: None,
+            lead_in: None,
         };
         let (index, scanned) = self.key_index(ctx, ti)?;
         let back = backward(req);
@@ -1976,6 +1988,9 @@ impl Mkv {
                 .map(|c| at_pos((c, 0)))
                 .ok_or(Error::Data);
         };
+        let lead_in = |time: i64, cluster: u64| {
+            ((time, cluster) == first && self.first_cluster == Some(cluster)).then_some(time)
+        };
         let ts = req.ts.max(first.0);
         let i = index.partition_point(|e| e.0 <= ts);
         // ts >= the first entry, so there is one at or before it.
@@ -1985,6 +2000,7 @@ impl Mkv {
             cluster,
             key_pos: 0,
             cue: (!scanned).then_some(time),
+            lead_in: lead_in(time, cluster),
         };
         if !scanned {
             let at_or_after = index[index.partition_point(|e| e.0 < ts)..]
@@ -2011,9 +2027,15 @@ impl Mkv {
             }
             if kts <= ts {
                 if kts == ts {
-                    next = Some(at_pos((cpos, at)));
+                    next = Some(Landing {
+                        lead_in: lead_in(kts, cpos),
+                        ..at_pos((cpos, at))
+                    });
                 }
-                last = at_pos((cpos, at));
+                last = Landing {
+                    lead_in: lead_in(kts, cpos),
+                    ..at_pos((cpos, at))
+                };
                 last_ts = kts;
                 return kts < ts || back;
             }
@@ -2043,6 +2065,7 @@ impl Mkv {
         self.reset_walk(ctx);
         self.skip_pos = target.key_pos;
         self.skip_cue = target.cue.map(|t| (target.cluster, t));
+        self.lead_in = target.lead_in;
         self.skip_ts = None;
         self.mlp_wait = self
             .tracks
@@ -2086,6 +2109,7 @@ impl Mkv {
                     cluster: c.cluster,
                     key_pos: 0,
                     cue: None,
+                    lead_in: None,
                 };
                 self.land(ctx, &l)?;
                 self.skip_to_key = None;
@@ -2113,6 +2137,7 @@ impl Mkv {
             cluster,
             key_pos,
             cue: None,
+            lead_in: None,
         };
         let cap = ctx.limits.max_key_walk_bytes;
         for &cluster in clusters.iter().rev().take(CUE_PROBES) {

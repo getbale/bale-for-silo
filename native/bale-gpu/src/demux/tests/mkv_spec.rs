@@ -1006,3 +1006,59 @@ fn a_forward_seek_crosses_into_a_joined_file() {
         assert_eq!(landing(data, &req), (0, want), "{req:?}");
     }
 }
+
+/// Audio stored ahead of the first keyframe comes with a seek to the start, with Cues and without; before later
+/// keyframes it is dropped (as FFmpeg 9.1).
+#[test]
+fn a_seek_to_the_start_keeps_the_audio_before_the_keyframe() {
+    let audio = |rel| simple_block(2, rel, true, &[1; 192]);
+    let key = |rel| simple_block(1, rel, true, &[2; 50]);
+    let clusters = [
+        cluster(
+            0,
+            &[
+                audio(0),
+                audio(20),
+                simple_block(1, 0, false, &[9; 9]),
+                key(10),
+                audio(40),
+            ],
+        ),
+        cluster(1000, &[audio(0), audio(20), key(10), audio(40)]),
+    ];
+    let head = [info(1_000_000), tracks_of(&[video(1, &[]), pcm(2, &[])])];
+    let parts: Vec<Vec<u8>> = head.into_iter().chain(clusters).collect();
+    let point = |time, at: usize| {
+        let place = [uint_el(0xF7, 1), uint_el(0xF1, at as u64)].concat();
+        el(0xBB, &[uint_el(0xB3, time), el(0xB7, &place)].concat())
+    };
+    let sh = seek_head(&[(CUES, 0)]).len();
+    let at = |n: usize| sh + parts[..n].concat().len();
+    let cues = el(CUES, &[point(10, at(2)), point(1010, at(3))].concat());
+    let with = mkv(&[seek_head(&[(CUES, at(4))]), parts.concat(), cues]);
+    for data in [mkv(&parts), with] {
+        let after = |req: SeekRequest| {
+            let (mut h, live) = open(data.clone(), false);
+            h.seek(&req).unwrap();
+            let (rows, _) = drain(&mut h, &live);
+            h.close();
+            assert_eq!(live.get(), 0);
+            rows.iter().map(|r| (r.0, r.1)).collect::<Vec<_>>()
+        };
+        let second = [(0, 1010), (1, 1040)];
+        let first = [
+            (1, 20),
+            (0, 10),
+            (1, 40),
+            (1, 1000),
+            (1, 1020),
+            (0, 1010),
+            (1, 1040),
+        ];
+        assert_eq!(after(seek_to(0)), first);
+        assert_eq!(after(seek_to(500)), first);
+        assert_eq!(after(forward_to(0)), first);
+        assert_eq!(after(forward_to(11)), second);
+        assert_eq!(after(seek_to(1500)), second);
+    }
+}
