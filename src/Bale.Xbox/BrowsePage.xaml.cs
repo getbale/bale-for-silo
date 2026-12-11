@@ -689,7 +689,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         if (item is ExploreAllView explore && Session.Client is { } client)
         {
             PauseHomeForNavigation();
-            ShellPage.Current?.Frame.Navigate(typeof(CatalogGridPage), new CatalogGridEntry(explore.Source, client));
+            ShellPage.Current?.Frame.Navigate(GridPages.For(explore.Source), new CatalogGridEntry(explore.Source, client));
         }
         else if (item is CardView { Card.Collection: { } collection, Card: var collectionCard } && Session.Client is { } owner)
         {
@@ -699,7 +699,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
             var source = _libraryId is { } libraryId
                 ? LibraryCatalogSource.Collection(libraryId, _libraryMediaScope, collection.ToLibraryCollection(collectionCard.Title, collectionCard.ImageUrl), owner.LibraryBrowse)
                 : LibraryCatalogSource.Collection(collection.LibraryId ?? string.Empty, null, collection.ToLibraryCollection(collectionCard.Title, collectionCard.ImageUrl), owner.LibraryBrowse);
-            ShellPage.Current?.Frame.Navigate(typeof(CatalogGridPage), new CatalogGridEntry(source, owner));
+            ShellPage.Current?.Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, owner));
         }
         else if (item is CardView { Card: var card })
         {

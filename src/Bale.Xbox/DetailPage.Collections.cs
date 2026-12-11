@@ -175,6 +175,7 @@ public sealed partial class DetailPage
     private void OpenCollection(ItemCollectionsRow row, MediaCard collection, object item, SiloClient client)
     {
         RecordReturnRail(CollectionsZone, _collectionsRail, item);
-        NavigateWithReturn(typeof(CatalogGridPage), new CatalogGridEntry(row.Open(collection, client.LibraryBrowse), client));
+        var source = row.Open(collection, client.LibraryBrowse);
+        NavigateWithReturn(GridPages.For(source), new CatalogGridEntry(source, client));
     }
 }
