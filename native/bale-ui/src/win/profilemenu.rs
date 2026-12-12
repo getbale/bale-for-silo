@@ -16,6 +16,10 @@ use crate::log;
 
 super::slot::page_slot!(MenuView);
 
+/// Inter's ascent and descent (ui-tokens.yaml tokens.inter), as the text engine has them.
+const ASCENT: f32 = 1984.0 / 2048.0;
+const DESCENT: f32 = 494.0 / 2048.0;
+
 /// One line of text where the host laid it out: its box (`[x, y, width, height]`, the height its line), in epx.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Label {
@@ -24,6 +28,9 @@ pub struct Label {
     pub size: f32,
     pub color: u32,
     pub semibold: bool,
+    /// How far right the text may run, in epx (the row's pill or the surface): a focused label is semibold and wider
+    /// than the box XAML measured before it repainted, so the box itself is no limit.
+    pub right: f32,
 }
 
 /// One row: its pill's box (shown when `pill` has alpha), its icon's box and ink, and its label.
@@ -122,6 +129,8 @@ impl MenuView {
         }
         let scale = self.scale;
         let px = |v: f32| (v * scale).round();
+        let line = px(label.rect[3]);
+        let size = label.size * scale;
         let drawn = self.gfx.text(&Text {
             text: &label.text,
             font: if label.semibold {
@@ -129,15 +138,22 @@ impl MenuView {
             } else {
                 Font::Regular
             },
-            size: label.size * scale,
-            line: px(label.rect[3]),
+            size,
+            line,
             color: label.color,
-            // The host's box is the text's own width (or less, when it trims): a pixel more so rounding never trims.
-            max_width: px(label.rect[2]) + 1.0,
+            max_width: (px(label.right) - px(label.rect[0])).max(px(label.rect[2])),
             max_lines: 1,
             spacing: 0.0,
         })?;
-        drawn.place(px(label.rect[0]), px(label.rect[1]))?;
+        // XAML puts a line's baseline at the ascent's share of the line box (ascent / (ascent + descent)); the text
+        // engine centres the line box on the ascent and descent. Shift so the baselines meet: a caption whose line box is
+        // taller than its text sat 1.5 epx high, a body line about half an epx.
+        let xaml = line * ASCENT / (ASCENT + DESCENT);
+        let engine = ((line + (ASCENT - DESCENT) * size) / 2.0).round();
+        drawn.place(
+            px(label.rect[0]),
+            (px(label.rect[1]) + xaml).round() - engine,
+        )?;
         Ok(Some(drawn))
     }
 

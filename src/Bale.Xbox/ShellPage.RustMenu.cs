@@ -112,7 +112,7 @@ public sealed partial class ShellPage
         json.WriteEndArray();
     }
 
-    private static void WriteLabel(Utf8JsonWriter json, string name, TextBlock text, UIElement host)
+    private static void WriteLabel(Utf8JsonWriter json, string name, TextBlock text, UIElement host, FrameworkElement bound)
     {
         json.WriteStartObject(name);
         json.WriteString("text", text.Text);
@@ -120,6 +120,10 @@ public sealed partial class ShellPage
         json.WriteNumber("size", text.FontSize);
         json.WriteNumber("color", Argb(text.Foreground));
         json.WriteBoolean("semibold", text.FontWeight.Weight >= FontWeights.SemiBold.Weight);
+        // The box XAML measured may predate the focused (semibold, wider) paint: the text may run to its container's
+        // right edge instead, less the container's own padding.
+        var padding = bound is Border b ? b.Padding.Right : 0;
+        json.WriteNumber("right", Math.Round(bound.TransformToVisual(host).TransformPoint(new Point(bound.ActualWidth - padding, 0)).X, 2));
         json.WriteEndObject();
     }
 
@@ -134,8 +138,8 @@ public sealed partial class ShellPage
             WriteRect(json, "surface", ProfileSurface, host);
             json.WriteNumber("radius", ProfileSurface.CornerRadius.TopLeft);
             json.WriteNumber("color", LayoutColors.PanelSurface);
-            WriteLabel(json, "name", PanelProfileName, host);
-            WriteLabel(json, "server", PanelServer, host);
+            WriteLabel(json, "name", PanelProfileName, host, ProfileSurface);
+            WriteLabel(json, "server", PanelServer, host, ProfileSurface);
             json.WriteStartArray("rows");
             foreach (var (row, icon, destructive) in RustMenuRows)
             {
@@ -155,7 +159,7 @@ public sealed partial class ShellPage
                 json.WriteNumber("pill_radius", pill.CornerRadius.TopLeft);
                 json.WriteNumber("pill", Argb(pill.Background));
                 json.WriteBoolean("focused", focused);
-                WriteLabel(json, "label", label, host);
+                WriteLabel(json, "label", label, host, pill);
                 json.WriteEndObject();
             }
             json.WriteEndArray();

@@ -195,7 +195,7 @@ pub extern "C" fn bale_ui_menu_close(handle: u64) -> i32 {
 
 /// `{"surface": [x, y, w, h], "radius", "color", "name": label, "server": label, "rows": [{"icon", "icon_rect":
 /// [x, y, side, side], "icon_color", "pill_rect": [x, y, w, h], "pill_radius", "pill", "focused", "label": label}]}`
-/// with `label` = `{"text", "rect": [x, y, w, line], "size", "color", "semibold"}`, in epx and ARGB.
+/// with `label` = `{"text", "rect": [x, y, w, line], "size", "color", "semibold", "right"}`, in epx and ARGB.
 fn parse_menu(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
     let num = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map_or(0.0, |n| n as f32);
@@ -226,6 +226,7 @@ fn parse_menu(json: &str) -> Option<Content> {
             size: num(v, "size"),
             color: argb(v, "color"),
             semibold: v.get("semibold").and_then(Value::as_bool).unwrap_or(false),
+            right: num(v, "right"),
         })
         .unwrap_or_default()
     };
