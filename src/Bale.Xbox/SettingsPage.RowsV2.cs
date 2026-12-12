@@ -204,6 +204,9 @@ public sealed partial class SettingsPage
     private void RefreshRowsV2()
     {
         foreach (var refresh in _refreshRowsV2) refresh();
+#if DEBUG_SERVER
+        SendRust();
+#endif
         if (_returnTarget is Button button && _rowsV2.ContainsKey(button) && button.Visibility == Visibility.Collapsed)
         {
             var target = VisibleRowsV2().FirstOrDefault() ?? _categoriesV2[_categoryV2].Button;

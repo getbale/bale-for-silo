@@ -58,7 +58,13 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             if (OwnsSettings && _categoryV2 == CategoryV2.Playback) UpdateConnection();
         };
         Loaded += OnLoaded;
-        Unloaded += (_, _) => DetachFocusBoundary();
+        Unloaded += (_, _) =>
+        {
+            DetachFocusBoundary();
+#if DEBUG_SERVER
+            CloseRust();
+#endif
+        };
         SignOutPrompt.SignOutRequested += OnSignOutRequested;
         SignOutPrompt.Dismissed += () => RestoreFocus();
         ResetPrompt.Confirmed += OnResetAppearanceConfirmed;
@@ -137,6 +143,9 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         DetachFocusBoundary();
         _focusRoot = Window.Current.Content;
         if (_focusRoot is not null) _focusRoot.GettingFocus += OnGettingFocus;
+#if DEBUG_SERVER
+        SyncRust();
+#endif
         RestoreFocus();
     }
 
@@ -174,6 +183,9 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     {
         if (_sourceRows.TryGetValue(target, out var v2)) target = v2.Button;
         if (target.Visibility == Visibility.Collapsed) target = _categoriesV2[_categoryV2].Button;
+#if DEBUG_SERVER
+        if (FocusRust(target)) return;
+#endif
         _returnTarget = target;
         FocusRetry.Until(this, () => !OwnsSettings || (target.Focus(FocusState.Programmatic) && target.FocusState != FocusState.Unfocused));
     }

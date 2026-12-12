@@ -59,6 +59,9 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-search on        # the top bar's Search opens RustSearchPage (filters, count, People rail and results drawn by native/bale-ui; the text field and its Clear button stay XAML) instead of SearchPage; kept across starts, off by default
 ./scripts/bale-debug.sh rust-search off       # back to SearchPage
 ./scripts/bale-debug.sh rust-search [stats]   # the switch + the open page's JSON + app memory and handles; `rust-ui trueline` exports it
+./scripts/bale-debug.sh rust-settings on      # Settings' title, categories and rows (headers, results, the sample line) drawn by native/bale-ui; the page keeps every setting, and its panels and sub-pages open over the Rust page; kept across starts, off by default
+./scripts/bale-debug.sh rust-settings off     # back to the XAML Settings
+./scripts/bale-debug.sh rust-settings [stats] # the switch + the open page's JSON + app memory and handles; `rust-ui trueline` exports it
 ./scripts/bale-debug.sh rust-detail [stats]   # the switch + the open page's JSON (kind "detail": zone, action, section, column, pictures held, GPU memory) + app memory and handles; `rust-ui trueline` exports it
 ./scripts/bale-debug.sh rust-ui trueline [out.json]  # the open Rust landing or grid page at rest as Trueline screen JSON (epx, from GET /rust-ui-trueline); pair it with scripts/xbox-screenshot.sh as the "picture", scale = screenshot pixels per epx (read from the picture: 4 at 4K, 2 at 1080p). Home has none
 ./scripts/bale-debug.sh targets               # controls goto can reach

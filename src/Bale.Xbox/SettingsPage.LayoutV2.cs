@@ -25,6 +25,9 @@ public sealed partial class SettingsPage
     private readonly Dictionary<CategoryV2, StackPanel> _panesV2 = [];
     private readonly Dictionary<CategoryV2, Button> _rememberedV2 = [];
     private readonly Dictionary<Control, RowV2> _rowsV2 = [];
+    // A row's choice as its Click runs it, and the group headers: for the Rust page (SettingsPage.RustV2.cs).
+    private readonly Dictionary<Button, Action> _selectV2 = [];
+    private readonly HashSet<TextBlock> _headersV2 = [];
     private Grid? _contentV2;
     private ScrollViewer? _scrollV2;
     private TextBlock? _descriptionV2;
@@ -145,6 +148,7 @@ public sealed partial class SettingsPage
     {
         var header = TextV2(title.ToUpperInvariant(), Metrics.Caption, LayoutColors.TextTertiary);
         header.Margin = new Thickness(Metrics.GapMedium, Metrics.GapSmall, 0, Metrics.GapSmall);
+        _headersV2.Add(header);
         _panesV2[category].Children.Add(header);
     }
 
@@ -184,10 +188,11 @@ public sealed partial class SettingsPage
                     SettingsScroll.Reveal(scroller, _panesV2[category], button, animate: true));
         };
         button.LostFocus += (_, _) => PaintRowV2(row);
-        button.Click += (_, _) =>
+        _selectV2[button] = () =>
         {
             if (OwnsSettings && lockReason?.Invoke() is null) select?.Invoke();
         };
+        button.Click += (_, _) => _selectV2[button]();
         PaintRowV2(row);
         return row;
     }
@@ -209,7 +214,9 @@ public sealed partial class SettingsPage
         if (focused && _descriptionV2 is { } description) description.Text = locked ?? row.Description;
     }
 
-    private Button[] VisibleRowsV2() => _panesV2[_categoryV2].Children.OfType<Button>()
+    private Button[] VisibleRowsV2() => VisibleRowsIn(_categoryV2);
+
+    private Button[] VisibleRowsIn(CategoryV2 category) => _panesV2[category].Children.OfType<Button>()
         .Where(button => button.Visibility == Visibility.Visible).ToArray();
 
     private void EnterContentV2()
@@ -221,6 +228,9 @@ public sealed partial class SettingsPage
 
     private bool BackV2()
     {
+#if DEBUG_SERVER
+        if (BackRust()) return true;
+#endif
         if (FocusManager.GetFocusedElement() is Control row && _rowsV2.ContainsKey(row)) FocusTarget(_categoriesV2[_categoryV2].Button);
         else if (Frame.CanGoBack) Frame.GoBack();
         return true;
