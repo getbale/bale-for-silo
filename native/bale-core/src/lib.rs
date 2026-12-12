@@ -74,6 +74,7 @@ pub mod route;
 pub mod saved_servers;
 pub mod seek_watchdog;
 pub mod segment_media;
+pub mod shell_model;
 pub mod skip_markers;
 pub mod smoothness;
 pub mod software_decode;
