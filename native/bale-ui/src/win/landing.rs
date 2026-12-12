@@ -1754,10 +1754,14 @@ fn metadata_line(
     let text_width = |i: usize| -> Result<f32> {
         let t = texts[i];
         if t.is_empty() {
-            Ok(0.0)
-        } else {
-            gfx.advance(&text(t, width))
+            return Ok(0.0);
         }
+        // Its own parts (" · " in the host's text) joined by rule 8, as the boxes are.
+        let parts = t
+            .split(" · ")
+            .map(|part| gfx.advance(&text(part, width)))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(joined_width(&parts, gap, dot_width))
     };
     // The line's parts: its text (when there is one), then the boxes shown.
     let widths = |text: f32, shown: usize| -> Vec<f32> {
@@ -1796,10 +1800,14 @@ fn metadata_line(
     let mut drawn = Vec::new();
     let mut parts = placed.parts.iter().copied();
     if !first.is_empty() {
-        let line = gfx.text(&text(first, room))?;
-        line.place(parts.next().unwrap_or(left), top)?;
-        gfx.shadowed(&line, &art_shades(layout, scale))?;
-        drawn.push(line);
+        let pieces: Vec<&str> = first.split(" · ").collect();
+        drawn.extend(joined_text(
+            gfx,
+            &pieces,
+            text("", room),
+            (parts.next().unwrap_or(left), top),
+            &art_shades(layout, scale),
+        )?);
     }
     for &at in &placed.dots {
         let separator = gfx.text(&text(dot, width))?;
