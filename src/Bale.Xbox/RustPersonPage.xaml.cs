@@ -103,6 +103,9 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus
         var life = _life.Token;
         SendPerson();
         SendHeader();
+        // PM-Grid-1: a person's page opens on its first header control ("All"), as PersonPage; Back from Detail returns
+        // to the card instead (below).
+        if (!entry.Works.HasLoaded) rust.FocusControl(0);
         if (!entry.FiltersLoaded)
         {
             // TvPersonDetailViewModel.kt: audiobook works wait for Settings › General › Show Audiobooks.

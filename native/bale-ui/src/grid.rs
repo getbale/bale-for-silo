@@ -1086,4 +1086,21 @@ mod tests {
         grid.set_body(Body::Buttons(1));
         assert_eq!(grid.focused_card(), None);
     }
+
+    #[test]
+    fn a_page_opened_on_its_first_control_stays_there_when_the_cards_come() {
+        // PM-Grid-1: a person's page opens on "All" while its works load, and keeps it when they arrive.
+        let mut grid = Grid::new(8, 0);
+        grid.set_lead(true);
+        grid.set_body(Body::Nothing);
+        grid.set_controls(3);
+        assert!(grid.focus_control(0));
+        grid.reset(20);
+        grid.set_body(Body::Cards);
+        assert_eq!((grid.in_header(), grid.control()), (true, 0));
+        assert_eq!(grid.focused_card(), None);
+        // Down: the first card.
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert_eq!(grid.focused_card(), Some(0));
+    }
 }
