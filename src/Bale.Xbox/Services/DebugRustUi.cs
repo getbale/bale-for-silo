@@ -100,7 +100,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
     /// <summary>The sign-in pages' events (ABI 17): a control chosen, focus, a field's place.</summary>
-    internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4 }
+    internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4, Picture = 5 }
 
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;

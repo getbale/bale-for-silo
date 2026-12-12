@@ -24,6 +24,7 @@ super::slot::page_slot!(SignInView);
 
 const TERTIARY: u32 = 0xFFC8_CCD2;
 const DESTRUCTIVE_ON_DARK: u32 = 0xFFFF_6B78;
+const DESTRUCTIVE_ON_LIGHT: u32 = 0xFFD2_2F3F;
 /// The buttons' rest fill and the rows' (ui-tokens pill and rest fills).
 const BUTTON_FILL: f32 = 0.10;
 const ROW_FILL: f32 = 0.06;
@@ -65,6 +66,8 @@ pub enum Width {
 pub struct Button {
     pub label: String,
     pub ready: bool,
+    /// Delete profile: destructive ink.
+    pub destructive: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +95,8 @@ pub enum Item {
     Row {
         name: String,
         value: String,
+        /// The row opens something (›); Kids profile doesn't.
+        chevron: bool,
     },
 }
 
@@ -115,10 +120,20 @@ pub struct Card {
     pub text: String,
 }
 
+/// The profile editor's card: the host's picture, the name under it, a button under that (Right of every row).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Side {
+    pub name: String,
+    pub button: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
     pub items: Vec<Placed>,
     pub card: Option<Card>,
+    pub side: Option<Side>,
+    /// The focused row's description on the safe bottom (ProfileEditorPage.Description), destructive for an error.
+    pub description: Option<(String, bool)>,
     /// The column's top in epx as the host's own layout has it (its copy, scrolled with the keyboard up); else centred
     /// between the top bar and the safe bottom.
     pub top: Option<f32>,
@@ -132,6 +147,8 @@ pub enum Event {
     Focus(usize, usize, String),
     /// Where a field is, in epx: x, y, width, height.
     Field(usize, [f32; 4]),
+    /// Where the side card's picture goes, in epx.
+    Picture([f32; 4]),
 }
 
 /// A drawn part for Trueline: id, kind, name, pixels.
@@ -153,6 +170,7 @@ pub struct SignInView {
     marks: Vec<Mark>,
     /// The fields' places as last reported.
     fields: Vec<(usize, [f32; 4])>,
+    picture: Option<[f32; 4]>,
     tops: (f32, f32),
 }
 
@@ -179,6 +197,7 @@ impl SignInView {
             _drawn: Vec::new(),
             marks: Vec::new(),
             fields: Vec::new(),
+            picture: None,
             tops: (0.0, 0.0),
         })
     }
@@ -213,6 +232,7 @@ impl SignInView {
         }
         self.model.set(rows);
         self.model.set_entries(entries);
+        self.model.set_side(self.content.side.is_some());
         self.draw()?;
         if self.focused() != before {
             self.tell();
@@ -223,12 +243,26 @@ impl SignInView {
     /// The focused (item, index).
     pub fn focused(&self) -> Option<(usize, usize)> {
         let (row, index) = self.model.at();
-        self.row_items.get(row).map(|&item| (item, index))
+        self.item_of(row).map(|item| (item, index))
+    }
+
+    /// A focus row's item; the side control is item `items.len()`.
+    fn item_of(&self, row: usize) -> Option<usize> {
+        if row == self.row_items.len() && self.content.side.is_some() {
+            Some(self.content.items.len())
+        } else {
+            self.row_items.get(row).copied()
+        }
     }
 
     /// Puts focus on an item's control.
     pub fn focus(&mut self, item: usize, index: usize) -> Result<()> {
-        if let Some(row) = self.row_items.iter().position(|&k| k == item)
+        let row = if item == self.content.items.len() && self.content.side.is_some() {
+            Some(self.row_items.len())
+        } else {
+            self.row_items.iter().position(|&k| k == item)
+        };
+        if let Some(row) = row
             && self.model.focus(row, index)
         {
             self.draw()?;
@@ -245,7 +279,7 @@ impl SignInView {
                 self.tell();
             }
             Move::Chosen(row, index) => {
-                if let Some(&item) = self.row_items.get(row) {
+                if let Some(item) = self.item_of(row) {
                     self.send(Event::Chosen(item, index));
                 }
             }
@@ -271,6 +305,14 @@ impl SignInView {
     }
 
     fn name_of(&self, item: usize, index: usize) -> String {
+        if item == self.content.items.len() {
+            return self
+                .content
+                .side
+                .as_ref()
+                .map(|s| s.button.clone())
+                .unwrap_or_default();
+        }
         match &self.content.items[item].item {
             Item::Field { button, .. } if index == 1 => {
                 button.as_ref().map(|b| b.name.clone()).unwrap_or_default()
@@ -280,7 +322,7 @@ impl SignInView {
                 .get(index)
                 .map(|b| b.label.clone())
                 .unwrap_or_default(),
-            Item::Row { name, value } => format!("{name}, {value}"),
+            Item::Row { name, value, .. } => format!("{name}, {value}"),
             _ => String::new(),
         }
     }
@@ -565,10 +607,11 @@ impl SignInView {
                     let mut x = 0.0;
                     for (j, button) in buttons.iter().enumerate() {
                         let focused = focus == Some((k, j));
-                        let ink = if focused {
-                            color::FILL_FOCUSED_TEXT
-                        } else {
-                            color::PRIMARY
+                        let ink = match (focused, button.destructive) {
+                            (true, true) => DESTRUCTIVE_ON_LIGHT,
+                            (true, false) => color::FILL_FOCUSED_TEXT,
+                            (false, true) => DESTRUCTIVE_ON_DARK,
+                            (false, false) => color::PRIMARY,
                         };
                         let label = self.gfx.text(&Text {
                             text: &button.label,
@@ -648,7 +691,11 @@ impl SignInView {
                     y += px(layout.caption.line);
                     drawn.push(caption);
                 }
-                Item::Row { name, value } => {
+                Item::Row {
+                    name,
+                    value,
+                    chevron,
+                } => {
                     let focused = focus == Some((k, 0));
                     let w = px(column_w);
                     let pad = px(layout.gap_m);
@@ -690,12 +737,15 @@ impl SignInView {
                         })
                     };
                     let ty = ((height - px(layout.body.line)) / 2.0).round();
-                    let chevron = text("›", Font::Regular, quiet, w)?;
+                    let chevron = text(if *chevron { "›" } else { "" }, Font::Regular, quiet, w)?;
                     let chevron_w = chevron.rect()?[2];
                     let mut right = w - pad - chevron_w;
                     chevron.place(right, ty)?;
                     let value = text(value, Font::Regular, quiet, w / 2.0)?;
-                    right -= px(layout.gap_s) + value.rect()?[2];
+                    if chevron_w > 0.0 {
+                        right -= px(layout.gap_s);
+                    }
+                    right -= value.rect()?[2];
                     value.place(right, ty)?;
                     let (font, ink) = if focused {
                         (Font::Semibold, color::FILL_FOCUSED_TEXT)
@@ -845,6 +895,139 @@ impl SignInView {
                 .push(("card".into(), "panel", "phone card".into(), [x, cy, w, h]));
             drawn.extend([icon, title]);
             drawn.extend(texts);
+        }
+        if let Some(side) = self.content.side.clone() {
+            // ProfileEditorPage: the card over the last three slots; the picture (the host's), the name M under it,
+            // "Change picture" L under that, centred in the card.
+            let w = px(slots(3.0));
+            let h = px(174.0 * u);
+            let x = px(layout.content_right) - w;
+            let cy = ((px(top_bar_bottom) + px(layout.safe_bottom) - h) / 2.0).round();
+            let panel = self.gfx.compositor.CreateContainerVisual()?;
+            panel.SetOffset(point(x, cy))?;
+            let plate = self.gfx.fill(color::PANEL, w, h)?;
+            plate.SetClip(&self.gfx.rounded_clip(w, h, px(layout.dialog_radius))?)?;
+            panel.Children()?.InsertAtTop(&plate)?;
+            let inner = w - 2.0 * px(layout.gap_l);
+            let picture = px(70.0 * u);
+            let name = self.gfx.text(&Text {
+                text: &side.name,
+                font: Font::Semibold,
+                size: layout.heading.size * scale,
+                line: px(layout.heading.line),
+                color: color::PRIMARY,
+                max_width: inner,
+                max_lines: 1,
+                spacing: 0.0,
+            })?;
+            let focused = focus == Some((self.content.items.len(), 0));
+            let ink = if focused {
+                color::FILL_FOCUSED_TEXT
+            } else {
+                color::PRIMARY
+            };
+            let label = self.gfx.text(&Text {
+                text: &side.button,
+                font: Font::Semibold,
+                size: layout.body.size * scale,
+                line: px(layout.body.line),
+                color: ink,
+                max_width: inner,
+                max_lines: 1,
+                spacing: 0.0,
+            })?;
+            let name_h = if side.name.is_empty() {
+                0.0
+            } else {
+                px(layout.gap_m) + px(layout.heading.line)
+            };
+            let total = picture + name_h + px(layout.gap_l) + height;
+            let mut at = ((h - total) / 2.0).round();
+            let picture_x = ((w - picture) / 2.0).round();
+            let place = [
+                (x + picture_x) / scale,
+                (cy + at) / scale,
+                picture / scale,
+                picture / scale,
+            ];
+            if self.picture != Some(place) {
+                self.picture = Some(place);
+                self.send(Event::Picture(place));
+            }
+            at += picture;
+            if !side.name.is_empty() {
+                at += px(layout.gap_m);
+                name.place(((w - name.rect()?[2]) / 2.0).round(), at)?;
+                panel.Children()?.InsertAtTop(&name.visual)?;
+                at += px(layout.heading.line);
+            }
+            at += px(layout.gap_l);
+            let pad = px(layout.gap_m);
+            let bw = pad + label.rect()?[2] + pad;
+            let pill = self.gfx.compositor.CreateContainerVisual()?;
+            let bx = ((w - bw) / 2.0).round();
+            pill.SetOffset(point(bx, at))?;
+            let fill = if focused {
+                color::FILL_FOCUSED
+            } else {
+                color::with_alpha(color::PRIMARY, BUTTON_FILL)
+            };
+            let pill_plate = self.gfx.fill(fill, bw, height)?;
+            pill_plate.SetClip(&self.gfx.rounded_clip(bw, height, height / 2.0)?)?;
+            pill.Children()?.InsertAtTop(&pill_plate)?;
+            if focused {
+                let outline = self.gfx.outline(
+                    bw + 2.0 * reach,
+                    height + 2.0 * reach,
+                    height / 2.0 + reach,
+                    px(layout.focus_line),
+                )?;
+                outline.SetOffset(point(-reach, -reach))?;
+                pill.Children()?.InsertAtTop(&outline)?;
+            }
+            let ly = ((height - px(layout.body.line)) / 2.0).round() - px(layout.label_lift);
+            label.place(pad, ly)?;
+            pill.Children()?.InsertAtTop(&label.visual)?;
+            panel.Children()?.InsertAtTop(&pill)?;
+            root.InsertAtTop(&panel)?;
+            self.marks
+                .push(("card".into(), "panel", "picture card".into(), [x, cy, w, h]));
+            self.marks.push((
+                "card-button".into(),
+                "button",
+                side.button,
+                [x + bx, cy + at, bw, height],
+            ));
+            drawn.extend([name, label]);
+        }
+        if let Some((text, error)) = &self.content.description {
+            // On the safe bottom, the column plus 30u wide, two lines at most (ProfileEditorPage.Description).
+            let description = self.gfx.text(&Text {
+                text,
+                font: Font::Regular,
+                size: layout.caption.size * scale,
+                line: px(layout.caption.line),
+                color: if *error {
+                    DESTRUCTIVE_ON_DARK
+                } else {
+                    color::SECONDARY
+                },
+                max_width: px(column_w + 30.0 * u),
+                max_lines: 2,
+                spacing: 0.0,
+            })?;
+            let r = description.rect()?;
+            let lines = (r[3] / px(layout.caption.line)).round().max(1.0);
+            let dy = px(layout.safe_bottom) - lines * px(layout.caption.line);
+            description.place(px(layout.content_left), dy)?;
+            root.InsertAtTop(&description.visual)?;
+            self.marks.push((
+                "description".into(),
+                "text",
+                "description".into(),
+                [px(layout.content_left), dy, r[2], r[3]],
+            ));
+            drawn.push(description);
         }
         self._drawn = drawn;
         Ok(())

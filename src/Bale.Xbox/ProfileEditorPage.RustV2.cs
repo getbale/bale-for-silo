@@ -1,0 +1,359 @@
+#if DEBUG_SERVER
+using System.Text;
+using System.Text.Json;
+using Bale.Core.Layout;
+using Bale.Xbox.Controls;
+using Bale.Xbox.Services;
+using Windows.ApplicationModel;
+using Windows.Graphics.Display;
+using Windows.UI.Composition;
+using Windows.UI.Core;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
+using Windows.UI.Xaml.Automation.Peers;
+using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Hosting;
+using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
+
+namespace Bale.Xbox;
+
+/// <summary>
+/// The debug switch `rust-profile-editor` (DebugRustProfileEditor): native/bale-ui draws New profile and Edit profile
+/// (the title, the PIN / Kids profile / Maximum rating / Libraries rows, Save and Delete profile, the card with the
+/// name and "Change picture", the description) in a host over the page, with the sign-in pages' view. The name box
+/// and the picture stay XAML, moved onto the places Rust leaves for them; the rest of the XAML page stays built,
+/// invisible, and keeps every action. Loading, the option panels, the PIN pad and the delete dialog stay XAML.
+/// </summary>
+public sealed partial class ProfileEditorPage
+{
+    private RustGridHost? _rustHost;
+    private ContainerVisual? _rustContainer;
+    private DebugRustUi? _rust;
+    // What each Rust item is: the XAML control or button row it stands for, null for text.
+    private readonly List<object?> _rustItems = [];
+    private readonly TranslateTransform _rustNameShift = new(), _rustPictureShift = new();
+    private Windows.Foundation.Rect? _rustNamePlace, _rustPicturePlace;
+    private double? _rustTop;
+    private bool _rustWatching, _rustQueued;
+
+    private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
+
+    private bool RustWanted => DebugRustProfileEditor.Enabled && _active && LoadingTiles.Visibility != Visibility.Visible;
+
+    /// <summary>Opens or closes the Rust page as the switch and the page are now, then sends the page.</summary>
+    private void SyncRust()
+    {
+        WatchRust();
+        if (_rust is { IsOpen: false }) CloseRust();
+        if (!RustWanted)
+        {
+            CloseRust();
+            return;
+        }
+        if (_rust is null)
+        {
+            if (_rustHost is null)
+            {
+                _rustHost = new RustGridHost
+                {
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    IsTabStop = true,
+                    UseSystemFocusVisuals = false,
+                    XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Disabled,
+                };
+                _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+                _rustHost.KeyDown += OnRustKey;
+                _rustHost.KeyUp += (_, e) =>
+                {
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                };
+                _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
+                _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
+                // Under the name box and picture's layout root (EditorLayout comes after it), the panels and dialogs.
+                Root.Children.Insert(Root.Children.IndexOf(EditorLayout), _rustHost);
+                EditorLayout.LayoutUpdated += (_, _) => PlaceRust();
+            }
+            _rustHost.Visibility = Visibility.Visible;
+            var compositor = Window.Current.Compositor;
+            _rustContainer = compositor.CreateContainerVisual();
+            _rust = DebugRustUi.OpenSignIn(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
+                PixelScale, OnRustEvent);
+            if (_rust is null)
+            {
+                CloseRust();
+                return;
+            }
+            ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
+            ShowXaml(false);
+            _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            Application.Current.Suspending += OnRustSuspending;
+            Application.Current.Resuming += OnRustResuming;
+        }
+        SendRust();
+    }
+
+    private void CloseRust()
+    {
+        if (_rustHost is null || _rust is null) return;
+        var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
+        Application.Current.Suspending -= OnRustSuspending;
+        Application.Current.Resuming -= OnRustResuming;
+        ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
+        _rust.Dispose();
+        _rust = null;
+        _rustContainer?.Dispose();
+        _rustContainer = null;
+        _rustHost.Clear();
+        _rustHost.Visibility = Visibility.Collapsed;
+        _rustItems.Clear();
+        _rustNamePlace = _rustPicturePlace = null;
+        _rustTop = null;
+        ShowXaml(true);
+        // Focus that was on the Rust page goes to its XAML twin.
+        if (hadFocus && _active && _lastFocus is { Visibility: Visibility.Visible } twin) twin.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>The XAML page shows (Rust closed) or stays laid out but invisible, but for the name box and picture.</summary>
+    private void ShowXaml(bool show)
+    {
+        var opacity = show ? 1 : 0;
+        foreach (var child in Form.Children)
+            if (!ReferenceEquals(child, NameField)) child.Opacity = opacity;
+        CardName.Opacity = ChangePictureButton.Opacity = Description.Opacity = opacity;
+        Card.Background = show ? PillChrome.Brush(LayoutColors.PanelSurface) : null;
+        _rustNameShift.X = _rustNameShift.Y = _rustPictureShift.X = _rustPictureShift.Y = 0;
+        NameField.RenderTransform = show ? null : _rustNameShift;
+        PictureHost.RenderTransform = show ? null : _rustPictureShift;
+    }
+
+    /// <summary>Sends the page again, once, after the XAML page changed what it shows (a value, the description).</summary>
+    private void WatchRust()
+    {
+        if (_rustWatching) return;
+        _rustWatching = true;
+        void Queue(DependencyObject sender, DependencyProperty property)
+        {
+            if (_rustQueued || (_rust is null && !RustWanted)) return;
+            _rustQueued = true;
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            {
+                _rustQueued = false;
+                SyncRust();
+            });
+        }
+        foreach (var text in new[] { Title, CardName, Description, _pinValue, _kidsValue, _ratingValue, _librariesValue })
+            text.RegisterPropertyChangedCallback(TextBlock.TextProperty, Queue);
+        Description.RegisterPropertyChangedCallback(TextBlock.ForegroundProperty, Queue);
+        foreach (var element in new UIElement[] { DeleteButton, SaveButton, LoadingTiles })
+            element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, Queue);
+        foreach (var button in new[] { SaveButton, ChangePictureButton })
+            button.RegisterPropertyChangedCallback(AutomationProperties.NameProperty, Queue);
+    }
+
+    private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
+
+    private void OnRustResuming(object? sender, object e) => _rust?.Resume();
+
+    private Button[] RustRows => [PinRow, KidsRow, RatingRow, LibrariesRow];
+
+    private Button[] VisibleActions => FormActions.Children.OfType<Button>().Where(b => b.Visibility == Visibility.Visible).ToArray();
+
+    private TextBlock ValueOf(Button row) =>
+        row == PinRow ? _pinValue : row == KidsRow ? _kidsValue : row == RatingRow ? _ratingValue : _librariesValue;
+
+    /// <summary>The page as the XAML page has it now.</summary>
+    private void SendRust()
+    {
+        if (_rust is not { } rust || _rustHost is not { } host) return;
+        host.Title = Title.Text;
+        _rustItems.Clear();
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteStartArray("items");
+            void Item(string kind, string gap, object? control, Action<Utf8JsonWriter> more)
+            {
+                json.WriteStartObject();
+                json.WriteString("kind", kind);
+                json.WriteString("gap", gap);
+                // OnFormPreviewKeyDown: a move up or down lands on a row's first control.
+                if (control is not null) json.WriteNumber("entry", 0);
+                more(json);
+                json.WriteEndObject();
+                _rustItems.Add(control);
+            }
+            Item("title", "", null, j => j.WriteString("text", Title.Text));
+            Item("field", "l", NameBox, j => j.WriteString("name", NameBox.PlaceholderText));
+            foreach (var row in RustRows)
+                Item("row", "s", row, j =>
+                {
+                    j.WriteString("name", AutomationProperties.GetName(row));
+                    j.WriteString("value", ValueOf(row).Text);
+                    if (row == KidsRow) j.WriteBoolean("chevron", false);
+                });
+            Item("buttons", "l", FormActions, j =>
+            {
+                j.WriteStartArray("buttons");
+                foreach (var button in VisibleActions)
+                {
+                    j.WriteStartObject();
+                    // PillButton.Labelled moved the label into its own text block; the button's name keeps it.
+                    j.WriteString("label", AutomationProperties.GetName(button));
+                    j.WriteBoolean("ready", button != SaveButton || !string.IsNullOrWhiteSpace(_form.Name));
+                    if (button == DeleteButton) j.WriteBoolean("destructive", true);
+                    j.WriteEndObject();
+                }
+                j.WriteEndArray();
+            });
+            json.WriteEndArray();
+            json.WriteStartObject("side");
+            json.WriteString("name", CardName.Text);
+            json.WriteString("button", AutomationProperties.GetName(ChangePictureButton));
+            json.WriteEndObject();
+            if (!string.IsNullOrEmpty(Description.Text))
+            {
+                json.WriteStartObject("description");
+                json.WriteString("text", Description.Text);
+                json.WriteBoolean("error", _error is not null);
+                json.WriteEndObject();
+            }
+            if (RustFormTop() is { } top) json.WriteNumber("top", top);
+            json.WriteEndObject();
+        }
+        rust.SetSignIn(Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    /// <summary>The XAML form's first line, in the host's units (null before layout).</summary>
+    private double? RustFormTop()
+    {
+        if (_rustHost is null || Form.ActualHeight <= 0) return null;
+        _rustTop = Math.Round(Form.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + Form.Padding.Top, 2);
+        return _rustTop;
+    }
+
+    private (int Item, int Index)? RustPlace(Control control)
+    {
+        if (ReferenceEquals(control, ChangePictureButton)) return (_rustItems.Count, 0);
+        for (var k = 0; k < _rustItems.Count; k++)
+        {
+            if (ReferenceEquals(_rustItems[k], control)) return (k, 0);
+            if (ReferenceEquals(_rustItems[k], FormActions) && Array.IndexOf(VisibleActions, control) is var j and >= 0) return (k, j);
+        }
+        return null;
+    }
+
+    private Control? RustControl(int item, int index) =>
+        item == _rustItems.Count ? ChangePictureButton
+        : _rustItems.ElementAtOrDefault(item) switch
+        {
+            Control control => control,
+            FlowRow => VisibleActions.ElementAtOrDefault(index),
+            _ => null,
+        };
+
+    /// <summary>Focus that lands on an invisible XAML control moves to the same control on the Rust page.</summary>
+    private void RedirectRustFocus()
+    {
+        if (_rust is not { } rust || _rustHost is not { } host) return;
+        if (FocusManager.GetFocusedElement() is not Control control || ReferenceEquals(control, NameBox)) return;
+        if (RustPlace(control) is not { } place) return;
+        rust.FocusSignIn(place.Item, place.Index);
+        host.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>OnFormPreviewKeyDown's first step: arrows in the name box move on the Rust page.</summary>
+    private bool RustFieldKey(KeyRoutedEventArgs args)
+    {
+        if (_rust is not { } rust || _keyboard.IsVisible || !ReferenceEquals(FocusManager.GetFocusedElement(), NameBox)) return false;
+        if (SettingsInput.VerticalStep(args.Key) == 0 && SettingsInput.HorizontalStep(args.Key) == 0) return false;
+        args.Handled = true;
+        if (rust.Key(args.OriginalKey, down: true, args.KeyStatus.WasKeyDown) == DebugRustUi.KeyReply.LeaveUp)
+            BackBar.FocusFrom(NameBox);
+        return true;
+    }
+
+    private void OnRustKey(object sender, KeyRoutedEventArgs e)
+    {
+        switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
+        {
+            case DebugRustUi.KeyReply.Handled:
+                e.Handled = true;
+                break;
+            case DebugRustUi.KeyReply.LeaveUp:
+                BackBar.FocusFrom(_rustHost!);
+                e.Handled = true;
+                break;
+            // LeaveBack: the page's own Back (OnBack) takes the key; it never saves.
+        }
+    }
+
+    private void OnRustEvent(DebugRustUi.SignInEventKind kind, int first, int second, string text)
+    {
+        if (!_active || _rust is null) return;
+        switch (kind)
+        {
+            case DebugRustUi.SignInEventKind.Field:
+            case DebugRustUi.SignInEventKind.Picture:
+                using (var place = JsonDocument.Parse(text))
+                {
+                    var r = place.RootElement.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+                    var rect = new Windows.Foundation.Rect(r[0], r[1], r[2], r[3]);
+                    if (kind == DebugRustUi.SignInEventKind.Picture) _rustPicturePlace = rect;
+                    else _rustNamePlace = rect;
+                }
+                PlaceRust();
+                break;
+            case DebugRustUi.SignInEventKind.Focus:
+                if (RustControl(first, second) is not { } control) return;
+                // As OnFormGotFocus: the description follows focus, and Left from the card returns here.
+                _lastFocus = control;
+                if (!ReferenceEquals(control, ChangePictureButton)) _lastInColumn = control;
+                ShowDescription();
+                if (ReferenceEquals(control, NameBox)) NameBox.Focus(FocusState.Programmatic);
+                else
+                {
+                    if (_rustHost is { FocusState: FocusState.Unfocused } host) host.Focus(FocusState.Programmatic);
+                    _rustHost?.FocusChanged(-1, text);
+                }
+                break;
+            case DebugRustUi.SignInEventKind.Chosen:
+                if (PinPrompt.IsOpen || DeletePrompt.IsOpen || _options.IsOpen || RustControl(first, second) is not { } chosen) return;
+                if (ReferenceEquals(chosen, NameBox))
+                {
+                    NameBox.Focus(FocusState.Programmatic);
+                    if (!IsBusy) _keyboard.Show();
+                }
+                else if (chosen is Button button && button.IsEnabled)
+                {
+                    // The button's own Click, as a press on the XAML page would raise it (Save saves, Delete asks first).
+                    new ButtonAutomationPeer(button).Invoke();
+                    SyncRust();
+                }
+                break;
+        }
+    }
+
+    /// <summary>Moves the name box and the picture onto their Rust places; the column follows the XAML form's top.</summary>
+    private void PlaceRust()
+    {
+        if (_rust is null || _rustHost is null) return;
+        var before = _rustTop;
+        if (RustFormTop() is { } now && (before is null || Math.Abs(now - before.Value) > 0.5)) SendRust();
+        Move(NameField, _rustNameShift, _rustNamePlace);
+        Move(PictureHost, _rustPictureShift, _rustPicturePlace);
+
+        void Move(FrameworkElement element, TranslateTransform shift, Windows.Foundation.Rect? place)
+        {
+            if (place is not { } to || element.ActualWidth <= 0) return;
+            var at = element.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0));
+            // The picture is centred in its host: line its top-left up with the place's.
+            double x = to.X + (to.Width - element.ActualWidth) / 2 - (at.X - shift.X), y = to.Y - (at.Y - shift.Y);
+            if (Math.Abs(x - shift.X) > 0.5) shift.X = x;
+            if (Math.Abs(y - shift.Y) > 0.5) shift.Y = y;
+        }
+    }
+}
+#endif

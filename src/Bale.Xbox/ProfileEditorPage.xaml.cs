@@ -51,6 +51,9 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     {
         InitializeComponent();
         BuildLayout();
+#if DEBUG_SERVER
+        WatchRust();
+#endif
         AccentGradient.Attach(Root);
         _keyboard = new(ColumnLayout);
         _options = new(Root, ButtonTemplateSource.Template, FocusTarget);
@@ -120,6 +123,9 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     protected override void OnNavigatedFrom(NavigationEventArgs args)
     {
         _active = false;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         _lifetime?.Cancel();
         _pictureDelay.Stop();
         _keyboard.Detach();
@@ -445,6 +451,9 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
 
     public void RestoreFocus()
     {
+#if DEBUG_SERVER
+        SyncRust();
+#endif
         if (_lastFocus is { Visibility: Visibility.Visible } last) FocusTarget(last);
         else FocusTarget(NameBox);
     }

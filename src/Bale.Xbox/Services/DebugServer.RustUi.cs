@@ -28,6 +28,14 @@ internal sealed partial class DebugServer
 
     private const string RustSettingsUsage = "usage: GET /rust-settings or POST /rust-settings?mode={on|off}\n";
 
+    private const string RustProfileEditorUsage = "usage: GET /rust-profile-editor or POST /rust-profile-editor?mode={on|off}\n";
+
+    private static async Task<(string Status, string Body)> RustProfileEditorStatsAsync()
+    {
+        var (status, body) = await RustHomeStatsAsync();
+        return (status, "rust-profile-editor: " + (DebugRustProfileEditor.Enabled ? "on" : "off") + "\n" + body);
+    }
+
     private const string RustSignInUsage = "usage: GET /rust-signin or POST /rust-signin?mode={on|off}\n";
 
     private static async Task<(string Status, string Body)> RustSignInStatsAsync()

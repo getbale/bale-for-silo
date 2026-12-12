@@ -42,7 +42,8 @@ use ui::win::settings::{
 use ui::win::signin::{
     self, Button as SignInButton, Card as SignInCard, Content as SignInContent,
     Event as SignInEvent, Gap as SignInGap, Ink as SignInInk, Item as SignInItem,
-    Placed as SignInPlaced, Round as SignInRound, SignInView, Width as SignInWidth,
+    Placed as SignInPlaced, Round as SignInRound, Side as SignInSide, SignInView,
+    Width as SignInWidth,
 };
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -2769,7 +2770,8 @@ mod profiles_tests {
 /// Opens the sign-in pages (ui-pages.md B.2 item 9; ABI 17) in `container`. It shows nothing until
 /// `bale_ui_signin_set`. `events(kind, first, second, text, length)` on the UI thread: 1 chosen (`first` the item,
 /// `second` the control in a button row, else 0); 3 focus (the same, `text` its name); 4 a field's place (`first` the
-/// item, `text` a JSON array `[x, y, width, height]` in the host's units).
+/// item, `text` a JSON array `[x, y, width, height]` in the host's units). 5 the side card's picture place (`text` as 4); the
+/// side control ("Change picture") is item `items.length`.
 ///
 /// # Safety
 /// As `bale_ui_open`; `events` stays callable until the page is closed.
@@ -2829,6 +2831,7 @@ fn deliver_signin(handle: u64, events: Events, event: SignInEvent) {
             0,
             format!("[{},{},{},{}]", r[0], r[1], r[2], r[3]),
         ),
+        SignInEvent::Picture(r) => (5, -1, 0, format!("[{},{},{},{}]", r[0], r[1], r[2], r[3])),
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -2926,6 +2929,10 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
                     .map(|b| SignInButton {
                         label: string(b, "label"),
                         ready: b.get("ready").and_then(Value::as_bool).unwrap_or(true),
+                        destructive: b
+                            .get("destructive")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
                     })
                     .collect(),
             ),
@@ -2933,6 +2940,7 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
             "row" => SignInItem::Row {
                 name: string(v, "name"),
                 value: string(v, "value"),
+                chevron: v.get("chevron").and_then(Value::as_bool).unwrap_or(true),
             },
             _ => return None,
         };
@@ -2956,7 +2964,26 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
             text: string(c, "text"),
         });
     let top = value.get("top").and_then(Value::as_f64).map(|t| t as f32);
-    Some(SignInContent { items, card, top })
+    let side = value
+        .get("side")
+        .filter(|s| s.is_object())
+        .map(|s| SignInSide {
+            name: string(s, "name"),
+            button: string(s, "button"),
+        });
+    let description = value.get("description").filter(|d| d.is_object()).map(|d| {
+        (
+            string(d, "text"),
+            d.get("error").and_then(Value::as_bool).unwrap_or(false),
+        )
+    });
+    Some(SignInContent {
+        items,
+        card,
+        side,
+        description,
+        top,
+    })
 }
 
 #[cfg(test)]
@@ -2982,11 +3009,13 @@ mod signin_tests {
             SignInItem::Buttons(vec![
                 SignInButton {
                     label: "Connect".into(),
-                    ready: false
+                    ready: false,
+                    destructive: false
                 },
                 SignInButton {
                     label: "Advanced".into(),
-                    ready: true
+                    ready: true,
+                    destructive: false
                 }
             ])
         );
