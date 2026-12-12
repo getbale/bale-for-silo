@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 5;
+    private const uint ExpectedAbi = 6;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -21,6 +21,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_key(ulong handle, int key, int isDown, int isRepeat);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_focus(ulong handle, int focused);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_set_accent(ulong handle, uint argb);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_suspend(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resume(ulong handle);
@@ -149,7 +150,10 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 Log.Info($"Rust UI: open failed 0x{unchecked((uint)hr):X8}");
                 return null;
             }
-            return Current = new DebugRustUi(handle);
+            Current = new DebugRustUi(handle);
+            HookAccent();
+            Current.SendAccent();
+            return Current;
         }
         catch (Exception ex)
         {
@@ -163,6 +167,35 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             if (nativeCompositor != 0) Marshal.Release(nativeCompositor);
         }
     }
+
+    private static Windows.UI.ViewManagement.AccessibilitySettings? _accessibility;
+
+    /// <summary>
+    /// Once: the open page follows the viewer's accent (ProfileAccent: Settings › Appearance › Accent colour) and high
+    /// contrast's system colour (ui-tokens "Xbox high contrast on"), as ShellPage's top-bar mark does.
+    /// </summary>
+    private static void HookAccent()
+    {
+        if (_accessibility is not null) return;
+        _accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
+        var dispatcher = Windows.UI.Core.CoreWindow.GetForCurrentThread()?.Dispatcher;
+        _accessibility.HighContrastChanged += (_, _) =>
+            _ = dispatcher?.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => Current?.SendAccent());
+        ProfileAccent.Changed += () => Current?.SendAccent();
+    }
+
+    /// <summary>The accent ARGB the XAML pages draw with now.</summary>
+    internal static uint AccentArgb()
+    {
+        if (_accessibility?.HighContrast == true)
+        {
+            var c = new Windows.UI.ViewManagement.UISettings().UIElementColor(Windows.UI.ViewManagement.UIElementType.WindowText);
+            return (uint)c.A << 24 | (uint)c.R << 16 | (uint)c.G << 8 | c.B;
+        }
+        return ProfileAccent.Mark;
+    }
+
+    private void SendAccent() => Check("accent", bale_ui_set_accent(_handle, AccentArgb()));
 
     /// <summary>A failure (the page is gone) reads as <see cref="KeyReply.NotHandled"/>, so that Back still leaves.</summary>
     internal KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
