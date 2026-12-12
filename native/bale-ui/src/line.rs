@@ -46,6 +46,12 @@ pub fn joined_width(widths: &[f32], gap: f32, dot: f32) -> f32 {
     join(0.0, widths, gap, dot).width
 }
 
+/// Whether text laid out untrimmed (`width` its advance, `lines` its line count) is cut by its box: then it ends in an
+/// ellipsis; text that fits never gets one (a caption, the hero's lines).
+pub fn is_cut(width: f32, lines: u32, max_width: f32, max_lines: u32) -> bool {
+    lines > max_lines || width > max_width
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,6 +75,16 @@ mod tests {
         assert_eq!(line.dots[1] - (line.parts[1] + 22.0), 6.0);
         assert_eq!(line.parts[2] - (line.dots[1] + 4.0), 6.0);
         assert_eq!(line.width, 104.0 + 25.0 - 10.0);
+    }
+
+    #[test]
+    fn a_long_caption_is_cut_and_a_short_one_is_not() {
+        // "The Snail and the Whale" on a 92.5 epx poster at 1080p: one line, about 230 px against 185.
+        assert!(is_cut(230.0, 1, 185.0, 1));
+        assert!(!is_cut(120.0, 1, 185.0, 1));
+        assert!(!is_cut(185.0, 1, 185.0, 1));
+        // A synopsis that needs a third line is cut even when each line fits its width.
+        assert!(is_cut(500.0, 3, 540.0, 2));
     }
 
     #[test]

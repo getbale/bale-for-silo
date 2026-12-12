@@ -108,14 +108,23 @@ impl TextEngine {
                     all,
                 )?;
             }
+            // Measured untrimmed (trimmed metrics report the cut width, so a cut line looked as if it fit): text
+            // that fits gets no ellipsis, not even one a rounding of its last line's box would add to text ending in
+            // its own "..."; text that is cut, by its lines or sideways, keeps the format's ellipsis.
+            let mut trimming = DWRITE_TRIMMING::default();
+            let mut sign = None;
+            format.GetTrimming(&mut trimming, &mut sign)?;
+            layout.SetTrimming(&DWRITE_TRIMMING::default(), None)?;
             layout.GetMetrics(&mut metrics)?;
-            // A line that is cut sideways (no wrap) counts as cut too, so it keeps its ellipsis.
-            if metrics.lineCount <= text.max_lines
-                && metrics.widthIncludingTrailingWhitespace <= text.max_width
-            {
-                // It fits: no ellipsis, not even one a rounding of the last line's box would add to text that ends in
-                // its own "...".
-                layout.SetTrimming(&DWRITE_TRIMMING::default(), None)?;
+            if crate::line::is_cut(
+                metrics.widthIncludingTrailingWhitespace,
+                metrics.lineCount,
+                text.max_width,
+                text.max_lines,
+            ) {
+                layout.SetTrimming(&trimming, sign.as_ref())?;
+                layout.GetMetrics(&mut metrics)?;
+            } else {
                 layout.SetMaxHeight(max_height + text.line)?;
             }
             layout
