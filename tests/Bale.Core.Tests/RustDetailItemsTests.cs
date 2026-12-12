@@ -88,4 +88,22 @@ public class RustDetailItemsTests
         Assert.Null(RustDetailItems.FocusOf(["related"], [Posters("r", 1)], ("related", 1)));
         Assert.Null(RustDetailItems.FocusOf(["related"], [Posters("r", 3)], null));
     }
+
+    [Fact]
+    public void TheDetailsFactsAreOneStopWithTheirRowsAndNoCards()
+    {
+        var facts = new RustDetailSection("Details", null, "facts", Array.Empty<RustGridItem>(), Array.Empty<string>(),
+            [new DetailFact("Director", "A"), new DetailFact("Studio", "B")]);
+        Assert.Equal(1, facts.Stops);
+        Assert.Equal(0, (facts with { Facts = [] }).Stops);
+        Assert.Equal((1, 0), RustDetailItems.FocusOf(["related", "details"], [Posters("r", 3), facts], ("details", 0)));
+        Assert.Null(RustDetailItems.FocusOf(["details"], [facts], ("details", 1)));
+        var hero = RustDetailItems.Hero(Movie(), "");
+        using var doc = JsonDocument.Parse(RustDetailItems.Json(hero, [], [facts], null, CardOverlayPreset.Classic));
+        var section = doc.RootElement.GetProperty("sections")[0];
+        Assert.Equal("facts", section.GetProperty("shape").GetString());
+        Assert.Equal(0, section.GetProperty("cards").GetArrayLength());
+        Assert.Equal("Studio", section.GetProperty("facts")[1].GetProperty("label").GetString());
+        Assert.Equal("B", section.GetProperty("facts")[1].GetProperty("value").GetString());
+    }
 }

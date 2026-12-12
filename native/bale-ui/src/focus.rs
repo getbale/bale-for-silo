@@ -31,6 +31,8 @@ pub struct Page {
     rails: Vec<Rail>,
     /// Each row's heading line, as a page offset: the offset that puts the row on the first-row line.
     tops: Vec<f32>,
+    /// Each row's height and the gap after it: how far it travels when it swaps out.
+    steps: Vec<f32>,
     row: usize,
     zone: Zone,
     tab: usize,
@@ -52,6 +54,7 @@ impl Page {
         Self {
             rails: rows.iter().map(|&(s, n, _)| Rail::new(s, n)).collect(),
             tops,
+            steps: rows.iter().map(|&(_, _, height)| height).collect(),
             row: 0,
             zone: Zone::Rows,
             tab: selected_tab,
@@ -94,6 +97,17 @@ impl Page {
     /// The card the hero describes: the focused one, or the one focus returns to from the bar.
     pub fn hero(&self) -> (usize, usize) {
         (self.row, self.rails[self.row].focus())
+    }
+
+    /// Row `row`'s rest from the first-row line and its opacity: the rails swap in place around the focused one
+    /// (B.1, [`crate::stack`]).
+    pub fn rest(&self, row: usize) -> crate::stack::Rest {
+        crate::stack::rest(
+            row,
+            self.row,
+            self.steps.get(row).copied().unwrap_or(0.0),
+            None,
+        )
     }
 
     /// Row `row`'s heading line, in page coordinates.

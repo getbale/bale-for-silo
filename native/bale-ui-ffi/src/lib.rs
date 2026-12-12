@@ -99,7 +99,8 @@
 //! - `bale_ui_detail_set(handle, json, section, column)`: `{"badge_style": {...} | null, "hero": {as a landing card's},
 //!   "actions": [{"kind": "play" | "restart" | "trailer" | "watchlist" | "more", "label", "detail" (Resume's time
 //!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"title", "count"
-//!   (text, or null), "shape": "cast" | "poster" | "wide", "cards": [grid items, cast cards with "role"]}]}`. Focus
+//!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [grid items, cast cards with "role"],
+//!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards)}]}`. Focus
 //!   goes to card (`section`, `column`) when both are 0 or more, else stays where it was (first: the action row).
 //! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and
 //!   the button `label`).

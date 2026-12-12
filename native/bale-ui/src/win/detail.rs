@@ -86,6 +86,8 @@ pub enum SectionShape {
     Poster,
     Wide,
     Cast,
+    /// The Details facts (label and value rows): a block, not a rail.
+    Facts,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -105,6 +107,19 @@ pub struct Section {
     pub count: Option<String>,
     pub shape: SectionShape,
     pub cards: Vec<SectionCard>,
+    /// [`SectionShape::Facts`]: the rows, label and value.
+    pub facts: Vec<(String, String)>,
+}
+
+impl Section {
+    /// Its focus stops: the cards, or the facts block as one.
+    fn stops(&self) -> usize {
+        if self.shape == SectionShape::Facts {
+            usize::from(!self.facts.is_empty())
+        } else {
+            self.cards.len()
+        }
+    }
 }
 
 /// Everything the page shows of a title.
@@ -224,8 +239,9 @@ struct SectionView {
     count: Option<Drawn>,
     cards: BTreeMap<usize, CardKind>,
     focused: Option<usize>,
-    /// Whole at rest above the safe bottom (decisions #21: rows show whole or not at all); None before the first rest.
-    shown: Option<bool>,
+    /// The facts block's focus highlight (one stop), and its rows' drawings.
+    glow: Option<Sprite>,
+    _facts: Vec<Drawn>,
 }
 
 /// One drawn button of the action row, its box in pixels in the page.
@@ -300,20 +316,77 @@ impl Drop for DetailView {
 
 fn slots(layout: &Layout, shape: SectionShape) -> &Slots {
     match shape {
-        SectionShape::Poster => &layout.poster,
+        SectionShape::Poster | SectionShape::Facts => &layout.poster,
         SectionShape::Wide => &layout.wide,
         SectionShape::Cast => &layout.cast,
     }
 }
 
-/// A section's height from its heading to the end of its captions (cast: the role line too).
-fn section_height(layout: &Layout, shape: SectionShape) -> f32 {
-    let row = layout.row_height(slots(layout, shape));
-    if shape == SectionShape::Cast {
-        row + layout.caption.line
-    } else {
-        row
+/// A section's height from its heading to the end of its captions (cast: the role line too), or of its last fact.
+fn section_height(gfx: &Graphics, layout: &Layout, section: &Section) -> f32 {
+    match section.shape {
+        SectionShape::Facts => {
+            let rows: f32 = section
+                .facts
+                .iter()
+                .map(|(label, value)| fact_row(gfx, layout, label, value))
+                .sum();
+            layout.heading.line + layout.gap_m + rows
+        }
+        SectionShape::Cast => layout.row_height(&layout.cast) + layout.caption.line,
+        shape => layout.row_height(slots(layout, shape)),
     }
+}
+
+/// The Details facts (DetailPage.xaml's Details list, Skyline SkylineDetailFact*): each row a label column (caption,
+/// bold, upper case, spaced, white 70 %) and the value (body, primary), both wrapping, the gap S above and below,
+/// a hairline between rows; the list half the content wide.
+const FACT_LABEL_WIDTH: f32 = 140.0;
+const FACT_LABEL_SPACING: f32 = 0.071;
+const FACT_LABEL_INK: f32 = 0.7;
+type Sprite = windows::UI::Composition::SpriteVisual;
+
+const FACT_LINES: u32 = 4;
+
+fn fact_value_width(layout: &Layout) -> f32 {
+    layout.synopsis_width - FACT_LABEL_WIDTH - layout.gap_m
+}
+
+fn fact_texts<'a>(
+    layout: &Layout,
+    scale: f32,
+    label: &'a str,
+    value: &'a str,
+) -> (Text<'a>, Text<'a>) {
+    let label_text = Text {
+        text: label,
+        font: Font::Bold,
+        size: layout.caption.size * scale,
+        line: (layout.caption.line * scale).round(),
+        color: color::with_alpha(color::PRIMARY, FACT_LABEL_INK),
+        max_width: (FACT_LABEL_WIDTH * scale).round(),
+        max_lines: FACT_LINES,
+        spacing: layout.caption.size * scale * FACT_LABEL_SPACING,
+    };
+    let value_text = Text {
+        text: value,
+        font: Font::Regular,
+        size: layout.body.size * scale,
+        line: (layout.body.line * scale).round(),
+        color: color::PRIMARY,
+        max_width: (fact_value_width(layout) * scale).round(),
+        max_lines: FACT_LINES,
+        spacing: 0.0,
+    };
+    (label_text, value_text)
+}
+
+/// One fact row's height, in epx: its taller column and the gap S above and below.
+fn fact_row(gfx: &Graphics, layout: &Layout, label: &str, value: &str) -> f32 {
+    let upper = label.to_uppercase();
+    let (l, v) = fact_texts(layout, 1.0, &upper, value);
+    let lines = |t: &Text| gfx.text_height(t).unwrap_or(t.line);
+    lines(&l).max(lines(&v)) + 2.0 * layout.gap_s
 }
 
 impl DetailView {
@@ -344,7 +417,10 @@ impl DetailView {
             events,
             page: Page::default(),
             state: State::Loading,
-            model: Detail::new(layout.safe_bottom - layout.first_row_line),
+            model: Detail::new(
+                layout.safe_bottom - layout.first_row_line,
+                layout.first_row_line - layout.logo.top,
+            ),
             active: true,
             root: root.clone(),
             window,
@@ -415,10 +491,15 @@ impl DetailView {
             .sections
             .iter()
             .map(|s| ModelSection {
-                slots: slots(&layout, s.shape).count,
-                count: s.cards.len(),
-                height: section_height(&layout, s.shape),
+                slots: if s.shape == SectionShape::Facts {
+                    1
+                } else {
+                    slots(&layout, s.shape).count
+                },
+                count: s.stops(),
+                height: section_height(&self.gfx, &layout, s),
                 gap: layout.gap_l,
+                block: s.shape == SectionShape::Facts,
             })
             .collect();
         self.model.set_sections(&sections);
@@ -1039,7 +1120,7 @@ impl DetailView {
         let px = |epx: f32| (epx * scale).round();
         let gfx = &self.gfx;
         for (index, data) in self.page.sections.iter().enumerate() {
-            if data.cards.is_empty() {
+            if data.stops() == 0 {
                 continue;
             }
             let slots = slots(&layout, data.shape);
@@ -1047,7 +1128,7 @@ impl DetailView {
                 let view = section_view(gfx, &layout, scale, data, slots)?;
                 view.visual.SetOffset(point(
                     0.0,
-                    px(layout.first_row_line + self.model.top(index)),
+                    px(layout.first_row_line + self.model.rest(index).y),
                 ))?;
                 scene.sections.Children()?.InsertAtTop(&view.visual)?;
                 scene.views.insert(index, view);
@@ -1105,19 +1186,26 @@ impl DetailView {
                 } else {
                     view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
                 }
-                let rest = layout.first_row_line + model.top(index) - model.offset();
-                let whole = rest + section_height(&layout, sections[index].shape)
-                    <= layout.safe_bottom + 0.01;
-                if view.shown != Some(whole) {
-                    let to = if whole { 1.0 } else { 0.0 };
-                    if animate && view.shown.is_some() {
-                        motion.fade(&view.visual.cast()?, to, timing::SCROLL)?;
-                    } else {
-                        view.visual.SetOpacity(to)?;
-                    }
-                    view.shown = Some(whole);
+                // B.1 rails swap in place: every view retargets from where it is (FR-6/FR-7).
+                let rest = model.rest(index);
+                let at = px(layout.first_row_line + rest.y);
+                if animate {
+                    let visual = view.visual.cast::<Visual>()?;
+                    motion.slide_y(&visual, at, timing::SCROLL)?;
+                    motion.fade(&visual, rest.opacity, timing::SCROLL)?;
+                } else {
+                    view.visual.SetOffset(point(0.0, at))?;
+                    view.visual.SetOpacity(rest.opacity)?;
                 }
                 let focused = model.card().filter(|c| active && c.0 == index).map(|c| c.1);
+                if let Some(glow) = &view.glow {
+                    if view.focused != focused {
+                        let to = if focused.is_some() { 1.0 } else { 0.0 };
+                        motion.fade(&glow.cast()?, to, timing::FOCUS)?;
+                        view.focused = focused;
+                    }
+                    continue;
+                }
                 if view.focused != focused {
                     if let Some(card) = view.focused.and_then(|old| view.cards.get(&old)) {
                         set_card_focus(gfx, motion, card, false)?;
@@ -1420,9 +1508,15 @@ impl DetailView {
         for (&index, view) in &scene.views {
             let section = &self.page.sections[index];
             let slots = slots(layout, section.shape);
-            let y = layout.first_row_line + self.model.top(index) - scroll;
-            let row_box = Rect::new(0.0, y, size.0, section_height(layout, section.shape));
-            if !row_box.meets(shown) || view.shown == Some(false) {
+            // Rail mode: only the shown rail (B.1 rails swap in place); on a large block, it and the rail it follows.
+            let rest = self.model.rest(index);
+            if rest.opacity == 0.0 {
+                continue;
+            }
+            let y = layout.first_row_line + rest.y - scroll;
+            let height = section_height(&self.gfx, layout, section);
+            let row_box = Rect::new(0.0, y, size.0, height);
+            if !row_box.meets(shown) {
                 continue;
             }
             let id = format!("row{index}");
@@ -1455,6 +1549,23 @@ impl DetailView {
                     .with("level", format!("{id}-heading"))
                     .with("ink", true),
                 );
+            }
+            if section.shape == SectionShape::Facts {
+                let top = layout.heading.line + layout.gap_m;
+                let block = Rect::new(
+                    layout.content_left,
+                    y + top,
+                    layout.synopsis_width,
+                    height - top,
+                );
+                let mut item = Item::new(format!("{id}-facts"), "block", "details facts", block)
+                    .with("in", id.as_str())
+                    .with("edge", "left");
+                if view.focused.is_some() && self.active {
+                    item = item.with("focused", true);
+                }
+                screen.push(item);
+                continue;
             }
             let first = self.model.rail(index).first() as f32 * slots.pitch;
             for (&column, card) in &view.cards {
@@ -1609,6 +1720,19 @@ fn section_view(
     let strip = gfx.compositor.CreateContainerVisual()?;
     visual.Children()?.InsertAtTop(&strip)?;
     let rings = Rings::new(gfx, &strip, layout, scale, slots)?;
+    let (glow, facts) = if data.shape == SectionShape::Facts {
+        let (glow, hairlines, facts) = facts_block(gfx, layout, scale, &data.facts)?;
+        visual.Children()?.InsertAtBottom(&glow)?;
+        for line in &hairlines {
+            visual.Children()?.InsertAtTop(line)?;
+        }
+        for drawn in &facts {
+            visual.Children()?.InsertAtTop(&drawn.visual)?;
+        }
+        (Some(glow), facts)
+    } else {
+        (None, Vec::new())
+    };
     Ok(SectionView {
         visual,
         strip,
@@ -1617,9 +1741,58 @@ fn section_view(
         count,
         cards: BTreeMap::new(),
         focused: None,
-        shown: None,
+        glow,
+        _facts: facts,
     })
 }
+
+/// The facts rows under the heading (the gap M between), their hairlines, and the block's focus highlight around
+/// them: white 6 %, the synopsis highlight's corner, padded M across and S down (C#: 20 and 12), hidden at rest.
+fn facts_block(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    facts: &[(String, String)],
+) -> Result<(Sprite, Vec<Sprite>, Vec<Drawn>)> {
+    let px = |epx: f32| (epx * scale).round();
+    let left = layout.content_left;
+    let top = layout.heading.line + layout.gap_m;
+    let mut y = top;
+    let mut drawn = Vec::new();
+    let mut hairlines = Vec::new();
+    for (k, (label, value)) in facts.iter().enumerate() {
+        let row = fact_row(gfx, layout, label, value);
+        if k > 0 {
+            let line = gfx.fill(FACT_HAIRLINE, px(layout.synopsis_width), 1.0)?;
+            line.SetOffset(point(px(left), px(y)))?;
+            hairlines.push(line);
+        }
+        let upper = label.to_uppercase();
+        let (l, v) = fact_texts(layout, scale, &upper, value);
+        let label = gfx.text(&l)?;
+        label.place(px(left), px(y + layout.gap_s))?;
+        let value = gfx.text(&v)?;
+        value.place(
+            px(left + FACT_LABEL_WIDTH + layout.gap_m),
+            px(y + layout.gap_s),
+        )?;
+        drawn.extend([label, value]);
+        y += row;
+    }
+    let (pad_x, pad_y) = (layout.gap_m, layout.gap_s);
+    let (w, h) = (
+        px(layout.synopsis_width + 2.0 * pad_x),
+        px(y - top + 2.0 * pad_y),
+    );
+    let glow = gfx.fill(color::FILL_REST, w, h)?;
+    glow.SetClip(&gfx.rounded_clip(w, h, px(SYNOPSIS_GLOW_RADIUS))?)?;
+    glow.SetOffset(point(px(left - pad_x), px(top - pad_y)))?;
+    glow.SetOpacity(0.0)?;
+    Ok((glow, hairlines, drawn))
+}
+
+/// The hairline between fact rows (Skyline's divider brush: white 10 %).
+const FACT_HAIRLINE: u32 = 0x1AFF_FFFF;
 
 /// A cast card (ui-layout-gen.py `movie`): the circle, then the name (body) and the role (caption, quaternary) centred
 /// on the photo, each at most the poster slot's width, one line each.

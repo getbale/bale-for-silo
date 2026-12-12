@@ -212,6 +212,11 @@ impl Graphics {
         Ok(self.text.layout(&whole)?.1 as f32)
     }
 
+    /// How tall `text` is set in its width and lines, in pixels (its lines times their height).
+    pub fn text_height(&self, text: &Text) -> Result<f32> {
+        Ok(self.text.layout(text)?.2 as f32)
+    }
+
     /// `text`'s typeset advance on one line, trailing spaces included.
     pub fn advance(&self, text: &Text) -> Result<f32> {
         self.text.advance(text)

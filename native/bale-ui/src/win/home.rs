@@ -462,7 +462,11 @@ impl HomeView {
         for (&row, view) in &scene.rows {
             let data = &self.content.rows[row];
             let slots = slots(layout, data.shape);
-            let top = layout.first_row_line + page.top(row) - page.offset();
+            let rest = page.rest(row);
+            if rest.opacity == 0.0 {
+                continue;
+            }
+            let top = layout.first_row_line + rest.y;
             let height = layout.row_height(slots);
             let place = frame(layout.content_left, top, full, height);
             tree.add(ROOT, row_id(row), Role::List, &data.title, place);
@@ -861,14 +865,10 @@ impl HomeView {
         let (active, searching) = (self.active, self.searching);
         let (layout, scale) = (scene.layout, scene.scale);
         let px = |epx: f32| (epx * scale).round();
-        let y = px(layout.first_row_line - page.offset());
-        if !animate {
-            scene.rows_scroll.SetOffset(point(0.0, y))?;
-        }
+        // B.1 rails swap in place: the stack stays on the first-row line, each row slides and fades to its rest.
+        let y = px(layout.first_row_line);
+        scene.rows_scroll.SetOffset(point(0.0, y))?;
         let mut start = || -> Result<()> {
-            if animate {
-                motion.slide_y(&scene.rows_scroll.cast::<Visual>()?, y, timing::SCROLL)?;
-            }
             for (&row, view) in &mut scene.rows {
                 let shape = content.rows[row].shape;
                 let x = -px(rail_offset(&layout, page, row, shape));
@@ -876,6 +876,15 @@ impl HomeView {
                     motion.slide_x(&view.strip.cast()?, x, timing::SCROLL)?;
                 } else {
                     view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
+                }
+                let rest = page.rest(row);
+                if animate {
+                    let visual = view.visual.cast::<Visual>()?;
+                    motion.slide_y(&visual, px(rest.y), timing::SCROLL)?;
+                    motion.fade(&visual, rest.opacity, timing::SCROLL)?;
+                } else {
+                    view.visual.SetOffset(point(0.0, px(rest.y)))?;
+                    view.visual.SetOpacity(rest.opacity)?;
                 }
                 let focused = page
                     .card()
@@ -919,7 +928,9 @@ impl HomeView {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     let view = RowView::new(gfx, &layout, scale, &data.title, slots)?;
-                    view.visual.SetOffset(point(0.0, px(page.top(row))))?;
+                    let rest = page.rest(row);
+                    view.visual.SetOffset(point(0.0, px(rest.y)))?;
+                    view.visual.SetOpacity(rest.opacity)?;
                     let x = -px(rail_offset(&layout, page, row, data.shape));
                     view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
                     scene.rows_scroll.Children()?.InsertAtTop(&view.visual)?;

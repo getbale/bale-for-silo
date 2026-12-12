@@ -8,9 +8,11 @@
 //! - TB-9: Up from the page's first zone (the synopsis, else the actions) goes to the host's back bar.
 //! - PM-Detail-Actions: Left/Right move along the action row and stop at its ends; the focused action is the expanded
 //!   one, and the remembered action comes back expanded.
-//! - PM-Detail-Scroll: the focused section's heading rests on the first-row line; one taller than the room from that
-//!   line to the safe bottom rests with its bottom on the safe bottom. The synopsis and the actions are the page's
-//!   entry position. Never centred.
+//! - Rails swap in place (B.1, decisions #24, provisional; [`crate::stack`]): the info box stays and one rail shows,
+//!   on the first-row line, the remembered one while focus is above the rails. A large block that is not a rail (the
+//!   Details facts, or a section taller than the room under the info box) scrolls the page up instead, the info box
+//!   leaving with it: its top on the info box's top, or its bottom on the safe bottom when it is taller than that
+//!   space. Up from it brings the page back to the rails. Never centred.
 //! - Back is the host's (BK-1).
 
 use crate::input::Action;
@@ -51,6 +53,8 @@ pub struct Section {
     pub count: usize,
     pub height: f32,
     pub gap: f32,
+    /// A block, not a rail (the Details facts): one stop, and it scrolls the page.
+    pub block: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -60,27 +64,28 @@ pub struct Detail {
     action: usize,
     sections: Vec<Section>,
     rails: Vec<Rail>,
-    /// Each section's heading line, as a page offset from the first section's.
-    tops: Vec<f32>,
     row: usize,
     zone: Zone,
     /// From the first-row line to the safe bottom.
     room: f32,
+    /// From the info box's top (the logo's) to the first-row line: how far a large block's page goes up past the rails.
+    lift: f32,
 }
 
 impl Detail {
-    /// A page whose sections have `room` from the first-row line to the safe bottom; focus on the first action.
-    pub fn new(room: f32) -> Self {
+    /// A page whose sections have `room` from the first-row line to the safe bottom, and `lift` from the info box's top
+    /// to that line; focus on the first action.
+    pub fn new(room: f32, lift: f32) -> Self {
         Self {
             synopsis: false,
             actions: 0,
             action: 0,
             sections: Vec::new(),
             rails: Vec::new(),
-            tops: Vec::new(),
             row: 0,
             zone: Zone::Actions,
             room,
+            lift,
         }
     }
 
@@ -115,14 +120,6 @@ impl Detail {
             .map(|(i, s)| match old.get(i) {
                 Some(&(count, rail)) if count == s.count => rail,
                 _ => Rail::new(s.slots, s.count),
-            })
-            .collect();
-        self.tops = sections
-            .iter()
-            .scan(0.0, |top, s| {
-                let at = *top;
-                *top += s.height + s.gap;
-                Some(at)
             })
             .collect();
         self.sections = sections.to_vec();
@@ -176,23 +173,72 @@ impl Detail {
             .flatten()
     }
 
-    /// Section `section`'s heading line, as a page offset from the first section's.
-    pub fn top(&self, section: usize) -> f32 {
-        self.tops[section]
+    /// A large block, not a rail: the Details facts, or a section taller than the room under the info box.
+    pub fn large(&self, section: usize) -> bool {
+        self.sections
+            .get(section)
+            .is_some_and(|s| s.block || s.height > self.room)
     }
 
-    /// The page's scroll target (PM-Detail-Scroll): 0 at the synopsis and the actions; else the focused section's
-    /// heading on the first-row line, or its bottom on the safe bottom when it is taller than the room.
-    pub fn offset(&self) -> f32 {
-        if self.zone != Zone::Sections {
+    /// How far a section travels when it swaps out, or how far the next one starts below it: its height and gap.
+    pub fn step(&self, section: usize) -> f32 {
+        self.sections.get(section).map_or(0.0, |s| s.height + s.gap)
+    }
+
+    /// Section `section`'s heading line at rest, from the first-row line before the page scrolls: 0 for a rail (it
+    /// swaps in place); a large block sits under what shows before it (the rail it follows, or the block before it).
+    pub fn top(&self, section: usize) -> f32 {
+        if !self.large(section) {
             return 0.0;
         }
-        let (top, height) = (self.tops[self.row], self.sections[self.row].height);
-        if height > self.room {
+        match self.shown_before(section) {
+            Some(before) => self.top(before) + self.step(before),
+            None => 0.0,
+        }
+    }
+
+    /// The page's scroll target: 0 while the rails show (they swap in place); a focused large block's top on the info
+    /// box's top, or its bottom on the safe bottom when it is taller than that space.
+    pub fn offset(&self) -> f32 {
+        if self.zone != Zone::Sections || !self.large(self.row) {
+            return 0.0;
+        }
+        let (top, height) = (self.top(self.row), self.sections[self.row].height);
+        if height > self.room + self.lift {
             top + height - self.room
         } else {
-            top
+            top + self.lift
         }
+    }
+
+    /// The rail that stays in place while a large block after it has focus (it leaves with the page).
+    pub fn held(&self) -> Option<usize> {
+        if self.zone != Zone::Sections || !self.large(self.row) {
+            return None;
+        }
+        self.shown_before(self.row).filter(|&s| !self.large(s))
+    }
+
+    /// Where section `section` rests from the first-row line, before the page scrolls, and its opacity: the rails swap
+    /// in place around the focused (or remembered) one; a large block shows only while it has focus.
+    pub fn rest(&self, section: usize) -> crate::stack::Rest {
+        let focused = self.row;
+        if self.large(section) {
+            let on = self.zone == Zone::Sections && focused == section;
+            let below = if on { 0.0 } else { self.step(section) };
+            return crate::stack::Rest {
+                y: self.top(section) + below,
+                opacity: if on { 1.0 } else { 0.0 },
+            };
+        }
+        crate::stack::rest(section, focused, self.step(section), self.held())
+    }
+
+    /// The section with cards before `section`.
+    fn shown_before(&self, section: usize) -> Option<usize> {
+        section
+            .checked_sub(1)
+            .and_then(|from| self.next_with_cards(from, -1))
     }
 
     /// Puts focus on an action without a slide (a return to the page).
@@ -310,11 +356,22 @@ mod tests {
             count,
             height,
             gap: 16.0,
+            block: false,
+        }
+    }
+
+    fn facts() -> Section {
+        Section {
+            slots: 1,
+            count: 1,
+            height: 150.0,
+            gap: 16.0,
+            block: true,
         }
     }
 
     fn page() -> Detail {
-        let mut page = Detail::new(198.5);
+        let mut page = Detail::new(198.5, 242.0);
         page.set_synopsis(true);
         page.set_actions(4);
         page.set_sections(&[section(12, 168.0), section(0, 120.0), section(12, 189.0)]);
@@ -375,21 +432,55 @@ mod tests {
     }
 
     #[test]
-    fn the_focused_section_rests_on_the_first_row_line_or_its_bottom_on_the_safe_bottom() {
+    fn rails_swap_in_place_and_the_page_never_scrolls_for_them() {
         let mut page = page();
-        assert_eq!(page.offset(), 0.0);
+        assert_eq!((page.offset(), page.row()), (0.0, 0));
+        assert_eq!(page.apply(Down), Move::Moved);
+        assert_eq!((page.offset(), page.top(0), page.held()), (0.0, 0.0, None));
+        // Down skips the empty section; the next rail takes the same place.
+        assert_eq!(page.apply(Down), Move::Moved);
+        assert_eq!((page.row(), page.offset(), page.top(2)), (2, 0.0, 0.0));
+        assert_eq!(page.step(2), 205.0);
+        assert_eq!(page.apply(Up), Move::Moved);
+        assert_eq!((page.row(), page.offset()), (0, 0.0));
+    }
+
+    #[test]
+    fn down_into_the_details_block_scrolls_the_page_and_up_brings_the_rails_back() {
+        let mut page = page();
+        page.set_sections(&[section(12, 168.0), section(12, 189.0), facts()]);
         page.apply(Down);
-        assert_eq!(page.offset(), 0.0);
         page.apply(Down);
-        // 168 + 16 + 120 + 16 down; 189 is no taller than the room.
-        assert_eq!(page.offset(), 320.0);
-        page.set_sections(&[section(12, 168.0), section(0, 120.0), section(12, 250.0)]);
-        // A new height keeps the card (same count): its bottom rests on the safe bottom.
+        assert_eq!((page.row(), page.offset(), page.held()), (1, 0.0, None));
+        assert_eq!(page.apply(Down), Move::Moved);
+        assert!(page.large(2));
+        // Under the rail it follows (189 + 16), its top on the info box's top (242 above the first-row line).
+        assert_eq!(page.top(2), 205.0);
+        assert_eq!(page.offset(), 205.0 + 242.0);
+        assert_eq!(page.held(), Some(1));
         assert_eq!(page.card(), Some((2, 0)));
-        assert_eq!(page.offset(), 320.0 + 250.0 - 198.5);
-        page.apply(Up);
-        page.apply(Up);
-        assert_eq!(page.offset(), 0.0);
+        let shown = |page: &Detail| (0..3).map(|s| page.rest(s).opacity).collect::<Vec<_>>();
+        assert_eq!(shown(&page), [0.0, 1.0, 1.0]);
+        assert_eq!(page.rest(1).y, 0.0);
+        assert_eq!(page.apply(Down), Move::Nothing);
+        assert_eq!(page.apply(Up), Move::Moved);
+        assert_eq!((page.row(), page.offset(), page.held()), (1, 0.0, None));
+        assert_eq!(shown(&page), [0.0, 1.0, 0.0]);
+        assert_eq!(page.rest(0).y, -184.0);
+    }
+
+    #[test]
+    fn a_section_taller_than_the_room_is_a_large_block_resting_on_the_safe_bottom_when_taller_than_the_page()
+     {
+        let mut page = page();
+        page.set_sections(&[section(12, 168.0), section(12, 250.0)]);
+        page.apply(Down);
+        page.apply(Down);
+        assert!(page.large(1));
+        assert_eq!(page.offset(), 184.0 + 242.0);
+        page.set_sections(&[section(12, 168.0), section(12, 500.0)]);
+        // Taller than the room and the lift together: its bottom on the safe bottom.
+        assert_eq!(page.offset(), 184.0 + 500.0 - 198.5);
     }
 
     #[test]

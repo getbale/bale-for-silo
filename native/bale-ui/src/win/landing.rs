@@ -616,9 +616,11 @@ impl LandingView {
         let shown = (0.0, line, size.0, end);
         for (&row, view) in &scene.rows {
             let slots = slots(layout, self.rows[row].shape);
-            let y = line + self.model.top(row) - self.model.offset();
+            // Only the shown rail (B.1 rails swap in place).
+            let rest = self.model.rest(row);
+            let y = line + rest.y;
             let row_box = Rect::new(0.0, y, size.0, layout.row_height(slots));
-            if !row_box.meets(shown) {
+            if rest.opacity == 0.0 || !row_box.meets(shown) {
                 continue;
             }
             let id = format!("row{row}");
@@ -1054,7 +1056,8 @@ impl LandingView {
         let active = self.active;
         let (layout, scale) = (scene.layout, scene.scale);
         let px = |epx: f32| (epx * scale).round();
-        let y = px(layout.first_row_line - model.offset());
+        // B.1 rails swap in place: the stack stays on the first-row line, each row slides and fades to its rest.
+        let y = px(layout.first_row_line);
         // Whole rows only (XAML Home): the clip ends under the focused row's captions, never through a heading.
         if let Some(row) = rows.get(model.row()) {
             let end = px(layout.first_row_line + layout.row_height(slots(&layout, row.shape)));
@@ -1062,14 +1065,9 @@ impl LandingView {
                 .rows_inset
                 .SetBottomInset(scene.rows_height - end.min(scene.rows_bottom))?;
         }
-        if !animate {
-            scene.rows_scroll.SetOffset(point(0.0, y))?;
-        }
+        scene.rows_scroll.SetOffset(point(0.0, y))?;
         let explore = &scene.explore;
         let mut start = || -> Result<()> {
-            if animate {
-                motion.slide_y(&scene.rows_scroll.cast::<Visual>()?, y, timing::SCROLL)?;
-            }
             for (&row, view) in &mut scene.rows {
                 let slots = slots(&layout, rows[row].shape);
                 let x = -px(rail_offset(model, row, slots));
@@ -1077,6 +1075,15 @@ impl LandingView {
                     motion.slide_x(&view.strip.cast()?, x, timing::SCROLL)?;
                 } else {
                     view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
+                }
+                let rest = model.rest(row);
+                if animate {
+                    let visual = view.visual.cast::<Visual>()?;
+                    motion.slide_y(&visual, px(rest.y), timing::SCROLL)?;
+                    motion.fade(&visual, rest.opacity, timing::SCROLL)?;
+                } else {
+                    view.visual.SetOffset(point(0.0, px(rest.y)))?;
+                    view.visual.SetOpacity(rest.opacity)?;
                 }
                 let focused = model
                     .card()
@@ -1122,7 +1129,9 @@ impl LandingView {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     let view = RowView::new(gfx, &layout, scale, &data.title, slots)?;
-                    view.visual.SetOffset(point(0.0, px(model.top(row))))?;
+                    let rest = model.rest(row);
+                    view.visual.SetOffset(point(0.0, px(rest.y)))?;
+                    view.visual.SetOpacity(rest.opacity)?;
                     let x = -px(rail_offset(model, row, slots));
                     view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
                     scene.rows_scroll.Children()?.InsertAtTop(&view.visual)?;

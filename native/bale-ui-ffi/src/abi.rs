@@ -1200,11 +1200,28 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                 Some("poster") | None => SectionShape::Poster,
                 Some("wide") => SectionShape::Wide,
                 Some("cast") => SectionShape::Cast,
+                Some("facts") => SectionShape::Facts,
                 Some(_) => return None,
             };
+            let facts = section
+                .get("facts")
+                .and_then(Value::as_array)
+                .map(|facts| {
+                    facts
+                        .iter()
+                        .map(|fact| {
+                            Some((
+                                fact.get("label")?.as_str()?.to_owned(),
+                                fact.get("value")?.as_str()?.to_owned(),
+                            ))
+                        })
+                        .collect::<Option<Vec<_>>>()
+                })
+                .unwrap_or(Some(Vec::new()))?;
             let cards = section
-                .get("cards")?
-                .as_array()?
+                .get("cards")
+                .and_then(Value::as_array)
+                .map_or(&[][..], Vec::as_slice)
                 .iter()
                 .map(|card| {
                     let item = parse_item(card)?;
@@ -1229,6 +1246,7 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                     .map(str::to_owned),
                 shape,
                 cards,
+                facts,
             })
         })
         .collect::<Option<Vec<_>>>()?;

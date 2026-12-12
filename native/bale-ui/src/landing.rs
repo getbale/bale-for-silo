@@ -38,6 +38,8 @@ pub struct Landing {
     rails: Vec<Rail>,
     /// Each row's heading line, as a page offset: the offset that puts the row on the first-row line.
     tops: Vec<f32>,
+    /// Each row's height and the gap after it: how far it travels when it swaps out.
+    steps: Vec<f32>,
     row: usize,
     body: Body,
 }
@@ -54,6 +56,7 @@ impl Landing {
         let mut landing = Self {
             rails: Vec::new(),
             tops: Vec::new(),
+            steps: Vec::new(),
             row: 0,
             body: Body::Nothing,
         };
@@ -71,6 +74,7 @@ impl Landing {
                 Some(at)
             })
             .collect();
+        self.steps = rows.iter().map(|&(_, _, height)| height).collect();
         self.rails = rows.iter().map(|&(s, n, _)| Rail::new(s, n)).collect();
         self.row = 0;
     }
@@ -107,6 +111,17 @@ impl Landing {
             .get(self.row)
             .filter(|rail| rail.count() > 0)
             .map(|rail| (self.row, rail.focus()))
+    }
+
+    /// Row `row`'s rest from the first-row line and its opacity: the rails swap in place around the focused one
+    /// (B.1, [`crate::stack`]).
+    pub fn rest(&self, row: usize) -> crate::stack::Rest {
+        crate::stack::rest(
+            row,
+            self.row,
+            self.steps.get(row).copied().unwrap_or(0.0),
+            None,
+        )
     }
 
     /// Row `row`'s heading line, in page coordinates.
@@ -232,6 +247,23 @@ mod tests {
         page.apply(Down);
         assert_eq!(page.offset(), 403.5);
         assert_eq!(page.realised_rows(), 1..3);
+    }
+
+    #[test]
+    fn rails_swap_in_place_on_the_first_row_line() {
+        let mut page = landing();
+        let rests = |page: &Landing| (0..3).map(|r| page.rest(r)).collect::<Vec<_>>();
+        assert_eq!((rests(&page)[0].y, rests(&page)[0].opacity), (0.0, 1.0));
+        assert_eq!(rests(&page)[1].opacity, 0.0);
+        page.apply(Down);
+        let now = rests(&page);
+        assert_eq!((now[1].y, now[1].opacity), (0.0, 1.0));
+        assert!(now[0].y < 0.0 && now[0].opacity == 0.0);
+        assert!(now[2].y > 0.0 && now[2].opacity == 0.0);
+        // Fast repeats: the rests depend on the focused row alone.
+        page.apply(Down);
+        page.apply(Up);
+        assert_eq!(rests(&page), now);
     }
 
     #[test]

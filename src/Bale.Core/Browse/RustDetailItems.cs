@@ -11,11 +11,16 @@ namespace Bale.Core.Browse;
 /// <param name="On">Watchlist: the title is on the list (the check icon).</param>
 public sealed record RustDetailAction(string Kind, string Label, string? Detail = null, double? Progress = null, bool On = false);
 
-/// <summary>A section of the Rust Detail page: cast circles, or poster or wide cards.</summary>
-/// <param name="Shape">cast, poster or wide.</param>
+/// <summary>A section of the Rust Detail page: cast circles, poster or wide cards, or the Details facts.</summary>
+/// <param name="Shape">cast, poster, wide or facts.</param>
 /// <param name="Roles">A cast card's role under its name, by card; empty for other shapes.</param>
+/// <param name="Facts">The facts block's rows (shape facts; no cards): one focus stop.</param>
 public sealed record RustDetailSection(string Title, string? Count, string Shape, IReadOnlyList<RustGridItem> Cards,
-    IReadOnlyList<string> Roles);
+    IReadOnlyList<string> Roles, IReadOnlyList<DetailFact>? Facts = null)
+{
+    /// <summary>Its focus stops: the cards, or the facts block as one.</summary>
+    public int Stops => Shape == "facts" ? (Facts is { Count: > 0 } ? 1 : 0) : Cards.Count;
+}
 
 /// <summary>
 /// The JSON of bale_ui.dll's Detail page (native/bale-ui-ffi, `bale_ui_detail_set`; debug switch rust-detail): the
@@ -93,9 +98,13 @@ public static class RustDetailItems
         var section = -1;
         for (var i = 0; i < kinds.Count; i++)
             if (kinds[i] == focus.Kind) { section = i; break; }
-        return section >= 0 && section < sections.Count && focus.Column >= 0 && focus.Column < sections[section].Cards.Count
+        return section >= 0 && section < sections.Count && focus.Column >= 0 && focus.Column < sections[section].Stops
             ? (section, focus.Column) : null;
     }
+
+    /// <summary>The Details facts (DetailPage's DetailsSection: "Details", label and value rows).</summary>
+    public static RustDetailSection Facts(ItemDetail detail) =>
+        new("Details", null, "facts", Array.Empty<RustGridItem>(), Array.Empty<string>(), detail.Details);
 
     private static string Count(int count) => count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
@@ -130,7 +139,7 @@ public static class RustDetailItems
             }
             json.WriteEndArray();
             json.WriteStartArray("sections");
-            foreach (var section in sections.Where(section => section.Cards.Count > 0))
+            foreach (var section in sections.Where(section => section.Stops > 0))
             {
                 json.WriteStartObject();
                 json.WriteString("title", section.Title);
@@ -146,6 +155,18 @@ public static class RustDetailItems
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();
+                if (section.Facts is { } facts)
+                {
+                    json.WriteStartArray("facts");
+                    foreach (var fact in facts)
+                    {
+                        json.WriteStartObject();
+                        json.WriteString("label", fact.Label);
+                        json.WriteString("value", fact.Value);
+                        json.WriteEndObject();
+                    }
+                    json.WriteEndArray();
+                }
                 json.WriteEndObject();
             }
             json.WriteEndArray();
