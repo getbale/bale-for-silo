@@ -218,12 +218,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 }
                 break;
             case DebugRustUi.DetailEventKind.Focus:
-                (_focusCard, _focusAction) = first switch
-                {
-                    >= 0 => ((first, second), -1),
-                    -1 => (null, second),
-                    _ => (null, -1),
-                };
+                _focusCard = first >= 0 ? (first, second) : null;
+                _focusAction = first == -1 ? second : -1;
                 Host.FocusChanged(first < -1 ? -1 : 0, text);
                 break;
             case DebugRustUi.DetailEventKind.Action:
