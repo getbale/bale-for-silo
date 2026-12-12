@@ -21,6 +21,8 @@ pub enum Move {
     LeaveUp,
     /// Back from the categories: the host leaves Settings.
     Back,
+    /// Select on a category with no rows (Change account's "Add a server").
+    SelectedCategory(usize),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,6 +36,8 @@ pub struct Settings {
     remembered: Vec<Option<usize>>,
     /// One column (Accounts): focus stays in the rows, Up from the first leaves, Left does nothing.
     single: bool,
+    /// Change account: Up from the first row leaves too, and Select on a category with no rows is a choice.
+    up_leaves: bool,
 }
 
 impl Settings {
@@ -60,6 +64,21 @@ impl Settings {
             self.category = 0;
             let row = self.remembered[0].unwrap_or(0);
             self.enter(row);
+        }
+    }
+
+    /// Change account's way: Up from a first row leaves, Select on an empty category chooses it.
+    pub fn set_up_leaves(&mut self, up_leaves: bool) {
+        self.up_leaves = up_leaves;
+    }
+
+    /// Where Right enters `category` while nothing there was focused yet (the open account).
+    pub fn entry(&mut self, category: usize, row: usize) {
+        if let Some(remembered) = self.remembered.get_mut(category)
+            && remembered.is_none()
+            && self.rows.get(category).is_some_and(|&n| row < n)
+        {
+            *remembered = Some(row);
         }
     }
 
@@ -108,6 +127,7 @@ impl Settings {
                 row,
             },
             (Some(row), Action::Up) if row > 0 => self.enter(row - 1),
+            (Some(_), Action::Up) if self.up_leaves => Move::LeaveUp,
             (Some(row), Action::Down) if row + 1 < count => self.enter(row + 1),
             (Some(_), Action::Left | Action::Back) => {
                 self.row = None;
@@ -127,6 +147,9 @@ impl Settings {
                 let row = self.remembered[self.category].unwrap_or(0);
                 self.enter(row)
             }
+            (None, Action::Select) if self.up_leaves && count == 0 => {
+                Move::SelectedCategory(self.category)
+            }
             (None, Action::Back) => Move::Back,
             (None, _) => Move::Nothing,
         }
@@ -142,6 +165,25 @@ impl Settings {
 #[cfg(test)]
 mod single_tests {
     use super::*;
+
+    #[test]
+    fn change_account_enters_the_open_account_and_leaves_up_from_either_column() {
+        let mut s = Settings::default();
+        s.set_rows(vec![3, 0]);
+        s.set_up_leaves(true);
+        s.entry(0, 2);
+        assert_eq!(s.apply(Action::Right), Move::Moved);
+        assert_eq!(s.row(), Some(2));
+        assert_eq!(s.apply(Action::Up), Move::Moved);
+        assert_eq!(s.apply(Action::Up), Move::Moved);
+        assert_eq!(s.apply(Action::Up), Move::LeaveUp);
+        assert_eq!(s.apply(Action::Back), Move::Moved);
+        assert_eq!(s.row(), None);
+        assert_eq!(s.apply(Action::Down), Move::Moved);
+        assert_eq!(s.apply(Action::Select), Move::SelectedCategory(1));
+        assert_eq!(s.apply(Action::Up), Move::Moved);
+        assert_eq!(s.apply(Action::Up), Move::LeaveUp);
+    }
 
     #[test]
     fn one_column_stays_in_its_rows_and_leaves_up_from_the_first() {

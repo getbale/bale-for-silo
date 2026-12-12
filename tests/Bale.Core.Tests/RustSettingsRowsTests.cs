@@ -116,6 +116,28 @@ public sealed class RustSettingsRowsTests
     }
 
     [Fact]
+    public void ChangeAccountRowsCarryTheirMarks()
+    {
+        var lines = new[]
+        {
+            RustSettingsRows.Line.AccountRow("ana", "2 profiles", "A", current: true),
+            RustSettingsRows.Line.AccountRow("Add an account", "", null, current: false),
+        };
+        using var json = JsonDocument.Parse(RustSettingsRows.Json("Change account",
+            [new("Home", lines), new("Add a server", [], Plus: true)], accounts: true));
+        var root = json.RootElement;
+        Assert.True(root.GetProperty("accounts").GetBoolean());
+        var categories = root.GetProperty("categories");
+        Assert.True(categories[1].GetProperty("plus").GetBoolean());
+        Assert.False(categories[0].TryGetProperty("plus", out _));
+        var first = categories[0].GetProperty("lines")[0];
+        Assert.Equal("2 profiles", first.GetProperty("value").GetString());
+        Assert.Equal("A", first.GetProperty("account").GetProperty("initial").GetString());
+        Assert.True(first.GetProperty("account").GetProperty("current").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, categories[0].GetProperty("lines")[1].GetProperty("account").GetProperty("initial").ValueKind);
+    }
+
+    [Fact]
     public void OneColumnIsMarkedOnlyWhenAsked()
     {
         var lines = new[] { RustSettingsRows.Line.Header("SERVER"), RustSettingsRows.Line.Row("a", "1 profile", true, false, false, "d") };

@@ -122,6 +122,12 @@ pub struct Layout {
     /// A dialog's padding (L), corner radius (8u) and inner height at most (the safe area less the padding).
     pub dialog_padding: f32,
     pub dialog_radius: f32,
+    /// Change account's rows (ProfilesLayout.Xbox): menu detail row height + 2u, the padding at each end, and the gap
+    /// between the initial circle, the name and the check column.
+    pub account_row_height: f32,
+    pub account_row_pad_left: f32,
+    pub account_row_pad_right: f32,
+    pub account_row_gap: f32,
     pub dialog_inner_max_height: f32,
     /// Settings' choice panel: a third of the content width.
     pub settings_choice_panel_width: f32,
@@ -255,6 +261,10 @@ impl Layout {
             dialog_title: text(10.0, 12.0),
             dialog_padding: gap_l,
             dialog_radius: u(8.0),
+            account_row_height: u(26.0),
+            account_row_pad_left: u(6.0),
+            account_row_pad_right: gap_m + u(2.0),
+            account_row_gap: gap_m - u(2.0),
             dialog_inner_max_height: safe_bottom - bar_top - 2.0 * gap_l,
             settings_choice_panel_width: snap(content / 3.0),
         }

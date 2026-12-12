@@ -85,6 +85,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     /// <summary>The Settings page's event (the DLL's Settings event kinds), on the UI thread.</summary>
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
+    // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
     private enum PageKind { Home, Grid, Landing, Detail, Settings }
 

@@ -29,6 +29,8 @@ public sealed partial class ChangeAccountPage
     private readonly ScrollViewer _paneScroller = new();
     private readonly Dictionary<Button, Action> _paintRail = [];
     private Button _addServer = null!;
+    // The two columns' hosts: what the Rust page draws instead, with the title.
+    private readonly List<FrameworkElement> _columnHosts = [];
 
     private void BuildLayout()
     {
@@ -67,6 +69,7 @@ public sealed partial class ChangeAccountPage
                 new Thickness(left - reach, layout.AccountsTop - tokens.GapSmall, 0, tokens.Platform.Height - tokens.SafeBottom - reach));
             host.HorizontalAlignment = HorizontalAlignment.Left;
             Root.Children.Add(host);
+            _columnHosts.Add(host);
         }
     }
 

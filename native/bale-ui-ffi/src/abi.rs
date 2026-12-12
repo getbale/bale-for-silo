@@ -30,8 +30,8 @@ use ui::win::landing::{
     Shape as LandingShape, State as LandingState,
 };
 use ui::win::settings::{
-    self, Category, ChoiceData, Content, Event as SettingsEvent, Line, Look, Position,
-    Row as SettingsRow, SettingsView,
+    self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
+    Look, Position, Row as SettingsRow, SettingsView,
 };
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -2032,6 +2032,7 @@ fn deliver_settings(handle: u64, events: Events, event: SettingsEvent) {
     let index = |index: usize| i32::try_from(index).unwrap_or(i32::MAX);
     let (kind, first, second, text) = match event {
         SettingsEvent::Select { category, row } => (1, index(category), index(row), String::new()),
+        SettingsEvent::SelectCategory { category } => (1, index(category), -1, String::new()),
         SettingsEvent::CategoryFocus { index: at, name } => (2, index(at), -1, name),
         SettingsEvent::RowFocus {
             category,
@@ -2307,6 +2308,13 @@ fn parse_settings(json: &str) -> Option<Content> {
                                     destructive: flag(l, "destructive"),
                                     locked: flag(l, "locked"),
                                     description: string(l, "description"),
+                                    account: l.get("account").map(|a| SettingsAccount {
+                                        initial: a
+                                            .get("initial")
+                                            .and_then(Value::as_str)
+                                            .map(str::to_owned),
+                                        current: flag(a, "current"),
+                                    }),
                                 }),
                                 "result" => Line::Result(string(l, "text")),
                                 "sample" => Line::Sample(
@@ -2321,16 +2329,15 @@ fn parse_settings(json: &str) -> Option<Content> {
                 .unwrap_or_default();
             Category {
                 label: string(c, "label"),
+                plus: flag(c, "plus"),
                 lines,
             }
         })
         .collect();
     Some(Content {
         title: string(&value, "title"),
-        single: value
-            .get("single")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
+        single: flag(&value, "single"),
+        accounts: flag(&value, "accounts"),
         categories,
     })
 }
@@ -2338,6 +2345,38 @@ fn parse_settings(json: &str) -> Option<Content> {
 #[cfg(test)]
 mod settings_tests {
     use super::*;
+
+    #[test]
+    fn settings_json_reads_change_account() {
+        let content = parse_settings(
+            r#"{"title":"Change account","accounts":true,"categories":[{"label":"Home","lines":[
+                {"kind":"row","label":"ana","value":"2 profiles","account":{"initial":"A","current":true}},
+                {"kind":"row","label":"Add an account","account":{"initial":null}}]},
+                {"label":"Add a server","plus":true,"lines":[]}]}"#,
+        )
+        .unwrap();
+        assert!(content.accounts && content.categories[1].plus);
+        let Line::Row(first) = &content.categories[0].lines[0] else {
+            panic!()
+        };
+        assert_eq!(
+            first.account,
+            Some(SettingsAccount {
+                initial: Some("A".into()),
+                current: true
+            })
+        );
+        let Line::Row(add) = &content.categories[0].lines[1] else {
+            panic!()
+        };
+        assert_eq!(
+            add.account,
+            Some(SettingsAccount {
+                initial: None,
+                current: false
+            })
+        );
+    }
 
     #[test]
     fn settings_json_reads_one_column() {

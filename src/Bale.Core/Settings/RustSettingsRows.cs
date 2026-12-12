@@ -11,12 +11,20 @@ namespace Bale.Core.Settings;
 public static class RustSettingsRows
 {
     /// <summary>A category's label and its visible lines, top to bottom.</summary>
-    public sealed record Category(string Label, IReadOnlyList<Line> Lines);
+    public sealed record Category(string Label, IReadOnlyList<Line> Lines, bool Plus = false);
 
     /// <summary>One line of a category: a group header, a row, a row's result, or the subtitle sample.</summary>
     public sealed record Line(string Kind, string Text, string Value = "", bool Chevron = false, bool Destructive = false,
-        bool Locked = false, string Description = "", SubtitleAppearance? Look = null)
+        bool Locked = false, string Description = "", SubtitleAppearance? Look = null, bool Account = false,
+        string? Initial = null, bool Current = false)
     {
+        /// <summary>
+        /// Change account's row: <paramref name="initial"/> in the circle (null: `plus`, "Add an account"),
+        /// <paramref name="caption"/> at the right, the check when <paramref name="current"/>.
+        /// </summary>
+        public static Line AccountRow(string name, string caption, string? initial, bool current) =>
+            new("row", name, caption, Account: true, Initial: initial, Current: current);
+
         public static Line Header(string text) => new("header", text);
 
         public static Line Result(string text) => new("result", text);
@@ -165,7 +173,7 @@ public static class RustSettingsRows
     /// `{"title", "single", "categories": [{"label", "lines": [...]}]}`; <paramref name="single"/>: one column with no
     /// category list (Settings › Accounts), the first category's lines.
     /// </summary>
-    public static string Json(string title, IReadOnlyList<Category> categories, bool single = false)
+    public static string Json(string title, IReadOnlyList<Category> categories, bool single = false, bool accounts = false)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -173,11 +181,13 @@ public static class RustSettingsRows
             json.WriteStartObject();
             json.WriteString("title", title);
             if (single) json.WriteBoolean("single", true);
+            if (accounts) json.WriteBoolean("accounts", true);
             json.WriteStartArray("categories");
             foreach (var category in categories)
             {
                 json.WriteStartObject();
                 json.WriteString("label", category.Label);
+                if (category.Plus) json.WriteBoolean("plus", true);
                 json.WriteStartArray("lines");
                 foreach (var line in category.Lines)
                 {
@@ -191,6 +201,14 @@ public static class RustSettingsRows
                         json.WriteBoolean("destructive", line.Destructive);
                         json.WriteBoolean("locked", line.Locked);
                         json.WriteString("description", line.Description);
+                        if (line.Account)
+                        {
+                            json.WriteStartObject("account");
+                            if (line.Initial is null) json.WriteNull("initial");
+                            else json.WriteString("initial", line.Initial);
+                            json.WriteBoolean("current", line.Current);
+                            json.WriteEndObject();
+                        }
                     }
                     else json.WriteString("text", line.Text);
                     if (line.Look is { } look)

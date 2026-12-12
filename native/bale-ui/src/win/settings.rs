@@ -54,6 +54,17 @@ pub struct Row {
     pub locked: bool,
     /// For the focused row: what it does, or on a locked row what unlocks it.
     pub description: String,
+    /// Change account's row instead of a Settings row: the value is its caption ("N profiles", "Sign in again").
+    pub account: Option<Account>,
+}
+
+/// An account row's marks (ui-pages.md B.2 item 10, Change account).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Account {
+    /// The username's initial in the circle; None draws `plus` ("Add an account").
+    pub initial: Option<String>,
+    /// The open account: the check.
+    pub current: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +81,8 @@ pub enum Line {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Category {
     pub label: String,
+    /// A `plus` before the label (Change account's "Add a server").
+    pub plus: bool,
     pub lines: Vec<Line>,
 }
 
@@ -80,6 +93,9 @@ pub struct Content {
     /// title line, the rows from their first line, 60 % of the content wide; Left does nothing and Up from the first
     /// row leaves.
     pub single: bool,
+    /// Change account (ui-pages.md B.2 item 10): servers as the categories, their accounts as the rows; Up from a
+    /// first row leaves, Select on a server with no rows is a choice, Right enters the open account.
+    pub accounts: bool,
     pub categories: Vec<Category>,
 }
 
@@ -101,6 +117,8 @@ pub enum Event {
     AccentClosed,
     /// A row was chosen.
     Select { category: usize, row: usize },
+    /// A category with no rows was chosen (Change account's "Add a server").
+    SelectCategory { category: usize },
     /// Focus moved to a category.
     CategoryFocus { index: usize, name: String },
     /// Focus moved to a row.
@@ -141,6 +159,7 @@ struct LineView {
 
 struct Scene {
     layout: Layout,
+    category_icons: Vec<Drawn>,
     single: bool,
     scale: f32,
     _title: Drawn,
@@ -526,6 +545,7 @@ impl SettingsView {
         match moved {
             Move::Moved => self.refresh(true)?,
             Move::Selected { category, row } => self.send(Event::Select { category, row }),
+            Move::SelectedCategory(category) => self.send(Event::SelectCategory { category }),
             _ => {}
         }
         Ok(moved)
@@ -538,7 +558,8 @@ impl SettingsView {
         }
         let title_changed = content.title != self.content.title
             || content.categories.len() != self.content.categories.len()
-            || content.single != self.content.single;
+            || content.single != self.content.single
+            || content.accounts != self.content.accounts;
         self.content = content;
         self.model.set_rows(
             self.content
@@ -548,6 +569,14 @@ impl SettingsView {
                 .collect(),
         );
         self.model.set_single(self.content.single);
+        self.model.set_up_leaves(self.content.accounts);
+        for (k, category) in self.content.categories.iter().enumerate() {
+            if let Some(open) =
+                rows(category).position(|r| r.account.as_ref().is_some_and(|a| a.current))
+            {
+                self.model.entry(k, open);
+            }
+        }
         if title_changed {
             return self.build();
         }
@@ -929,6 +958,7 @@ impl SettingsView {
         root.InsertAtTop(&description)?;
         self.scene = Some(Scene {
             layout,
+            category_icons: Vec::new(),
             single: self.content.single,
             scale,
             _title: title,
@@ -1432,6 +1462,7 @@ fn draw_categories(
     let children = scene.categories.Children()?;
     children.RemoveAll()?;
     scene.category_views.clear();
+    scene.category_icons.clear();
     if scene.single {
         return Ok(());
     }
@@ -1471,6 +1502,23 @@ fn draw_categories(
             px(layout.content_left),
             px(frame.content_top + k as f32 * (layout.button_height + layout.gap_s)),
         ))?;
+        if data.plus {
+            // ChangeAccountPage.RailRow: the plus (rest tertiary, focused ink), S before the label.
+            let side = px(layout.field_icon);
+            let pad = px(layout.gap_m);
+            let height = visual.Size()?.Y;
+            let plus = gfx.icon(Icon::Plus, side, ink)?;
+            plus.place(pad, ((height - side) / 2.0).round())?;
+            visual.Children()?.InsertAtTop(&plus.visual)?;
+            if let Some(piece) = drawn.first() {
+                let at = piece.drawn.visual.Offset()?;
+                piece
+                    .drawn
+                    .visual
+                    .SetOffset(point(at.X + side + px(layout.gap_s), at.Y))?;
+            }
+            scene.category_icons.push(plus);
+        }
         children.InsertAtTop(&visual)?;
         scene.category_views.push((visual, drawn));
     }
@@ -1632,11 +1680,15 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
                     None,
                 )
             }
-            Line::Row(_) => {
+            Line::Row(data) => {
                 row += 1;
                 (
                     Vec::new(),
-                    layout.button_height,
+                    if data.account.is_some() {
+                        layout.account_row_height
+                    } else {
+                        layout.button_height
+                    },
                     layout.gap_s,
                     Vec::new(),
                     Some(row - 1),
@@ -1743,6 +1795,35 @@ fn redraw_row(
     let layout = scene.layout;
     let scale = scene.scale;
     let width = (Frame::new(&layout, scene.single).list_w * scale).round();
+    if let Some(account) = &data.account {
+        let all = content
+            .categories
+            .get(category)
+            .map(|c| rows(c).collect::<Vec<_>>())
+            .unwrap_or_default();
+        let width = account_width(gfx, &layout, scale, &all, width)?;
+        let x = (Frame::new(&layout, scene.single).list_x * scale).round();
+        let Some(line) = scene.lines.iter_mut().find(|l| l.row == Some(row)) else {
+            return Ok(());
+        };
+        let (visual, drawn, name) =
+            account_row(gfx, &layout, scale, width, data, account, focused)?;
+        let children = line.visual.Children()?;
+        children.RemoveAll()?;
+        children.InsertAtTop(&visual)?;
+        let shift = |b: [f32; 4]| [b[0] + x, b[1], b[2], b[3]];
+        line.marks = vec![
+            (
+                "button",
+                "account row",
+                [x, 0.0, width, visual.Size()?.Y],
+                None,
+            ),
+            ("text", "label", shift(name), None),
+        ];
+        line._drawn = drawn;
+        return Ok(());
+    }
     let Some(line) = scene.lines.iter_mut().find(|l| l.row == Some(row)) else {
         return Ok(());
     };
@@ -1809,6 +1890,219 @@ fn redraw_row(
     line.marks = marks;
     line._drawn = drawn.into_iter().map(|piece| piece.drawn).collect();
     Ok(())
+}
+
+/// The focused initial circle's fill (the generator's), and a focused account caption's ink (ChangeAccountPage).
+const FOCUSED_CIRCLE: u32 = 0xFFD9_DBDF;
+const FOCUSED_CAPTION: u32 = 0xFF55_5555;
+const CIRCLE_FILL: f32 = 0.10;
+
+fn account_text<'a>(
+    layout: &Layout,
+    scale: f32,
+    text: &'a str,
+    font: Font,
+    ink: u32,
+    caption: bool,
+    max: f32,
+) -> Text<'a> {
+    let style = if caption { layout.caption } else { layout.body };
+    Text {
+        text,
+        font,
+        size: style.size * scale,
+        line: (style.line * scale).round(),
+        color: ink,
+        max_width: max.max(1.0),
+        max_lines: 1,
+        spacing: 0.0,
+    }
+}
+
+/// Every account row is as wide as the widest needs with its name in the focused weight (so focus never changes the
+/// width), at most `max` pixels: padding, circle, gap, name, L and the caption, the check column, padding.
+fn account_width(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    rows: &[&Row],
+    max: f32,
+) -> Result<f32> {
+    let px = |epx: f32| (epx * scale).round();
+    let mut widest: f32 = 0.0;
+    for row in rows {
+        let name = gfx.text(&account_text(
+            layout,
+            scale,
+            &row.label,
+            Font::Semibold,
+            color::PRIMARY,
+            false,
+            max,
+        ))?;
+        let mut w = px(layout.account_row_pad_left)
+            + px(layout.bar_height)
+            + px(layout.account_row_gap)
+            + name.rect()?[2]
+            + px(layout.account_row_gap)
+            + px(layout.field_icon)
+            + px(layout.account_row_pad_right);
+        if !row.value.is_empty() {
+            let caption = gfx.text(&account_text(
+                layout,
+                scale,
+                &row.value,
+                Font::Regular,
+                TERTIARY,
+                true,
+                max,
+            ))?;
+            w += px(layout.gap_l) + caption.rect()?[2];
+        }
+        widest = widest.max(w.ceil());
+    }
+    Ok(widest.min(max))
+}
+
+/// One account row (ChangeAccountPage.AccountRow): a pill of the row height, the tab-high initial circle (or `plus`),
+/// the name, the caption at the right before the check column, the check on the open account; focused, the white
+/// fill and the focus line. Returns its visual, what it drew, and the name's box.
+#[allow(clippy::type_complexity)]
+fn account_row(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    width: f32,
+    data: &Row,
+    account: &Account,
+    focused: bool,
+) -> Result<(ContainerVisual, Vec<Drawn>, [f32; 4])> {
+    let px = |epx: f32| (epx * scale).round();
+    let height = px(layout.account_row_height);
+    let radius = (height / 2.0).round();
+    let visual = gfx.compositor.CreateContainerVisual()?;
+    visual.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
+    let children = visual.Children()?;
+    let fill = if focused {
+        color::FILL_FOCUSED
+    } else {
+        color::with_alpha(color::PRIMARY, REST_FILL)
+    };
+    let plate = gfx.fill(fill, width, height)?;
+    plate.SetClip(&gfx.rounded_clip(width, height, radius)?)?;
+    children.InsertAtTop(&plate)?;
+    if focused {
+        let reach = px(layout.focus_reach);
+        let outline = gfx.outline(
+            width + 2.0 * reach,
+            height + 2.0 * reach,
+            radius + reach,
+            px(layout.focus_line),
+        )?;
+        outline.SetOffset(point(-reach, -reach))?;
+        children.InsertAtTop(&outline)?;
+    }
+    let ink = if focused {
+        color::FILL_FOCUSED_TEXT
+    } else {
+        color::PRIMARY
+    };
+    let mut drawn = Vec::new();
+    let lift = px(layout.label_lift);
+    let middle = |line: f32| ((height - line) / 2.0).round() - lift;
+    // The circle and its initial or plus.
+    let side = px(layout.bar_height);
+    let left = px(layout.account_row_pad_left);
+    let circle_fill = if focused {
+        FOCUSED_CIRCLE
+    } else {
+        color::with_alpha(color::PRIMARY, CIRCLE_FILL)
+    };
+    let circle = gfx.fill(circle_fill, side, side)?;
+    circle.SetClip(&gfx.rounded_clip(side, side, side / 2.0)?)?;
+    let circle_top = ((height - side) / 2.0).round();
+    circle.SetOffset(point(left, circle_top))?;
+    children.InsertAtTop(&circle)?;
+    match &account.initial {
+        Some(initial) => {
+            let letter = gfx.text(&account_text(
+                layout,
+                scale,
+                initial,
+                Font::Semibold,
+                ink,
+                false,
+                side,
+            ))?;
+            let w = letter.rect()?[2];
+            letter.place(
+                left + ((side - w) / 2.0).round(),
+                middle(px(layout.body.line)),
+            )?;
+            children.InsertAtTop(&letter.visual)?;
+            drawn.push(letter);
+        }
+        None => {
+            let icon_side = px(layout.field_icon);
+            let plus = gfx.icon(Icon::Plus, icon_side, ink)?;
+            plus.place(
+                left + ((side - icon_side) / 2.0).round(),
+                ((height - icon_side) / 2.0).round(),
+            )?;
+            children.InsertAtTop(&plus.visual)?;
+            drawn.push(plus);
+        }
+    }
+    // The check column at the right; the caption before it.
+    let icon_side = px(layout.field_icon);
+    let check_x = width - px(layout.account_row_pad_right) - icon_side;
+    if account.current {
+        let check = gfx.icon(Icon::Check, icon_side, ink)?;
+        check.place(check_x, ((height - icon_side) / 2.0).round())?;
+        children.InsertAtTop(&check.visual)?;
+        drawn.push(check);
+    }
+    let name_x = left + side + px(layout.account_row_gap);
+    let mut name_right = check_x - px(layout.account_row_gap);
+    if !data.value.is_empty() {
+        let caption_ink = if focused { FOCUSED_CAPTION } else { TERTIARY };
+        let caption = gfx.text(&account_text(
+            layout,
+            scale,
+            &data.value,
+            Font::Regular,
+            caption_ink,
+            true,
+            name_right - name_x,
+        ))?;
+        let w = caption.rect()?[2];
+        caption.place(name_right - w, middle(px(layout.caption.line)))?;
+        children.InsertAtTop(&caption.visual)?;
+        name_right -= w + px(layout.gap_l);
+        drawn.push(caption);
+    }
+    let font = if focused {
+        Font::Semibold
+    } else {
+        Font::Medium
+    };
+    let name = gfx.text(&account_text(
+        layout,
+        scale,
+        &data.label,
+        font,
+        ink,
+        false,
+        name_right - name_x,
+    ))?;
+    name.place(name_x, middle(px(layout.body.line)))?;
+    children.InsertAtTop(&name.visual)?;
+    let name_rect = name.rect()?;
+    drawn.push(name);
+    Ok((visual, drawn, name_rect))
 }
 
 /// The focused row's description on the bottom safe edge (caption, secondary, two lines); nothing on a category.

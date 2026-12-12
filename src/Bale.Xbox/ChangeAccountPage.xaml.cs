@@ -67,6 +67,9 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
     protected override void OnNavigatedFrom(NavigationEventArgs args)
     {
         _active = false;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         _refresh?.Cancel();
         _refresh = null;
         base.OnNavigatedFrom(args);
@@ -117,6 +120,9 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
             card.Detail.Visibility = detail is null ? Visibility.Collapsed : Visibility.Visible;
             AutomationProperties.SetName(card.Card, AccessibleName(account, card.Status));
         }
+#if DEBUG_SERVER
+        SendRust();
+#endif
     }
 
     private static string? DetailLine(SavedAccount account) => account.NeedsSignIn ? "Sign in again"
@@ -143,6 +149,9 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         var shown = _groups.FirstOrDefault(g => g.Server.Id == addAccountOn) ?? _groups.FirstOrDefault();
         ShowServer(shown?.Server.Id);
         _lastFocused = shown is null ? _addServer : addAccountOn is not null && shown.Server.Id == addAccountOn ? _pane[^1] : PaneEntry();
+#if DEBUG_SERVER
+        SyncRust();
+#endif
         RestoreFocus();
     }
 
@@ -192,7 +201,13 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
 
     private Button? ShownRailRow() => _rail.FirstOrDefault(pair => pair.Group.Server.Id == _shownServerId).Row;
 
-    public void RestoreFocus() => FocusRetry.Until(Root, () => !_active || (_lastFocused ?? _addServer).Focus(FocusState.Programmatic));
+    public void RestoreFocus()
+    {
+#if DEBUG_SERVER
+        if (FocusRust()) return;
+#endif
+        FocusRetry.Until(Root, () => !_active || (_lastFocused ?? _addServer).Focus(FocusState.Programmatic));
+    }
 
     private void OnRowGotFocus(Button button)
     {
@@ -336,6 +351,9 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
             return true;
         }
         // Root: Back steps from the accounts to the rail first (Roku), and leaves Silo from the rail.
+#if DEBUG_SERVER
+        if (BackRust()) return true;
+#endif
         var focused = FocusManager.GetFocusedElement() as Button;
         if (focused is not null && _pane.Contains(focused) && ShownRailRow() is { } rail)
         {
