@@ -681,8 +681,8 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     }
 
 #if DEBUG_SERVER
-    /// <summary>The debug switch rust-detail: a movie's Detail drawn by native/bale-ui; the rest stays on DetailPage.</summary>
-    private static bool RustDetailFor(string? type) => type == "movie" && DebugRustDetail.Enabled;
+    /// <summary>The debug switch rust-detail: a movie's or a series' Detail drawn by native/bale-ui; the rest stays on DetailPage.</summary>
+    private static bool RustDetailFor(string? type) => type is "movie" or "series" && DebugRustDetail.Enabled;
 #endif
 
     /// <summary>TvCalendarScreen carries an exact episode selection into the combined Series page.</summary>

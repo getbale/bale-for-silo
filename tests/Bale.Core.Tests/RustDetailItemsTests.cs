@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Settings;
 
 namespace Bale.Core.Tests;
 
@@ -105,5 +106,41 @@ public class RustDetailItemsTests
         Assert.Equal(0, section.GetProperty("cards").GetArrayLength());
         Assert.Equal("Studio", section.GetProperty("facts")[1].GetProperty("label").GetString());
         Assert.Equal("B", section.GetProperty("facts")[1].GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void TheEpisodeRailCarriesItsTabsSeasonsAndRememberedCard()
+    {
+        var series = Movie() with { Type = "series" };
+        var tabs = RustDetailItems.SeasonTabs([
+            new SeasonChoice(1, "Season 1", 2) { WatchedCount = 1, UnplayedCount = 1 },
+            new SeasonChoice(2, "Season 2", 1),
+        ]);
+        Assert.Equal(("1 left", 0.5), (tabs[0].Count, tabs[0].Watched));
+        Assert.Equal(("1 episode", 0.0), (tabs[1].Count, tabs[1].Watched));
+        EpisodeCard Episode(long season, long number) =>
+            new($"e{season}{number}", season, number, $"T{number}", null, null, null, null, null, false);
+        var section = RustDetailItems.Episodes(tabs, [(0, Episode(1, 1)), (0, Episode(1, 2)), (1, Episode(2, 1))], 1, 2, series, true,
+            EpisodeImagePreference.Unknown);
+        Assert.Equal("1  T1", section.Cards[0].Title);
+        Assert.True(section.Shown);
+        Assert.True((section with { Cards = [] }).Shown);
+        using var json = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(series, ""), [], [section], null,
+            CardOverlayPreset.Classic));
+        var row = json.RootElement.GetProperty("sections")[0];
+        Assert.Equal(2, row.GetProperty("tabs").GetArrayLength());
+        Assert.Equal("1 left", row.GetProperty("tabs")[0].GetProperty("count").GetString());
+        Assert.Equal(1, row.GetProperty("selected").GetInt32());
+        Assert.Equal(2, row.GetProperty("remember").GetInt32());
+        Assert.Equal(1, row.GetProperty("cards")[2].GetProperty("season").GetInt32());
+    }
+
+    [Fact]
+    public void ASeriesPlaysItsRememberedEpisode()
+    {
+        var series = Movie() with { Type = "series" };
+        var episode = new EpisodeCard("e", 2, 5, "T", null, null, null, null, null, false);
+        var play = RustDetailItems.Actions(series, false, episode)[0];
+        Assert.Equal("Play S02E05", play.Label);
     }
 }

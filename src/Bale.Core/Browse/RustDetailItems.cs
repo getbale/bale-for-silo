@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Detail;
+using Bale.Core.Settings;
 
 namespace Bale.Core.Browse;
 
@@ -20,7 +21,25 @@ public sealed record RustDetailSection(string Title, string? Count, string Shape
 {
     /// <summary>Its focus stops: the cards, or the facts block as one.</summary>
     public int Stops => Shape == "facts" ? (Facts is { Count: > 0 } ? 1 : 0) : Cards.Count;
+
+    /// <summary>The episodes' season tabs (in place of the heading); empty for other sections.</summary>
+    public IReadOnlyList<RustSeasonTab> Tabs { get; init; } = [];
+
+    /// <summary>Each card's season tab (the episodes); empty for other sections.</summary>
+    public IReadOnlyList<int> Seasons { get; init; } = [];
+
+    /// <summary>The selected season tab.</summary>
+    public int Selected { get; init; }
+
+    /// <summary>The card the rail rests on and focus comes back to.</summary>
+    public int? Remember { get; init; }
+
+    /// <summary>Sent to bale_ui: it has stops, or season tabs (a season still loading).</summary>
+    public bool Shown => Stops > 0 || Tabs.Count > 0;
 }
+
+/// <summary>A season tab: its name, the count shown while focused, and a started season's watched share.</summary>
+public sealed record RustSeasonTab(string Name, string Count, double Watched);
 
 /// <summary>
 /// The JSON of bale_ui.dll's Detail page (native/bale-ui-ffi, `bale_ui_detail_set`; debug switch rust-detail): the
@@ -47,15 +66,15 @@ public static class RustDetailItems
 
     /// <summary>
     /// DetailPage.LayoutV2's row for a title: Play (Resume with its time left and tint), Start Over when there is a
-    /// position, Trailer when there is one, Watchlist and More.
+    /// position, Trailer when there is one, Watchlist and More. A series plays <paramref name="episode"/> ("Play S01E02").
     /// </summary>
-    public static IReadOnlyList<RustDetailAction> Actions(ItemDetail detail, bool hasTrailer)
+    public static IReadOnlyList<RustDetailAction> Actions(ItemDetail detail, bool hasTrailer, EpisodeCard? episode = null)
     {
-        var resume = PlayLabel.ResumeFor(detail, null);
-        var presentation = LayoutV2Editorial.Resume(resume, detail.DurationSeconds);
+        var resume = PlayLabel.ResumeFor(detail, episode);
+        var presentation = LayoutV2Editorial.Resume(resume, detail.PlaysEpisodes ? episode?.DurationSeconds : detail.DurationSeconds);
         var actions = new List<RustDetailAction>
         {
-            new("play", detail.PlaysEpisodes ? PlayLabel.For(detail, null) : resume is > 0 ? "Resume" : "Play",
+            new("play", detail.PlaysEpisodes ? PlayLabel.For(detail, episode) : resume is > 0 ? "Resume" : "Play",
                 presentation.Remaining, presentation.Remaining is null ? null : presentation.Fraction),
         };
         if (resume is > 0) actions.Add(new("restart", "Start Over"));
@@ -106,6 +125,42 @@ public static class RustDetailItems
     public static RustDetailSection Facts(ItemDetail detail) =>
         new("Details", null, "facts", Array.Empty<RustGridItem>(), Array.Empty<string>(), detail.Details);
 
+    /// <summary>DetailPage's season tabs: the season's title, SeasonTabPresentation's count and shade.</summary>
+    public static IReadOnlyList<RustSeasonTab> SeasonTabs(IReadOnlyList<SeasonChoice> seasons) =>
+        seasons.Select(season =>
+        {
+            var tab = SeasonTabPresentation.For(season);
+            return new RustSeasonTab(season.Title, tab.CountLabel, tab.WatchedFraction);
+        }).ToList();
+
+    /// <summary>
+    /// The episode rail (PM-Series-3): the loaded seasons' episodes back to back, each card's caption as DetailPage's
+    /// LayoutV2 EpisodeView ("3  Title", "3–4  Title" for a folded file), its art the still (EpisodeCard.RailArtwork's
+    /// spoiler rule), else the series' wide art.
+    /// </summary>
+    public static RustDetailSection Episodes(IReadOnlyList<RustSeasonTab> tabs, IReadOnlyList<(int Season, EpisodeCard Episode)> episodes,
+        int selected, int? remember, ItemDetail series, bool showTitleArt, EpisodeImagePreference images)
+    {
+        var cards = episodes.Select(entry =>
+        {
+            var episode = entry.Episode;
+            var caption = episode.EpisodeNumber > 0
+                ? $"{episode.EpisodeNumber}{(episode.LastEpisodeNumber > episode.EpisodeNumber ? $"\u2013{episode.LastEpisodeNumber}" : "")}  {episode.Title}"
+                : episode.Caption;
+            var art = episode.RailArtwork(series, showTitleArt, images);
+            var picture = art is { Kind: CalendarArtwork.ArtKind.Still } still ? still.Url : series.EpisodeRailBackdropUrl;
+            return new RustGridItem(episode.ContentId, caption, caption, picture?.ToString(), episode.Progress, episode.Played, null,
+                Array.Empty<RustGridBadge>());
+        }).ToList();
+        return new RustDetailSection("Episodes", null, "wide", cards, Array.Empty<string>())
+        {
+            Tabs = tabs,
+            Seasons = episodes.Select(entry => entry.Season).ToList(),
+            Selected = selected,
+            Remember = remember,
+        };
+    }
+
     private static string Count(int count) => count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
     /// <summary>A poster section of media cards (Related).</summary>
@@ -139,7 +194,7 @@ public static class RustDetailItems
             }
             json.WriteEndArray();
             json.WriteStartArray("sections");
-            foreach (var section in sections.Where(section => section.Stops > 0))
+            foreach (var section in sections.Where(section => section.Shown))
             {
                 json.WriteStartObject();
                 json.WriteString("title", section.Title);
@@ -152,9 +207,25 @@ public static class RustDetailItems
                     json.WriteStartObject();
                     RustGridItems.WriteItem(json, section.Cards[i]);
                     if (i < section.Roles.Count) json.WriteString("role", section.Roles[i]);
+                    if (i < section.Seasons.Count) json.WriteNumber("season", section.Seasons[i]);
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();
+                if (section.Tabs.Count > 0)
+                {
+                    json.WriteStartArray("tabs");
+                    foreach (var tab in section.Tabs)
+                    {
+                        json.WriteStartObject();
+                        json.WriteString("name", tab.Name);
+                        json.WriteString("count", tab.Count);
+                        json.WriteNumber("watched", tab.Watched);
+                        json.WriteEndObject();
+                    }
+                    json.WriteEndArray();
+                    json.WriteNumber("selected", section.Selected);
+                }
+                if (section.Remember is { } remember) json.WriteNumber("remember", remember);
                 if (section.Facts is { } facts)
                 {
                     json.WriteStartArray("facts");
