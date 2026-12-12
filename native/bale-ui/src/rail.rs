@@ -28,6 +28,11 @@ impl Rail {
         self.count
     }
 
+    /// The cards a rail shows at rest.
+    pub fn slots(&self) -> usize {
+        self.slots
+    }
+
     pub fn focus(&self) -> usize {
         self.focus
     }

@@ -58,6 +58,8 @@ public sealed partial class ShellPage
 #if DEBUG_SERVER
         // The Rust Calendar header (rust-calendar) takes its own keys; it hands focus back through CalendarPage.
         if (calendar?.RustOwnsFocus(source) == true) return null;
+        // The Rust Requests page (rust-requests) likewise.
+        if ((ContentFrame.Content as RequestsPage)?.RustOwnsFocus(source) == true) return null;
 #endif
         if (calendar?.RouteCalendarOverlay(source, input) is { } calendarOverlay) return calendarOverlay;
         // The reader owns directional input so its synopsis scrolls while Close holds focus.

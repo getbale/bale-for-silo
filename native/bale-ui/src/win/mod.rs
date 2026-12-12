@@ -17,6 +17,7 @@ mod people;
 mod pictures;
 pub mod player;
 pub mod profiles;
+pub mod requests;
 mod rows;
 pub mod sample;
 mod search;

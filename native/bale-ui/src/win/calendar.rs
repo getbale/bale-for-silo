@@ -698,7 +698,7 @@ impl CalendarView {
 }
 
 /// The keys as a JSON array of strings.
-fn json_keys(keys: &[String]) -> String {
+pub(super) fn json_keys(keys: &[String]) -> String {
     let mut out = String::from("[");
     for (k, key) in keys.iter().enumerate() {
         if k > 0 {

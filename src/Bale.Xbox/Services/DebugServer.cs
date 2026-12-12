@@ -144,6 +144,8 @@ namespace Bale.Xbox.Services;
 ///   POST /rust-player?mode=on|off  the player's on-screen controls drawn by native/bale-ui (video, pipeline, subtitles, stats and all actions stay C#); kept across starts, off by default
 ///   GET  /rust-calendar  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-calendar?mode=on|off  the Calendar's header and day grid drawn by native/bale-ui (picker, filter menu, data and all actions stay C#); kept across starts, off by default
+///   GET  /rust-requests  the switch, bale_ui's measurements (JSON), app memory and handles
+///   POST /rust-requests?mode=on|off  the Requests page's marquee, rows and states drawn by native/bale-ui (art, tint, toast, action dialog, data and all actions stay C#); kept across starts, off by default
 ///   GET  /rust-profile-editor  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-profile-editor?mode=on|off  New/Edit profile and Choose a picture drawn by native/bale-ui (the page keeps its logic, name box, picture, panels and dialogs); kept across starts, off by default
 ///   GET  /rust-signin     the switch, bale_ui's measurements (JSON), app memory and handles
@@ -370,7 +372,7 @@ internal sealed partial class DebugServer
         var target = new Uri("http://bale" + parts[1]);
         var path = target.AbsolutePath.TrimEnd('/');
         var query = ParseQuery(target.Query, out var duplicateQueryKeys);
-        if (duplicateQueryKeys && path is ("/layout" or "/layout-check" or "/scroll-row" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-grid" or "/rust-landing" or "/rust-detail" or "/rust-person" or "/rust-search" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/stream-adapter" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
+        if (duplicateQueryKeys && path is ("/layout" or "/layout-check" or "/scroll-row" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-grid" or "/rust-landing" or "/rust-detail" or "/rust-person" or "/rust-search" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/stream-adapter" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
             return ("400 Bad Request", "query keys must appear at most once\n");
 
         switch (method, path)
@@ -711,6 +713,16 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", RustCalendarUsage);
                 DebugRustCalendar.Enabled = query["mode"] == "on";
                 return await RustCalendarStatsAsync();
+
+            case ("GET", "/rust-requests"):
+                if (query.Count != 0) return ("400 Bad Request", RustRequestsUsage);
+                return await RustRequestsStatsAsync();
+
+            case ("POST", "/rust-requests"):
+                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
+                    return ("400 Bad Request", RustRequestsUsage);
+                DebugRustRequests.Enabled = query["mode"] == "on";
+                return await RustRequestsStatsAsync();
 
             case ("GET", "/rust-profile-editor"):
                 if (query.Count != 0) return ("400 Bad Request", RustProfileEditorUsage);

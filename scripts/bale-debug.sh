@@ -83,6 +83,7 @@
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [on|off|stats]  the top bar's Search drawn by native/bale-ui around a XAML text field (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [on|off|stats]  the Calendar's header and day grid drawn by native/bale-ui; picker, filter menu, data and every action stay C# (kept across starts, off by default); stats (default): as rust-search
+#   scripts/bale-debug.sh rust-requests [on|off|stats]  the Requests page's marquee, rows and states drawn by native/bale-ui; art, tint, toast, action dialog, data and every action stay C# (kept across starts, off by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-player [on|off|stats]  the player's on-screen controls drawn by native/bale-ui; video, pipeline, subtitles, stats and every action stay C# (kept across starts, off by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-profile-editor [on|off|stats]  New/Edit profile and Choose a picture drawn by native/bale-ui; the page keeps its logic, name box, picture, panels and dialogs (kept across starts, off by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-signin [on|off|stats]  the sign-in server page drawn by native/bale-ui; MainPage keeps its logic and text boxes (kept across starts, off by default); stats (default): as rust-search
@@ -948,6 +949,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/rust-calendar"
     else
       curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-calendar?mode=$2"
+    fi
+    ;;
+  rust-requests)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-requests [on|off|stats]' >&2
+      exit 2
+    fi
+    if [[ "${2-stats}" == stats ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/rust-requests"
+    else
+      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-requests?mode=$2"
     fi
     ;;
   rust-player)

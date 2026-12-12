@@ -55,6 +55,15 @@ internal sealed partial class DebugServer
         return (status, "rust-calendar: " + (DebugRustCalendar.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
+    private const string RustRequestsUsage = "usage: GET /rust-requests or POST /rust-requests?mode={on|off}\n";
+
+    private static async Task<(string Status, string Body)> RustRequestsStatsAsync()
+    {
+        var (status, body) = await RustHomeStatsAsync();
+        var failure = DebugRustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        return (status, "rust-requests: " + (DebugRustRequests.Enabled ? "on" : "off") + "\n" + failure + body);
+    }
+
     private const string RustSignInUsage = "usage: GET /rust-signin or POST /rust-signin?mode={on|off}\n";
 
     private static async Task<(string Status, string Body)> RustSignInStatsAsync()

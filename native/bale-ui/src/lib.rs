@@ -26,6 +26,7 @@ pub mod player;
 pub mod profiles;
 pub mod queue;
 pub mod rail;
+pub mod requests;
 pub mod settings;
 pub mod signin;
 pub mod stack;
