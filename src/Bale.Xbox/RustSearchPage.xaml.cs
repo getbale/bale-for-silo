@@ -110,7 +110,14 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus
         && (ReferenceEquals(focused, QueryBox) || ReferenceEquals(focused, ClearButton));
 
     /// <summary>The field, as Down from the top bar and Back from below it reach it (PM-Search-1, BK-4).</summary>
-    internal void FocusField() => QueryBox.Focus(FocusState.Programmatic);
+    internal void FocusField()
+    {
+        // Nothing below the field looks focused while it has focus, and the page is back at its top (the People rail
+        // shows again): Rust's focus waits on the selected filter, which Down from the field enters.
+        _rust?.FocusControl(Math.Max(0, IndexOf(_filters, _filter)));
+        _rust?.SetFocused(false);
+        QueryBox.Focus(FocusState.Programmatic);
+    }
 
     /// <summary>RT-3/RT-5/RT-7: back from Detail on the result that opened it, back from a person's page on that person.</summary>
     public void RestoreFocus()
@@ -211,6 +218,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus
         _rust = DebugRustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             "Search", OnGridEvent);
         ElementCompositionPreview.SetElementChildVisual(Host, _container);
+        // Rust draws focus only while Host has it (the field usually has it here).
+        _rust?.SetFocused(Host.FocusState != FocusState.Unfocused);
         Host.Title = "Search";
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
@@ -489,9 +498,11 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus
                 if (first >= 0 && first < items.Count) _focus.RememberResult(items[first].ContentId, first);
                 else _focus.NoteZone(FocusMap.SearchRetry);
                 Host.FocusChanged(first, text);
-                break;
-            case DebugRustUi.GridEventKind.NearEnd:
-                _ = LoadMoreAsync(retry: false);
+                // SearchPage's rule (TvCatalogGrid.kt): the next page within six cards of the last one on screen, and only
+                // while the viewer is in the results. Rust's own NearEnd (four rows) would load it at once, while focus
+                // is still in the field.
+                if (first >= 0 && Host.FocusState != FocusState.Unfocused && SearchResults.IsNearEnd(second, items.Count))
+                    _ = LoadMoreAsync(retry: false);
                 break;
             case DebugRustUi.GridEventKind.Retry:
                 // TvSearchViewModel.kt submitSearch: the action goes; focus stays on the selected filter.

@@ -398,6 +398,10 @@ impl Grid {
         self.in_header = true;
         self.forced = false;
         self.control = index;
+        // A page whose leading row scrolls away (Search's People rail, a person's info box) shows it again.
+        if self.lead > 0 {
+            self.top = 0;
+        }
         true
     }
 
@@ -1284,5 +1288,18 @@ mod tests {
         assert!(grid.on_people());
         assert_eq!(grid.apply(Down), Move::Nothing);
         assert!(grid.on_people());
+    }
+
+    #[test]
+    fn focus_put_on_a_control_brings_a_leading_row_back() {
+        // Search: the rail scrolled away, then the host takes focus back to its field by way of the selected filter.
+        let mut grid = Grid::new(8, 20);
+        grid.set_controls(3);
+        grid.set_body(Body::Cards);
+        grid.set_people(5);
+        grid.focus_card(10);
+        assert_eq!(grid.top(), 1);
+        assert!(grid.focus_control(1));
+        assert_eq!((grid.top(), grid.focused_card()), (0, None));
     }
 }
