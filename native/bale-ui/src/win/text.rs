@@ -109,7 +109,10 @@ impl TextEngine {
                 )?;
             }
             layout.GetMetrics(&mut metrics)?;
-            if metrics.lineCount <= text.max_lines {
+            // A line that is cut sideways (no wrap) counts as cut too, so it keeps its ellipsis.
+            if metrics.lineCount <= text.max_lines
+                && metrics.widthIncludingTrailingWhitespace <= text.max_width
+            {
                 // It fits: no ellipsis, not even one a rounding of the last line's box would add to text that ends in
                 // its own "...".
                 layout.SetTrimming(&DWRITE_TRIMMING::default(), None)?;
