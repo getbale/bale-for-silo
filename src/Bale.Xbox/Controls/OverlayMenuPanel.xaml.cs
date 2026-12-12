@@ -28,7 +28,9 @@ public sealed partial class OverlayMenuPanel : UserControl
     private static readonly SolidColorBrush RestDetails = new(Color.FromArgb(255, 200, 204, 210));
     private static readonly SolidColorBrush FocusDetails = new(Color.FromArgb(255, 85, 85, 85));
     private static readonly SolidColorBrush Transparent = new(Colors.Transparent);
-    private static readonly SolidColorBrush Accent = new(Color.FromArgb(255, 43, 179, 232));
+
+    // The selected row's check: the viewer's accent mark (ProfileAccent), as the other accent marks.
+    private static SolidColorBrush AccentBrush() => new(LayoutV2.FromArgb(ProfileAccent.Mark));
 
     private readonly List<Button> _buttons = [];
     private readonly List<double> _rowHeights = [];
@@ -199,7 +201,7 @@ public sealed partial class OverlayMenuPanel : UserControl
         var height = tokens.MenuRowHeightFor(details is not null);
         _rowHeights.Add(height);
         var button = new Button { Height = height, Width = width, IsEnabled = row.Enabled };
-        var mark = RowText(row.Selected ? "✓" : row.DrillIn ? "›" : string.Empty, row.Selected ? Accent : LayoutV2.White);
+        var mark = RowText(row.Selected ? "✓" : row.DrillIn ? "›" : string.Empty, row.Selected ? AccentBrush() : LayoutV2.White);
         mark.TextAlignment = TextAlignment.Center;
         mark.FontWeight = row.Selected ? FontWeights.Bold : FontWeights.Normal;
         TextBlock label;
