@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustBar : IDisposable
 {
-    private const uint ExpectedAbi = 31;
+    private const uint ExpectedAbi = 32;
     private const string Library = "bale_ui.dll";
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
@@ -18,6 +18,7 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_close(ulong handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_tab_center(ulong handle, uint index, float* center);
 
     private ulong _handle;
     private string? _sent;
@@ -93,6 +94,15 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
         if (!(width >= 1 && height >= 1)) return;
         Size = (width, height, scale);
         Check("resize", bale_ui_bar_resize(_handle, width, height, scale));
+    }
+
+    /// <summary>Tab <paramref name="index"/>'s centre in the bar's slot (epx), as the Rust bar lays it out; null when it
+    /// has no such tab.</summary>
+    internal double? TabCenter(int index)
+    {
+        if (_handle == 0 || index < 0) return null;
+        float center = 0;
+        return bale_ui_bar_tab_center(_handle, (uint)index, &center) >= 0 ? center : null;
     }
 
     private void Check(string what, int hr)

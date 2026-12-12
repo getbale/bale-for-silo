@@ -328,6 +328,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             PanelPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 28), Stretch = Stretch.UniformToFill };
             AvatarPicture.Visibility = PanelPicture.Visibility = Visibility.Visible;
         }
+#if DEBUG_SERVER
+        LoadRustAvatar(Session.ProfileAvatar);
+#endif
     }
 
     private async Task RefreshProfileRowAsync()

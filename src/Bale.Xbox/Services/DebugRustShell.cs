@@ -4,9 +4,10 @@ using Windows.Storage;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug switch `rust-shell` (docs/debug-tools.md): the shell's top bar (wordmark and tabs) is drawn by
-/// native/bale-ui in a slot of its own; the XAML tab buttons stay, invisible, with focus, keys, routes and the menus.
-/// The avatar stays XAML. Kept in local settings across starts; off by default; applies when the shell next shows.
+/// The debug switch `rust-shell` (docs/debug-tools.md): the shell's top bar (wordmark, tabs and avatar) and its menus
+/// are drawn by native/bale-ui and keyed through the shell model; the XAML bar stays, invisible, until it is deleted.
+/// On by default since step 4a; off brings the XAML bar back (an escape hatch for one round). Kept in local settings
+/// across starts; applies when the shell next shows.
 /// </summary>
 internal static class DebugRustShell
 {
@@ -14,7 +15,7 @@ internal static class DebugRustShell
 
     internal static bool Enabled
     {
-        get => ApplicationData.Current.LocalSettings.Values.TryGetValue(Key, out var value) && value is true;
+        get => !ApplicationData.Current.LocalSettings.Values.TryGetValue(Key, out var value) || value is not false;
         set => ApplicationData.Current.LocalSettings.Values[Key] = value;
     }
 }

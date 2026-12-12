@@ -176,7 +176,11 @@ public sealed partial class ShellPage
     private (double Left, double CenterX) CascadePlacement(Control tab, double width)
     {
         const double safe = 48;
-        var tabCenter = tab.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(tab.ActualWidth / 2, 0)).X;
+        var tabCenter =
+#if DEBUG_SERVER
+            RustTabCenter(tab) ??
+#endif
+            tab.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(tab.ActualWidth / 2, 0)).X;
         var left = Math.Clamp(tabCenter - LibraryPanel.Width / 2, safe, Math.Max(safe, Root.ActualWidth - safe - width));
         return (left, Math.Clamp(tabCenter - left, 0, LibraryPanel.Width));
     }

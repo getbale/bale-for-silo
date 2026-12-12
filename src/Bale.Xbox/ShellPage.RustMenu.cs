@@ -19,7 +19,7 @@ namespace Bale.Xbox;
 /// the focused row's pill) from a model this sends: the names, the initial, the visible rows (Sign out red), the model's
 /// focused row and the layout tokens and colours BuildProfileMenu uses. Nothing reads the panel's layout: the XAML panel
 /// stays laid out (its invisible rows keep the actions) and positions the slot, so its visibility applies, as XAML's
-/// shows and hides at once. A profile picture stays XAML, over the Rust circle. Sent on each open, focus move and
+/// shows and hides at once. The profile picture is Rust's too, from the file ShellPage resolved. Sent on each open, focus move and
 /// resize: nothing per frame.
 /// </summary>
 public sealed partial class ShellPage
@@ -101,7 +101,7 @@ public sealed partial class ShellPage
         ProfileSurface.Background = shown ? ProfileBrush(LayoutColors.PanelSurface) : ProfileRowRest;
         ProfileShadow.Opacity = shown ? 1 : 0;
         PanelAvatar.Background = shown ? ProfileBrush(0x29FFFFFF) : ProfileRowRest;
-        PanelInitial.Opacity = PanelProfileName.Opacity = PanelServer.Opacity = shown ? 1 : 0;
+        PanelInitial.Opacity = PanelPicture.Opacity = PanelProfileName.Opacity = PanelServer.Opacity = shown ? 1 : 0;
         foreach (var (row, _, _) in RustMenuRows)
             if (row.Content is UIElement content) content.Opacity = shown ? 1 : 0;
     }
@@ -170,8 +170,8 @@ public sealed partial class ShellPage
             json.WriteEndObject();
             json.WriteString("name", PanelProfileName.Text);
             json.WriteString("server", PanelServer.Text);
-            // A picture stays XAML, over the circle.
-            json.WriteString("initial", PanelPicture.Visibility == Visibility.Visible ? string.Empty : PanelInitial.Text);
+            json.WriteString("initial", PanelInitial.Text);
+            json.WriteString("picture", _rustAvatarFile ?? string.Empty);
             json.WriteStartArray("rows");
             foreach (var (row, icon, destructive) in visible)
             {

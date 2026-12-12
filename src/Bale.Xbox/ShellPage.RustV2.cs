@@ -60,6 +60,8 @@ public sealed partial class ShellPage
         SetXamlBarShown(false);
         EnsureRustKeys();
         _rustBar.Set(RustBarJson(_rustBarHost!));
+        // The tabs' widths follow focus: an open menu follows its tab.
+        RepositionTopBarMenu();
         var focusedTab = ShellBarFocus() is { Tab: { } shellTab }
             ? _tabs.FindIndex(t => t.Destination == shellTab)
             : _tabs.FindIndex(t => ButtonFor(t) is { } b && b.FocusState != FocusState.Unfocused);
@@ -76,8 +78,42 @@ public sealed partial class ShellPage
         SetXamlBarShown(true);
     }
 
+    /// <summary>Where a tab's menu hangs while the Rust bar draws: the tab's centre as the Rust bar lays it out, in Root's
+    /// epx (its slot spans TopBar). Null without the Rust bar.</summary>
+    private double? RustTabCenter(Control tab)
+    {
+        if (!DebugRustShell.Enabled || _rustBar is not { IsOpen: true } bar || _rustBarHost is null) return null;
+        var index = tab.DataContext is TabView view ? _tabs.IndexOf(view) : -1;
+        if (bar.TabCenter(index) is not { } center) return null;
+        return _rustBarHost.TransformToVisual(Root).TransformPoint(new Point(center, 0)).X;
+    }
+
+    /// <summary>The profile picture's file for the Rust bar and menu (null: the initial), set by ShowProfileHeader.</summary>
+    private string? _rustAvatarFile;
+
+    internal async void LoadRustAvatar(Uri? avatar)
+    {
+        try
+        {
+            string? file = null;
+            if (avatar is null) file = null;
+            else if (avatar.Scheme == "ms-appx")
+                file = System.IO.Path.Combine(Windows.ApplicationModel.Package.Current.InstalledLocation.Path, Uri.UnescapeDataString(avatar.AbsolutePath.TrimStart('/')));
+            else file = await Artwork.CachedFileAsync(avatar);
+            if (_rustAvatarFile == file) return;
+            _rustAvatarFile = file;
+            if (DebugRustShell.Enabled)
+            {
+                SyncRustBar();
+                SyncRustMenu();
+            }
+        }
+        catch (Exception ex) { Log.Error("Rust avatar picture", ex); }
+    }
+
     private void SetXamlBarShown(bool shown)
     {
+        AvatarButton.Opacity = shown ? 1 : 0;
         if (Wordmark.Parent is UIElement wordmark) wordmark.Opacity = shown ? 1 : 0;
         Tabs.Opacity = shown ? 1 : 0;
     }
@@ -162,6 +198,22 @@ public sealed partial class ShellPage
             foreach (var v in new double[] { Rgb(LayoutColors.TopBarWordmarkShadow), LayoutColors.TopBarWordmarkShadowOpacity, tokens.TopBarWordmarkShadowBlur, 0 })
                 json.WriteNumberValue(v);
             json.WriteEndArray();
+
+            // SkylineAvatarStyle at the bar's right end, as TopBar right-aligns it.
+            var side = tokens.TopBarHeight;
+            json.WriteStartObject("avatar");
+            json.WriteStartArray("rect");
+            foreach (var v in new[] { host.RenderSize.Width - side, (host.RenderSize.Height - side) / 2, side, side }) json.WriteNumberValue(Math.Round(v, 2));
+            json.WriteEndArray();
+            json.WriteString("initial", AvatarInitial.Text);
+            json.WriteNumber("size", tokens.Body.Size);
+            json.WriteNumber("initial_color", 0xFFEDEDEDu);
+            json.WriteNumber("fill", 0x2EFFFFFFu);
+            json.WriteNumber("ring", 0x2EFFFFFFu);
+            json.WriteNumber("ring_focused", 0xFFEDEDEDu);
+            json.WriteBoolean("focused", _shellModel?.State is ({ X: 2 }, _));
+            json.WriteString("picture", _rustAvatarFile ?? string.Empty);
+            json.WriteEndObject();
 
             json.WriteStartArray("tabs");
             foreach (var item in _tabs)
