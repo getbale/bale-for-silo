@@ -477,7 +477,8 @@ impl SettingsView {
         {
             let frame = Frame::new(&scene.layout);
             let target = scroll_to(
-                (line.top, line.height),
+                // In the pane, under its S padding (SettingsViewportInsetsV2).
+                (scene.layout.gap_s + line.top, line.height),
                 scene.layout.focus_reach,
                 (frame.viewport(), scene.extent),
                 frame.pitch,
@@ -539,24 +540,38 @@ impl SettingsView {
                 .with("edge", "left")
                 .with("ink", true),
         );
-        for (k, category) in self.content.categories.iter().enumerate() {
-            let top = frame.content_top + k as f32 * (layout.button_height + layout.gap_s);
+        for (k, (visual, drawn)) in scene.category_views.iter().enumerate() {
+            let Some(category) = self.content.categories.get(k) else {
+                continue;
+            };
+            let Ok(offset) = visual.Offset() else {
+                continue;
+            };
             let id = format!("category{k}");
+            let pill = [
+                offset.X,
+                offset.Y,
+                (frame.category_width * scale).round(),
+                (layout.button_height * scale).round(),
+            ];
             screen.push(
-                Part::new(
-                    &id,
-                    "button",
-                    category.label.as_str(),
-                    Rect::new(
-                        layout.content_left,
-                        top,
-                        frame.category_width,
-                        layout.button_height,
-                    ),
-                )
-                .with("edge", "left")
-                .with("spaced", "categories"),
+                Part::new(&id, "button", category.label.as_str(), at(pill, 0.0))
+                    .with("edge", "left")
+                    .with("spaced", "categories"),
             );
+            if let Some(Ok(r)) = drawn.first().map(Drawn::rect) {
+                screen.push(
+                    Part::new(
+                        format!("{id}-label"),
+                        "text",
+                        "category label",
+                        at([offset.X + r[0], offset.Y + r[1], r[2], r[3]], 0.0),
+                    )
+                    .with("in", id.as_str())
+                    .with("centre", "y")
+                    .with("ink", true),
+                );
+            }
         }
         let list_top = frame.viewport_top + layout.gap_s - self.offset;
         for (k, line) in scene.lines.iter().enumerate() {
@@ -578,7 +593,11 @@ impl SettingsView {
                     at(*px, y),
                 );
                 if n > 0 {
+                    // A row's label, value and › are centred on its plate from top to bottom.
                     part = part.with("in", id.as_str());
+                    if line.row.is_some() {
+                        part = part.with("centre", "y");
+                    }
                 }
                 if *kind == "text" {
                     part = part.with("ink", true);
@@ -586,10 +605,23 @@ impl SettingsView {
                 screen.push(part);
             }
         }
+        // The rows' column (ui-pages.md B.2 item 8: the list and the description under it share it).
+        screen.push(Part::new(
+            "column",
+            "box",
+            "rows column",
+            Rect::new(
+                frame.list_x,
+                frame.viewport_top,
+                frame.list_w,
+                layout.safe_bottom - frame.viewport_top,
+            ),
+        ));
         if let Some(px) = scene.description_rect {
             screen.push(
                 Part::new("description", "text", "description", at(px, 0.0))
-                    .with("edge", "left")
+                    .with("in", "column")
+                    .with("flush", true)
                     .with("ink", true),
             );
         }
@@ -672,6 +704,7 @@ fn draw_categories(
             scale,
             px(frame.category_width),
             fill,
+            focused,
             &[(
                 &data.label,
                 if selected {
@@ -701,6 +734,7 @@ fn surface(
     scale: f32,
     width: f32,
     fill: u32,
+    ring: bool,
     texts: &[(&str, Font, u32, bool)],
 ) -> Result<(ContainerVisual, Vec<Drawn>)> {
     let px = |epx: f32| (epx * scale).round();
@@ -714,6 +748,18 @@ fn surface(
         let shape = gfx.fill(fill, width, height)?;
         shape.SetClip(&gfx.rounded_clip(width, height, px(layout.button_height / 2.0))?)?;
         visual.Children()?.InsertAtTop(&shape)?;
+    }
+    if ring {
+        // The focus visual (ui-tokens focus ring): a line, a reach away from the plate, the gap left dark.
+        let reach = px(layout.focus_reach);
+        let outline = gfx.outline(
+            width + 2.0 * reach,
+            height + 2.0 * reach,
+            px(layout.button_height / 2.0) + reach,
+            px(layout.focus_line),
+        )?;
+        outline.SetOffset(point(-reach, -reach))?;
+        visual.Children()?.InsertAtTop(&outline)?;
     }
     let pad = px(layout.gap_m);
     let line = px(layout.body.line);
@@ -883,7 +929,8 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
         });
         y += height + gap;
     }
-    scene.extent = y + layout.gap_s;
+    // The pane's S padding above and below its lines.
+    scene.extent = layout.gap_s + y + layout.gap_s;
     for at in 0..scene.lines.len() {
         if let Some(r) = scene.lines[at].row {
             redraw_row(gfx, content, scene, category, r, false)?;
@@ -954,7 +1001,7 @@ fn redraw_row(
         if focused {
             Font::Semibold
         } else {
-            Font::Regular
+            Font::Medium
         },
         label_ink,
         false,
@@ -970,7 +1017,7 @@ fn redraw_row(
     } else {
         color::with_alpha(color::PRIMARY, REST_FILL)
     };
-    let (visual, drawn) = surface(gfx, &layout, scale, width, fill, &texts)?;
+    let (visual, drawn) = surface(gfx, &layout, scale, width, fill, focused, &texts)?;
     if data.locked {
         visual.SetOpacity(if focused { LOCKED_FOCUSED } else { LOCKED })?;
     }

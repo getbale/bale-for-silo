@@ -22,6 +22,8 @@ use crate::log;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Font {
     Regular,
+    /// Inter at 500 (InterVariable's Medium instance): a settings row's label at rest.
+    Medium,
     Semibold,
     Bold,
     /// Inter Tight Black: a hero title without logo art.
@@ -193,6 +195,7 @@ impl TextEngine {
         }
         let (family, weight) = match text.font {
             Font::Regular => (&self.inter, 400),
+            Font::Medium => (&self.inter, 500),
             Font::Semibold => (&self.inter, 600),
             Font::Bold => (&self.inter, 700),
             Font::Title => (&self.tight, 900),
