@@ -12,6 +12,7 @@ use ui::calendar::{At as CalendarAt, Move as CalendarMove};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::detail::Move as DetailMove;
 use ui::grid::Move;
+use ui::home_sections::{At as SectionsAt, Move as SectionsMove};
 use ui::icon::{Glyph, Icon};
 use ui::input::{Action, HoldGate};
 use ui::landing::Move as LandingMove;
@@ -42,6 +43,10 @@ use ui::win::grid::{
     State as GridState,
 };
 use ui::win::home::{self, HomeView};
+use ui::win::home_sections::{
+    self, Content as SectionsContent, Event as SectionsEvent, HomeSectionsView,
+    Mode as SectionsMode, Places as SectionsPlaces, Row as SectionRow,
+};
 use ui::win::landing::{
     self, Card as LandingCard, Event as LandingEvent, Hero, LandingView, Rating, Row as LandingRow,
     Shape as LandingShape, State as LandingState,
@@ -77,7 +82,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 23;
+const ABI_VERSION: u32 = 24;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -107,6 +112,7 @@ enum Kind {
     Player,
     Calendar,
     Requests,
+    HomeSections,
 }
 
 impl Kind {
@@ -123,6 +129,7 @@ impl Kind {
             Self::Player => player::installed(),
             Self::Calendar => calendar::installed(),
             Self::Requests => requests::installed(),
+            Self::HomeSections => home_sections::installed(),
         }
     }
 }
@@ -208,6 +215,7 @@ fn close() {
     player::uninstall();
     calendar::uninstall();
     requests::uninstall();
+    home_sections::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -579,6 +587,17 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 ),
                 None => return E_UNEXPECTED,
             },
+            Kind::HomeSections => match home_sections::with("key", |view| view.input(action)) {
+                Some(moved) => (
+                    moved != SectionsMove::Nothing,
+                    match moved {
+                        SectionsMove::Back => Reply::LeaveBack,
+                        SectionsMove::LeaveUp => Reply::LeaveUp,
+                        _ => Reply::Handled,
+                    },
+                ),
+                None => return E_UNEXPECTED,
+            },
             Kind::Requests => match requests::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != RequestsMove::Nothing,
@@ -672,6 +691,7 @@ common!(AvatarsView);
 common!(PlayerView);
 common!(CalendarView);
 common!(RequestsView);
+common!(HomeSectionsView);
 
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
@@ -687,6 +707,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Player => player::with(what, |view| work(view)),
         Kind::Calendar => calendar::with(what, |view| work(view)),
         Kind::Requests => requests::with(what, |view| work(view)),
+        Kind::HomeSections => home_sections::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -1935,6 +1956,10 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
+            Kind::HomeSections => home_sections::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
             Kind::Requests => requests::with("trueline", |view| {
                 found = view.trueline();
                 Ok(())
@@ -2104,6 +2129,40 @@ fn page_stats(open: &Open) -> Option<Value> {
             "day_cards": day.1,
             "cards_made": day.2,
             "pictures_shown": day.3,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
+    if open.kind == Kind::HomeSections {
+        let (at, grabbed, name, stats, memory, gpu) = home_sections::with("stats", |view| {
+            Ok((
+                view.at(),
+                view.grabbed(),
+                view.focus_name(),
+                view.stats(),
+                view.memory(),
+                view.gpu_memory()?,
+            ))
+        })?;
+        let (focus, index) = match at {
+            SectionsAt::Pill(p) => ("pill", p),
+            SectionsAt::Row(i) => ("row", i),
+        };
+        return Some(json!({
+            "kind": "home_sections",
+            "focus": focus,
+            "focus_index": index,
+            "focus_name": name,
+            "grabbed": grabbed,
+            "mode": stats.0,
+            "rows": stats.1,
+            "visible_rows": stats.2,
+            "thumbnails_shown": stats.3,
+            "scroll_epx": stats.4,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
@@ -4359,6 +4418,266 @@ mod requests_tests {
         assert!(error.rows.is_empty());
         assert!(parse_requests(r#"{"state":"what"}"#).is_none());
         assert!(parse_requests(r#"{"state":"rows","rows":[{"key":"a"}]}"#).is_none());
+    }
+}
+
+/// Opens Customize Home (ui-pages.md B.2 item 8; ABI 24) in `container`. It shows nothing until
+/// `bale_ui_home_sections_set`. `events(kind, first, second, text, length)` on the UI thread: 1 focus (`first` 0 a
+/// pill, 1 a row; `second` its index; `text` its name); 2 a pill chosen (`first` 0 Add row, 1 Options, 2 Done); 3
+/// Select on row `first`; 4 Right on row `first` (its options); 5 a grabbed row's step (`first` -1 or 1); 6 the
+/// thumbnails wanted (`text` a JSON array of keys; answer each with `bale_ui_home_sections_picture`).
+///
+/// # Safety
+/// As `bale_ui_open`; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_home_sections_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(events) = events else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink =
+                    Arc::new(move |event: SectionsEvent| deliver_sections(handle, events, event));
+                let view = HomeSectionsView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sink,
+                )?;
+                home_sections::install(view);
+                Ok(Kind::HomeSections)
+            },
+        )
+    }
+}
+
+fn deliver_sections(handle: u64, events: Events, event: SectionsEvent) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
+    let (kind, first, second, text) = match event {
+        SectionsEvent::Focus(kind, index, name) => (1, kind, index, name),
+        SectionsEvent::Pill(p) => (2, int(p), -1, String::new()),
+        SectionsEvent::Select(i) => (3, int(i), -1, String::new()),
+        SectionsEvent::Options(i) => (4, int(i), -1, String::new()),
+        SectionsEvent::Step(step) => (5, step, -1, String::new()),
+        SectionsEvent::Want(keys) => (6, -1, -1, keys),
+    };
+    events(kind, first, second, text.as_ptr(), text.len());
+}
+
+fn on_sections(
+    handle: u64,
+    what: &str,
+    work: impl FnOnce(&mut HomeSectionsView) -> Result<()>,
+) -> i32 {
+    page(handle, what, |open| {
+        if open.kind != Kind::HomeSections {
+            return E_HANDLE;
+        }
+        if home_sections::with(what, work).is_some() {
+            OK
+        } else {
+            E_UNEXPECTED
+        }
+    })
+}
+
+/// Customize Home as it is now (UTF-8 JSON; see `parse_sections`).
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_home_sections_set(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(content) = parse_sections(json) else {
+        return E_INVALIDARG;
+    };
+    on_sections(handle, "home sections", |view| view.set(content))
+}
+
+/// Puts focus on pill `index` (`row` 0) or row `index` (`row` 1) at once.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_home_sections_focus(handle: u64, row: i32, index: i32) -> i32 {
+    let index = usize::try_from(index).unwrap_or(0);
+    on_sections(handle, "focus", |view| view.focus(row != 0, index))
+}
+
+/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
+///
+/// # Safety
+/// `key` and `path` point to their lengths' bytes; `path` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_home_sections_picture(
+    handle: u64,
+    key: *const u8,
+    key_length: usize,
+    path: *const u8,
+    path_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
+    let Some(key) = key else {
+        return E_POINTER;
+    };
+    let path = path.map(std::path::PathBuf::from);
+    on_sections(handle, "home sections picture", |view| {
+        view.picture(key, path)
+    })
+}
+
+/// `{"mode": "loading"|"rest"|"grabbed"|"busy"|"panel", "title", "pills": [3 labels], "rows": [{"name", "tag",
+/// "count", "hidden", "thumbs": [keys], "label"}], "visible", "heading", "message": text | null, "hint",
+/// "hint_error", "places": {"title_top", "pills_top", "pill", "list_top", "hint_top", "card": [padding, height,
+/// radius], "card_gap", "icon", "thumb": [width, height, radius], "badge": [padding, radius], "hidden_inset",
+/// "hidden_opacity"}}`, places in epx.
+fn parse_sections(json: &str) -> Option<SectionsContent> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
+    let numbers = |v: &Value, key: &str, n: usize| -> Option<Vec<f32>> {
+        let list: Vec<f32> = v
+            .get(key)?
+            .as_array()?
+            .iter()
+            .map(|n| n.as_f64().map(|n| n as f32))
+            .collect::<Option<_>>()?;
+        (list.len() == n).then_some(list)
+    };
+    let mode = match value.get("mode")?.as_str()? {
+        "loading" => SectionsMode::Loading,
+        "rest" => SectionsMode::Rest,
+        "grabbed" => SectionsMode::Grabbed,
+        "busy" => SectionsMode::Busy,
+        "panel" => SectionsMode::Panel,
+        _ => return None,
+    };
+    let rows = value
+        .get("rows")?
+        .as_array()?
+        .iter()
+        .map(|r| SectionRow {
+            name: string(r, "name"),
+            tag: string(r, "tag"),
+            count: string(r, "count"),
+            hidden: r.get("hidden").and_then(Value::as_bool).unwrap_or(false),
+            thumbs: r
+                .get("thumbs")
+                .and_then(Value::as_array)
+                .map(|t| {
+                    t.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            label: string(r, "label"),
+        })
+        .collect::<Vec<_>>();
+    let pills: Vec<String> = value
+        .get("pills")?
+        .as_array()?
+        .iter()
+        .map(|p| p.as_str().unwrap_or("").to_owned())
+        .collect();
+    if pills.len() != 3 {
+        return None;
+    }
+    let p = value.get("places")?;
+    let card = numbers(p, "card", 3)?;
+    let thumb = numbers(p, "thumb", 3)?;
+    let badge = numbers(p, "badge", 2)?;
+    let visible = value
+        .get("visible")
+        .and_then(Value::as_u64)
+        .map_or(rows.len(), |v| (v as usize).min(rows.len()));
+    Some(SectionsContent {
+        mode,
+        title: string(&value, "title"),
+        pills,
+        visible,
+        rows,
+        heading: string(&value, "heading"),
+        message: value
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        hint: string(&value, "hint"),
+        hint_error: value
+            .get("hint_error")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        places: SectionsPlaces {
+            title_top: number(p, "title_top")?,
+            pills_top: number(p, "pills_top")?,
+            pill: number(p, "pill")?,
+            list_top: number(p, "list_top")?,
+            hint_top: number(p, "hint_top")?,
+            card: (card[0], card[1], card[2]),
+            card_gap: number(p, "card_gap")?,
+            icon: number(p, "icon")?,
+            thumb: (thumb[0], thumb[1], thumb[2]),
+            badge: (badge[0], badge[1]),
+            hidden_inset: number(p, "hidden_inset")?,
+            hidden_opacity: number(p, "hidden_opacity")?,
+        },
+    })
+}
+
+#[cfg(test)]
+mod home_sections_tests {
+    use super::*;
+
+    const PLACES: &str = r#""places":{"title_top":40,"pills_top":42,"pill":24,"list_top":90,"hint_top":500,"card":[16,42,14],"card_gap":8,"icon":16,"thumb":[46,26,4],"badge":[6,6],"hidden_inset":16,"hidden_opacity":0.42}"#;
+
+    #[test]
+    fn parses_customize_home() {
+        let json = format!(
+            r#"{{"mode":"grabbed","title":"Customize Home","pills":["Add row","Options","Done"],"rows":[{{"name":"Continue","tag":"Server","count":"12 titles","hidden":false,"thumbs":["a","b"],"label":"Continue"}},{{"name":"Mine","tag":"Yours","count":"","hidden":true,"thumbs":[],"label":"Mine"}}],"visible":1,"heading":"HIDDEN (1)","message":null,"hint":"Up or Down","hint_error":false,{PLACES}}}"#
+        );
+        let content = parse_sections(&json).expect("parsed");
+        assert_eq!(content.mode, SectionsMode::Grabbed);
+        assert_eq!(content.rows.len(), 2);
+        assert!(content.rows[1].hidden);
+        assert_eq!(content.rows[0].thumbs.len(), 2);
+        assert_eq!(content.visible, 1);
+        assert_eq!(content.places.card, (16.0, 42.0, 14.0));
+    }
+
+    #[test]
+    fn needs_three_pills_and_places() {
+        let two = format!(r#"{{"mode":"rest","pills":["Add row","Done"],"rows":[],{PLACES}}}"#);
+        assert!(parse_sections(&two).is_none());
+        assert!(parse_sections(r#"{"mode":"rest","pills":["a","b","c"],"rows":[]}"#).is_none());
+        assert!(parse_sections(r#"{"mode":"what"}"#).is_none());
     }
 }
 

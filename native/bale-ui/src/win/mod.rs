@@ -10,6 +10,7 @@ pub mod entry;
 mod gfx;
 pub mod grid;
 pub mod home;
+pub mod home_sections;
 pub mod landing;
 mod motion;
 pub mod narrator;

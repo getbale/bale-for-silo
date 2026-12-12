@@ -67,6 +67,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     private bool _built;
     private bool _active;
     private bool _backPressed;
+    private TextBlock? _titleBlock;
+    private StackPanel? _pillsPanel;
+    private FrameworkElement? _viewport;
 
     public HomeSectionsPage()
     {
@@ -83,6 +86,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _active = true;
         _client = Session.Client;
         _profileId = _client?.ProfileId;
+#if DEBUG_SERVER
+        SyncRust();
+#endif
         _ = LoadAsync();
     }
 
@@ -90,6 +96,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     {
         _active = false;
         _work?.Cancel();
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         base.OnNavigatedFrom(e);
     }
 
@@ -111,6 +120,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         title.HorizontalAlignment = HorizontalAlignment.Left;
         title.Margin = new Thickness(Tokens.ContentLeft, Layout.TitleTop, 0, 0);
         Root.Children.Insert(0, title);
+        _titleBlock = title;
 
         var pills = new StackPanel
         {
@@ -134,6 +144,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _optionsPill.Click += (_, _) => OpenPageOptions();
         _donePill.Click += (_, _) => OnBack();
         Root.Children.Insert(1, pills);
+        _pillsPanel = pills;
 
         _scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
         _scroller.HorizontalScrollMode = ScrollMode.Disabled;
@@ -148,6 +159,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         viewport.VerticalAlignment = VerticalAlignment.Top;
         viewport.Height = Layout.HintTop - Layout.ListTop;
         Root.Children.Insert(2, viewport);
+        _viewport = viewport;
 
         _hiddenHeading.FontFamily = LayoutV2.Inter;
         LayoutV2.TextLine(_hiddenHeading, Tokens.Caption);
@@ -251,6 +263,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         foreach (var row in rows) _previews[row.Id] = row;
         foreach (var (id, card) in _cards)
             if (_previews.TryGetValue(id, out var preview)) card.SetPreview(preview);
+#if DEBUG_SERVER
+        SendRust();
+#endif
     }
 
     // ---------- Rows ----------
@@ -288,6 +303,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         }
         else if (_mode != Mode.Loading && _message.Visibility == Visibility.Visible && _editor is not null) _message.Visibility = Visibility.Collapsed;
         PaintAll();
+#if DEBUG_SERVER
+        SendRust();
+#endif
     }
 
     private void PaintAll()
@@ -307,12 +325,18 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     {
         if (!_cards.TryGetValue(id, out var card)) return;
         _focusedId = id;
+#if DEBUG_SERVER
+        if (FocusRustCard(card)) return;
+#endif
         FocusRetry.Until(this, () => !Owns || card.Button.Focus(FocusState.Keyboard) && card.Button.FocusState != FocusState.Unfocused);
     }
 
     private void FocusPill(Button pill)
     {
         _lastPill = pill;
+#if DEBUG_SERVER
+        if (FocusRustPill(pill)) return;
+#endif
         FocusRetry.Until(this, () => !Owns || pill.Focus(FocusState.Keyboard) && pill.FocusState != FocusState.Unfocused);
     }
 
@@ -649,6 +673,10 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             e.Handled = e.Key != VirtualKey.GamepadA && e.Key != VirtualKey.Enter || _mode == Mode.Busy;
             return;
         }
+#if DEBUG_SERVER
+        // The Rust page takes its own directions; the panels and the prompt are XAML.
+        if (RustFocused) return;
+#endif
         var vertical = SettingsInput.VerticalStep(e.Key);
         var horizontal = SettingsInput.HorizontalStep(e.Key);
         if (vertical == 0 && horizontal == 0) return;
@@ -732,6 +760,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             Mode.Loading or Mode.Busy => _hint.Text,
             _ => _editor is null ? "Back when done" : RestHint,
         };
+#if DEBUG_SERVER
+        SendRust();
+#endif
     }
 
     // ---------- Helpers ----------
@@ -773,6 +804,12 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         private readonly Border[] _thumbs = new Border[3];
         private readonly Grid _shadowHost;
         private string _homeTitle = string.Empty;
+
+        /// <summary>The name, count and thumbnails as drawn, for the Rust page.</summary>
+        internal string Name => _name.Text;
+        internal string Tag => _badge.Text;
+        internal string Count => _count.Text;
+        internal List<Uri> ThumbUrls { get; } = [];
 
         // TVHomeCustomizeOverlay.effectiveTitle: the title Home shows for the row (its resolved section, e.g. a seasonal
         // row's in-season name), else the layout's title.
@@ -863,6 +900,8 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             var count = preview.TotalCount > 0 ? preview.TotalCount : preview.Cards.Count;
             _count.Text = count > 0 ? CountFormat.Noun(count, "title", "titles") : string.Empty;
             var cards = preview.Cards.Where(card => (card.BackdropUrl ?? card.ImageUrl) is not null).Take(_thumbs.Length).ToList();
+            ThumbUrls.Clear();
+            ThumbUrls.AddRange(cards.Select(card => (card.BackdropUrl ?? card.ImageUrl)!));
             for (var index = 0; index < _thumbs.Length; index++)
             {
                 _thumbs[index].Child = index < cards.Count ? new Image

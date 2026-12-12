@@ -16,6 +16,7 @@ pub mod detail_page;
 pub mod edit;
 pub mod focus;
 pub mod grid;
+pub mod home_sections;
 pub mod icon;
 pub mod input;
 pub mod landing;

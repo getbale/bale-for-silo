@@ -244,7 +244,7 @@ pub fn scroll_to(
 
 /// `VerticalListFade.FocusOffset`: keeps the ring (`top`..`bottom`) inside the opaque part, keeping `preferred` when it
 /// fits.
-fn focus_offset(
+pub fn focus_offset(
     preferred: f32,
     (top, bottom): (f32, f32),
     viewport: f32,
