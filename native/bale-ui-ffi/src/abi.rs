@@ -1955,9 +1955,10 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::SignIn {
-        let (focused, items, memory, gpu) = signin::with("stats", |view| {
+        let (focused, name, items, memory, gpu) = signin::with("stats", |view| {
             Ok((
                 view.focused(),
+                view.focused_name(),
                 view.items(),
                 view.memory(),
                 view.gpu_memory()?,
@@ -1968,6 +1969,7 @@ fn page_stats(open: &Open) -> Option<Value> {
             "items": items,
             "focus_item": focused.map(|f| f.0),
             "focus_index": focused.map(|f| f.1),
+            "focus_name": name,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,

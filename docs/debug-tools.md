@@ -59,7 +59,7 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-search on        # the top bar's Search opens RustSearchPage (filters, count, People rail and results drawn by native/bale-ui; the text field and its Clear button stay XAML) instead of SearchPage; kept across starts, off by default
 ./scripts/bale-debug.sh rust-search off       # back to SearchPage
 ./scripts/bale-debug.sh rust-search [stats]   # the switch + the open page's JSON + app memory and handles; `rust-ui trueline` exports it
-./scripts/bale-debug.sh rust-signin on        # the sign-in server page drawn by native/bale-ui (column, buttons, nearby rows, phone card); the address box stays XAML over its place; Advanced, the sign-in page and the dialogs stay XAML; kept across starts, off by default
+./scripts/bale-debug.sh rust-signin on        # the sign-in pages drawn by native/bale-ui: server entry (column, buttons, nearby rows, phone card), the code page's column and the password form; the text boxes stay XAML over their places; Advanced, the code card and the dialogs stay XAML; stats name the focus (focus_name); kept across starts, off by default
 ./scripts/bale-debug.sh rust-signin off       # back to the XAML page
 ./scripts/bale-debug.sh rust-signin [stats]   # the switch + the open page's JSON + app memory and handles; `rust-ui trueline` exports it
 ./scripts/bale-debug.sh rust-profiles on      # Who's watching / Manage profiles drawn by native/bale-ui (title, pictures, names, buttons); the page keeps its logic, the PIN pad and its dialogs over the Rust page; kept across starts, off by default

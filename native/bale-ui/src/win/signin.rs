@@ -249,11 +249,24 @@ impl SignInView {
         Ok(moved)
     }
 
+    /// What focus is on, as Narrator hears it (debug stats).
+    pub fn focused_name(&self) -> String {
+        let Some((item, index)) = self.focused() else {
+            return String::new();
+        };
+        self.name_of(item, index)
+    }
+
     fn tell(&self) {
         let Some((item, index)) = self.focused() else {
             return;
         };
-        let name = match &self.content.items[item].item {
+        let name = self.name_of(item, index);
+        self.send(Event::Focus(item, index, name));
+    }
+
+    fn name_of(&self, item: usize, index: usize) -> String {
+        match &self.content.items[item].item {
             Item::Field { button, .. } if index == 1 => {
                 button.as_ref().map(|b| b.name.clone()).unwrap_or_default()
             }
@@ -264,8 +277,7 @@ impl SignInView {
                 .unwrap_or_default(),
             Item::Row { name, value } => format!("{name}, {value}"),
             _ => String::new(),
-        };
-        self.send(Event::Focus(item, index, name));
+        }
     }
 
     pub fn set_active(&mut self, active: bool) -> Result<()> {

@@ -26,7 +26,7 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class MainPage
 {
-    private enum RustPage { None, Server, Password }
+    private enum RustPage { None, Server, Password, Code }
 
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
@@ -51,12 +51,18 @@ public sealed partial class MainPage
         : control == (object)PasswordInput ? PasswordField
         : null;
 
-    private Grid[] FieldHosts => _rustPage == RustPage.Server ? [ServerField] : [UsernameField, PasswordField];
+    private Grid[] FieldHosts => _rustPage switch
+    {
+        RustPage.Server => [ServerField],
+        RustPage.Password => [UsernameField, PasswordField],
+        _ => [],
+    };
 
     private RustPage WantedRustPage =>
         !DebugRustSignIn.Enabled || !_active ? RustPage.None
         : ServerPanel.Visibility == Visibility.Visible ? AdvancedPanel.Visibility == Visibility.Visible ? RustPage.None : RustPage.Server
         : PasswordOpen ? RustPage.Password
+        : CodePanel.Visibility == Visibility.Visible ? RustPage.Code
         : RustPage.None;
 
     /// <summary>Opens, switches or closes the Rust page as the switch and the page are now, then sends the page.</summary>
@@ -183,7 +189,7 @@ public sealed partial class MainPage
         foreach (var text in new[] { ServerError, ServerSecurityHint, PasswordError, ProviderHint, SignInTitle, SignInInstructions, SessionNoticeText })
             text.RegisterPropertyChangedCallback(TextBlock.TextProperty, Queue);
         foreach (var element in new UIElement[] { ServerError, ServerSecurityHint, PasswordError, ProviderHint, SessionNotice, SecurityNotice,
-            NearbyPanel, AdvancedPanel, ServerPanel, CodePanel, PasswordPanel, NewCodeButton, PasswordButton, SignInButton, ChangeServerButton })
+            NearbyPanel, AdvancedPanel, ServerPanel, CodePanel, PasswordPanel, PhoneHint, NewCodeButton, PasswordButton, SignInButton, ChangeServerButton })
             element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, Queue);
         foreach (var button in new[] { RevealButton, SignInButton, NewCodeButton, ConnectButton })
             button.RegisterPropertyChangedCallback(AutomationProperties.NameProperty, Queue);
@@ -281,6 +287,12 @@ public sealed partial class MainPage
                 Item("title", gap, null, j => j.WriteString("text", SignInTitle.Text));
                 Text(SignInInstructions, "secondary", "s");
                 Text(PhoneHint, "quaternary", "s");
+                if (_rustPage == RustPage.Code)
+                {
+                    // The code page: the buttons L under the copy; the code card beside it stays XAML.
+                    Buttons(SignInActions, "l");
+                    goto done;
+                }
                 Item("field", "l", UsernameBox, j => j.WriteString("name", UsernameBox.PlaceholderText));
                 var revealed = PasswordInput.PasswordRevealMode == PasswordRevealMode.Visible;
                 Item("field", "s", PasswordInput, j =>
@@ -298,6 +310,7 @@ public sealed partial class MainPage
                 Text(ProviderHint, "quaternary", "s");
                 Buttons(SignInActions, "l", SignInButton);
             }
+        done:
             json.WriteEndArray();
             if (_rustPage == RustPage.Server)
             {
@@ -350,7 +363,8 @@ public sealed partial class MainPage
     private bool FocusRust()
     {
         SyncRust();
-        if (_rust is not { } rust) return false;
+        // The code page keeps FocusActions: its primary button's focus is moved onto the Rust page (RedirectRustFocus).
+        if (_rust is not { } rust || _rustPage == RustPage.Code) return false;
         var (field, panel) = _rustPage == RustPage.Server ? ((Control)ServerBox, (FrameworkElement)ServerPanel) : (UsernameBox, CodePanel);
         if (RustPlace(field) is { } place) rust.FocusSignIn(place.Item, place.Index);
         _rustFocus = field;
