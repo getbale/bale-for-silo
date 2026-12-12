@@ -188,6 +188,11 @@ impl Graphics {
         Ok(self.text.layout(&whole)?.1 as f32)
     }
 
+    /// `text`'s typeset advance on one line, trailing spaces included.
+    pub fn advance(&self, text: &Text) -> Result<f32> {
+        self.text.advance(text)
+    }
+
     /// Text on a surface of its own, no bigger than its glyphs need.
     pub fn text(&self, text: &Text) -> Result<Drawn> {
         self.text_ink(text, text.color)

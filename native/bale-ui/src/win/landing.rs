@@ -33,6 +33,7 @@ use crate::icon::Glyph;
 use crate::input::Action;
 use crate::landing::{Body, Landing, Move};
 use crate::layout::{Layout, Slots, TextSize, XBOX, color, scale_for, timing};
+use crate::line::{join, joined_width, separator_gap};
 use crate::log;
 
 /// The hero title's size (Inter Tight Black, two lines in the logo slot), as Home's.
@@ -1248,21 +1249,25 @@ impl LandingView {
             hero,
             (left, px(layout.metadata.top)),
         )?;
-        for (text, top) in [
-            (body(&hero.synopsis, color::PRIMARY, 2), layout.synopsis.top),
-            (
-                body(&hero.details, color::QUATERNARY, 1),
-                layout.details.top,
-            ),
-        ] {
-            if text.text.is_empty() {
-                continue;
-            }
-            let line = self.gfx.text(&text)?;
-            line.place(left, px(top))?;
+        if !hero.synopsis.is_empty() {
+            let line = self.gfx.text(&body(&hero.synopsis, color::PRIMARY, 2))?;
+            line.place(left, px(layout.synopsis.top))?;
             self.gfx.shadowed(&line, &art_shades(&layout, scale))?;
             drawn.push(line);
         }
+        // The details line's parts (DetailsLine joins them with " · "), spaced by rule 8.
+        let parts: Vec<&str> = hero
+            .details
+            .split(" · ")
+            .filter(|part| !part.is_empty())
+            .collect();
+        drawn.extend(joined_text(
+            &self.gfx,
+            &parts,
+            body("", color::QUATERNARY, 1),
+            (left, px(layout.details.top)),
+            &art_shades(&layout, scale),
+        )?);
         let ms = if again { 0 } else { timing::FOCUS };
         scene
             .hero
@@ -1610,6 +1615,51 @@ fn title(gfx: &Graphics, layout: &Layout, scale: f32, hero: &Hero) -> Result<Vec
     Ok(drawn)
 }
 
+/// One line of text parts joined by dots (§2.3 rule 8) from `left`, no wider than `style.max_width`: a part that no
+/// longer fits is cut with an ellipsis, and one with no room left goes with its dot.
+fn joined_text(
+    gfx: &Graphics,
+    parts: &[&str],
+    style: Text,
+    (left, top): (f32, f32),
+    shades: &[Shade],
+) -> Result<Vec<Drawn>> {
+    let width = style.max_width;
+    let of = |text| Text { text, ..style };
+    let gap = separator_gap(gfx.advance(&of(" "))?);
+    let dot_width = gfx.advance(&of("·"))?;
+    let widths = parts
+        .iter()
+        .map(|part| gfx.advance(&of(part)))
+        .collect::<Result<Vec<_>>>()?;
+    let placed = join(left, &widths, gap, dot_width);
+    let mut drawn = Vec::new();
+    for (i, (part, &at)) in parts.iter().zip(&placed.parts).enumerate() {
+        let room = left + width - at;
+        // Less room than a dot's worth: the part is left out, with its dot.
+        if room < dot_width + 2.0 * gap {
+            break;
+        }
+        if i > 0 {
+            let separator = gfx.text(&of("·"))?;
+            separator.place(placed.dots[i - 1], top)?;
+            gfx.shadowed(&separator, shades)?;
+            drawn.push(separator);
+        }
+        let line = gfx.text(&Text {
+            max_width: room,
+            ..of(part)
+        })?;
+        line.place(at, top)?;
+        gfx.shadowed(&line, shades)?;
+        drawn.push(line);
+        if widths[i] > room {
+            break;
+        }
+    }
+    Ok(drawn)
+}
+
 /// Text on artwork (ui-tokens.md "Text on artwork shadow"): a contact shadow, black 17.5 %, 0.5u blur, then black
 /// 25 %, 1.5u blur, 0.5u down.
 fn art_shades(layout: &Layout, scale: f32) -> [Shade; 2] {
@@ -1678,9 +1728,10 @@ fn metadata_line(
         max_lines: 1,
         spacing: 0.0,
     });
-    let dot = " · ";
-    let dot_width = gfx.text_width(&text(dot, width))?;
-    // Each box's width, its dot included.
+    // §2.3 rule 8: every dot has two spaces' advance on each side, to a word's advance end or a box's outline.
+    let dot = "·";
+    let gap = separator_gap(gfx.advance(&text(" ", width))?);
+    let dot_width = gfx.advance(&text(dot, width))?;
     let mut boxes = Vec::new();
     for rating in &hero.ratings {
         let ink_width = gfx.text_width(&score(&rating.text, rating.ink))?;
@@ -1700,22 +1751,21 @@ fn metadata_line(
         if t.is_empty() {
             Ok(0.0)
         } else {
-            gfx.text_width(&text(t, width))
+            gfx.advance(&text(t, width))
         }
     };
-    let boxes_width = |count: usize, text_shown: bool| -> f32 {
-        boxes
-            .iter()
-            .take(count)
-            .enumerate()
-            .map(|(i, (_, w))| w + if i > 0 || text_shown { dot_width } else { 0.0 })
-            .sum()
+    // The line's parts: its text (when there is one), then the boxes shown.
+    let widths = |text: f32, shown: usize| -> Vec<f32> {
+        (text > 0.0)
+            .then_some(text)
+            .into_iter()
+            .chain(boxes.iter().take(shown).map(|(_, w)| *w))
+            .collect()
     };
     let mut shown = boxes.len();
     let mut genres = 0;
     let fits = |genres: usize, shown: usize| -> Result<bool> {
-        let t = text_width(genres)?;
-        Ok(t + boxes_width(shown, t > 0.0) <= width)
+        Ok(joined_width(&widths(text_width(genres)?, shown), gap, dot_width) <= width)
     };
     if shown > 1 && !fits(genres, shown)? {
         shown = 1;
@@ -1723,26 +1773,37 @@ fn metadata_line(
     while genres + 1 < texts.len() && !fits(genres, shown)? {
         genres += 1;
     }
-    let mut drawn = Vec::new();
-    let mut x = left;
     let first = texts[genres];
+    // A text still too long is cut to what the boxes and their dots leave.
+    let boxes_room = joined_width(&widths(0.0, shown), gap, dot_width)
+        + if shown > 0 {
+            2.0 * gap + dot_width
+        } else {
+            0.0
+        };
+    let room = width - boxes_room;
+    let first_width = if first.is_empty() {
+        0.0
+    } else {
+        text_width(genres)?.min(room)
+    };
+    let placed = join(left, &widths(first_width, shown), gap, dot_width);
+    let mut drawn = Vec::new();
+    let mut parts = placed.parts.iter().copied();
     if !first.is_empty() {
-        let room = width - boxes_width(shown, true);
         let line = gfx.text(&text(first, room))?;
-        line.place(x, top)?;
+        line.place(parts.next().unwrap_or(left), top)?;
         gfx.shadowed(&line, &art_shades(layout, scale))?;
-        x += (line.visual.Size()?.X - 2.0 * line.inset as f32).min(room);
         drawn.push(line);
     }
+    for &at in &placed.dots {
+        let separator = gfx.text(&text(dot, width))?;
+        separator.place(at, top)?;
+        gfx.shadowed(&separator, &art_shades(layout, scale))?;
+        drawn.push(separator);
+    }
     let box_top = top + ((line - box_height) / 2.0).round();
-    for (i, (rating, box_width)) in boxes.iter().take(shown).enumerate() {
-        if i > 0 || !first.is_empty() {
-            let separator = gfx.text(&text(dot, width))?;
-            separator.place(x, top)?;
-            gfx.shadowed(&separator, &art_shades(layout, scale))?;
-            x += dot_width;
-            drawn.push(separator);
-        }
+    for ((rating, box_width), x) in boxes.iter().take(shown).zip(parts) {
         let ink_text = score(&rating.text, rating.ink);
         let label = gfx.text_ink(
             &Text {
@@ -1763,7 +1824,6 @@ fn metadata_line(
         let ink = label.visual.Size()?.X - 2.0 * label.inset as f32;
         label.place(x + ((box_width - ink) / 2.0).round(), box_top)?;
         drawn.push(label);
-        x += box_width;
     }
     Ok(drawn)
 }

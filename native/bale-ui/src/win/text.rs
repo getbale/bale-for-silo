@@ -126,6 +126,25 @@ impl TextEngine {
         ))
     }
 
+    /// The typeset advance of `text` on one line, trailing spaces included (a lone space measures its own advance):
+    /// where the next part of a line starts (ui-tokens.md §2.3 rule 8).
+    pub fn advance(&self, text: &Text) -> Result<f32> {
+        let units: Vec<u16> = text.text.encode_utf16().collect();
+        let format = self.format(&Text {
+            max_lines: 1,
+            ..*text
+        })?;
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        // SAFETY: the slice and the metrics live through the calls.
+        unsafe {
+            let layout = self
+                .factory
+                .CreateTextLayout(&units, &format, WIDEST, text.line)?;
+            layout.GetMetrics(&mut metrics)?;
+        }
+        Ok(metrics.widthIncludingTrailingWhitespace)
+    }
+
     /// A field's one line, laid out whole: its layout, width in pixels, and whether it is read from the right.
     pub fn field(&self, text: &Text) -> Result<(IDWriteTextLayout, f32, bool)> {
         let units: Vec<u16> = text.text.encode_utf16().collect();

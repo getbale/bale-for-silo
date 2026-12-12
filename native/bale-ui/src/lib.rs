@@ -1,4 +1,4 @@
-//! Bale's Rust UI library. `layout`, `access`, `card`, `edit`, `icon`, `rail`, `focus`, `grid`, `input`, `queue` and `log` are plain Rust, tested on Linux;
+//! Bale's Rust UI library. `layout`, `line`, `access`, `card`, `edit`, `icon`, `rail`, `focus`, `grid`, `input`, `queue` and `log` are plain Rust, tested on Linux;
 //! `win` draws them with Windows.UI.Composition visuals and is the only module with `unsafe` code.
 //!
 //! Pages: Home (`rail`, `win::home`, invented content) and the grid page (`grid`, `win::grid`; ui-pages.md B.2 item 2),
@@ -15,6 +15,7 @@ pub mod icon;
 pub mod input;
 pub mod landing;
 pub mod layout;
+pub mod line;
 pub mod log;
 pub mod queue;
 pub mod rail;
