@@ -131,6 +131,9 @@ pub struct Marquee {
     pub overview: String,
     pub status: Option<Status>,
     pub track: Option<Track>,
+    /// Where the XAML marquee laid out its title, facts, overview, status and track (tops in epx from the page's
+    /// top), when the host measured them: the parts go there. Otherwise the block grows up from the region's bottom.
+    pub tops: Option<[f32; 5]>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -470,23 +473,36 @@ impl RequestsView {
         let total: f32 = heights.iter().sum::<f32>() + gap * (heights.len() - 1) as f32;
         let left = self.px(MARQUEE_LEFT);
         let mut y = self.px(MARQUEE_BOTTOM) - total;
-        for (drawn, h) in [
+        let tops = marquee.tops.map(|tops| tops.map(|top| self.px(top)));
+        for (k, (drawn, h)) in [
             (title, title_h),
             (facts, self.px(FACTS_HEIGHT)),
             (overview, overview_h),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if let Some(tops) = tops {
+                y = tops[k];
+            }
             drawn.place(left, y)?;
             children.InsertAtTop(&drawn.visual)?;
             parts.push(drawn);
             y += h + gap;
         }
         if let Some(status) = &marquee.status {
+            if let Some(tops) = tops {
+                y = tops[3];
+            }
             let line = self.status_line(status, MARQUEE_WIDTH, &mut parts)?;
             line.SetOffset(point(left, y))?;
             children.InsertAtTop(&line)?;
             y += self.px(SMALL.1) + gap;
         }
         if let Some(track) = &marquee.track {
+            if let Some(tops) = tops {
+                y = tops[4];
+            }
             let visual = self.track(track, PREVIEW_TRACK)?;
             visual.SetOffset(point(left, y))?;
             children.InsertAtTop(&visual)?;

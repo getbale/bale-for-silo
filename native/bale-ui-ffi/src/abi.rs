@@ -4282,7 +4282,7 @@ pub unsafe extern "C" fn bale_ui_requests_picture(
 
 /// `{"state": "loading"|"empty"|"error"|"rows", "loading", "empty": [title, copy], "error": [message, retry],
 /// "marquee": null | {"title", "facts", "overview", "status": null | {"label", "tint": ARGB}, "track": null |
-/// {"done", "current" (-1 none), "tint"}}, "rows": [{"key", "eyebrow", "title", "top", "art", "cards": [{"key",
+/// {"done", "current" (-1 none), "tint"}, "tops": null | [title, facts, overview, status, track]}, "rows": [{"key", "eyebrow", "title", "top", "art", "cards": [{"key",
 /// "title", "year", "status", "badge": "none"|"clock"|"download"|"check"|"attention", "disc": ARGB, "poster": key |
 /// null, "name"}]}]}`, places in epx.
 fn parse_requests(json: &str) -> Option<RequestsContent> {
@@ -4336,6 +4336,14 @@ fn parse_requests(json: &str) -> Option<RequestsContent> {
                         .and_then(|c| usize::try_from(c).ok()),
                     tint: argb(t, "tint"),
                 }),
+            tops: m.get("tops").and_then(Value::as_array).and_then(|tops| {
+                let tops: Vec<f32> = tops
+                    .iter()
+                    .filter_map(Value::as_f64)
+                    .map(|v| v as f32)
+                    .collect();
+                <[f32; 5]>::try_from(tops).ok()
+            }),
         });
     let rows = value
         .get("rows")

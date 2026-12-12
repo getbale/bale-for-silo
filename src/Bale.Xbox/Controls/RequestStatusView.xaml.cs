@@ -9,6 +9,12 @@ public sealed partial class RequestStatusView : UserControl
 {
     public RequestStatusView() => InitializeComponent();
 
+    /// <summary>The first segment of the track: its fill is the bar's top (for the Rust Requests page's marquee).</summary>
+    internal FrameworkElement TrackBar => Step0;
+
+    /// <summary>The dot and label row.</summary>
+    internal FrameworkElement LabelLine => LabelRow;
+
     public void Show(RequestProgress? progress, string? text = null, bool track = false, bool steps = false, bool label = true, bool summary = false)
     {
         Visibility = progress is null ? Visibility.Collapsed : Visibility.Visible;

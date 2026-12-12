@@ -57,6 +57,13 @@ internal sealed partial class DebugServer
         Log.Info($"Detail: opened | {timing}");
     }
 
+    /// <summary>A focus decision worth tracing (navlog kind "focus"): where a page put focus on its return, and why.</summary>
+    internal static void RecordFocus(string detail)
+    {
+        DebugNavigationHistory.Shared.Add("focus", detail);
+        Log.Info("Focus: " + detail);
+    }
+
     internal static void RecordDetailReturn(long elapsedMs)
     {
         DebugNavigationHistory.Shared.Add("page", $"DetailPage return prepared ms={elapsedMs}");

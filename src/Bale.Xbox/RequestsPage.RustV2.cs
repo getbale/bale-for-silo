@@ -229,6 +229,7 @@ public sealed partial class RequestsPage
                     json.WriteNumber("tint", TintArgb(progress.Tint, dot: false));
                     json.WriteEndObject();
                 }
+                WriteMarqueeTops(json);
                 json.WriteEndObject();
             }
             else json.WriteNull("marquee");
@@ -242,7 +243,8 @@ public sealed partial class RequestsPage
                 estimate = top + art + 132 + 11 + 15 + 2 + 15.48 + 13 + 14;
                 json.WriteStartObject();
                 json.WriteString("key", row.Key);
-                json.WriteString("eyebrow", row.Eyebrow ?? string.Empty);
+                // MediaRail shows the eyebrow in capitals.
+                json.WriteString("eyebrow", row.Eyebrow?.ToUpper() ?? string.Empty);
                 json.WriteString("title", row.Title);
                 json.WriteNumber("top", top);
                 json.WriteNumber("art", art);
@@ -262,6 +264,35 @@ public sealed partial class RequestsPage
             json.WriteStringValue(first);
             json.WriteStringValue(second);
             json.WriteEndArray();
+        }
+    }
+
+    /// <summary>Where the invisible XAML marquee laid out its parts (tops in epx from the page's top): title, facts,
+    /// overview, the status line and the track's bar. Nothing when it isn't laid out yet.</summary>
+    private void WriteMarqueeTops(Utf8JsonWriter json)
+    {
+        try
+        {
+            MarqueeRegion.UpdateLayout();
+            if (MarqueeTitle.ActualHeight <= 0)
+            {
+                json.WriteNull("tops");
+                return;
+            }
+            var root = PageRoot;
+            double Top(FrameworkElement element) => element.TransformToVisual(root).TransformPoint(new Point(0, 0)).Y;
+            json.WriteStartArray("tops");
+            json.WriteNumberValue(Top(MarqueeTitle));
+            json.WriteNumberValue(Top(MarqueeFacts));
+            json.WriteNumberValue(Top(MarqueeOverview));
+            json.WriteNumberValue(Top(PreviewStatus.LabelLine));
+            json.WriteNumberValue(Top(PreviewTrack.TrackBar));
+            json.WriteEndArray();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust requests marquee place", ex);
+            json.WriteNull("tops");
         }
     }
 

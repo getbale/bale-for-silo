@@ -95,6 +95,9 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             ShowSubPageCategory(row);
             _returnTarget = row;
         }
+#if DEBUG_SERVER
+        TraceFocus($"navigated {e.NavigationMode}");
+#endif
         PlaybackError.Visibility = Visibility.Collapsed;
         SubtitlesError.Visibility = Visibility.Collapsed;
         _notice = null;
@@ -207,11 +210,18 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         // Appearance).
         // It stays pending until focus lands on the row (SubPageRowFocused): the first focus after a Back can come
         // from Windows or the shell before the page is loaded, and must not leave the viewer on Account.
+#if DEBUG_SERVER
+        // A Rust page another page closed meanwhile (one per thread) opens again before focus goes anywhere.
+        if (_rust is { IsOpen: false }) SyncRust();
+#endif
         if (_subPageReturn is { } row)
         {
             ShowSubPageCategory(row);
             _returnTarget = row;
         }
+#if DEBUG_SERVER
+        TraceFocus("restore");
+#endif
         FocusTarget(_returnTarget ?? _categoriesV2[_categoryV2].Button);
     }
 

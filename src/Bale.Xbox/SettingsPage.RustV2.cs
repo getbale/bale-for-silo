@@ -195,7 +195,7 @@ public sealed partial class SettingsPage
     /// <summary>FocusTarget's way while the Rust page is open: true when Rust took focus on <paramref name="target"/>.</summary>
     private bool FocusRust(Control target)
     {
-        if (_rust is not { } rust || _rustHost is not { } host || RustPlace(target) is not { } place) return false;
+        if (_rust is not { IsOpen: true } rust || _rustHost is not { } host || RustPlace(target) is not { } place) return false;
         if ((CategoryV2)place.Category != _categoryV2) SelectCategoryV2((CategoryV2)place.Category);
         _returnTarget = target;
         if (place.Row >= 0) _rememberedV2[(CategoryV2)place.Category] = (Button)target;
@@ -203,6 +203,22 @@ public sealed partial class SettingsPage
         RevealHidden(target);
         FocusRetry.Until(this, () => !OwnsSettings || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
         return true;
+    }
+
+    /// <summary>navlog "focus": the return target Settings has now and why (pending sub-page row, Rust open or not).</summary>
+    private void TraceFocus(string why)
+    {
+        static string Name(Control? control) => control switch
+        {
+            null => "none",
+            SettingsValueRow value => "source:" + value.Label,
+            Button button when button.Content is string text => text,
+            _ => control.GetType().Name + (string.IsNullOrEmpty(control.Name) ? "" : "#" + control.Name),
+        };
+        var place = _returnTarget is { } target && _sourceRows.TryGetValue(target, out var v2) ? RustPlace(v2.Button)
+            : _returnTarget is { } t ? RustPlace(t) : null;
+        DebugServer.RecordFocus($"Settings {why}: return={Name(_returnTarget)} place={(place is { } p ? $"{(CategoryV2)p.Category}/{p.Row}" : "none")} "
+            + $"pending={Name(_subPageReturn)} category={_categoryV2} rust={(_rust is null ? "none" : _rust.IsOpen ? "open" : "closed")}");
     }
 
     /// <summary>The hidden list follows Rust's (the same pivot rule), so that a panel anchors on its row where Rust shows it.</summary>
@@ -278,6 +294,10 @@ public sealed partial class SettingsPage
         switch (kind)
         {
             case DebugRustUi.SettingsEventKind.CategoryFocus:
+                TraceFocus($"rust category {category}");
+                // A page opened again starts on its first category and says so after the return was already asked
+                // for: that report must not replace a sub-page's row as the return target.
+                if (_subPageReturn is not null) break;
                 SelectCategoryV2(category);
                 _rustHost?.FocusChanged(-1, text);
                 break;
@@ -288,6 +308,7 @@ public sealed partial class SettingsPage
                     _returnTarget = _rememberedV2[category] = rows[second];
                     RevealHidden(rows[second]);
                     SubPageRowFocused(rows[second]);
+                    TraceFocus($"rust row {category}/{second}");
                 }
                 _rustHost?.FocusChanged(-1, text);
                 break;
