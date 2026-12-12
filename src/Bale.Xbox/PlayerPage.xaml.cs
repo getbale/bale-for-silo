@@ -423,6 +423,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
         UpdateCaptions();
         // Drift correction about once per second while playing; SubtitleClockPush drops the other ticks.
         PushSubtitleClock();
+#if DEBUG_SERVER
+        // The pills and Up Next as XAML has them now, drawn by Rust under rust-player.
+        UpdateRustOverlay();
+#endif
         if (_recording || _seeking) return;
         _recording = true;
         try

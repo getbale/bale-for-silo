@@ -1,0 +1,313 @@
+//! Parts of a XAML overlay drawn by Rust from the host's measured snapshot: boxes, text and a countdown fill, placed in
+//! epx from the host's top left. The player's skip pill, buffering pill and Up Next card use it (PlayerPage.RustV2.cs
+//! reads each XAML element's place, colours and text, which stay laid out and keep focus and actions).
+//!
+//! Cost: a part is drawn only when its pieces change (a focus move, a new text). A countdown fill is one composition
+//! animation started with its duration: nothing is sent or drawn per tick, and a redraw of the part's other pieces
+//! (a focus move) keeps the running fill, only changing its colour.
+
+use std::time::Duration;
+
+use windows::UI::Composition::{
+    CompositionColorBrush, CompositionRoundedRectangleGeometry, ContainerVisual, InsetClip, Visual,
+};
+use windows_core::{HSTRING, Interface, Result};
+use windows_numerics::Vector2;
+
+use super::gfx::{Drawn, Graphics, argb, point};
+use super::text::{Font, Text};
+
+/// One piece of a part, in epx.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Piece {
+    /// A rounded box with an optional border inside its edge (a XAML Border).
+    Box {
+        rect: [f32; 4],
+        radius: f32,
+        fill: u32,
+        border: u32,
+        border_width: f32,
+    },
+    /// Text in its XAML box: `weight` 400 to 700; `centered` lines are centred on the widest.
+    Text {
+        rect: [f32; 4],
+        text: String,
+        weight: u16,
+        size: f32,
+        line: f32,
+        color: u32,
+        lines: u32,
+        centered: bool,
+    },
+    Fill(Fill),
+}
+
+/// A countdown fill: from `from` to `to` (0 to 1 of the box's width) over `ms`, linear; `ms` 0 holds it at `from`.
+/// `grow`: a rounded box as wide as the fill (a XAML Border whose width is the fill); else the box clipped from the
+/// left to the fill's width (a capsule's fill clipped to its shape).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fill {
+    pub rect: [f32; 4],
+    pub radius: f32,
+    pub color: u32,
+    pub grow: bool,
+    pub from: f32,
+    pub to: f32,
+    pub ms: f32,
+}
+
+impl Fill {
+    /// The same countdown, whatever its colour.
+    fn same_run(&self, other: &Fill) -> bool {
+        Fill {
+            color: 0,
+            ..self.clone()
+        } == Fill {
+            color: 0,
+            ..other.clone()
+        }
+    }
+}
+
+struct LiveFill {
+    spec: Fill,
+    visual: Visual,
+    brush: CompositionColorBrush,
+    // Kept alive with the animation that drives them.
+    _geometry: Option<CompositionRoundedRectangleGeometry>,
+    _inset: Option<InsetClip>,
+}
+
+/// One drawn part: its own container in the overlay, redrawn only when its pieces change.
+pub struct Part {
+    container: ContainerVisual,
+    pieces: Vec<Piece>,
+    drawn: Vec<Drawn>,
+    fill: Option<LiveFill>,
+}
+
+impl Part {
+    pub fn new(gfx: &Graphics, parent: &ContainerVisual) -> Result<Self> {
+        let container = gfx.compositor.CreateContainerVisual()?;
+        parent.Children()?.InsertAtTop(&container)?;
+        Ok(Self {
+            container,
+            pieces: Vec::new(),
+            drawn: Vec::new(),
+            fill: None,
+        })
+    }
+
+    /// Forgets what was drawn (a lost device) and returns the pieces, for `set` to draw them again.
+    pub fn reset(&mut self) -> Result<Vec<Piece>> {
+        self.container.Children()?.RemoveAll()?;
+        self.drawn.clear();
+        self.fill = None;
+        Ok(std::mem::take(&mut self.pieces))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.pieces.is_empty()
+    }
+
+    /// Draws `pieces` at `scale` pixels per epx; nothing when they are what is drawn.
+    pub fn set(&mut self, gfx: &Graphics, pieces: Vec<Piece>, scale: f32) -> Result<()> {
+        if pieces == self.pieces {
+            return Ok(());
+        }
+        let children = self.container.Children()?;
+        children.RemoveAll()?;
+        self.drawn.clear();
+        let px = |v: f32| (v * scale).round();
+        let wanted = pieces.iter().find_map(|p| match p {
+            Piece::Fill(fill) => Some(fill.clone()),
+            _ => None,
+        });
+        match (&mut self.fill, &wanted) {
+            (Some(live), Some(spec)) if live.spec.same_run(spec) => {
+                if live.spec.color != spec.color {
+                    live.brush.SetColor(argb(spec.color))?;
+                    live.spec.color = spec.color;
+                }
+            }
+            (_, Some(spec)) => self.fill = Some(start_fill(gfx, spec, scale)?),
+            (_, None) => self.fill = None,
+        }
+        for piece in &pieces {
+            match piece {
+                Piece::Box {
+                    rect,
+                    radius,
+                    fill,
+                    border,
+                    border_width,
+                } => {
+                    let (w, h) = (px(rect[2]), px(rect[3]));
+                    if w < 1.0 || h < 1.0 {
+                        continue;
+                    }
+                    let r = px(*radius).min(w / 2.0).min(h / 2.0);
+                    if fill >> 24 != 0 {
+                        let visual = gfx.fill(*fill, w, h)?;
+                        if r > 0.0 {
+                            visual.SetClip(&gfx.rounded_clip(w, h, r)?)?;
+                        }
+                        visual.SetOffset(point(px(rect[0]), px(rect[1])))?;
+                        children.InsertAtTop(&visual)?;
+                    }
+                    if border >> 24 != 0 && *border_width > 0.0 {
+                        let line = (border_width * scale).max(1.0);
+                        let ring = gfx.outline_in(*border, w, h, r.max(line / 2.0), line)?;
+                        ring.SetOffset(point(px(rect[0]), px(rect[1])))?;
+                        children.InsertAtTop(&ring)?;
+                    }
+                }
+                Piece::Text {
+                    rect,
+                    text,
+                    weight,
+                    size,
+                    line,
+                    color,
+                    lines,
+                    centered,
+                } => {
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let font = match weight {
+                        0..=450 => Font::Regular,
+                        451..=550 => Font::Medium,
+                        551..=650 => Font::Semibold,
+                        _ => Font::Bold,
+                    };
+                    let style = Text {
+                        text,
+                        font,
+                        size: size * scale,
+                        line: px(*line),
+                        color: *color,
+                        // A pixel of slack: XAML's box is its own text's width, rounded.
+                        max_width: px(rect[2]) + 2.0,
+                        max_lines: (*lines).max(1),
+                        spacing: 0.0,
+                    };
+                    let drawn = if *centered {
+                        gfx.text_centered(&style)?
+                    } else {
+                        gfx.text(&style)?
+                    };
+                    let width = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
+                    let x = if *centered {
+                        px(rect[0]) + (px(rect[2]) - width) / 2.0
+                    } else {
+                        px(rect[0])
+                    };
+                    drawn.place(x, px(rect[1]))?;
+                    children.InsertAtTop(&drawn.visual)?;
+                    self.drawn.push(drawn);
+                }
+                Piece::Fill(_) => {
+                    if let Some(live) = &self.fill {
+                        children.InsertAtTop(&live.visual)?;
+                    }
+                }
+            }
+        }
+        self.pieces = pieces;
+        Ok(())
+    }
+}
+
+/// The fill's visual with its animation running (or held at `from`).
+fn start_fill(gfx: &Graphics, spec: &Fill, scale: f32) -> Result<LiveFill> {
+    let compositor = &gfx.compositor;
+    let px = |v: f32| (v * scale).round();
+    let (x, y, w, h) = (
+        px(spec.rect[0]),
+        px(spec.rect[1]),
+        px(spec.rect[2]),
+        px(spec.rect[3]),
+    );
+    let r = px(spec.radius).min(w / 2.0).min(h / 2.0);
+    let (from, to) = (spec.from.clamp(0.0, 1.0), spec.to.clamp(0.0, 1.0));
+    let brush = compositor.CreateColorBrushWithColor(argb(spec.color))?;
+    let sprite = compositor.CreateSpriteVisual()?;
+    sprite.SetBrush(&brush)?;
+    sprite.SetSize(Vector2 { X: w, Y: h })?;
+    let linear = compositor.CreateLinearEasingFunction()?;
+    let duration: windows::Foundation::TimeSpan =
+        Duration::from_secs_f32(spec.ms.max(1.0) / 1000.0).into();
+    if spec.grow {
+        let geometry = compositor.CreateRoundedRectangleGeometry()?;
+        geometry.SetSize(Vector2 { X: w * from, Y: h })?;
+        geometry.SetCornerRadius(Vector2 { X: r, Y: r })?;
+        let clip = compositor.CreateGeometricClipWithGeometry(&geometry)?;
+        sprite.SetClip(&clip)?;
+        sprite.SetOffset(point(x, y))?;
+        if spec.ms > 0.0 {
+            let run = compositor.CreateVector2KeyFrameAnimation()?;
+            run.InsertKeyFrameWithEasingFunction(0.0, Vector2 { X: w * from, Y: h }, &linear)?;
+            run.InsertKeyFrameWithEasingFunction(1.0, Vector2 { X: w * to, Y: h }, &linear)?;
+            run.SetDuration(duration)?;
+            geometry.StartAnimation(&HSTRING::from("Size"), &run)?;
+        }
+        return Ok(LiveFill {
+            spec: spec.clone(),
+            visual: sprite.cast()?,
+            brush,
+            _geometry: Some(geometry),
+            _inset: None,
+        });
+    }
+    if r > 0.0 {
+        sprite.SetClip(&gfx.rounded_clip(w, h, r)?)?;
+    }
+    let outer = compositor.CreateContainerVisual()?;
+    outer.SetSize(Vector2 { X: w, Y: h })?;
+    outer.SetOffset(point(x, y))?;
+    let inset = compositor.CreateInsetClip()?;
+    inset.SetRightInset(w * (1.0 - from))?;
+    outer.SetClip(&inset)?;
+    outer.Children()?.InsertAtTop(&sprite)?;
+    if spec.ms > 0.0 {
+        let run = compositor.CreateScalarKeyFrameAnimation()?;
+        run.InsertKeyFrameWithEasingFunction(0.0, w * (1.0 - from), &linear)?;
+        run.InsertKeyFrameWithEasingFunction(1.0, w * (1.0 - to), &linear)?;
+        run.SetDuration(duration)?;
+        inset.StartAnimation(&HSTRING::from("RightInset"), &run)?;
+    }
+    Ok(LiveFill {
+        spec: spec.clone(),
+        visual: outer.cast()?,
+        brush,
+        _geometry: None,
+        _inset: Some(inset),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_colour_is_the_same_run() {
+        let fill = Fill {
+            rect: [0.0, 0.0, 100.0, 56.0],
+            radius: 28.0,
+            color: 0x2400_0000,
+            grow: false,
+            from: 0.2,
+            to: 1.0,
+            ms: 4000.0,
+        };
+        assert!(fill.same_run(&Fill {
+            color: 0x6600_0000,
+            ..fill.clone()
+        }));
+        assert!(!fill.same_run(&Fill {
+            ms: 0.0,
+            ..fill.clone()
+        }));
+    }
+}

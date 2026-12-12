@@ -14,6 +14,7 @@ use windows_core::Result;
 use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
+use super::overlay::{Part as OverlayPart, Piece};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::input::Action;
@@ -222,6 +223,8 @@ pub struct PlayerView {
     menu: Option<(Menu, usize, f32)>,
     /// Where each button was drawn, in pixels: a menu opens from one.
     button_rects: Vec<[f32; 4]>,
+    /// Over the controls, shown whether or not they are: the skip pill, the buffering pill and the Up Next card.
+    overlay: Vec<OverlayPart>,
 }
 
 impl PlayerView {
@@ -233,12 +236,21 @@ impl PlayerView {
         ui: UiThread,
         events: Arc<dyn Fn(Event) + Send + Sync>,
     ) -> Result<Self> {
-        root.SetIsVisible(false)?;
+        // The page's root holds the controls (hidden while they are down) and, over them, the overlay parts.
+        let controls = compositor.CreateContainerVisual()?;
+        controls.SetIsVisible(false)?;
+        root.Children()?.InsertAtTop(&controls)?;
+        let overlay_root = compositor.CreateContainerVisual()?;
+        root.Children()?.InsertAtTop(&overlay_root)?;
+        let gfx = Graphics::new(compositor, fonts)?;
+        let overlay = (0..3)
+            .map(|_| OverlayPart::new(&gfx, &overlay_root))
+            .collect::<Result<Vec<_>>>()?;
         Ok(Self {
-            gfx: Graphics::new(compositor, fonts)?,
+            gfx,
             ui,
             events,
-            root: root.clone(),
+            root: controls,
             window,
             content: Content::default(),
             progress: Progress::default(),
@@ -251,7 +263,22 @@ impl PlayerView {
             marks: Vec::new(),
             menu: None,
             button_rects: Vec::new(),
+            overlay,
         })
+    }
+
+    /// The overlay parts (skip pill, buffering pill, Up Next card), each drawn again only when it changed; an empty
+    /// part is not shown.
+    pub fn set_overlay(&mut self, parts: Vec<Vec<Piece>>) -> Result<()> {
+        let scale = self.scale();
+        for (part, pieces) in self.overlay.iter_mut().zip(parts) {
+            part.set(&self.gfx, pieces, scale)?;
+        }
+        Ok(())
+    }
+
+    pub fn overlay_shown(&self) -> bool {
+        self.overlay.iter().any(|part| !part.is_empty())
     }
 
     fn send(&self, event: Event) {
@@ -471,6 +498,11 @@ impl PlayerView {
     pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
         if window != self.window {
             self.window = window;
+            let scale = self.scale();
+            for part in &mut self.overlay {
+                let pieces = part.reset()?;
+                part.set(&self.gfx, pieces, scale)?;
+            }
             self.redraw()?;
         }
         Ok(())
@@ -500,6 +532,12 @@ impl PlayerView {
         self.root.Children()?.RemoveAll()?;
         self.live = None;
         self.gfx.recreate_device()?;
+        // The overlay is drawn again as it was, on the new device.
+        let scale = self.scale();
+        for part in &mut self.overlay {
+            let pieces = part.reset()?;
+            part.set(&self.gfx, pieces, scale)?;
+        }
         self.redraw()
     }
 

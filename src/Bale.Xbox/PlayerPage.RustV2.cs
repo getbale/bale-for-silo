@@ -39,13 +39,28 @@ public sealed partial class PlayerPage
     /// <summary>ShowControls' last step: open the Rust controls if the switch is on, show them and take focus.</summary>
     private void RustControlsShown()
     {
+        if (!EnsureRustPlayer()) return;
+        if (_rustControls is not { } rust || _rustControlsHost is not { } host) return;
+        TransportControls.Opacity = 0;
+        host.Visibility = Visibility.Visible;
+        host.IsTabStop = true;
+        SendRustPlayer();
+        UpdateControls(force: true);
+        rust.ShowPlayer(true);
+        rust.SetFocused(host.FocusState != FocusState.Unfocused);
+        RedirectRustControlsFocus();
+    }
+
+    /// <summary>Opens the Rust player page if the switch is on (for the controls or the overlay); false when it is not open.</summary>
+    private bool EnsureRustPlayer()
+    {
         if (_rustControls is { IsOpen: false }) CloseRustPlayer();
         if (!DebugRustPlayer.Enabled || !_active || _leaving)
         {
             CloseRustPlayer();
-            return;
+            return false;
         }
-        if (TransportControls.Parent is not Panel parent || parent.ActualWidth < 1 || parent.ActualHeight < 1) return;
+        if (TransportControls.Parent is not Panel parent || parent.ActualWidth < 1 || parent.ActualHeight < 1) return _rustControls is not null;
         if (_rustControls is null)
         {
             if (_rustControlsHost is null)
@@ -80,19 +95,13 @@ public sealed partial class PlayerPage
             if (_rustControls is null)
             {
                 CloseRustPlayer();
-                return;
+                return false;
             }
             _rustControlsSent = null;
+            _rustOverlaySent = null;
             ElementCompositionPreview.SetElementChildVisual(_rustControlsHost, _rustControlsContainer);
         }
-        if (_rustControls is not { } rust || _rustControlsHost is not { } host) return;
-        TransportControls.Opacity = 0;
-        host.Visibility = Visibility.Visible;
-        SendRustPlayer();
-        UpdateControls(force: true);
-        rust.ShowPlayer(true);
-        rust.SetFocused(host.FocusState != FocusState.Unfocused);
-        RedirectRustControlsFocus();
+        return true;
     }
 
     /// <summary>HideControls: the Rust controls go away with the XAML ones; focus goes back to the page there.</summary>
@@ -100,7 +109,12 @@ public sealed partial class PlayerPage
     {
         _rustTrackMenu = null;
         _rustControls?.ShowPlayer(false);
-        if (_rustControlsHost is not null) _rustControlsHost.Visibility = Visibility.Collapsed;
+        if (_rustControlsHost is not null)
+        {
+            // The overlay (pills, Up Next) stays drawn in the same host; the host takes no focus without the controls.
+            _rustControlsHost.IsTabStop = false;
+            if (!_rustOverlayShown) _rustControlsHost.Visibility = Visibility.Collapsed;
+        }
     }
 
     /// <summary>OpenTrackMenu's way while the Rust controls are up: the list is drawn by Rust, over them.</summary>
@@ -154,6 +168,7 @@ public sealed partial class PlayerPage
         _rustControlsHost.Clear();
         _rustControlsHost.Visibility = Visibility.Collapsed;
         TransportControls.Opacity = 1;
+        RustOverlayClosed();
     }
 
     private static string RustGlyph(Button button, PlayerPage page) =>

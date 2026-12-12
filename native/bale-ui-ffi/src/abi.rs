@@ -51,6 +51,7 @@ use ui::win::landing::{
     self, Card as LandingCard, Event as LandingEvent, Hero, LandingView, Rating, Row as LandingRow,
     Shape as LandingShape, State as LandingState,
 };
+use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
     self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent,
     Menu as PlayerMenu, MenuRow as PlayerMenuRow, PlayerView, Progress as PlayerProgress,
@@ -85,7 +86,7 @@ use crate::{Reply, reply};
 #[path = "dialog_abi.rs"]
 mod dialog_abi;
 
-const ABI_VERSION: u32 = 25;
+const ABI_VERSION: u32 = 26;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -3766,6 +3767,88 @@ fn parse_player_menu(json: &str) -> Option<PlayerMenu> {
     })
 }
 
+/// The player's overlay parts (UTF-8 JSON `{"parts": [skip, buffering, up_next]}`, each a list of pieces in epx from
+/// the host's top left): `{"kind": "box", "rect": [x, y, w, h], "radius", "fill": argb, "border": argb,
+/// "border_width"}`, `{"kind": "text", "rect", "text", "weight", "size", "line", "color", "lines", "centered"}` or
+/// `{"kind": "fill", "rect", "radius", "color", "grow", "from", "to", "ms"}` (a countdown animated once, over `ms`).
+/// An empty part is not shown. The controls' own visibility does not hide them.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_overlay(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(parts) = parse_overlay(json) else {
+        return E_INVALIDARG;
+    };
+    on_player(handle, "overlay", |view| view.set_overlay(parts))
+}
+
+fn parse_overlay(json: &str) -> Option<Vec<Vec<OverlayPiece>>> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    value
+        .get("parts")?
+        .as_array()?
+        .iter()
+        .map(|part| part.as_array()?.iter().map(parse_piece).collect())
+        .collect()
+}
+
+fn parse_piece(v: &Value) -> Option<OverlayPiece> {
+    let num = |key: &str| v.get(key).and_then(Value::as_f64).map_or(0.0, |n| n as f32);
+    let color = |key: &str| {
+        v.get(key)
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0)
+    };
+    let rect = {
+        let r = v.get("rect")?.as_array()?;
+        let at = |i: usize| r.get(i).and_then(Value::as_f64).map(|n| n as f32);
+        [at(0)?, at(1)?, at(2)?, at(3)?]
+    };
+    Some(match v.get("kind")?.as_str()? {
+        "box" => OverlayPiece::Box {
+            rect,
+            radius: num("radius"),
+            fill: color("fill"),
+            border: color("border"),
+            border_width: num("border_width"),
+        },
+        "text" => OverlayPiece::Text {
+            rect,
+            text: v
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            weight: u16::try_from(v.get("weight").and_then(Value::as_u64).unwrap_or(400)).ok()?,
+            size: num("size"),
+            line: num("line"),
+            color: color("color"),
+            lines: u32::try_from(v.get("lines").and_then(Value::as_u64).unwrap_or(1)).ok()?,
+            centered: v.get("centered").and_then(Value::as_bool).unwrap_or(false),
+        },
+        "fill" => OverlayPiece::Fill(OverlayFill {
+            rect,
+            radius: num("radius"),
+            color: color("color"),
+            grow: v.get("grow").and_then(Value::as_bool).unwrap_or(false),
+            from: num("from"),
+            to: num("to"),
+            ms: num("ms"),
+        }),
+        _ => return None,
+    })
+}
+
 /// Puts focus on button `button` (0 or more), or on the timeline bar (-1).
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_player_focus(handle: u64, button: i32) -> i32 {
@@ -4750,5 +4833,38 @@ mod calendar_tests {
             DayBody::Error(..)
         ));
         assert!(parse_calendar_day(r#"{"state":"what"}"#).is_none());
+    }
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_overlay_parts() {
+        let parts = parse_overlay(
+            r#"{"parts": [[{"kind": "box", "rect": [1, 2, 3, 4], "radius": 28, "fill": 2852126720},
+                {"kind": "fill", "rect": [1, 2, 3, 4], "radius": 28, "color": 603979775, "from": 0.25, "to": 1, "ms": 3750},
+                {"kind": "text", "rect": [5, 6, 7, 8], "text": "Skip Intro", "weight": 500, "size": 15.48, "line": 20}],
+                [], []]}"#,
+        )
+        .expect("parts");
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0].len(), 3);
+        assert!(parts[1].is_empty());
+        assert!(
+            matches!(&parts[0][1], OverlayPiece::Fill(fill) if fill.ms == 3750.0 && !fill.grow)
+        );
+        assert!(matches!(
+            &parts[0][2],
+            OverlayPiece::Text {
+                weight: 500,
+                lines: 1,
+                ..
+            }
+        ));
+        assert!(
+            parse_overlay(r#"{"parts": [[{"kind": "circle", "rect": [0, 0, 1, 1]}]]}"#).is_none()
+        );
     }
 }

@@ -15,6 +15,7 @@ pub mod home_sections;
 pub mod landing;
 mod motion;
 pub mod narrator;
+pub mod overlay;
 mod people;
 mod pictures;
 pub mod player;
