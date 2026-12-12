@@ -224,6 +224,8 @@ struct SectionView {
     count: Option<Drawn>,
     cards: BTreeMap<usize, CardKind>,
     focused: Option<usize>,
+    /// Whole at rest above the safe bottom (decisions #21: rows show whole or not at all); None before the first rest.
+    shown: Option<bool>,
 }
 
 /// One drawn button of the action row, its box in pixels in the page.
@@ -607,8 +609,15 @@ impl DetailView {
             X: width,
             Y: height,
         })?;
-        let clip =
-            compositor.CreateInsetClipWithInsets(left, 0.0, width - right, height - bottom)?;
+        // ui-components "Back bar": content scrolling under the bar fades out between the bar's bottom and the logo's
+        // top, so at rest nothing is faded; the backdrop stays still.
+        let (fade_top, fade_bottom) = (px(layout.bar_top + layout.bar_height), px(layout.logo.top));
+        let clip = compositor.CreateInsetClipWithInsets(
+            left,
+            fade_bottom,
+            width - right,
+            height - bottom,
+        )?;
         clip_host.SetClip(&clip)?;
         let host = compositor.CreateContainerVisual()?;
         let page = compositor.CreateContainerVisual()?;
@@ -619,14 +628,23 @@ impl DetailView {
         for (from, to, fade) in [(0.0, left, Fade::ToRight), (right, width, Fade::ToLeft)] {
             let size = Vector2 {
                 X: to - from,
-                Y: bottom,
+                Y: bottom - fade_bottom,
             };
             let edge = self
                 .gfx
-                .edge_fade(&host.cast()?, point(from, 0.0), size, fade)?;
+                .edge_fade(&host.cast()?, point(from, fade_bottom), size, fade)?;
             root.InsertAtTop(&edge.visual)?;
             edges.push(edge);
         }
+        let size = Vector2 {
+            X: right - left,
+            Y: fade_bottom - fade_top,
+        };
+        let top = self
+            .gfx
+            .edge_fade(&host.cast()?, point(left, fade_top), size, Fade::Down)?;
+        root.InsertAtTop(&top.visual)?;
+        edges.push(top);
         let layer = || compositor.CreateContainerVisual();
         let (logo, glow, text, actions, sections) =
             (layer()?, layer()?, layer()?, layer()?, layer()?);
@@ -1074,6 +1092,18 @@ impl DetailView {
                 } else {
                     view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
                 }
+                let rest = layout.first_row_line + model.top(index) - model.offset();
+                let whole = rest + section_height(&layout, sections[index].shape)
+                    <= layout.safe_bottom + 0.01;
+                if view.shown != Some(whole) {
+                    let to = if whole { 1.0 } else { 0.0 };
+                    if animate && view.shown.is_some() {
+                        motion.fade(&view.visual.cast()?, to, timing::SCROLL)?;
+                    } else {
+                        view.visual.SetOpacity(to)?;
+                    }
+                    view.shown = Some(whole);
+                }
                 let focused = model.card().filter(|c| active && c.0 == index).map(|c| c.1);
                 if view.focused != focused {
                     if let Some(card) = view.focused.and_then(|old| view.cards.get(&old)) {
@@ -1377,7 +1407,7 @@ impl DetailView {
             let slots = slots(layout, section.shape);
             let y = layout.first_row_line + self.model.top(index) - scroll;
             let row_box = Rect::new(0.0, y, size.0, section_height(layout, section.shape));
-            if !row_box.meets(shown) {
+            if !row_box.meets(shown) || view.shown == Some(false) {
                 continue;
             }
             let id = format!("row{index}");
@@ -1429,17 +1459,31 @@ impl DetailView {
                         }
                     }
                     CardKind::Cast(card) => {
+                        // §2.3: the photo is the poster slot's width snapped to u, in the slot; the slot is the card
+                        // (8 across, its gaps and edges as the posters'), the photo a mark centred in it.
+                        let slot_x =
+                            layout.poster.left + column as f32 * layout.poster.pitch - first;
+                        let slot = Rect::new(slot_x, art.y, layout.poster.width, art.h);
                         let parts = CardParts {
-                            art,
-                            corner: slots.radius,
+                            art: slot,
+                            corner: 0.0,
                             ring: ring.map(|r| {
                                 Rect::new(art.x - r, art.y - r, art.w + 2.0 * r, art.h + 2.0 * r)
                             }),
                             ..CardParts::default()
                         };
                         push_card(&mut screen, &card_id, &id, &parts);
-                        let slot_x =
-                            layout.poster.left + column as f32 * layout.poster.pitch - first;
+                        screen.push(
+                            Item::new(format!("{card_id}-photo"), "mark", "cast photo", art)
+                                .with("in", card_id.as_str())
+                                .with("centre", "x"),
+                        );
+                        // A card cut at the side (the peek) has its text cut too: not centred.
+                        let whole = slot.x >= layout.safe_left - 0.01
+                            && slot.x + slot.w <= layout.safe_right + 0.01;
+                        if !whole {
+                            continue;
+                        }
                         for (part, name, drawn) in [
                             ("name", "cast name", Some(&card.name)),
                             ("role", "cast role", card.role.as_ref()),
@@ -1450,7 +1494,7 @@ impl DetailView {
                                         format!("{card_id}-{part}"),
                                         "text",
                                         name,
-                                        Rect::from_px(r, scale, (slot_x, art_at.1)),
+                                        Rect::from_px(r, scale, art_at),
                                     )
                                     .with("in", card_id.as_str())
                                     .with("centre", "x")
@@ -1519,7 +1563,12 @@ fn section_view(
     })?;
     heading.place(px(layout.content_left), 0.0)?;
     visual.Children()?.InsertAtTop(&heading.visual)?;
-    let count = match &data.count {
+    // B.1 "Row headings on Detail": a count when the row holds more cards than its visible slots.
+    let count = match data
+        .count
+        .as_ref()
+        .filter(|_| data.cards.len() > slots.count)
+    {
         Some(count) => {
             let ink = heading.visual.Size()?.X - 2.0 * heading.inset as f32;
             let drawn = gfx.text(&Text {
@@ -1553,18 +1602,17 @@ fn section_view(
         count,
         cards: BTreeMap::new(),
         focused: None,
+        shown: None,
     })
 }
 
 /// A cast card (ui-layout-gen.py `movie`): the circle, then the name (body) and the role (caption, quaternary) centred
-/// in the poster slot's width, one line each.
+/// on the photo, each at most the poster slot's width, one line each.
 fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) -> Result<CastCard> {
     let px = |epx: f32| (epx * scale).round();
     let cast = layout.cast;
     let side = px(cast.width);
     let slot = px(layout.poster.width);
-    // The card's origin is the art's left; the slot starts `offset` before it.
-    let offset = px(cast.left - layout.poster.left);
     let visual = gfx.compositor.CreateContainerVisual()?;
     let art = gfx.compositor.CreateContainerVisual()?;
     art.SetSize(Vector2 { X: side, Y: side })?;
@@ -1575,9 +1623,10 @@ fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) ->
     let line = |text, size: f32, height: f32, ink| {
         one_line(text, Font::Regular, size * scale, px(height), ink, slot)
     };
+    // Centred on the photo (the text may be as wide as the slot).
     let centred = |drawn: &Drawn, top: f32| -> Result<()> {
         let ink = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
-        drawn.place(-offset + ((slot - ink) / 2.0).round(), top)
+        drawn.place(((side - ink) / 2.0).round(), top)
     };
     let name = gfx.text(&line(
         &card.face.title,

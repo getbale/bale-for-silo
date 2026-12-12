@@ -4,7 +4,8 @@
 //! - PM-Movie-1: page entry on Play (or Resume), the first action; Down from the actions goes to the first section
 //!   that has cards (placeholders and sections still loading take no focus), each section on its remembered card.
 //! - PM-Movie-2: Up from the actions goes to the synopsis whenever it has text, Select on it opens the reader, Down
-//!   returns to the remembered action; with no synopsis Up stops.
+//!   returns to the remembered action.
+//! - TB-9: Up from the page's first zone (the synopsis, else the actions) goes to the host's back bar.
 //! - PM-Detail-Actions: Left/Right move along the action row and stop at its ends; the focused action is the expanded
 //!   one, and the remembered action comes back expanded.
 //! - PM-Detail-Scroll: the focused section's heading rests on the first-row line; one taller than the room from that
@@ -38,6 +39,8 @@ pub enum Move {
     Card(usize, usize),
     /// Back: the host's.
     Back,
+    /// Up from the first zone: the host's back bar (TB-9).
+    LeaveUp,
 }
 
 /// A section as the model sees it: its visible slots, its card count, its height (heading to the bottom of its
@@ -223,6 +226,7 @@ impl Detail {
         match (self.zone, action) {
             (_, Back) => Move::Back,
             (Zone::Synopsis, Select) => Move::Synopsis,
+            (Zone::Synopsis, Up) => Move::LeaveUp,
             (Zone::Synopsis, Down) if self.actions > 0 => self.go(Zone::Actions),
             (Zone::Actions, Left) if self.action > 0 => {
                 self.action -= 1;
@@ -234,6 +238,7 @@ impl Detail {
             }
             (Zone::Actions, Select) if self.action < self.actions => Move::Action(self.action),
             (Zone::Actions, Up) if self.synopsis => self.go(Zone::Synopsis),
+            (Zone::Actions, Up) => Move::LeaveUp,
             (Zone::Actions, Down) => match self.next_with_cards(0, 1) {
                 Some(row) => {
                     self.row = row;
@@ -262,7 +267,7 @@ impl Detail {
                 }
                 None if self.actions > 0 => self.go(Zone::Actions),
                 None if self.synopsis => self.go(Zone::Synopsis),
-                None => Move::Nothing,
+                None => Move::LeaveUp,
             },
             _ => Move::Nothing,
         }
@@ -328,17 +333,17 @@ mod tests {
         assert_eq!(page.apply(Up), Move::Moved);
         assert_eq!((page.zone(), page.expanded()), (Zone::Synopsis, None));
         assert_eq!(page.apply(Select), Move::Synopsis);
-        assert_eq!(page.apply(Up), Move::Nothing);
+        assert_eq!(page.apply(Up), Move::LeaveUp);
         // Down returns to the remembered action, expanded again.
         assert_eq!(page.apply(Down), Move::Moved);
         assert_eq!(page.expanded(), Some(2));
     }
 
     #[test]
-    fn without_a_synopsis_up_stops_on_the_actions() {
+    fn without_a_synopsis_up_leaves_from_the_actions_to_the_back_bar() {
         let mut page = page();
         page.set_synopsis(false);
-        assert_eq!(page.apply(Up), Move::Nothing);
+        assert_eq!(page.apply(Up), Move::LeaveUp);
         assert_eq!(page.zone(), Zone::Actions);
     }
 

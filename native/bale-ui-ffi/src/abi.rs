@@ -448,10 +448,10 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             Kind::Detail => match detail::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != DetailMove::Nothing,
-                    if moved == DetailMove::Back {
-                        Reply::LeaveBack
-                    } else {
-                        Reply::Handled
+                    match moved {
+                        DetailMove::Back => Reply::LeaveBack,
+                        DetailMove::LeaveUp => Reply::LeaveUp,
+                        _ => Reply::Handled,
                     },
                 ),
                 None => return E_UNEXPECTED,

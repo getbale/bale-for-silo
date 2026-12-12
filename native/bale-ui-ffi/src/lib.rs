@@ -107,7 +107,8 @@
 //! - `events(kind, first, second, text, length)`: 1 a card chosen (section, column, its id); 2 the pictures wanted now
 //!   (as the landing's); 3 focus (`first` -2 the synopsis, -1 action `second`, -3 the state's button, else section and
 //!   column; `text` its name); 4 an action chosen (its index, `text` its kind); 5 Select on the synopsis (open the
-//!   reader); 6 the state's button. Back is `bale_ui_key`'s reply.
+//!   reader); 6 the state's button. Back, and Up from the first zone (to the host's back bar, TB-9), are `bale_ui_key`'s
+//!   replies.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
