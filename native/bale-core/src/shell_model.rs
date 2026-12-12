@@ -94,6 +94,8 @@ pub struct ShellModel {
     dwell: Option<(Anchor, u64)>,
     /// The anchor focus was put back on when a menu closed: it must not dwell-open the menu again until focus leaves.
     suppressed: Option<Anchor>,
+    /// The row focus enters a menu on (a library menu: the current library's).
+    entry: usize,
 }
 
 impl ShellModel {
@@ -136,11 +138,60 @@ impl ShellModel {
         }
     }
 
-    /// Focus came to the bar from outside (Up from the page, a restore): `to` is a tab or the avatar.
-    pub fn enter(&mut self, to: Anchor, now: u64) -> Vec<Action> {
+    /// Focus came to the bar from outside (Up from the page, a restore): `to` is a tab or the avatar. `quiet`: the host
+    /// put focus back on the anchor of a menu it closed (Back, a page's return), which must not dwell it open again.
+    pub fn enter(&mut self, to: Anchor, now: u64, quiet: bool) -> Vec<Action> {
         let mut out = Vec::new();
+        if quiet {
+            self.open = None;
+            self.suppressed = Some(to);
+        }
         self.arrive(to, now, &mut out);
         out
+    }
+
+    /// Focus left the bar by the host's doing (a page took it, a menu row's action navigated): no menu, no dwell.
+    pub fn leave(&mut self) {
+        self.open = None;
+        self.dwell = None;
+        self.suppressed = None;
+        self.focus = Some(Focus::Content);
+    }
+
+    /// The host closed the open menu itself; focus is left where it is (a row's focus goes back to its anchor).
+    pub fn closed(&mut self) {
+        if let Some((_, anchor, _)) = self.open.take()
+            && matches!(self.focus, Some(Focus::Row { .. }))
+        {
+            self.focus = Some(match anchor {
+                Anchor::Tab(i) => Focus::Tab(i),
+                Anchor::Avatar => Focus::Avatar,
+            });
+        }
+        self.dwell = None;
+    }
+
+    /// The bar's tabs changed (an opt-in tab shown or hidden). A focused tab past the end moves to the last.
+    pub fn set_tabs(&mut self, tabs: Vec<TabKind>) {
+        self.tabs = tabs;
+        if let Some(Focus::Tab(i)) = self.focus
+            && i >= self.tabs.len()
+        {
+            self.focus = Some(
+                self.tabs
+                    .len()
+                    .checked_sub(1)
+                    .map_or(Focus::Avatar, Focus::Tab),
+            );
+        }
+    }
+
+    /// The row focus enters the open menu on: a library menu enters on the current library (LibraryCascadeEntryTarget).
+    pub fn set_entry(&mut self, row: usize) {
+        self.entry = row;
+        if matches!(self.open, Some((Menu::Library, _, _))) {
+            self.library_row = row;
+        }
     }
 
     fn menu_of(&self, anchor: Anchor) -> Option<Menu> {
@@ -192,6 +243,7 @@ impl ShellModel {
     fn show(&mut self, menu: Menu, anchor: Anchor, entered: bool, out: &mut Vec<Action>) {
         self.open = Some((menu, anchor, entered));
         self.dwell = None;
+        self.entry = 0;
         self.library_row = 0;
         out.push(Action::Open {
             menu,
@@ -277,9 +329,11 @@ impl ShellModel {
             (Key::Down, _) => match self.open {
                 // Into the menu hanging here (XYFocusDown is its first row while it shows).
                 Some((menu, anchor, _)) if anchor == at => {
+                    let row = self.entry.min(self.rows[0].saturating_sub(1));
                     self.open = Some((menu, anchor, true));
-                    self.focus = Some(Focus::Row { column: 0, row: 0 });
-                    out.push(Action::Focused(Focus::Row { column: 0, row: 0 }));
+                    self.library_row = row;
+                    self.focus = Some(Focus::Row { column: 0, row });
+                    out.push(Action::Focused(Focus::Row { column: 0, row }));
                 }
                 _ => self.leave_to_page(out),
             },
@@ -350,6 +404,51 @@ mod tests {
         ])
     }
 
+    impl ShellModel {
+        fn enter_at(&mut self, to: Anchor, now: u64) -> Vec<Action> {
+            self.enter(to, now, false)
+        }
+    }
+
+    #[test]
+    fn a_library_menu_enters_on_the_current_library_and_quiet_entry_doesnt_dwell() {
+        let mut m = shell();
+        m.enter_at(Anchor::Tab(1), 0);
+        m.tick(DWELL_MS);
+        m.set_rows([4, 2]);
+        m.set_entry(2);
+        assert_eq!(
+            m.key(Key::Down, 200),
+            vec![Action::Focused(Focus::Row { column: 0, row: 2 })]
+        );
+        m.key(Key::Right, 210);
+        m.key(Key::Left, 220);
+        assert_eq!(m.focus(), Some(Focus::Row { column: 0, row: 2 }));
+        m.leave();
+        assert_eq!(m.open(), None);
+        assert_eq!(
+            m.enter(Anchor::Avatar, 300, true),
+            vec![Action::Focused(Focus::Avatar)]
+        );
+        assert_eq!(m.deadline(), None);
+        m.set_tabs(vec![TabKind::Plain]);
+        m.enter_at(Anchor::Tab(0), 400);
+        m.key(Key::Right, 410);
+        assert_eq!(m.focus(), Some(Focus::Avatar));
+    }
+
+    #[test]
+    fn a_menu_the_host_closes_puts_row_focus_back_on_its_anchor() {
+        let mut m = shell();
+        m.enter_at(Anchor::Tab(3), 0);
+        m.tick(DWELL_MS);
+        m.set_rows([3, 0]);
+        m.key(Key::Down, 200);
+        m.closed();
+        assert_eq!(m.focus(), Some(Focus::Tab(3)));
+        assert_eq!(m.open(), None);
+    }
+
     fn opened(actions: &[Action]) -> Option<(Menu, Anchor, bool)> {
         actions.iter().find_map(|a| match *a {
             Action::Open {
@@ -364,7 +463,7 @@ mod tests {
     #[test]
     fn a_library_tab_previews_after_the_dwell() {
         let mut m = shell();
-        m.enter(Anchor::Tab(0), 0);
+        m.enter_at(Anchor::Tab(0), 0);
         let moved = m.key(Key::Right, 1000);
         assert_eq!(moved, vec![Action::Focused(Focus::Tab(1))]);
         assert_eq!(m.deadline(), Some(1000 + DWELL_MS));
@@ -378,7 +477,7 @@ mod tests {
     #[test]
     fn a_showing_menu_swaps_at_once_and_a_plain_tab_closes_it() {
         let mut m = shell();
-        m.enter(Anchor::Tab(1), 0);
+        m.enter_at(Anchor::Tab(1), 0);
         m.tick(DWELL_MS);
         let swap = m.key(Key::Right, 200);
         assert_eq!(opened(&swap), Some((Menu::Library, Anchor::Tab(2), false)));
@@ -392,11 +491,11 @@ mod tests {
     #[test]
     fn the_avatar_waits_even_with_a_menu_showing_and_the_old_menu_stays_meanwhile() {
         let mut m = shell();
-        m.enter(Anchor::Tab(3), 0);
+        m.enter_at(Anchor::Tab(3), 0);
         m.tick(DWELL_MS);
         m.key(Key::Right, 200);
         assert_eq!(m.open(), None, "Calendar is plain");
-        m.enter(Anchor::Tab(3), 300);
+        m.enter_at(Anchor::Tab(3), 300);
         m.tick(300 + DWELL_MS);
         m.key(Key::Right, 500);
         let at_avatar = m.key(Key::Right, 510);
@@ -411,10 +510,10 @@ mod tests {
     #[test]
     fn down_enters_the_menu_hanging_here_or_goes_to_the_page() {
         let mut m = shell();
-        m.enter(Anchor::Tab(0), 0);
+        m.enter_at(Anchor::Tab(0), 0);
         let down = m.key(Key::Down, 10);
         assert_eq!(down, vec![Action::Focused(Focus::Content)]);
-        m.enter(Anchor::Tab(1), 100);
+        m.enter_at(Anchor::Tab(1), 100);
         m.tick(100 + DWELL_MS);
         m.set_rows([3, 3]);
         assert_eq!(
@@ -426,7 +525,7 @@ mod tests {
     #[test]
     fn library_rows_move_cross_columns_and_leave_at_the_ends() {
         let mut m = shell();
-        m.enter(Anchor::Tab(1), 0);
+        m.enter_at(Anchor::Tab(1), 0);
         m.tick(DWELL_MS);
         m.set_rows([3, 2]);
         m.key(Key::Down, 200);
@@ -460,7 +559,7 @@ mod tests {
     #[test]
     fn down_past_the_last_row_goes_to_the_page_and_select_activates() {
         let mut m = shell();
-        m.enter(Anchor::Tab(3), 0);
+        m.enter_at(Anchor::Tab(3), 0);
         m.tick(DWELL_MS);
         m.set_rows([3, 0]);
         m.key(Key::Down, 200);
@@ -489,7 +588,7 @@ mod tests {
     #[test]
     fn the_profile_menu_clamps_holds_sideways_keys_and_backs_out_to_the_avatar() {
         let mut m = shell();
-        m.enter(Anchor::Avatar, 0);
+        m.enter_at(Anchor::Avatar, 0);
         let select = m.key(Key::Select, 10);
         assert_eq!(opened(&select), Some((Menu::Profile, Anchor::Avatar, true)));
         m.set_rows([5, 0]);
@@ -519,7 +618,7 @@ mod tests {
     #[test]
     fn rows_shrinking_keep_focus_in_range() {
         let mut m = shell();
-        m.enter(Anchor::Tab(1), 0);
+        m.enter_at(Anchor::Tab(1), 0);
         m.tick(DWELL_MS);
         m.set_rows([2, 4]);
         m.key(Key::Down, 200);
