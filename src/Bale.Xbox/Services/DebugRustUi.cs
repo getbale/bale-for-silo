@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 20;
+    private const uint ExpectedAbi = 21;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -70,6 +70,9 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_focus(ulong handle, int pill, int picture, int remember);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_set(ulong handle, byte* json, nuint jsonLength, int slide, uint slideMs);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_focus(ulong handle, int at);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
@@ -104,7 +107,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player }
+    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player, Calendar }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -116,6 +119,9 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum PicturesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
     /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
+    /// <summary>The Calendar header's events (ABI 21): the month button (0) or filter (1) chosen, a day step (-1 or 1), focus (0 month, 1 filter, 2 strip), the grid entered.</summary>
+    internal enum CalendarEventKind { Chosen = 1, Step = 2, Focus = 3, Enter = 4 }
+
     internal enum PlayerEventKind { Chosen = 1, Focus = 3, Nudge = 4, MenuChosen = 5, MenuFocus = 6 }
 
     private ulong _handle;
@@ -127,6 +133,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     private Action<SignInEventKind, int, int, string>? _signInEvents;
     private Action<PicturesEventKind, int, int, string>? _picturesEvents;
     private Action<PlayerEventKind, int, int, string>? _playerEvents;
+    private Action<CalendarEventKind, int, string>? _calendarEvents;
 
     private DebugRustUi(ulong handle) => _handle = handle;
 
@@ -276,6 +283,39 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         }
     }
 
+    /// <summary>Opens the Calendar's header (empty until <see cref="SetCalendar"/>); null (and logged) when it can't.</summary>
+    internal static DebugRustUi? OpenCalendar(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+        float width, float height, float scale, Action<CalendarEventKind, int, string> events)
+    {
+        var page = OpenPage(PageKind.Calendar, compositor, container, width, height, scale, null);
+        if (page is not null) page._calendarEvents = events;
+        return page;
+    }
+
+    /// <summary>The header as it is now; the strip slides <paramref name="slide"/> days over <paramref name="slideMs"/>.</summary>
+    internal void SetCalendar(string json, int slide, uint slideMs)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("calendar", bale_ui_calendar_set(_handle, text, (nuint)bytes.Length, slide, slideMs));
+    }
+
+    /// <summary>Focus on the month button (0), the filter (1) or the strip (2).</summary>
+    internal void FocusCalendar(int at) => Check("calendar focus", bale_ui_calendar_focus(_handle, at));
+
+    [UnmanagedCallersOnly]
+    private static void OnCalendarEvent(int kind, int first, int second, byte* text, nuint length)
+    {
+        try
+        {
+            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
+            Current?._calendarEvents?.Invoke((CalendarEventKind)kind, first, value);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust calendar event", ex);
+        }
+    }
+
     /// <summary>Opens Choose a picture (empty until <see cref="SetPictures"/>); null (and logged) when it can't.</summary>
     internal static DebugRustUi? OpenPictures(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<PicturesEventKind, int, int, string> events)
@@ -415,6 +455,12 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 fixed (byte* path = assets)
                     hr = bale_ui_player_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnPlayerEvent, &handle);
+            }
+            else if (kind == PageKind.Calendar)
+            {
+                fixed (byte* path = assets)
+                    hr = bale_ui_calendar_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
+                        &OnCalendarEvent, &handle);
             }
             else if (kind == PageKind.Pictures)
             {

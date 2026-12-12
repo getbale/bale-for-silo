@@ -9,6 +9,7 @@ pub const STROKE: f32 = 2.0;
 pub enum Icon {
     ArrowLeftRight,
     Calendar,
+    CalendarDays,
     Check,
     Ellipsis,
     Eye,
@@ -41,6 +42,7 @@ impl Icon {
         match self {
             Self::ArrowLeftRight => lucide!("arrow-left-right"),
             Self::Calendar => lucide!("calendar"),
+            Self::CalendarDays => lucide!("calendar-days"),
             Self::Check => lucide!("check"),
             Self::Ellipsis => lucide!("ellipsis"),
             Self::Eye => lucide!("eye"),
@@ -80,6 +82,8 @@ pub enum Glyph {
     Arrow,
     /// Detail's Play/Resume: Lucide's play triangle, filled (ui-pages B.1, decisions #25).
     Play,
+    /// The Calendar filter's ▾ (CalendarPage.Filter.cs): the full grid wide, 3.6 : 2 high, from the top edge.
+    Caret,
 }
 
 impl Glyph {
@@ -92,6 +96,7 @@ impl Glyph {
                 "M10,18 L14,18 L14,16 L10,16 Z M3,6 L3,8 L21,8 L21,6 Z M6,13 L18,13 L18,11 L6,11 Z"
             }
             Self::Play => "M6,3 L20,12 L6,21 Z",
+            Self::Caret => "M0,0 L24,0 L12,13.333 Z",
             Self::Arrow => {
                 "M12,4 L10.59,5.41 L16.17,11 L4,11 L4,13 L16.17,13 L10.59,18.59 L12,20 L20,12 Z"
             }
@@ -400,6 +405,7 @@ mod tests {
     fn every_icon_is_read_whole_and_stays_on_its_grid() {
         for (icon, figures, segments) in [
             (Icon::Calendar, 4, 11),
+            (Icon::CalendarDays, 10, 17),
             (Icon::Check, 1, 2),
             (Icon::Film, 8, 15),
             (Icon::House, 2, 14),
@@ -444,6 +450,7 @@ mod tests {
             (Glyph::Filter, 3),
             (Glyph::Clear, 3),
             (Glyph::Arrow, 1),
+            (Glyph::Caret, 1),
         ] {
             let read = glyph.figures();
             assert_eq!(read.len(), figures, "{glyph:?}");

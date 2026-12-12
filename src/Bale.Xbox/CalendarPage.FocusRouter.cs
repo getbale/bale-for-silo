@@ -54,8 +54,11 @@ public sealed partial class CalendarPage
             PagePicker(direction);
             return true;
         }
-        if (FilterMenu.IsOpen || _cardMenu.IsOpen || !XamlFocusRouter.Within(
-            FocusManager.GetFocusedElement() as DependencyObject, DayStrip)) return false;
+        var onStrip = XamlFocusRouter.Within(FocusManager.GetFocusedElement() as DependencyObject, DayStrip);
+#if DEBUG_SERVER
+        onStrip |= RustStripFocused;
+#endif
+        if (FilterMenu.IsOpen || _cardMenu.IsOpen || !onStrip) return false;
         SelectDay(CalendarDayViewState.Move(_selectedDay, direction, week: true), dwell: true);
         return true;
     }

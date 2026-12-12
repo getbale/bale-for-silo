@@ -2,6 +2,7 @@
 
 pub mod accent;
 pub mod avatars;
+pub mod calendar;
 mod card;
 pub mod detail;
 pub mod entry;

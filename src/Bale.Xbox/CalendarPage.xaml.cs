@@ -180,6 +180,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             today.Visibility = date == _today ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(button, CalendarLocale.FullDate(date, UiCulture));
         }
+#if DEBUG_SERVER
+        SyncRust();
+#endif
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -195,12 +198,18 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         _today = DateOnly.FromDateTime(DateTime.Now);
         if (_refreshOnReturn) ResetMonths();
         _refreshOnReturn = false;
+#if DEBUG_SERVER
+        SyncRust();
+#endif
         _ = LoadDayAsync();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _active = false;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         StopDayDwell();
         ResetMonths();
         ClosePicker(restore: false);
@@ -222,6 +231,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             int distance = day.DayNumber - _selectedDay.DayNumber;
             _returnId = null;
             _selectedDay = day;
+#if DEBUG_SERVER
+            _rustSlide += distance;
+#endif
             _resetDayScroll = true;
             UpdateStrip();
             SlideStrip(distance);
@@ -255,8 +267,13 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
 
     private Button SelectedPill => _dayPills[CalendarDayViewState.StripCenter].Button;
 
-    internal void FocusContent() => FocusRetry.Until(SelectedPill,
-        () => !_active || SelectedPill.Focus(FocusState.Programmatic));
+    internal void FocusContent()
+    {
+#if DEBUG_SERVER
+        if (FocusRust(RustStrip)) return;
+#endif
+        FocusRetry.Until(SelectedPill, () => !_active || SelectedPill.Focus(FocusState.Programmatic));
+    }
 
     private void EnterGrid()
     {
