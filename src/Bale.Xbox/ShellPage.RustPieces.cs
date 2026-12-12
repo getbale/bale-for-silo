@@ -68,6 +68,9 @@ public sealed partial class ShellPage
             return; // Laid out on the next pass, which SizeChanged queues.
         }
         if (_rustPiecesHost.ActualWidth < 1 || _rustPiecesHost.ActualHeight < 1) return;
+        SetXamlPanelsShown(false);
+        // Nothing open and no slot: nothing to draw or fade.
+        if (_rustPieces is null && !_libraryMenu.IsOpen && !_forYouMenu.IsOpen) return;
         if (_rustPieces is not { IsOpen: true })
         {
             var compositor = Window.Current.Compositor;
@@ -85,6 +88,26 @@ public sealed partial class ShellPage
         _rustPieces.Set(json);
         _rustPieces.Menu = menu;
         _rustPieces.Rows = rows;
+        // Closed: the slot and its surfaces go once the close motion is over; the next open draws again.
+        _rustPiecesRelease ??= NewPiecesRelease();
+        if (menu == "none") _rustPiecesRelease.Start();
+        else _rustPiecesRelease.Stop();
+    }
+
+    private DispatcherTimer? _rustPiecesRelease;
+
+    private DispatcherTimer NewPiecesRelease()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (_libraryMenu.IsOpen || _forYouMenu.IsOpen || _rustPieces is null) return;
+            _rustPieces.Dispose();
+            _rustPieces = null;
+            if (_rustPiecesHost is not null) ElementCompositionPreview.SetElementChildVisual(_rustPiecesHost, null);
+        };
+        return timer;
     }
 
     private void CloseRustPieces()

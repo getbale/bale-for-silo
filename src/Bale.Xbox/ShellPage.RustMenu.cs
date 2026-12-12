@@ -65,7 +65,18 @@ public sealed partial class ShellPage
             ProfilePanel.Children.Insert(0, _rustMenuHost);
         }
         SetXamlMenuShown(false);
-        if (ProfilePanel.Visibility != Visibility.Visible || _rustMenuHost.ActualWidth < 1 || _rustMenuHost.ActualHeight < 1) return;
+        if (ProfilePanel.Visibility != Visibility.Visible)
+        {
+            // Hidden: the slot and its surfaces go; the next open draws it again (the device and fonts are shared).
+            if (_rustMenu is not null)
+            {
+                _rustMenu.Dispose();
+                _rustMenu = null;
+                ElementCompositionPreview.SetElementChildVisual(_rustMenuHost, null);
+            }
+            return;
+        }
+        if (_rustMenuHost.ActualWidth < 1 || _rustMenuHost.ActualHeight < 1) return;
         if (_rustMenu is not { IsOpen: true })
         {
             var compositor = Window.Current.Compositor;

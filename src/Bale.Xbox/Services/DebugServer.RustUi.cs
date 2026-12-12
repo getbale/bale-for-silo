@@ -92,7 +92,8 @@ internal sealed partial class DebugServer
             + "menu open: " + Line(() => DebugRustMenu.Current is { IsOpen: true } menu && ShellPage.Current?.ProfileMenuVisible == true
                 ? $"yes\nmenu size: {menu.Size.Width:0.#}x{menu.Size.Height:0.#} epx at scale {menu.Size.Scale:0.##}\nmenu rows: {menu.Rows}" : "no") + "\n"
             + "cascade: " + Line(() => DebugRustPieces.Current is { IsOpen: true, Menu: not "none" } pieces ? $"{pieces.Menu} (drawn from the model)\ncascade rows: {pieces.Rows}" : "none") + "\n"
-            + "keys: " + Line(() => ShellPage.Current?.RustShellFocusText() ?? "xaml") + "\n";
+            + "keys: " + Line(() => ShellPage.Current?.RustShellFocusText() ?? "xaml") + "\n"
+            + "drawing: " + Line(() => DebugRustBar.Current is { IsOpen: true } ? DebugRustBar.ShellMemory() : "bar closed") + "\n";
     }
 
     private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections or POST /rust-home-sections?mode={on|off}\n";

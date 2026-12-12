@@ -312,6 +312,11 @@ impl BarView {
         Ok(())
     }
 
+    /// The slot's drawing surfaces and shadows, for the stats.
+    pub fn memory(&self) -> super::system::Memory {
+        self.gfx.memory()
+    }
+
     pub fn recover(&mut self) {
         if self.gfx.is_lost() {
             log::write("graphics device lost: rebuilding the top bar");

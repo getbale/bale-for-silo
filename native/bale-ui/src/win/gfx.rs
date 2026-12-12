@@ -143,7 +143,8 @@ pub struct Graphics {
     pub compositor: Compositor,
     device: ID3D11Device,
     surfaces: CompositionGraphicsDevice,
-    text: TextEngine,
+    /// The thread's one text engine (Inter and its siblings loaded once), shared by every slot.
+    text: Rc<TextEngine>,
     /// One clip per size and radius, shared by every card of a kind.
     clips: RefCell<HashMap<[u32; 3], CompositionClip>>,
     memory: Rc<Cell<Memory>>,
@@ -153,12 +154,24 @@ pub struct Graphics {
 
 impl Graphics {
     pub fn new(compositor: &Compositor, fonts: &Path) -> Result<Self> {
-        let (device, surfaces) = create_device(compositor)?;
+        let (device, surfaces) = shared_device(compositor, None)?;
+        let text = SHARED_TEXT.with_borrow_mut(|shared| -> Result<Rc<TextEngine>> {
+            if let Some((path, engine)) = shared.as_ref()
+                && path == fonts
+            {
+                return Ok(engine.clone());
+            }
+            let engine = Rc::new(TextEngine::new(fonts)?);
+            COUNTS.with(|c| c.text_engines.set(c.text_engines.get() + 1));
+            *shared = Some((fonts.to_path_buf(), engine.clone()));
+            Ok(engine)
+        })?;
+        COUNTS.with(|c| c.graphics.set(c.graphics.get() + 1));
         Ok(Self {
             compositor: compositor.clone(),
             device,
             surfaces,
-            text: TextEngine::new(fonts)?,
+            text,
             clips: RefCell::default(),
             memory: Rc::default(),
             accent: Accent::default(),
@@ -167,7 +180,7 @@ impl Graphics {
 
     /// Replaces a lost device. Every surface made before is dead: the caller draws them again.
     pub fn recreate_device(&mut self) -> Result<()> {
-        (self.device, self.surfaces) = create_device(&self.compositor)?;
+        (self.device, self.surfaces) = shared_device(&self.compositor, Some(&self.device))?;
         Ok(())
     }
 
@@ -941,6 +954,54 @@ pub(super) fn argb(color: u32) -> Color {
 fn rgba(color: u32) -> D2D1_COLOR_F {
     let [a, r, g, b] = color.to_be_bytes().map(|c| f32::from(c) / 255.0);
     D2D1_COLOR_F { r, g, b, a }
+}
+
+impl Drop for Graphics {
+    fn drop(&mut self) {
+        COUNTS.with(|c| c.graphics.set(c.graphics.get().saturating_sub(1)));
+    }
+}
+
+/// How many drawing contexts are alive on this thread, and how many devices and text engines it ever created.
+#[derive(Default)]
+struct Counts {
+    graphics: Cell<usize>,
+    devices: Cell<usize>,
+    text_engines: Cell<usize>,
+}
+
+thread_local! {
+    /// The thread's one D3D11 device and composition graphics device: every slot draws through it, so a page, the bar
+    /// and the menus don't each hold a driver device of their own (a few MiB each).
+    static SHARED_DEVICE: RefCell<Option<(ID3D11Device, CompositionGraphicsDevice)>> = const { RefCell::new(None) };
+    static SHARED_TEXT: RefCell<Option<(std::path::PathBuf, Rc<TextEngine>)>> = const { RefCell::new(None) };
+    static COUNTS: Counts = Counts::default();
+}
+
+/// `(live drawing contexts, devices created, text engines created)` on this thread, for the stats.
+pub fn shared_counts() -> (usize, usize, usize) {
+    COUNTS.with(|c| (c.graphics.get(), c.devices.get(), c.text_engines.get()))
+}
+
+/// The thread's device, made now when there is none or it is lost; `lost` is the caller's dead device, which is
+/// replaced once and then shared again.
+fn shared_device(
+    compositor: &Compositor,
+    lost: Option<&ID3D11Device>,
+) -> Result<(ID3D11Device, CompositionGraphicsDevice)> {
+    SHARED_DEVICE.with_borrow_mut(|shared| {
+        if let Some((device, surfaces)) = shared.as_ref() {
+            // SAFETY: a query on a live device.
+            let alive = unsafe { device.GetDeviceRemovedReason() }.is_ok();
+            if alive && lost.is_none_or(|lost| lost != device) {
+                return Ok((device.clone(), surfaces.clone()));
+            }
+        }
+        let made = create_device(compositor)?;
+        COUNTS.with(|c| c.devices.set(c.devices.get() + 1));
+        *shared = Some(made.clone());
+        Ok(made)
+    })
 }
 
 fn create_device(compositor: &Compositor) -> Result<(ID3D11Device, CompositionGraphicsDevice)> {

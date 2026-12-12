@@ -93,7 +93,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 32;
+const ABI_VERSION: u32 = 33;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -4874,4 +4874,50 @@ mod overlay_tests {
             parse_overlay(r#"{"parts": [[{"kind": "circle", "rect": [0, 0, 1, 1]}]]}"#).is_none()
         );
     }
+}
+
+/// The shell's drawing memory as one UTF-8 line (for `rust-shell stats`): the thread's shared device and text engine
+/// counts, then each shell slot's surfaces and shadows. Writes at most `capacity` bytes to `out` and the full length to
+/// `length`.
+///
+/// # Safety
+/// `out` has `capacity` writable bytes (or is null with `capacity` 0); `length` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_shell_memory(
+    out: *mut u8,
+    capacity: usize,
+    length: *mut usize,
+) -> i32 {
+    if length.is_null() || (out.is_null() && capacity > 0) {
+        return E_POINTER;
+    }
+    let text = catch_unwind(|| {
+        let (contexts, devices, engines) = ui::win::shared_counts();
+        let line = |name: &str, memory: Option<ui::win::Memory>| match memory {
+            Some(m) => format!(
+                "{name} {} surfaces {} KiB, {} shadows ~{} KiB",
+                m.surfaces,
+                m.surface_bytes / 1024,
+                m.shadows,
+                m.shadow_bytes / 1024
+            ),
+            None => format!("{name} closed"),
+        };
+        format!(
+            "{contexts} drawing contexts on {devices} device(s) ever made, {engines} text engine(s); {}; {}; {}",
+            line("bar", ui::win::topbar::with("bar memory", |v| Ok(v.memory()))),
+            line("profile menu", ui::win::profilemenu::with("menu memory", |v| Ok(v.memory()))),
+            line("menus", ui::win::pieces::with("pieces memory", |v| Ok(v.memory()))),
+        )
+    })
+    .unwrap_or_default();
+    let bytes = text.as_bytes();
+    // SAFETY: checked above; the caller's promise on `out` and `length`.
+    unsafe {
+        length.write(bytes.len());
+        if capacity > 0 {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len().min(capacity));
+        }
+    }
+    OK
 }

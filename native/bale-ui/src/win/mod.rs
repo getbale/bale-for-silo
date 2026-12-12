@@ -33,6 +33,7 @@ mod system;
 mod text;
 pub mod topbar;
 
+pub use gfx::shared_counts;
 pub use pictures::workers as picture_workers;
 pub use system::{
     GpuMemory, Memory, UiThread, end_process, ms_since_process_start, process_created_unix_ms,
