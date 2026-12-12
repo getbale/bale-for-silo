@@ -35,7 +35,15 @@ public sealed partial class PlayerPage
 
     private bool OptionsOpen => OptionsPanel.Visibility == Visibility.Visible;
 
-    private void OnOptionsClick(object sender, RoutedEventArgs e) => OpenOptions();
+    // Back from Options returns to the button that opened it (the official apps return focus to the opener); opened by
+    // a key with the controls down, Back leaves the controls down.
+    private bool _optionsFromButton;
+
+    private void OnOptionsClick(object sender, RoutedEventArgs e)
+    {
+        OpenOptions();
+        _optionsFromButton = OptionsOpen;
+    }
 
     private void OpenOptions()
     {
@@ -47,8 +55,12 @@ public sealed partial class PlayerPage
                 _scrub.Cancel();
                 _controls.Hide();
                 TransportControls.Visibility = Visibility.Collapsed;
+#if DEBUG_SERVER
+                RustControlsHidden();
+#endif
                 UpdateBufferingLook();
             }
+            _optionsFromButton = false;
             FillInfo(attempt.Request.Detail, plan);
             var chapters = PlayingChapters();
             FillChapters(chapters);
@@ -70,6 +82,13 @@ public sealed partial class PlayerPage
     private void CloseOptions()
     {
         OptionsPanel.Visibility = Visibility.Collapsed;
+        if (_optionsFromButton && _active && !_leaving)
+        {
+            _optionsFromButton = false;
+            ShowControls(OptionsButton);
+            if (_controls.Visible) return;
+        }
+        _optionsFromButton = false;
         Focus(FocusState.Programmatic);
     }
 

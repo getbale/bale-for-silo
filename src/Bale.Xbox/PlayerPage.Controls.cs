@@ -251,8 +251,8 @@ public sealed partial class PlayerPage
         }
     }
 
-    /// <summary>Show the controls with Play/Pause focused (TvIdleOverlayFocusTarget.Transport).</summary>
-    private void ShowControls()
+    /// <summary>Show the controls with Play/Pause focused (TvIdleOverlayFocusTarget.Transport), or <paramref name="focus"/>.</summary>
+    private void ShowControls(Windows.UI.Xaml.Controls.Control? focus = null)
     {
         if (!_active || _leaving || _attempt is not { Request.Detail: var detail }) return;
         var wasVisible = _controls.Visible;
@@ -276,7 +276,8 @@ public sealed partial class PlayerPage
 #endif
         // A skip pill rises clear of the controls (TvPlayerOverlays).
         UpdateSkipPillLift();
-        if (!wasVisible) FocusRetry.Until(PlayPauseButton, () => !_controls.Visible || PlayPauseButton.Focus(FocusState.Keyboard));
+        var target = focus is { Visibility: Visibility.Visible } ? focus : PlayPauseButton;
+        if (!wasVisible || focus is not null) FocusRetry.Until(target, () => !_controls.Visible || target.Focus(FocusState.Keyboard));
     }
 
     private void HideControls()
