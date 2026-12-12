@@ -80,6 +80,11 @@
 #   scripts/bale-debug.sh fetchbench [blocks]     Rust HTTP spike: while an original plays, 1 MiB range fetches (3 in flight) via C# then Rust then Rust then C#; latency summary
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [on|off|stats] Home, a library's Recommended and For You drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing or grid page at rest as Trueline screen JSON
+#                                                   (epx; stdout, or saved to out.json). For Trueline's "picture", take
+#                                                   scripts/xbox-screenshot.sh at the same moment; its "scale" is the
+#                                                   screenshot's pixels per epx (screenshot width / screen.width: 4 for
+#                                                   4K output, 2 for 1080p): read it from the picture, don't assume it
 #   scripts/bale-debug.sh rust-grid [on|off|stats] History, Watchlist, Favorites, Explore all, Collections, Library Browse drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh gc                     GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 #   scripts/bale-debug.sh gc latency <batch|interactive|sustained|default>  change latency app-wide now; default restores the saved pre-playback mode; playback acquires sustained automatically
@@ -890,6 +895,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/rust-grid"
     else
       curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-grid?mode=$2"
+    fi
+    ;;
+  rust-ui)
+    if [[ "$#" -lt 2 || "$#" -gt 3 || "$2" != trueline ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-ui trueline [out.json]' >&2
+      exit 2
+    fi
+    if [[ "$#" -eq 3 ]]; then
+      curl --fail-with-body -sS --max-time 5 -o "$3" "$BASE/rust-ui-trueline" && echo "saved $3"
+    else
+      curl --fail-with-body -sS --max-time 5 "$BASE/rust-ui-trueline"
     fi
     ;;
   rust-landing)

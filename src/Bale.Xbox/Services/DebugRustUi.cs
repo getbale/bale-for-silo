@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 6;
+    private const uint ExpectedAbi = 7;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -27,6 +27,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resume(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_stats(ulong handle, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* title, nuint titleLength, int cardKind, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_items(ulong handle, byte* json, nuint jsonLength, int append);
@@ -346,6 +347,27 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         try
         {
             return Encoding.UTF8.GetString(text, checked((int)length));
+        }
+        finally
+        {
+            bale_ui_free(text, length);
+        }
+    }
+
+    /// <summary>The open landing or grid page at rest as Trueline screen JSON (epx from the screen's top left), or null
+    /// with the reason: no Rust page, Home (not supported), or a page not built yet.</summary>
+    internal static (string? Json, string Reason) Trueline()
+    {
+        if (Current is not { _handle: not 0 } page) return (null, "no Rust page is open");
+        byte* text = null;
+        nuint length = 0;
+        var hr = bale_ui_trueline(page._handle, &text, &length);
+        if (hr == unchecked((int)0x80004001)) return (null, "this Rust page has no Trueline export (Home)");
+        if (hr < 0) return (null, $"bale_ui_trueline failed (0x{unchecked((uint)hr):X8})");
+        if (hr == 1 || text == null) return (null, "the page is not built yet");
+        try
+        {
+            return (Encoding.UTF8.GetString(text, checked((int)length)), "");
         }
         finally
         {

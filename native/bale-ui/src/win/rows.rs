@@ -25,7 +25,7 @@ pub struct RowView {
     pub rings: Rings,
     focused: Option<usize>,
     pub cards: BTreeMap<usize, CardView>,
-    _heading: Drawn,
+    pub heading: Drawn,
 }
 
 impl Fading {
@@ -132,7 +132,7 @@ impl RowView {
             strip,
             focused: None,
             cards: BTreeMap::new(),
-            _heading: heading,
+            heading,
         })
     }
 

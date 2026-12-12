@@ -67,6 +67,21 @@ impl Drawn {
         self.visual
             .SetOffset(point(x.round() - inset, y.round() - inset))
     }
+
+    /// The content's box in its parent, in pixels: left, top, width, height (the drawn margin taken off).
+    pub fn rect(&self) -> Result<[f32; 4]> {
+        let (at, size, inset) = (
+            self.visual.Offset()?,
+            self.visual.Size()?,
+            self.inset as f32,
+        );
+        Ok([
+            at.X + inset,
+            at.Y + inset,
+            size.X - 2.0 * inset,
+            size.Y - 2.0 * inset,
+        ])
+    }
 }
 
 /// A drop shadow: its colour (0xRRGGBB, alpha ignored), opacity, blur and downward offset in pixels.

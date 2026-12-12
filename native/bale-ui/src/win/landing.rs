@@ -35,6 +35,7 @@ use crate::landing::{Body, Landing, Move};
 use crate::layout::{Layout, Slots, TextSize, XBOX, color, scale_for, timing};
 use crate::line::{join, joined_width, separator_gap};
 use crate::log;
+use crate::trueline::{Item, Rect, Screen, push_card};
 
 /// The hero title's size (Inter Tight Black, two lines in the logo slot), as Home's.
 const TITLE: TextSize = TextSize {
@@ -239,6 +240,27 @@ struct Scene {
     /// The next card's backdrop, decoded ahead (one at most), and its decode.
     ahead: Option<(String, Drawn)>,
     ahead_request: Option<(u64, String)>,
+    /// What the hero's text and the logo slot hold now, for Trueline.
+    hero_marks: Vec<Mark>,
+    logo_marks: Vec<Mark>,
+}
+
+/// A hero part's role and its box in pixels.
+type Mark = (Part, [f32; 4]);
+
+/// What a hero part is, for Trueline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    Logo,
+    Title,
+    Subtitle,
+    MetaText,
+    MetaDot,
+    Rating,
+    Score,
+    Synopsis,
+    DetailText,
+    DetailDot,
 }
 
 pub struct LandingView {
@@ -571,6 +593,72 @@ impl LandingView {
         }
     }
 
+    /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the hero's text, and the rows
+    /// and cards the clip shows (the focused row is the last: nothing peeks under it, decisions #21). Rows slide and
+    /// the hero crossfades: read it after focus has rested.
+    pub fn trueline(&self) -> Option<String> {
+        let scene = self.scene.as_ref()?;
+        let (layout, scale) = (&scene.layout, scene.scale);
+        let size = (self.window.0 / scale, self.window.1 / scale);
+        let mut screen = Screen::new("Rust landing", layout, size, true);
+        let at = |px: [f32; 4]| Rect::from_px(px, scale, (0.0, 0.0));
+        hero_items(&mut screen, &scene.logo_marks, &scene.hero_marks, at);
+        // The clip the rows show through: the first-row line to the focused row's end, above the safe bottom.
+        let line = layout.first_row_line;
+        let end = self
+            .rows
+            .get(self.model.row())
+            .map_or(line, |row| {
+                line + layout.row_height(slots(layout, row.shape))
+            })
+            .min(layout.safe_bottom)
+            .min(size.1);
+        let shown = (0.0, line, size.0, end);
+        for (&row, view) in &scene.rows {
+            let slots = slots(layout, self.rows[row].shape);
+            let y = line + self.model.top(row) - self.model.offset();
+            let row_box = Rect::new(0.0, y, size.0, layout.row_height(slots));
+            if !row_box.meets(shown) {
+                continue;
+            }
+            let id = format!("row{row}");
+            screen.push(Item::new(&id, "row", format!("row {}", row + 1), row_box));
+            if let Ok(heading) = view.heading.rect() {
+                screen.push(
+                    Item::new(
+                        format!("{id}-heading"),
+                        "heading",
+                        format!("heading of row {}", row + 1),
+                        Rect::from_px(heading, scale, (0.0, y)),
+                    )
+                    .with("in", id.as_str())
+                    .with("edge", "left"),
+                );
+            }
+            let scroll = rail_offset(&self.model, row, slots);
+            let ring = view.rings.at().map(|(x, _)| x);
+            for (&column, card) in &view.cards {
+                let x = slots.left + column as f32 * slots.pitch;
+                let art_at = (x - scroll, y + layout.heading_to_art);
+                let art = Rect::new(art_at.0, art_at.1, slots.width, slots.height);
+                if !art.meets(shown) {
+                    continue;
+                }
+                let focused = ring == Some((x * scale).round());
+                let Ok(parts) = card.trueline_parts(
+                    scale,
+                    art_at,
+                    slots,
+                    focused.then_some(layout.focus_reach),
+                ) else {
+                    continue;
+                };
+                push_card(&mut screen, &format!("{id}-card{column}"), &id, &parts);
+            }
+        }
+        Some(screen.to_json())
+    }
+
     fn body(&self) -> Body {
         match &self.state {
             State::Content if !self.rows.is_empty() => Body::Rows,
@@ -733,6 +821,8 @@ impl LandingView {
             logo_request: None,
             ahead: None,
             ahead_request: None,
+            hero_marks: Vec::new(),
+            logo_marks: Vec::new(),
         });
         self.show_overlay()?;
         self.refresh(false)?;
@@ -1233,6 +1323,8 @@ impl LandingView {
         for fading in [&mut scene.backdrop, &mut scene.logo, &mut scene.hero] {
             fading.clear()?;
         }
+        scene.hero_marks.clear();
+        scene.logo_marks.clear();
         Ok(())
     }
 
@@ -1262,17 +1354,20 @@ impl LandingView {
             spacing: 0.0,
         };
         let hero = &card.hero;
+        let mut marks = Vec::new();
         let mut drawn = metadata_line(
             &self.gfx,
             &layout,
             scale,
             hero,
             (left, px(layout.metadata.top)),
+            &mut marks,
         )?;
         if !hero.synopsis.is_empty() {
             let line = self.gfx.text(&body(&hero.synopsis, color::PRIMARY, 2))?;
             line.place(left, px(layout.synopsis.top))?;
             self.gfx.shadowed(&line, &art_shades(&layout, scale))?;
+            marks.push((Part::Synopsis, line.rect()?));
             drawn.push(line);
         }
         // The details line's parts (DetailsLine joins them with " · "), spaced by rule 8.
@@ -1287,7 +1382,9 @@ impl LandingView {
             body("", color::QUATERNARY, 1),
             (left, px(layout.details.top)),
             &art_shades(&layout, scale),
+            (Part::DetailText, Part::DetailDot, &mut marks),
         )?);
+        scene.hero_marks = marks;
         let ms = if again { 0 } else { timing::FOCUS };
         scene
             .hero
@@ -1321,11 +1418,19 @@ impl LandingView {
         let failed = logo
             .as_ref()
             .is_some_and(|key| matches!(self.files.get(key), Some(None)));
+        let mut marks = Vec::new();
         let drawn = if logo.is_none() || failed {
-            title(&self.gfx, &scene.layout, scene.scale, &card.hero)?
+            title(
+                &self.gfx,
+                &scene.layout,
+                scene.scale,
+                &card.hero,
+                &mut marks,
+            )?
         } else {
             Vec::new()
         };
+        scene.logo_marks = marks;
         scene.logo_shown = None;
         show_fading(
             &self.gfx,
@@ -1414,7 +1519,9 @@ impl LandingView {
                 }
                 Some(None) => {
                     // No logo after all: the title stands in.
-                    let drawn = title(&self.gfx, &layout, scale, &hero)?;
+                    let mut marks = Vec::new();
+                    let drawn = title(&self.gfx, &layout, scale, &hero, &mut marks)?;
+                    scene.logo_marks = marks;
                     scene.logo_shown = Some(key.clone());
                     show_fading(
                         &self.gfx,
@@ -1533,6 +1640,7 @@ impl LandingView {
                         px(scene.layout.content_left),
                         px(scene.layout.logo.bottom) - pixels.height as f32,
                     )?;
+                    scene.logo_marks = vec![(Part::Logo, drawn.rect()?)];
                     show_fading(
                         &self.gfx,
                         &self.motion,
@@ -1587,7 +1695,13 @@ fn show_fading(
 
 /// The title in the logo slot (Inter Tight Black, bottom on the slot's bottom): two lines, or one and its subtitle
 /// under it (TitleBlock.SetTitle), each under the title's own shadow.
-fn title(gfx: &Graphics, layout: &Layout, scale: f32, hero: &Hero) -> Result<Vec<Drawn>> {
+fn title(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    hero: &Hero,
+    marks: &mut Vec<Mark>,
+) -> Result<Vec<Drawn>> {
     let px = |epx: f32| (epx * scale).round();
     let shades = Shade {
         color: 0,
@@ -1614,6 +1728,7 @@ fn title(gfx: &Graphics, layout: &Layout, scale: f32, hero: &Hero) -> Result<Vec
         subtitle.place(left, top)?;
         gfx.shadowed(&subtitle, &shades)?;
         bottom_of_title = top - px(SUBTITLE_GAP);
+        marks.push((Part::Subtitle, subtitle.rect()?));
         drawn.push(subtitle);
     }
     let title = gfx.text(&Text {
@@ -1631,6 +1746,7 @@ fn title(gfx: &Graphics, layout: &Layout, scale: f32, hero: &Hero) -> Result<Vec
         bottom_of_title - (title.height - 2 * title.inset) as f32,
     )?;
     gfx.shadowed(&title, &shades)?;
+    marks.insert(0, (Part::Title, title.rect()?));
     drawn.insert(0, title);
     Ok(drawn)
 }
@@ -1643,6 +1759,7 @@ fn joined_text(
     style: Text,
     (left, top): (f32, f32),
     shades: &Shade,
+    (text_part, dot_part, marks): (Part, Part, &mut Vec<Mark>),
 ) -> Result<Vec<Drawn>> {
     let width = style.max_width;
     let of = |text| Text { text, ..style };
@@ -1664,6 +1781,7 @@ fn joined_text(
             let separator = gfx.text(&of("·"))?;
             separator.place(placed.dots[i - 1], top)?;
             gfx.shadowed(&separator, shades)?;
+            marks.push((dot_part, separator.rect()?));
             drawn.push(separator);
         }
         let line = gfx.text(&Text {
@@ -1672,6 +1790,7 @@ fn joined_text(
         })?;
         line.place(at, top)?;
         gfx.shadowed(&line, shades)?;
+        marks.push((text_part, line.rect()?));
         drawn.push(line);
         if widths[i] > room {
             break;
@@ -1708,6 +1827,7 @@ fn metadata_line(
     scale: f32,
     hero: &Hero,
     (left, top): (f32, f32),
+    marks: &mut Vec<Mark>,
 ) -> Result<Vec<Drawn>> {
     let px = |epx: f32| (epx * scale).round();
     let unit = layout.platform.height / 270.0;
@@ -1813,12 +1933,14 @@ fn metadata_line(
             text("", room),
             (parts.next().unwrap_or(left), top),
             &art_shades(layout, scale),
+            (Part::MetaText, Part::MetaDot, &mut *marks),
         )?);
     }
     for &at in &placed.dots {
         let separator = gfx.text(&text(dot, width))?;
         separator.place(at, top)?;
         gfx.shadowed(&separator, &art_shades(layout, scale))?;
+        marks.push((Part::MetaDot, separator.rect()?));
         drawn.push(separator);
     }
     let box_top = top + ((line - box_height) / 2.0).round();
@@ -1839,9 +1961,11 @@ fn metadata_line(
             (rating.outline, edge),
         )?;
         surface.place(x, box_top)?;
+        marks.push((Part::Rating, surface.rect()?));
         drawn.push(surface);
         let ink = label.visual.Size()?.X - 2.0 * label.inset as f32;
         label.place(x + ((box_width - ink) / 2.0).round(), box_top)?;
+        marks.push((Part::Score, label.rect()?));
         drawn.push(label);
     }
     Ok(drawn)
@@ -1917,4 +2041,71 @@ fn slots(layout: &Layout, shape: Shape) -> &Slots {
 /// How far row `row` is scrolled, in epx.
 fn rail_offset(model: &Landing, row: usize, slots: &Slots) -> f32 {
     model.rail(row).first() as f32 * slots.pitch
+}
+
+/// The hero's items: the logo or title, then each line on the left edge (§2.3 rule 1); the metadata line's and the
+/// details line's parts equally spaced (rule 8), the score boxes alike and level with the line's text, each score
+/// centred in its box.
+fn hero_items(screen: &mut Screen, logo: &[Mark], hero: &[Mark], at: impl Fn([f32; 4]) -> Rect) {
+    for (k, &(part, px)) in logo.iter().enumerate() {
+        let (kind, name) = match part {
+            Part::Logo => ("whole", "logo"),
+            Part::Subtitle => ("text", "subtitle"),
+            _ => ("text", "title"),
+        };
+        let mut item = Item::new(format!("logo{k}"), kind, name, at(px)).with("edge", "left");
+        if kind == "text" {
+            item = item.with("ink", true);
+        }
+        screen.push(item);
+    }
+    for (line, text, dot, name) in [
+        ("metadata", Part::MetaText, Part::MetaDot, "metadata line"),
+        ("details", Part::DetailText, Part::DetailDot, "details line"),
+    ] {
+        let parts: Vec<(Part, Rect)> = hero
+            .iter()
+            .filter(|(p, _)| *p == text || *p == dot || (line == "metadata" && *p == Part::Rating))
+            .map(|&(p, px)| (p, at(px)))
+            .collect();
+        let Some(whole) = parts.iter().map(|(_, r)| *r).reduce(|a, b| a.union(&b)) else {
+            continue;
+        };
+        screen.push(Item::new(line, "line", name, whole).with("edge", "left"));
+        let first_text = hero.iter().position(|(p, _)| *p == text);
+        let mut rating = 0;
+        for (k, &(p, rect)) in parts.iter().enumerate() {
+            let id = format!("{line}{k}");
+            let item = match p {
+                Part::Rating => {
+                    let mut item = Item::new(format!("rating{rating}"), "badge", "score box", rect)
+                        .with("alike", "score boxes");
+                    if first_text.is_some() {
+                        item = item.with("level", format!("{line}0"));
+                    }
+                    rating += 1;
+                    item
+                }
+                p if p == dot => Item::new(id, "text", "dot", rect),
+                _ => Item::new(id, "text", format!("{name} text"), rect),
+            };
+            screen.push(item.with("spaced", line));
+        }
+    }
+    let scores = hero.iter().filter(|(p, _)| *p == Part::Score);
+    for (k, &(_, px)) in scores.enumerate() {
+        screen.push(
+            Item::new(format!("rating{k}-score"), "text", "score", at(px))
+                .with("in", format!("rating{k}"))
+                .with("centre", "xy")
+                .with("ink", true),
+        );
+    }
+    for &(_, px) in hero.iter().filter(|(p, _)| *p == Part::Synopsis) {
+        screen.push(
+            Item::new("synopsis", "text", "synopsis", at(px))
+                .with("edge", "left")
+                .with("ink", true),
+        );
+    }
 }

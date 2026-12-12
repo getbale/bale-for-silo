@@ -26,6 +26,17 @@ internal sealed partial class DebugServer
         return (status, "rust-landing: " + (DebugRustLanding.Enabled ? "on" : "off") + "\n" + body);
     }
 
+    /// <summary>The open Rust landing or grid page as Trueline screen JSON (Trueline's README, "A screen").</summary>
+    private static async Task<(string Status, string Body)> RustTruelineAsync()
+    {
+        var (json, reason) = await OnFfmpegUiAsync(() =>
+        {
+            try { return DebugRustUi.Trueline(); }
+            catch (Exception ex) { return (null, $"unavailable ({ex.GetType().Name})"); }
+        });
+        return json is null ? ("409 Conflict", reason + "\n") : ("200 OK", json + "\n");
+    }
+
     private static async Task<(string Status, string Body)> RustHomeStatsAsync()
     {
         var stats = await OnFfmpegUiAsync(() =>

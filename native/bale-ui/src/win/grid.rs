@@ -30,6 +30,7 @@ use crate::icon::Glyph;
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
+use crate::trueline::{Item as Part, Rect, Screen, push_card};
 
 super::slot::page_slot!(GridView);
 
@@ -212,6 +213,8 @@ struct Scene {
     overlay: ContainerVisual,
     _overlay: Vec<Drawn>,
     footer: Option<(ContainerVisual, Vec<Drawn>)>,
+    /// The title line's parts for Trueline: kind, name, box in pixels, the screen edge it keeps to.
+    title_marks: Vec<(&'static str, String, [f32; 4], Option<&'static str>)>,
     /// The skeleton's light: its position, shared by every placeholder.
     sweep: Option<windows::UI::Composition::CompositionPropertySet>,
 }
@@ -566,6 +569,79 @@ impl GridView {
         }
     }
 
+    /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the title line, the shelf
+    /// name, and the cards between the first row's art top and the bottom safe line, where they are drawn directly.
+    /// A row the bottom fade runs over (§2.3 rule 4) is marked `bleed`. Read it after the slide has ended.
+    pub fn trueline(&self) -> Option<String> {
+        let scene = self.scene.as_ref()?;
+        let (layout, lines, scale) = (&scene.layout, &scene.lines, scene.scale);
+        let size = (self.window.0 / scale, self.window.1 / scale);
+        let mut screen = Screen::new(format!("Rust grid: {}", self.title), layout, size, false);
+        for (k, (kind, name, px, edge)) in scene.title_marks.iter().enumerate() {
+            let mut item = Part::new(
+                format!("title{k}"),
+                kind,
+                name.as_str(),
+                Rect::from_px(*px, scale, (0.0, 0.0)),
+            );
+            if *kind == "button" {
+                item = item.with("spaced", "controls");
+            } else {
+                item = item.with("ink", true);
+            }
+            if let Some(edge) = edge {
+                item = item.with("edge", *edge);
+            }
+            screen.push(item);
+        }
+        if let Some(Ok(px)) = scene._shelf.as_ref().map(Drawn::rect) {
+            screen.push(
+                Part::new(
+                    "shelf",
+                    "text",
+                    "shelf name",
+                    Rect::from_px(px, scale, (0.0, 0.0)),
+                )
+                .with("edge", "right")
+                .with("ink", true),
+            );
+        }
+        let slots = &layout.poster;
+        let columns = self.grid.columns().max(1);
+        let scroll = self.grid.offset(lines.pitch);
+        let shown = (0.0, lines.first_art, size.0, layout.safe_bottom.min(size.1));
+        let ring = scene.rings.at();
+        let row_height = slots.height + layout.gap_s + layout.body.line;
+        let mut rows = std::collections::BTreeSet::new();
+        for (&index, card) in &scene.cards {
+            let slot = self.grid.slot(index);
+            let (row, column) = (slot / columns, slot % columns);
+            let x = slots.left + column as f32 * slots.pitch;
+            let y = lines.first_art + row as f32 * lines.pitch;
+            let art = Rect::new(x, y - scroll, slots.width, slots.height);
+            if !art.meets(shown) {
+                continue;
+            }
+            let id = format!("row{row}");
+            if rows.insert(row) {
+                let row_box = Rect::new(0.0, art.y, size.0, row_height);
+                screen.push(Part::new(&id, "row", format!("row {}", row + 1), row_box));
+            }
+            let focused = ring == Some(((x * scale).round(), (y * scale).round()));
+            let Ok(mut parts) = card.trueline_parts(
+                scale,
+                (art.x, art.y),
+                slots,
+                focused.then_some(layout.focus_reach),
+            ) else {
+                continue;
+            };
+            parts.bleed = art.y + row_height > layout.safe_bottom;
+            push_card(&mut screen, &format!("{id}-card{column}"), &id, &parts);
+        }
+        Some(screen.to_json())
+    }
+
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
             log::write("graphics device lost: rebuilding the grid");
@@ -673,6 +749,7 @@ impl GridView {
             _overlay: Vec::new(),
             footer: None,
             sweep: None,
+            title_marks: Vec::new(),
         });
         self.drawn_focus = None;
         self.letters_drawn = None;
@@ -696,6 +773,7 @@ impl GridView {
         let children = scene.title.Children()?;
         children.RemoveAll()?;
         scene._title.clear();
+        scene.title_marks.clear();
         if self.state == State::Loading {
             return Ok(());
         }
@@ -726,7 +804,14 @@ impl GridView {
                 selector_pill(gfx, &layout, scale, control, focused == Some(index))?;
             let size = pill.Size()?;
             x -= size.X;
-            pill.SetOffset(point(x, top + ((line - size.Y) / 2.0).round()))?;
+            let pill_top = top + ((line - size.Y) / 2.0).round();
+            pill.SetOffset(point(x, pill_top))?;
+            scene.title_marks.push((
+                "button",
+                format!("control {}", index + 1),
+                [x, pill_top, size.X, size.Y],
+                (index + 1 == self.header.controls.len()).then_some("right"),
+            ));
             x -= gap;
             pills.push((pill, parts));
         }
@@ -742,6 +827,9 @@ impl GridView {
             spacing: 0.0,
         })?;
         title.place(left, top)?;
+        scene
+            .title_marks
+            .push(("text", "page title".to_owned(), title.rect()?, Some("left")));
         let title_ink = title.visual.Size()?.X - 2.0 * title.inset as f32;
         children.InsertAtTop(&title.visual)?;
         scene._title.push(title);
@@ -758,6 +846,9 @@ impl GridView {
                 spacing: 0.0,
             })?;
             count.place(after, top + ((line - px(layout.body.line)) / 2.0).round())?;
+            scene
+                .title_marks
+                .push(("text", "count".to_owned(), count.rect()?, None));
             children.InsertAtTop(&count.visual)?;
             scene._title.push(count);
         }
@@ -773,6 +864,12 @@ impl GridView {
                 spacing: 0.0,
             })?;
             caption.place(left, top - gap - px(layout.caption.line))?;
+            scene.title_marks.push((
+                "text",
+                "caption over the title".to_owned(),
+                caption.rect()?,
+                Some("left"),
+            ));
             children.InsertAtTop(&caption.visual)?;
             scene._title.push(caption);
         }

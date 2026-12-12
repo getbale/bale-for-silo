@@ -15,6 +15,9 @@
 //! - ABI 6: `bale_ui_set_accent(handle, argb)` gives any page the viewer's accent (Settings › Appearance › Accent
 //!   colour, or high contrast's system colour); the host sends it after opening and on every change. Before it, a
 //!   page draws with `color::ACCENT_FALLBACK`.
+//! - ABI 7: `bale_ui_trueline(handle, &text, &length)` gives the open landing or grid page at rest as Trueline screen
+//!   JSON (Trueline's README, "A screen"; epx from the screen's top left), freed with `bale_ui_free`. E_NOTIMPL for
+//!   Home; S_FALSE before the page is built.
 //!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!

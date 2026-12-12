@@ -29,13 +29,14 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 6;
+const ABI_VERSION: u32 = 7;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
 const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 const E_POINTER: i32 = 0x8000_4003_u32 as i32;
+const E_NOTIMPL: i32 = 0x8000_4001_u32 as i32;
 /// The handle's page is closed.
 const E_HANDLE: i32 = 0x8007_0006_u32 as i32;
 /// Another page is open: there is one at a time.
@@ -1240,7 +1241,51 @@ pub unsafe extern "C" fn bale_ui_stats(handle: u64, text: *mut *mut u8, length: 
     })
 }
 
-/// Frees `bale_ui_stats`'s text. From any thread.
+/// The open landing or grid page at rest as Trueline screen JSON (UTF-8), in epx from the screen's top left; give
+/// the text back to `bale_ui_free`. E_NOTIMPL for Home, S_FALSE and nothing written before the page is built.
+///
+/// # Safety
+/// `text` and `length` are writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_trueline(
+    handle: u64,
+    text: *mut *mut u8,
+    length: *mut usize,
+) -> i32 {
+    if text.is_null() || length.is_null() {
+        return E_POINTER;
+    }
+    let mut found = None;
+    let hr = page(handle, "trueline", |open| {
+        let done = match open.kind {
+            Kind::Home => return E_NOTIMPL,
+            Kind::Grid => grid::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
+            Kind::Landing => landing::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
+        };
+        if done.is_some() { OK } else { E_UNEXPECTED }
+    });
+    if hr < 0 {
+        return hr;
+    }
+    let Some(json) = found else {
+        return S_FALSE;
+    };
+    let json = json.into_bytes().into_boxed_slice();
+    // SAFETY: checked non-null; writable as the caller promises.
+    unsafe {
+        length.write(json.len());
+        text.write(Box::into_raw(json).cast());
+    }
+    OK
+}
+
+/// Frees `bale_ui_stats`'s and `bale_ui_trueline`'s text. From any thread.
 ///
 /// # Safety
 /// `text` and `length` are what one `bale_ui_stats` call wrote, not freed yet, or `text` is null.

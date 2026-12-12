@@ -20,6 +20,7 @@ use crate::card::{
 };
 use crate::icon::Icon;
 use crate::layout::{Layout, Slots, color, timing};
+use crate::trueline::{CardParts, Rect};
 
 /// The watch-status corner's look, as Bale's XAML card draws it (Themes/MediaCards.xaml).
 mod status {
@@ -47,7 +48,13 @@ pub struct CardView {
     pub request: Option<u64>,
     /// Badge texts and icons: their surfaces live as long as the card.
     _marks: Vec<Drawn>,
+    /// Where the progress bar's track and the badges (box, then label) are on the art, in pixels: for Trueline.
+    progress_at: Option<[f32; 4]>,
+    badges_at: Vec<BadgeAt>,
 }
+
+/// A badge's box and its label's, in pixels on the art.
+type BadgeAt = ([f32; 4], [f32; 4]);
 
 /// Where the caption is drawn, in pixels, and its type.
 #[derive(Clone, Copy)]
@@ -87,23 +94,24 @@ impl CardView {
         art.SetClip(&gfx.rounded_clip(width, height, px(slots.radius))?)?;
         let parts = art.Children()?;
         parts.InsertAtBottom(&gfx.fill(color::PANEL, width, height)?)?;
+        let mut progress_at = None;
         if let Some(progress) = face.progress {
             let inset = px(layout.gap_m);
             let (track, bar) = (width - 2.0 * inset, px(layout.progress_height));
+            let top = crate::layout::progress_bar_top(height, inset, bar);
+            progress_at = Some([inset, top, track, bar]);
             for (fill, wide) in [
                 (color::TRACK, track),
                 (gfx.accent.get(), (track * progress.clamp(0.0, 1.0)).round()),
             ] {
                 let part = gfx.fill(fill, wide, bar)?;
                 part.SetClip(&gfx.rounded_clip(wide, bar, bar / 2.0)?)?;
-                part.SetOffset(point(
-                    inset,
-                    crate::layout::progress_bar_top(height, inset, bar),
-                ))?;
+                part.SetOffset(point(inset, top))?;
                 parts.InsertAtTop(&part)?;
             }
         }
         let mut marks = Vec::new();
+        let mut badges_at = Vec::new();
         if let Some(style) = badges.filter(|_| !face.badges.is_empty()) {
             draw_badges(
                 gfx,
@@ -112,7 +120,7 @@ impl CardView {
                 (slots.width, slots.height),
                 face,
                 style,
-                &mut marks,
+                (&mut marks, &mut badges_at),
             )?;
         }
         if slots.height >= slots.width {
@@ -142,6 +150,33 @@ impl CardView {
             scrolling: RefCell::new(None),
             request: None,
             _marks: marks,
+            progress_at,
+            badges_at,
+        })
+    }
+
+    /// Where the card's parts are, for Trueline: `art_at` is the art's top left on screen in epx.
+    pub fn trueline_parts(
+        &self,
+        scale: f32,
+        art_at: (f32, f32),
+        slots: &Slots,
+        ring: Option<f32>,
+    ) -> Result<CardParts> {
+        let at = |px: [f32; 4]| Rect::from_px(px, scale, art_at);
+        let art = Rect::new(art_at.0, art_at.1, slots.width, slots.height);
+        Ok(CardParts {
+            art,
+            corner: slots.radius,
+            caption: Some(at(self.caption.rect()?)),
+            progress: self.progress_at.map(at),
+            badges: self
+                .badges_at
+                .iter()
+                .map(|(b, l)| (at(*b), at(*l)))
+                .collect(),
+            ring: ring.map(|r| Rect::new(art.x - r, art.y - r, art.w + 2.0 * r, art.h + 2.0 * r)),
+            bleed: false,
         })
     }
 
@@ -317,6 +352,11 @@ impl Rings {
         })
     }
 
+    /// Where the ring stands: the focused card's art's top left in pixels in the parent, or none.
+    pub fn at(&self) -> Option<(f32, f32)> {
+        self.at
+    }
+
     /// Moves the ring to the card whose art's top left is at `at` (pixels in the parent), or takes it away.
     pub fn show(&mut self, motion: &Motion, at: Option<(f32, f32)>) -> Result<()> {
         if self.at == at {
@@ -353,7 +393,7 @@ fn draw_badges(
     card: (f32, f32),
     face: &Face,
     style: &BadgeStyle,
-    marks: &mut Vec<Drawn>,
+    (marks, boxes): (&mut Vec<Drawn>, &mut Vec<BadgeAt>),
 ) -> Result<()> {
     let px = |epx: f32| (epx * scale).round();
     let parts = art.Children()?;
@@ -429,6 +469,11 @@ fn draw_badges(
         )?;
         frame.Children()?.InsertAtTop(&text.visual)?;
         parts.InsertAtTop(&frame)?;
+        let label = text.rect()?;
+        boxes.push((
+            [px(x), px(y), w, h],
+            [px(x) + label[0], px(y) + label[1], label[2], label[3]],
+        ));
         marks.push(text);
     }
     Ok(())
