@@ -11,6 +11,7 @@ pub mod art;
 pub mod avatars;
 pub mod calendar;
 pub mod card;
+pub mod cascade;
 pub mod detail;
 pub mod detail_page;
 pub mod dialog;
