@@ -453,6 +453,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     {
 #if DEBUG_SERVER
         SyncRust();
+        if (FocusRust()) return;
 #endif
         if (_lastFocus is { Visibility: Visibility.Visible } last) FocusTarget(last);
         else FocusTarget(NameBox);

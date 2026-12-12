@@ -255,6 +255,21 @@ public sealed partial class ProfileEditorPage
             _ => null,
         };
 
+    /// <summary>
+    /// RestoreFocus's way while the Rust page is open: focus on the remembered control in Rust (Back from the picture
+    /// page returns to Change picture). The name box is XAML and takes focus the XAML way.
+    /// </summary>
+    private bool FocusRust()
+    {
+        if (_rust is not { } rust || _rustHost is not { } host || LoadingTiles.Visibility == Visibility.Visible) return false;
+        if (_lastFocus is not { Visibility: Visibility.Visible } last || ReferenceEquals(last, NameBox)) return false;
+        if (RustPlace(last) is not { } place) return false;
+        rust.FocusSignIn(place.Item, place.Index);
+        FocusRetry.Until(EditorLayout, () => !IsCurrent || PinPrompt.IsOpen || DeletePrompt.IsOpen || _options.IsOpen
+            || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
+        return true;
+    }
+
     /// <summary>Focus that lands on an invisible XAML control moves to the same control on the Rust page.</summary>
     private void RedirectRustFocus()
     {
