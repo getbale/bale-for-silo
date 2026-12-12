@@ -53,6 +53,9 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-landing [stats]  # the switch + the open page's JSON (kind "landing": rows, hero, pictures and backdrops held, GPU memory) + app memory and handles
 ./scripts/bale-debug.sh rust-detail on        # a movie's Detail opens as RustDetailPage (hero with the playback summary, action row, Cast & Crew, Trailers & More, the collections row and Related drawn by native/bale-ui under the back bar; Play, Start Over, Trailer, Watchlist, cards and Back by the host) instead of DetailPage; series, seasons and episodes stay on DetailPage; kept across starts, off by default. Not there yet: the synopsis reader, More, the playback selectors, the Details facts, the person page
 ./scripts/bale-debug.sh rust-detail off       # back to DetailPage
+./scripts/bale-debug.sh rust-person on        # a person's page opened from the Rust Detail's Cast & Crew opens as RustPersonPage (info box, bio, filter pills and the filmography grid drawn by native/bale-ui; the bio reader stays XAML) instead of PersonPage; kept across starts, off by default
+./scripts/bale-debug.sh rust-person off       # back to PersonPage
+./scripts/bale-debug.sh rust-person [stats]   # the switch + the open page's JSON + app memory and handles; `rust-ui trueline` exports it
 ./scripts/bale-debug.sh rust-detail [stats]   # the switch + the open page's JSON (kind "detail": zone, action, section, column, pictures held, GPU memory) + app memory and handles; `rust-ui trueline` exports it
 ./scripts/bale-debug.sh rust-ui trueline [out.json]  # the open Rust landing or grid page at rest as Trueline screen JSON (epx, from GET /rust-ui-trueline); pair it with scripts/xbox-screenshot.sh as the "picture", scale = screenshot pixels per epx (read from the picture: 4 at 4K, 2 at 1080p). Home has none
 ./scripts/bale-debug.sh targets               # controls goto can reach

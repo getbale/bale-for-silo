@@ -81,6 +81,7 @@
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [on|off|stats] Home, a library's Recommended and For You drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-person [on|off|stats]  a person's page opened from the Rust Detail's Cast & Crew drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing, grid or Detail page at rest as Trueline screen JSON
 #                                                   (epx; stdout, or saved to out.json). For Trueline's "picture", take
 #                                                   scripts/xbox-screenshot.sh at the same moment; its "scale" is the
@@ -918,6 +919,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/rust-detail"
     else
       curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-detail?mode=$2"
+    fi
+    ;;
+  rust-person)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-person [on|off|stats]' >&2
+      exit 2
+    fi
+    if [[ "${2-stats}" == stats ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/rust-person"
+    else
+      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-person?mode=$2"
     fi
     ;;
   rust-landing)

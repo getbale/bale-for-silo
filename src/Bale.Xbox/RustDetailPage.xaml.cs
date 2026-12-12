@@ -720,7 +720,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
 
     /// <summary>
     /// DetailPage's rails: a trailer plays; a related or collection title opens its own Detail on this frame (Back
-    /// returns here, on the card); a collection opens its grid. A person's page is not built yet.
+    /// returns here, on the card); a collection opens its grid; a cast card opens the person's page (RustPersonPage under
+    /// the debug switch rust-person, PersonPage otherwise).
     /// </summary>
     private void OpenCard(int section, int column, string id)
     {
@@ -748,9 +749,30 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 }
                 else OpenTitle(card);
                 break;
-            default:
-                Log.Info("Rust detail: the person page is not built yet");
+            case "cast":
+                if (column < detail.Cast.Count) _ = OpenPersonAsync(client, detail.Cast[column]);
                 break;
+        }
+    }
+
+    /// <summary>DetailPage.OpenCastAsync: the credit's person (an older credit resolved by name), on this frame.</summary>
+    private async Task OpenPersonAsync(SiloClient client, CastMember member)
+    {
+        if (_opening) return;
+        _opening = true;
+        try
+        {
+            var personId = await client.People.ResolveAsync(member);
+            if (_rust is null || !ReferenceEquals(client, Session.Client) || string.IsNullOrWhiteSpace(personId)) return;
+            Frame.Navigate(DebugRustPerson.Enabled ? typeof(RustPersonPage) : typeof(PersonPage), new PersonPageEntry(personId));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust detail: open person", ex);
+        }
+        finally
+        {
+            _opening = false;
         }
     }
 

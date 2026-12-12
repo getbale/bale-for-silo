@@ -39,7 +39,7 @@ public sealed partial class BackBar : UserControl
         if (content is not (DetailPage or PersonPage or CatalogGridPage
             or RequestDetailPage or SettingsPage or HomeSectionsPage or ServerListPage
 #if DEBUG_SERVER
-            or RustGridPage or RustDetailPage
+            or RustGridPage or RustDetailPage or RustPersonPage
 #endif
             )
             || content is not Page { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;
@@ -52,6 +52,9 @@ public sealed partial class BackBar : UserControl
             SettingsPage => 2, // Above the accent gradient and the page frame.
             DetailPage => root.Children.ToList().FindIndex(child => child is DetailActionPopover),
             PersonPage or ServerListPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
+#if DEBUG_SERVER
+            RustPersonPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
+#endif
             _ => root.Children.Count,
         };
         root.Children.Insert(index < 0 ? root.Children.Count : index, bar);
