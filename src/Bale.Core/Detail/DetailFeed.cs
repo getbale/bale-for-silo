@@ -314,13 +314,7 @@ public sealed partial class DetailFeed
     /// <summary>Up to three distinct cast names (TvItemDetailScreen.seriesStarringCredit).</summary>
     internal static string? StarringCredit(CatalogItemDetail item)
     {
-        var names = (item.Cast ?? [])
-            .OrderBy(credit => credit.Order ?? long.MaxValue)
-            .Select(credit => credit.Name?.Trim())
-            .Where(name => !string.IsNullOrEmpty(name))
-            .Distinct()
-            .Take(3)
-            .ToList();
+        var names = CastNames(item).Take(3).ToList();
         return names.Count == 0 ? null : "Starring " + string.Join(", ", names);
     }
 

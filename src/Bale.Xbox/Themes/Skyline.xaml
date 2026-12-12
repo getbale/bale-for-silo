@@ -2187,6 +2187,8 @@
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="CharacterSpacing" Value="0" />
     <Setter Property="Foreground" Value="#FFFFFFFF" />
+    <Setter Property="MaxLines" Value="4" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
   <Style x:Key="SkylineDetailFactDividerStyle" TargetType="Border">
     <Setter Property="Height" Value="1" />

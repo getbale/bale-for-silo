@@ -79,6 +79,9 @@ public sealed partial class DetailFeed
         Credits("Director", "director");
         Credits(crew.Any(member => (member.Job ?? string.Empty).Contains("screenplay", StringComparison.OrdinalIgnoreCase)) ? "Writer" : "Written by",
             "writer", "screenplay", "story", "teleplay");
+        // Owner decision 28 (ui-pages.md B.1 Details section): the whole cast, top-billed first, so the names the
+        // details line cuts short are readable in full.
+        Names("Starring", CastNames(item), int.MaxValue);
         Names("Studio", item.Studios);
         Names("Network", item.Networks);
         Names("Country", item.Countries);
@@ -96,4 +99,12 @@ public sealed partial class DetailFeed
 
         return facts;
     }
+
+    /// <summary>The cast's distinct names in billing order.</summary>
+    internal static IEnumerable<string> CastNames(CatalogItemDetail item) => (item.Cast ?? [])
+        .OrderBy(credit => credit.Order ?? long.MaxValue)
+        .Select(credit => credit.Name?.Trim())
+        .OfType<string>()
+        .Where(name => name.Length > 0)
+        .Distinct();
 }

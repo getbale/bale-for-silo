@@ -92,6 +92,31 @@ public class DetailSectionsTests
     }
 
     [Fact]
+    public void StarringRowGivesTheWholeCastTopBilledFirstAfterWrittenBy()
+    {
+        var item = new CatalogItemDetail
+        {
+            Type = "movie",
+            Crew = [new CrewCredit { Name = "W", Job = "Writer" }],
+            Cast =
+            [
+                new CastCredit { Name = "Fourth", Order = 3 },
+                new CastCredit { Name = "First", Order = 0 },
+                new CastCredit { Name = " Second ", Order = 1 },
+                new CastCredit { Name = "Third", Order = 2 },
+                new CastCredit { Name = "First", Order = 4 },
+                new CastCredit { Name = "", Order = 5 },
+            ],
+            Studios = ["S"],
+        };
+        var facts = DetailFeed.DetailFacts(item);
+        Assert.Equal(["Written by", "Starring", "Studio"], facts.Select(fact => fact.Label));
+        Assert.Equal("First, Second, Third, Fourth", facts[1].Value);
+        item.Cast = [];
+        Assert.DoesNotContain(DetailFeed.DetailFacts(item), fact => fact.Label == "Starring");
+    }
+
+    [Fact]
     public void EpisodeFactsUseOneAbbreviatedAirDateAndWrittenByWithoutScreenplay()
     {
         var item = new CatalogItemDetail
