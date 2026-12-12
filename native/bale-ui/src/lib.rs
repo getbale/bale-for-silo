@@ -13,6 +13,7 @@ pub mod calendar;
 pub mod card;
 pub mod detail;
 pub mod detail_page;
+pub mod dialog;
 pub mod edit;
 pub mod focus;
 pub mod grid;

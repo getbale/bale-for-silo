@@ -190,6 +190,9 @@ public sealed partial class SkylineModalDialog : UserControl
             visibleButtons[i].Margin = new Thickness(i == 0 ? 0 : gap, 0, 0, 0);
         }
 
+#if DEBUG_SERVER
+        RememberRustLabels(visibleButtons);
+#endif
         ConfigureV2(visibleButtons);
         AutomationProperties.SetName(DialogCard, automationName ?? title);
 
@@ -204,12 +207,18 @@ public sealed partial class SkylineModalDialog : UserControl
         SurfaceShadow.Attach(ShadowHost, ShadowMask, LayoutV2.FloatingSurfaceShadow);
         IsHitTestVisible = true;
 
+#if DEBUG_SERVER
+        if (OpenRust()) return;
+#endif
         var focusTarget = CustomInitialFocus ?? _initialFocusButton;
         FocusRetry.Until(this, () => !IsOpen || (focusTarget.Focus(FocusState.Programmatic) && focusTarget.FocusState != FocusState.Unfocused));
     }
 
     public void Hide()
     {
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         ModalLayer.Visibility = Visibility.Collapsed;
         UiShadow.Detach(ShadowHost);
         IsHitTestVisible = false;
@@ -270,7 +279,11 @@ public sealed partial class SkylineModalDialog : UserControl
     private Button[] VisibleButtons() =>
         Actions.Items.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).ToArray();
 
-    private Control FocusFallback() => CustomInitialFocus ?? _initialFocusButton ?? PrimaryButton;
+    private Control FocusFallback() =>
+#if DEBUG_SERVER
+        RustShown && _rustHost is { } rustHost ? rustHost :
+#endif
+        CustomInitialFocus ?? _initialFocusButton ?? PrimaryButton;
 
     private bool IsBackKey(VirtualKey key) => AllowBackspaceInBody
         ? key is VirtualKey.Escape or VirtualKey.GamepadB
@@ -327,6 +340,9 @@ public sealed partial class SkylineModalDialog : UserControl
         {
             args.Handled = true;
             if (CustomInitialFocus is not null) return;
+#if DEBUG_SERVER
+            if (RustShown) return;
+#endif
             var buttons = VisibleButtons();
             if (buttons.Length == 0) return;
             var tabStep = (Window.Current.CoreWindow.GetKeyState(VirtualKey.Shift) & CoreVirtualKeyStates.Down) != 0 ? -1 : 1;

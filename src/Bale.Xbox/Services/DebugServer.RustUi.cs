@@ -64,6 +64,15 @@ internal sealed partial class DebugServer
         return (status, "rust-requests: " + (DebugRustRequests.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
+    private const string RustDialogsUsage = "usage: GET /rust-dialogs or POST /rust-dialogs?mode={on|off}\n";
+
+    private static async Task<(string Status, string Body)> RustDialogsStatsAsync()
+    {
+        var body = await OnUiAsync(DebugRustDialog.Stats);
+        var failure = DebugRustDialog.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        return ("200 OK", "rust-dialogs: " + (DebugRustDialogs.Enabled ? "on" : "off") + "\n" + failure + body + "\n");
+    }
+
     private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections or POST /rust-home-sections?mode={on|off}\n";
 
     private static async Task<(string Status, string Body)> RustHomeSectionsStatsAsync()

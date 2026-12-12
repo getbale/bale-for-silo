@@ -6,6 +6,7 @@ pub mod calendar;
 pub mod calendar_day;
 mod card;
 pub mod detail;
+pub mod dialog;
 pub mod entry;
 mod gfx;
 pub mod grid;

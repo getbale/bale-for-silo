@@ -19,6 +19,8 @@
 //!   ABI 24 Customize Home (`bale_ui_home_sections_open`, `_set`, `_focus`, `_picture`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
+//! - ABI 25: the modal dialog has its own slot beside the page's (`bale_ui_dialog_open`, `_set`, `_key`, `_focus`,
+//!   `_resize`, `_power`, `_stats`, `_close`), so that it opens over a Rust page as over a XAML one.
 //! - ABI 6: `bale_ui_set_accent(handle, argb)` gives any page the viewer's accent (Settings › Appearance › Accent
 //!   colour, or high contrast's system colour); the host sends it after opening and on every change. Before it, a
 //!   page draws with `color::ACCENT_FALLBACK`.

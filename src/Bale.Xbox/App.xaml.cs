@@ -197,6 +197,10 @@ public sealed partial class App : Application
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
+#if DEBUG_SERVER
+        // The Rust dialog (rust-dialogs) takes its own directions; the routers would move focus to its unseen buttons.
+        else if (DebugRustDialog.OwnsKeys(e.OriginalSource)) { }
+#endif
         else if (sender is Frame frame && (BackBar.TryDirection(frame, e) || XamlFocusRouter.TryDirection(frame, e)))
             e.Handled = true;
 #if DEBUG_SERVER
