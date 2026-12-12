@@ -212,6 +212,33 @@ impl Graphics {
         Ok(self.text.layout(&whole)?.1 as f32)
     }
 
+    /// Inter as DirectWrite loaded it: its family, its variable axes, and the advance widths of "Edit profile" and
+    /// "Choose a picture" in Bold at the page title's size (24 epx), in epx: opsz 18 makes them 125.3 and 195.8
+    /// (HarfBuzz on the packaged font), opsz 14 126.8 and 198.1.
+    pub fn text_probe(&self) -> Result<(String, u32, f32, f32)> {
+        let scale = crate::layout::last_scale();
+        let width = |text: &str| -> Result<f32> {
+            let layout = self.text.layout(&Text {
+                text,
+                font: super::text::Font::Bold,
+                size: 24.0 * scale,
+                line: (28.0 * scale).round(),
+                color: u32::MAX,
+                max_width: 1.0e6,
+                max_lines: 1,
+                spacing: 0.0,
+            })?;
+            Ok(layout.1 as f32 / scale)
+        };
+        let (family, axes) = self.text.inter();
+        Ok((
+            family,
+            axes,
+            width("Edit profile")?,
+            width("Choose a picture")?,
+        ))
+    }
+
     /// How tall `text` is set in its width and lines, in pixels (its lines times their height).
     pub fn text_height(&self, text: &Text) -> Result<f32> {
         Ok(self.text.layout(text)?.2 as f32)

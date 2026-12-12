@@ -2031,8 +2031,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Pictures {
-        let (at, name, memory, gpu) = avatars::with("stats", |view| {
+        let (probe, at, name, memory, gpu) = avatars::with("stats", |view| {
             Ok((
+                view.text_probe()?,
                 view.at(),
                 view.focus_name(),
                 view.memory(),
@@ -2045,6 +2046,7 @@ fn page_stats(open: &Open) -> Option<Value> {
         };
         return Some(json!({
             "kind": "pictures",
+            "inter": inter_json(&probe),
             "focus_pill": pill,
             "focus_picture": picture,
             "focus_name": name,
@@ -2057,8 +2059,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::SignIn {
-        let (focused, name, items, tops, memory, gpu) = signin::with("stats", |view| {
+        let (probe, focused, name, items, tops, memory, gpu) = signin::with("stats", |view| {
             Ok((
+                view.text_probe()?,
                 view.focused(),
                 view.focused_name(),
                 view.items(),
@@ -2069,6 +2072,7 @@ fn page_stats(open: &Open) -> Option<Value> {
         })?;
         return Some(json!({
             "kind": "signin",
+            "inter": inter_json(&probe),
             "items": items,
             "focus_item": focused.map(|f| f.0),
             "focus_index": focused.map(|f| f.1),
@@ -3654,4 +3658,15 @@ mod player_tests {
         assert!(!menu.rows[1].enabled);
         assert!(parse_player_menu(r#"{"rows":[]}"#).is_none());
     }
+}
+
+/// Inter as DirectWrite loaded it: the family, its variable axes (0: named instances only, opsz ignored), and two page
+/// titles' advance widths in epx (opsz 18, as XAML: 125.3 and 195.8; opsz 14: 126.8 and 198.1).
+fn inter_json(probe: &(String, u32, f32, f32)) -> Value {
+    json!({
+        "family": probe.0,
+        "axes": probe.1,
+        "edit_profile_epx": probe.2,
+        "choose_a_picture_epx": probe.3,
+    })
 }

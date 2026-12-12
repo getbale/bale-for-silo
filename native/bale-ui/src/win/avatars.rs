@@ -312,6 +312,11 @@ impl AvatarsView {
         self.gfx.trim();
     }
 
+    /// Inter as DirectWrite loaded it (Graphics::text_probe).
+    pub fn text_probe(&self) -> Result<(String, u32, f32, f32)> {
+        self.gfx.text_probe()
+    }
+
     pub fn memory(&self) -> Memory {
         self.gfx.memory()
     }

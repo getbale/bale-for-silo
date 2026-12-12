@@ -7,13 +7,14 @@ use std::path::Path;
 
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_AXIS_TAG, DWRITE_FONT_AXIS_VALUE,
-    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
-    DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+    DWRITE_FONT_FAMILY_MODEL_TYPOGRAPHIC, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT, DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
     DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_LEADING,
     DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE, DWRITE_TRIMMING,
     DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
-    DWriteCreateFactory, IDWriteFactory5, IDWriteFontCollection, IDWriteFontCollection1,
-    IDWriteTextFormat, IDWriteTextFormat3, IDWriteTextLayout, IDWriteTextLayout1,
+    DWriteCreateFactory, IDWriteFactory5, IDWriteFactory6, IDWriteFontCollection,
+    IDWriteFontCollection1, IDWriteFontFace5, IDWriteTextFormat, IDWriteTextFormat3,
+    IDWriteTextLayout, IDWriteTextLayout1,
 };
 use windows_core::{HSTRING, Interface, Result, h};
 
@@ -53,6 +54,8 @@ pub struct Text<'a> {
 struct Family {
     collection: IDWriteFontCollection,
     name: HSTRING,
+    /// The variable axes DirectWrite exposes on the family's regular face (0: only named instances).
+    axes: u32,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -98,6 +101,11 @@ impl TextEngine {
             factory,
             formats: RefCell::default(),
         })
+    }
+
+    /// Inter's family as DirectWrite has it and how many variable axes it exposes.
+    pub fn inter(&self) -> (String, u32) {
+        (self.inter.name.to_string(), self.inter.axes)
     }
 
     /// The laid out text and its size in whole pixels.
@@ -295,12 +303,31 @@ impl TextEngine {
 fn load(factory: &IDWriteFactory5, path: &Path) -> Result<Family> {
     // SAFETY: the path string lives through the call; the rest are calls on live interfaces.
     unsafe {
-        let file = factory.CreateFontFileReference(&HSTRING::from(path.as_os_str()), None)?;
-        let builder = factory.CreateFontSetBuilder()?;
-        builder.AddFontFile(&file)?;
-        let collection: IDWriteFontCollection = factory
-            .CreateFontCollectionFromFontSet(&builder.CreateFontSet()?)?
-            .cast()?;
+        // DirectWrite 1903+: the font set builder 2 adds a variable font with its axis ranges and the typographic family
+        // model keeps one family ("Inter Variable") whose axes a format's values set. The older builder adds only the
+        // named instances, grouped in families such as "Inter Variable Text", and axis values on a format do nothing
+        // there (the console's opsz stayed at 14).
+        let collection: IDWriteFontCollection = match factory.cast::<IDWriteFactory6>() {
+            Ok(factory6) => {
+                let builder = factory6.CreateFontSetBuilder()?;
+                builder.AddFontFile(&HSTRING::from(path.as_os_str()))?;
+                factory6
+                    .CreateFontCollectionFromFontSet(
+                        &builder.CreateFontSet()?,
+                        DWRITE_FONT_FAMILY_MODEL_TYPOGRAPHIC,
+                    )?
+                    .cast()?
+            }
+            Err(_) => {
+                let file =
+                    factory.CreateFontFileReference(&HSTRING::from(path.as_os_str()), None)?;
+                let builder = factory.CreateFontSetBuilder()?;
+                builder.AddFontFile(&file)?;
+                factory
+                    .CreateFontCollectionFromFontSet(&builder.CreateFontSet()?)?
+                    .cast()?
+            }
+        };
         // The file's name table says what the family is called; a variable font's optical sizes may add a second
         // family, whose name is longer.
         let mut names = Vec::new();
@@ -312,10 +339,32 @@ fn load(factory: &IDWriteFactory5, path: &Path) -> Result<Family> {
             names.push(HSTRING::from_wide(&name));
         }
         log::write(&format!("font {:?}: {names:?}", path.file_name()));
-        let name = names
+        let (index, name) = names
             .into_iter()
-            .min_by_key(|name| name.len())
+            .enumerate()
+            .min_by_key(|(_, name)| name.len())
             .ok_or_else(windows_core::Error::empty)?;
-        Ok(Family { collection, name })
+        let axes = collection
+            .GetFontFamily(index as u32)
+            .and_then(|family| {
+                family.GetFirstMatchingFont(
+                    DWRITE_FONT_WEIGHT(400),
+                    DWRITE_FONT_STRETCH_NORMAL,
+                    DWRITE_FONT_STYLE_NORMAL,
+                )
+            })
+            .and_then(|font| font.CreateFontFace())
+            .and_then(|face| face.cast::<IDWriteFontFace5>())
+            .map(|face| face.GetFontAxisValueCount())
+            .unwrap_or(0);
+        log::write(&format!(
+            "font {:?}: family {name}, {axes} axes",
+            path.file_name()
+        ));
+        Ok(Family {
+            collection,
+            name,
+            axes,
+        })
     }
 }
