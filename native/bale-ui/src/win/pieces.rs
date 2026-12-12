@@ -263,24 +263,14 @@ pub(super) fn draw(
         let mut drawn = Vec::new();
         for panel in panels {
             let [x, y, w, h] = panel.rect;
-            let (w, h) = (px(w) - 2.0 * px(inset), px(h) - 2.0 * px(inset));
-            if w < 1.0 || h < 1.0 {
+            let (w, h) = (w - 2.0 * inset, h - 2.0 * inset);
+            if w < 1.0 || h < 1.0 || shades.is_empty() {
                 continue;
             }
-            for shade in shades {
-                let mask = gfx.draw_box((w, h), panel.radius * scale, 0xFF00_0000, (0, 0.0))?;
-                mask.place(px(x) + px(inset), px(y) + px(inset))?;
-                gfx.shadowed(
-                    &mask,
-                    &Shade {
-                        blur: shade.blur * scale,
-                        y: shade.y * scale,
-                        ..*shade
-                    },
-                )?;
-                children.InsertAtTop(&mask.visual)?;
-                drawn.push(mask);
-            }
+            let (layer, mask) = gfx.panel_shadow((w, h), panel.radius, scale, shades)?;
+            layer.SetOffset(super::gfx::point(px(x + inset), px(y + inset)))?;
+            children.InsertAtTop(&layer)?;
+            drawn.push(mask);
         }
         for piece in pieces {
             match piece {
@@ -299,6 +289,23 @@ pub(super) fn draw(
                         continue;
                     }
                     let at = (px(*x), px(*y));
+                    if fill_end.is_none()
+                        && stroke_end.is_none()
+                        && (*line <= 0.0 || *stroke >> 24 == 0)
+                    {
+                        // A solid pill or surface: a colour sprite cut round, no drawing surface.
+                        let sprite = gfx.fill(*fill, w, h)?;
+                        sprite.SetClip(&gfx.rounded_clip(w, h, radius * scale)?)?;
+                        let holder = gfx.compositor.CreateContainerVisual()?;
+                        holder.SetOffset(super::gfx::point(at.0, at.1))?;
+                        holder.SetSize(windows_numerics::Vector2 { X: w, Y: h })?;
+                        holder.Children()?.InsertAtTop(&sprite)?;
+                        let visual: Visual = holder.cast()?;
+                        if clip_to(gfx, scale, &visual, at, (w, h), *clip)? {
+                            children.InsertAtTop(&holder)?;
+                        }
+                        continue;
+                    }
                     if fill_end.is_none() && stroke_end.is_none() {
                         let shape =
                             gfx.draw_box((w, h), radius * scale, *fill, (*stroke, line * scale))?;

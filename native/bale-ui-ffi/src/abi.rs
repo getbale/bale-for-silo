@@ -4903,8 +4903,10 @@ pub unsafe extern "C" fn bale_ui_shell_memory(
             ),
             None => format!("{name} closed"),
         };
+        let (live, bytes) = ui::win::live_surfaces();
         format!(
-            "{contexts} drawing contexts on {devices} device(s) ever made, {engines} text engine(s); {}; {}; {}",
+            "{contexts} drawing contexts on {devices} device(s) ever made, {engines} text engine(s), {live} surfaces {} KiB live in all; {}; {}; {}",
+            bytes / 1024,
             line("bar", ui::win::topbar::with("bar memory", |v| Ok(v.memory()))),
             line("profile menu", ui::win::profilemenu::with("menu memory", |v| Ok(v.memory()))),
             line("menus", ui::win::pieces::with("pieces memory", |v| Ok(v.memory()))),

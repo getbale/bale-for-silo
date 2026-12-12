@@ -11,7 +11,7 @@ use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
 use windows::UI::Color;
 use windows::UI::Composition::{
     CompositionClip, CompositionDrawingSurface, CompositionGraphicsDevice, CompositionStretch,
-    Compositor, ShapeVisual, SpriteVisual, Visual,
+    Compositor, ContainerVisual, ShapeVisual, SpriteVisual, Visual,
 };
 use windows::Win32::Foundation::{HMODULE, POINT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -122,17 +122,23 @@ struct CountedSurface {
     surface: CompositionDrawingSurface,
     bytes: usize,
     count: Rc<Cell<Memory>>,
-    /// The estimate counted for its drop shadow, if it has one.
+    /// The estimate counted for its drop shadows, if it has any, and how many.
     shadow: Cell<usize>,
+    shadow_count: Cell<usize>,
 }
 
 impl Drop for CountedSurface {
     fn drop(&mut self) {
+        COUNTS.with(|c| {
+            c.surfaces.set(c.surfaces.get().saturating_sub(1));
+            c.surface_bytes
+                .set(c.surface_bytes.get().saturating_sub(self.bytes));
+        });
         let mut memory = self.count.get();
         memory.surfaces -= 1;
         memory.surface_bytes -= self.bytes;
         if self.shadow.get() > 0 {
-            memory.shadows -= 1;
+            memory.shadows -= self.shadow_count.get();
             memory.shadow_bytes -= self.shadow.get();
         }
         self.count.set(memory);
@@ -391,12 +397,75 @@ impl Graphics {
             let grow = 2.0 * shade.blur.ceil();
             let bytes = 2 * ((size.X + grow) * (size.Y + grow)) as usize * 4;
             drawn.surface.shadow.set(bytes);
+            drawn.surface.shadow_count.set(1);
             let mut memory = self.memory.get();
             memory.shadows += 1;
             memory.shadow_bytes += bytes;
             self.memory.set(memory);
         }
         Ok(())
+    }
+
+    /// A rounded panel's drop shadows, made at half an epx a pixel and scaled up to `scale` (the blur hides the lower
+    /// resolution; a quarter of the 1 epx pixels, a sixteenth of 2x): one small black mask, shared by one sprite per
+    /// shade (blur and offset in epx). Returns the container, to be placed at the panel's pixel offset, and the mask,
+    /// to be kept while the shadows show.
+    pub fn panel_shadow(
+        &self,
+        (width, height): (f32, f32),
+        radius: f32,
+        scale: f32,
+        shades: &[Shade],
+    ) -> Result<(ContainerVisual, Drawn)> {
+        const RES: f32 = 0.5;
+        let (width, height) = (
+            (width * RES).ceil().max(1.0),
+            (height * RES).ceil().max(1.0),
+        );
+        let mask = self.draw_box((width, height), radius * RES, 0xFF00_0000, (0, 0.0))?;
+        let container = self.compositor.CreateContainerVisual()?;
+        container.SetScale(Vector3 {
+            X: scale / RES,
+            Y: scale / RES,
+            Z: 1.0,
+        })?;
+        let brush = mask.visual.Brush()?;
+        let mut bytes = 0;
+        for shade in shades {
+            let sprite = self.compositor.CreateSpriteVisual()?;
+            sprite.SetSize(Vector2 {
+                X: width,
+                Y: height,
+            })?;
+            sprite.SetBrush(&brush)?;
+            let shadow = self.compositor.CreateDropShadow()?;
+            shadow.SetBlurRadius(shade.blur * RES)?;
+            shadow.SetOffset(Vector3 {
+                X: 0.0,
+                Y: shade.y * RES,
+                Z: 0.0,
+            })?;
+            let [_, r, g, b] = shade.color.to_be_bytes();
+            shadow.SetColor(Color {
+                A: 255,
+                R: r,
+                G: g,
+                B: b,
+            })?;
+            shadow.SetOpacity(shade.opacity)?;
+            shadow.SetMask(&brush)?;
+            sprite.SetShadow(&shadow)?;
+            container.Children()?.InsertAtTop(&sprite)?;
+            let grow = 2.0 * (shade.blur * RES).ceil();
+            bytes += 2 * ((width + grow) * (height + grow)) as usize * 4;
+        }
+        mask.surface.shadow.set(bytes);
+        mask.surface.shadow_count.set(shades.len());
+        let mut memory = self.memory.get();
+        memory.shadows += shades.len();
+        memory.shadow_bytes += bytes;
+        self.memory.set(memory);
+        Ok((container, mask))
     }
 
     /// A rounded box `width` x `height` pixels in `fill`, with an outline `line` thick in `outline` inside its edge
@@ -725,11 +794,16 @@ impl Graphics {
         memory.surfaces += 1;
         memory.surface_bytes += bytes;
         self.memory.set(memory);
+        COUNTS.with(|c| {
+            c.surfaces.set(c.surfaces.get() + 1);
+            c.surface_bytes.set(c.surface_bytes.get() + bytes);
+        });
         let counted = CountedSurface {
             surface,
             bytes,
             count: self.memory.clone(),
             shadow: Cell::new(0),
+            shadow_count: Cell::new(0),
         };
         let visual = self.compositor.CreateSpriteVisual()?;
         visual.SetSize(Vector2 {
@@ -965,6 +1039,9 @@ impl Drop for Graphics {
 /// How many drawing contexts are alive on this thread, and how many devices and text engines it ever created.
 #[derive(Default)]
 struct Counts {
+    /// Drawing surfaces alive on the thread (every context's), and their bytes: what closing a slot gives back.
+    surfaces: Cell<usize>,
+    surface_bytes: Cell<usize>,
     graphics: Cell<usize>,
     devices: Cell<usize>,
     text_engines: Cell<usize>,
@@ -981,6 +1058,11 @@ thread_local! {
 /// `(live drawing contexts, devices created, text engines created)` on this thread, for the stats.
 pub fn shared_counts() -> (usize, usize, usize) {
     COUNTS.with(|c| (c.graphics.get(), c.devices.get(), c.text_engines.get()))
+}
+
+/// `(surfaces, bytes)` alive on this thread across every drawing context.
+pub fn live_surfaces() -> (usize, usize) {
+    COUNTS.with(|c| (c.surfaces.get(), c.surface_bytes.get()))
 }
 
 /// The thread's device, made now when there is none or it is lost; `lost` is the caller's dead device, which is
