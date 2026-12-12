@@ -71,6 +71,36 @@ pub fn first_gives_way(first: f32, rest: &[f32], gap: f32, dot: f32, max: f32) -
     }
 }
 
+/// `text` cut to fit `room` with an ellipsis at its end: the longest start of it (trailing spaces and commas dropped)
+/// whose text plus "…" `measure`s no wider than `room`; empty when not even the ellipsis fits. The cut's own advance
+/// then places what follows it, so the gap after a cut part is the line's gap like any other.
+pub fn cut<E>(
+    text: &str,
+    room: f32,
+    mut measure: impl FnMut(&str) -> Result<f32, E>,
+) -> Result<String, E> {
+    let ends: Vec<usize> = text.char_indices().map(|(i, _)| i).skip(1).collect();
+    let with = |end: usize| format!("{}…", text[..end].trim_end_matches([' ', ',']));
+    // Binary search the most characters that fit.
+    let (mut low, mut high) = (0usize, ends.len());
+    while low < high {
+        let mid = (low + high).div_ceil(2);
+        if measure(&with(ends[mid - 1]))?.ceil() <= room {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    if low == 0 {
+        return Ok(if measure("…")?.ceil() <= room {
+            "…".to_owned()
+        } else {
+            String::new()
+        });
+    }
+    Ok(with(ends[low - 1]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,5 +180,27 @@ mod tests {
         assert_eq!(first_gives_way(100.5, &rest, gap, dot, 540.0), Some(100.5));
         assert_eq!(first_gives_way(610.0, &rest, gap, dot, 300.0), None);
         assert_eq!(first_gives_way(610.0, &[], gap, dot, 540.0), Some(540.0));
+    }
+
+    #[test]
+    fn the_gap_after_a_cut_credit_is_the_normal_gap() {
+        // Every character 7.5 wide; a credit cut to the room first_gives_way leaves, then three playback parts.
+        let measure = |text: &str| Ok::<f32, ()>(text.chars().count() as f32 * 7.5);
+        let (gap, dot) = (17.0, 4.3);
+        let credit = "Starring Damson Idris, Isaiah John, Another Name";
+        let rest = [92.0, 140.0, 20.0];
+        let room = first_gives_way(measure(credit).unwrap(), &rest, gap, dot, 450.0).unwrap();
+        let shown = cut(credit, room, measure).unwrap();
+        assert!(shown.ends_with('…') && !shown.ends_with(" …") && !shown.ends_with(",…"));
+        let width = measure(&shown).unwrap();
+        assert!(width <= room);
+        let line = join(0.0, &[width, 92.0, 140.0, 20.0], gap, dot);
+        // From the cut credit's drawn end to its dot: the same gap as between the playback parts.
+        assert_eq!(line.dots[0] - width.ceil(), gap);
+        assert_eq!(line.dots[1] - (line.parts[1] + 92.0), gap);
+        assert!(line.width <= 450.0);
+        // Nothing fits: no text; only the ellipsis fits: the ellipsis.
+        assert_eq!(cut(credit, 5.0, measure).unwrap(), "");
+        assert_eq!(cut(credit, 8.0, measure).unwrap(), "…");
     }
 }

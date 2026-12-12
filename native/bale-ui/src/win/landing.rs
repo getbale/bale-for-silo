@@ -33,7 +33,7 @@ use crate::icon::Glyph;
 use crate::input::Action;
 use crate::landing::{Body, Landing, Move};
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
-use crate::line::{first_gives_way, join, joined_width, separator_gap};
+use crate::line::{cut, first_gives_way, join, joined_width, separator_gap};
 use crate::log;
 use crate::trueline::{Item, Rect, Screen, push_card};
 
@@ -1820,22 +1820,37 @@ fn joined_text(
     let of = |text| Text { text, ..style };
     let gap = separator_gap(gfx.advance(&of(" "))?);
     let dot_width = gfx.advance(&of("·"))?;
+    let mut parts: Vec<std::borrow::Cow<str>> = parts.iter().map(|&part| part.into()).collect();
     let mut widths = parts
         .iter()
-        .map(|part| gfx.advance(&of(part)))
+        .map(|part| {
+            gfx.advance(&Text {
+                text: part,
+                ..style
+            })
+        })
         .collect::<Result<Vec<_>>>()?;
-    if let (Some(first), Some(width)) = (first, widths.first_mut()) {
-        *width = width.min(first);
+    // A first part that gives way is cut here, and placed by its cut advance: the gap after it stays the line's gap.
+    if let (Some(first), Some(width)) = (first, widths.first_mut())
+        && *width > first
+    {
+        let shown = cut(&parts[0], first, |text| {
+            gfx.advance(&Text { text, ..style })
+        })?;
+        *width = gfx.advance(&Text {
+            text: &shown,
+            ..style
+        })?;
+        parts[0] = shown.into();
+    }
+    if parts.first().is_some_and(|part| part.is_empty()) {
+        parts.remove(0);
+        widths.remove(0);
     }
     let placed = join(left, &widths, gap, dot_width);
     let mut drawn = Vec::new();
     for (i, (part, &at)) in parts.iter().zip(&placed.parts).enumerate() {
-        let mut room = left + width - at;
-        if i == 0
-            && let Some(first) = first
-        {
-            room = room.min(first);
-        }
+        let room = left + width - at;
         // Less room than a dot's worth: the part is left out, with its dot.
         if room < dot_width + 2.0 * gap {
             break;
@@ -1848,8 +1863,9 @@ fn joined_text(
             drawn.push(separator);
         }
         let line = gfx.text(&Text {
+            text: part,
             max_width: room,
-            ..of(part)
+            ..style
         })?;
         line.place(at, top)?;
         gfx.shadowed(&line, shades)?;
