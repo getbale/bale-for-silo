@@ -665,14 +665,25 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     internal void OpenDetail(string contentId, string? type = null)
     {
         ClosePanels();
+#if DEBUG_SERVER
+        if (RustDetailFor(type)) { Frame.Navigate(typeof(RustDetailPage), contentId); return; }
+#endif
         Frame.Navigate(typeof(DetailPage), type is null ? contentId : new DetailLoadingEntry(contentId, type));
     }
 
     internal void OpenLandingDetail(string contentId, string? type = null)
     {
         ClosePanels();
+#if DEBUG_SERVER
+        if (RustDetailFor(type)) { Frame.Navigate(typeof(RustDetailPage), contentId); return; }
+#endif
         Frame.Navigate(typeof(DetailPage), new LandingDetailEntry(contentId, type));
     }
+
+#if DEBUG_SERVER
+    /// <summary>The debug switch rust-detail: a movie's Detail drawn by native/bale-ui; the rest stays on DetailPage.</summary>
+    private static bool RustDetailFor(string? type) => type == "movie" && DebugRustDetail.Enabled;
+#endif
 
     /// <summary>TvCalendarScreen carries an exact episode selection into the combined Series page.</summary>
     internal void OpenDetail(SeriesDetailEntry entry)

@@ -80,7 +80,8 @@
 #   scripts/bale-debug.sh fetchbench [blocks]     Rust HTTP spike: while an original plays, 1 MiB range fetches (3 in flight) via C# then Rust then Rust then C#; latency summary
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [on|off|stats] Home, a library's Recommended and For You drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing or grid page at rest as Trueline screen JSON
+#   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing, grid or Detail page at rest as Trueline screen JSON
 #                                                   (epx; stdout, or saved to out.json). For Trueline's "picture", take
 #                                                   scripts/xbox-screenshot.sh at the same moment; its "scale" is the
 #                                                   screenshot's pixels per epx (screenshot width / screen.width: 4 for
@@ -906,6 +907,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 -o "$3" "$BASE/rust-ui-trueline" && echo "saved $3"
     else
       curl --fail-with-body -sS --max-time 5 "$BASE/rust-ui-trueline"
+    fi
+    ;;
+  rust-detail)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-detail [on|off|stats]' >&2
+      exit 2
+    fi
+    if [[ "${2-stats}" == stats ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/rust-detail"
+    else
+      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-detail?mode=$2"
     fi
     ;;
   rust-landing)

@@ -168,7 +168,7 @@ public static class RustLandingItems
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private static void WriteHero(Utf8JsonWriter json, RustLandingHero hero)
+    internal static void WriteHero(Utf8JsonWriter json, RustLandingHero hero)
     {
         json.WriteStartObject();
         json.WriteString("title", hero.Title);

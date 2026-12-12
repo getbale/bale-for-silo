@@ -1,0 +1,126 @@
+using System.Text;
+using System.Text.Json;
+using Bale.Core.Detail;
+
+namespace Bale.Core.Browse;
+
+/// <summary>One button of the Rust Detail page's action row (ui-pages.md B.1 "Action row").</summary>
+/// <param name="Kind">play, restart, trailer, watchlist or more.</param>
+/// <param name="Detail">Resume's time left, after the label.</param>
+/// <param name="Progress">Resume's watched share (0 to 1), the tint in the white button.</param>
+/// <param name="On">Watchlist: the title is on the list (the check icon).</param>
+public sealed record RustDetailAction(string Kind, string Label, string? Detail = null, double? Progress = null, bool On = false);
+
+/// <summary>A section of the Rust Detail page: cast circles, or poster or wide cards.</summary>
+/// <param name="Shape">cast, poster or wide.</param>
+/// <param name="Roles">A cast card's role under its name, by card; empty for other shapes.</param>
+public sealed record RustDetailSection(string Title, string? Count, string Shape, IReadOnlyList<RustGridItem> Cards,
+    IReadOnlyList<string> Roles);
+
+/// <summary>
+/// The JSON of bale_ui.dll's Detail page (native/bale-ui-ffi, `bale_ui_detail_set`; debug switch rust-detail): the
+/// hero, the action row and the sections, from the same <see cref="ItemDetail"/> DetailPage shows. Picture keys are the
+/// artwork URLs themselves.
+/// </summary>
+public static class RustDetailItems
+{
+    /// <summary>The hero as CompactHeroLayer.ShowDetail shows a movie: its facts, scores, synopsis and credit.</summary>
+    public static RustLandingHero Hero(ItemDetail detail, string details)
+    {
+        var (title, subtitle) = DetailTitle.Split(detail.Title);
+        var metadata = HeroMetadata.FromDetail(detail);
+        return new(
+            title.ToUpperInvariant(),
+            detail.LogoUrl?.ToString(),
+            detail.BackdropUrl?.ToString(),
+            RustLandingItems.MetadataTexts(metadata),
+            RustLandingItems.Ratings(metadata),
+            (detail.Type == "episode" ? HeroMetadata.EpisodeSynopsis(detail.Subtitle, detail.Overview) : detail.Overview) ?? string.Empty,
+            details,
+            subtitle?.ToUpperInvariant() ?? string.Empty);
+    }
+
+    /// <summary>
+    /// DetailPage.LayoutV2's row for a title: Play (Resume with its time left and tint), Start Over when there is a
+    /// position, Trailer when there is one, Watchlist and More.
+    /// </summary>
+    public static IReadOnlyList<RustDetailAction> Actions(ItemDetail detail, bool hasTrailer)
+    {
+        var resume = PlayLabel.ResumeFor(detail, null);
+        var presentation = LayoutV2Editorial.Resume(resume, detail.DurationSeconds);
+        var actions = new List<RustDetailAction>
+        {
+            new("play", detail.PlaysEpisodes ? PlayLabel.For(detail, null) : resume is > 0 ? "Resume" : "Play",
+                presentation.Remaining, presentation.Remaining is null ? null : presentation.Fraction),
+        };
+        if (resume is > 0) actions.Add(new("restart", "Start Over"));
+        if (hasTrailer) actions.Add(new("trailer", "Trailer"));
+        actions.Add(new("watchlist", "Watchlist", On: detail.Flags.InWatchlist));
+        actions.Add(new("more", "More"));
+        return actions;
+    }
+
+    /// <summary>DetailPage.ShowCast: the server's cast order, at most 24 people (TvCastCrewSection.kt).</summary>
+    public static RustDetailSection Cast(ItemDetail detail)
+    {
+        var members = detail.Cast.Take(24).ToList();
+        var cards = members.Select((member, index) => new RustGridItem(member.PersonId ?? $"cast:{index}", member.Name, member.Name,
+            member.PhotoUrl?.ToString(), null, false, null, Array.Empty<RustGridBadge>())).ToList();
+        return new("Cast & Crew", null, "cast", cards, members.Select(member => member.Role ?? string.Empty).ToList());
+    }
+
+    /// <summary>A poster section of media cards (Related).</summary>
+    public static RustDetailSection Posters(string title, IReadOnlyList<MediaCard> cards,
+        Func<MediaCard, IReadOnlyList<RustGridBadge>> badges) =>
+        new(title, null, "poster", cards.Select(card => RustLandingItems.Item(card, badges(card))).ToList(), Array.Empty<string>());
+
+    /// <summary>`{"badge_style", "hero", "actions", "sections"}`, as `bale_ui_detail_set` reads it.</summary>
+    public static string Json(RustLandingHero hero, IReadOnlyList<RustDetailAction> actions, IReadOnlyList<RustDetailSection> sections,
+        CardOverlayMetrics? metrics, CardOverlayPreset preset)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            RustGridItems.WriteStyle(json, metrics, preset);
+            json.WritePropertyName("hero");
+            RustLandingItems.WriteHero(json, hero);
+            json.WriteStartArray("actions");
+            foreach (var action in actions)
+            {
+                json.WriteStartObject();
+                json.WriteString("kind", action.Kind);
+                json.WriteString("label", action.Label);
+                if (action.Detail is { } detail) json.WriteString("detail", detail);
+                else json.WriteNull("detail");
+                if (action.Progress is { } progress) json.WriteNumber("progress", progress);
+                else json.WriteNull("progress");
+                json.WriteBoolean("on", action.On);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteStartArray("sections");
+            foreach (var section in sections.Where(section => section.Cards.Count > 0))
+            {
+                json.WriteStartObject();
+                json.WriteString("title", section.Title);
+                if (section.Count is { } count) json.WriteString("count", count);
+                else json.WriteNull("count");
+                json.WriteString("shape", section.Shape);
+                json.WriteStartArray("cards");
+                for (var i = 0; i < section.Cards.Count; i++)
+                {
+                    json.WriteStartObject();
+                    RustGridItems.WriteItem(json, section.Cards[i]);
+                    if (i < section.Roles.Count) json.WriteString("role", section.Roles[i]);
+                    json.WriteEndObject();
+                }
+                json.WriteEndArray();
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+}

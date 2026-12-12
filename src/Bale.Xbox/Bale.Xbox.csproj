@@ -57,7 +57,7 @@
   </ItemGroup>
 
   <!-- Debug-server builds only: the Rust Home page (RustHomePage, docs/debug-tools.md `rust-home`), the Rust grid
-       (RustGridPage, `rust-grid`) and the Rust landings (RustLandingPage, `rust-landing`). cargo builds
+       (RustGridPage, `rust-grid`) and the Rust landings (RustLandingPage, `rust-landing`) and the Rust Detail (RustDetailPage, `rust-detail`). cargo builds
        native/bale-ui-ffi and native/bale-ui-test/make-assets.py the pictures before msbuild; without them the build
        still works, and the command says what is missing. -->
   <ItemGroup Condition="'$(BaleDebugServer)' == 'true'">
@@ -68,6 +68,7 @@
     <Page Remove="RustHomePage.xaml" />
     <Page Remove="RustGridPage.xaml" />
     <Page Remove="RustLandingPage.xaml" />
+    <Page Remove="RustDetailPage.xaml" />
   </ItemGroup>
 
   <!-- Production fallback: native decoders, activation and license texts ship in every build. -->

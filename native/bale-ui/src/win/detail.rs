@@ -1224,8 +1224,7 @@ impl DetailView {
                 if card.has_picture() || card.request().is_some() {
                     continue;
                 }
-                let Some(path) = section.cards[column].picture.as_ref().and_then(&file)
-                else {
+                let Some(path) = section.cards[column].picture.as_ref().and_then(&file) else {
                     continue;
                 };
                 let priority =

@@ -9,7 +9,8 @@
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
-//! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) or a landing (`bale_ui_landing_open`);
+//! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) a landing (`bale_ui_landing_open`) or
+//!   Detail (`bale_ui_detail_open`, ABI 8);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
 //! - ABI 6: `bale_ui_set_accent(handle, argb)` gives any page the viewer's accent (Settings › Appearance › Accent
@@ -17,7 +18,7 @@
 //!   page draws with `color::ACCENT_FALLBACK`.
 //! - ABI 7: `bale_ui_trueline(handle, &text, &length)` gives the open landing or grid page at rest as Trueline screen
 //!   JSON (Trueline's README, "A screen"; epx from the screen's top left), freed with `bale_ui_free`. E_NOTIMPL for
-//!   Home; S_FALSE before the page is built.
+//!   Home; S_FALSE before the page is built. ABI 8 adds the Detail page to it.
 //!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -87,6 +88,26 @@
 //!   (`first` row or -1 for the state's button, `second` column, `text` its name); 4 the hero settled on a card (row,
 //!   column, its id: time for its ratings and credit); 5 the state's button was chosen. Up from the first row and Back
 //!   are `bale_ui_key`'s replies.
+//!
+//! ## The Detail page (ABI 8)
+//!
+//! A title's page (ui-pages.md B.1 Detail): the hero, the action row and the sections, over the whole host page (no
+//! top bar). The host keeps the server calls, the artwork cache, the reader, the player, the menus and Back.
+//!
+//! - `bale_ui_detail_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`: the
+//!   page starts with its skeleton.
+//! - `bale_ui_detail_set(handle, json, section, column)`: `{"badge_style": {...} | null, "hero": {as a landing card's},
+//!   "actions": [{"kind": "play" | "restart" | "trailer" | "watchlist" | "more", "label", "detail" (Resume's time
+//!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"title", "count"
+//!   (text, or null), "shape": "cast" | "poster" | "wide", "cards": [grid items, cast cards with "role"]}]}`. Focus
+//!   goes to card (`section`, `column`) when both are 0 or more, else stays where it was (first: the action row).
+//! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and
+//!   the button `label`).
+//! - `bale_ui_detail_picture(handle, key, path)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
+//! - `events(kind, first, second, text, length)`: 1 a card chosen (section, column, its id); 2 the pictures wanted now
+//!   (as the landing's); 3 focus (`first` -2 the synopsis, -1 action `second`, -3 the state's button, else section and
+//!   column; `text` its name); 4 an action chosen (its index, `text` its kind); 5 Select on the synopsis (open the
+//!   reader); 6 the state's button. Back is `bale_ui_key`'s reply.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

@@ -20,6 +20,14 @@ internal sealed partial class DebugServer
 
     private const string RustLandingUsage = "usage: GET /rust-landing or POST /rust-landing?mode={on|off}\n";
 
+    private const string RustDetailUsage = "usage: GET /rust-detail or POST /rust-detail?mode={on|off}\n";
+
+    private static async Task<(string Status, string Body)> RustDetailStatsAsync()
+    {
+        var (status, body) = await RustHomeStatsAsync();
+        return (status, "rust-detail: " + (DebugRustDetail.Enabled ? "on" : "off") + "\n" + body);
+    }
+
     private static async Task<(string Status, string Body)> RustLandingStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();

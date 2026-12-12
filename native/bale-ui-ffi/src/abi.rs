@@ -8,11 +8,16 @@ use std::time::Instant;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
+use ui::detail::Move as DetailMove;
 use ui::grid::Move;
 use ui::icon::Glyph;
 use ui::input::{Action, HoldGate};
 use ui::landing::Move as LandingMove;
 use ui::log;
+use ui::win::detail::{
+    self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage,
+    Section as DetailSection, SectionCard, SectionShape, State as DetailState,
+};
 use ui::win::grid::{
     self, Control, Event, GridView, Header, Item, Letters, More, State as GridState,
 };
@@ -29,7 +34,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 7;
+const ABI_VERSION: u32 = 8;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -51,6 +56,7 @@ enum Kind {
     Home,
     Grid,
     Landing,
+    Detail,
 }
 
 impl Kind {
@@ -59,6 +65,7 @@ impl Kind {
             Self::Home => home::installed(),
             Self::Grid => grid::installed(),
             Self::Landing => landing::installed(),
+            Self::Detail => detail::installed(),
         }
     }
 }
@@ -136,6 +143,7 @@ fn close() {
     home::uninstall();
     grid::uninstall();
     landing::uninstall();
+    detail::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -437,6 +445,17 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 Some(moved) => (moved != LandingMove::Nothing, landing_reply(moved)),
                 None => return E_UNEXPECTED,
             },
+            Kind::Detail => match detail::with("key", |view| view.input(action)) {
+                Some(moved) => (
+                    moved != DetailMove::Nothing,
+                    if moved == DetailMove::Back {
+                        Reply::LeaveBack
+                    } else {
+                        Reply::Handled
+                    },
+                ),
+                None => return E_UNEXPECTED,
+            },
         };
         if changed {
             if open.key_ms.len() == KEY_TIMES {
@@ -500,6 +519,7 @@ macro_rules! common {
 common!(HomeView);
 common!(GridView);
 common!(LandingView);
+common!(DetailView);
 
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
@@ -507,6 +527,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Home => home::with(what, |view| work(view)),
         Kind::Grid => grid::with(what, |view| work(view)),
         Kind::Landing => landing::with(what, |view| work(view)),
+        Kind::Detail => detail::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -960,6 +981,265 @@ pub unsafe extern "C" fn bale_ui_landing_focused_art(handle: u64, rect: *mut f32
     OK
 }
 
+/// Opens the Detail page in `container`, which fills the host's page (Detail has no top bar). Events as the
+/// crate's documentation says. The page starts with its skeleton.
+///
+/// # Safety
+/// As `bale_ui_open`; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_detail_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(events) = events else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink =
+                    Arc::new(move |event: DetailEvent| deliver_detail(handle, events, event));
+                let view = DetailView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sink,
+                )?;
+                detail::install(view);
+                Ok(Kind::Detail)
+            },
+        )
+    }
+}
+
+/// Gives the Detail page's `event` to the host, if `handle`'s page is still the open one.
+fn deliver_detail(handle: u64, events: Events, event: DetailEvent) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let index = |index: usize| i32::try_from(index).unwrap_or(i32::MAX);
+    let (kind, first, second, text) = match event {
+        DetailEvent::Card {
+            section,
+            column,
+            id,
+        } => (1, index(section), index(column), id),
+        DetailEvent::WantPictures(keys) => (2, -1, -1, json!(keys).to_string()),
+        DetailEvent::Focus {
+            first,
+            second,
+            name,
+        } => (3, first, second, name),
+        DetailEvent::Action { index: at, kind } => (4, index(at), -1, kind.to_owned()),
+        DetailEvent::Synopsis => (5, -1, -1, String::new()),
+        DetailEvent::Button => (6, -1, -1, String::new()),
+    };
+    events(kind, first, second, text.as_ptr(), text.len());
+}
+
+/// Runs `work` on `handle`'s Detail page.
+fn on_detail(handle: u64, what: &str, work: impl FnOnce(&mut DetailView) -> Result<()>) -> i32 {
+    page(handle, what, |open| {
+        if open.kind != Kind::Detail {
+            return E_HANDLE;
+        }
+        if detail::with(what, work).is_some() {
+            OK
+        } else {
+            E_UNEXPECTED
+        }
+    })
+}
+
+/// Sets the title's page from UTF-8 JSON (the crate's documentation has its shape); focus on card (`section`,
+/// `column`) when both are 0 or more (a return), else where it was.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_detail_set(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+    section: i32,
+    column: i32,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(page) = parse_detail(json) else {
+        return E_INVALIDARG;
+    };
+    let focus = usize::try_from(section)
+        .ok()
+        .zip(usize::try_from(column).ok());
+    on_detail(handle, "page", |view| view.set_page(page, focus))
+}
+
+/// What the Detail page shows: 0 its content, 1 its skeleton, 3 the error (`heading`, and `label` on its button).
+///
+/// # Safety
+/// The texts point to their lengths' bytes, or are null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_detail_set_state(
+    handle: u64,
+    state: i32,
+    heading: *const u8,
+    heading_length: usize,
+    label: *const u8,
+    label_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (heading, label) = unsafe {
+        (
+            text(heading, heading_length).unwrap_or_default().to_owned(),
+            text(label, label_length).unwrap_or_default().to_owned(),
+        )
+    };
+    let state = match state {
+        0 => DetailState::Content,
+        1 => DetailState::Loading,
+        3 => DetailState::Error {
+            message: heading,
+            button: label,
+        },
+        _ => return E_INVALIDARG,
+    };
+    on_detail(handle, "state", |view| view.set_state(state))
+}
+
+/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
+///
+/// # Safety
+/// `key` and `path` point to their lengths' bytes; `path` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_detail_picture(
+    handle: u64,
+    key: *const u8,
+    key_length: usize,
+    path: *const u8,
+    path_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
+    let Some(key) = key else {
+        return E_POINTER;
+    };
+    let path = path.map(std::path::PathBuf::from);
+    on_detail(handle, "picture", |view| view.picture(key, path))
+}
+
+/// Puts focus on action `index` without a slide (a return from the player or a menu).
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_detail_focus_action(handle: u64, index: i32) -> i32 {
+    let Ok(index) = usize::try_from(index) else {
+        return E_INVALIDARG;
+    };
+    on_detail(handle, "focus action", |view| view.focus_action(index))
+}
+
+fn parse_detail(json: &str) -> Option<DetailPage> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let badges = match value.get("badge_style") {
+        None | Some(Value::Null) => None,
+        Some(style) => Some(parse_style(style)?),
+    };
+    let hero = parse_hero(value.get("hero")?)?;
+    let list = |key: &str| -> Option<Vec<Value>> {
+        match value.get(key) {
+            None | Some(Value::Null) => Some(Vec::new()),
+            Some(list) => list.as_array().cloned(),
+        }
+    };
+    let actions = list("actions")?
+        .iter()
+        .map(|action| {
+            let on = action.get("on").and_then(Value::as_bool).unwrap_or(false);
+            Some(ActionItem {
+                kind: match action.get("kind")?.as_str()? {
+                    "play" => ActionKind::Play,
+                    "restart" => ActionKind::Restart,
+                    "trailer" => ActionKind::Trailer,
+                    "watchlist" => ActionKind::Watchlist { on },
+                    "more" => ActionKind::More,
+                    _ => return None,
+                },
+                label: action.get("label")?.as_str()?.to_owned(),
+                detail: action
+                    .get("detail")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                progress: action
+                    .get("progress")
+                    .and_then(Value::as_f64)
+                    .map(|p| p as f32),
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let sections = list("sections")?
+        .iter()
+        .map(|section| {
+            let shape = match section.get("shape").and_then(Value::as_str) {
+                Some("poster") | None => SectionShape::Poster,
+                Some("wide") => SectionShape::Wide,
+                Some("cast") => SectionShape::Cast,
+                Some(_) => return None,
+            };
+            let cards = section
+                .get("cards")?
+                .as_array()?
+                .iter()
+                .map(|card| {
+                    let item = parse_item(card)?;
+                    Some(SectionCard {
+                        id: item.id,
+                        name: item.name,
+                        face: item.face,
+                        picture: item.picture,
+                        role: card
+                            .get("role")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned(),
+                    })
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some(DetailSection {
+                title: section.get("title")?.as_str()?.to_owned(),
+                count: section
+                    .get("count")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                shape,
+                cards,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(DetailPage {
+        hero,
+        actions,
+        sections,
+        badges,
+    })
+}
+
 fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>)> {
     let value: Value = serde_json::from_str(json).ok()?;
     let style = match value.get("badge_style") {
@@ -998,7 +1278,6 @@ fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>
 fn parse_landing_card(card: &Value) -> Option<LandingCard> {
     let item = parse_item(card)?;
     let hero = card.get("hero").unwrap_or(&Value::Null);
-    let string = |key: &str| hero.get(key).and_then(Value::as_str).map(str::to_owned);
     Some(LandingCard {
         id: item.id,
         name: item.name,
@@ -1008,16 +1287,22 @@ fn parse_landing_card(card: &Value) -> Option<LandingCard> {
             .get("explore")
             .and_then(Value::as_bool)
             .unwrap_or(false),
-        hero: Hero {
-            title: string("title").unwrap_or_default(),
-            subtitle: string("subtitle").unwrap_or_default(),
-            logo: string("logo"),
-            backdrop: string("backdrop"),
-            metadata: parse_texts(hero.get("metadata")).unwrap_or_default(),
-            ratings: parse_ratings(hero.get("ratings"))?,
-            synopsis: string("synopsis").unwrap_or_default(),
-            details: string("details").unwrap_or_default(),
-        },
+        hero: parse_hero(hero)?,
+    })
+}
+
+/// A hero: `{"title", "subtitle", "logo", "backdrop", "metadata", "ratings", "synopsis", "details"}`.
+fn parse_hero(hero: &Value) -> Option<Hero> {
+    let string = |key: &str| hero.get(key).and_then(Value::as_str).map(str::to_owned);
+    Some(Hero {
+        title: string("title").unwrap_or_default(),
+        subtitle: string("subtitle").unwrap_or_default(),
+        logo: string("logo"),
+        backdrop: string("backdrop"),
+        metadata: parse_texts(hero.get("metadata")).unwrap_or_default(),
+        ratings: parse_ratings(hero.get("ratings"))?,
+        synopsis: string("synopsis").unwrap_or_default(),
+        details: string("details").unwrap_or_default(),
     })
 }
 
@@ -1267,6 +1552,10 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
+            Kind::Detail => detail::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
         };
         if done.is_some() { OK } else { E_UNEXPECTED }
     });
@@ -1356,6 +1645,31 @@ fn page_stats(open: &Open) -> Option<Value> {
             "surface_bytes": memory.surface_bytes,
             "shadows": memory.shadows,
             "shadow_bytes_estimate": memory.shadow_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
+    if open.kind == Kind::Detail {
+        let (at, memory, gpu) = detail::with("stats", |view| {
+            Ok((view.place(), view.memory(), view.gpu_memory()?))
+        })?;
+        return Some(json!({
+            "kind": "detail",
+            "state": at.state,
+            "zone": at.zone,
+            "action": at.action,
+            "section": at.section,
+            "column": at.column,
+            "sections": at.sections,
+            "realised_cards": at.realised_cards,
+            "pictures_shown": at.pictures_shown,
+            "pending_pictures": at.pending,
+            "picture_files": at.files,
+            "wanted_pictures": at.wanted,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
             "process_gpu_budget_bytes": gpu.budget,
             "open_call_ms": open.open_ms,

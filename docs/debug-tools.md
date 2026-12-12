@@ -51,6 +51,9 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-landing on       # Home, a library's Recommended and For You open as RustLandingPage (hero, rows, Explore all, collection cards drawn by native/bale-ui; top bar, Back and Detail as BrowsePage) instead of BrowsePage; kept across starts, off by default; takes effect on the next tab change. Not there yet: the card menu
 ./scripts/bale-debug.sh rust-landing off      # back to BrowsePage
 ./scripts/bale-debug.sh rust-landing [stats]  # the switch + the open page's JSON (kind "landing": rows, hero, pictures and backdrops held, GPU memory) + app memory and handles
+./scripts/bale-debug.sh rust-detail on        # a movie's Detail opens as RustDetailPage (hero, action row, Cast & Crew and Related rails drawn by native/bale-ui; Play, Start Over, Trailer, Watchlist, More, the synopsis reader and Back by the host) instead of DetailPage; series, seasons and episodes stay on DetailPage; kept across starts, off by default
+./scripts/bale-debug.sh rust-detail off       # back to DetailPage
+./scripts/bale-debug.sh rust-detail [stats]   # the switch + the open page's JSON (kind "detail": zone, action, section, column, pictures held, GPU memory) + app memory and handles; `rust-ui trueline` exports it
 ./scripts/bale-debug.sh rust-ui trueline [out.json]  # the open Rust landing or grid page at rest as Trueline screen JSON (epx, from GET /rust-ui-trueline); pair it with scripts/xbox-screenshot.sh as the "picture", scale = screenshot pixels per epx (read from the picture: 4 at 4K, 2 at 1080p). Home has none
 ./scripts/bale-debug.sh targets               # controls goto can reach
 ./scripts/bale-debug.sh tree                  # visible element tree with bounds
