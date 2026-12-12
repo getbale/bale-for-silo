@@ -1134,6 +1134,10 @@ impl DetailView {
                 scene.views.insert(index, view);
             }
             let view = scene.views.get_mut(&index).expect("inserted");
+            if data.shape == SectionShape::Facts {
+                // One focus stop and no cards: section_view drew the facts already.
+                continue;
+            }
             for column in self.model.rail(index).realised() {
                 if view.cards.contains_key(&column) {
                     continue;
@@ -1265,7 +1269,12 @@ impl DetailView {
             }
             (State::Content, Zone::Sections) => match self.model.card() {
                 Some((s, c)) => {
-                    let name = self.page.sections[s].cards[c].name.clone();
+                    let section = &self.page.sections[s];
+                    // The facts block is one stop with no card: it is named by its heading.
+                    let name = section
+                        .cards
+                        .get(c)
+                        .map_or_else(|| section.title.clone(), |card| card.name.clone());
                     ((s as i32, c as i32), name)
                 }
                 None => return,
