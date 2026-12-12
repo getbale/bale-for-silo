@@ -94,7 +94,7 @@ public sealed partial class ProfilePinDialog
 
     private void SetXamlShown(bool shown)
     {
-        foreach (var element in new UIElement[] { Surface, PinName, PinStatus, PinDots, PinKeypad })
+        foreach (var element in new UIElement[] { ShadowHost, Surface, PinName, PinStatus, PinDots, PinKeypad })
             element.Opacity = shown ? 1 : 0;
         PinKeypad.IsHitTestVisible = shown;
     }

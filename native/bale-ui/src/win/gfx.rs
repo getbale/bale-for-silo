@@ -254,6 +254,33 @@ impl Graphics {
         self.text_ink(text, text.color)
     }
 
+    /// Text whose lines are each centred on its widest one (the link dialog's address, SkylineLinkQrAddress).
+    pub fn text_centered(&self, text: &Text) -> Result<Drawn> {
+        const INSET: i32 = 2;
+        let (layout, width, height) = self.text.layout(text)?;
+        // SAFETY: the layout is ours; the box shrinks to the widest line, so no line wraps again.
+        unsafe {
+            layout.SetMaxWidth(width as f32)?;
+            layout.SetTextAlignment(
+                windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_ALIGNMENT_CENTER,
+            )?;
+        }
+        let color = rgba(text.color);
+        self.draw(width + 2 * INSET, height + 2 * INSET, INSET, |context| {
+            let origin = Vector2 {
+                X: INSET as f32,
+                Y: INSET as f32,
+            };
+            // SAFETY: the context is inside BeginDraw/EndDraw and every argument outlives the call.
+            unsafe {
+                context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+                let brush = context.CreateSolidColorBrush(&color, None)?;
+                context.DrawTextLayout(origin, &layout, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            }
+            Ok(())
+        })
+    }
+
     /// The layout box of `text`'s letter at char index `index` (its advance across its line's height), in pixels from
     /// the text's box (the drawn visual's offset plus its inset).
     pub fn letter_box(&self, text: &Text, index: usize) -> Result<[f32; 4]> {

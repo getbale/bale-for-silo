@@ -354,14 +354,14 @@ impl DialogView {
                     text: &qr.address,
                     ..self.style(
                         Font::Regular,
-                        layout.body,
+                        layout.caption,
                         color::PRIMARY,
                         self.px(qr.address_width).min(inner),
                         3,
                     )
                 };
                 let address_h = self.gfx.text_height(&text)?;
-                let address = self.gfx.text(&text)?;
+                let address = self.gfx.text_centered(&text)?;
                 let address_w = address.visual.Size()?.X - 2.0 * address.inset as f32;
                 let top = y;
                 y += frame + self.px(qr.gap) + address_h;
