@@ -14,8 +14,8 @@ use std::time::Duration;
 use windows::Foundation::TypedEventHandler;
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 use windows::UI::Composition::{
-    CompositionPropertySet, CompositionScopedBatch, Compositor, ContainerVisual, SpriteVisual,
-    Visual,
+    CompositionPropertySet, CompositionScopedBatch, Compositor, ContainerVisual, InsetClip,
+    SpriteVisual, Visual,
 };
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
@@ -218,6 +218,11 @@ struct Scene {
     logo: Fading,
     hero: Fading,
     rows_scroll: ContainerVisual,
+    /// The rows' clip: its bottom follows the focused row's end, so no row is shown cut under it.
+    rows_inset: InsetClip,
+    /// The page's height in pixels and the safe bottom, the clip's lowest end.
+    rows_height: f32,
+    rows_bottom: f32,
     _edges: Vec<EdgeFade>,
     rows: BTreeMap<usize, RowView>,
     explore: HashMap<(usize, usize), ExploreParts>,
@@ -675,12 +680,9 @@ impl LandingView {
             X: width,
             Y: height,
         })?;
-        rows_clip.SetClip(&compositor.CreateInsetClipWithInsets(
-            left,
-            line,
-            width - right,
-            height - bottom,
-        )?)?;
+        let rows_inset =
+            compositor.CreateInsetClipWithInsets(left, line, width - right, height - bottom)?;
+        rows_clip.SetClip(&rows_inset)?;
         let rows_host = compositor.CreateContainerVisual()?;
         let rows_scroll = compositor.CreateContainerVisual()?;
         rows_host.Children()?.InsertAtTop(&rows_scroll)?;
@@ -707,6 +709,9 @@ impl LandingView {
             logo,
             hero,
             rows_scroll,
+            rows_inset,
+            rows_height: height,
+            rows_bottom: bottom,
             _edges: edges,
             rows: BTreeMap::new(),
             explore: HashMap::new(),
@@ -983,6 +988,13 @@ impl LandingView {
         let (layout, scale) = (scene.layout, scene.scale);
         let px = |epx: f32| (epx * scale).round();
         let y = px(layout.first_row_line - model.offset());
+        // Whole rows only (XAML Home): the clip ends under the focused row's captions, never through a heading.
+        if let Some(row) = rows.get(model.row()) {
+            let end = px(layout.first_row_line + layout.row_height(slots(&layout, row.shape)));
+            scene
+                .rows_inset
+                .SetBottomInset(scene.rows_height - end.min(scene.rows_bottom))?;
+        }
         if !animate {
             scene.rows_scroll.SetOffset(point(0.0, y))?;
         }
@@ -1569,12 +1581,12 @@ fn show_fading(
 /// under it (TitleBlock.SetTitle), each under the title's own shadow.
 fn title(gfx: &Graphics, layout: &Layout, scale: f32, hero: &Hero) -> Result<Vec<Drawn>> {
     let px = |epx: f32| (epx * scale).round();
-    let shades = [Shade {
+    let shades = Shade {
         color: 0,
         opacity: TITLE_SHADOW.0,
         blur: TITLE_SHADOW.1 * scale,
         y: TITLE_SHADOW.2 * scale,
-    }];
+    };
     let (left, bottom) = (px(layout.content_left), px(layout.logo.bottom));
     let mut drawn = Vec::new();
     let mut bottom_of_title = bottom;
@@ -1622,7 +1634,7 @@ fn joined_text(
     parts: &[&str],
     style: Text,
     (left, top): (f32, f32),
-    shades: &[Shade],
+    shades: &Shade,
 ) -> Result<Vec<Drawn>> {
     let width = style.max_width;
     let of = |text| Text { text, ..style };
@@ -1660,24 +1672,17 @@ fn joined_text(
     Ok(drawn)
 }
 
-/// Text on artwork (ui-tokens.md "Text on artwork shadow"): a contact shadow, black 17.5 %, 0.5u blur, then black
-/// 25 %, 1.5u blur, 0.5u down.
-fn art_shades(layout: &Layout, scale: f32) -> [Shade; 2] {
+/// Text on artwork (ui-tokens.md "Text on artwork shadow"): black 25 %, 1.5u blur, 0.5u down.
+fn art_shades(layout: &Layout, scale: f32) -> Shade {
     let u = layout.platform.height / 270.0 * scale;
-    [
-        Shade {
-            color: 0,
-            opacity: 0.175,
-            blur: 0.5 * u,
-            y: 0.0,
-        },
-        Shade {
-            color: 0,
-            opacity: 0.25,
-            blur: 1.5 * u,
-            y: 0.5 * u,
-        },
-    ]
+    // One shadow per line (the glyphs' own, masked): the token's main shadow. Its 0.5u contact shadow would need a
+    // second shadowed visual per line, so it is left out (reported as a difference).
+    Shade {
+        color: 0,
+        opacity: 0.25,
+        blur: 1.5 * u,
+        y: 0.5 * u,
+    }
 }
 
 /// Gives a closure that makes a [`Text`] of a borrowed string the signature that lets it borrow any.
