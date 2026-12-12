@@ -30,11 +30,6 @@ const SUBTITLE_ALPHA: f32 = 0.32;
 const EMPTY_ICON_ALPHA: f32 = 0.50;
 /// LoadingSkeleton.Rows: the rows of tiles while a day loads.
 const LOADING_ROWS: usize = 3;
-/// The XAML calendar card's caption block (SkylineMediaCardTitleStyle 15 epx line, SkylineCaptionLineGap 2,
-/// SkylineMediaCardSubtitleStyle 13 epx line) puts the title's ink 0.5 epx and the code/time line's 1.5 epx lower than
-/// the grid pages' body and caption lines (measured at 1080p on .102: 581 vs 582, 617 vs 620).
-const TITLE_LOWER: f32 = 0.5;
-const SUBTITLE_LOWER: f32 = 1.5;
 
 /// A card's art as the host chose it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -451,8 +446,9 @@ impl DayGrid {
                 title: release.title.clone(),
                 ..Face::default()
             };
-            let mut card = CardView::new(gfx, layout, scale, &slots, &face, None)?;
-            card.lower_caption(px(TITLE_LOWER))?;
+            // The caption on the spec's tokens (owner, round .126): the title's body line gap.S under the art, the
+            // code/time caption line right under it.
+            let card = CardView::new(gfx, layout, scale, &slots, &face, None)?;
             let (x, y) = self.at(i);
             card.visual.SetOffset(point(x, y))?;
             let subtitle = gfx.text(&Text {
@@ -467,7 +463,7 @@ impl DayGrid {
             })?;
             subtitle.place(
                 0.0,
-                px(slots.height) + px(layout.gap_s) + px(layout.body.line) + px(SUBTITLE_LOWER),
+                px(slots.height) + px(layout.gap_s) + px(layout.body.line),
             )?;
             card.visual.Children()?.InsertAtTop(&subtitle.visual)?;
             self.scroll.Children()?.InsertAtTop(&card.visual)?;
