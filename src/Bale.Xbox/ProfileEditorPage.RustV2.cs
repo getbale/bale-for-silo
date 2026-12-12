@@ -230,7 +230,7 @@ public sealed partial class ProfileEditorPage
     private double? RustFormTop()
     {
         if (_rustHost is null || Form.ActualHeight <= 0) return null;
-        _rustTop = Math.Round(Form.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + Form.Padding.Top, 2);
+        _rustTop = Math.Round(Title.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y, 2);
         return _rustTop;
     }
 
@@ -315,7 +315,9 @@ public sealed partial class ProfileEditorPage
                 if (ReferenceEquals(control, NameBox)) NameBox.Focus(FocusState.Programmatic);
                 else
                 {
-                    if (_rustHost is { FocusState: FocusState.Unfocused } host) host.Focus(FocusState.Programmatic);
+                    // A value said again while a panel or dialog is open leaves focus there.
+                    if (_rustHost is { FocusState: FocusState.Unfocused } host && !_options.IsOpen && !PinPrompt.IsOpen && !DeletePrompt.IsOpen)
+                        host.Focus(FocusState.Programmatic);
                     _rustHost?.FocusChanged(-1, text);
                 }
                 break;

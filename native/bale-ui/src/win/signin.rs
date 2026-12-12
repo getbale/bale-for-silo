@@ -134,8 +134,8 @@ pub struct Content {
     pub side: Option<Side>,
     /// The focused row's description on the safe bottom (ProfileEditorPage.Description), destructive for an error.
     pub description: Option<(String, bool)>,
-    /// The column's top in epx as the host's own layout has it (its copy, scrolled with the keyboard up); else centred
-    /// between the top bar and the safe bottom.
+    /// The title's top in epx as the host's own layout has it (scrolled with the keyboard up, and with whatever space
+    /// the host's column keeps above it); else the column is centred between the top bar and the safe bottom.
     pub top: Option<f32>,
 }
 
@@ -212,7 +212,7 @@ impl SignInView {
         if content == self.content {
             return Ok(());
         }
-        let before = self.focused();
+        let before = (self.focused(), self.focused_name());
         self.content = content;
         self.row_items.clear();
         let mut rows = Vec::new();
@@ -234,7 +234,8 @@ impl SignInView {
         self.model.set_entries(entries);
         self.model.set_side(self.content.side.is_some());
         self.draw()?;
-        if self.focused() != before {
+        // A value that changed in place (Kids profile On) is said again, as the focus name changed.
+        if (self.focused(), self.focused_name()) != before {
             self.tell();
         }
         Ok(())
@@ -364,7 +365,7 @@ impl SignInView {
         self.gfx.gpu_memory()
     }
 
-    /// The column's centred top and the top it is drawn at, in epx (debug stats).
+    /// The column's centred top and the top it is drawn at (from the host's title top), in epx (debug stats).
     pub fn tops(&self) -> (f32, f32) {
         self.tops
     }
@@ -451,7 +452,8 @@ impl SignInView {
         let reach = px(layout.focus_reach);
         let height = px(layout.button_height);
 
-        // The column, built top down at 0, then moved to its centred place.
+        // The column, built top down at 0, then moved to its centred place (or to the host's title top).
+        let mut title_y: Option<f32> = None;
         let block = self.gfx.compositor.CreateContainerVisual()?;
         let in_block = block.Children()?;
         let mut y = 0.0_f32;
@@ -470,6 +472,7 @@ impl SignInView {
                         scale,
                     )?;
                     title.place(0.0, y)?;
+                    title_y.get_or_insert(y);
                     in_block.InsertAtTop(&title.visual)?;
                     let r = title.rect()?;
                     marks.push((format!("item{k}"), "text", "page title".to_owned(), r));
@@ -737,14 +740,20 @@ impl SignInView {
                         })
                     };
                     let ty = ((height - px(layout.body.line)) / 2.0).round();
-                    let chevron = text(if *chevron { "›" } else { "" }, Font::Regular, quiet, w)?;
-                    let chevron_w = chevron.rect()?[2];
-                    let mut right = w - pad - chevron_w;
-                    chevron.place(right, ty)?;
-                    let value = text(value, Font::Regular, quiet, w / 2.0)?;
-                    if chevron_w > 0.0 {
+                    // As a Settings row (settings.rs surface): the trailing texts end on the row's end, M in;
+                    // without a chevron the value itself does.
+                    let mark = if *chevron {
+                        Some(text("›", Font::Regular, quiet, w)?)
+                    } else {
+                        None
+                    };
+                    let mut right = w - pad;
+                    if let Some(mark) = &mark {
+                        right -= mark.rect()?[2];
+                        mark.place(right, ty)?;
                         right -= px(layout.gap_s);
                     }
+                    let value = text(value, Font::Regular, quiet, w / 2.0)?;
                     right -= value.rect()?[2];
                     value.place(right, ty)?;
                     let (font, ink) = if focused {
@@ -754,7 +763,7 @@ impl SignInView {
                     };
                     let label = text(name, font, ink, right - px(layout.gap_s) - pad)?;
                     label.place(pad, ty)?;
-                    for t in [&chevron, &value, &label] {
+                    for t in mark.iter().chain([&value, &label]) {
                         row.Children()?.InsertAtTop(&t.visual)?;
                     }
                     in_block.InsertAtTop(&row)?;
@@ -764,7 +773,8 @@ impl SignInView {
                         name.clone(),
                         [0.0, y, w, height],
                     ));
-                    drawn.extend([chevron, value, label]);
+                    drawn.extend(mark);
+                    drawn.extend([value, label]);
                     y += height;
                 }
             }
@@ -772,7 +782,10 @@ impl SignInView {
         let top_bar_bottom = layout.bar_top + layout.bar_height;
         let middle = (px(top_bar_bottom) + px(layout.safe_bottom) - y) / 2.0;
         let centred = middle.max(px(top_bar_bottom)).round();
-        let top = self.content.top.map_or(centred, px);
+        let top = self
+            .content
+            .top
+            .map_or(centred, |t| px(t) - title_y.unwrap_or(0.0));
         self.tops = (centred / scale, top / scale);
         let left = px(layout.content_left);
         block.SetOffset(point(left, top))?;

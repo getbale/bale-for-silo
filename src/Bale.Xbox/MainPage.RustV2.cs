@@ -423,7 +423,8 @@ public sealed partial class MainPage
                 if (FieldHost(control) is not null) control!.Focus(FocusState.Programmatic);
                 else
                 {
-                    if (_rustHost is { FocusState: FocusState.Unfocused } host) host.Focus(FocusState.Programmatic);
+                    if (_rustHost is { FocusState: FocusState.Unfocused } host && !HttpPrompt.IsOpen && !LeavePromptHost.IsOpen)
+                        host.Focus(FocusState.Programmatic);
                     _rustHost?.FocusChanged(-1, text);
                 }
                 break;
@@ -452,7 +453,9 @@ public sealed partial class MainPage
     {
         var copy = _rustPage == RustPage.Server ? ServerCopy : CodeCopy;
         if (_rustHost is null || copy.ActualHeight <= 0) return null;
-        _rustTop = Math.Round(copy.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + copy.Padding.Top, 2);
+        // The title's own top: the XAML column keeps space above it that the Rust items don't carry.
+        TextBlock title = _rustPage == RustPage.Server ? ServerTitle : SignInTitle;
+        _rustTop = Math.Round(title.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y, 2);
         return _rustTop;
     }
 
