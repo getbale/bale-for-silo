@@ -20,6 +20,7 @@ pub mod landing;
 pub mod layout;
 pub mod line;
 pub mod log;
+pub mod profiles;
 pub mod queue;
 pub mod rail;
 pub mod settings;

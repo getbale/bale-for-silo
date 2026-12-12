@@ -90,6 +90,9 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     {
         base.OnNavigatedFrom(e);
         _active = false;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         _loading?.Cancel();
         _pinVerification?.Cancel();
         _reverify.Deactivate();
@@ -212,6 +215,9 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         FullScreenErrorText.Text = _inlineError.Text = error ?? string.Empty;
         FullScreenErrorPanel.Visibility = state.ShowFullScreenError ? Visibility.Visible : Visibility.Collapsed;
         _inlineError.Visibility = state.ShowInlineError ? Visibility.Visible : Visibility.Collapsed;
+#if DEBUG_SERVER
+        SyncRust();
+#endif
     }
 
     private void ShowError(string error)
@@ -388,6 +394,15 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     private void RestoreSignOutFocus()
     {
         // TvProfileSelectionScreen.kt keeps the utility row mounted behind the dialog.
+#if DEBUG_SERVER
+        if (RustOpen)
+        {
+            _focusInUtilities = true;
+            _lastAction = SignOutButton;
+            RestoreFocus();
+            return;
+        }
+#endif
         FocusRetry.Until(SignOutButton, () => !_active || _leaving || SignOutPrompt.IsOpen
             || PickerPanel.Visibility != Visibility.Visible || SignOutButton.Focus(FocusState.Programmatic));
     }

@@ -90,6 +90,9 @@ public sealed partial class ProfilesPage
         _subtitle.Text = managing ? "Choose a profile to change it." : string.IsNullOrEmpty(_accountName) ? string.Empty : $"Signed in as {_accountName}";
         _subtitle.Foreground = managing ? ManageInk : LayoutV2.CaptionColor;
         TopBar.ShowBack = managing;
+#if DEBUG_SERVER
+        SyncRust();
+#endif
     }
 
     private void BuildTiles(IReadOnlyList<ProfileView> views)

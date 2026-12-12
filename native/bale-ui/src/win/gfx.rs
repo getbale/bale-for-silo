@@ -575,6 +575,43 @@ impl Graphics {
         })
     }
 
+    /// An SVG file's picture `side` pixels square (Direct2D's SVG renderer): the document is told to fill the
+    /// square, whatever size its root names, keeping its view box.
+    pub fn svg(&self, bytes: &[u8], side: u32) -> Result<Drawn> {
+        use windows::Win32::Graphics::Direct2D::{
+            D2D1_SVG_ATTRIBUTE_STRING_TYPE_SVG, ID2D1DeviceContext5,
+        };
+        use windows::Win32::Graphics::Imaging::{CLSID_WICImagingFactory, IWICImagingFactory};
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IStream};
+        use windows_core::w;
+        // SAFETY: COM is initialised on the UI thread; `bytes` outlives the stream, which the document reads in
+        // CreateSvgDocument, inside this call.
+        unsafe {
+            let factory: IWICImagingFactory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+            let stream = factory.CreateStream()?;
+            stream.InitializeFromMemory(bytes)?;
+            let stream: IStream = stream.cast()?;
+            let side_f = side as f32;
+            self.draw(side as i32, side as i32, 0, |context| {
+                let context: ID2D1DeviceContext5 = context.cast()?;
+                let document = context.CreateSvgDocument(
+                    &stream,
+                    D2D_SIZE_F {
+                        width: side_f,
+                        height: side_f,
+                    },
+                )?;
+                let root = document.GetRoot()?;
+                for name in [w!("width"), w!("height")] {
+                    root.SetAttributeValue3(name, D2D1_SVG_ATTRIBUTE_STRING_TYPE_SVG, w!("100%"))?;
+                }
+                context.DrawSvgDocument(&document);
+                Ok(())
+            })
+        }
+    }
+
     fn draw(
         &self,
         width: i32,

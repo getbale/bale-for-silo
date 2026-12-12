@@ -12,6 +12,7 @@ mod motion;
 pub mod narrator;
 mod people;
 mod pictures;
+pub mod profiles;
 mod rows;
 pub mod sample;
 mod search;

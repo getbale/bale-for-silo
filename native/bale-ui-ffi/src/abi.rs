@@ -10,10 +10,11 @@ use std::sync::Arc;
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::detail::Move as DetailMove;
 use ui::grid::Move;
-use ui::icon::Glyph;
+use ui::icon::{Glyph, Icon};
 use ui::input::{Action, HoldGate};
 use ui::landing::Move as LandingMove;
 use ui::log;
+use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
 use ui::settings::Move as SettingsMove;
 use ui::win::accent::{AccentData, Paint};
 use ui::win::detail::{
@@ -29,6 +30,10 @@ use ui::win::landing::{
     self, Card as LandingCard, Event as LandingEvent, Hero, LandingView, Rating, Row as LandingRow,
     Shape as LandingShape, State as LandingState,
 };
+use ui::win::profiles::{
+    self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
+    ProfilesView, Tile as ProfileTile,
+};
 use ui::win::settings::{
     self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
     Look, Position, Row as SettingsRow, SettingsView,
@@ -41,7 +46,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 15;
+const ABI_VERSION: u32 = 16;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -65,6 +70,7 @@ enum Kind {
     Landing,
     Detail,
     Settings,
+    Profiles,
 }
 
 impl Kind {
@@ -75,6 +81,7 @@ impl Kind {
             Self::Landing => landing::installed(),
             Self::Detail => detail::installed(),
             Self::Settings => settings::installed(),
+            Self::Profiles => profiles::installed(),
         }
     }
 }
@@ -154,6 +161,7 @@ fn close() {
     landing::uninstall();
     detail::uninstall();
     settings::uninstall();
+    profiles::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -481,6 +489,17 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 ),
                 None => return E_UNEXPECTED,
             },
+            Kind::Profiles => match profiles::with("key", |view| view.input(action)) {
+                Some(moved) => (
+                    moved != ProfilesMove::Nothing,
+                    match moved {
+                        ProfilesMove::Back => Reply::LeaveBack,
+                        ProfilesMove::LeaveUp => Reply::LeaveUp,
+                        _ => Reply::Handled,
+                    },
+                ),
+                None => return E_UNEXPECTED,
+            },
         };
         if changed {
             if open.key_ms.len() == KEY_TIMES {
@@ -546,6 +565,7 @@ common!(GridView);
 common!(LandingView);
 common!(DetailView);
 common!(SettingsView);
+common!(ProfilesView);
 
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
@@ -555,6 +575,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Landing => landing::with(what, |view| work(view)),
         Kind::Detail => detail::with(what, |view| work(view)),
         Kind::Settings => settings::with(what, |view| work(view)),
+        Kind::Profiles => profiles::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -1783,6 +1804,10 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
+            Kind::Profiles => profiles::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
         };
         if done.is_some() { OK } else { E_UNEXPECTED }
     });
@@ -1895,6 +1920,27 @@ fn page_stats(open: &Open) -> Option<Value> {
             "pending_pictures": at.pending,
             "picture_files": at.files,
             "wanted_pictures": at.wanted,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
+    if open.kind == Kind::Profiles {
+        let (at, tiles, memory, gpu) = profiles::with("stats", |view| {
+            Ok((view.at(), view.tiles(), view.memory(), view.gpu_memory()?))
+        })?;
+        let (tile, button) = match at {
+            ProfilesAt::Tile(i) => (Some(i), None),
+            ProfilesAt::Button(j) => (None, Some(j)),
+        };
+        return Some(json!({
+            "kind": "profiles",
+            "tiles": tiles,
+            "focus_tile": tile,
+            "focus_button": button,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
@@ -2453,5 +2499,206 @@ mod settings_tests {
             parse_accent(r#"{"swatches":[{"paint":"pink","name":""}],"custom":{"colors":[]}}"#)
                 .is_none()
         );
+    }
+}
+
+/// Opens Who's watching (ui-pages.md B.2 item 10; ABI 16) in `container`. It shows nothing until
+/// `bale_ui_profiles_set`. `events(kind, first, second, text, length)` on the UI thread: 1 chosen (`first` a tile or -1,
+/// `second` a button or -1); 2 the pictures wanted (`text` a JSON array of keys; answer each with
+/// `bale_ui_profiles_picture`); 3 focus (`first` a tile or -1, `second` a button or -1, `text` its name).
+///
+/// # Safety
+/// As `bale_ui_open`; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_profiles_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(events) = events else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink =
+                    Arc::new(move |event: ProfilesEvent| deliver_profiles(handle, events, event));
+                let view = ProfilesView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sink,
+                )?;
+                profiles::install(view);
+                Ok(Kind::Profiles)
+            },
+        )
+    }
+}
+
+fn deliver_profiles(handle: u64, events: Events, event: ProfilesEvent) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let place = |at: ProfilesAt| match at {
+        ProfilesAt::Tile(i) => (i32::try_from(i).unwrap_or(i32::MAX), -1),
+        ProfilesAt::Button(j) => (-1, i32::try_from(j).unwrap_or(i32::MAX)),
+    };
+    let (kind, (first, second), text) = match event {
+        ProfilesEvent::Chosen(at) => (1, place(at), String::new()),
+        ProfilesEvent::Want(keys) => (2, (-1, -1), keys),
+        ProfilesEvent::Focus(at, name) => (3, place(at), name),
+    };
+    events(kind, first, second, text.as_ptr(), text.len());
+}
+
+fn on_profiles(handle: u64, what: &str, work: impl FnOnce(&mut ProfilesView) -> Result<()>) -> i32 {
+    page(handle, what, |open| {
+        if open.kind != Kind::Profiles {
+            return E_HANDLE;
+        }
+        if profiles::with(what, work).is_some() {
+            OK
+        } else {
+            E_UNEXPECTED
+        }
+    })
+}
+
+/// Who's watching as it is now (UTF-8 JSON; the crate's documentation has its shape).
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_profiles_set(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(content) = parse_profiles(json) else {
+        return E_INVALIDARG;
+    };
+    on_profiles(handle, "profiles", |view| view.set(content))
+}
+
+/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
+///
+/// # Safety
+/// `key` and `path` point to their lengths' bytes; `path` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_profiles_picture(
+    handle: u64,
+    key: *const u8,
+    key_length: usize,
+    path: *const u8,
+    path_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
+    let Some(key) = key else {
+        return E_POINTER;
+    };
+    let path = path.map(std::path::PathBuf::from);
+    on_profiles(handle, "picture", |view| view.picture(key, path))
+}
+
+/// Puts focus on tile `tile` (0 or more), else on button `button`.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_profiles_focus(handle: u64, tile: i32, button: i32) -> i32 {
+    let at = match (usize::try_from(tile), usize::try_from(button)) {
+        (Ok(i), _) => ProfilesAt::Tile(i),
+        (_, Ok(j)) => ProfilesAt::Button(j),
+        _ => return E_INVALIDARG,
+    };
+    on_profiles(handle, "focus", |view| view.focus(at))
+}
+
+fn parse_profiles(json: &str) -> Option<ProfilesContent> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |v: &Value, key: &str| {
+        v.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let key = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
+    let flag = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let tiles = value
+        .get("tiles")?
+        .as_array()?
+        .iter()
+        .map(|t| ProfileTile {
+            name: string(t, "name"),
+            initial: string(t, "initial"),
+            fill: key(t, "fill"),
+            picture: key(t, "picture"),
+            locked: flag(t, "locked"),
+            add: flag(t, "add"),
+            badge: flag(t, "badge"),
+        })
+        .collect();
+    let buttons = value
+        .get("buttons")?
+        .as_array()?
+        .iter()
+        .map(|b| ProfileButton {
+            label: string(b, "label"),
+            icon: match b.get("icon").and_then(Value::as_str) {
+                Some("pencil") => Some(Icon::Pencil),
+                Some("arrow-left-right") => Some(Icon::ArrowLeftRight),
+                Some("log-out") => Some(Icon::LogOut),
+                Some("check") => Some(Icon::Check),
+                _ => None,
+            },
+        })
+        .collect();
+    Some(ProfilesContent {
+        title: string(&value, "title"),
+        subtitle: string(&value, "subtitle"),
+        subtitle_secondary: flag(&value, "subtitle_secondary"),
+        error: string(&value, "error"),
+        tiles,
+        buttons,
+    })
+}
+
+#[cfg(test)]
+mod profiles_tests {
+    use super::*;
+
+    #[test]
+    fn profiles_json_reads_tiles_and_buttons() {
+        let content = parse_profiles(
+            r#"{"title":"Who's watching?","subtitle":"Signed in as a","tiles":[
+                {"name":"Bale Test","initial":"B","fill":"fill:1","picture":"https://x/a.svg","locked":true},
+                {"name":"Add profile","add":true}],
+                "buttons":[{"label":"Manage profiles","icon":"pencil"},{"label":"Sign out","icon":"log-out"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(content.tiles.len(), 2);
+        assert!(content.tiles[0].locked && content.tiles[1].add);
+        assert_eq!(content.tiles[0].fill.as_deref(), Some("fill:1"));
+        assert_eq!(content.buttons[1].icon, Some(Icon::LogOut));
+        assert!(!content.subtitle_secondary);
+        assert!(parse_profiles("{}").is_none());
     }
 }

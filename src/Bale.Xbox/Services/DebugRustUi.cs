@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 15;
+    private const uint ExpectedAbi = 16;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -56,6 +56,10 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_set(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_set(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_focus(ulong handle, int tile, int button);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice_close(ulong handle);
@@ -87,13 +91,17 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, Grid, Landing, Detail, Settings }
+    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles }
+
+    /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
+    internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
     private Action<LandingEventKind, int, int, string>? _landingEvents;
     private Action<DetailEventKind, int, int, string>? _detailEvents;
     private Action<SettingsEventKind, int, int, string>? _settingsEvents;
+    private Action<ProfilesEventKind, int, int, string>? _profilesEvents;
 
     private DebugRustUi(ulong handle) => _handle = handle;
 
@@ -151,6 +159,47 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         return page;
     }
 
+    /// <summary>Opens Who's watching (empty until <see cref="SetProfiles"/>); null (and logged) when it can't.</summary>
+    internal static DebugRustUi? OpenProfiles(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+        float width, float height, float scale, Action<ProfilesEventKind, int, int, string> events)
+    {
+        var page = OpenPage(PageKind.Profiles, compositor, container, width, height, scale, null);
+        if (page is not null) page._profilesEvents = events;
+        return page;
+    }
+
+    internal void SetProfiles(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("profiles", bale_ui_profiles_set(_handle, text, (nuint)bytes.Length));
+    }
+
+    internal void ProfilesPicture(string key, string? path)
+    {
+        var name = Encoding.UTF8.GetBytes(key);
+        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
+        fixed (byte* k = name)
+        fixed (byte* p = file)
+            Check("profiles picture", bale_ui_profiles_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
+    }
+
+    /// <summary>Focus on tile <paramref name="tile"/> (0 or more), else on button <paramref name="button"/>.</summary>
+    internal void FocusProfiles(int tile, int button) => Check("profiles focus", bale_ui_profiles_focus(_handle, tile, button));
+
+    [UnmanagedCallersOnly]
+    private static void OnProfilesEvent(int kind, int first, int second, byte* text, nuint length)
+    {
+        try
+        {
+            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
+            Current?._profilesEvents?.Invoke((ProfilesEventKind)kind, first, second, value);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust profiles event", ex);
+        }
+    }
+
     private DebugRustUi With(Action<GridEventKind, int, int, string> events)
     {
         _events = events;
@@ -195,6 +244,12 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 fixed (byte* path = assets)
                     hr = bale_ui_settings_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnSettingsEvent, &handle);
+            }
+            else if (kind == PageKind.Profiles)
+            {
+                fixed (byte* path = assets)
+                    hr = bale_ui_profiles_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
+                        &OnProfilesEvent, &handle);
             }
             else if (kind == PageKind.Detail)
             {

@@ -82,6 +82,7 @@
 #   scripts/bale-debug.sh rust-landing [on|off|stats] Home, a library's Recommended and For You drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [on|off|stats]  the top bar's Search drawn by native/bale-ui around a XAML text field (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-profiles [on|off|stats]  Who's watching drawn by native/bale-ui; the page keeps its logic, PIN pad and dialogs (kept across starts, off by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-settings [on|off|stats]  Settings' title, categories and rows drawn by native/bale-ui; the page keeps its logic and panels (kept across starts, off by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-person [on|off|stats]  a person's page opened from the Rust Detail's Cast & Crew drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing, grid or Detail page at rest as Trueline screen JSON
@@ -932,6 +933,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/rust-search"
     else
       curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-search?mode=$2"
+    fi
+    ;;
+  rust-profiles)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-profiles [on|off|stats]' >&2
+      exit 2
+    fi
+    if [[ "${2-stats}" == stats ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/rust-profiles"
+    else
+      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-profiles?mode=$2"
     fi
     ;;
   rust-settings)
