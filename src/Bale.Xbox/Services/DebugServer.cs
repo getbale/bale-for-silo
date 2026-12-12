@@ -141,7 +141,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-search     the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-search?mode=on|off  the top bar's Search drawn by native/bale-ui around a XAML text field (RustSearchPage); kept across starts, off by default
 ///   GET  /rust-profile-editor  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-profile-editor?mode=on|off  New/Edit profile drawn by native/bale-ui (the page keeps its logic, name box, picture, panels and dialogs); kept across starts, off by default
+///   POST /rust-profile-editor?mode=on|off  New/Edit profile and Choose a picture drawn by native/bale-ui (the page keeps its logic, name box, picture, panels and dialogs); kept across starts, off by default
 ///   GET  /rust-signin     the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-signin?mode=on|off  the sign-in server page drawn by native/bale-ui (MainPage keeps its logic and text boxes); kept across starts, off by default
 ///   GET  /rust-profiles   the switch, bale_ui's measurements (JSON), app memory and handles

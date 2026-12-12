@@ -8,6 +8,7 @@
 
 pub mod access;
 pub mod art;
+pub mod avatars;
 pub mod card;
 pub mod detail;
 pub mod detail_page;

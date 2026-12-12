@@ -69,6 +69,9 @@ public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFo
     protected override void OnNavigatedFrom(NavigationEventArgs args)
     {
         _active = false;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         // Only the editor carries the household on.
         if (args.SourcePageType != typeof(ProfileEditorPage)) _household?.Repository.Management.End();
         base.OnNavigatedFrom(args);
@@ -243,7 +246,13 @@ public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFo
         return true;
     }
 
-    public void RestoreFocus() => FocusRetry.Until(Body, () => !_active || (_lastFocus ?? ActivePill()).Focus(FocusState.Programmatic));
+    public void RestoreFocus()
+    {
+#if DEBUG_SERVER
+        if (FocusRust()) return;
+#endif
+        FocusRetry.Until(Body, () => !_active || (_lastFocus ?? ActivePill()).Focus(FocusState.Programmatic));
+    }
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {

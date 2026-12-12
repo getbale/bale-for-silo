@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 17;
+    private const uint ExpectedAbi = 18;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -60,6 +60,10 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_focus(ulong handle, int tile, int button);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_set(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_focus(ulong handle, int pill, int picture, int remember);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
@@ -94,13 +98,16 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn }
+    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
     /// <summary>The sign-in pages' events (ABI 17): a control chosen, focus, a field's place.</summary>
     internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4, Picture = 5 }
+
+    /// <summary>Choose a picture's events (ABI 18): a pill (Shuffle last) or picture chosen, the pictures wanted, focus.</summary>
+    internal enum PicturesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
@@ -109,6 +116,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     private Action<SettingsEventKind, int, int, string>? _settingsEvents;
     private Action<ProfilesEventKind, int, int, string>? _profilesEvents;
     private Action<SignInEventKind, int, int, string>? _signInEvents;
+    private Action<PicturesEventKind, int, int, string>? _picturesEvents;
 
     private DebugRustUi(ulong handle) => _handle = handle;
 
@@ -207,6 +215,47 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         }
     }
 
+    /// <summary>Opens Choose a picture (empty until <see cref="SetPictures"/>); null (and logged) when it can't.</summary>
+    internal static DebugRustUi? OpenPictures(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+        float width, float height, float scale, Action<PicturesEventKind, int, int, string> events)
+    {
+        var page = OpenPage(PageKind.Pictures, compositor, container, width, height, scale, null);
+        if (page is not null) page._picturesEvents = events;
+        return page;
+    }
+
+    internal void SetPictures(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("pictures", bale_ui_pictures_set(_handle, text, (nuint)bytes.Length));
+    }
+
+    internal void PicturesPicture(string key, string? path)
+    {
+        var name = Encoding.UTF8.GetBytes(key);
+        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
+        fixed (byte* k = name)
+        fixed (byte* p = file)
+            Check("pictures picture", bale_ui_pictures_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
+    }
+
+    /// <summary>Focus on picture <paramref name="picture"/> (0 or more), else on pill <paramref name="pill"/>; <paramref name="remember"/> is where Down from the pills lands.</summary>
+    internal void FocusPictures(int pill, int picture, int remember) => Check("pictures focus", bale_ui_pictures_focus(_handle, pill, picture, remember));
+
+    [UnmanagedCallersOnly]
+    private static void OnPicturesEvent(int kind, int first, int second, byte* text, nuint length)
+    {
+        try
+        {
+            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
+            Current?._picturesEvents?.Invoke((PicturesEventKind)kind, first, second, value);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust pictures event", ex);
+        }
+    }
+
     /// <summary>Opens the sign-in page (empty until <see cref="SetSignIn"/>); null (and logged) when it can't.</summary>
     internal static DebugRustUi? OpenSignIn(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SignInEventKind, int, int, string> events)
@@ -289,6 +338,12 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 fixed (byte* path = assets)
                     hr = bale_ui_profiles_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnProfilesEvent, &handle);
+            }
+            else if (kind == PageKind.Pictures)
+            {
+                fixed (byte* path = assets)
+                    hr = bale_ui_pictures_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
+                        &OnPicturesEvent, &handle);
             }
             else if (kind == PageKind.SignIn)
             {

@@ -1,6 +1,7 @@
 //! The Windows backend: Windows.UI.Composition visuals, Direct2D/DirectWrite text and WIC pictures.
 
 pub mod accent;
+pub mod avatars;
 mod card;
 pub mod detail;
 pub mod entry;

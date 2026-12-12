@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 use std::sync::Arc;
+use ui::avatars::{At as PicturesAt, Move as PicturesMove};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::detail::Move as DetailMove;
 use ui::grid::Move;
@@ -18,6 +19,10 @@ use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
 use ui::settings::Move as SettingsMove;
 use ui::signin::Move as SignInMove;
 use ui::win::accent::{AccentData, Paint};
+use ui::win::avatars::{
+    self, AvatarsView, Content as PicturesContent, Event as PicturesEvent, Picture as PictureSlot,
+    Pill as PicturePill, Places as PicturePlaces,
+};
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
     Section as DetailSection, SectionCard, SectionShape, State as DetailState, TitleArtKeys,
@@ -53,7 +58,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 17;
+const ABI_VERSION: u32 = 18;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -79,6 +84,7 @@ enum Kind {
     Settings,
     Profiles,
     SignIn,
+    Pictures,
 }
 
 impl Kind {
@@ -91,6 +97,7 @@ impl Kind {
             Self::Settings => settings::installed(),
             Self::Profiles => profiles::installed(),
             Self::SignIn => signin::installed(),
+            Self::Pictures => avatars::installed(),
         }
     }
 }
@@ -172,6 +179,7 @@ fn close() {
     settings::uninstall();
     profiles::uninstall();
     signin::uninstall();
+    avatars::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -521,6 +529,17 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 ),
                 None => return E_UNEXPECTED,
             },
+            Kind::Pictures => match avatars::with("key", |view| view.input(action)) {
+                Some(moved) => (
+                    moved != PicturesMove::Nothing,
+                    match moved {
+                        PicturesMove::Back => Reply::LeaveBack,
+                        PicturesMove::LeaveUp => Reply::LeaveUp,
+                        _ => Reply::Handled,
+                    },
+                ),
+                None => return E_UNEXPECTED,
+            },
         };
         if changed {
             if open.key_ms.len() == KEY_TIMES {
@@ -588,6 +607,7 @@ common!(DetailView);
 common!(SettingsView);
 common!(ProfilesView);
 common!(SignInView);
+common!(AvatarsView);
 
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
@@ -599,6 +619,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Settings => settings::with(what, |view| work(view)),
         Kind::Profiles => profiles::with(what, |view| work(view)),
         Kind::SignIn => signin::with(what, |view| work(view)),
+        Kind::Pictures => avatars::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -1835,6 +1856,10 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
+            Kind::Pictures => avatars::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
         };
         if done.is_some() { OK } else { E_UNEXPECTED }
     });
@@ -1947,6 +1972,32 @@ fn page_stats(open: &Open) -> Option<Value> {
             "pending_pictures": at.pending,
             "picture_files": at.files,
             "wanted_pictures": at.wanted,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
+    if open.kind == Kind::Pictures {
+        let (at, name, memory, gpu) = avatars::with("stats", |view| {
+            Ok((
+                view.at(),
+                view.focus_name(),
+                view.memory(),
+                view.gpu_memory()?,
+            ))
+        })?;
+        let (pill, picture) = match at {
+            PicturesAt::Pill(i) => (Some(i), None),
+            PicturesAt::Picture(i) => (None, Some(i)),
+        };
+        return Some(json!({
+            "kind": "pictures",
+            "focus_pill": pill,
+            "focus_picture": picture,
+            "focus_name": name,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
@@ -3044,5 +3095,253 @@ mod signin_tests {
         assert!(password.card.is_none());
         assert!(parse_signin(r#"{"items":[{"kind":"what"}]}"#).is_none());
         assert!(parse_signin("{}").is_none());
+    }
+}
+
+/// Opens Choose a picture (ui-pages.md B.2 item 10; ABI 18) in `container`. It shows nothing until
+/// `bale_ui_pictures_set`. `events(kind, first, second, text, length)` on the UI thread: 1 chosen (`first` a pill, Shuffle
+/// last, or -1; `second` a picture or -1); 2 the pictures wanted (`text` a JSON array of keys; answer each with
+/// `bale_ui_pictures_picture`); 3 focus (as 1, `text` its name).
+///
+/// # Safety
+/// As `bale_ui_open`; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_pictures_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(events) = events else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink =
+                    Arc::new(move |event: PicturesEvent| deliver_pictures(handle, events, event));
+                let view = AvatarsView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sink,
+                )?;
+                avatars::install(view);
+                Ok(Kind::Pictures)
+            },
+        )
+    }
+}
+
+fn pictures_place(at: PicturesAt) -> (i32, i32) {
+    let int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
+    match at {
+        PicturesAt::Pill(i) => (int(i), -1),
+        PicturesAt::Picture(i) => (-1, int(i)),
+    }
+}
+
+fn deliver_pictures(handle: u64, events: Events, event: PicturesEvent) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let (kind, (first, second), text) = match event {
+        PicturesEvent::Chosen(at) => (1, pictures_place(at), String::new()),
+        PicturesEvent::Want(keys) => (2, (-1, -1), keys),
+        PicturesEvent::Focus(at, name) => (3, pictures_place(at), name),
+    };
+    events(kind, first, second, text.as_ptr(), text.len());
+}
+
+fn on_pictures(handle: u64, what: &str, work: impl FnOnce(&mut AvatarsView) -> Result<()>) -> i32 {
+    page(handle, what, |open| {
+        if open.kind != Kind::Pictures {
+            return E_HANDLE;
+        }
+        if avatars::with(what, work).is_some() {
+            OK
+        } else {
+            E_UNEXPECTED
+        }
+    })
+}
+
+/// Choose a picture as it is now (UTF-8 JSON; see `parse_pictures`).
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_pictures_set(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(content) = parse_pictures(json) else {
+        return E_INVALIDARG;
+    };
+    on_pictures(handle, "pictures", |view| view.set(content))
+}
+
+/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
+///
+/// # Safety
+/// `key` and `path` point to their lengths' bytes; `path` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_pictures_picture(
+    handle: u64,
+    key: *const u8,
+    key_length: usize,
+    path: *const u8,
+    path_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
+    let Some(key) = key else {
+        return E_POINTER;
+    };
+    let path = path.map(std::path::PathBuf::from);
+    on_pictures(handle, "picture", |view| view.picture(key, path))
+}
+
+/// Puts focus on picture `picture` (0 or more), else on pill `pill`; `remember` (0 or more) is the picture Down from
+/// the pills lands on.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_pictures_focus(
+    handle: u64,
+    pill: i32,
+    picture: i32,
+    remember: i32,
+) -> i32 {
+    let remember = usize::try_from(remember).ok();
+    let at = match (usize::try_from(pill), usize::try_from(picture)) {
+        (_, Ok(i)) => PicturesAt::Picture(i),
+        (Ok(i), _) => PicturesAt::Pill(i),
+        _ => return E_INVALIDARG,
+    };
+    on_pictures(handle, "focus", |view| view.focus(at, remember))
+}
+
+/// `{"title", "pills": [{"label", "active"}], "shuffle": label or null, "pictures": [{"key", "current", "name"}],
+/// "preview": key or null, "name", "placeholder", "mark": ARGB, "mark_ink": ARGB, "places": {"title": [x, y],
+/// "pills": [x, y, width], "lefts": [..], "top", "pitch", "size", "preview": [left, width, size], "bottom", "check"}}`,
+/// places in epx.
+fn parse_pictures(json: &str) -> Option<PicturesContent> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let flag = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
+    let numbers = |v: &Value, key: &str| -> Option<Vec<f32>> {
+        v.get(key)?
+            .as_array()?
+            .iter()
+            .map(|n| n.as_f64().map(|n| n as f32))
+            .collect()
+    };
+    let argb = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+    };
+    let pills = value
+        .get("pills")?
+        .as_array()?
+        .iter()
+        .map(|p| PicturePill {
+            label: string(p, "label"),
+            active: flag(p, "active"),
+        })
+        .collect();
+    let pictures = value
+        .get("pictures")?
+        .as_array()?
+        .iter()
+        .map(|p| PictureSlot {
+            key: string(p, "key"),
+            current: flag(p, "current"),
+            name: string(p, "name"),
+        })
+        .collect();
+    let p = value.get("places")?;
+    let title = numbers(p, "title")?;
+    let row = numbers(p, "pills")?;
+    let preview = numbers(p, "preview")?;
+    let (&[tx, ty], &[px, py, pw], &[vl, vw, vs]) =
+        (title.as_slice(), row.as_slice(), preview.as_slice())
+    else {
+        return None;
+    };
+    let places = PicturePlaces {
+        title: (tx, ty),
+        pills: (px, py, pw),
+        lefts: numbers(p, "lefts")?,
+        top: number(p, "top")?,
+        pitch: number(p, "pitch")?,
+        size: number(p, "size")?,
+        preview: (vl, vw, vs),
+        bottom: number(p, "bottom")?,
+        check: number(p, "check")?,
+    };
+    Some(PicturesContent {
+        title: string(&value, "title"),
+        pills,
+        shuffle: value
+            .get("shuffle")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        pictures,
+        preview: value
+            .get("preview")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        name: string(&value, "name"),
+        placeholder: flag(&value, "placeholder"),
+        mark: argb("mark")?,
+        mark_ink: argb("mark_ink")?,
+        places,
+    })
+}
+
+#[cfg(test)]
+mod pictures_tests {
+    use super::*;
+
+    #[test]
+    fn pictures_json_reads_the_page_and_its_places() {
+        let content = parse_pictures(
+            r#"{"title":"Choose a picture","pills":[{"label":"Faces","active":true},{"label":"Initials"}],
+                "shuffle":"Shuffle","pictures":[{"key":"a","current":true,"name":"Picture 1, current"}],
+                "preview":null,"name":"Name","placeholder":true,"mark":4283383525,"mark_ink":4294967295,
+                "places":{"title":[40,30],"pills":[40,60,300],"lefts":[40,90],"top":90,"pitch":60,"size":44,
+                "preview":[400,100,80],"bottom":250,"check":12}}"#,
+        )
+        .unwrap();
+        assert_eq!(content.pills.len(), 2);
+        assert!(content.pills[0].active && !content.pills[1].active);
+        assert_eq!(content.shuffle.as_deref(), Some("Shuffle"));
+        assert!(content.pictures[0].current);
+        assert_eq!(content.preview, None);
+        assert!(content.placeholder);
+        assert_eq!(content.places.pills, (40.0, 60.0, 300.0));
+        assert_eq!(content.places.preview, (400.0, 100.0, 80.0));
+        assert!(parse_pictures(r#"{"pills":[],"pictures":[]}"#).is_none());
     }
 }
