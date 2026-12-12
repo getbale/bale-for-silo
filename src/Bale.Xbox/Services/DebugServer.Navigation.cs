@@ -24,7 +24,7 @@ internal sealed partial class DebugServer
             RequestDetailEntry item => $"type={DebugNavigationHistory.Identity(item.MediaType)} tmdb={item.TmdbId}",
             string id when e.SourcePageType == typeof(DetailPage) => $"content={DebugNavigationHistory.Identity(id)}",
             _ when e.SourcePageType == typeof(DetailPage) => DetailPage.DebugHistoryParameters(e.Parameter),
-            string root when e.SourcePageType == typeof(BrowsePage) && root is "home" or "foryou" => root,
+            string root when (e.SourcePageType == typeof(BrowsePage) || e.SourcePageType == typeof(RustLandingPage)) && root is "home" or "foryou" => root,
             _ => string.Empty,
         };
         DebugNavigationHistory.Shared.Add("page", $"{page} mode={e.NavigationMode} {parameters}".TrimEnd());
