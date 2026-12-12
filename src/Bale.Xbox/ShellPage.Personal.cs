@@ -37,6 +37,9 @@ public sealed partial class ShellPage
             _ => throw new ArgumentException("Unknown personal list.", nameof(kind)),
         };
         shell._personalReturnToProfile = IsWithin(FocusManager.GetFocusedElement() as DependencyObject, shell.ProfilePanel);
+#if DEBUG_SERVER
+        shell._personalReturnToProfile |= shell.ShellProfileActivating;
+#endif
         shell.ClosePanels();
         shell.Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
     }

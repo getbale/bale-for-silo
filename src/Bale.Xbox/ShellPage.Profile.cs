@@ -110,6 +110,9 @@ public sealed partial class ShellPage
         row.UseSystemFocusVisuals = false;
         row.Content = surface;
         AutomationProperties.SetName(row, label.Text);
+#if DEBUG_SERVER
+        _profilePaint[row] = Paint;
+#endif
         row.GotFocus += (_, _) => Paint(true);
         row.LostFocus += (_, _) => Paint(false);
         Paint(false);
@@ -173,6 +176,14 @@ public sealed partial class ShellPage
 
     private void DismissProfileMenu()
     {
+#if DEBUG_SERVER
+        if (RustShellKeys)
+        {
+            ClosePanels();
+            EnterShell(-1, quiet: true, "profile dismiss");
+            return;
+        }
+#endif
         ClosePanels();
         // TvTopMenuBar.profileFocusRequest suppresses dwell until the viewer leaves the avatar.
         _profileDwellSuppressed = true;

@@ -102,6 +102,14 @@ public sealed partial class ShellPage
 
     internal void FocusRequestsAvatar()
     {
+#if DEBUG_SERVER
+        if (RustShellKeys)
+        {
+            ClosePanels();
+            EnterShell(-1, quiet: true, "requests return");
+            return;
+        }
+#endif
         ClosePanels();
         _profileDwellSuppressed = true;
         _restoringProfileFocus = true;

@@ -146,7 +146,7 @@ public sealed partial class ShellPage
                 // ProfileRow's tree: the pill's Border > Grid [rest icon, focused icon, label].
                 if (row.Visibility != Visibility.Visible || row.Content is not Border { Child: Grid content } pill) continue;
                 if (content.Children.Count < 3 || content.Children[0] is not FrameworkElement glyph || content.Children[2] is not TextBlock label) continue;
-                var focused = row.FocusState != FocusState.Unfocused;
+                var focused = ShellRowFocused(row);
                 if (focused) focusedRow = $"{count} {label.Text}";
                 count++;
                 json.WriteStartObject();

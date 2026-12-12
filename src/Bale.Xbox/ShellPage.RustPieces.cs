@@ -130,7 +130,7 @@ public sealed partial class ShellPage
             ElementCompositionPreview.SetElementChildVisual(host, container);
             _rustPiecesOwner = host;
         }
-        var walk = new PieceWalk(host, _rustHidden, ForYouPanel);
+        var walk = new PieceWalk(host, _rustHidden, ForYouPanel, ShellRowFocused);
         foreach (var root in roots) walk.Visit(root, null, 1, column: Array.IndexOf(roots, root));
         _rustPieces.Set(walk.Json());
         _rustPieces.Menu = name;
@@ -166,7 +166,7 @@ public sealed partial class ShellPage
     }
 
     /// <summary>The XAML under a menu's panels, in paint order, as pieces in the host's epx.</summary>
-    private sealed class PieceWalk(UIElement host, HashSet<UIElement> hidden, UIElement motion)
+    private sealed class PieceWalk(UIElement host, HashSet<UIElement> hidden, UIElement motion, Func<Control, bool> isFocused)
     {
         private readonly MemoryStream _stream = new();
         private Utf8JsonWriter? _json;
@@ -255,7 +255,7 @@ public sealed partial class ShellPage
                     break;
                 case Button button:
                     var label = FirstText(button);
-                    if (button.FocusState != FocusState.Unfocused) _focused = $"column {column} row {_rows.Count(r => r.StartsWith($"{column}:", StringComparison.Ordinal))} {label}";
+                    if (isFocused(button)) _focused = $"column {column} row {_rows.Count(r => r.StartsWith($"{column}:", StringComparison.Ordinal))} {label}";
                     _rows.Add($"{column}:{label}");
                     break;
                 case Border border:

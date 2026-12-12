@@ -87,6 +87,10 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     /// </summary>
     private void OnTopBarGettingFocus(UIElement sender, GettingFocusEventArgs args)
     {
+#if DEBUG_SERVER
+        // The Rust bar's host takes focus itself and enters the model on the selected tab (OnShellHostFocus).
+        if (RustShellKeys) return;
+#endif
         try
         {
             if (ContentFrame.Content is CatalogGridPage { IsAlphabetOpen: true })
@@ -111,6 +115,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     /// <summary>Move through the ordered group and profile, stopping at either end (TB-8).</summary>
     private void OnTopBarPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+#if DEBUG_SERVER
+        if (RustShellOwnsKeys(e.OriginalSource)) return;
+#endif
         var left = e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.GamepadDPadLeft or Windows.System.VirtualKey.GamepadLeftThumbstickLeft;
         var right = e.Key is Windows.System.VirtualKey.Right or Windows.System.VirtualKey.GamepadDPadRight or Windows.System.VirtualKey.GamepadLeftThumbstickRight;
         var up = e.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.GamepadDPadUp or Windows.System.VirtualKey.GamepadLeftThumbstickUp;
@@ -450,14 +457,14 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         if (ContentFrame.Content is RustSearchPage)
         {
             Select(HomeTab);
-            ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
+            FocusHomeTab();
             return true;
         }
         if (ContentFrame.Content is RustLandingPage { HasFocus: true })
         {
             if (!_searchSelected && _selected == HomeTab) return false;
             Select(HomeTab);
-            ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
+            FocusHomeTab();
             return true;
         }
 #endif
@@ -472,7 +479,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         if (_searchSelected || _selected != HomeTab)
         {
             Select(HomeTab);
-            ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
+            FocusHomeTab();
             return true;
         }
 
@@ -582,8 +589,22 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 #endif
         typeof(SearchPage);
 
-    internal bool FocusSelectedTab() =>
-        CurrentTabButton?.Focus(FocusState.Programmatic) == true;
+    internal bool FocusSelectedTab()
+    {
+#if DEBUG_SERVER
+        if (EnterShell(CurrentAnchor, quiet: false, "selected tab")) return true;
+#endif
+        return CurrentTabButton?.Focus(FocusState.Programmatic) == true;
+    }
+
+    /// <summary>Back's way to Home's tab: the button, or the Rust bar's model under rust-shell.</summary>
+    private void FocusHomeTab()
+    {
+#if DEBUG_SERVER
+        if (EnterShell(AnchorIndex(HomeTab), quiet: false, "home tab")) return;
+#endif
+        ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
+    }
 
     /// <summary>The library a tab shows: the persisted choice, else the first by server sort order (guide §3.1).</summary>
     private static UserLibrary ScopeFor(LibraryTab tab)
@@ -627,6 +648,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         _forYouMenu.Close();
         ProfilePanel.Visibility = Visibility.Collapsed;
         UpdateTopBarFocus();
+#if DEBUG_SERVER
+        ShellPanelsClosed();
+#endif
     }
 
     /// <summary>Close panels when focus leaves the bar and refresh the bar visuals.</summary>

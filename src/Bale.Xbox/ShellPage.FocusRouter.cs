@@ -32,6 +32,9 @@ public sealed partial class ShellPage
 
     internal FocusRoute? RouteGridFocus(DependencyObject? source, XamlFocusRouter.Input input)
     {
+#if DEBUG_SERVER
+        if (RustShellOwnsKeys(source)) return null;
+#endif
         // The shell still owns its bar and dropdowns. The binding is an exit from the nested grid.
         var tab = new XamlFocusRouter.Binding(new("shell-tab", 1), _ => null, (_, _, _) => FocusSelectedTab());
         return ContentFrame.Content switch
@@ -67,6 +70,11 @@ public sealed partial class ShellPage
         var tabs = _tabs.Select(ButtonFor).OfType<Control>();
         var topBar = XamlFocusRouter.Controls(FocusMap.TopBar, [.. tabs, AvatarButton],
             selected: CurrentTabButton);
+#if DEBUG_SERVER
+        // Under rust-shell the bar's keys are the model's, and entering the bar goes through it.
+        if (RustShellOwnsKeys(source)) return null;
+        if (RustShellKeys) topBar = ShellRouterBar();
+#endif
         var menuAnchor = FocusManager.GetFocusedElement() as Control;
         var canEnterMenu = ReferenceEquals(menuAnchor, AvatarButton) ||
             menuAnchor?.DataContext is TabView { LibraryTab.Libraries.Count: > 0 } or TabView { Page: "foryou" };
@@ -118,7 +126,7 @@ public sealed partial class ShellPage
         if (result?.Kind == FocusRouteKind.Home && _rootTabs.Count > 0)
         {
             Select(HomeTab);
-            ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
+            FocusHomeTab();
         }
         // Calendar and Search also consume directions while focus is on a non-item inside their content.
         return result ?? ((calendar is not null && IsWithin(source, calendar)) || (search is not null && IsWithin(source, search))

@@ -28,6 +28,14 @@ public sealed partial class ShellPage
         _cascadeFollow.Tick += (_, _) =>
         {
             _cascadeFollow.Stop();
+#if DEBUG_SERVER
+            if (ShellLibraryRow() is { } shellRow)
+            {
+                AnchorLibraryFlyout(shellRow);
+                SyncShellRows();
+                return;
+            }
+#endif
             if (FocusManager.GetFocusedElement() is Control row && IsWithin(row, LibraryRows))
                 AnchorLibraryFlyout(row);
         };
@@ -345,6 +353,13 @@ public sealed partial class ShellPage
 
     private void FocusAfterCascadeDismiss(Control? anchor)
     {
+#if DEBUG_SERVER
+        if (RustShellKeys && anchor?.DataContext is TabView anchorTab && AnchorIndex(anchorTab) is >= 0 and var anchorIndex)
+        {
+            EnterShell(anchorIndex, quiet: true, "cascade dismiss");
+            return;
+        }
+#endif
         // TvShellFocusState.kt closePanelOntoAnchor: callers focus the anchor *before* collapsing the
         // panel, or XAML hands focus from the collapsed panel to the first bar control (Home).
         // TvTopMenuBar.kt: the focus used to close a cascade must not immediately dwell-open it again.

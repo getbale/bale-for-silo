@@ -1437,6 +1437,9 @@ internal sealed partial class DebugServer
         {
             return "nothing focused";
         }
+#if DEBUG_SERVER
+        if (element.Name == "RustShellFocus" && ShellPage.Current?.RustShellFocusText() is { } shell) return shell;
+#endif
 
         var name = AutomationProperties.GetName(element);
         return $"{Describe(element)} text=\"{TextOf(element, 6, visibleOnly: true)}\""

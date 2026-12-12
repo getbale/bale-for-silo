@@ -58,13 +58,17 @@ public sealed partial class ShellPage
             ElementCompositionPreview.SetElementChildVisual(_rustBarHost, container);
         }
         SetXamlBarShown(false);
+        EnsureRustKeys();
         _rustBar.Set(RustBarJson(_rustBarHost!));
-        var focusedTab = _tabs.FindIndex(t => ButtonFor(t) is { } b && b.FocusState != FocusState.Unfocused);
+        var focusedTab = ShellBarFocus() is { Tab: { } shellTab }
+            ? _tabs.FindIndex(t => t.Destination == shellTab)
+            : _tabs.FindIndex(t => ButtonFor(t) is { } b && b.FocusState != FocusState.Unfocused);
         _rustBar.Tabs = $"{_tabs.Count}, focused {(focusedTab < 0 ? "none" : $"{focusedTab} {_tabs[focusedTab].Title}")}";
     }
 
     private void CloseRustBar()
     {
+        CloseRustKeys();
         if (_rustBar is null && _rustBarHost is null) return;
         _rustBar?.Dispose();
         _rustBar = null;

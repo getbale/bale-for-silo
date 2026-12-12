@@ -97,9 +97,12 @@ public sealed partial class ShellPage
     {
         // TB-7 uses logical menu state. An exiting panel may still be visible during its own fade.
         bool inBar = IsWithin(focused, TopBar);
+        var focusedTab = inBar && focused is Control { DataContext: TabView view } ? view.Destination : (TopBarTab?)null;
+#if DEBUG_SERVER
+        if (ShellBarFocus() is { } shell) (inBar, focusedTab) = shell;
+#endif
         bool barFocused = inBar || _libraryMenu.IsOpen || _forYouMenu.IsOpen
             || ProfilePanel.Visibility == Visibility.Visible;
-        var focusedTab = inBar && focused is Control { DataContext: TabView view } ? view.Destination : (TopBarTab?)null;
         return TopBarTabState.Resolve(item.Destination, CurrentTab?.Destination, focusedTab, barFocused);
     }
 
