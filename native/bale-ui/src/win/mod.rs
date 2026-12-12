@@ -17,6 +17,7 @@ mod rows;
 pub mod sample;
 mod search;
 pub mod settings;
+pub mod signin;
 mod slot;
 mod system;
 mod text;

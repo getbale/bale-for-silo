@@ -147,6 +147,9 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     protected override void OnNavigatedFrom(NavigationEventArgs args)
     {
         _active = false;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         StopConnectionWork();
         _keyboard.Detach();
         base.OnNavigatedFrom(args);
@@ -482,6 +485,9 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     public void RestoreFocus()
     {
         if (HttpPrompt.IsOpen || !_active) return;
+#if DEBUG_SERVER
+        if (ServerPanel.Visibility == Visibility.Visible && FocusRust()) return;
+#endif
         if (ServerPanel.Visibility == Visibility.Visible)
             FocusRetry.Until(ServerPanel, () => !_active || HttpPrompt.IsOpen || ServerPanel.Visibility != Visibility.Visible || ServerBox.Focus(FocusState.Programmatic));
         else if (PasswordOpen)

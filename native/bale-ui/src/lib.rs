@@ -24,6 +24,7 @@ pub mod profiles;
 pub mod queue;
 pub mod rail;
 pub mod settings;
+pub mod signin;
 pub mod stack;
 pub mod trueline;
 #[cfg(windows)]

@@ -16,6 +16,7 @@ use ui::landing::Move as LandingMove;
 use ui::log;
 use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
 use ui::settings::Move as SettingsMove;
+use ui::signin::Move as SignInMove;
 use ui::win::accent::{AccentData, Paint};
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
@@ -38,6 +39,11 @@ use ui::win::settings::{
     self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
     Look, Position, Row as SettingsRow, SettingsView,
 };
+use ui::win::signin::{
+    self, Button as SignInButton, Card as SignInCard, Content as SignInContent,
+    Event as SignInEvent, Gap as SignInGap, Ink as SignInInk, Item as SignInItem,
+    Placed as SignInPlaced, SignInView, Width as SignInWidth,
+};
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface, Result};
@@ -46,7 +52,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 16;
+const ABI_VERSION: u32 = 17;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -71,6 +77,7 @@ enum Kind {
     Detail,
     Settings,
     Profiles,
+    SignIn,
 }
 
 impl Kind {
@@ -82,6 +89,7 @@ impl Kind {
             Self::Detail => detail::installed(),
             Self::Settings => settings::installed(),
             Self::Profiles => profiles::installed(),
+            Self::SignIn => signin::installed(),
         }
     }
 }
@@ -162,6 +170,7 @@ fn close() {
     detail::uninstall();
     settings::uninstall();
     profiles::uninstall();
+    signin::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -500,6 +509,17 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 ),
                 None => return E_UNEXPECTED,
             },
+            Kind::SignIn => match signin::with("key", |view| view.input(action)) {
+                Some(moved) => (
+                    moved != SignInMove::Nothing,
+                    match moved {
+                        SignInMove::Back => Reply::LeaveBack,
+                        SignInMove::LeaveUp => Reply::LeaveUp,
+                        _ => Reply::Handled,
+                    },
+                ),
+                None => return E_UNEXPECTED,
+            },
         };
         if changed {
             if open.key_ms.len() == KEY_TIMES {
@@ -566,6 +586,7 @@ common!(LandingView);
 common!(DetailView);
 common!(SettingsView);
 common!(ProfilesView);
+common!(SignInView);
 
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
@@ -576,6 +597,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Detail => detail::with(what, |view| work(view)),
         Kind::Settings => settings::with(what, |view| work(view)),
         Kind::Profiles => profiles::with(what, |view| work(view)),
+        Kind::SignIn => signin::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -1808,6 +1830,10 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
+            Kind::SignIn => signin::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
         };
         if done.is_some() { OK } else { E_UNEXPECTED }
     });
@@ -1920,6 +1946,28 @@ fn page_stats(open: &Open) -> Option<Value> {
             "pending_pictures": at.pending,
             "picture_files": at.files,
             "wanted_pictures": at.wanted,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
+    if open.kind == Kind::SignIn {
+        let (focused, items, memory, gpu) = signin::with("stats", |view| {
+            Ok((
+                view.focused(),
+                view.items(),
+                view.memory(),
+                view.gpu_memory()?,
+            ))
+        })?;
+        return Some(json!({
+            "kind": "signin",
+            "items": items,
+            "focus_item": focused.map(|f| f.0),
+            "focus_index": focused.map(|f| f.1),
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
@@ -2701,5 +2749,216 @@ mod profiles_tests {
         assert_eq!(content.buttons[1].icon, Some(Icon::LogOut));
         assert!(!content.subtitle_secondary);
         assert!(parse_profiles("{}").is_none());
+    }
+}
+
+/// Opens the sign-in pages (ui-pages.md B.2 item 9; ABI 17) in `container`. It shows nothing until
+/// `bale_ui_signin_set`. `events(kind, first, second, text, length)` on the UI thread: 1 chosen (`first` the item,
+/// `second` the control in a button row, else 0); 3 focus (the same, `text` its name); 4 a field's place (`first` the
+/// item, `text` a JSON array `[x, y, width, height]` in the host's units).
+///
+/// # Safety
+/// As `bale_ui_open`; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_signin_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(events) = events else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink =
+                    Arc::new(move |event: SignInEvent| deliver_signin(handle, events, event));
+                let view = SignInView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sink,
+                )?;
+                signin::install(view);
+                Ok(Kind::SignIn)
+            },
+        )
+    }
+}
+
+fn deliver_signin(handle: u64, events: Events, event: SignInEvent) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let int = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    let (kind, first, second, text) = match event {
+        SignInEvent::Chosen(item, index) => (1, int(item), int(index), String::new()),
+        SignInEvent::Focus(item, index, name) => (3, int(item), int(index), name),
+        SignInEvent::Field(item, r) => (
+            4,
+            int(item),
+            0,
+            format!("[{},{},{},{}]", r[0], r[1], r[2], r[3]),
+        ),
+    };
+    events(kind, first, second, text.as_ptr(), text.len());
+}
+
+fn on_signin(handle: u64, what: &str, work: impl FnOnce(&mut SignInView) -> Result<()>) -> i32 {
+    page(handle, what, |open| {
+        if open.kind != Kind::SignIn {
+            return E_HANDLE;
+        }
+        if signin::with(what, work).is_some() {
+            OK
+        } else {
+            E_UNEXPECTED
+        }
+    })
+}
+
+/// The sign-in page as it is now (UTF-8 JSON; `parse_signin` reads it).
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_signin_set(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(content) = parse_signin(json) else {
+        return E_INVALIDARG;
+    };
+    on_signin(handle, "signin", |view| view.set(content))
+}
+
+/// Puts focus on item `item`'s control `index`.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_signin_focus(handle: u64, item: i32, index: i32) -> i32 {
+    let (Ok(item), Ok(index)) = (usize::try_from(item), usize::try_from(index)) else {
+        return E_INVALIDARG;
+    };
+    on_signin(handle, "focus", |view| view.focus(item, index))
+}
+
+/// `{"items":[{"kind":"title|text|field|buttons|header|row", "gap":"s|m|l", ...}], "card":{"title","text"}}`.
+fn parse_signin(json: &str) -> Option<SignInContent> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |v: &Value, key: &str| {
+        v.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut items = Vec::new();
+    for v in value.get("items")?.as_array()? {
+        let item = match v.get("kind")?.as_str()? {
+            "title" => SignInItem::Title(string(v, "text")),
+            "text" => SignInItem::Text {
+                text: string(v, "text"),
+                ink: match v.get("ink").and_then(Value::as_str) {
+                    Some("tertiary") => SignInInk::Tertiary,
+                    Some("quaternary") => SignInInk::Quaternary,
+                    Some("destructive") => SignInInk::Destructive,
+                    _ => SignInInk::Secondary,
+                },
+            },
+            "field" => SignInItem::Field {
+                name: string(v, "name"),
+                width: match v.get("width").and_then(Value::as_str) {
+                    Some("password") => SignInWidth::Password,
+                    Some("port") => SignInWidth::Port,
+                    _ => SignInWidth::Column,
+                },
+            },
+            "buttons" => SignInItem::Buttons(
+                v.get("buttons")?
+                    .as_array()?
+                    .iter()
+                    .map(|b| SignInButton {
+                        label: string(b, "label"),
+                        ready: b.get("ready").and_then(Value::as_bool).unwrap_or(true),
+                    })
+                    .collect(),
+            ),
+            "header" => SignInItem::Header(string(v, "text")),
+            "row" => SignInItem::Row {
+                name: string(v, "name"),
+                value: string(v, "value"),
+            },
+            _ => return None,
+        };
+        let gap = match v.get("gap").and_then(Value::as_str) {
+            Some("s") => SignInGap::S,
+            Some("m") => SignInGap::M,
+            Some("l") => SignInGap::L,
+            _ => SignInGap::None,
+        };
+        items.push(SignInPlaced { item, gap });
+    }
+    let card = value
+        .get("card")
+        .filter(|c| c.is_object())
+        .map(|c| SignInCard {
+            title: string(c, "title"),
+            text: string(c, "text"),
+        });
+    Some(SignInContent { items, card })
+}
+
+#[cfg(test)]
+mod signin_tests {
+    use super::*;
+
+    #[test]
+    fn signin_json_reads_items_and_card() {
+        let content = parse_signin(
+            r#"{"items":[{"kind":"title","text":"Connect to your server"},
+                {"kind":"text","text":"Type","gap":"s"},
+                {"kind":"field","name":"Server address","gap":"l"},
+                {"kind":"buttons","gap":"l","buttons":[{"label":"Connect","ready":false},{"label":"Advanced"}]},
+                {"kind":"header","text":"FOUND NEARBY","gap":"l"},
+                {"kind":"row","name":"Home","value":"a:1","gap":"s"}],
+                "card":{"title":"Easier with a phone","text":"Open Silo"}}"#,
+        )
+        .unwrap();
+        assert_eq!(content.items.len(), 6);
+        assert_eq!(content.items[2].gap, SignInGap::L);
+        assert_eq!(
+            content.items[3].item,
+            SignInItem::Buttons(vec![
+                SignInButton {
+                    label: "Connect".into(),
+                    ready: false
+                },
+                SignInButton {
+                    label: "Advanced".into(),
+                    ready: true
+                }
+            ])
+        );
+        assert!(content.card.is_some());
+        assert!(parse_signin(r#"{"items":[{"kind":"what"}]}"#).is_none());
+        assert!(parse_signin("{}").is_none());
     }
 }

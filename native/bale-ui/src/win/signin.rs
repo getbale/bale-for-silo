@@ -1,0 +1,729 @@
+//! The sign-in pages (ui-pages.md B.2 item 9; MainPage.LayoutV2.cs), drawn for a host that keeps every decision: a
+//! column on the content edge, vertically centred between the top bar and the safe bottom (a title, lines of text,
+//! text fields, button rows, a caption and rows), and the card over the last three poster slots. The text fields stay
+//! the host's own: the page leaves their place empty and reports it, and the host lays its text box over it. The host
+//! sends the page as JSON. Events: a control chosen, focus, a field's place.
+
+use std::sync::Arc;
+
+use windows::UI::Composition::{Compositor, ContainerVisual};
+use windows_core::Result;
+use windows_numerics::Vector2;
+
+use super::gfx::{Drawn, Graphics, point};
+use super::system::{GpuMemory, Memory, UiThread};
+use super::text::{Font, Text};
+use crate::icon::Icon;
+use crate::input::Action;
+use crate::layout::{Layout, TextSize, XBOX, color, scale_for};
+use crate::log;
+use crate::signin::{Column, Move};
+use crate::trueline::{Item as Part, Rect, Screen};
+
+super::slot::page_slot!(SignInView);
+
+const TERTIARY: u32 = 0xFFC8_CCD2;
+const DESTRUCTIVE_ON_DARK: u32 = 0xFFFF_6B78;
+/// The buttons' rest fill and the rows' (ui-tokens pill and rest fills).
+const BUTTON_FILL: f32 = 0.10;
+const ROW_FILL: f32 = 0.06;
+/// A focused row's value and chevron (PillChrome.FocusedValue).
+const FOCUSED_VALUE: u32 = 0xFF55_5555;
+/// A button that can't act yet.
+const NOT_READY: f32 = 0.4;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Gap {
+    #[default]
+    None,
+    S,
+    M,
+    L,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ink {
+    #[default]
+    Secondary,
+    Tertiary,
+    Quaternary,
+    Destructive,
+}
+
+/// How wide a field is (SignInLayout).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Width {
+    #[default]
+    Column,
+    /// The column less the reveal button and S.
+    Password,
+    /// Two poster slots.
+    Port,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Button {
+    pub label: String,
+    pub ready: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item {
+    Title(String),
+    Text {
+        text: String,
+        ink: Ink,
+    },
+    /// The host's text field; `name` is what Narrator says.
+    Field {
+        name: String,
+        width: Width,
+    },
+    Buttons(Vec<Button>),
+    /// A caption over rows (FOUND NEARBY).
+    Header(String),
+    Row {
+        name: String,
+        value: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub item: Item,
+    pub gap: Gap,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Card {
+    pub title: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Content {
+    pub items: Vec<Placed>,
+    pub card: Option<Card>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// Select on an item's control (`index` inside a button row, else 0).
+    Chosen(usize, usize),
+    /// Focus moved to an item's control; its name for Narrator.
+    Focus(usize, usize, String),
+    /// Where a field is, in epx: x, y, width, height.
+    Field(usize, [f32; 4]),
+}
+
+/// A drawn part for Trueline: id, kind, name, pixels.
+type Mark = (String, &'static str, String, [f32; 4]);
+
+pub struct SignInView {
+    gfx: Graphics,
+    ui: UiThread,
+    events: Arc<dyn Fn(Event) + Send + Sync>,
+    root: ContainerVisual,
+    window: (f32, f32),
+    content: Content,
+    model: Column,
+    /// Each focus row's item.
+    row_items: Vec<usize>,
+    active: bool,
+    rebuilding: bool,
+    _drawn: Vec<Drawn>,
+    marks: Vec<Mark>,
+    /// The fields' places as last reported.
+    fields: Vec<(usize, [f32; 4])>,
+}
+
+impl SignInView {
+    pub fn new(
+        compositor: &Compositor,
+        root: &ContainerVisual,
+        window: (f32, f32),
+        fonts: &std::path::Path,
+        ui: UiThread,
+        events: Arc<dyn Fn(Event) + Send + Sync>,
+    ) -> Result<Self> {
+        Ok(Self {
+            gfx: Graphics::new(compositor, fonts)?,
+            ui,
+            events,
+            root: root.clone(),
+            window,
+            content: Content::default(),
+            model: Column::default(),
+            row_items: Vec::new(),
+            active: true,
+            rebuilding: false,
+            _drawn: Vec::new(),
+            marks: Vec::new(),
+            fields: Vec::new(),
+        })
+    }
+
+    fn send(&self, event: Event) {
+        let events = self.events.clone();
+        self.ui.post(move || events(event));
+    }
+
+    /// The page as it is now; focus keeps its row and place as far as they still exist.
+    pub fn set(&mut self, content: Content) -> Result<()> {
+        if content == self.content {
+            return Ok(());
+        }
+        let before = self.focused();
+        self.content = content;
+        self.row_items.clear();
+        let mut rows = Vec::new();
+        for (k, placed) in self.content.items.iter().enumerate() {
+            let count = match &placed.item {
+                Item::Field { .. } | Item::Row { .. } => 1,
+                Item::Buttons(buttons) => buttons.len(),
+                _ => 0,
+            };
+            if count > 0 {
+                self.row_items.push(k);
+                rows.push(count);
+            }
+        }
+        self.model.set(rows);
+        self.draw()?;
+        if self.focused() != before {
+            self.tell();
+        }
+        Ok(())
+    }
+
+    /// The focused (item, index).
+    pub fn focused(&self) -> Option<(usize, usize)> {
+        let (row, index) = self.model.at();
+        self.row_items.get(row).map(|&item| (item, index))
+    }
+
+    /// Puts focus on an item's control.
+    pub fn focus(&mut self, item: usize, index: usize) -> Result<()> {
+        if let Some(row) = self.row_items.iter().position(|&k| k == item)
+            && self.model.focus(row, index)
+        {
+            self.draw()?;
+            self.tell();
+        }
+        Ok(())
+    }
+
+    pub fn input(&mut self, action: Action) -> Result<Move> {
+        let moved = self.model.apply(action);
+        match moved {
+            Move::Moved => {
+                self.draw()?;
+                self.tell();
+            }
+            Move::Chosen(row, index) => {
+                if let Some(&item) = self.row_items.get(row) {
+                    self.send(Event::Chosen(item, index));
+                }
+            }
+            _ => {}
+        }
+        Ok(moved)
+    }
+
+    fn tell(&self) {
+        let Some((item, index)) = self.focused() else {
+            return;
+        };
+        let name = match &self.content.items[item].item {
+            Item::Field { name, .. } => name.clone(),
+            Item::Buttons(buttons) => buttons
+                .get(index)
+                .map(|b| b.label.clone())
+                .unwrap_or_default(),
+            Item::Row { name, value } => format!("{name}, {value}"),
+            _ => String::new(),
+        };
+        self.send(Event::Focus(item, index, name));
+    }
+
+    pub fn set_active(&mut self, active: bool) -> Result<()> {
+        if active != self.active {
+            self.active = active;
+            self.draw()?;
+        }
+        Ok(())
+    }
+
+    pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
+        if window != self.window {
+            self.window = window;
+            self.draw()?;
+        }
+        Ok(())
+    }
+
+    pub fn set_accent(&mut self, argb: u32) -> Result<()> {
+        let _ = self.gfx.accent.set(argb);
+        Ok(())
+    }
+
+    pub fn check_device(&mut self) {
+        self.recover();
+    }
+
+    pub fn trim(&self) {
+        self.gfx.trim();
+    }
+
+    pub fn memory(&self) -> Memory {
+        self.gfx.memory()
+    }
+
+    pub fn gpu_memory(&self) -> Result<GpuMemory> {
+        self.gfx.gpu_memory()
+    }
+
+    pub fn items(&self) -> usize {
+        self.content.items.len()
+    }
+
+    pub fn rebuild(&mut self) -> Result<()> {
+        self.rebuilding = false;
+        self.root.Children()?.RemoveAll()?;
+        self.gfx.recreate_device()?;
+        self.draw()
+    }
+
+    fn recover(&mut self) {
+        if !self.rebuilding && self.gfx.is_lost() {
+            log::write("graphics device lost: rebuilding sign-in");
+            self.rebuilding = true;
+            self.ui.post_idle(|| {
+                with("rebuild", SignInView::rebuild);
+            });
+        }
+    }
+
+    /// A wrapped block of text at most `max` wide, its lines narrowed until about equal without adding one (the
+    /// design's balanced wrapping, MainPage.Balance).
+    fn wrapped(
+        &self,
+        text: &str,
+        font: Font,
+        style: TextSize,
+        ink: u32,
+        max: f32,
+        scale: f32,
+    ) -> Result<Drawn> {
+        let px = |epx: f32| (epx * scale).round();
+        let at = |width: f32| Text {
+            text,
+            font,
+            size: style.size * scale,
+            line: px(style.line),
+            color: ink,
+            max_width: width.max(1.0),
+            max_lines: 8,
+            spacing: 0.0,
+        };
+        let height = self.gfx.text_height(&at(max))?;
+        let mut width = max;
+        if height > px(style.line) + 1.0 {
+            let (mut low, mut high) = (max / 2.0, max);
+            while high - low > 1.0 {
+                let middle = (low + high) / 2.0;
+                if self.gfx.text_height(&at(middle))? <= height {
+                    high = middle;
+                } else {
+                    low = middle;
+                }
+            }
+            width = high.ceil();
+        }
+        self.gfx.text(&at(width))
+    }
+
+    /// Draws the whole page again: it is small, and changes only on a key or a new state.
+    fn draw(&mut self) -> Result<()> {
+        self.root.Children()?.RemoveAll()?;
+        self.marks.clear();
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let px = |epx: f32| (epx * scale).round();
+        let u = layout.platform.height / 270.0;
+        let root = self.root.Children()?;
+        let mut drawn = Vec::new();
+        let slots = |n: f32| (n - 1.0) * layout.poster.pitch + layout.poster.width;
+        let column_w = slots(4.0);
+        let gap = |g: Gap| match g {
+            Gap::None => 0.0,
+            Gap::S => layout.gap_s,
+            Gap::M => layout.gap_m,
+            Gap::L => layout.gap_l,
+        };
+        let focus = if self.active { self.focused() } else { None };
+        let reach = px(layout.focus_reach);
+        let height = px(layout.button_height);
+
+        // The column, built top down at 0, then moved to its centred place.
+        let block = self.gfx.compositor.CreateContainerVisual()?;
+        let in_block = block.Children()?;
+        let mut y = 0.0_f32;
+        let mut fields = Vec::new();
+        let mut marks = Vec::new();
+        for (k, placed) in self.content.items.iter().enumerate() {
+            y += px(gap(placed.gap));
+            match &placed.item {
+                Item::Title(text) => {
+                    let title = self.wrapped(
+                        text,
+                        Font::Bold,
+                        layout.page_title,
+                        color::PRIMARY,
+                        px(column_w),
+                        scale,
+                    )?;
+                    title.place(0.0, y)?;
+                    in_block.InsertAtTop(&title.visual)?;
+                    let r = title.rect()?;
+                    marks.push((format!("item{k}"), "text", "page title".to_owned(), r));
+                    y += r[3].max(px(layout.page_title.line));
+                    drawn.push(title);
+                }
+                Item::Text { text, ink } => {
+                    let ink = match ink {
+                        Ink::Secondary => color::SECONDARY,
+                        Ink::Tertiary => TERTIARY,
+                        Ink::Quaternary => color::QUATERNARY,
+                        Ink::Destructive => DESTRUCTIVE_ON_DARK,
+                    };
+                    let line =
+                        self.wrapped(text, Font::Regular, layout.body, ink, px(column_w), scale)?;
+                    line.place(0.0, y)?;
+                    in_block.InsertAtTop(&line.visual)?;
+                    let r = line.rect()?;
+                    marks.push((format!("item{k}"), "text", "text".to_owned(), r));
+                    y += r[3].max(px(layout.body.line));
+                    drawn.push(line);
+                }
+                Item::Field { name, width } => {
+                    let w = match width {
+                        Width::Column => column_w,
+                        Width::Password => column_w - layout.gap_s - layout.button_height,
+                        Width::Port => slots(2.0),
+                    };
+                    // The host's text box draws the pill and its ring here.
+                    fields.push((k, [0.0, y, px(w), height]));
+                    marks.push((
+                        format!("item{k}"),
+                        "field",
+                        name.clone(),
+                        [0.0, y, px(w), height],
+                    ));
+                    y += height;
+                }
+                Item::Buttons(buttons) => {
+                    let pad = px(layout.gap_m);
+                    let mut x = 0.0;
+                    for (j, button) in buttons.iter().enumerate() {
+                        let focused = focus == Some((k, j));
+                        let ink = if focused {
+                            color::FILL_FOCUSED_TEXT
+                        } else {
+                            color::PRIMARY
+                        };
+                        let label = self.gfx.text(&Text {
+                            text: &button.label,
+                            font: Font::Semibold,
+                            size: layout.body.size * scale,
+                            line: px(layout.body.line),
+                            color: ink,
+                            max_width: px(column_w),
+                            max_lines: 1,
+                            spacing: 0.0,
+                        })?;
+                        let w = pad + label.rect()?[2] + pad;
+                        // A button that doesn't fit wraps to a line of its own (FlowRow).
+                        if x > 0.0 && x + w > px(column_w) {
+                            x = 0.0;
+                            y += height + px(layout.gap_m);
+                        }
+                        let pill = self.gfx.compositor.CreateContainerVisual()?;
+                        pill.SetOffset(point(x, y))?;
+                        pill.SetSize(Vector2 { X: w, Y: height })?;
+                        if !button.ready {
+                            pill.SetOpacity(NOT_READY)?;
+                        }
+                        let fill = if focused {
+                            color::FILL_FOCUSED
+                        } else {
+                            color::with_alpha(color::PRIMARY, BUTTON_FILL)
+                        };
+                        let plate = self.gfx.fill(fill, w, height)?;
+                        plate.SetClip(&self.gfx.rounded_clip(w, height, height / 2.0)?)?;
+                        pill.Children()?.InsertAtTop(&plate)?;
+                        if focused {
+                            let outline = self.gfx.outline(
+                                w + 2.0 * reach,
+                                height + 2.0 * reach,
+                                height / 2.0 + reach,
+                                px(layout.focus_line),
+                            )?;
+                            outline.SetOffset(point(-reach, -reach))?;
+                            pill.Children()?.InsertAtTop(&outline)?;
+                        }
+                        let ly =
+                            ((height - px(layout.body.line)) / 2.0).round() - px(layout.label_lift);
+                        label.place(pad, ly)?;
+                        pill.Children()?.InsertAtTop(&label.visual)?;
+                        in_block.InsertAtTop(&pill)?;
+                        marks.push((
+                            format!("item{k}-{j}"),
+                            "button",
+                            button.label.clone(),
+                            [x, y, w, height],
+                        ));
+                        drawn.push(label);
+                        x += w + px(layout.gap_m);
+                    }
+                    y += height;
+                }
+                Item::Header(text) => {
+                    let caption = self.gfx.text(&Text {
+                        text,
+                        font: Font::Regular,
+                        size: layout.caption.size * scale,
+                        line: px(layout.caption.line),
+                        color: TERTIARY,
+                        max_width: px(column_w),
+                        max_lines: 1,
+                        spacing: 0.08 * layout.caption.size * scale,
+                    })?;
+                    caption.place(0.0, y)?;
+                    in_block.InsertAtTop(&caption.visual)?;
+                    marks.push((
+                        format!("item{k}"),
+                        "text",
+                        "caption".to_owned(),
+                        caption.rect()?,
+                    ));
+                    y += px(layout.caption.line);
+                    drawn.push(caption);
+                }
+                Item::Row { name, value } => {
+                    let focused = focus == Some((k, 0));
+                    let w = px(column_w);
+                    let pad = px(layout.gap_m);
+                    let row = self.gfx.compositor.CreateContainerVisual()?;
+                    row.SetOffset(point(0.0, y))?;
+                    let fill = if focused {
+                        color::FILL_FOCUSED
+                    } else {
+                        color::with_alpha(color::PRIMARY, ROW_FILL)
+                    };
+                    let plate = self.gfx.fill(fill, w, height)?;
+                    plate.SetClip(&self.gfx.rounded_clip(w, height, height / 2.0)?)?;
+                    row.Children()?.InsertAtTop(&plate)?;
+                    if focused {
+                        let outline = self.gfx.outline(
+                            w + 2.0 * reach,
+                            height + 2.0 * reach,
+                            height / 2.0 + reach,
+                            px(layout.focus_line),
+                        )?;
+                        outline.SetOffset(point(-reach, -reach))?;
+                        row.Children()?.InsertAtTop(&outline)?;
+                    }
+                    let quiet = if focused {
+                        FOCUSED_VALUE
+                    } else {
+                        color::QUATERNARY
+                    };
+                    let text = |text: &str, font: Font, ink: u32, max: f32| {
+                        self.gfx.text(&Text {
+                            text,
+                            font,
+                            size: layout.body.size * scale,
+                            line: px(layout.body.line),
+                            color: ink,
+                            max_width: max.max(1.0),
+                            max_lines: 1,
+                            spacing: 0.0,
+                        })
+                    };
+                    let ty = ((height - px(layout.body.line)) / 2.0).round();
+                    let chevron = text("›", Font::Regular, quiet, w)?;
+                    let chevron_w = chevron.rect()?[2];
+                    let mut right = w - pad - chevron_w;
+                    chevron.place(right, ty)?;
+                    let value = text(value, Font::Regular, quiet, w / 2.0)?;
+                    right -= px(layout.gap_s) + value.rect()?[2];
+                    value.place(right, ty)?;
+                    let (font, ink) = if focused {
+                        (Font::Semibold, color::FILL_FOCUSED_TEXT)
+                    } else {
+                        (Font::Medium, color::PRIMARY)
+                    };
+                    let label = text(name, font, ink, right - px(layout.gap_s) - pad)?;
+                    label.place(pad, ty)?;
+                    for t in [&chevron, &value, &label] {
+                        row.Children()?.InsertAtTop(&t.visual)?;
+                    }
+                    in_block.InsertAtTop(&row)?;
+                    marks.push((
+                        format!("item{k}"),
+                        "button",
+                        name.clone(),
+                        [0.0, y, w, height],
+                    ));
+                    drawn.extend([chevron, value, label]);
+                    y += height;
+                }
+            }
+        }
+        let top_bar_bottom = layout.bar_top + layout.bar_height;
+        let middle = (px(top_bar_bottom) + px(layout.safe_bottom) - y) / 2.0;
+        let top = middle.max(px(top_bar_bottom)).round();
+        let left = px(layout.content_left);
+        block.SetOffset(point(left, top))?;
+        root.InsertAtTop(&block)?;
+        for (id, kind, name, r) in marks {
+            self.marks
+                .push((id, kind, name, [r[0] + left, r[1] + top, r[2], r[3]]));
+        }
+        let fields: Vec<(usize, [f32; 4])> = fields
+            .into_iter()
+            .map(|(k, r)| {
+                (
+                    k,
+                    [
+                        (r[0] + left) / scale,
+                        (r[1] + top) / scale,
+                        r[2] / scale,
+                        r[3] / scale,
+                    ],
+                )
+            })
+            .collect();
+        if fields != self.fields {
+            for &(k, r) in &fields {
+                self.send(Event::Field(k, r));
+            }
+            self.fields = fields;
+        }
+
+        if let Some(card) = &self.content.card {
+            // SignInLayout: the last three poster slots, 174u high, centred between the top bar and the safe bottom.
+            let w = px(slots(3.0));
+            let h = px(174.0 * u);
+            let x = px(layout.content_right) - w;
+            let cy = ((px(top_bar_bottom) + px(layout.safe_bottom) - h) / 2.0).round();
+            let panel = self.gfx.compositor.CreateContainerVisual()?;
+            panel.SetOffset(point(x, cy))?;
+            let plate = self.gfx.fill(color::PANEL, w, h)?;
+            plate.SetClip(&self.gfx.rounded_clip(w, h, px(layout.dialog_radius))?)?;
+            panel.Children()?.InsertAtTop(&plate)?;
+            let pad = px(layout.gap_l);
+            let inner = w - 2.0 * pad;
+            let icon_side = px(20.0 * u);
+            let icon = self.gfx.icon(Icon::Smartphone, icon_side, color::PRIMARY)?;
+            let title = self.gfx.text(&Text {
+                text: &card.title,
+                font: Font::Semibold,
+                size: layout.heading.size * scale,
+                line: px(layout.heading.line),
+                color: color::PRIMARY,
+                max_width: inner,
+                max_lines: 2,
+                spacing: 0.0,
+            })?;
+            // Centred lines, balanced: the fewest lines at the full width, then as narrow as keeps that many.
+            let (size, height) = (layout.body.size * scale, px(layout.body.line));
+            fn style(width: f32, line: &str, size: f32, height: f32) -> Text<'_> {
+                Text {
+                    text: line,
+                    font: Font::Regular,
+                    size,
+                    line: height,
+                    color: TERTIARY,
+                    max_width: width.max(1.0),
+                    max_lines: 1,
+                    spacing: 0.0,
+                }
+            }
+            let lines = |width: f32| -> Result<Vec<String>> {
+                let mut out: Vec<String> = Vec::new();
+                for word in card.text.split(' ') {
+                    let joined = match out.last() {
+                        Some(last) => format!("{last} {word}"),
+                        None => word.to_owned(),
+                    };
+                    let fits = !out.is_empty()
+                        && self
+                            .gfx
+                            .text_width(&style(f32::MAX, &joined, size, height))?
+                            <= width;
+                    if let (true, Some(last)) = (fits, out.last_mut()) {
+                        *last = joined;
+                    } else {
+                        out.push(word.to_owned());
+                    }
+                }
+                Ok(out)
+            };
+            let count = lines(inner)?.len();
+            let (mut low, mut high) = (inner / 2.0, inner);
+            while high - low > 1.0 {
+                let middle = (low + high) / 2.0;
+                if lines(middle)?.len() <= count {
+                    high = middle;
+                } else {
+                    low = middle;
+                }
+            }
+            let mut texts = Vec::new();
+            for line in lines(high.ceil())? {
+                texts.push(self.gfx.text(&style(inner, &line, size, height))?);
+            }
+            let tr = title.rect()?;
+            let text_h = texts.len() as f32 * px(layout.body.line);
+            let total = icon_side + px(layout.gap_m) + tr[3] + px(layout.gap_s) + text_h;
+            let mut at = ((h - total) / 2.0).max(pad).round();
+            icon.place(((w - icon_side) / 2.0).round(), at)?;
+            at += icon_side + px(layout.gap_m);
+            title.place(((w - tr[2]) / 2.0).round(), at)?;
+            at += tr[3] + px(layout.gap_s);
+            for t in &texts {
+                t.place(((w - t.rect()?[2]) / 2.0).round(), at)?;
+                at += px(layout.body.line);
+            }
+            for d in [&icon, &title].into_iter().chain(&texts) {
+                panel.Children()?.InsertAtTop(&d.visual)?;
+            }
+            root.InsertAtTop(&panel)?;
+            self.marks
+                .push(("card".into(), "panel", "phone card".into(), [x, cy, w, h]));
+            drawn.extend([icon, title]);
+            drawn.extend(texts);
+        }
+        self._drawn = drawn;
+        Ok(())
+    }
+
+    /// The page at rest as a Trueline screen, in epx.
+    pub fn trueline(&self) -> Option<String> {
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let size = (self.window.0 / scale, self.window.1 / scale);
+        let mut screen = Screen::new("Rust sign-in", &layout, size, false);
+        for (id, kind, name, px) in &self.marks {
+            screen.push(Part::new(
+                id.as_str(),
+                kind,
+                name.as_str(),
+                Rect::from_px(*px, scale, (0.0, 0.0)),
+            ));
+        }
+        Some(screen.to_json())
+    }
+}

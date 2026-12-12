@@ -21,6 +21,7 @@ pub enum Icon {
     RotateCcw,
     Search,
     Sparkles,
+    Smartphone,
     SquarePlay,
     Tv,
     User,
@@ -48,6 +49,7 @@ impl Icon {
             Self::RotateCcw => lucide!("rotate-ccw"),
             Self::Search => lucide!("search"),
             Self::Sparkles => lucide!("sparkles"),
+            Self::Smartphone => lucide!("smartphone"),
             Self::SquarePlay => lucide!("square-play"),
             Self::Tv => lucide!("tv"),
             Self::User => lucide!("user"),
@@ -406,6 +408,7 @@ mod tests {
             (Icon::Pencil, 2, 8),
             (Icon::ArrowLeftRight, 4, 6),
             (Icon::LogOut, 3, 8),
+            (Icon::Smartphone, 2, 9),
         ] {
             let read = icon.figures();
             let count: usize = read.iter().map(|f| f.segments.len()).sum();
