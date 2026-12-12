@@ -8,6 +8,7 @@
 
 pub mod access;
 pub mod card;
+pub mod detail;
 pub mod edit;
 pub mod focus;
 pub mod grid;
