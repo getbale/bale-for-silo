@@ -36,8 +36,6 @@ pub enum Move {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Landing {
     rails: Vec<Rail>,
-    /// Each row's heading line, as a page offset: the offset that puts the row on the first-row line.
-    tops: Vec<f32>,
     /// Each row's height and the gap after it: how far it travels when it swaps out.
     steps: Vec<f32>,
     row: usize,
@@ -55,7 +53,6 @@ impl Landing {
     pub fn new(rows: &[(usize, usize, f32)]) -> Self {
         let mut landing = Self {
             rails: Vec::new(),
-            tops: Vec::new(),
             steps: Vec::new(),
             row: 0,
             body: Body::Nothing,
@@ -66,14 +63,6 @@ impl Landing {
 
     /// New rows: every rail starts on its first card, focus on the first row.
     pub fn set_rows(&mut self, rows: &[(usize, usize, f32)]) {
-        self.tops = rows
-            .iter()
-            .scan(0.0, |top, &(_, _, height)| {
-                let at = *top;
-                *top += height;
-                Some(at)
-            })
-            .collect();
         self.steps = rows.iter().map(|&(_, _, height)| height).collect();
         self.rails = rows.iter().map(|&(s, n, _)| Rail::new(s, n)).collect();
         self.row = 0;
@@ -122,16 +111,6 @@ impl Landing {
             self.steps.get(row).copied().unwrap_or(0.0),
             None,
         )
-    }
-
-    /// Row `row`'s heading line, in page coordinates.
-    pub fn top(&self, row: usize) -> f32 {
-        self.tops[row]
-    }
-
-    /// The page's scroll target: the current row on the first-row line (FR-8).
-    pub fn offset(&self) -> f32 {
-        self.tops.get(self.row).copied().unwrap_or(0.0)
     }
 
     /// The rows that hold visuals: the one above (a scroll passes it), the focused one and the two below (one peeks
@@ -240,12 +219,10 @@ mod tests {
     }
 
     #[test]
-    fn the_scroll_puts_the_row_on_the_first_row_line() {
+    fn the_realised_rows_follow_focus() {
         let mut page = landing();
-        assert_eq!(page.offset(), 0.0);
         page.apply(Down);
         page.apply(Down);
-        assert_eq!(page.offset(), 403.5);
         assert_eq!(page.realised_rows(), 1..3);
     }
 

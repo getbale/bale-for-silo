@@ -257,9 +257,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
             sections.Add(("trailers", RustDetailItems.Trailers(detail)));
             if (_collections is { } row) sections.Add(("collections", RustDetailItems.Posters(row.Title, row.Cards, CardBadges)));
             sections.Add(("related", RustDetailItems.Posters(detail.SimilarTitle, _similar, CardBadges)));
+            // DetailPage's DetailsSection, shown with the supporting sections: last, under the rows (a large block:
+            // it scrolls the page, ui-pages B.1).
+            sections.Add(("details", RustDetailItems.Facts(detail)));
         }
-        // DetailPage's DetailsSection: last, under the rows (a large block: it scrolls the page, ui-pages B.1).
-        sections.Add(("details", RustDetailItems.Facts(detail)));
         sections.RemoveAll(entry => entry.Section.Stops == 0);
         _kinds.Clear();
         _kinds.AddRange(sections.Select(entry => entry.Kind));

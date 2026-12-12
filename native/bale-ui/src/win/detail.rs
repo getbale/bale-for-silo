@@ -23,8 +23,9 @@ use super::pictures::{Fit, Loader, Pixels, UploadBudget};
 use super::rows::Fading;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
-use crate::card::{BadgeStyle, Face};
+use crate::card::BadgeStyle;
 use crate::detail::{Detail, Move, Section as ModelSection, Zone};
+pub use crate::detail_page::{Section, SectionCard, SectionShape};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
@@ -78,48 +79,6 @@ pub struct ActionItem {
     pub detail: Option<String>,
     /// Resume's watched share (0 to 1): the tint inside the white button.
     pub progress: Option<f32>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SectionShape {
-    #[default]
-    Poster,
-    Wide,
-    Cast,
-    /// The Details facts (label and value rows): a block, not a rail.
-    Facts,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SectionCard {
-    pub id: String,
-    pub name: String,
-    pub face: Face,
-    pub picture: Option<String>,
-    /// A cast card's role, under the name.
-    pub role: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Section {
-    pub title: String,
-    /// The count after the title (B.1 "Row headings on Detail"), when the host shows one.
-    pub count: Option<String>,
-    pub shape: SectionShape,
-    pub cards: Vec<SectionCard>,
-    /// [`SectionShape::Facts`]: the rows, label and value.
-    pub facts: Vec<(String, String)>,
-}
-
-impl Section {
-    /// Its focus stops: the cards, or the facts block as one.
-    fn stops(&self) -> usize {
-        if self.shape == SectionShape::Facts {
-            usize::from(!self.facts.is_empty())
-        } else {
-            self.cards.len()
-        }
-    }
 }
 
 /// Everything the page shows of a title.
@@ -734,6 +693,16 @@ impl DetailView {
         for visual in [&logo, &glow, &text, &actions, &sections] {
             page.Children()?.InsertAtTop(visual)?;
         }
+        // B.1: a rail leaving upward slides under the first-row line and is clipped there, never over the actions.
+        // In page coordinates, so the line moves with the page when a large block scrolls it (the rail it follows
+        // stays on the line; only hidden rails are above it).
+        sections.SetSize(Vector2 { X: width, Y: 1.0e6 })?;
+        sections.SetClip(&compositor.CreateInsetClipWithInsets(
+            0.0,
+            px(layout.first_row_line),
+            0.0,
+            0.0,
+        )?)?;
         let overlay = layer()?;
         root.InsertAtTop(&overlay)?;
         self.scene = Some(Scene {
@@ -1134,15 +1103,11 @@ impl DetailView {
                 scene.views.insert(index, view);
             }
             let view = scene.views.get_mut(&index).expect("inserted");
-            if data.shape == SectionShape::Facts {
-                // One focus stop and no cards: section_view drew the facts already.
-                continue;
-            }
-            for column in self.model.rail(index).realised() {
+            // The facts block: one focus stop and no cards (section_view drew it).
+            for (column, card) in data.cards_in(self.model.rail(index).realised()) {
                 if view.cards.contains_key(&column) {
                     continue;
                 }
-                let card = &data.cards[column];
                 let kind = match data.shape {
                     SectionShape::Cast => CardKind::Cast(cast_card(gfx, &layout, scale, card)?),
                     _ => CardKind::Media(CardView::new(
@@ -1269,12 +1234,7 @@ impl DetailView {
             }
             (State::Content, Zone::Sections) => match self.model.card() {
                 Some((s, c)) => {
-                    let section = &self.page.sections[s];
-                    // The facts block is one stop with no card: it is named by its heading.
-                    let name = section
-                        .cards
-                        .get(c)
-                        .map_or_else(|| section.title.clone(), |card| card.name.clone());
+                    let name = self.page.sections[s].stop_name(c).to_owned();
                     ((s as i32, c as i32), name)
                 }
                 None => return,
@@ -1800,8 +1760,8 @@ fn facts_block(
     Ok((glow, hairlines, drawn))
 }
 
-/// The hairline between fact rows (Skyline's divider brush: white 10 %).
-const FACT_HAIRLINE: u32 = 0x1AFF_FFFF;
+/// The hairline between fact rows (Skyline's SkylineHairline: white 12 %).
+const FACT_HAIRLINE: u32 = 0x1FFF_FFFF;
 
 /// A cast card (ui-layout-gen.py `movie`): the circle, then the name (body) and the role (caption, quaternary) centred
 /// on the photo, each at most the poster slot's width, one line each.
