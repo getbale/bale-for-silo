@@ -41,14 +41,21 @@ pub enum Piece {
         color: u32,
         clip: Option<Rect>,
     },
-    /// One icon-font glyph centred on `center` (a FontIcon centred in its box).
+    /// One icon-font glyph (or a letter, `family` empty for Inter) centred on `center` (a FontIcon centred in its box).
     Glyph {
         text: String,
         family: String,
         size: f32,
+        weight: u16,
         center: [f32; 2],
         color: u32,
         clip: Option<Rect>,
+    },
+    /// A Lucide icon in a `rect` square.
+    Icon {
+        icon: crate::icon::Icon,
+        rect: Rect,
+        color: u32,
     },
 }
 
@@ -420,6 +427,7 @@ fn library(
                 text: item.glyph.clone(),
                 family: ICON_FONT.to_owned(),
                 size: 11.0,
+                weight: 400,
                 center: [x + 7.5, middle],
                 color: ink,
                 clip,
@@ -429,6 +437,7 @@ fn library(
                 text: item.trailing.clone(),
                 family: ICON_FONT.to_owned(),
                 size: 10.0,
+                weight: 400,
                 center: [trailing_left + m.trailing_width / 2.0, middle],
                 color: ink,
                 clip,

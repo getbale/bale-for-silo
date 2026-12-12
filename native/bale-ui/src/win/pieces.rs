@@ -191,71 +191,93 @@ impl PiecesView {
         self.laid.len()
     }
 
-    /// Clips `visual` (at `at`, `size` pixels) to `clip`; false when nothing of it is inside.
-    fn clip(
-        &self,
-        visual: &Visual,
-        at: (f32, f32),
-        size: (f32, f32),
-        clip: Option<Rect>,
-    ) -> Result<bool> {
-        let Some([x, y, w, h]) = clip else {
-            return Ok(true);
-        };
-        let s = self.scale;
-        let (left, top, right, bottom) = (x * s, y * s, (x + w) * s, (y + h) * s);
-        let insets = (
-            (left - at.0).max(0.0),
-            (top - at.1).max(0.0),
-            (at.0 + size.0 - right).max(0.0),
-            (at.1 + size.1 - bottom).max(0.0),
-        );
-        if insets.0 + insets.2 >= size.0 || insets.1 + insets.3 >= size.1 {
-            return Ok(false);
-        }
-        if insets != (0.0, 0.0, 0.0, 0.0) {
-            let inset = self
-                .gfx
-                .compositor
-                .CreateInsetClipWithInsets(insets.0, insets.1, insets.2, insets.3)?;
-            visual.SetClip(&inset)?;
-        }
-        Ok(true)
-    }
-
     fn draw(&mut self) -> Result<()> {
         let children = self.motion.Children()?;
         children.RemoveAll()?;
         self.drawn.clear();
-        let scale = self.scale;
+        // SkylinePanel: the shadows under each panel, cast by a mask inset 1 epx under its fill.
+        let shades = SHADES.map(|(opacity, blur, y)| Shade {
+            color: 0,
+            opacity,
+            blur,
+            y,
+        });
+        self.drawn = draw(
+            &self.gfx,
+            &children,
+            self.scale,
+            (&self.panels, &shades, 1.0),
+            &self.laid,
+        )?;
+        Ok(())
+    }
+}
+
+/// Clips `visual` (at `at`, `size` pixels) to `clip`; false when nothing of it is inside.
+fn clip_to(
+    gfx: &Graphics,
+    s: f32,
+    visual: &Visual,
+    at: (f32, f32),
+    size: (f32, f32),
+    clip: Option<Rect>,
+) -> Result<bool> {
+    let Some([x, y, w, h]) = clip else {
+        return Ok(true);
+    };
+    let (left, top, right, bottom) = (x * s, y * s, (x + w) * s, (y + h) * s);
+    let insets = (
+        (left - at.0).max(0.0),
+        (top - at.1).max(0.0),
+        (at.0 + size.0 - right).max(0.0),
+        (at.1 + size.1 - bottom).max(0.0),
+    );
+    if insets.0 + insets.2 >= size.0 || insets.1 + insets.3 >= size.1 {
+        return Ok(false);
+    }
+    if insets != (0.0, 0.0, 0.0, 0.0) {
+        let inset = gfx
+            .compositor
+            .CreateInsetClipWithInsets(insets.0, insets.1, insets.2, insets.3)?;
+        visual.SetClip(&inset)?;
+    }
+    Ok(true)
+}
+
+/// Draws `pieces` into `children` at `scale` (pixels per epx), over the panels' shadows: each `shades` entry (blur and
+/// offset in epx) cast by a mask `inset` epx inside its panel. Shared by the menus' slots.
+pub(super) fn draw(
+    gfx: &Graphics,
+    children: &windows::UI::Composition::VisualCollection,
+    scale: f32,
+    (panels, shades, inset): (&[Panel], &[Shade], f32),
+    pieces: &[Piece],
+) -> Result<Vec<Drawn>> {
+    {
         let px = |v: f32| (v * scale).round();
         let mut drawn = Vec::new();
-        // SkylinePanel: the shadows under each panel, cast by a mask inset 1 epx under its fill.
-        for panel in &self.panels.clone() {
+        for panel in panels {
             let [x, y, w, h] = panel.rect;
-            let (w, h) = (px(w) - 2.0, px(h) - 2.0);
+            let (w, h) = (px(w) - 2.0 * px(inset), px(h) - 2.0 * px(inset));
             if w < 1.0 || h < 1.0 {
                 continue;
             }
-            for (opacity, blur, down) in SHADES {
-                let mask =
-                    self.gfx
-                        .draw_box((w, h), panel.radius * scale, 0xFF00_0000, (0, 0.0))?;
-                mask.place(px(x) + 1.0, px(y) + 1.0)?;
-                self.gfx.shadowed(
+            for shade in shades {
+                let mask = gfx.draw_box((w, h), panel.radius * scale, 0xFF00_0000, (0, 0.0))?;
+                mask.place(px(x) + px(inset), px(y) + px(inset))?;
+                gfx.shadowed(
                     &mask,
                     &Shade {
-                        color: 0,
-                        opacity,
-                        blur: blur * scale,
-                        y: down * scale,
+                        blur: shade.blur * scale,
+                        y: shade.y * scale,
+                        ..*shade
                     },
                 )?;
                 children.InsertAtTop(&mask.visual)?;
                 drawn.push(mask);
             }
         }
-        for piece in &self.laid.clone() {
+        for piece in pieces {
             match piece {
                 Piece::Box {
                     rect: [x, y, w, h],
@@ -273,15 +295,11 @@ impl PiecesView {
                     }
                     let at = (px(*x), px(*y));
                     if fill_end.is_none() && stroke_end.is_none() {
-                        let shape = self.gfx.draw_box(
-                            (w, h),
-                            radius * scale,
-                            *fill,
-                            (*stroke, line * scale),
-                        )?;
+                        let shape =
+                            gfx.draw_box((w, h), radius * scale, *fill, (*stroke, line * scale))?;
                         shape.place(at.0, at.1)?;
                         let visual: Visual = shape.visual.cast()?;
-                        if self.clip(&visual, at, (w, h), *clip)? {
+                        if clip_to(gfx, scale, &visual, at, (w, h), *clip)? {
                             children.InsertAtTop(&shape.visual)?;
                             drawn.push(shape);
                         }
@@ -295,33 +313,33 @@ impl PiecesView {
                     } else {
                         (line * scale).max(1.0).round()
                     };
-                    let group = self.gfx.compositor.CreateContainerVisual()?;
+                    let group = gfx.compositor.CreateContainerVisual()?;
                     group.SetOffset(super::gfx::point(at.0, at.1))?;
                     group.SetSize(windows_numerics::Vector2 { X: w, Y: h })?;
                     if line > 0.0 {
-                        let edge = self.gfx.gradient(
+                        let edge = gfx.gradient(
                             &[(0.0, *stroke), (1.0, stroke_end.unwrap_or(*stroke))],
                             true,
                             w,
                             h,
                         )?;
-                        edge.SetClip(&self.gfx.rounded_clip(w, h, radius)?)?;
+                        edge.SetClip(&gfx.rounded_clip(w, h, radius)?)?;
                         group.Children()?.InsertAtTop(&edge)?;
                     }
                     let (iw, ih) = (w - 2.0 * line, h - 2.0 * line);
                     if iw >= 1.0 && ih >= 1.0 {
-                        let body = self.gfx.gradient(
+                        let body = gfx.gradient(
                             &[(0.0, *fill), (1.0, fill_end.unwrap_or(*fill))],
                             true,
                             iw,
                             ih,
                         )?;
                         body.SetOffset(super::gfx::point(line, line))?;
-                        body.SetClip(&self.gfx.rounded_clip(iw, ih, (radius - line).max(0.0))?)?;
+                        body.SetClip(&gfx.rounded_clip(iw, ih, (radius - line).max(0.0))?)?;
                         group.Children()?.InsertAtTop(&body)?;
                     }
                     let visual: Visual = group.cast()?;
-                    if self.clip(&visual, at, (w, h), *clip)? {
+                    if clip_to(gfx, scale, &visual, at, (w, h), *clip)? {
                         children.InsertAtTop(&group)?;
                     }
                 }
@@ -341,7 +359,7 @@ impl PiecesView {
                     }
                     let line = px(*h);
                     let size = size * scale;
-                    let label = self.gfx.text(&Text {
+                    let label = gfx.text(&Text {
                         text,
                         font: font(family, *weight),
                         size,
@@ -358,7 +376,7 @@ impl PiecesView {
                     label.place(px(*x), top)?;
                     let visual: Visual = label.visual.cast()?;
                     let [rx, ry, rw, rh] = label.rect()?;
-                    if self.clip(&visual, (rx, ry), (rw, rh), *clip)? {
+                    if clip_to(gfx, scale, &visual, (rx, ry), (rw, rh), *clip)? {
                         children.InsertAtTop(&label.visual)?;
                         drawn.push(label);
                     }
@@ -367,6 +385,7 @@ impl PiecesView {
                     text,
                     family,
                     size,
+                    weight,
                     center: [cx, cy],
                     color,
                     clip,
@@ -375,9 +394,9 @@ impl PiecesView {
                         continue;
                     }
                     let size = size * scale;
-                    let label = self.gfx.text(&Text {
+                    let label = gfx.text(&Text {
                         text,
-                        font: font(family, 400),
+                        font: font(family, *weight),
                         size,
                         line: size.ceil(),
                         color: *color,
@@ -394,10 +413,20 @@ impl PiecesView {
                     label.place(at.0, at.1)?;
                     let visual: Visual = label.visual.cast()?;
                     let [rx, ry, rw, rh] = label.rect()?;
-                    if self.clip(&visual, (rx, ry), (rw, rh), *clip)? {
+                    if clip_to(gfx, scale, &visual, (rx, ry), (rw, rh), *clip)? {
                         children.InsertAtTop(&label.visual)?;
                         drawn.push(label);
                     }
+                }
+                Piece::Icon {
+                    icon,
+                    rect: [x, y, w, _],
+                    color,
+                } => {
+                    let shape = gfx.icon(*icon, px(*w), *color)?;
+                    shape.place(px(*x), px(*y))?;
+                    children.InsertAtTop(&shape.visual)?;
+                    drawn.push(shape);
                 }
                 Piece::Path {
                     data,
@@ -409,17 +438,16 @@ impl PiecesView {
                     if side < 1.0 {
                         continue;
                     }
-                    let shape = self.gfx.path_fill(data, side, *color)?;
+                    let shape = gfx.path_fill(data, side, *color)?;
                     shape.place(px(*x), px(*y))?;
                     let visual: Visual = shape.visual.cast()?;
-                    if self.clip(&visual, (px(*x), px(*y)), (side, side), *clip)? {
+                    if clip_to(gfx, scale, &visual, (px(*x), px(*y)), (side, side), *clip)? {
                         children.InsertAtTop(&shape.visual)?;
                         drawn.push(shape);
                     }
                 }
             }
         }
-        self.drawn = drawn;
-        Ok(())
+        Ok(drawn)
     }
 }
