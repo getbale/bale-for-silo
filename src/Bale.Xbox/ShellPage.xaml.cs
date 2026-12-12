@@ -167,6 +167,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             case RustGridPage rust: rust.RestoreFocus(); break;
 #if DEBUG_SERVER
             case RustLandingPage landing: landing.RestoreFocus(); break;
+            case RustSearchPage search: search.FocusField(); break;
 #endif
 #endif
             case RequestsPage requests: requests.FocusContent(); break;
@@ -445,6 +446,13 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
 #if DEBUG_SERVER
         // BK-1 on the Rust landing: another landing goes Home, Home's own Back asks to leave (App's dialog).
+        // BK-4 on the Rust Search: Back from its field (or the bar) goes Home; below the field it took Back itself.
+        if (ContentFrame.Content is RustSearchPage)
+        {
+            Select(HomeTab);
+            ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
+            return true;
+        }
         if (ContentFrame.Content is RustLandingPage { HasFocus: true })
         {
             if (!_searchSelected && _selected == HomeTab) return false;
@@ -531,7 +539,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         if (_searchSelected)
         {
             UpdateChecked();
-            ShowContent(typeof(SearchPage), string.Empty);
+            ShowContent(SearchPageType, string.Empty);
             return;
         }
         _selected = tab;
@@ -567,6 +575,13 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     }
 
     /// <summary>TvTopMenuBar.kt: Up from the first row enters the selected tab, never a sideways neighbour.</summary>
+    /// <summary>The page the top bar's Search opens: RustSearchPage under the debug switch rust-search.</summary>
+    internal static Type SearchPageType =>
+#if DEBUG_SERVER
+        DebugRustSearch.Enabled ? typeof(RustSearchPage) :
+#endif
+        typeof(SearchPage);
+
     internal bool FocusSelectedTab() =>
         CurrentTabButton?.Focus(FocusState.Programmatic) == true;
 

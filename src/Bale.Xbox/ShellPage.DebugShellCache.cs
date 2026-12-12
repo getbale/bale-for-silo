@@ -123,7 +123,7 @@ public sealed partial class ShellPage
             _selected = root;
             _searchSelected = true;
             UpdateChecked();
-            ShowContent(typeof(SearchPage), string.Empty);
+            ShowContent(SearchPageType, string.Empty);
         }
         else
         {
