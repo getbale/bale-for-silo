@@ -263,6 +263,8 @@ fn draw_sample(
     })?;
     panel.SetClip(&gfx.rounded_clip(width, height, px(layout.button_height / 2.0))?)?;
     visual.Children()?.InsertAtTop(&panel)?;
+    // Nothing draws past the gradient's rounded edges.
+    visual.SetClip(&gfx.rounded_clip(width, height, px(layout.button_height / 2.0))?)?;
     let mut drawn = Vec::new();
     let Some(look) = look else {
         let sample = gfx.text(&Text {
@@ -292,7 +294,8 @@ fn draw_sample(
         size: look.size * scale,
         line,
         color,
-        max_width: width,
+        // Laid out whole, no ellipsis: XAML's NoWrap TextBlock is cut by its box, not trimmed.
+        max_width: 16384.0,
         max_lines: 1,
         spacing: 0.0,
     };
@@ -304,8 +307,15 @@ fn draw_sample(
     } else {
         (0.0, 0.0)
     };
-    let (box_w, box_h) = (ink + 2.0 * pad_x, line + 2.0 * pad_y);
+    // XAML gives the centred box at most the preview's width: wider text starts at the box's left padding and is cut
+    // at its right one.
+    let (box_w, box_h) = ((ink + 2.0 * pad_x).min(width), line + 2.0 * pad_y);
     let left = ((width - box_w) / 2.0).round();
+    let cue = gfx.compositor.CreateContainerVisual()?;
+    cue.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
     let top = match look.position {
         Position::Top => 0.0,
         Position::LowerThird => height - box_h - px(18.0),
@@ -316,17 +326,25 @@ fn draw_sample(
         back.SetOffset(point(left, top))?;
         visual.Children()?.InsertAtTop(&back)?;
     }
+    // Above the box.
+    visual.Children()?.InsertAtTop(&cue)?;
+    cue.SetClip(&gfx.compositor.CreateInsetClipWithInsets(
+        left + pad_x,
+        0.0,
+        width - (left + box_w - pad_x),
+        0.0,
+    )?)?;
     if let Some(outline) = look.outline {
         let one = px(1.0).max(1.0);
         for (dx, dy) in [(-one, -one), (-one, one), (one, -one), (one, one)] {
             let copy = gfx.text(&shown(outline))?;
             copy.place(left + pad_x + dx, top + pad_y + dy)?;
-            visual.Children()?.InsertAtTop(&copy.visual)?;
+            cue.Children()?.InsertAtTop(&copy.visual)?;
             drawn.push(copy);
         }
     }
     main.place(left + pad_x, top + pad_y)?;
-    visual.Children()?.InsertAtTop(&main.visual)?;
+    cue.Children()?.InsertAtTop(&main.visual)?;
     drawn.push(main);
     Ok((visual, drawn))
 }
