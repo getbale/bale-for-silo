@@ -63,6 +63,10 @@ pub struct GpuMemory {
 pub struct Memory {
     pub surfaces: usize,
     pub surface_bytes: usize,
+    /// Drop shadows on drawn surfaces, and an estimate of what the compositor holds for them: the mask and the
+    /// blurred result, each the surface grown by the blur on every side, at 4 bytes a pixel.
+    pub shadows: usize,
+    pub shadow_bytes: usize,
 }
 
 /// When the system created this process, and now, in 100 ns ticks since 1601.

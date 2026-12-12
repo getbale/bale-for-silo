@@ -1296,6 +1296,8 @@ fn page_stats(open: &Open) -> Option<Value> {
             "backdrop_ahead": at.backdrop_ahead,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
+            "shadows": memory.shadows,
+            "shadow_bytes_estimate": memory.shadow_bytes,
             "process_gpu_bytes": gpu.usage,
             "process_gpu_budget_bytes": gpu.budget,
             "open_call_ms": open.open_ms,

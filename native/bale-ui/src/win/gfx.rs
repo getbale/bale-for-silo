@@ -107,6 +107,8 @@ struct CountedSurface {
     surface: CompositionDrawingSurface,
     bytes: usize,
     count: Rc<Cell<Memory>>,
+    /// The estimate counted for its drop shadow, if it has one.
+    shadow: Cell<usize>,
 }
 
 impl Drop for CountedSurface {
@@ -114,6 +116,10 @@ impl Drop for CountedSurface {
         let mut memory = self.count.get();
         memory.surfaces -= 1;
         memory.surface_bytes -= self.bytes;
+        if self.shadow.get() > 0 {
+            memory.shadows -= 1;
+            memory.shadow_bytes -= self.shadow.get();
+        }
         self.count.set(memory);
     }
 }
@@ -275,7 +281,18 @@ impl Graphics {
         })?;
         shadow.SetOpacity(shade.opacity)?;
         shadow.SetMask(&drawn.visual.Brush()?)?;
-        drawn.visual.SetShadow(&shadow)
+        drawn.visual.SetShadow(&shadow)?;
+        if drawn.surface.shadow.get() == 0 {
+            let size = drawn.visual.Size()?;
+            let grow = 2.0 * shade.blur.ceil();
+            let bytes = 2 * ((size.X + grow) * (size.Y + grow)) as usize * 4;
+            drawn.surface.shadow.set(bytes);
+            let mut memory = self.memory.get();
+            memory.shadows += 1;
+            memory.shadow_bytes += bytes;
+            self.memory.set(memory);
+        }
+        Ok(())
     }
 
     /// A rounded box `width` x `height` pixels in `fill`, with an outline `line` thick in `outline` inside its edge
@@ -560,6 +577,7 @@ impl Graphics {
             surface,
             bytes,
             count: self.memory.clone(),
+            shadow: Cell::new(0),
         };
         let visual = self.compositor.CreateSpriteVisual()?;
         visual.SetSize(Vector2 {
