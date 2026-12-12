@@ -214,7 +214,6 @@ public sealed class LayoutTokens
     // ui-tokens.yaml tokens.artwork_text_shadow (owner 12-08): text and icons drawn straight on artwork or video.
     public double ArtworkTextShadowOffsetY => Snap(0.5 * Unit);
     public double ArtworkTextShadowBlur => Snap(1.5 * Unit);
-    public double ArtworkTextShadowContactBlur => Snap(0.5 * Unit);
     // ui-tokens.yaml tokens.rating_box, B.1 "Ratings on the metadata line" (owner 12-08); colours in LayoutColors.Rating.
     public double RatingBoxHeight => Snap(7 * Unit);
     public double RatingBoxPaddingX => Snap(2 * Unit);

@@ -7,8 +7,7 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// ui-tokens.md "Text on artwork shadow" (owner 12-08): every text and icon drawn straight on artwork or video, with
-/// no surface of its own, gets a soft shadow (black 25 %, 0.5u down, 1.5u blur) plus a tight contact shadow (black
-/// 17.5 %, 0.5u blur). Never on surfaces (Settings, dialogs, menus, panels, pills, buttons); the hero title, wordmark,
+/// no surface of its own, gets one soft shadow (black 45 %, 0.5u down, 1.5u blur; one layer since 12-11). Never on surfaces (Settings, dialogs, menus, panels, pills, buttons); the hero title, wordmark,
 /// card badges and subtitles keep their own stronger rules.
 /// </summary>
 /// <remarks>
@@ -25,7 +24,6 @@ internal static class ArtworkTextShadow
         [
             new(color, (float)LayoutColors.ArtworkTextShadowOpacity, (float)(tokens.ArtworkTextShadowBlur * scale),
                 (float)(tokens.ArtworkTextShadowOffsetY * scale)),
-            new(color, (float)LayoutColors.ArtworkTextShadowContactOpacity, (float)(tokens.ArtworkTextShadowContactBlur * scale), 0),
         ];
     }
 
