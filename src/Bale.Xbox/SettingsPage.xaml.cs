@@ -315,6 +315,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     public bool OnBack()
     {
 #if DEBUG_SERVER
+        TraceFocus("back");
         if (CloseRustChoice()) return true;
         if (_rust?.AccentBack() == true) return true;
 #endif
@@ -378,6 +379,9 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         {
             // No focus leaves the open sheet: it goes back to the sheet's current option (TVSettingsPickerSheet's claimFocus).
             if (OwnsSettings) PanelV2.HoldFocus(e);
+#if DEBUG_SERVER
+            if (HoldRustFocus(e)) return;
+#endif
             if (OwnsSettings && !PanelV2.IsOpen && _accentPanelV2 is { } palette &&
                 !SettingsInput.IsWithin(e.NewFocusedElement, palette))
             {

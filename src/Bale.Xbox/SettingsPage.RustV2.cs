@@ -9,6 +9,7 @@ using Windows.UI.Composition;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
+using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
@@ -190,6 +191,18 @@ public sealed partial class SettingsPage
             return index < 0 ? null : ((int)category, index);
         }
         return null;
+    }
+
+    /// <summary>OnGettingFocus while the Rust page is open: XAML focus never lands on the hidden XAML frame (its first
+    /// category button took it after a sub-page closed, and its GotFocus made that category the return target). It
+    /// goes to the Rust host instead, where Rust keeps its own place.</summary>
+    private bool HoldRustFocus(GettingFocusEventArgs e)
+    {
+        if (_rust is not { IsOpen: true } || _rustHost is not { } host || FrameV2 is not { } frame
+            || e.NewFocusedElement is not DependencyObject target || !SettingsInput.IsWithin(target, frame)) return false;
+        TraceFocus($"xaml focus to {(target as Control)?.Name ?? target.GetType().Name} held on rust");
+        if (!e.TrySetNewFocusedElement(host)) e.Cancel = true;
+        return true;
     }
 
     /// <summary>FocusTarget's way while the Rust page is open: true when Rust took focus on <paramref name="target"/>.</summary>

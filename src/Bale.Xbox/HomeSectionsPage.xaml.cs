@@ -641,6 +641,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
     public bool OnBack()
     {
+#if DEBUG_SERVER
+        DebugNavigationHistory.Shared.Add("back", $"Home Sections mode={_mode}");
+#endif
         if (ResetPrompt.Dismiss()) return true;
         switch (_mode)
         {
