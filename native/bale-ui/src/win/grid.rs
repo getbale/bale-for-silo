@@ -1550,13 +1550,7 @@ impl GridView {
         let y = -px(grid.offset(lines.pitch));
         let person = self.person.is_some();
         let content = self.state == State::Content;
-        let focused = (self.active
-            && content
-            && !grid.on_footer()
-            && !grid.in_header()
-            && grid.alphabet().is_none()
-            && grid.count() > 0)
-            .then(|| grid.focus());
+        let focused = grid.focused_card().filter(|_| self.active && content);
         let slots = layout.poster;
         // Shelves: the focused card's stands out, the others are dimmed; outside the cards nothing is.
         let items = &self.items;

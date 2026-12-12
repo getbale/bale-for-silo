@@ -176,6 +176,18 @@ impl Grid {
         }
     }
 
+    /// The card that has focus, if a card has it: not while a control, the stop above them, the footer, the A–Z
+    /// column or a button under a message has it. One thing looks focused at a time.
+    pub fn focused_card(&self) -> Option<usize> {
+        (self.body == Body::Cards
+            && self.count > 0
+            && !self.in_header
+            && !self.on_above
+            && !self.on_footer
+            && self.alphabet.is_none())
+        .then_some(self.focus)
+    }
+
     /// Whether the stop above the controls has focus.
     pub fn on_above(&self) -> bool {
         self.on_above
@@ -1044,5 +1056,34 @@ mod tests {
         grid.set_sections(&[3, 3]);
         assert_eq!((grid.slot(0), grid.slot(3)), (4, 8));
         assert_eq!(grid.cards(2..3), 3..6);
+    }
+
+    #[test]
+    fn only_one_thing_looks_focused_on_a_persons_page() {
+        let mut grid = Grid::new(8, 11);
+        grid.set_lead(true);
+        grid.set_controls(3);
+        grid.set_above(true);
+        grid.set_body(Body::Cards);
+        assert_eq!(grid.focused_card(), Some(0));
+        // The selected pill, then the bio: no card looks focused on either.
+        grid.apply(Up);
+        assert!(grid.in_header());
+        assert_eq!(grid.focused_card(), None);
+        grid.apply(Up);
+        assert!(grid.on_above() && !grid.in_header());
+        assert_eq!(grid.focused_card(), None);
+        // Back down to the cards: the card again, and nothing above.
+        run(&mut grid, &[Down, Down]);
+        assert!(!grid.on_above() && !grid.in_header());
+        assert_eq!(grid.focused_card(), Some(0));
+        // A failed next page's Retry, and an error's buttons, take it from the cards too.
+        grid.set_footer(true);
+        grid.focus_card(10);
+        run(&mut grid, &[Down]);
+        assert!(grid.on_footer());
+        assert_eq!(grid.focused_card(), None);
+        grid.set_body(Body::Buttons(1));
+        assert_eq!(grid.focused_card(), None);
     }
 }
