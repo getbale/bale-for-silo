@@ -671,6 +671,8 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
     {
         var reply = bale_ui_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
+        // navlog "key": what reached the Rust page and what it did (a release from the page before shows here).
+        if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust page {key} {(down ? "down" : "up")} reply={reply}");
         return reply >= 0 ? (KeyReply)reply : KeyReply.NotHandled;
     }
 

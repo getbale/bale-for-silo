@@ -14,7 +14,7 @@ use ui::detail::Move as DetailMove;
 use ui::grid::Move;
 use ui::home_sections::{At as SectionsAt, Move as SectionsMove};
 use ui::icon::{Glyph, Icon};
-use ui::input::{Action, HoldGate};
+use ui::input::{Action, HoldGate, Presses};
 use ui::landing::Move as LandingMove;
 use ui::log;
 use ui::player::{At as PlayerAt, Move as PlayerMove};
@@ -147,6 +147,7 @@ struct Open {
     root: ContainerVisual,
     container: ContainerVisual,
     gate: HoldGate,
+    presses: Presses,
     /// When the page was asked for, in milliseconds since the process started, and how long the call took.
     asked: f64,
     open_ms: f32,
@@ -488,6 +489,7 @@ fn open_in(
             root,
             container,
             gate: HoldGate::default(),
+            presses: Presses::default(),
             asked,
             open_ms: started.elapsed().as_secs_f32() * 1000.0,
             key_ms: Vec::new(),
@@ -504,7 +506,9 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
             return Reply::NotHandled as i32;
         };
         let now = ms_since_process_start() as u64;
-        if is_down == 0 || !open.gate.accept(action, is_repeat != 0, now) {
+        if !open.presses.accept(key, is_down != 0, is_repeat != 0)
+            || !open.gate.accept(action, is_repeat != 0, now)
+        {
             return Reply::Handled as i32;
         }
         let started = Instant::now();

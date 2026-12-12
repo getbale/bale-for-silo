@@ -64,9 +64,49 @@ impl HoldGate {
     }
 }
 
+/// The keys pressed down on this page: a repeat or a release of a key pressed on the page before it (the Back or
+/// Select that brought this page in, released here) is not the page's to act on.
+#[derive(Debug, Default)]
+pub struct Presses {
+    down: Vec<i32>,
+}
+
+impl Presses {
+    /// True when the page acts on this key event: a first press, or a repeat of a key this page saw go down. A release
+    /// is never acted on; it only ends the press.
+    pub fn accept(&mut self, key: i32, down: bool, repeat: bool) -> bool {
+        match (down, repeat) {
+            (true, false) => {
+                if !self.down.contains(&key) {
+                    self.down.push(key);
+                }
+                true
+            }
+            (true, true) => self.down.contains(&key),
+            (false, _) => {
+                self.down.retain(|&k| k != key);
+                false
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ignores_the_rest_of_a_press_from_the_page_before() {
+        let mut presses = Presses::default();
+        // Held Down from the last page: its repeats and release do nothing here.
+        assert!(!presses.accept(40, true, true));
+        assert!(!presses.accept(40, false, false));
+        // A press of its own: acted on, repeats too, until released.
+        assert!(presses.accept(40, true, false));
+        assert!(presses.accept(40, true, true));
+        assert!(!presses.accept(40, false, false));
+        assert!(!presses.accept(40, true, true));
+    }
 
     #[test]
     fn maps_keyboard_dpad_and_stick() {

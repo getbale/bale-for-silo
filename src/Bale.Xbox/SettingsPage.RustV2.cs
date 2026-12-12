@@ -63,9 +63,6 @@ public sealed partial class SettingsPage
     private FrameworkElement? FrameV2 => _contentV2?.Parent as FrameworkElement;
 
     /// <summary>Opens or closes the Rust page as the switch is now; before focus is restored.</summary>
-    /// <summary>True from a restored sub-page row until a key reaches the Rust page.</summary>
-    private bool _rustReturnGuard;
-
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
@@ -123,7 +120,6 @@ public sealed partial class SettingsPage
     {
         if (_rustHost is null) return;
         _rustChoice = null;
-        _rustReturnGuard = false;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
@@ -236,7 +232,6 @@ public sealed partial class SettingsPage
     private bool BackRust()
     {
         if (_rust is not { } rust || _rustHost?.FocusState is null or FocusState.Unfocused) return false;
-        _rustReturnGuard = false;
         var reply = rust.Key(VirtualKey.Escape, down: true, repeat: false);
         rust.Key(VirtualKey.Escape, down: false, repeat: false);
         if (reply == DebugRustUi.KeyReply.LeaveBack && Frame.CanGoBack) Frame.GoBack();
@@ -245,7 +240,6 @@ public sealed partial class SettingsPage
 
     private void OnRustKey(object sender, Windows.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        _rustReturnGuard = false;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
             case DebugRustUi.KeyReply.Handled:
@@ -304,13 +298,6 @@ public sealed partial class SettingsPage
                 // A page opened again starts on its first category and says so after the return was already asked
                 // for: that report must not replace a sub-page's row as the return target.
                 if (_subPageReturn is not null) break;
-                // A report no key on this page caused, right after a sub-page's row was restored, keeps that row.
-                if (_rustReturnGuard && _returnTarget is { } kept && RustPlace(kept) is { Row: >= 0 } keptPlace && _rust is { } guarded)
-                {
-                    TraceFocus($"rust category {category} refused");
-                    guarded.FocusSettings(keptPlace.Category, keptPlace.Row);
-                    break;
-                }
                 SelectCategoryV2(category);
                 _rustHost?.FocusChanged(-1, text);
                 break;
@@ -318,7 +305,6 @@ public sealed partial class SettingsPage
                 if (VisibleRowsIn(category) is var rows && second >= 0 && second < rows.Length)
                 {
                     if (category != _categoryV2) SelectCategoryV2(category);
-                    if (_subPageReturn is not null) _rustReturnGuard = true;
                     _returnTarget = _rememberedV2[category] = rows[second];
                     RevealHidden(rows[second]);
                     SubPageRowFocused(rows[second]);

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use ui::dialog::Move as DialogMove;
-use ui::input::Action;
+use ui::input::{Action, Presses};
 use ui::log;
 use ui::win::UiThread;
 use ui::win::dialog::{
@@ -31,6 +31,7 @@ struct Open {
     handle: u64,
     root: ContainerVisual,
     container: ContainerVisual,
+    presses: Presses,
 }
 
 thread_local! {
@@ -142,6 +143,7 @@ pub unsafe extern "C" fn bale_ui_dialog_open(
                     handle: id,
                     root,
                     container,
+                    presses: Presses::default(),
                 });
             });
             log::write(&format!("dialog opened: {size:?} at {scale}"));
@@ -201,7 +203,7 @@ pub unsafe extern "C" fn bale_ui_dialog_set(
 
 /// A key as XAML reports it. Returns a `Reply`: directions and Select are the dialog's; Back is the host's.
 #[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_dialog_key(handle: u64, key: i32, is_down: i32, _is_repeat: i32) -> i32 {
+pub extern "C" fn bale_ui_dialog_key(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
     guard("key", || {
         if !is_open(handle) {
             return E_HANDLE;
@@ -212,7 +214,11 @@ pub extern "C" fn bale_ui_dialog_key(handle: u64, key: i32, is_down: i32, _is_re
         if action == Action::Back {
             return Reply::NotHandled as i32;
         }
-        if is_down == 0 {
+        let accepted = OPEN.with_borrow_mut(|open| {
+            open.as_mut()
+                .is_some_and(|o| o.presses.accept(key, is_down != 0, is_repeat != 0))
+        });
+        if !accepted {
             return Reply::Handled as i32;
         }
         match on_view(handle, "dialog key", |view| view.input(action)) {

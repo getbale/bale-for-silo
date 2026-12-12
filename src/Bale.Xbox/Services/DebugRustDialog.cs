@@ -100,6 +100,8 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
     internal DebugRustUi.KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
     {
         var reply = bale_ui_dialog_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
+        // navlog "key": what reached the Rust dialog and what it did (a release from the page before shows here).
+        if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust dialog {key} {(down ? "down" : "up")} reply={reply}");
         return reply >= 0 ? (DebugRustUi.KeyReply)reply : DebugRustUi.KeyReply.NotHandled;
     }
 

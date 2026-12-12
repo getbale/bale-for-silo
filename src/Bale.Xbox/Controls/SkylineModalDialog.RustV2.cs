@@ -33,8 +33,8 @@ public sealed partial class SkylineModalDialog
     private bool RustShown => _rust is { IsOpen: true };
 
     /// <summary>A link dialog's body for the Rust dialog (LinkQrDialog sets it before showing): the QR code as SVG and
-    /// the address. A dialog with another body stays XAML.</summary>
-    internal (string Svg, string Address)? RustQr { get; set; }
+    /// the address, and the address's width as XAML wraps it (its widest line). A dialog with another body stays XAML.</summary>
+    internal (string Svg, string Address, double Width)? RustQr { get; set; }
 
     /// <summary>The labels as shown, read before the V2 look replaces each button's content.</summary>
     private void RememberRustLabels(Button[] buttons)
@@ -157,14 +157,15 @@ public sealed partial class SkylineModalDialog
             json.WriteNumber("focus", Math.Max(0, Array.IndexOf(_rustButtons, _initialFocusButton)));
             if (BodyContent is not null && RustQr is { } qr)
             {
-                // SkylineLinkQrFrameStyle (160 square, radius 12, padding 8), the address's 320 at most, the body's 10.
+                // SkylineLinkQrFrameStyle (160 square, radius 12, padding 8), the address as wide as XAML's wrapped
+                // lines (320 at most, SkylineLinkQrAddressStyle), the body's 10.
                 json.WriteStartObject("qr");
                 json.WriteString("svg", qr.Svg);
                 json.WriteString("address", qr.Address);
                 json.WriteNumber("frame", 160);
                 json.WriteNumber("radius", 12);
                 json.WriteNumber("pad", 8);
-                json.WriteNumber("address_width", 320);
+                json.WriteNumber("address_width", qr.Width > 0 ? Math.Min(320, Math.Ceiling(qr.Width) + 1) : 320);
                 json.WriteNumber("gap", 10);
                 json.WriteEndObject();
             }
