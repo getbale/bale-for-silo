@@ -268,11 +268,18 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         // Every card's picture key is its artwork URL.
         foreach (var card in _sections.SelectMany(section => section.Cards))
             if (card.Picture is { } key && Uri.TryCreate(key, UriKind.Absolute, out var uri)) _pictures[key] = uri;
+        // The focused card by its section's kind, re-sent on every update: a section arriving late (the collections
+        // row) goes before others, and bale_ui keeps focus by index. A return's card first, once its section is there.
         var focus = (-1, -1);
-        if (_restore is { } restore && _kinds.IndexOf(restore.Kind) is >= 0 and var at && restore.Column < _sections[at].Cards.Count)
+        if (RustDetailItems.FocusOf(_kinds, _sections, _restore) is { } restored)
         {
-            focus = (at, restore.Column);
+            focus = restored;
+            _entry.Card = _restore;
             _restore = null;
+        }
+        else if (_restore is null && RustDetailItems.FocusOf(_kinds, _sections, _entry.Card) is { } current)
+        {
+            focus = current;
         }
         rust.SetDetail(RustDetailItems.Json(hero, _actions, _sections, metrics, prefs?.Preset ?? CardOverlayPreset.Classic),
             focus.Item1, focus.Item2);

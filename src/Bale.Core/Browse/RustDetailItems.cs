@@ -80,6 +80,23 @@ public static class RustDetailItems
         return new("Trailers & More", Count(cards.Count), "wide", cards, Array.Empty<string>());
     }
 
+    /// <summary>
+    /// Where a focused card is now, as (section, column) of <paramref name="sections"/>, whose kinds are
+    /// <paramref name="kinds"/>: the card is kept by its section's kind, since sections arrive one by one and a row
+    /// that arrives late (the collections row) is put before others (Related). Null when its section isn't there (yet)
+    /// or has fewer cards.
+    /// </summary>
+    public static (int Section, int Column)? FocusOf(IReadOnlyList<string> kinds, IReadOnlyList<RustDetailSection> sections,
+        (string Kind, int Column)? card)
+    {
+        if (card is not { } focus) return null;
+        var section = -1;
+        for (var i = 0; i < kinds.Count; i++)
+            if (kinds[i] == focus.Kind) { section = i; break; }
+        return section >= 0 && section < sections.Count && focus.Column >= 0 && focus.Column < sections[section].Cards.Count
+            ? (section, focus.Column) : null;
+    }
+
     private static string Count(int count) => count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
     /// <summary>A poster section of media cards (Related).</summary>

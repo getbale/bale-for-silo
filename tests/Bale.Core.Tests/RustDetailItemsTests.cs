@@ -64,4 +64,28 @@ public class RustDetailItemsTests
         Assert.Equal("cast:1", cards[1].GetProperty("id").GetString());
         Assert.Equal("", cards[1].GetProperty("role").GetString());
     }
+
+    private static RustDetailSection Posters(string title, int count) => new(title, null, "poster",
+        Enumerable.Range(0, count).Select(i => new RustGridItem($"{title}{i}", "t", "t", null, null, false, null,
+            Array.Empty<RustGridBadge>())).ToList(), Array.Empty<string>());
+
+    [Fact]
+    public void AFocusedRelatedCardStaysOnRelatedWhenTheCollectionsRowArrivesBeforeIt()
+    {
+        // Back from a related title: Related (focus on its second card) loaded before the collections row.
+        var focus = ("related", 1);
+        var before = new[] { "cast", "trailers", "related" };
+        Assert.Equal((2, 1), RustDetailItems.FocusOf(before, [Posters("c", 9), Posters("t", 9), Posters("r", 12)], focus));
+        var after = new[] { "cast", "trailers", "collections", "related" };
+        Assert.Equal((3, 1), RustDetailItems.FocusOf(after,
+            [Posters("c", 9), Posters("t", 9), Posters("a", 3), Posters("r", 12)], focus));
+    }
+
+    [Fact]
+    public void AFocusWhoseSectionIsMissingOrShorterIsNone()
+    {
+        Assert.Null(RustDetailItems.FocusOf(["cast"], [Posters("c", 9)], ("related", 1)));
+        Assert.Null(RustDetailItems.FocusOf(["related"], [Posters("r", 1)], ("related", 1)));
+        Assert.Null(RustDetailItems.FocusOf(["related"], [Posters("r", 3)], null));
+    }
 }
