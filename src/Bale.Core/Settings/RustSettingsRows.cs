@@ -97,8 +97,10 @@ public static class RustSettingsRows
     /// "selected", "custom": {"title", "hint", "colors": [{"argb", "name"}], "selected", "focus", "shades"}}` with Server,
     /// the presets and Custom in the strip and <see cref="Bale.Core.Layout.SettingsAccent.Custom"/> in the panel; the
     /// stored <paramref name="value"/> picks the selected swatch, the custom one with the check and where focus enters.
+    /// Each swatch and custom colour carries `sample`, the page gradient's centre colour it would give (PM-Settings-3):
+    /// Server's from <paramref name="server"/>, Custom's from the colour its panel opens on.
     /// </summary>
-    public static string AccentJson(string? value, string title, string serverName, string customName, string customTitle,
+    public static string AccentJson(string? value, string server, string title, string serverName, string customName, string customTitle,
         string customHint)
     {
         using var stream = new MemoryStream();
@@ -107,15 +109,17 @@ public static class RustSettingsRows
             json.WriteStartObject();
             json.WriteString("title", title);
             json.WriteStartArray("swatches");
-            Swatch(json, "server", serverName);
+            int focus = Bale.Core.Layout.SettingsAccent.CustomFocus(value);
+            Swatch(json, "server", serverName, server);
             foreach (var preset in Bale.Core.Layout.SettingsAccent.Presets)
             {
                 json.WriteStartObject();
                 json.WriteNumber("paint", Opaque(preset));
                 json.WriteString("name", preset);
+                json.WriteNumber("sample", Sample(preset));
                 json.WriteEndObject();
             }
-            Swatch(json, "wheel", customName);
+            Swatch(json, "wheel", customName, Bale.Core.Layout.SettingsAccent.Custom[focus]);
             json.WriteEndArray();
             json.WriteNumber("selected", Bale.Core.Layout.SettingsAccent.SelectedSwatch(value));
             json.WriteStartObject("custom");
@@ -127,6 +131,7 @@ public static class RustSettingsRows
                 json.WriteStartObject();
                 json.WriteNumber("argb", Opaque(color));
                 json.WriteString("name", color);
+                json.WriteNumber("sample", Sample(color));
                 json.WriteEndObject();
             }
             json.WriteEndArray();
@@ -134,20 +139,24 @@ public static class RustSettingsRows
             var custom = stored is null ? -1 : Bale.Core.Layout.SettingsAccent.Custom.ToList().IndexOf(stored);
             if (custom < 0) json.WriteNull("selected");
             else json.WriteNumber("selected", custom);
-            json.WriteNumber("focus", Bale.Core.Layout.SettingsAccent.CustomFocus(value));
+            json.WriteNumber("focus", focus);
             json.WriteNumber("shades", Bale.Core.Layout.SettingsAccent.ShadeCount);
             json.WriteEndObject();
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
 
-        static void Swatch(Utf8JsonWriter json, string paint, string name)
+        static void Swatch(Utf8JsonWriter json, string paint, string name, string sample)
         {
             json.WriteStartObject();
             json.WriteString("paint", paint);
             json.WriteString("name", name);
+            json.WriteNumber("sample", Sample(sample));
             json.WriteEndObject();
         }
+
+        static uint Sample(string hex) => Bale.Core.Layout.AccentMark.GradientCentre(
+            Bale.Core.Layout.AccentMark.BackdropFromServerColor(hex));
 
         static uint Opaque(string hex) => 0xFF000000 | Convert.ToUInt32(hex[1..], 16);
     }

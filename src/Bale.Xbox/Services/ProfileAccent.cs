@@ -20,18 +20,23 @@ internal static class ProfileAccent
     internal static string? Override => PreferenceKey is { } key
         ? ApplicationData.Current.LocalSettings.Values[key] as string : null;
 
-    internal static string Effective
+    internal static string Effective => SettingsAccent.Resolve(Override, ServerColor);
+
+    /// <summary>The server's own accent, or Bale's default when it has none: what "Server" shows.</summary>
+    internal static string Server => SettingsAccent.Resolve(null, ServerColor);
+
+    private static string? ServerColor
     {
         get
         {
-            if (Session.Client is not { } client) return SettingsAccent.Resolve(null, null);
+            if (Session.Client is not { } client) return null;
             var server = ServerAddress.ToBaseUrl(client.Server);
             if (!ServerColors.TryGetValue(server, out var serverColor))
             {
                 serverColor = AppSettings.GetServerBranding(client.Server).AccentColor;
                 ServerColors.Add(server, serverColor);
             }
-            return SettingsAccent.Resolve(Override, serverColor);
+            return serverColor;
         }
     }
 

@@ -606,14 +606,14 @@ impl SettingsView {
         Ok(true)
     }
 
-    /// The list, its fades and the description show, or give the chooser their place.
+    /// The list and its fades show, or give the chooser their place; the row's description stays on the bottom edge,
+    /// as in C#.
     fn show_list(&mut self, shown: bool) -> Result<()> {
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
         let opacity = if shown { 1.0 } else { 0.0 };
         scene.clip.SetOpacity(opacity)?;
-        scene.description.SetOpacity(opacity)?;
         if shown {
             animate_list(&self.motion, scene, self.offset, false)?;
         } else {

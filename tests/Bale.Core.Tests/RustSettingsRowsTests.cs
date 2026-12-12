@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bale.Core.Layout;
 using Bale.Core.Settings;
 using Xunit;
 
@@ -85,7 +86,7 @@ public sealed class RustSettingsRowsTests
     [Fact]
     public void TheAccentChooserHasServerThePresetsAndCustom()
     {
-        using var json = JsonDocument.Parse(RustSettingsRows.AccentJson("#10B981", "Accent colour", "Server", "Custom", "Custom accent", "h"));
+        using var json = JsonDocument.Parse(RustSettingsRows.AccentJson("#10B981", "#E3B54B", "Accent colour", "Server", "Custom", "Custom accent", "h"));
         var root = json.RootElement;
         var swatches = root.GetProperty("swatches").EnumerateArray().ToList();
         Assert.Equal(10, swatches.Count);
@@ -99,12 +100,18 @@ public sealed class RustSettingsRowsTests
         Assert.Equal(JsonValueKind.Null, custom.GetProperty("selected").ValueKind);
         Assert.Equal(1, custom.GetProperty("focus").GetInt32());
         Assert.Equal(3, custom.GetProperty("shades").GetInt32());
+        // PM-Settings-3: every swatch carries the page gradient centre its accent would give.
+        uint Centre(string hex) => AccentMark.GradientCentre(AccentMark.BackdropFromServerColor(hex));
+        Assert.Equal(Centre("#E3B54B"), swatches[0].GetProperty("sample").GetUInt32());
+        Assert.Equal(Centre("#4F46E5"), swatches[1].GetProperty("sample").GetUInt32());
+        Assert.Equal(Centre(SettingsAccent.Custom[1]), swatches[9].GetProperty("sample").GetUInt32());
+        Assert.Equal(Centre(SettingsAccent.Custom[5]), custom.GetProperty("colors")[5].GetProperty("sample").GetUInt32());
 
-        using var stored = JsonDocument.Parse(RustSettingsRows.AccentJson("#22C55E", "", "", "", "", ""));
+        using var stored = JsonDocument.Parse(RustSettingsRows.AccentJson("#22C55E", "#E3B54B", "", "", "", "", ""));
         Assert.Equal(9, stored.RootElement.GetProperty("selected").GetInt32());
         Assert.Equal(16, stored.RootElement.GetProperty("custom").GetProperty("selected").GetInt32());
         Assert.Equal(16, stored.RootElement.GetProperty("custom").GetProperty("focus").GetInt32());
-        using var none = JsonDocument.Parse(RustSettingsRows.AccentJson(null, "", "", "", "", ""));
+        using var none = JsonDocument.Parse(RustSettingsRows.AccentJson(null, "#E3B54B", "", "", "", "", ""));
         Assert.Equal(0, none.RootElement.GetProperty("selected").GetInt32());
     }
 

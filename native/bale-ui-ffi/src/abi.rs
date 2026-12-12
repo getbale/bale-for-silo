@@ -2190,6 +2190,16 @@ fn parse_accent(json: &str) -> Option<AccentData> {
         .iter()
         .map(|c| Some((argb(c.get("argb")?)?, text(c, "name"))))
         .collect::<Option<Vec<_>>>()?;
+    let samples = |list: Option<&Value>| -> Vec<u32> {
+        list.and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|i| i.get("sample").and_then(argb).unwrap_or(0))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
     let index = |v: Option<&Value>| {
         v.and_then(Value::as_u64)
             .and_then(|n| usize::try_from(n).ok())
@@ -2208,6 +2218,8 @@ fn parse_accent(json: &str) -> Option<AccentData> {
             .min(colors.len().saturating_sub(1)),
         shades: index(custom.get("shades")).unwrap_or(1).max(1),
         custom: colors,
+        samples: samples(value.get("swatches")),
+        custom_samples: samples(custom.get("colors")),
     })
 }
 

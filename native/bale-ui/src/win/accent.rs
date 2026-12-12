@@ -3,7 +3,7 @@
 //! panel of 12 hues × 3 shades with the focused swatch's hex under it. The selected swatch carries the check, Server
 //! its reset icon; focus is the focus line around a swatch. The host stores the colour and repaints the app with it.
 
-use windows::UI::Composition::ContainerVisual;
+use windows::UI::Composition::{ContainerVisual, SpriteVisual};
 use windows_core::Result;
 use windows_numerics::Vector2;
 
@@ -48,6 +48,10 @@ pub struct AccentData {
     pub custom_selected: Option<usize>,
     pub custom_focus: usize,
     pub shades: usize,
+    /// PM-Settings-3: the sample's colour for each strip swatch and each custom colour (the page gradient's centre
+    /// that accent would give, ui-tokens §2.2); empty or 0 draws no sample.
+    pub samples: Vec<u32>,
+    pub custom_samples: Vec<u32>,
 }
 
 /// What a key did in the chooser.
@@ -129,6 +133,8 @@ impl AccentView {
             return Ok(match grid.apply(action) {
                 ChoiceMove::Moved => {
                     self.draw_panel(gfx, root)?;
+                    // The sample under the scrim follows the panel's focus too.
+                    self.redraw_strip(gfx)?;
                     Outcome::Focus(self.focused_name())
                 }
                 ChoiceMove::Chosen(index) => {
@@ -260,9 +266,28 @@ impl AccentView {
             max_lines: 1,
             spacing: 0.0,
         })?;
-        name.place(0.0, top + side + px(layout.gap_m))?;
+        let name_top = top + side + px(layout.gap_m);
+        name.place(0.0, name_top)?;
         children.InsertAtTop(&name.visual)?;
         drawn.push(name);
+        // PM-Settings-3: a sample that follows focus, the page's accent gradient for the focused colour; nothing is
+        // stored until Select.
+        let sample = match self.custom {
+            Some(grid) => self.data.custom_samples.get(grid.index),
+            None => self.data.samples.get(self.strip.index),
+        }
+        .copied()
+        .unwrap_or(0);
+        if sample != 0 {
+            let count = self.data.swatches.len() as f32;
+            let width = count * side + (count - 1.0) * px(layout.gap_m);
+            let plate = sample_plate(gfx, &layout, scale, width, sample)?;
+            plate.SetOffset(point(
+                0.0,
+                name_top + px(layout.caption.line) + px(layout.gap_m),
+            ))?;
+            children.InsertAtTop(&plate)?;
+        }
         self._drawn = drawn;
         Ok(())
     }
@@ -484,6 +509,60 @@ fn color_of(argb: u32) -> windows::UI::Color {
 
 /// The Custom swatch's hue wheel, `side` pixels: the hue round the angle, white at the middle to full colour at the
 /// edge, its edge antialiased (premultiplied BGRA).
+/// The sample plate: the page gradient (ui-tokens §2.2 Accent gradient) from the focused accent's centre colour to the
+/// page background, two buttons high, rounded as the caption sample.
+fn sample_plate(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    width: f32,
+    centre: u32,
+) -> Result<SpriteVisual> {
+    let px = |epx: f32| (epx * scale).round();
+    let height = px(2.0 * layout.button_height);
+    let brush = gfx.compositor.CreateRadialGradientBrush()?;
+    brush.SetEllipseCenter(Vector2 { X: 0.0, Y: 0.0 })?;
+    brush.SetEllipseRadius(Vector2 { X: 1.0, Y: 1.6 })?;
+    for (offset, argb) in [(0.0, centre), (1.0, color::PAGE)] {
+        let color = windows::UI::Color {
+            A: (argb >> 24) as u8,
+            R: (argb >> 16) as u8,
+            G: (argb >> 8) as u8,
+            B: argb as u8,
+        };
+        brush.ColorStops()?.Append(
+            &gfx.compositor
+                .CreateColorGradientStopWithOffsetAndColor(offset, color)?,
+        )?;
+    }
+    let plate = gfx.compositor.CreateSpriteVisual()?;
+    plate.SetBrush(&brush)?;
+    plate.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
+    plate.SetClip(&gfx.rounded_clip(width, height, px(layout.button_height / 2.0))?)?;
+    Ok(plate)
+}
+
+/// The colours of C#'s `SettingsAccentWheel.png` every 30° clockwise from the top: a plain conic hue ring with no
+/// white centre, read from the image so both draw the same swatch.
+const WHEEL: [(u8, u8, u8); 12] = [
+    (239, 69, 67),
+    (242, 114, 39),
+    (244, 158, 11),
+    (187, 182, 17),
+    (130, 204, 24),
+    (71, 193, 115),
+    (7, 182, 210),
+    (42, 127, 220),
+    (78, 71, 229),
+    (146, 70, 234),
+    (216, 70, 239),
+    (228, 69, 156),
+];
+
+/// The Custom swatch: a conic hue sweep (clockwise from red at the top), cut round.
 pub fn hue_wheel(side: u32) -> Pixels {
     let side = side.max(1);
     let r = side as f32 / 2.0;
@@ -493,14 +572,15 @@ pub fn hue_wheel(side: u32) -> Pixels {
             let (dx, dy) = (x as f32 + 0.5 - r, y as f32 + 0.5 - r);
             let distance = (dx * dx + dy * dy).sqrt();
             let alpha = (r - distance + 0.5).clamp(0.0, 1.0);
-            let hue = (dy.atan2(dx).to_degrees() + 360.0) % 360.0;
-            let saturation = (distance / r).min(1.0);
-            let (red, green, blue) = hsv(hue, saturation);
-            let premultiplied = |c: f32| (c * alpha * 255.0).round() as u8;
+            let turn = (dx.atan2(-dy).to_degrees() + 360.0) % 360.0 / 30.0;
+            let (from, f) = (turn.floor() as usize % 12, turn.fract());
+            let (a, b) = (WHEEL[from], WHEEL[(from + 1) % 12]);
+            let mix = |a: u8, b: u8| f32::from(a) + (f32::from(b) - f32::from(a)) * f;
+            let premultiplied = |c: f32| (c * alpha).round() as u8;
             data.extend([
-                premultiplied(blue),
-                premultiplied(green),
-                premultiplied(red),
+                premultiplied(mix(a.2, b.2)),
+                premultiplied(mix(a.1, b.1)),
+                premultiplied(mix(a.0, b.0)),
                 (alpha * 255.0).round() as u8,
             ]);
         }
@@ -512,35 +592,23 @@ pub fn hue_wheel(side: u32) -> Pixels {
     }
 }
 
-fn hsv(hue: f32, saturation: f32) -> (f32, f32, f32) {
-    let sector = hue / 60.0;
-    let f = sector - sector.floor();
-    let (p, q, t) = (
-        1.0 - saturation,
-        1.0 - saturation * f,
-        1.0 - saturation * (1.0 - f),
-    );
-    match sector as u32 % 6 {
-        0 => (1.0, t, p),
-        1 => (q, 1.0, p),
-        2 => (p, 1.0, t),
-        3 => (p, q, 1.0),
-        4 => (t, p, 1.0),
-        _ => (1.0, p, q),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_wheel_is_round_and_white_in_the_middle() {
+    fn the_wheel_is_a_round_conic_ring_with_no_white_centre() {
         let wheel = super::hue_wheel(20);
         let at = |x: u32, y: u32| &wheel.data[((y * 20 + x) * 4) as usize..][..4];
-        // The corner is outside the circle; the middle is (nearly) white and opaque.
         assert_eq!(at(0, 0)[3], 0);
-        assert!(at(10, 10).iter().all(|&c| c > 200));
-        // At the right edge, hue 0: red.
-        let edge = at(19, 10);
-        assert!(edge[2] > 200 && edge[1] < 80 && edge[0] < 80);
+        // Red at the top, blue-violet on the left, never white anywhere.
+        let top = at(10, 0);
+        assert!(top[2] > 200 && top[1] < 90 && top[0] < 90);
+        let left = at(0, 10);
+        assert!(left[0] > 200 && left[1] < 90);
+        assert!(
+            wheel
+                .data
+                .chunks(4)
+                .all(|p| p[..3].iter().any(|&c| c < 120))
+        );
     }
 }

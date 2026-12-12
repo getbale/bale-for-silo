@@ -40,7 +40,7 @@ public sealed partial class SettingsPage
     private bool OpenRustAccent()
     {
         if (_rust is not { } rust || _rustHost is not { } host) return false;
-        rust.OpenAccent(RustSettingsRows.AccentJson(ProfileAccent.Override, SettingsTextV2.Accent, SettingsTextV2.ServerAccentHint,
+        rust.OpenAccent(RustSettingsRows.AccentJson(ProfileAccent.Override, ProfileAccent.Server, SettingsTextV2.Accent, SettingsTextV2.ServerAccentHint,
             SettingsTextV2.Custom, SettingsTextV2.CustomAccent, SettingsTextV2.CustomAccentHint));
         FocusRetry.Until(this, () => !OwnsSettings || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
         return true;
