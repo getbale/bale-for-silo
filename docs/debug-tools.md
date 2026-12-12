@@ -59,6 +59,9 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-search on        # the top bar's Search opens RustSearchPage (filters, count, People rail and results drawn by native/bale-ui; the text field and its Clear button stay XAML) instead of SearchPage; kept across starts, off by default
 ./scripts/bale-debug.sh rust-search off       # back to SearchPage
 ./scripts/bale-debug.sh rust-search [stats]   # the switch + the open page's JSON + app memory and handles; `rust-ui trueline` exports it
+./scripts/bale-debug.sh rust-player on   # the player's on-screen controls drawn by native/bale-ui (title, timeline bar with chapter gaps, times, buttons); video, pipeline, subtitles, stats pane and every action stay C#; kept across starts, off by default
+./scripts/bale-debug.sh rust-player off  # back to the XAML controls
+./scripts/bale-debug.sh rust-player [stats]  # the switch + the open page's JSON (visible, focus_name) + app memory and handles
 ./scripts/bale-debug.sh rust-profile-editor on   # New/Edit profile drawn by native/bale-ui (title, rows, Save/Delete, the card's name and Change picture, the description); the name box and picture stay XAML over their places; also Choose a picture (title, style pills, Shuffle, pictures, big picture and name; Select on a picture or Initials sets the editor draft only, Save saves); loading, option panels, PIN pad and delete dialog stay XAML; kept across starts, off by default
 ./scripts/bale-debug.sh rust-profile-editor off  # back to the XAML editor
 ./scripts/bale-debug.sh rust-profile-editor [stats]  # the switch + the open page's JSON (focus_name) + app memory and handles

@@ -21,6 +21,7 @@ pub mod landing;
 pub mod layout;
 pub mod line;
 pub mod log;
+pub mod player;
 pub mod profiles;
 pub mod queue;
 pub mod rail;

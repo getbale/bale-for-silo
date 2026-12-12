@@ -15,6 +15,7 @@ use ui::icon::{Glyph, Icon};
 use ui::input::{Action, HoldGate};
 use ui::landing::Move as LandingMove;
 use ui::log;
+use ui::player::{At as PlayerAt, Move as PlayerMove};
 use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
 use ui::settings::Move as SettingsMove;
 use ui::signin::Move as SignInMove;
@@ -35,6 +36,10 @@ use ui::win::home::{self, HomeView};
 use ui::win::landing::{
     self, Card as LandingCard, Event as LandingEvent, Hero, LandingView, Rating, Row as LandingRow,
     Shape as LandingShape, State as LandingState,
+};
+use ui::win::player::{
+    self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent, PlayerView,
+    Progress as PlayerProgress,
 };
 use ui::win::profiles::{
     self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
@@ -58,7 +63,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 18;
+const ABI_VERSION: u32 = 19;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -85,6 +90,7 @@ enum Kind {
     Profiles,
     SignIn,
     Pictures,
+    Player,
 }
 
 impl Kind {
@@ -98,6 +104,7 @@ impl Kind {
             Self::Profiles => profiles::installed(),
             Self::SignIn => signin::installed(),
             Self::Pictures => avatars::installed(),
+            Self::Player => player::installed(),
         }
     }
 }
@@ -180,6 +187,7 @@ fn close() {
     profiles::uninstall();
     signin::uninstall();
     avatars::uninstall();
+    player::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -529,6 +537,17 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 ),
                 None => return E_UNEXPECTED,
             },
+            Kind::Player => match player::with("key", |view| view.input(action)) {
+                Some(moved) => (
+                    moved != PlayerMove::Nothing,
+                    match moved {
+                        PlayerMove::Back => Reply::LeaveBack,
+                        PlayerMove::LeaveUp => Reply::LeaveUp,
+                        _ => Reply::Handled,
+                    },
+                ),
+                None => return E_UNEXPECTED,
+            },
             Kind::Pictures => match avatars::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != PicturesMove::Nothing,
@@ -608,6 +627,7 @@ common!(SettingsView);
 common!(ProfilesView);
 common!(SignInView);
 common!(AvatarsView);
+common!(PlayerView);
 
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
@@ -620,6 +640,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Profiles => profiles::with(what, |view| work(view)),
         Kind::SignIn => signin::with(what, |view| work(view)),
         Kind::Pictures => avatars::with(what, |view| work(view)),
+        Kind::Player => player::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -1856,6 +1877,10 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
+            Kind::Player => player::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
             Kind::Pictures => avatars::with("trueline", |view| {
                 found = view.trueline();
                 Ok(())
@@ -1972,6 +1997,29 @@ fn page_stats(open: &Open) -> Option<Value> {
             "pending_pictures": at.pending,
             "picture_files": at.files,
             "wanted_pictures": at.wanted,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
+    if open.kind == Kind::Player {
+        let (at, name, visible, memory, gpu) = player::with("stats", |view| {
+            Ok((
+                view.at(),
+                view.focus_name(),
+                view.is_visible(),
+                view.memory(),
+                view.gpu_memory()?,
+            ))
+        })?;
+        return Some(json!({
+            "kind": "player",
+            "visible": visible,
+            "focus_button": match at { PlayerAt::Bar => None, PlayerAt::Button(i) => Some(i) },
+            "focus_name": name,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
@@ -3343,5 +3391,206 @@ mod pictures_tests {
         assert_eq!(content.places.pills, (40.0, 60.0, 300.0));
         assert_eq!(content.places.preview, (400.0, 100.0, 80.0));
         assert!(parse_pictures(r#"{"pills":[],"pictures":[]}"#).is_none());
+    }
+}
+
+/// Opens the player controls (ABI 19) in `container`, hidden until `bale_ui_player_show`. `events(kind, first, second,
+/// text, length)` on the UI thread: 1 chosen (`first` a button, or -1 the timeline bar); 3 focus (as 1, `text` its name);
+/// 4 the scrub preview moves (`first` 1 forward, 0 back).
+///
+/// # Safety
+/// As `bale_ui_open`; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(events) = events else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink =
+                    Arc::new(move |event: PlayerEvent| deliver_player(handle, events, event));
+                let view = PlayerView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sink,
+                )?;
+                player::install(view);
+                Ok(Kind::Player)
+            },
+        )
+    }
+}
+
+fn player_place(at: PlayerAt) -> i32 {
+    match at {
+        PlayerAt::Bar => -1,
+        PlayerAt::Button(i) => i32::try_from(i).unwrap_or(i32::MAX),
+    }
+}
+
+fn deliver_player(handle: u64, events: Events, event: PlayerEvent) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let (kind, first, text) = match event {
+        PlayerEvent::Chosen(at) => (1, player_place(at), String::new()),
+        PlayerEvent::Focus(at, name) => (3, player_place(at), name),
+        PlayerEvent::Nudge(forward) => (4, i32::from(forward), String::new()),
+    };
+    events(kind, first, -1, text.as_ptr(), text.len());
+}
+
+fn on_player(handle: u64, what: &str, work: impl FnOnce(&mut PlayerView) -> Result<()>) -> i32 {
+    page(handle, what, |open| {
+        if open.kind != Kind::Player {
+            return E_HANDLE;
+        }
+        if player::with(what, work).is_some() {
+            OK
+        } else {
+            E_UNEXPECTED
+        }
+    })
+}
+
+/// The controls' content (UTF-8 JSON): `{"eyebrow", "title", "buttons": [{"glyph", "label", "value", "name",
+/// "right"}], "chapters": [fractions]}`.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_set(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(content) = parse_player(json) else {
+        return E_INVALIDARG;
+    };
+    on_player(handle, "player", |view| view.set(content))
+}
+
+/// Shows (non-zero) or hides the controls.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_player_show(handle: u64, visible: i32) -> i32 {
+    on_player(handle, "show", |view| view.set_visible(visible != 0))
+}
+
+/// The position: `fraction` of the bar played, `flags` 1 playing, 2 scrubbing, and the two times (UTF-8).
+///
+/// # Safety
+/// `elapsed` and `remaining` point to their lengths' bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_progress(
+    handle: u64,
+    fraction: f32,
+    flags: i32,
+    elapsed: *const u8,
+    elapsed_length: usize,
+    remaining: *const u8,
+    remaining_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (Some(elapsed), Some(remaining)) = (unsafe {
+        (
+            text(elapsed, elapsed_length),
+            text(remaining, remaining_length),
+        )
+    }) else {
+        return E_POINTER;
+    };
+    let progress = PlayerProgress {
+        fraction: if fraction.is_finite() { fraction } else { 0.0 },
+        elapsed: elapsed.to_owned(),
+        remaining: remaining.to_owned(),
+        playing: flags & 1 != 0,
+        scrubbing: flags & 2 != 0,
+    };
+    on_player(handle, "progress", |view| view.progress(progress))
+}
+
+/// Puts focus on button `button` (0 or more), or on the timeline bar (-1).
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_player_focus(handle: u64, button: i32) -> i32 {
+    let at = usize::try_from(button).map_or(PlayerAt::Bar, PlayerAt::Button);
+    on_player(handle, "focus", |view| view.focus(at))
+}
+
+fn parse_player(json: &str) -> Option<PlayerContent> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let buttons = value
+        .get("buttons")?
+        .as_array()?
+        .iter()
+        .map(|b| PlayerButton {
+            glyph: string(b, "glyph"),
+            label: string(b, "label"),
+            value: string(b, "value"),
+            name: string(b, "name"),
+            right: b.get("right").and_then(Value::as_bool).unwrap_or(false),
+        })
+        .collect();
+    let chapters = value
+        .get("chapters")
+        .and_then(Value::as_array)
+        .map(|c| {
+            c.iter()
+                .filter_map(Value::as_f64)
+                .map(|f| f as f32)
+                .filter(|f| f.is_finite() && (0.0..=1.0).contains(f))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(PlayerContent {
+        eyebrow: string(&value, "eyebrow"),
+        title: string(&value, "title"),
+        buttons,
+        chapters,
+    })
+}
+
+#[cfg(test)]
+mod player_tests {
+    use super::*;
+
+    #[test]
+    fn player_json_reads_buttons_and_chapters() {
+        let content = parse_player(
+            r#"{"eyebrow":"S1 E2","title":"T","buttons":[{"glyph":"play-pause","name":"Pause"},
+                {"glyph":"audio","label":"Audio","value":"English","name":"Audio","right":true}],
+                "chapters":[0.25,1.5,"x"]}"#,
+        )
+        .unwrap();
+        assert_eq!(content.buttons.len(), 2);
+        assert!(content.buttons[1].right);
+        assert_eq!(content.buttons[1].value, "English");
+        assert_eq!(content.chapters, [0.25]);
+        assert!(parse_player("{}").is_none());
     }
 }

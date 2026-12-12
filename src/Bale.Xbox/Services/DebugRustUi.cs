@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 18;
+    private const uint ExpectedAbi = 19;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -60,6 +60,11 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_profiles_focus(ulong handle, int tile, int button);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_set(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_show(ulong handle, int visible);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_progress(ulong handle, float fraction, int flags, byte* elapsed, nuint elapsedLength, byte* remaining, nuint remainingLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_focus(ulong handle, int button);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
@@ -98,7 +103,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures }
+    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -109,6 +114,9 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// <summary>Choose a picture's events (ABI 18): a pill (Shuffle last) or picture chosen, the pictures wanted, focus.</summary>
     internal enum PicturesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
+    /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
+    internal enum PlayerEventKind { Chosen = 1, Focus = 3, Nudge = 4 }
+
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
     private Action<LandingEventKind, int, int, string>? _landingEvents;
@@ -117,6 +125,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     private Action<ProfilesEventKind, int, int, string>? _profilesEvents;
     private Action<SignInEventKind, int, int, string>? _signInEvents;
     private Action<PicturesEventKind, int, int, string>? _picturesEvents;
+    private Action<PlayerEventKind, int, int, string>? _playerEvents;
 
     private DebugRustUi(ulong handle) => _handle = handle;
 
@@ -212,6 +221,50 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         catch (Exception ex)
         {
             Log.Error("Rust profiles event", ex);
+        }
+    }
+
+    /// <summary>Opens the player controls (hidden until <see cref="ShowPlayer"/>); null (and logged) when it can't.</summary>
+    internal static DebugRustUi? OpenPlayer(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+        float width, float height, float scale, Action<PlayerEventKind, int, int, string> events)
+    {
+        var page = OpenPage(PageKind.Player, compositor, container, width, height, scale, null);
+        if (page is not null) page._playerEvents = events;
+        return page;
+    }
+
+    internal void SetPlayer(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("player", bale_ui_player_set(_handle, text, (nuint)bytes.Length));
+    }
+
+    internal void ShowPlayer(bool visible) => Check("player show", bale_ui_player_show(_handle, visible ? 1 : 0));
+
+    internal void PlayerProgress(double fraction, bool playing, bool scrubbing, string elapsed, string remaining)
+    {
+        var e = Encoding.UTF8.GetBytes(elapsed);
+        var r = Encoding.UTF8.GetBytes(remaining);
+        fixed (byte* pe = e)
+        fixed (byte* pr = r)
+            Check("player progress", bale_ui_player_progress(_handle, (float)fraction, (playing ? 1 : 0) | (scrubbing ? 2 : 0),
+                pe, (nuint)e.Length, pr, (nuint)r.Length));
+    }
+
+    /// <summary>Focus on button <paramref name="button"/> (0 or more) or the timeline bar (-1).</summary>
+    internal void FocusPlayer(int button) => Check("player focus", bale_ui_player_focus(_handle, button));
+
+    [UnmanagedCallersOnly]
+    private static void OnPlayerEvent(int kind, int first, int second, byte* text, nuint length)
+    {
+        try
+        {
+            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
+            Current?._playerEvents?.Invoke((PlayerEventKind)kind, first, second, value);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust player event", ex);
         }
     }
 
@@ -348,6 +401,12 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 fixed (byte* path = assets)
                     hr = bale_ui_profiles_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnProfilesEvent, &handle);
+            }
+            else if (kind == PageKind.Player)
+            {
+                fixed (byte* path = assets)
+                    hr = bale_ui_player_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
+                        &OnPlayerEvent, &handle);
             }
             else if (kind == PageKind.Pictures)
             {

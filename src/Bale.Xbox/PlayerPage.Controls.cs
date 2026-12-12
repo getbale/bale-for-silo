@@ -200,6 +200,9 @@ public sealed partial class PlayerPage
             row[i - 1].XYFocusRight = row[i];
             row[i].XYFocusLeft = row[i - 1];
         }
+#if DEBUG_SERVER
+        SendRustPlayer();
+#endif
     }
 
     /// <summary>The Up Next button: shown when there is a next episode and its card is not already up.</summary>
@@ -268,6 +271,9 @@ public sealed partial class PlayerPage
             LinkTrackButtons();
         }
         UpdateControls(force: true);
+#if DEBUG_SERVER
+        RustControlsShown();
+#endif
         // A skip pill rises clear of the controls (TvPlayerOverlays).
         UpdateSkipPillLift();
         if (!wasVisible) FocusRetry.Until(PlayPauseButton, () => !_controls.Visible || PlayPauseButton.Focus(FocusState.Keyboard));
@@ -279,6 +285,9 @@ public sealed partial class PlayerPage
         _scrub.Cancel();
         _controls.Hide();
         TransportControls.Visibility = Visibility.Collapsed;
+#if DEBUG_SERVER
+        RustControlsHidden();
+#endif
         UpdateBufferingLook();
         UpdateSkipPillLift();
         // A focused skip pill keeps focus (it is not part of the controls); a buffering pill on screen takes focus back;
@@ -380,6 +389,9 @@ public sealed partial class PlayerPage
             var fraction = PlaybackTransportFeedback.Progress(position, duration);
             ScrubberPlayed.Width = width * fraction;
             ScrubberPuckShift.X = width * fraction - ScrubberPuck.Width / 2;
+#if DEBUG_SERVER
+            RustProgress(fraction, playing);
+#endif
         }
         catch (Exception ex) { LogFailure("controls", ex); }
     }

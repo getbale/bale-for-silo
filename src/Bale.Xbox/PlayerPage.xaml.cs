@@ -879,6 +879,9 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         if (_shutdown is not null) return _shutdown;
         _active = false;
+#if DEBUG_SERVER
+        CloseRustPlayer();
+#endif
         ClearStartScreen();
         if (_speedMediaActive)
         {

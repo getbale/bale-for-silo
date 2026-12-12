@@ -59,6 +59,9 @@ public sealed partial class PlayerPage
             AudioValue.Text = TrackOptions(PlaybackSelectorKind.Audio).FirstOrDefault(option => option.IsSelected)?.Title ?? string.Empty;
             SubtitlesValue.Text = TrackOptions(PlaybackSelectorKind.Subtitles).FirstOrDefault(option => option.IsSelected)?.Title ?? "Off";
             AudioButton.Visibility = TrackOptions(PlaybackSelectorKind.Audio).Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+#if DEBUG_SERVER
+            SendRustPlayer();
+#endif
         }
         catch (Exception ex) { LogFailure("track values", ex); }
     }
