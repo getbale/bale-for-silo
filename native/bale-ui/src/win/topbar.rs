@@ -77,8 +77,25 @@ pub struct TabState {
     pub ink: f32,
 }
 
+/// The avatar at the bar's right end (SkylineAvatarStyle): a translucent circle, the profile's picture or initial, and
+/// a ring that thickens and whitens on focus. In epx and ARGB.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Avatar {
+    pub rect: [f32; 4],
+    pub initial: String,
+    pub size: f32,
+    pub initial_color: u32,
+    pub fill: u32,
+    pub ring: u32,
+    pub ring_focused: u32,
+    pub focused: bool,
+    /// The picture's file; empty for the initial.
+    pub picture: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
+    pub avatar: Avatar,
     pub wordmark: Wordmark,
     pub style: Style,
     pub tabs: Vec<Tab>,
@@ -96,6 +113,7 @@ impl Content {
             for tab in &mut c.tabs {
                 tab.state = TabState::default();
             }
+            c.avatar = Avatar::default();
             c
         };
         strip(self) == strip(other)
@@ -139,6 +157,10 @@ pub struct BarView {
     tabs: Vec<TabVisual>,
     _wordmark: Option<Drawn>,
     linear: CompositionEasingFunction,
+    avatar: ContainerVisual,
+    avatar_drawn: Vec<Drawn>,
+    /// The avatar's picture, kept while its file and size stay (one small texture).
+    picture: Option<(String, u32, Drawn)>,
 }
 
 impl BarView {
@@ -158,6 +180,9 @@ impl BarView {
             tabs: Vec::new(),
             _wordmark: None,
             linear: windows_core::Interface::cast(&compositor.CreateLinearEasingFunction()?)?,
+            avatar: compositor.CreateContainerVisual()?,
+            avatar_drawn: Vec::new(),
+            picture: None,
         })
     }
 
@@ -175,12 +200,107 @@ impl BarView {
             return Ok(());
         }
         let animate = !self.tabs.is_empty() && content.same_shape(&self.content);
+        let avatar_changed = content.avatar != self.content.avatar;
         let before = std::mem::replace(&mut self.content, content);
         if animate {
-            self.animate(&before)
+            self.animate(&before)?;
+            if avatar_changed {
+                self.draw_avatar()?;
+            }
+            Ok(())
         } else {
             self.draw()
         }
+    }
+
+    /// Tab `index`'s centre in epx with every tab at its state's width (where its menu hangs).
+    pub fn tab_center(&self, index: usize) -> Option<f32> {
+        let tab = self.content.tabs.get(index)?;
+        let left = *self.lefts().get(index)?;
+        Some(left + tab.widths[usize::from(tab.state.expanded)] / 2.0)
+    }
+
+    /// The avatar drawn again: its circle, picture or initial, and ring.
+    fn draw_avatar(&mut self) -> Result<()> {
+        let children = self.avatar.Children()?;
+        children.RemoveAll()?;
+        self.avatar_drawn.clear();
+        let scale = self.scale;
+        let px = |v: f32| (v * scale).round();
+        let a = self.content.avatar.clone();
+        let [x, y, w, _] = a.rect;
+        let side = px(w);
+        if side < 1.0 {
+            return Ok(());
+        }
+        let (left, top) = (px(x), px(y));
+        let fill = self
+            .gfx
+            .draw_box((side, side), side / 2.0, a.fill, (0, 0.0))?;
+        fill.place(left, top)?;
+        children.InsertAtTop(&fill.visual)?;
+        self.avatar_drawn.push(fill);
+        if !a.picture.is_empty() {
+            let reuse = matches!(&self.picture, Some((path, s, _)) if *path == a.picture && *s == side as u32);
+            if !reuse {
+                self.picture = super::avatars::round_picture(
+                    &self.gfx,
+                    std::path::Path::new(&a.picture),
+                    side,
+                )
+                .map(|drawn| (a.picture.clone(), side as u32, drawn));
+            }
+            if let Some((_, _, drawn)) = &self.picture {
+                drawn.visual.SetOffset(point(left, top))?;
+                children.InsertAtTop(&drawn.visual)?;
+            }
+        } else {
+            self.picture = None;
+            if !a.initial.is_empty() {
+                let size = a.size * scale;
+                let text = self.gfx.text(&Text {
+                    text: &a.initial,
+                    font: Font::Bold,
+                    size,
+                    line: size.ceil(),
+                    color: a.initial_color,
+                    max_width: side,
+                    max_lines: 1,
+                    spacing: 0.0,
+                })?;
+                let [_, _, tw, th] = text.rect()?;
+                text.place(
+                    (left + (side - tw) / 2.0).round(),
+                    (top + (side - th) / 2.0).round(),
+                )?;
+                let s = self.content.shade;
+                if s[1] > 0.0 {
+                    self.gfx.shadowed(
+                        &text,
+                        &super::gfx::Shade {
+                            color: s[0] as u32,
+                            opacity: s[1],
+                            blur: s[2] * scale,
+                            y: s[3] * scale,
+                        },
+                    )?;
+                }
+                children.InsertAtTop(&text.visual)?;
+                self.avatar_drawn.push(text);
+            }
+        }
+        let (ring, line) = if a.focused {
+            (a.ring_focused, 2.0)
+        } else {
+            (a.ring, 1.0)
+        };
+        let ring =
+            self.gfx
+                .draw_box((side, side), side / 2.0, 0, (ring, (line * scale).round()))?;
+        ring.place(left, top)?;
+        children.InsertAtTop(&ring.visual)?;
+        self.avatar_drawn.push(ring);
+        Ok(())
     }
 
     pub fn resize(&mut self, window: (f32, f32), scale: f32) -> Result<()> {
@@ -227,6 +347,8 @@ impl BarView {
         children.RemoveAll()?;
         self.tabs.clear();
         self._wordmark = None;
+        children.InsertAtTop(&self.avatar)?;
+        self.draw_avatar()?;
         let scale = self.scale();
         let px = |v: f32| (v * scale).round();
         let content = self.content.clone();

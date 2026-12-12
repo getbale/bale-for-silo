@@ -56,11 +56,21 @@ pub struct Model {
     pub name: String,
     pub server: String,
     pub initial: String,
+    /// The avatar's picture file, drawn over the circle; empty for the initial.
+    pub picture: String,
     pub rows: Vec<Row>,
     pub focus: Option<usize>,
 }
 
 impl Model {
+    /// The header avatar's box.
+    pub fn avatar_rect(&self) -> [f32; 4] {
+        let s = &self.style;
+        let x = s.padding + s.header_side;
+        let y = s.padding + (s.header_height - s.avatar) / 2.0;
+        [x, y, s.avatar, s.avatar]
+    }
+
     /// The panel's height: padding, header and its gap, and the rows.
     pub fn height(&self) -> f32 {
         let s = &self.style;
@@ -112,7 +122,7 @@ pub fn layout(model: &Model) -> Laid {
         stroke_end: None,
         clip: None,
     });
-    if !model.initial.is_empty() {
+    if !model.initial.is_empty() && model.picture.is_empty() {
         pieces.push(Piece::Glyph {
             text: model.initial.clone(),
             family: String::new(),
@@ -234,6 +244,7 @@ mod tests {
             name: "Bale Test".into(),
             server: "server".into(),
             initial: "B".into(),
+            picture: String::new(),
             rows: vec![
                 Row {
                     label: "History".into(),

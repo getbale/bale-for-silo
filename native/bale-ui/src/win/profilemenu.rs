@@ -26,6 +26,8 @@ pub struct MenuView {
     scale: f32,
     content: Content,
     drawn: Vec<Drawn>,
+    /// The header avatar's picture, kept while its file and size stay (one small texture).
+    picture: Option<(String, u32, Drawn)>,
 }
 
 impl MenuView {
@@ -43,6 +45,7 @@ impl MenuView {
             scale,
             content: Content::default(),
             drawn: Vec::new(),
+            picture: None,
         })
     }
 
@@ -99,6 +102,26 @@ impl MenuView {
             (&panels, &shades, 0.0),
             &pieces,
         )?;
+        let path = self.content.picture.clone();
+        if path.is_empty() {
+            self.picture = None;
+            return Ok(());
+        }
+        let [x, y, w, _] = self.content.avatar_rect();
+        let side = (w * self.scale).round();
+        let reuse = matches!(&self.picture, Some((p, s, _)) if *p == path && *s == side as u32);
+        if !reuse {
+            self.picture =
+                super::avatars::round_picture(&self.gfx, std::path::Path::new(&path), side)
+                    .map(|drawn| (path, side as u32, drawn));
+        }
+        if let Some((_, _, drawn)) = &self.picture {
+            drawn.visual.SetOffset(super::gfx::point(
+                (x * self.scale).round(),
+                (y * self.scale).round(),
+            ))?;
+            children.InsertAtTop(&drawn.visual)?;
+        }
         Ok(())
     }
 }

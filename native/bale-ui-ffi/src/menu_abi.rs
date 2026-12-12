@@ -196,7 +196,7 @@ pub extern "C" fn bale_ui_menu_close(handle: u64) -> i32 {
 }
 
 /// `{"style": {tokens and colours, see `Style`; "shadow": [color, opacity, blur, y]}, "name", "server", "initial",
-/// "rows": [{"label", "icon", "destructive"}], "focus": row | null}`, in epx and ARGB.
+/// "picture", "rows": [{"label", "icon", "destructive"}], "focus": row | null}`, in epx and ARGB.
 fn parse_menu(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
     let num = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map_or(0.0, |n| n as f32);
@@ -275,6 +275,7 @@ fn parse_menu(json: &str) -> Option<Content> {
         name: text(&value, "name"),
         server: text(&value, "server"),
         initial: text(&value, "initial"),
+        picture: text(&value, "picture"),
         focus: value
             .get("focus")
             .and_then(Value::as_u64)

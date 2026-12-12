@@ -335,30 +335,7 @@ impl AvatarsView {
     /// A picture `side` pixels square, cut round, if its file is in and reads (as ProfilesView).
     fn picture_of(&self, key: Option<&str>, side: f32) -> Option<Drawn> {
         let path = self.files.get(key?)?.as_ref()?;
-        let bytes = std::fs::read(path).ok()?;
-        let svg = bytes
-            .iter()
-            .find(|b| !b.is_ascii_whitespace())
-            .is_some_and(|&b| b == b'<');
-        let drawn = if svg {
-            self.gfx.svg(&bytes, side as u32)
-        } else {
-            load_now(path, (side as u32, side as u32))
-                .map_err(|e| windows_core::Error::new(windows_core::HRESULT(-1), e))
-                .and_then(|pixels| self.gfx.picture(&pixels))
-        };
-        match drawn {
-            Ok(drawn) => {
-                let clip = self.gfx.rounded_clip(side, side, side / 2.0).ok()?;
-                drawn.visual.SetClip(&clip).ok()?;
-                drawn.visual.SetSize(Vector2 { X: side, Y: side }).ok()?;
-                Some(drawn)
-            }
-            Err(error) => {
-                log::write(&format!("profile picture: {error}"));
-                None
-            }
-        }
+        round_picture(&self.gfx, path, side)
     }
 
     /// A round picture over the empty fill, in a container at (x, y).
@@ -686,5 +663,34 @@ impl AvatarsView {
             screen.push(part);
         }
         Some(screen.to_json())
+    }
+}
+
+/// The picture in the file at `path` (SVG or raster), `side` pixels square and cut round; none (logged) when it doesn't
+/// read. Shared with the shell's bar and profile menu.
+pub(super) fn round_picture(gfx: &Graphics, path: &std::path::Path, side: f32) -> Option<Drawn> {
+    let bytes = std::fs::read(path).ok()?;
+    let svg = bytes
+        .iter()
+        .find(|b| !b.is_ascii_whitespace())
+        .is_some_and(|&b| b == b'<');
+    let drawn = if svg {
+        gfx.svg(&bytes, side as u32)
+    } else {
+        load_now(path, (side as u32, side as u32))
+            .map_err(|e| windows_core::Error::new(windows_core::HRESULT(-1), e))
+            .and_then(|pixels| gfx.picture(&pixels))
+    };
+    match drawn {
+        Ok(drawn) => {
+            let clip = gfx.rounded_clip(side, side, side / 2.0).ok()?;
+            drawn.visual.SetClip(&clip).ok()?;
+            drawn.visual.SetSize(Vector2 { X: side, Y: side }).ok()?;
+            Some(drawn)
+        }
+        Err(error) => {
+            log::write(&format!("profile picture: {error}"));
+            None
+        }
     }
 }

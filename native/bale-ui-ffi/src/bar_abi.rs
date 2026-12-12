@@ -9,7 +9,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use ui::log;
-use ui::win::topbar::{self, BarView, Content, Style, Tab, TabState, Wordmark};
+use ui::win::topbar::{self, Avatar, BarView, Content, Style, Tab, TabState, Wordmark};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
@@ -193,6 +193,33 @@ pub extern "C" fn bale_ui_bar_close(handle: u64) -> i32 {
     })
 }
 
+/// Tab `index`'s centre in the bar's slot, in epx, with every tab at its state's width: where the host hangs its menu.
+///
+/// # Safety
+/// `center` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_bar_tab_center(handle: u64, index: u32, center: *mut f32) -> i32 {
+    if center.is_null() {
+        return E_POINTER;
+    }
+    guard("tab center", || {
+        if !is_open(handle) {
+            return E_HANDLE;
+        }
+        match topbar::with("bar tab center", |view| Ok(view.tab_center(index as usize))) {
+            Some(Some(x)) => {
+                // SAFETY: checked non-null; writable as the caller promises.
+                unsafe { center.write(x) };
+                OK
+            }
+            Some(None) => E_INVALIDARG,
+            None => E_UNEXPECTED,
+        }
+    })
+}
+
+/// `"avatar": {"rect", "initial", "size", "initial_color", "fill", "ring", "ring_focused", "focused", "picture"}` beside
+/// the rest:
 /// `{"wordmark": {"rect", "text", "size", "line", "spacing", "color"}, "style": {"center", "top", "height", "gap",
 /// "icon", "icon_inset", "label_left", "label_top", "label_line", "label_size", "label_color", "pill_color",
 /// "cursor_color", "cursor_width", "mark_color", "mark_height", "fade_ms", "move_ms"}, "shade": [color, opacity, blur,
@@ -283,7 +310,30 @@ fn parse_bar(json: &str) -> Option<Content> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
+    let avatar = value.get("avatar").map_or_else(Avatar::default, |a| {
+        let rect = floats(a.get("rect")).unwrap_or_default();
+        Avatar {
+            rect: std::array::from_fn(|i| rect.get(i).copied().unwrap_or(0.0)),
+            initial: a
+                .get("initial")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            size: num(a, "size"),
+            initial_color: argb(a, "initial_color"),
+            fill: argb(a, "fill"),
+            ring: argb(a, "ring"),
+            ring_focused: argb(a, "ring_focused"),
+            focused: a.get("focused").and_then(Value::as_bool).unwrap_or(false),
+            picture: a
+                .get("picture")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+        }
+    });
     Some(Content {
+        avatar,
         wordmark,
         style,
         tabs,
