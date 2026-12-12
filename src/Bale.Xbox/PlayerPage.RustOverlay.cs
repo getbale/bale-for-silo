@@ -211,6 +211,14 @@ public sealed partial class PlayerPage
                 // Inter's own line (ascent and descent) where the style sets none.
                 var line = (text.LineHeight > 0 ? text.LineHeight : text.FontSize * 1.21) * scale;
                 var bounds = Bounds(text, host);
+                // Its box is from the last layout, which may be older than its text (a countdown that changed this
+                // tick): left-aligned text may run to its parent's right edge.
+                if (text.TextAlignment != TextAlignment.Center && VisualTreeHelper.GetParent(text) is FrameworkElement parent
+                    && parent.ActualWidth > 0)
+                {
+                    var room = Bounds(parent, host);
+                    bounds.Width = Math.Max(bounds.Width, room.Right - bounds.X);
+                }
                 into.Add(new TextP(bounds, text.Text, text.FontWeight.Weight, size, line, Argb(text.Foreground, opacity),
                     Math.Max(1, (int)Math.Round(bounds.Height / line)), text.TextAlignment == TextAlignment.Center));
                 return;

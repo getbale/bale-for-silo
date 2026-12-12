@@ -1068,6 +1068,11 @@ impl SettingsView {
         if self.told == Some(now) {
             return;
         }
+        // In the page's stats log: each place reported, and the one before (a report nobody asked for shows here).
+        log::write(&format!(
+            "settings focus told {now:?} after {:?}",
+            self.told
+        ));
         self.told = Some(now);
         let Some(category) = self.content.categories.get(now.0) else {
             return;

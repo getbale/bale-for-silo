@@ -52,6 +52,7 @@ public sealed partial class SettingsPage
     {
         if (_rustChoice is null) return false;
         _rustChoice = null;
+        _rustSettingsSent = null;
         _rust?.CloseChoice();
         _sheet = null;
         _subtitlePicker = null;
@@ -64,6 +65,8 @@ public sealed partial class SettingsPage
     private FrameworkElement? FrameV2 => _contentV2?.Parent as FrameworkElement;
 
     /// <summary>Opens or closes the Rust page as the switch is now; before focus is restored.</summary>
+    private string? _rustSettingsSent;
+
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
@@ -84,14 +87,26 @@ public sealed partial class SettingsPage
                 XYFocusKeyboardNavigation = Windows.UI.Xaml.Input.XYFocusKeyboardNavigationMode.Disabled,
                 Title = SettingsTextV2.Title,
             };
-            _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+            _rustHost.SizeChanged += (_, e) =>
+            {
+                TraceFocus($"send resize {e.NewSize.Width:0}x{e.NewSize.Height:0}");
+                _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+            };
             _rustHost.KeyDown += OnRustKey;
             _rustHost.KeyUp += (_, e) =>
             {
                 if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
             };
-            _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
-            _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
+            _rustHost.GotFocus += (_, _) =>
+            {
+                TraceFocus("send host focused");
+                _rust?.SetFocused(true);
+            };
+            _rustHost.LostFocus += (_, _) =>
+            {
+                TraceFocus("send host unfocused");
+                _rust?.SetFocused(false);
+            };
             // Over the frame, under the panels and dialogs.
             Root.Children.Insert(Root.Children.IndexOf(FrameV2) + 1, _rustHost);
         }
@@ -121,6 +136,7 @@ public sealed partial class SettingsPage
     {
         if (_rustHost is null) return;
         _rustChoice = null;
+        _rustSettingsSent = null;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
@@ -172,10 +188,17 @@ public sealed partial class SettingsPage
             }
             categories.Add(new(_categoriesV2[category].Label.Text, lines));
         }
-        rust.SetSettings(RustSettingsRows.Json(SettingsTextV2.Title, categories));
+        var json = RustSettingsRows.Json(SettingsTextV2.Title, categories);
+        // navlog "focus": a settings list Rust gets (only when it changed: Rust ignores the same list).
+        if (json != _rustSettingsSent) TraceFocus("send settings");
+        _rustSettingsSent = json;
+        rust.SetSettings(json);
         // A row that went away moves Rust's focus by index; put it back on the row the page means.
         if (_rustHost?.FocusState != FocusState.Unfocused && _returnTarget is { } target && RustPlace(target) is { } place)
+        {
+            TraceFocus($"send focus {(CategoryV2)place.Category}/{place.Row} (settings sent)");
             rust.FocusSettings(place.Category, place.Row);
+        }
     }
 
     /// <summary>A category button's or a visible row button's place in the Rust page.</summary>
@@ -212,6 +235,7 @@ public sealed partial class SettingsPage
         if ((CategoryV2)place.Category != _categoryV2) SelectCategoryV2((CategoryV2)place.Category);
         _returnTarget = target;
         if (place.Row >= 0) _rememberedV2[(CategoryV2)place.Category] = (Button)target;
+        TraceFocus($"send focus {(CategoryV2)place.Category}/{place.Row} (focus target)");
         rust.FocusSettings(place.Category, place.Row);
         RevealHidden(target);
         FocusRetry.Until(this, () => !OwnsSettings || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
