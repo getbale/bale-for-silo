@@ -154,6 +154,10 @@
 //!   closes it with event 4 (`first` the option: store it), Back closes it with event 6; event 5 is focus on an option
 //!   (index, -1, its label). `bale_ui_settings_choice_close(handle)`: the host's Back closes it (S_FALSE: none open).
 //!   Focus on the page stays on the row meanwhile.
+//! - ABI 14, the caption look: a sample line may carry `"look": {"font", "size" (epx), "color" (ARGB), "outline": ARGB |
+//!   null, "fill": ARGB | null, "position": "bottom" | "lower_third" | "top"}`, drawn as SettingsPage's preview; a choice
+//!   may carry `"sample"` (the text) and `"previews": [look, ...]`, one per option, shown above the options for the
+//!   focused one.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

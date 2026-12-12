@@ -54,6 +54,35 @@ public sealed class RustSettingsRowsTests
     }
 
     [Fact]
+    public void TheSampleLookIsThePreviewsPaint()
+    {
+        RustSettingsRows.Category[] categories =
+            [new("Subtitles", [RustSettingsRows.Line.Sample("Sample", SubtitleAppearance.Default)])];
+        using var json = JsonDocument.Parse(RustSettingsRows.Json("Settings", categories));
+        var look = json.RootElement.GetProperty("categories")[0].GetProperty("lines")[0].GetProperty("look");
+        Assert.Equal("Arial", look.GetProperty("font").GetString());
+        Assert.Equal(SubtitleAppearanceOptions.PreviewFontSize(SubtitleAppearance.Default.FontSize), look.GetProperty("size").GetDouble());
+        Assert.Equal(0xFFFFFFFFu, look.GetProperty("color").GetUInt32());
+        // The default: a 75 % black box, no outline, at the bottom.
+        Assert.Equal(0xBF000000u, look.GetProperty("fill").GetUInt32());
+        Assert.Equal(JsonValueKind.Null, look.GetProperty("outline").ValueKind);
+        Assert.Equal("bottom", look.GetProperty("position").GetString());
+    }
+
+    [Fact]
+    public void ALookPickerSendsAPreviewForEachOption()
+    {
+        var model = new SettingsPickerModel("Position", [new("bottom", "Bottom"), new("top", "Top")], "bottom");
+        using var json = JsonDocument.Parse(RustSettingsRows.ChoiceJson(model, "", "Sample",
+            id => SubtitleAppearance.Default with { Position = id == "top" ? SubtitlePosition.Top : SubtitlePosition.Bottom }));
+        var root = json.RootElement;
+        Assert.Equal("Sample", root.GetProperty("sample").GetString());
+        Assert.Equal(["bottom", "top"], root.GetProperty("previews").EnumerateArray().Select(p => p.GetProperty("position").GetString()));
+        using var plain = JsonDocument.Parse(RustSettingsRows.ChoiceJson(model, ""));
+        Assert.False(plain.RootElement.TryGetProperty("previews", out _));
+    }
+
+    [Fact]
     public void ALockedRowCarriesItsReasonAsTheDescription()
     {
         RustSettingsRows.Category[] categories =

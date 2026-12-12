@@ -228,14 +228,17 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         {
             FrameworkElement? sample = null;
             Action<string>? preview = null;
+            Func<string, SubtitleAppearance>? look = null;
             if (subtitle is { } picker && picker is not (SubtitlePicker.Language or SubtitlePicker.Behavior)
                 && _client?.SubtitleSettings is { } settings)
             {
                 sample = CreateSampleV2(out var update);
                 var current = settings.Appearance.Value;
-                preview = id => update(SubtitleSettingsPickers.Apply(picker, id, current) ?? current);
+                Func<string, SubtitleAppearance> apply = id => SubtitleSettingsPickers.Apply(picker, id, current) ?? current;
+                look = apply;
+                preview = id => update(apply(id));
             }
-            ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, OnPickerChosen, sample, preview);
+            ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, OnPickerChosen, sample, preview, look);
         }
     }
 
@@ -638,6 +641,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         PositionButton.Value = SubtitleAppearanceOptions.PositionLabel(appearance.Position);
         // settings_subtitles_scopeDevice / settings_subtitles_scopeProfile.
         var effective = settings?.EffectiveAppearance(settings.MatchDevice ? SystemCaptions.Read() : null) ?? appearance;
+        _sampleLookV2 = effective;
         _updateSampleV2?.Invoke(effective);
         RefreshRowsV2();
     }

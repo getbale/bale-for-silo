@@ -26,11 +26,12 @@ public sealed partial class SettingsPage
     // The open Rust choice panel's options and what a choice does.
     private (Bale.Core.Settings.SettingsPickerModel Model, Action<string> Chosen)? _rustChoice;
 
-    private bool OpenRustChoice(Bale.Core.Settings.SettingsPickerModel model, Action<string> chosen)
+    private bool OpenRustChoice(Bale.Core.Settings.SettingsPickerModel model, Action<string> chosen,
+        Func<string, SubtitleAppearance>? look)
     {
         if (_rust is not { } rust || _rustHost is not { } host || model.Options.Count == 0) return false;
         _rustChoice = (model, chosen);
-        rust.OpenChoice(RustSettingsRows.ChoiceJson(model, SettingsTextV2.ChoiceHint));
+        rust.OpenChoice(RustSettingsRows.ChoiceJson(model, SettingsTextV2.ChoiceHint, SettingsTextV2.Sample, look));
         FocusRetry.Until(this, () => !OwnsSettings || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
         return true;
     }
@@ -154,7 +155,7 @@ public sealed partial class SettingsPage
                         lines.Add(RustSettingsRows.Line.Result(result.Text));
                         break;
                     case Border:
-                        lines.Add(RustSettingsRows.Line.Sample(SettingsTextV2.Sample));
+                        lines.Add(RustSettingsRows.Line.Sample(SettingsTextV2.Sample, _sampleLookV2));
                         break;
                 }
             }

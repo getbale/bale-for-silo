@@ -11,8 +11,8 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_LEADING,
     DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE, DWRITE_TRIMMING,
     DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
-    DWriteCreateFactory, IDWriteFactory5, IDWriteFontCollection, IDWriteTextFormat,
-    IDWriteTextLayout, IDWriteTextLayout1,
+    DWriteCreateFactory, IDWriteFactory5, IDWriteFontCollection, IDWriteFontCollection1,
+    IDWriteTextFormat, IDWriteTextLayout, IDWriteTextLayout1,
 };
 use windows_core::{HSTRING, Interface, Result, h};
 
@@ -28,6 +28,8 @@ pub enum Font {
     Bold,
     /// Inter Tight Black: a hero title without logo art.
     Title,
+    /// A system font family at a weight: the caption sample in Settings (Arial, Times New Roman, Courier New).
+    System(&'static str, u16),
     /// Plus Jakarta Sans at a weight: card badges (ui-tokens §2.3 rule 5). Inter where the package lacks the font.
     Badge(u16),
 }
@@ -69,6 +71,8 @@ pub struct TextEngine {
     inter: Family,
     tight: Family,
     badge: Option<Family>,
+    /// The system's fonts, for [`Font::System`].
+    system: IDWriteFontCollection,
     formats: RefCell<HashMap<FormatKey, IDWriteTextFormat>>,
 }
 
@@ -82,6 +86,12 @@ impl TextEngine {
             badge: Some(fonts.join("PlusJakartaSans.ttf"))
                 .filter(|path| path.exists())
                 .and_then(|path| load(&factory, &path).ok()),
+            system: {
+                let mut system: Option<IDWriteFontCollection1> = None;
+                // SAFETY: writes the system collection into `system`.
+                unsafe { factory.GetSystemFontCollection(false, &mut system, false)? };
+                system.ok_or_else(windows_core::Error::empty)?.cast()?
+            },
             factory,
             formats: RefCell::default(),
         })
@@ -200,6 +210,11 @@ impl TextEngine {
             Font::Bold => (&self.inter, 700),
             Font::Title => (&self.tight, 900),
             Font::Badge(weight) => (self.badge.as_ref().unwrap_or(&self.inter), weight),
+            Font::System(_, weight) => (&self.inter, weight),
+        };
+        let (name, collection) = match text.font {
+            Font::System(name, _) => (HSTRING::from(name), &self.system),
+            _ => (family.name.clone(), &family.collection),
         };
         // Inter's ascent and descent (ui-tokens.yaml tokens.inter): the line box is centred on them.
         const ASCENT: f32 = 1984.0 / 2048.0;
@@ -213,8 +228,8 @@ impl TextEngine {
         // SAFETY: every argument lives through the calls.
         let format = unsafe {
             let format = self.factory.CreateTextFormat(
-                &family.name,
-                &family.collection,
+                &name,
+                collection,
                 DWRITE_FONT_WEIGHT(i32::from(weight)),
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,

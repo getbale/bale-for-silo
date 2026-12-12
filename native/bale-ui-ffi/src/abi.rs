@@ -29,8 +29,8 @@ use ui::win::landing::{
     Shape as LandingShape, State as LandingState,
 };
 use ui::win::settings::{
-    self, Category, ChoiceData, Content, Event as SettingsEvent, Line, Row as SettingsRow,
-    SettingsView,
+    self, Category, ChoiceData, Content, Event as SettingsEvent, Line, Look, Position,
+    Row as SettingsRow, SettingsView,
 };
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -40,7 +40,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 13;
+const ABI_VERSION: u32 = 14;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -2139,10 +2139,39 @@ fn parse_choice(json: &str) -> Option<ChoiceData> {
             .iter()
             .map(|o| o.as_str().unwrap_or_default().to_owned())
             .collect(),
+        previews: value
+            .get("previews")
+            .and_then(Value::as_array)
+            .map(|looks| looks.iter().filter_map(parse_look).collect())
+            .unwrap_or_default(),
+        sample: string("sample"),
         selected: value
             .get("selected")
             .and_then(Value::as_u64)
             .and_then(|i| usize::try_from(i).ok()),
+    })
+}
+
+/// A caption sample's look: `{"font", "size" (epx), "color" (ARGB), "outline": ARGB | null, "fill": ARGB | null,
+/// "position": "bottom" | "lower_third" | "top"}`.
+fn parse_look(value: &Value) -> Option<Look> {
+    let argb = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+    };
+    Some(Look {
+        font: value.get("font")?.as_str()?.to_owned(),
+        size: value.get("size")?.as_f64()? as f32,
+        color: argb("color")?,
+        outline: argb("outline"),
+        fill: argb("fill"),
+        position: match value.get("position").and_then(Value::as_str) {
+            Some("top") => Position::Top,
+            Some("lower_third") => Position::LowerThird,
+            _ => Position::Bottom,
+        },
     })
 }
 
@@ -2178,7 +2207,10 @@ fn parse_settings(json: &str) -> Option<Content> {
                                     description: string(l, "description"),
                                 }),
                                 "result" => Line::Result(string(l, "text")),
-                                "sample" => Line::Sample(string(l, "text")),
+                                "sample" => Line::Sample(
+                                    string(l, "text"),
+                                    l.get("look").and_then(parse_look),
+                                ),
                                 _ => return None,
                             })
                         })
@@ -2234,5 +2266,17 @@ mod settings_tests {
                 .selected,
             None
         );
+        let look = r#"{"font":"Arial","size":15.14,"color":4294967295,"outline":4278190080,"fill":null,"position":"lower_third"}"#;
+        let choice = parse_choice(&format!(
+            r#"{{"options":["a"],"sample":"Sample","previews":[{look}]}}"#
+        ))
+        .unwrap();
+        assert_eq!(choice.sample, "Sample");
+        assert_eq!(choice.previews[0].font, "Arial");
+        assert_eq!(choice.previews[0].outline, Some(0xFF00_0000));
+        assert_eq!(choice.previews[0].fill, None);
+        assert_eq!(choice.previews[0].position, Position::LowerThird);
+        let page = parse_settings(&format!(r#"{{"categories":[{{"label":"S","lines":[{{"kind":"sample","text":"Sample","look":{look}}}]}}]}}"#)).unwrap();
+        assert!(matches!(&page.categories[0].lines[0], Line::Sample(_, Some(l)) if l.size > 15.0));
     }
 }

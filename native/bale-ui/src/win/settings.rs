@@ -37,8 +37,6 @@ const TERTIARY: u32 = 0xFFC8_CCD2;
 /// PM-Settings-4: a locked row's opacity, and with focus.
 const LOCKED: f32 = 0.40;
 const LOCKED_FOCUSED: f32 = 0.55;
-/// The sample line's panel until slice 3 draws the subtitle preview: the middle of the XAML preview's gradient.
-const SAMPLE_FILL: u32 = 0xFF33_3436;
 /// The dialog scrim's opacity and the dialog surface (ui-tokens `dialog`).
 const DIALOG_SCRIM: f32 = 0.62;
 const DIALOG_SURFACE: u32 = 0xFF1B_1D22;
@@ -65,7 +63,7 @@ pub enum Line {
     /// A row's result under it (a speed test's line, an error), wrapping.
     Result(String),
     /// The subtitle sample line (Subtitles › Look).
-    Sample(String),
+    Sample(String, Option<Look>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -177,11 +175,168 @@ pub struct ChoiceData {
     pub options: Vec<String>,
     /// The current value's option, if any: it has the check, and focus starts on it.
     pub selected: Option<usize>,
+    /// A subtitle look picker's preview for each option (empty: no preview), shown above the options for the focused
+    /// one.
+    pub previews: Vec<Look>,
+    /// The preview's text.
+    pub sample: String,
+}
+
+/// Where the sample's cue sits (subtitle-appearance.json position).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Position {
+    #[default]
+    Bottom,
+    LowerThird,
+    Top,
+}
+
+/// The caption sample's look, as SettingsPage.PaintSubtitlePreview draws it: epx size, ARGB colours.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Look {
+    pub font: String,
+    pub size: f32,
+    pub color: u32,
+    /// The outline (four copies a pixel off each diagonal), when it shows.
+    pub outline: Option<u32>,
+    /// The box behind the text, when the background style is Box.
+    pub fill: Option<u32>,
+    pub position: Position,
+}
+
+/// The XAML preview's gradient, its corner to corner (Skyline.xaml SkylineSettingsSubtitlePreviewStyle).
+const SAMPLE_TOP: u32 = 0xFF55_575A;
+const SAMPLE_BOTTOM: u32 = 0xFF10_1113;
+
+/// The family names the sample has used: DirectWrite formats key on a `&'static str`, and there are a handful.
+fn family(name: &str) -> &'static str {
+    thread_local! {
+        static NAMES: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    NAMES.with_borrow_mut(|names| {
+        if let Some(&found) = names.iter().find(|n| **n == name) {
+            return found;
+        }
+        let leaked: &'static str = Box::leak(name.to_owned().into_boxed_str());
+        names.push(leaked);
+        leaked
+    })
+}
+
+/// The sample panel `width` × 2 buttons (the preview's gradient, button radius) with `text` in `look`, or in plain
+/// semibold body text without one: centred across, at the look's position.
+fn draw_sample(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    width: f32,
+    text: &str,
+    look: Option<&Look>,
+) -> Result<(ContainerVisual, Vec<Drawn>)> {
+    let px = |epx: f32| (epx * scale).round();
+    let height = px(2.0 * layout.button_height);
+    let visual = gfx.compositor.CreateContainerVisual()?;
+    visual.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
+    let brush = gfx.compositor.CreateLinearGradientBrush()?;
+    brush.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+    brush.SetEndPoint(Vector2 { X: 1.0, Y: 1.0 })?;
+    for (offset, argb) in [(0.0, SAMPLE_TOP), (1.0, SAMPLE_BOTTOM)] {
+        let color = windows::UI::Color {
+            A: (argb >> 24) as u8,
+            R: (argb >> 16) as u8,
+            G: (argb >> 8) as u8,
+            B: argb as u8,
+        };
+        brush.ColorStops()?.Append(
+            &gfx.compositor
+                .CreateColorGradientStopWithOffsetAndColor(offset, color)?,
+        )?;
+    }
+    let panel = gfx.compositor.CreateSpriteVisual()?;
+    panel.SetBrush(&brush)?;
+    panel.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
+    panel.SetClip(&gfx.rounded_clip(width, height, px(layout.button_height / 2.0))?)?;
+    visual.Children()?.InsertAtTop(&panel)?;
+    let mut drawn = Vec::new();
+    let Some(look) = look else {
+        let sample = gfx.text(&Text {
+            text,
+            font: Font::Semibold,
+            size: layout.body.size * scale,
+            line: px(layout.body.line),
+            color: color::PRIMARY,
+            max_width: width,
+            max_lines: 1,
+            spacing: 0.0,
+        })?;
+        let ink = sample.visual.Size()?.X - 2.0 * sample.inset as f32;
+        sample.place(
+            ((width - ink) / 2.0).round(),
+            ((height - px(layout.body.line)) / 2.0).round(),
+        )?;
+        visual.Children()?.InsertAtTop(&sample.visual)?;
+        drawn.push(sample);
+        return Ok((visual, drawn));
+    };
+    // XAML's TextBlock line for a font at this size (about 1.33 of the size: the system fonts' ascent and descent).
+    let line = (look.size * 1.33 * scale).ceil();
+    let shown = |color| Text {
+        text,
+        font: Font::System(family(&look.font), 600),
+        size: look.size * scale,
+        line,
+        color,
+        max_width: width,
+        max_lines: 1,
+        spacing: 0.0,
+    };
+    let main = gfx.text(&shown(look.color))?;
+    let ink = main.visual.Size()?.X - 2.0 * main.inset as f32;
+    // The box: 7 epx at the sides, 2 above and below (PaintSubtitlePreview's padding).
+    let (pad_x, pad_y) = if look.fill.is_some() {
+        (px(7.0), px(2.0))
+    } else {
+        (0.0, 0.0)
+    };
+    let (box_w, box_h) = (ink + 2.0 * pad_x, line + 2.0 * pad_y);
+    let left = ((width - box_w) / 2.0).round();
+    let top = match look.position {
+        Position::Top => 0.0,
+        Position::LowerThird => height - box_h - px(18.0),
+        Position::Bottom => height - box_h - px(7.0),
+    };
+    if let Some(fill) = look.fill {
+        let back = gfx.fill(fill, box_w, box_h)?;
+        back.SetOffset(point(left, top))?;
+        visual.Children()?.InsertAtTop(&back)?;
+    }
+    if let Some(outline) = look.outline {
+        let one = px(1.0).max(1.0);
+        for (dx, dy) in [(-one, -one), (-one, one), (one, -one), (one, one)] {
+            let copy = gfx.text(&shown(outline))?;
+            copy.place(left + pad_x + dx, top + pad_y + dy)?;
+            visual.Children()?.InsertAtTop(&copy.visual)?;
+            drawn.push(copy);
+        }
+    }
+    main.place(left + pad_x, top + pad_y)?;
+    visual.Children()?.InsertAtTop(&main.visual)?;
+    drawn.push(main);
+    Ok((visual, drawn))
 }
 
 struct ChoiceScene {
     layer: ContainerVisual,
     _texts: Vec<Drawn>,
+    /// The look picker's preview, drawn for the focused option.
+    sample: ContainerVisual,
+    _sample: Vec<Drawn>,
     list: ContainerVisual,
     clip: ContainerVisual,
     fades: [EdgeFade; 2],
@@ -441,6 +596,15 @@ impl SettingsView {
             children.RemoveAll()?;
             children.InsertAtTop(&row)?;
             *drawn = texts;
+        }
+        if let Some(look) = data.previews.get(choice.index) {
+            let inner = px(layout.settings_choice_panel_width) - 2.0 * px(layout.dialog_padding);
+            let (panel, drawn) =
+                draw_sample(&self.gfx, &layout, scale, inner, &data.sample, Some(look))?;
+            let children = scene.sample.Children()?;
+            children.RemoveAll()?;
+            children.InsertAtTop(&panel)?;
+            scene._sample = drawn;
         }
         let pitch = layout.button_height + layout.gap_s;
         let target = scroll_to(
@@ -950,10 +1114,17 @@ fn draw_choice(
     let most = layout.dialog_inner_max_height
         - layout.dialog_title.line
         - layout.caption.line
-        - layout.gap_m;
+        - layout.gap_m
+        // OptionPanel: the preview and its M under it come out of the list's room.
+        - if data.previews.is_empty() { 0.0 } else { 2.0 * layout.button_height + layout.gap_m };
     let list_height = px(extent.min(most));
     let hint_top = pad + px(layout.dialog_title.line) + px(layout.gap_s);
-    let list_top = hint_top + px(layout.caption.line) + px(layout.gap_m);
+    let sample_top = hint_top + px(layout.caption.line) + px(layout.gap_m);
+    let list_top = if data.previews.is_empty() {
+        sample_top
+    } else {
+        sample_top + px(2.0 * layout.button_height) + px(layout.gap_m)
+    };
     let height = list_top + list_height + pad;
     let (x, y) = (
         ((window.0 - width) / 2.0).round(),
@@ -992,6 +1163,9 @@ fn draw_choice(
     hint.place(pad, hint_top)?;
     panel.Children()?.InsertAtTop(&title.visual)?;
     panel.Children()?.InsertAtTop(&hint.visual)?;
+    let sample = compositor.CreateContainerVisual()?;
+    sample.SetOffset(point(pad, sample_top))?;
+    panel.Children()?.InsertAtTop(&sample)?;
     let clip = compositor.CreateContainerVisual()?;
     // As the page's list: the clip spans the panel, its insets the list's band (and a fade's depth more where one
     // shows); the fades draw the host's picture at the band's edges. The rings reach past the options, inside the band.
@@ -1037,6 +1211,8 @@ fn draw_choice(
     Ok(ChoiceScene {
         layer,
         _texts: vec![title, hint],
+        sample,
+        _sample: Vec::new(),
         list,
         clip,
         fades: [top, bottom],
@@ -1337,33 +1513,12 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
                     None,
                 )
             }
-            Line::Sample(text) => {
+            Line::Sample(text, look) => {
                 let height = 2.0 * layout.button_height;
-                let panel = gfx.fill(SAMPLE_FILL, width, px(height))?;
-                panel.SetClip(&gfx.rounded_clip(
-                    width,
-                    px(height),
-                    px(layout.button_height / 2.0),
-                )?)?;
+                let (panel, drawn) = draw_sample(gfx, &layout, scale, width, text, look.as_ref())?;
                 visual.Children()?.InsertAtTop(&panel)?;
-                let sample = gfx.text(&Text {
-                    text,
-                    font: Font::Semibold,
-                    size: layout.body.size * scale,
-                    line: px(layout.body.line),
-                    color: color::PRIMARY,
-                    max_width: width,
-                    max_lines: 1,
-                    spacing: 0.0,
-                })?;
-                let ink = sample.visual.Size()?.X - 2.0 * sample.inset as f32;
-                sample.place(
-                    ((width - ink) / 2.0).round(),
-                    ((px(height) - px(layout.body.line)) / 2.0).round(),
-                )?;
-                visual.Children()?.InsertAtTop(&sample.visual)?;
                 (
-                    vec![sample],
+                    drawn,
                     height,
                     layout.gap_s,
                     vec![("panel", "sample", [0.0, 0.0, width, px(height)], None)],

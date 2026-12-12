@@ -227,14 +227,15 @@ public sealed partial class SettingsPage
     }
 
     /// <summary>
-    /// A choice row's panel: Rust's while the Rust page is open (slice 2), unless it previews the subtitle look, which stays
-    /// the XAML panel until the Rust page draws the preview; else the XAML OptionPanel.
+    /// A choice row's panel: Rust's while the Rust page is open, a subtitle look picker's with the preview
+    /// <paramref name="look"/> gives for each option; else the XAML OptionPanel with its <paramref name="sample"/>.
     /// </summary>
     private void ShowChoicesV2(Control row, Bale.Core.Settings.SettingsPickerModel model, Action<string> chosen,
-        FrameworkElement? sample = null, Action<string>? preview = null)
+        FrameworkElement? sample = null, Action<string>? preview = null,
+        Func<string, Bale.Core.Settings.SubtitleAppearance>? look = null)
     {
 #if DEBUG_SERVER
-        if (sample is null && OpenRustChoice(model, chosen)) return;
+        if ((sample is null || look is not null) && OpenRustChoice(model, chosen, look)) return;
 #endif
         PanelV2.ShowChoices(row, model, SettingsTextV2.ChoiceHint, chosen, sample, preview);
     }

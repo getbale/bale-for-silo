@@ -63,6 +63,8 @@ public sealed partial class SettingsPage
     private readonly List<Action> _refreshRowsV2 = [];
     private bool _speedResetV2;
     private Action<SubtitleAppearance>? _updateSampleV2;
+    // The look the sample line shows (the Rust page draws it from this).
+    private SubtitleAppearance? _sampleLookV2;
 
     private bool _frameBuilt;
 

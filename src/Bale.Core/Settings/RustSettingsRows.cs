@@ -15,13 +15,14 @@ public static class RustSettingsRows
 
     /// <summary>One line of a category: a group header, a row, a row's result, or the subtitle sample.</summary>
     public sealed record Line(string Kind, string Text, string Value = "", bool Chevron = false, bool Destructive = false,
-        bool Locked = false, string Description = "")
+        bool Locked = false, string Description = "", SubtitleAppearance? Look = null)
     {
         public static Line Header(string text) => new("header", text);
 
         public static Line Result(string text) => new("result", text);
 
-        public static Line Sample(string text) => new("sample", text);
+        /// <summary>The caption sample, drawn in <paramref name="look"/> (null: plain text).</summary>
+        public static Line Sample(string text, SubtitleAppearance? look = null) => new("sample", text, Look: look);
 
         /// <summary>A row: <paramref name="description"/> is a locked row's reason when it is locked.</summary>
         public static Line Row(string label, string value, bool chevron, bool destructive, bool locked, string description) =>
@@ -29,7 +30,8 @@ public static class RustSettingsRows
     }
 
     /// <summary>The choice panel: `{"title", "hint", "options": [label, ...], "selected": index | null}`.</summary>
-    public static string ChoiceJson(SettingsPickerModel model, string hint)
+    public static string ChoiceJson(SettingsPickerModel model, string hint, string? sample = null,
+        Func<string, SubtitleAppearance>? preview = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -43,9 +45,51 @@ public static class RustSettingsRows
             var selected = model.Options.ToList().FindIndex(option => option.Id == model.SelectedId);
             if (selected < 0) json.WriteNull("selected");
             else json.WriteNumber("selected", selected);
+            if (preview is not null)
+            {
+                // A subtitle look picker: the preview for each option (OptionPanel's preview on focus).
+                json.WriteString("sample", sample ?? string.Empty);
+                json.WriteStartArray("previews");
+                foreach (var option in model.Options) WriteLook(json, preview(option.Id));
+                json.WriteEndArray();
+            }
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>
+    /// The caption sample's look as SettingsPage.PaintSubtitlePreview draws it: `{"font", "size" (epx), "color" (ARGB),
+    /// "outline": ARGB | null, "fill": ARGB | null, "position"}`.
+    /// </summary>
+    public static void WriteLook(Utf8JsonWriter json, SubtitleAppearance appearance)
+    {
+        var safe = appearance.Sanitized();
+        json.WriteStartObject();
+        json.WriteString("font", SubtitleTextStyle.FontNameOf(safe.FontFamily));
+        json.WriteNumber("size", SubtitleAppearanceOptions.PreviewFontSize(safe.FontSize));
+        json.WriteNumber("color", Argb(safe.FontColor, safe.TextOpacity));
+        if (safe.TextOutline || safe.BackgroundStyle == SubtitleBackgroundStyle.Outline)
+            json.WriteNumber("outline", Argb(safe.TextOutlineColor, 100));
+        else json.WriteNull("outline");
+        if (safe.BackgroundStyle == SubtitleBackgroundStyle.Box)
+            json.WriteNumber("fill", Argb(safe.BackgroundColor, safe.BackgroundOpacity));
+        else json.WriteNull("fill");
+        json.WriteString("position", safe.Position switch
+        {
+            SubtitlePosition.Top => "top",
+            SubtitlePosition.LowerThird => "lower_third",
+            _ => "bottom",
+        });
+        json.WriteEndObject();
+    }
+
+    /// <summary>A #rrggbb colour at a percentage opacity, as SettingsPage.PreviewBrush.</summary>
+    public static uint Argb(string hex, int opacityPercent)
+    {
+        var (red, green, blue) = SubtitleAppearance.Rgb(hex);
+        var alpha = (uint)(Math.Clamp(opacityPercent, 0, 100) * 255 / 100);
+        return alpha << 24 | (uint)red << 16 | (uint)green << 8 | blue;
     }
 
     /// <summary>`{"title", "categories": [{"label", "lines": [...]}]}`.</summary>
@@ -76,6 +120,11 @@ public static class RustSettingsRows
                         json.WriteString("description", line.Description);
                     }
                     else json.WriteString("text", line.Text);
+                    if (line.Look is { } look)
+                    {
+                        json.WritePropertyName("look");
+                        WriteLook(json, look);
+                    }
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();
