@@ -207,7 +207,7 @@ public sealed partial class HomeSectionsPage
                     json.WriteStringValue(uri.AbsoluteUri);
                 }
                 json.WriteEndArray();
-                json.WriteString("label", Windows.UI.Xaml.Automation.AutomationProperties.GetName(card.Button));
+                json.WriteString("label", card.Label);
                 json.WriteEndObject();
             }
             json.WriteEndArray();

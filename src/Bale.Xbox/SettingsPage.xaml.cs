@@ -85,7 +85,16 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _client = Session.Client;
         _profileId = _client?.ProfileId;
         SetLayoutV2();
-        if (e.NavigationMode != NavigationMode.Back) SelectCategoryV2(CategoryV2.Account);
+        if (e.NavigationMode != NavigationMode.Back)
+        {
+            _subPageReturn = null;
+            SelectCategoryV2(CategoryV2.Account);
+        }
+        else if (_subPageReturn is { } row)
+        {
+            ShowSubPageCategory(row);
+            _returnTarget = row;
+        }
         PlaybackError.Visibility = Visibility.Collapsed;
         SubtitlesError.Visibility = Visibility.Collapsed;
         _notice = null;
@@ -196,19 +205,33 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         // A sub-page's row lives in its own category's pane. Coming back, Windows first focuses the top category,
         // which shows Account's pane; show the row's category again before focusing it (Home sections is under
         // Appearance).
+        // It stays pending until focus lands on the row (SubPageRowFocused): the first focus after a Back can come
+        // from Windows or the shell before the page is loaded, and must not leave the viewer on Account.
         if (_subPageReturn is { } row)
         {
-            _subPageReturn = null;
-            var source = _sourceRows.TryGetValue(row, out var v2) ? v2.Button : row;
-            foreach (var (category, pane) in _panesV2)
-            {
-                if (!pane.Children.Contains(source)) continue;
-                SelectCategoryV2(category);
-                break;
-            }
+            ShowSubPageCategory(row);
             _returnTarget = row;
         }
         FocusTarget(_returnTarget ?? _categoriesV2[_categoryV2].Button);
+    }
+
+    private void ShowSubPageCategory(Control row)
+    {
+        var source = _sourceRows.TryGetValue(row, out var v2) ? v2.Button : row;
+        foreach (var (category, pane) in _panesV2)
+        {
+            if (!pane.Children.Contains(source)) continue;
+            if (category != _categoryV2) SelectCategoryV2(category);
+            return;
+        }
+    }
+
+    /// <summary>Focus reached a row: a pending sub-page return is done once it is that row.</summary>
+    private void SubPageRowFocused(Control row)
+    {
+        if (_subPageReturn is { } pending
+            && (ReferenceEquals(pending, row) || _sourceRows.TryGetValue(pending, out var v2) && ReferenceEquals(v2.Button, row)))
+            _subPageReturn = null;
     }
 
     /// <summary>What the open sheet changes; a Subtitles sheet also names its <see cref="SubtitlePicker"/>.</summary>

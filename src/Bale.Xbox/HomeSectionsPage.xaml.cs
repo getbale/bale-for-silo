@@ -889,9 +889,14 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             Row = row;
             _name.Text = Title;
             _badge.Text = row.IsCustom ? "Yours" : "Server";
-            AutomationProperties.SetName(Button, string.Join(", ", new[] { Title, _badge.Text, _count.Text,
-                row.Hidden ? "Hidden" : null }.Where(part => !string.IsNullOrEmpty(part))));
+            NameButton();
         }
+
+        /// <summary>The spoken name: the shown title, tag, count and Hidden, as drawn now.</summary>
+        internal string Label => string.Join(", ", new[] { _name.Text, _badge.Text, _count.Text,
+            Row.Hidden ? "Hidden" : null }.Where(part => !string.IsNullOrEmpty(part)));
+
+        private void NameButton() => AutomationProperties.SetName(Button, Label);
 
         public void SetPreview(MediaRow preview)
         {
@@ -899,6 +904,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             _name.Text = Title;
             var count = preview.TotalCount > 0 ? preview.TotalCount : preview.Cards.Count;
             _count.Text = count > 0 ? CountFormat.Noun(count, "title", "titles") : string.Empty;
+            NameButton();
             var cards = preview.Cards.Where(card => (card.BackdropUrl ?? card.ImageUrl) is not null).Take(_thumbs.Length).ToList();
             ThumbUrls.Clear();
             ThumbUrls.AddRange(cards.Select(card => (card.BackdropUrl ?? card.ImageUrl)!));

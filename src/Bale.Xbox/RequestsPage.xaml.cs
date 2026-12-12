@@ -86,6 +86,9 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         _active = false;
+#if DEBUG_SERVER
+        DebugRequestsSample.Active = false;
+#endif
         _version++;
         _focusVersion++;
         _load?.Cancel();
@@ -129,11 +132,14 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         try
         {
 #if DEBUG_SERVER
-            var empty = DebugServer.TakeRequestsEmptyOrThrow();
+            var sample = DebugRequestsSample.Active;
+            var empty = !sample && DebugServer.TakeRequestsEmptyOrThrow();
 #else
+            const bool sample = false;
             var empty = false;
 #endif
-            var rows = empty ? Array.Empty<RequestRow>() : await client.Requests.LoadAsync(cancellation.Token);
+            var rows = sample ? DebugRequestsSample.Rows()
+                : empty ? Array.Empty<RequestRow>() : await client.Requests.LoadAsync(cancellation.Token);
             if (!IsCurrent()) return;
             UpdateRows(rows);
             ShowState(_rows.Count == 0 ? "Empty" : "Content");
@@ -307,6 +313,13 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     private void OpenCard(RequestCardView card)
     {
         if (ActionDialog.IsOpen || _leaving) return;
+#if DEBUG_SERVER
+        if (DebugRequestsSample.Active)
+        {
+            ShowToast(DebugRequestsSample.NothingSent);
+            return;
+        }
+#endif
         if (card.Item.LibraryItemToOpen is { } library)
         {
             _leaving = true;
@@ -330,6 +343,12 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         // TvRequestItem.actions: Cancel on a pending request, Remove on a failed one that delivered nothing.
         _actionStage = client.Requests.CanCancel(record) ? ActionStage.Cancel
             : client.Requests.CanRemove(record) ? ActionStage.Remove : ActionStage.None;
+#if DEBUG_SERVER
+        // The sample's server has no Requests: the dialog follows the record alone.
+        if (DebugRequestsSample.Active)
+            _actionStage = RequestPresentation.Progress(record).Display == RequestDisplay.Pending ? ActionStage.Cancel
+                : RequestPresentation.IsRemovableFailure(record) ? ActionStage.Remove : ActionStage.None;
+#endif
         if (_actionStage == ActionStage.None) return;
         _actionTarget = card;
         ActionDialog.Show(card.Item.Title, card.Item.Progress!.LongLabel,
@@ -369,6 +388,14 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     {
         var record = _actionTarget?.Item.Record;
         _actionTarget = null;
+#if DEBUG_SERVER
+        if (DebugRequestsSample.Active)
+        {
+            FocusContent();
+            ShowToast(DebugRequestsSample.NothingSent);
+            return;
+        }
+#endif
         if (record is null || _client is not { } client) return;
         var profile = _profile;
         FocusContent();
@@ -386,6 +413,14 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     {
         var record = _actionTarget?.Item.Record;
         _actionTarget = null;
+#if DEBUG_SERVER
+        if (DebugRequestsSample.Active)
+        {
+            FocusContent();
+            ShowToast(DebugRequestsSample.NothingSent);
+            return;
+        }
+#endif
         if (record is null || _client is not { } client) return;
         var profile = _profile;
         FocusContent();

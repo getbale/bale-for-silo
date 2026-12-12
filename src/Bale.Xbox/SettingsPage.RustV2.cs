@@ -287,6 +287,7 @@ public sealed partial class SettingsPage
                     if (category != _categoryV2) SelectCategoryV2(category);
                     _returnTarget = _rememberedV2[category] = rows[second];
                     RevealHidden(rows[second]);
+                    SubPageRowFocused(rows[second]);
                 }
                 _rustHost?.FocusChanged(-1, text);
                 break;

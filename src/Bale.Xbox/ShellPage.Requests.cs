@@ -44,7 +44,11 @@ public sealed partial class ShellPage
             RequestsRow.Visibility = capability.Enabled ? Visibility.Visible : Visibility.Collapsed;
             if (!capability.Enabled && hadFocus) HistoryRow.Focus(FocusState.Programmatic);
             // Never eject on an unresolved probe; transient errors preserve the previous answer in Core.
-            if (capability.Resolved && !capability.Enabled && ContentFrame.Content is RequestsPage && _rootTabs.Count > 0)
+            if (capability.Resolved && !capability.Enabled && ContentFrame.Content is RequestsPage && _rootTabs.Count > 0
+#if DEBUG_SERVER
+                && !Services.DebugRequestsSample.Active
+#endif
+                )
             {
                 Select(HomeTab);
                 FocusSelectedTab();
@@ -81,6 +85,20 @@ public sealed partial class ShellPage
             ContentFrame.Navigate(typeof(RequestsPage));
         }
     }
+
+#if DEBUG_SERVER
+    /// <summary>POST /show/requests-sample: the Requests page with built-in rows, whatever the server's capability.</summary>
+    internal bool OpenRequestsSample()
+    {
+        // A Requests page already open would clear the flag when it unloads after the new one loaded.
+        if (ContentFrame.Content is RequestsPage) return false;
+        ClosePanels();
+        _personalReturnToProfile = false;
+        Services.DebugRequestsSample.Active = true;
+        ContentFrame.Navigate(typeof(RequestsPage));
+        return true;
+    }
+#endif
 
     internal void FocusRequestsAvatar()
     {

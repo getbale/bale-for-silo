@@ -240,6 +240,7 @@
 #   scripts/bale-debug.sh show profile picture  preview Choose a picture over the fixture editor
 #   scripts/bale-debug.sh show profile pin      preview the PIN pad over the fixture picker
 #   scripts/bale-debug.sh show home             return from a disposable preview to the signed-in app
+#   scripts/bale-debug.sh show requests sample  Requests page with built-in rows (no feed read; Cancel/Remove send nothing)
 set -euo pipefail
 
 # Keep metadata in files: many callers run curl in a command substitution or pipeline.
@@ -1640,8 +1641,9 @@ case "${1:-}" in
       "profile picture") route=profile/picture ;;
       "profile pin") route=profile/pin ;;
       home) route=home ;;
+      "requests sample") route=requests-sample ;;
       *)
-        echo "usage: scripts/bale-debug.sh show {login|login expired|login password|servers|accounts|server|server http-warning|server discovery|profiles manage|profile create|profile edit|profile picture|profile pin|home}" >&2
+        echo "usage: scripts/bale-debug.sh show {login|login expired|login password|servers|accounts|server|server http-warning|server discovery|profiles manage|profile create|profile edit|profile picture|profile pin|home|requests sample}" >&2
         exit 2
         ;;
     esac

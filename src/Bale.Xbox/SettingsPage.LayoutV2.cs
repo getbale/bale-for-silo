@@ -182,6 +182,7 @@ public sealed partial class SettingsPage
         button.GotFocus += (_, _) =>
         {
             _returnTarget = _rememberedV2[category] = button;
+            SubPageRowFocused(button);
             PaintRowV2(row);
             if (_scrollV2 is { } scroller)
                 FocusRetry.Until(this, () => !OwnsSettings || button.FocusState == FocusState.Unfocused ||
