@@ -96,7 +96,10 @@ impl CardView {
             ] {
                 let part = gfx.fill(fill, wide, bar)?;
                 part.SetClip(&gfx.rounded_clip(wide, bar, bar / 2.0)?)?;
-                part.SetOffset(point(inset, height - inset))?;
+                part.SetOffset(point(
+                    inset,
+                    crate::layout::progress_bar_top(height, inset, bar),
+                ))?;
                 parts.InsertAtTop(&part)?;
             }
         }

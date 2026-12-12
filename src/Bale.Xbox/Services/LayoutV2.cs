@@ -261,7 +261,7 @@ internal static class LayoutV2
         }
         if (root.FindName("ProgressTrack") is Grid progress)
         {
-            progress.Margin = new Thickness(tokens.ProgressInset, 0, tokens.ProgressInset, tokens.ProgressInset - tokens.ProgressHeight);
+            progress.Margin = new Thickness(tokens.ProgressInset, 0, tokens.ProgressInset, tokens.ProgressInset);
             progress.Height = tokens.ProgressHeight;
             progress.Children[0].Visibility = progress.Children[1].Visibility = Visibility.Collapsed;
         }

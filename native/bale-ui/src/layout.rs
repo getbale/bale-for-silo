@@ -309,6 +309,12 @@ impl Accent {
     }
 }
 
+/// Top of a card's progress bar: `card_progress.inset` is the same on the card's
+/// sides and its bottom, measured to the bar's outer edge (spec decisions #22).
+pub fn progress_bar_top(card_height: f32, inset: f32, bar: f32) -> f32 {
+    card_height - inset - bar
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -370,5 +376,12 @@ mod tests {
     fn alpha_replaces_the_top_byte() {
         assert_eq!(color::with_alpha(0xFF0C_0D10, 0.0), 0x000C_0D10);
         assert_eq!(color::with_alpha(0x000C_0D10, 1.0), 0xFF0C_0D10);
+    }
+
+    #[test]
+    fn the_progress_bar_sits_one_inset_above_the_bottom_like_its_sides() {
+        let (height, inset, bar) = (200.0, 16.0, 6.0);
+        let top = super::progress_bar_top(height, inset, bar);
+        assert_eq!(height - (top + bar), inset);
     }
 }
