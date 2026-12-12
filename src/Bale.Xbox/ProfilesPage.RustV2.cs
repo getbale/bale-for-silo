@@ -138,6 +138,7 @@ public sealed partial class ProfilesPage
                 json.WriteStartObject();
                 json.WriteString("name", view.Name);
                 json.WriteString("initial", view.Initial);
+                json.WriteString("spoken", view.AccessibleName);
                 if (view.IsAdd) json.WriteBoolean("add", true);
                 else
                 {
@@ -160,7 +161,8 @@ public sealed partial class ProfilesPage
             foreach (var button in Actions())
             {
                 json.WriteStartObject();
-                json.WriteString("label", button.Content as string ?? string.Empty);
+                // PillButton.Labelled moved the label into its own text block; the button's name keeps it.
+                json.WriteString("label", Windows.UI.Xaml.Automation.AutomationProperties.GetName(button));
                 json.WriteString("icon", Icon(button));
                 json.WriteEndObject();
             }

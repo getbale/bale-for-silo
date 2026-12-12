@@ -41,6 +41,8 @@ pub struct Tile {
     pub add: bool,
     /// Manage profiles' pencil badge.
     pub badge: bool,
+    /// What Narrator says on focus (the name, "PIN protected", "Kids profile", "Edit"); the name when empty.
+    pub spoken: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +113,8 @@ pub struct ProfilesView {
     _drawn: Vec<Drawn>,
     /// Trueline: what was drawn where, in pixels.
     marks: Vec<Mark>,
+    /// How far the block is scrolled, in epx.
+    scroll: f32,
 }
 
 impl ProfilesView {
@@ -136,6 +140,7 @@ impl ProfilesView {
             asked: Vec::new(),
             _drawn: Vec::new(),
             marks: Vec::new(),
+            scroll: 0.0,
         })
     }
 
@@ -200,7 +205,13 @@ impl ProfilesView {
     fn tell(&self) {
         let at = self.model.at();
         let name = match at {
-            At::Tile(i) => self.content.tiles.get(i).map(|t| t.name.clone()),
+            At::Tile(i) => self.content.tiles.get(i).map(|t| {
+                if t.spoken.is_empty() {
+                    t.name.clone()
+                } else {
+                    t.spoken.clone()
+                }
+            }),
             At::Button(j) => self.content.buttons.get(j).map(|b| b.label.clone()),
         };
         if let Some(name) = name {
@@ -333,6 +344,41 @@ impl ProfilesView {
         let top_bar_bottom = layout.bar_top + layout.bar_height;
         let picker_bottom = layout.safe_bottom - layout.button_height - layout.gap_m;
         let top = ((top_bar_bottom + picker_bottom - block_h) / 2.0).max(top_bar_bottom);
+        // The block scrolls inside the space between the top bar and the buttons when it is taller (ProfilesPage.Reveal:
+        // the first row shows the heading too; a lower row is brought just into view).
+        let viewport = picker_bottom - top_bar_bottom;
+        let room = (block_h - viewport).max(0.0);
+        if let Some(At::Tile(i)) = self.active.then(|| self.model.at()) {
+            let row = (i / COLUMNS) as f32;
+            if row == 0.0 {
+                self.scroll = 0.0;
+            } else {
+                let reach = layout.focus_reach;
+                let y0 = tiles_top + row * (tile_h + layout.gap_l) - reach;
+                let y1 = y0 + picture + 2.0 * reach + layout.gap_m + layout.body.line;
+                if y1 - self.scroll > viewport {
+                    self.scroll = y1 - viewport;
+                }
+                if y0 < self.scroll {
+                    self.scroll = y0;
+                }
+            }
+        }
+        self.scroll = self.scroll.clamp(0.0, room);
+        let pane = self.gfx.compositor.CreateContainerVisual()?;
+        pane.SetSize(Vector2 {
+            X: width,
+            Y: self.window.1,
+        })?;
+        let clip = self.gfx.compositor.CreateInsetClip()?;
+        clip.SetTopInset(px(top_bar_bottom))?;
+        clip.SetBottomInset((self.window.1 - px(picker_bottom)).max(0.0))?;
+        pane.SetClip(&clip)?;
+        let block = self.gfx.compositor.CreateContainerVisual()?;
+        block.SetOffset(point(0.0, -px(self.scroll)))?;
+        pane.Children()?.InsertAtTop(&block)?;
+        root.InsertAtTop(&pane)?;
+        let in_block = block.Children()?;
 
         let line = |gfx: &Graphics,
                     text: &str,
@@ -362,7 +408,7 @@ impl ProfilesView {
         )?;
         let w = title.rect()?[2];
         title.place(centre_x(w), px(top))?;
-        root.InsertAtTop(&title.visual)?;
+        in_block.InsertAtTop(&title.visual)?;
         self.marks.push((
             "title".into(),
             "text",
@@ -387,7 +433,7 @@ impl ProfilesView {
             )?;
             let w = sub.rect()?[2];
             sub.place(centre_x(w), px(top + layout.page_title.line + layout.gap_s))?;
-            root.InsertAtTop(&sub.visual)?;
+            in_block.InsertAtTop(&sub.visual)?;
             self.marks.push((
                 "subtitle".into(),
                 "text",
@@ -423,7 +469,10 @@ impl ProfilesView {
                 fill.SetClip(&self.gfx.rounded_clip(side, side, side / 2.0)?)?;
                 children.InsertAtTop(&fill)?;
                 let icon = px(16.0 * u);
-                let plus = self.gfx.icon(Icon::Plus, icon, color::SECONDARY)?;
+                // ProfilesLayout.AddStroke.
+                let plus = self
+                    .gfx
+                    .icon_stroked(Icon::Plus, icon, color::SECONDARY, 1.8)?;
                 plus.place(((side - icon) / 2.0).round(), ((side - icon) / 2.0).round())?;
                 children.InsertAtTop(&plus.visual)?;
                 drawn.push(plus);
@@ -518,7 +567,8 @@ impl ProfilesView {
             let mut name_x = ((side - total) / 2.0).round();
             let name_y = side + px(layout.gap_m);
             if tile.locked {
-                let icon = self.gfx.icon(Icon::Lock, lock, ink)?;
+                // ProfilesLayout.LockStroke.
+                let icon = self.gfx.icon_stroked(Icon::Lock, lock, ink, 2.4)?;
                 icon.place(
                     name_x,
                     name_y + ((px(layout.body.line) - lock) / 2.0).round(),
@@ -545,7 +595,7 @@ impl ProfilesView {
                 Some(format!("tile{k}")),
             ));
             drawn.push(name);
-            root.InsertAtTop(&cell)?;
+            in_block.InsertAtTop(&cell)?;
         }
         if !self.content.error.is_empty() {
             let error = self.gfx.text(&Text {
@@ -565,14 +615,15 @@ impl ProfilesView {
                 + (rows as f32 - 1.0) * layout.gap_l
                 + layout.gap_m;
             error.place(centre_x(w), px(y))?;
-            root.InsertAtTop(&error.visual)?;
+            in_block.InsertAtTop(&error.visual)?;
             drawn.push(error);
         }
 
         // The buttons on the safe bottom, centred, M apart: icon and label inside a pill.
         let height = px(layout.button_height);
-        let pad = px(layout.button_pad);
-        let icon_side = px(layout.button_icon);
+        // PillButton.Labelled: M padding, the 7u icon S before a Semibold label.
+        let pad = px(layout.gap_m);
+        let icon_side = px(layout.field_icon);
         let mut pills = Vec::new();
         for (j, button) in self.content.buttons.iter().enumerate() {
             let focused = focus == Some(At::Button(j));
@@ -584,7 +635,7 @@ impl ProfilesView {
             let label = line(
                 &self.gfx,
                 &button.label,
-                Font::Medium,
+                Font::Semibold,
                 layout.body,
                 ink,
                 wide,

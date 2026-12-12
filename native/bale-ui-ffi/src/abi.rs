@@ -2654,6 +2654,7 @@ fn parse_profiles(json: &str) -> Option<ProfilesContent> {
             locked: flag(t, "locked"),
             add: flag(t, "add"),
             badge: flag(t, "badge"),
+            spoken: string(t, "spoken"),
         })
         .collect();
     let buttons = value

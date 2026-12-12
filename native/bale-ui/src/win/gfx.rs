@@ -431,12 +431,17 @@ impl Graphics {
 
     /// An icon in a `size` x `size` box.
     pub fn icon(&self, icon: Icon, size: f32, color: u32) -> Result<Drawn> {
-        self.figures(&icon.figures(), size, color, false)
+        self.figures(&icon.figures(), size, color, false, icon::STROKE)
+    }
+
+    /// An icon drawn with a pen `stroke` grid units wide (the XAML LucideIcon's stroke argument).
+    pub fn icon_stroked(&self, icon: Icon, size: f32, color: u32, stroke: f32) -> Result<Drawn> {
+        self.figures(&icon.figures(), size, color, false, stroke)
     }
 
     /// A filled glyph `size` pixels square.
     pub fn glyph(&self, glyph: Glyph, size: f32, color: u32) -> Result<Drawn> {
-        self.figures(&glyph.figures(), size, color, true)
+        self.figures(&glyph.figures(), size, color, true, 0.0)
     }
 
     /// Figures on the icon grid, stroked with the icon pen or filled.
@@ -446,6 +451,7 @@ impl Graphics {
         size: f32,
         color: u32,
         fill: bool,
+        stroke: f32,
     ) -> Result<Drawn> {
         let scale = size / icon::GRID;
         let rgba = rgba(color);
@@ -525,7 +531,7 @@ impl Graphics {
                     },
                     None,
                 )?;
-                context.DrawGeometry(&path, &brush, icon::STROKE * scale, &pen);
+                context.DrawGeometry(&path, &brush, stroke * scale, &pen);
             }
             Ok(())
         })
