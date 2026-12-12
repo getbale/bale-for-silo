@@ -25,7 +25,7 @@ use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::detail::{Detail, Move, Section as ModelSection, Zone};
-pub use crate::detail_page::{Section, SectionCard, SectionShape};
+pub use crate::detail_page::{SeasonTab, Section, SectionCard, SectionShape};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
@@ -112,7 +112,8 @@ pub enum Event {
     Synopsis,
     /// The pictures wanted now, nearest first.
     WantPictures(Vec<String>),
-    /// Focus moved: `first` -2 the synopsis, -1 action `second`, -3 the state's button, else card (first, second).
+    /// Focus moved: `first` -2 the synopsis, -1 action `second`, -3 the state's button, -4 season tab `second`, else
+    /// card (first, second).
     Focus {
         first: i32,
         second: i32,
@@ -201,6 +202,20 @@ struct SectionView {
     /// The facts block's focus highlight (one stop), and its rows' drawings.
     glow: Option<Sprite>,
     _facts: Vec<Drawn>,
+    /// The episodes' season tabs, in place of the heading.
+    tabs: Option<TabRow>,
+}
+
+/// The season tab row (ui-components B.4 Season tabs): the pills from the content edge, scrolled only to keep the
+/// focused (else the selected) one whole inside the content edges.
+struct TabRow {
+    row: ContainerVisual,
+    /// Each pill's left and width in pixels, unscrolled.
+    boxes: Vec<(f32, f32)>,
+    /// What the pills show: (focused, selected); None before the first draw.
+    state: Option<(Option<usize>, usize)>,
+    scroll: f32,
+    _drawn: Vec<Drawn>,
 }
 
 /// One drawn button of the action row, its box in pixels in the page.
@@ -293,8 +308,27 @@ fn section_height(gfx: &Graphics, layout: &Layout, section: &Section) -> f32 {
             layout.heading.line + layout.gap_m + rows
         }
         SectionShape::Cast => layout.row_height(&layout.cast) + layout.caption.line,
-        shape => layout.row_height(slots(layout, shape)),
+        shape => {
+            layout.row_height(slots(layout, shape)) - layout.heading_to_art
+                + art_top(layout, section)
+        }
     }
+}
+
+/// From a section's top to its cards: the heading and the gap M, or the season tabs and the gap M (tokens
+/// `rows.episodes`).
+fn art_top(layout: &Layout, section: &Section) -> f32 {
+    if section.tabs.is_empty() {
+        layout.heading_to_art
+    } else {
+        tab_height(layout) + layout.gap_m
+    }
+}
+
+/// Tokens `tab_height`: 14u.
+fn tab_height(layout: &Layout) -> f32 {
+    let unit = layout.platform.height / 270.0;
+    (14.0 * unit / layout.platform.step + 0.001).floor() * layout.platform.step
 }
 
 /// The Details facts (DetailPage.xaml's Details list, Skyline SkylineDetailFact*): each row a label column (caption,
@@ -459,9 +493,21 @@ impl DetailView {
                 height: section_height(&self.gfx, &layout, s),
                 gap: layout.gap_l,
                 block: s.shape == SectionShape::Facts,
+                tabs: s.tabs.len(),
+                selected: s.selected,
+                seasons: s
+                    .cards
+                    .iter()
+                    .map(|c| c.season.unwrap_or(s.selected))
+                    .collect(),
             })
             .collect();
         self.model.set_sections(&sections);
+        for (index, s) in page.sections.iter().enumerate() {
+            if let Some(column) = s.remember {
+                self.model.remember(index, column);
+            }
+        }
         if let Some((section, column)) = focus {
             self.model.focus_card(section, column);
         }
@@ -1153,7 +1199,8 @@ impl DetailView {
                 if animate {
                     motion.slide_x(&view.strip.cast()?, x, timing::SCROLL)?;
                 } else {
-                    view.strip.SetOffset(point(x, px(layout.heading_to_art)))?;
+                    view.strip
+                        .SetOffset(point(x, px(art_top(&layout, &sections[index]))))?;
                 }
                 // B.1 rails swap in place: every view retargets from where it is (FR-6/FR-7).
                 let rest = model.rest(index);
@@ -1165,6 +1212,20 @@ impl DetailView {
                 } else {
                     view.visual.SetOffset(point(0.0, at))?;
                     view.visual.SetOpacity(rest.opacity)?;
+                }
+                if let Some(row) = &mut view.tabs {
+                    let focused = model.tab().filter(|t| active && t.0 == index).map(|t| t.1);
+                    let state = (focused, model.selected_tab(index));
+                    show_tabs(
+                        gfx,
+                        motion,
+                        &layout,
+                        scale,
+                        &sections[index].tabs,
+                        row,
+                        state,
+                        animate,
+                    )?;
                 }
                 let focused = model.card().filter(|c| active && c.0 == index).map(|c| c.1);
                 if let Some(glow) = &view.glow {
@@ -1232,6 +1293,13 @@ impl DetailView {
                     .unwrap_or_default();
                 ((-1, index as i32), name)
             }
+            (State::Content, Zone::Tabs) => match self.model.tab() {
+                Some((s, t)) => match self.page.sections[s].tabs.get(t) {
+                    Some(tab) => ((-4, t as i32), format!("{}, {}", tab.name, tab.count)),
+                    None => return,
+                },
+                None => return,
+            },
             (State::Content, Zone::Sections) => match self.model.card() {
                 Some((s, c)) => {
                     let name = self.page.sections[s].stop_name(c).to_owned();
@@ -1495,7 +1563,22 @@ impl DetailView {
                 format!("section {}", index + 1),
                 row_box,
             ));
-            if let Ok(heading) = view.heading.rect() {
+            if let Some(tabs) = &view.tabs {
+                let height = tab_height(layout);
+                for (k, (&(x, w), tab)) in tabs.boxes.iter().zip(&section.tabs).enumerate() {
+                    let mut item = Item::new(
+                        format!("{id}-tab{k}"),
+                        "pill",
+                        tab.name.as_str(),
+                        Rect::from_px([x - tabs.scroll, 0.0, w, height * scale], scale, (0.0, y)),
+                    )
+                    .with("in", id.as_str());
+                    if k == 0 {
+                        item = item.with("edge", "left");
+                    }
+                    screen.push(item);
+                }
+            } else if let Ok(heading) = view.heading.rect() {
                 screen.push(
                     Item::new(
                         format!("{id}-heading"),
@@ -1539,7 +1622,7 @@ impl DetailView {
             let first = self.model.rail(index).first() as f32 * slots.pitch;
             for (&column, card) in &view.cards {
                 let x = slots.left + column as f32 * slots.pitch - first;
-                let art_at = (x, y + layout.heading_to_art);
+                let art_at = (x, y + art_top(layout, section));
                 let art = Rect::new(art_at.0, art_at.1, slots.width, slots.height);
                 if !art.meets(shown) {
                     continue;
@@ -1657,7 +1740,9 @@ fn section_view(
         spacing: 0.0,
     })?;
     heading.place(px(layout.content_left), 0.0)?;
-    visual.Children()?.InsertAtTop(&heading.visual)?;
+    if data.tabs.is_empty() {
+        visual.Children()?.InsertAtTop(&heading.visual)?;
+    }
     // B.1 "Row headings on Detail": a count when the row holds more cards than its visible slots.
     let count = match data
         .count
@@ -1687,7 +1772,21 @@ fn section_view(
         None => None,
     };
     let strip = gfx.compositor.CreateContainerVisual()?;
+    strip.SetOffset(point(0.0, px(art_top(layout, data))))?;
     visual.Children()?.InsertAtTop(&strip)?;
+    let tabs = if data.tabs.is_empty() {
+        None
+    } else {
+        let row = gfx.compositor.CreateContainerVisual()?;
+        visual.Children()?.InsertAtTop(&row)?;
+        Some(TabRow {
+            row,
+            boxes: Vec::new(),
+            state: None,
+            scroll: 0.0,
+            _drawn: Vec::new(),
+        })
+    };
     let rings = Rings::new(gfx, &strip, layout, scale, slots)?;
     let (glow, facts) = if data.shape == SectionShape::Facts {
         let (glow, hairlines, facts) = facts_block(gfx, layout, scale, &data.facts)?;
@@ -1712,8 +1811,152 @@ fn section_view(
         focused: None,
         glow,
         _facts: facts,
+        tabs,
     })
 }
+
+/// Redraws the season tabs when focus or the selection changed, and scrolls the row to keep the focused (else the
+/// selected) pill whole inside the content edges (PM-Series-7; TM-2 like a rail).
+#[allow(clippy::too_many_arguments)]
+fn show_tabs(
+    gfx: &Graphics,
+    motion: &Motion,
+    layout: &Layout,
+    scale: f32,
+    tabs: &[SeasonTab],
+    row: &mut TabRow,
+    state: (Option<usize>, usize),
+    animate: bool,
+) -> Result<()> {
+    if row.state == Some(state) {
+        return Ok(());
+    }
+    let first = row.state.is_none();
+    row.state = Some(state);
+    let px = |epx: f32| (epx * scale).round();
+    let children = row.row.Children()?;
+    children.RemoveAll()?;
+    row._drawn.clear();
+    row.boxes.clear();
+    let (focused, selected) = state;
+    let mut x = px(layout.content_left);
+    for (k, tab) in tabs.iter().enumerate() {
+        let (pill, width, drawn) =
+            season_pill(gfx, layout, scale, tab, focused == Some(k), selected == k)?;
+        pill.SetOffset(point(x, 0.0))?;
+        children.InsertAtTop(&pill)?;
+        row._drawn.extend(drawn);
+        row.boxes.push((x, width));
+        x += width + px(layout.gap_s);
+    }
+    let (left, right) = (px(layout.content_left), px(layout.content_right));
+    if let Some(&(x, w)) = row.boxes.get(focused.unwrap_or(selected)) {
+        if x + w - row.scroll > right {
+            row.scroll = x + w - right;
+        }
+        if x - row.scroll < left {
+            row.scroll = x - left;
+        }
+    }
+    if animate && !first {
+        motion.slide_x(&row.row.cast()?, -row.scroll, timing::SCROLL)
+    } else {
+        row.row.SetOffset(point(-row.scroll, 0.0))
+    }
+}
+
+/// A season tab: a B.4 pill at tab height (white 10 %, selected 20 %; label white 60 %, bright when selected or
+/// focused; focus the cursor line inside it), "<season> · <count>" while focused with the count in tertiary ink, and a
+/// started season's unwatched share shaded black 45 % inside its outline.
+fn season_pill(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    tab: &SeasonTab,
+    focused: bool,
+    selected: bool,
+) -> Result<(ContainerVisual, f32, Vec<Drawn>)> {
+    let px = |epx: f32| (epx * scale).round();
+    let height = px(tab_height(layout));
+    let radius = height / 2.0;
+    let pad = px(layout.gap_m);
+    let ink = if focused || selected {
+        color::PRIMARY
+    } else {
+        color::with_alpha(color::PRIMARY, TAB_LABEL_REST)
+    };
+    let text = |text: &str, color: u32| {
+        gfx.text(&Text {
+            text,
+            font: Font::Regular,
+            size: layout.body.size * scale,
+            line: height,
+            color,
+            max_width: px(layout.content_right - layout.content_left),
+            max_lines: 1,
+            spacing: 0.0,
+        })
+    };
+    let ink_width =
+        |drawn: &Drawn| -> Result<f32> { Ok(drawn.visual.Size()?.X - 2.0 * drawn.inset as f32) };
+    let mut drawn = vec![text(&tab.name, ink)?];
+    drawn[0].place(pad, 0.0)?;
+    let mut x = pad + ink_width(&drawn[0])?;
+    if focused && !tab.count.is_empty() {
+        let count = text(
+            &format!(" \u{b7} {}", tab.count),
+            color::with_alpha(color::PRIMARY, color::TERTIARY_OPACITY),
+        )?;
+        count.place(x, 0.0)?;
+        x += ink_width(&count)?;
+        drawn.push(count);
+    }
+    let width = x + pad;
+    let visual = gfx.compositor.CreateContainerVisual()?;
+    visual.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
+    let body = gfx.compositor.CreateContainerVisual()?;
+    body.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
+    body.SetClip(&gfx.rounded_clip(width, height, radius)?)?;
+    let alpha = if selected { TAB_SELECTED } else { TAB_REST };
+    body.Children()?.InsertAtTop(&gfx.fill(
+        color::with_alpha(color::PRIMARY, alpha),
+        width,
+        height,
+    )?)?;
+    if tab.watched > 0.0 && tab.watched < 1.0 {
+        let from = (tab.watched * width).round();
+        let shade = gfx.fill(TAB_SHADE, width - from, height)?;
+        shade.SetOffset(point(from, 0.0))?;
+        body.Children()?.InsertAtTop(&shade)?;
+    }
+    visual.Children()?.InsertAtTop(&body)?;
+    for part in &drawn {
+        visual.Children()?.InsertAtTop(&part.visual)?;
+    }
+    if focused {
+        visual.Children()?.InsertAtTop(&gfx.outline_in(
+            color::PRIMARY,
+            width,
+            height,
+            radius,
+            px(layout.focus_line),
+        )?)?;
+    }
+    Ok((visual, width, drawn))
+}
+
+/// B.4 pills: white 10 % at rest, 20 % selected; the label white 60 % at rest.
+const TAB_REST: f32 = 0.10;
+const TAB_SELECTED: f32 = 0.20;
+const TAB_LABEL_REST: f32 = 0.60;
+/// B.4 Season tabs: a started season's unwatched share, black 45 %.
+const TAB_SHADE: u32 = 0x7300_0000;
 
 /// The facts rows under the heading (the gap M between), their hairlines, and the block's focus highlight around
 /// them: white 6 %, the synopsis highlight's corner, padded M across and S down (C#: 20 and 12), hidden at rest.

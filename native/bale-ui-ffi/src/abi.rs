@@ -15,7 +15,7 @@ use ui::input::{Action, HoldGate};
 use ui::landing::Move as LandingMove;
 use ui::log;
 use ui::win::detail::{
-    self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage,
+    self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
     Section as DetailSection, SectionCard, SectionShape, State as DetailState,
 };
 use ui::win::grid::{
@@ -1235,6 +1235,10 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_owned(),
+                        season: card
+                            .get("season")
+                            .and_then(Value::as_u64)
+                            .map(|s| s as usize),
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;
@@ -1247,6 +1251,34 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                 shape,
                 cards,
                 facts,
+                tabs: section
+                    .get("tabs")
+                    .and_then(Value::as_array)
+                    .map(|tabs| {
+                        tabs.iter()
+                            .map(|tab| {
+                                Some(SeasonTab {
+                                    name: tab.get("name")?.as_str()?.to_owned(),
+                                    count: tab
+                                        .get("count")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or_default()
+                                        .to_owned(),
+                                    watched: tab
+                                        .get("watched")
+                                        .and_then(Value::as_f64)
+                                        .unwrap_or(0.0)
+                                        as f32,
+                                })
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .unwrap_or(Some(Vec::new()))?,
+                selected: section.get("selected").and_then(Value::as_u64).unwrap_or(0) as usize,
+                remember: section
+                    .get("remember")
+                    .and_then(Value::as_u64)
+                    .map(|c| c as usize),
             })
         })
         .collect::<Option<Vec<_>>>()?;

@@ -13,6 +13,10 @@
 //!   Details facts, or a section taller than the room under the info box) scrolls the page up instead, the info box
 //!   leaving with it: its top on the info box's top, or its bottom on the safe bottom when it is taller than that
 //!   space. Up from it brings the page back to the rails. Never centred.
+//! - PM-Series-1/4/7: a section with season tabs (the episodes) takes focus on its tabs from above, on the selected
+//!   one, and on its cards from below; Up from the cards goes to the tabs, Down from the tabs to the remembered card.
+//!   Left/Right on the tabs move tab by tab and stop at the ends. The selected tab is the focused (or remembered)
+//!   episode's season, else the host's. Selecting a season is the host's (PM-Series-2 dwell).
 //! - Back is the host's (BK-1).
 
 use crate::input::Action;
@@ -23,6 +27,8 @@ use crate::rail::Rail;
 pub enum Zone {
     Synopsis,
     Actions,
+    /// The season tabs of section [`Detail::row`].
+    Tabs,
     Sections,
 }
 
@@ -47,7 +53,7 @@ pub enum Move {
 
 /// A section as the model sees it: its visible slots, its card count, its height (heading to the bottom of its
 /// captions) and the gap to the next section.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Section {
     pub slots: usize,
     pub count: usize,
@@ -55,6 +61,12 @@ pub struct Section {
     pub gap: f32,
     /// A block, not a rail (the Details facts): one stop, and it scrolls the page.
     pub block: bool,
+    /// Season tabs (the episodes), 0 for none.
+    pub tabs: usize,
+    /// The host's selected tab.
+    pub selected: usize,
+    /// Each card's season tab (the episodes), empty for other sections.
+    pub seasons: Vec<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,6 +78,8 @@ pub struct Detail {
     rails: Vec<Rail>,
     row: usize,
     zone: Zone,
+    /// The focused season tab, while focus is on the tabs.
+    tab: usize,
     /// From the first-row line to the safe bottom.
     room: f32,
     /// From the info box's top (the logo's) to the first-row line: how far a large block's page goes up past the rails.
@@ -84,6 +98,7 @@ impl Detail {
             rails: Vec::new(),
             row: 0,
             zone: Zone::Actions,
+            tab: 0,
             room,
             lift,
         }
@@ -123,12 +138,45 @@ impl Detail {
             })
             .collect();
         self.sections = sections.to_vec();
-        if self.zone == Zone::Sections && !self.has_cards(self.row) {
-            self.zone = Zone::Actions;
-        }
         if self.row >= self.sections.len() {
             self.row = 0;
         }
+        let tabs = self.sections.get(self.row).map_or(0, |s| s.tabs);
+        if self.zone == Zone::Sections && !self.has_cards(self.row)
+            || self.zone == Zone::Tabs && tabs == 0
+        {
+            self.zone = Zone::Actions;
+        }
+        self.tab = self.tab.min(tabs.saturating_sub(1));
+    }
+
+    /// Rests section `section`'s rail on `column` (the host's remembered card) without moving focus there.
+    pub fn remember(&mut self, section: usize, column: usize) {
+        if let Some(rail) = self.rails.get_mut(section)
+            && column < rail.count()
+        {
+            while rail.focus() != column {
+                rail.step(if rail.focus() < column { 1 } else { -1 });
+            }
+        }
+    }
+
+    /// Section `section`'s selected season tab: its focused (or remembered) card's season, else the host's.
+    pub fn selected_tab(&self, section: usize) -> usize {
+        let Some(s) = self.sections.get(section) else {
+            return 0;
+        };
+        self.rails
+            .get(section)
+            .filter(|rail| rail.count() > 0)
+            .and_then(|rail| s.seasons.get(rail.focus()))
+            .copied()
+            .unwrap_or(s.selected)
+    }
+
+    /// The focused season tab: (section, tab).
+    pub fn tab(&self) -> Option<(usize, usize)> {
+        (self.zone == Zone::Tabs).then_some((self.row, self.tab))
     }
 
     pub fn zone(&self) -> Zone {
@@ -286,36 +334,62 @@ impl Detail {
             (Zone::Actions, Up) if self.synopsis => self.go(Zone::Synopsis),
             (Zone::Actions, Up) => Move::LeaveUp,
             (Zone::Actions, Down) => match self.next_with_cards(0, 1) {
-                Some(row) => {
-                    self.row = row;
-                    self.go(Zone::Sections)
-                }
+                Some(row) => self.enter(row, true),
                 None => Move::Nothing,
             },
+            (Zone::Tabs, Left) if self.tab > 0 => {
+                self.tab -= 1;
+                Move::Moved
+            }
+            (Zone::Tabs, Right) if self.tab + 1 < self.sections[self.row].tabs => {
+                self.tab += 1;
+                Move::Moved
+            }
+            (Zone::Tabs, Down) if self.sections[self.row].count > 0 => self.go(Zone::Sections),
+            (Zone::Tabs, Down) => match self.next_with_cards(self.row + 1, 1) {
+                Some(row) => self.enter(row, true),
+                None => Move::Nothing,
+            },
+            (Zone::Tabs, Up) => self.up_from(self.row),
             (Zone::Sections, Left) => moved(self.rails[self.row].step(-1)),
             (Zone::Sections, Right) => moved(self.rails[self.row].step(1)),
             (Zone::Sections, Select) => Move::Card(self.row, self.rails[self.row].focus()),
             (Zone::Sections, Down) => match self.next_with_cards(self.row + 1, 1) {
-                Some(row) => {
-                    self.row = row;
-                    Move::Moved
-                }
+                Some(row) => self.enter(row, true),
                 None => Move::Nothing,
             },
-            (Zone::Sections, Up) => match self
-                .row
-                .checked_sub(1)
-                .and_then(|from| self.next_with_cards(from, -1))
-            {
-                Some(row) => {
-                    self.row = row;
-                    Move::Moved
-                }
-                None if self.actions > 0 => self.go(Zone::Actions),
-                None if self.synopsis => self.go(Zone::Synopsis),
-                None => Move::LeaveUp,
-            },
+            (Zone::Sections, Up) if self.sections[self.row].tabs > 0 => {
+                self.tab = self.selected_tab(self.row);
+                self.go(Zone::Tabs)
+            }
+            (Zone::Sections, Up) => self.up_from(self.row),
             _ => Move::Nothing,
+        }
+    }
+
+    /// Enters section `row`: from above on its tabs (the selected one) when it has them, else on its cards; from
+    /// below on its cards when it has any.
+    fn enter(&mut self, row: usize, from_above: bool) -> Move {
+        self.row = row;
+        let s = &self.sections[row];
+        if s.tabs > 0 && (from_above || s.count == 0) {
+            self.tab = self.selected_tab(row);
+            self.go(Zone::Tabs)
+        } else {
+            self.go(Zone::Sections)
+        }
+    }
+
+    /// Up from section `row` (its tabs, or its cards when it has none): the section above, else the info box.
+    fn up_from(&mut self, row: usize) -> Move {
+        match row
+            .checked_sub(1)
+            .and_then(|from| self.next_with_cards(from, -1))
+        {
+            Some(above) => self.enter(above, false),
+            None if self.actions > 0 => self.go(Zone::Actions),
+            None if self.synopsis => self.go(Zone::Synopsis),
+            None => Move::LeaveUp,
         }
     }
 
@@ -324,8 +398,11 @@ impl Detail {
         Move::Moved
     }
 
+    /// A section that takes focus: it has cards, or season tabs.
     fn has_cards(&self, section: usize) -> bool {
-        self.sections.get(section).is_some_and(|s| s.count > 0)
+        self.sections
+            .get(section)
+            .is_some_and(|s| s.count > 0 || s.tabs > 0)
     }
 
     /// The first section with cards from `from` in `step`'s direction.
@@ -356,8 +433,75 @@ mod tests {
             count,
             height,
             gap: 16.0,
-            block: false,
+            ..Section::default()
         }
+    }
+
+    /// Episodes of three seasons (4, 3, 5), with their tabs, the host's selection on the second.
+    fn episodes() -> Section {
+        Section {
+            slots: 4,
+            count: 12,
+            height: 180.0,
+            gap: 16.0,
+            tabs: 3,
+            selected: 1,
+            seasons: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2].to_vec(),
+            ..Section::default()
+        }
+    }
+
+    #[test]
+    fn series_focus_goes_actions_tabs_episodes_and_back_up() {
+        let mut page = page();
+        page.set_sections(&[episodes(), section(12, 168.0)]);
+        page.remember(0, 5);
+        assert_eq!(page.apply(Down), Move::Moved);
+        // PM-Series-1/4: the tabs on the remembered episode's season.
+        assert_eq!(page.tab(), Some((0, 1)));
+        assert_eq!(page.apply(Down), Move::Moved);
+        assert_eq!(page.card(), Some((0, 5)));
+        // Across a season boundary the selected tab follows.
+        page.apply(Right);
+        page.apply(Right);
+        assert_eq!((page.card(), page.selected_tab(0)), (Some((0, 7)), 2));
+        assert_eq!(page.apply(Up), Move::Moved);
+        assert_eq!(page.tab(), Some((0, 2)));
+        // PM-Series-7: stop at the ends.
+        assert_eq!(page.apply(Right), Move::Nothing);
+        page.apply(Left);
+        page.apply(Left);
+        assert_eq!(page.apply(Left), Move::Nothing);
+        assert_eq!(page.tab(), Some((0, 0)));
+        assert_eq!(page.apply(Up), Move::Moved);
+        assert_eq!(page.zone(), Zone::Actions);
+        // From the cast below, Up lands on the episodes, not the tabs.
+        page.apply(Down);
+        page.apply(Down);
+        page.apply(Down);
+        assert_eq!(page.card(), Some((1, 0)));
+        page.apply(Up);
+        assert_eq!(page.card(), Some((0, 7)));
+    }
+
+    #[test]
+    fn a_season_still_loading_keeps_focus_on_the_tabs() {
+        let mut page = page();
+        let loading = Section {
+            count: 0,
+            seasons: Vec::new(),
+            ..episodes()
+        };
+        page.set_sections(&[loading, section(12, 168.0)]);
+        page.apply(Down);
+        assert_eq!(page.tab(), Some((0, 1)));
+        assert_eq!(page.apply(Down), Move::Moved);
+        assert_eq!(page.card(), Some((1, 0)));
+        page.apply(Up);
+        assert_eq!(page.tab(), Some((0, 1)));
+        // The season arrives: focus stays on the tabs.
+        page.set_sections(&[episodes(), section(12, 168.0)]);
+        assert_eq!(page.tab(), Some((0, 1)));
     }
 
     fn facts() -> Section {
@@ -367,6 +511,7 @@ mod tests {
             height: 150.0,
             gap: 16.0,
             block: true,
+            ..Section::default()
         }
     }
 

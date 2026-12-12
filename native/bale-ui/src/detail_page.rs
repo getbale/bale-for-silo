@@ -20,6 +20,17 @@ pub struct SectionCard {
     pub picture: Option<String>,
     /// A cast card's role, under the name.
     pub role: String,
+    /// An episode's season: its index among the section's tabs.
+    pub season: Option<usize>,
+}
+
+/// A season tab (ui-components B.4 Season tabs): its name, the count shown while it has focus ("8 episodes",
+/// "3 left"), and a started season's watched share (0 when new or finished: no shade).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SeasonTab {
+    pub name: String,
+    pub count: String,
+    pub watched: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -31,6 +42,12 @@ pub struct Section {
     pub cards: Vec<SectionCard>,
     /// [`SectionShape::Facts`]: the rows, label and value.
     pub facts: Vec<(String, String)>,
+    /// The episodes: their season tabs, shown in place of the heading (empty for other sections).
+    pub tabs: Vec<SeasonTab>,
+    /// The selected season's tab, while no episode is focused or remembered.
+    pub selected: usize,
+    /// The card the rail rests on and focus comes back to (the host's remembered or next-up episode).
+    pub remember: Option<usize>,
 }
 
 impl Section {
