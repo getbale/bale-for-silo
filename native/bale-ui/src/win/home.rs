@@ -34,14 +34,8 @@ use crate::card::Face;
 use crate::focus::{Outcome, Page, Zone};
 use crate::icon::Icon;
 use crate::input::Action;
-use crate::layout::{Layout, Slots, TextSize, XBOX, color, scale_for, timing};
+use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
 use crate::log;
-
-/// The hero title's size on landings (Inter Tight Black, two lines in the logo slot).
-const TITLE: TextSize = TextSize {
-    size: 28.0,
-    line: 32.0,
-};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
@@ -1035,8 +1029,9 @@ impl HomeView {
         };
         let title = self.gfx.text(&Text {
             font: Font::Title,
-            size: TITLE.size * scale,
-            line: px(TITLE.line),
+            // TitleBlock's LayoutV2 (tokens `text.page_title`), as every hero title.
+            size: layout.page_title.size * scale,
+            line: px(layout.page_title.line),
             max_width: px(layout.logo_width),
             ..body(&card.title, color::PRIMARY, 2)
         })?;
