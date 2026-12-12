@@ -233,6 +233,8 @@ struct ActionView {
     rect: [f32; 4],
     icon: [f32; 4],
     label: Option<[f32; 4]>,
+    /// The label's first capital and first plain small letter (Trueline's `capital` and `low`).
+    letters: Option<([f32; 4], [f32; 4])>,
     _drawn: Vec<Drawn>,
 }
 
@@ -947,6 +949,7 @@ impl DetailView {
             let icon_rect = [x + icon_x, top + icon_y, icon_side, icon_side];
             drawn.push(icon);
             let mut label_rect = None;
+            let mut letters = None;
             for (text, at) in [(label, label_at), (detail, detail_at)] {
                 if let (Some(text), Some(at)) = (text, at) {
                     text.place(at, -lift)?;
@@ -954,6 +957,15 @@ impl DetailView {
                     if label_rect.is_none() {
                         let r = text.rect()?;
                         label_rect = Some([x + r[0], top + r[1], r[2], r[3]]);
+                        if let Some((capital, low)) = crate::trueline::capital_and_low(&item.label)
+                        {
+                            let shown = label_text(&item.label, ink, Font::Semibold);
+                            let letter = |index| -> Result<[f32; 4]> {
+                                let b = gfx.letter_box(&shown, index)?;
+                                Ok([x + r[0] + b[0], top + r[1] + b[1], b[2], b[3]])
+                            };
+                            letters = Some((letter(capital)?, letter(low)?));
+                        }
                     }
                     drawn.push(text);
                 }
@@ -976,6 +988,7 @@ impl DetailView {
                 rect: [x, top, width, h],
                 icon: icon_rect,
                 label: label_rect,
+                letters,
                 _drawn: drawn,
             });
             x += width + gap;
@@ -1390,12 +1403,14 @@ impl DetailView {
                     .with("ink", true),
             );
             if let Some(label) = view.label {
-                screen.push(
-                    Item::new(format!("{id}-label"), "text", "action label", at(label))
-                        .with("in", id.as_str())
-                        .with("centre", "y")
-                        .with("ink", true),
-                );
+                let mut item = Item::new(format!("{id}-label"), "text", "action label", at(label))
+                    .with("in", id.as_str())
+                    .with("centre", "y")
+                    .with("ink", true);
+                if let Some((capital, low)) = view.letters {
+                    item = item.with("capital", at(capital)).with("low", at(low));
+                }
+                screen.push(item);
             }
         }
         if let Some(ring) = scene.action_ring {
@@ -1623,33 +1638,36 @@ fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) ->
     let line = |text, size: f32, height: f32, ink| {
         one_line(text, Font::Regular, size * scale, px(height), ink, slot)
     };
-    // Centred on the photo (the text may be as wide as the slot).
-    let centred = |drawn: &Drawn, top: f32| -> Result<()> {
-        let ink = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
-        drawn.place(((side - ink) / 2.0).round(), top)
+    // Centred on the photo (the text may be as wide as the slot), by its typeset advance: the drawn box ends on the
+    // next whole pixel (rule 8), which would put every odd one half a pixel left.
+    let centred = |drawn: &Drawn, text: &Text, top: f32| -> Result<()> {
+        // A cut line: its drawn width.
+        let drawn_width = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
+        let advance = gfx.advance(text)?.min(drawn_width);
+        drawn.place(((side - advance) / 2.0).round(), top)
     };
-    let name = gfx.text(&line(
+    let name_text = line(
         &card.face.title,
         layout.body.size,
         layout.body.line,
         color::PRIMARY,
-    ))?;
+    );
+    let name = gfx.text(&name_text)?;
     let name_top = side + px(layout.gap_s);
-    centred(&name, name_top)?;
+    centred(&name, &name_text, name_top)?;
     name.visual.SetOpacity(color::TERTIARY_OPACITY)?;
     visual.Children()?.InsertAtTop(&name.visual)?;
+    let role_text = line(
+        &card.role,
+        layout.caption.size,
+        layout.caption.line,
+        color::QUATERNARY,
+    );
     let role = (!card.role.is_empty())
-        .then(|| {
-            gfx.text(&line(
-                &card.role,
-                layout.caption.size,
-                layout.caption.line,
-                color::QUATERNARY,
-            ))
-        })
+        .then(|| gfx.text(&role_text))
         .transpose()?;
     if let Some(role) = &role {
-        centred(role, name_top + px(layout.body.line))?;
+        centred(role, &role_text, name_top + px(layout.body.line))?;
         visual.Children()?.InsertAtTop(&role.visual)?;
     }
     Ok(CastCard {

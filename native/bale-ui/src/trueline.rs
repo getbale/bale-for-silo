@@ -64,6 +64,14 @@ pub enum Value {
     Text(String),
     Number(f32),
     Flag(bool),
+    /// A region, `[x, y, w, h]`.
+    Region(Rect),
+}
+
+impl From<Rect> for Value {
+    fn from(rect: Rect) -> Self {
+        Value::Region(rect)
+    }
 }
 
 impl From<&str> for Value {
@@ -227,6 +235,16 @@ impl Screen {
                     Value::Text(text) => string(&mut out, text),
                     Value::Number(n) => number(&mut out, *n),
                     Value::Flag(flag) => out.push_str(if *flag { "true" } else { "false" }),
+                    Value::Region(r) => {
+                        out.push('[');
+                        for (k, n) in [r.x, r.y, r.w, r.h].into_iter().enumerate() {
+                            if k > 0 {
+                                out.push(',');
+                            }
+                            number(&mut out, n);
+                        }
+                        out.push(']');
+                    }
                 }
             }
             out.push('}');
@@ -337,8 +355,47 @@ fn string(out: &mut String, text: &str) {
     out.push('"');
 }
 
+/// A mixed-case label's first capital and first plain small letter (char indices), the regions Trueline centres a
+/// label by (its `capital` and `low`, as exporters/bale-render does): halfway between them is the spec's optical
+/// centre (ui-pages.md B.1). None when the label lacks either.
+pub fn capital_and_low(text: &str) -> Option<(usize, usize)> {
+    let capital = text.chars().position(|c| c.is_ascii_uppercase())?;
+    let low = text.chars().position(|c| "acemnorsuvwxz".contains(c))?;
+    Some((capital, low))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_label_is_centred_by_its_first_capital_and_first_plain_small_letter() {
+        use super::capital_and_low;
+        // "Play": P, then the a (l and y have ascender and tail, so they don't count).
+        assert_eq!(capital_and_low("Play"), Some((0, 2)));
+        assert_eq!(capital_and_low("Start Over"), Some((0, 2)));
+        assert_eq!(capital_and_low("Resume"), Some((0, 1)));
+        assert_eq!(capital_and_low("play"), None);
+        assert_eq!(capital_and_low("HD"), None);
+    }
+
+    #[test]
+    fn a_region_is_written_as_an_array() {
+        use super::{Item, Rect};
+        let item = Item::new("l", "text", "label", Rect::new(0.0, 0.0, 4.0, 2.0))
+            .with("capital", Rect::new(1.0, 2.5, 3.0, 4.0));
+        let mut screen = super::Screen::new(
+            "s",
+            &crate::layout::Layout::new(crate::layout::XBOX),
+            (1920.0, 1080.0),
+            true,
+        );
+        screen.push(item);
+        assert!(
+            screen.to_json().contains("\"capital\":[1,2.5,3,4]"),
+            "{}",
+            screen.to_json()
+        );
+    }
+
     use super::*;
     use crate::layout::XBOX;
 

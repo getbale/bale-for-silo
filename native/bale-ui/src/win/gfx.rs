@@ -222,6 +222,20 @@ impl Graphics {
         self.text_ink(text, text.color)
     }
 
+    /// The layout box of `text`'s letter at char index `index` (its advance across its line's height), in pixels from
+    /// the text's box (the drawn visual's offset plus its inset).
+    pub fn letter_box(&self, text: &Text, index: usize) -> Result<[f32; 4]> {
+        let (layout, _, _) = self.text.layout(text)?;
+        let position: usize = text.text.chars().take(index).map(char::len_utf16).sum();
+        let (mut x, mut y) = (0.0, 0.0);
+        let mut metrics = windows::Win32::Graphics::DirectWrite::DWRITE_HIT_TEST_METRICS::default();
+        // SAFETY: the outputs live through the call.
+        unsafe {
+            layout.HitTestTextPosition(position as u32, false, &mut x, &mut y, &mut metrics)?;
+        }
+        Ok([metrics.left, metrics.top, metrics.width, metrics.height])
+    }
+
     /// `text` with its ink running from its colour on the left to `to` on the right of the text (a rating box's
     /// two-tone score, RatingBoxView); `to` equal to its colour is plain text.
     pub fn text_ink(&self, text: &Text, to: u32) -> Result<Drawn> {
