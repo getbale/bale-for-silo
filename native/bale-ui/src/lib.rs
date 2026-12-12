@@ -22,6 +22,7 @@ pub mod line;
 pub mod log;
 pub mod queue;
 pub mod rail;
+pub mod settings;
 pub mod stack;
 pub mod trueline;
 #[cfg(windows)]

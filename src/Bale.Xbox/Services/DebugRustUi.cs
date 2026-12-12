@@ -6,12 +6,12 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// bale_ui.dll (native/bale-ui-ffi): a page drawn in Rust inside a XAML element, for the debug commands `rust-home`,
-/// `rust-grid`, `rust-landing`, `rust-detail`, `rust-person` and `rust-search`.
+/// `rust-grid`, `rust-landing`, `rust-detail`, `rust-person`, `rust-search` and `rust-settings`.
 /// UI thread only, except the DLL's own threads. A handle is a number the DLL checks, so a late or second call is safe.
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 11;
+    private const uint ExpectedAbi = 12;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -54,6 +54,9 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* label, nuint labelLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_set(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
 
     /// <summary>A grid page's event (the DLL's grid event kinds), on the UI thread; 11 and 12 are a person's bio.</summary>
     internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10, Bio = 11, BioFocus = 12, Person = 13, PersonFocus = 14 }
@@ -76,12 +79,16 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// <summary>What the Detail page shows (bale_ui_detail_set_state).</summary>
     internal enum DetailState { Content = 0, Loading = 1, Error = 3 }
 
-    private enum PageKind { Home, Grid, Landing, Detail }
+    /// <summary>The Settings page's event (the DLL's Settings event kinds), on the UI thread.</summary>
+    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3 }
+
+    private enum PageKind { Home, Grid, Landing, Detail, Settings }
 
     private ulong _handle;
     private Action<GridEventKind, int, int, string>? _events;
     private Action<LandingEventKind, int, int, string>? _landingEvents;
     private Action<DetailEventKind, int, int, string>? _detailEvents;
+    private Action<SettingsEventKind, int, int, string>? _settingsEvents;
 
     private DebugRustUi(ulong handle) => _handle = handle;
 
@@ -127,6 +134,18 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         return page;
     }
 
+    /// <summary>
+    /// Opens Settings (empty until <see cref="SetSettings"/>); <paramref name="events"/> gets its events on the UI
+    /// thread, never inside a call to the DLL. Null (and logged) when it can't.
+    /// </summary>
+    internal static DebugRustUi? OpenSettings(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+        float width, float height, float scale, Action<SettingsEventKind, int, int, string> events)
+    {
+        var page = OpenPage(PageKind.Settings, compositor, container, width, height, scale, null);
+        if (page is not null) page._settingsEvents = events;
+        return page;
+    }
+
     private DebugRustUi With(Action<GridEventKind, int, int, string> events)
     {
         _events = events;
@@ -165,6 +184,12 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 fixed (byte* path = assets)
                     hr = bale_ui_landing_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnLandingEvent, &handle);
+            }
+            else if (kind == PageKind.Settings)
+            {
+                fixed (byte* path = assets)
+                    hr = bale_ui_settings_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
+                        &OnSettingsEvent, &handle);
             }
             else if (kind == PageKind.Detail)
             {
@@ -394,6 +419,30 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     }
 
     internal void FocusAction(int index) => Check("focus action", bale_ui_detail_focus_action(_handle, index));
+
+    /// <summary>Gives Settings <see cref="Bale.Core.Settings.RustSettingsRows"/>' JSON: its categories and lines as they are now.</summary>
+    internal void SetSettings(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("settings", bale_ui_settings_set(_handle, text, (nuint)bytes.Length));
+    }
+
+    /// <summary>Focus on a category (<paramref name="row"/> -1) or its row, without a slide.</summary>
+    internal void FocusSettings(int category, int row) => Check("settings focus", bale_ui_settings_focus(_handle, category, row));
+
+    [UnmanagedCallersOnly]
+    private static void OnSettingsEvent(int kind, int first, int second, byte* text, nuint length)
+    {
+        try
+        {
+            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
+            Current?._settingsEvents?.Invoke((SettingsEventKind)kind, first, second, value);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust settings event", ex);
+        }
+    }
 
     [UnmanagedCallersOnly]
     private static void OnDetailEvent(int kind, int first, int second, byte* text, nuint length)

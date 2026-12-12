@@ -14,6 +14,7 @@ mod pictures;
 mod rows;
 pub mod sample;
 mod search;
+pub mod settings;
 mod slot;
 mod system;
 mod text;

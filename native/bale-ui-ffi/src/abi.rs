@@ -14,6 +14,7 @@ use ui::icon::Glyph;
 use ui::input::{Action, HoldGate};
 use ui::landing::Move as LandingMove;
 use ui::log;
+use ui::settings::Move as SettingsMove;
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
     Section as DetailSection, SectionCard, SectionShape, State as DetailState, TitleArtKeys,
@@ -27,6 +28,9 @@ use ui::win::landing::{
     self, Card as LandingCard, Event as LandingEvent, Hero, LandingView, Rating, Row as LandingRow,
     Shape as LandingShape, State as LandingState,
 };
+use ui::win::settings::{
+    self, Category, Content, Event as SettingsEvent, Line, Row as SettingsRow, SettingsView,
+};
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface, Result};
@@ -35,7 +39,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 11;
+const ABI_VERSION: u32 = 12;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -58,6 +62,7 @@ enum Kind {
     Grid,
     Landing,
     Detail,
+    Settings,
 }
 
 impl Kind {
@@ -67,6 +72,7 @@ impl Kind {
             Self::Grid => grid::installed(),
             Self::Landing => landing::installed(),
             Self::Detail => detail::installed(),
+            Self::Settings => settings::installed(),
         }
     }
 }
@@ -145,6 +151,7 @@ fn close() {
     grid::uninstall();
     landing::uninstall();
     detail::uninstall();
+    settings::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
@@ -461,6 +468,17 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 ),
                 None => return E_UNEXPECTED,
             },
+            Kind::Settings => match settings::with("key", |view| view.input(action)) {
+                Some(moved) => (
+                    moved != SettingsMove::Nothing,
+                    match moved {
+                        SettingsMove::Back => Reply::LeaveBack,
+                        SettingsMove::LeaveUp => Reply::LeaveUp,
+                        _ => Reply::Handled,
+                    },
+                ),
+                None => return E_UNEXPECTED,
+            },
         };
         if changed {
             if open.key_ms.len() == KEY_TIMES {
@@ -525,6 +543,7 @@ common!(HomeView);
 common!(GridView);
 common!(LandingView);
 common!(DetailView);
+common!(SettingsView);
 
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
@@ -533,6 +552,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Grid => grid::with(what, |view| work(view)),
         Kind::Landing => landing::with(what, |view| work(view)),
         Kind::Detail => detail::with(what, |view| work(view)),
+        Kind::Settings => settings::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -1757,6 +1777,10 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
+            Kind::Settings => settings::with("trueline", |view| {
+                found = view.trueline();
+                Ok(())
+            }),
         };
         if done.is_some() { OK } else { E_UNEXPECTED }
     });
@@ -1877,6 +1901,24 @@ fn page_stats(open: &Open) -> Option<Value> {
             "key_ui_thread_ms": keys,
         }));
     }
+    if open.kind == Kind::Settings {
+        let (at, memory, gpu) = settings::with("stats", |view| {
+            Ok((view.place(), view.memory(), view.gpu_memory()?))
+        })?;
+        return Some(json!({
+            "kind": "settings",
+            "category": at.category,
+            "row": at.row,
+            "offset_epx": at.offset,
+            "lines": at.lines,
+            "surfaces": memory.surfaces,
+            "surface_bytes": memory.surface_bytes,
+            "process_gpu_bytes": gpu.usage,
+            "process_gpu_budget_bytes": gpu.budget,
+            "open_call_ms": open.open_ms,
+            "key_ui_thread_ms": keys,
+        }));
+    }
     if open.kind == Kind::Grid {
         let (at, memory, gpu) = grid::with("stats", |view| {
             Ok((view.place(), view.memory(), view.gpu_memory()?))
@@ -1929,4 +1971,197 @@ fn page_stats(open: &Open) -> Option<Value> {
         "all_visible_pictures_ms": since(startup.all_pictures),
         "key_ui_thread_ms": keys,
     }))
+}
+
+/// Opens Settings (ui-pages.md B.2 item 8) in `container`, under the host's top bar. `events(kind, first, second,
+/// text, text_length)` is called on the UI thread, never inside a call to the DLL: 1 a row was chosen (category, row),
+/// 2 focus on a category (index, -1, its label), 3 focus on a row (category, row, its name). It shows nothing until
+/// `bale_ui_settings_set` (ABI 12).
+///
+/// # Safety
+/// As `bale_ui_open`; `events` stays callable until the page is closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_settings_open(
+    compositor: *mut c_void,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    assets: *const u8,
+    assets_length: usize,
+    events: Option<Events>,
+    handle: *mut u64,
+) -> i32 {
+    let Some(events) = events else {
+        return E_POINTER;
+    };
+    // SAFETY: the caller's promises, passed on.
+    unsafe {
+        open_page(
+            (compositor, container),
+            (width, height, scale),
+            (assets, assets_length),
+            handle,
+            |host| {
+                let handle = host.handle;
+                let sink =
+                    Arc::new(move |event: SettingsEvent| deliver_settings(handle, events, event));
+                let view = SettingsView::new(
+                    &host.compositor,
+                    &host.root,
+                    host.size,
+                    &host.assets.join("Fonts"),
+                    UiThread::current()?,
+                    sink,
+                )?;
+                settings::install(view);
+                Ok(Kind::Settings)
+            },
+        )
+    }
+}
+
+/// Gives a Settings `event` to the host, if `handle`'s page is still the open one.
+fn deliver_settings(handle: u64, events: Events, event: SettingsEvent) {
+    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
+    if !open {
+        return;
+    }
+    let index = |index: usize| i32::try_from(index).unwrap_or(i32::MAX);
+    let (kind, first, second, text) = match event {
+        SettingsEvent::Select { category, row } => (1, index(category), index(row), String::new()),
+        SettingsEvent::CategoryFocus { index: at, name } => (2, index(at), -1, name),
+        SettingsEvent::RowFocus {
+            category,
+            row,
+            name,
+        } => (3, index(category), index(row), name),
+    };
+    events(kind, first, second, text.as_ptr(), text.len());
+}
+
+/// Runs `work` on `handle`'s Settings page.
+fn on_settings(handle: u64, what: &str, work: impl FnOnce(&mut SettingsView) -> Result<()>) -> i32 {
+    page(handle, what, |open| {
+        if open.kind != Kind::Settings {
+            return E_HANDLE;
+        }
+        if settings::with(what, work).is_some() {
+            OK
+        } else {
+            E_UNEXPECTED
+        }
+    })
+}
+
+/// Settings' categories and lines as they are now (UTF-8 JSON, the crate's documentation has its shape); focus stays
+/// where it was as far as it still exists. The same content again does nothing.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_settings_set(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(content) = parse_settings(json) else {
+        return E_INVALIDARG;
+    };
+    on_settings(handle, "settings", |view| view.set(content))
+}
+
+/// Puts focus on `category`, on its row `row` when that is 0 or more, without a slide.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_settings_focus(handle: u64, category: i32, row: i32) -> i32 {
+    let Ok(category) = usize::try_from(category) else {
+        return E_INVALIDARG;
+    };
+    let row = usize::try_from(row).ok();
+    on_settings(handle, "focus", |view| view.focus(category, row))
+}
+
+fn parse_settings(json: &str) -> Option<Content> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |v: &Value, key: &str| {
+        v.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let flag = |v: &Value, key: &str| v.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let categories = value
+        .get("categories")?
+        .as_array()?
+        .iter()
+        .map(|c| {
+            let lines = c
+                .get("lines")
+                .and_then(Value::as_array)
+                .map(|lines| {
+                    lines
+                        .iter()
+                        .filter_map(|l| {
+                            Some(match l.get("kind")?.as_str()? {
+                                "header" => Line::Header(string(l, "text")),
+                                "row" => Line::Row(SettingsRow {
+                                    label: string(l, "label"),
+                                    value: string(l, "value"),
+                                    chevron: flag(l, "chevron"),
+                                    destructive: flag(l, "destructive"),
+                                    locked: flag(l, "locked"),
+                                    description: string(l, "description"),
+                                }),
+                                "result" => Line::Result(string(l, "text")),
+                                "sample" => Line::Sample(string(l, "text")),
+                                _ => return None,
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Category {
+                label: string(c, "label"),
+                lines,
+            }
+        })
+        .collect();
+    Some(Content {
+        title: string(&value, "title"),
+        categories,
+    })
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+
+    #[test]
+    fn settings_json_reads_every_line_and_skips_unknown_ones() {
+        let content = parse_settings(
+            r#"{"title":"Settings","categories":[{"label":"Playback","lines":[
+                {"kind":"header","text":"Quality"},
+                {"kind":"row","label":"Max","value":"Auto","chevron":true,"description":"d"},
+                {"kind":"result","text":"r"},{"kind":"sample","text":"Sample"},{"kind":"new"}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(content.title, "Settings");
+        let lines = &content.categories[0].lines;
+        assert_eq!(lines.len(), 4);
+        assert_eq!(
+            lines[1],
+            Line::Row(SettingsRow {
+                label: "Max".into(),
+                value: "Auto".into(),
+                chevron: true,
+                description: "d".into(),
+                ..Default::default()
+            })
+        );
+        assert!(parse_settings("{}").is_none());
+    }
 }

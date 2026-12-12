@@ -1,0 +1,1035 @@
+//! Settings (ui-pages.md B.2 item 8): the page title, the category column in the first quarter, the focused
+//! category's rows (label, value, ›) in groups under small headers, and the focused row's description on the bottom
+//! safe edge. The list scrolls with focus above the description, faded at its edges as the XAML VerticalListFadeHost,
+//! and never covers the description.
+//!
+//! The host owns every setting: it gives the categories and their lines as they are now, opens its own panels when a
+//! row is chosen, and puts focus back on the row when they close. A row's look (destructive, locked) and its
+//! description (a locked row's reason) come from the host.
+
+use std::sync::Arc;
+
+use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
+use windows_core::{Interface, Result};
+use windows_numerics::Vector2;
+
+use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
+use super::motion::Motion;
+use super::system::{GpuMemory, Memory, UiThread};
+use super::text::{Font, Text};
+use crate::input::Action;
+use crate::layout::{Layout, XBOX, color, scale_for, timing};
+use crate::log;
+use crate::settings::{Move, Settings, scroll_to};
+use crate::trueline::{Item as Part, Rect, Screen};
+
+super::slot::page_slot!(SettingsView);
+
+/// ui-tokens: a row at rest is white 6 %, a selected category white 14 %.
+const REST_FILL: f32 = 0.06;
+const SELECTED_FILL: f32 = 0.14;
+/// §2.2 Destructive, on the dark row and on the focused white row.
+const DESTRUCTIVE_ON_DARK: u32 = 0xFFFF_6B78;
+const DESTRUCTIVE_ON_LIGHT: u32 = 0xFFD2_2F3F;
+/// The tertiary text colour.
+const TERTIARY: u32 = 0xFFC8_CCD2;
+/// PM-Settings-4: a locked row's opacity, and with focus.
+const LOCKED: f32 = 0.40;
+const LOCKED_FOCUSED: f32 = 0.55;
+/// The sample line's panel until slice 3 draws the subtitle preview: the middle of the XAML preview's gradient.
+const SAMPLE_FILL: u32 = 0xFF33_3436;
+/// The description's lines (ui-tokens `settings.description_lines`).
+const DESCRIPTION_LINES: usize = 2;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Row {
+    pub label: String,
+    pub value: String,
+    /// Opens a panel: the › after the value.
+    pub chevron: bool,
+    pub destructive: bool,
+    pub locked: bool,
+    /// For the focused row: what it does, or on a locked row what unlocks it.
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Line {
+    /// A group's small header (shown upper case).
+    Header(String),
+    Row(Row),
+    /// A row's result under it (a speed test's line, an error), wrapping.
+    Result(String),
+    /// The subtitle sample line (Subtitles › Look).
+    Sample(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Category {
+    pub label: String,
+    pub lines: Vec<Line>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Content {
+    pub title: String,
+    pub categories: Vec<Category>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// A row was chosen.
+    Select { category: usize, row: usize },
+    /// Focus moved to a category.
+    CategoryFocus { index: usize, name: String },
+    /// Focus moved to a row.
+    RowFocus {
+        category: usize,
+        row: usize,
+        name: String,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct Where {
+    pub category: usize,
+    pub row: Option<usize>,
+    pub offset: f32,
+    pub lines: usize,
+}
+
+/// A drawn line of the list, at `top` in the list's content (epx).
+struct LineView {
+    visual: ContainerVisual,
+    _drawn: Vec<Drawn>,
+    top: f32,
+    height: f32,
+    /// Its row number among the category's rows, for a row.
+    row: Option<usize>,
+    /// For Trueline: what it is and its parts in pixels in the line.
+    marks: Vec<(&'static str, &'static str, [f32; 4])>,
+}
+
+struct Scene {
+    layout: Layout,
+    scale: f32,
+    _title: Drawn,
+    title_rect: [f32; 4],
+    categories: ContainerVisual,
+    category_views: Vec<(ContainerVisual, Vec<Drawn>)>,
+    /// The list's clip, its picture source and the scrolled content.
+    clip: ContainerVisual,
+    list: ContainerVisual,
+    lines: Vec<LineView>,
+    /// The category the lines are drawn for.
+    lines_of: usize,
+    extent: f32,
+    fades: [EdgeFade; 2],
+    description: ContainerVisual,
+    _description: Option<Drawn>,
+    description_rect: Option<[f32; 4]>,
+}
+
+pub struct SettingsView {
+    gfx: Graphics,
+    motion: Motion,
+    ui: UiThread,
+    events: Arc<dyn Fn(Event) + Send + Sync>,
+    content: Content,
+    model: Settings,
+    active: bool,
+    root: ContainerVisual,
+    window: (f32, f32),
+    scene: Option<Scene>,
+    offset: f32,
+    told: Option<(usize, Option<usize>)>,
+    /// The focus the categories and the rows were last drawn with.
+    drawn: Option<(usize, Option<usize>, bool)>,
+    rebuilding: bool,
+}
+
+impl Drop for SettingsView {
+    fn drop(&mut self) {
+        if let Err(error) = self.root.Children().and_then(|c| c.RemoveAll()) {
+            log::write(&format!("closing settings: {error}"));
+        }
+    }
+}
+
+/// The page's lines, in epx.
+struct Frame {
+    header_top: f32,
+    content_top: f32,
+    category_width: f32,
+    list_x: f32,
+    list_w: f32,
+    viewport_top: f32,
+    viewport_bottom: f32,
+    description_top: f32,
+    pitch: f32,
+}
+
+impl Frame {
+    fn new(l: &Layout) -> Self {
+        let header_top = l.bar_top + l.bar_height + l.gap_l;
+        let content_top = header_top + l.page_title.line + l.gap_l;
+        let width = l.content_right - l.content_left;
+        let category_width = width / 4.0;
+        let list_x = l.content_left + category_width + l.gap_l;
+        let description_top = l.safe_bottom - DESCRIPTION_LINES as f32 * l.caption.line;
+        Self {
+            header_top,
+            content_top,
+            category_width,
+            list_x,
+            list_w: l.content_right - list_x,
+            // The pane's S padding above its first line; the list ends S above the description's M gap's end.
+            viewport_top: content_top - l.gap_s,
+            viewport_bottom: description_top - l.gap_s,
+            description_top,
+            pitch: l.button_height + l.gap_s,
+        }
+    }
+
+    fn viewport(&self) -> f32 {
+        self.viewport_bottom - self.viewport_top
+    }
+
+    fn depth(&self) -> f32 {
+        (0.75 * self.pitch).min(self.viewport() / 2.0)
+    }
+}
+
+impl SettingsView {
+    pub fn new(
+        compositor: &Compositor,
+        root: &ContainerVisual,
+        window: (f32, f32),
+        fonts: &std::path::Path,
+        ui: UiThread,
+        events: Arc<dyn Fn(Event) + Send + Sync>,
+    ) -> Result<Self> {
+        let mut view = Self {
+            gfx: Graphics::new(compositor, fonts)?,
+            motion: Motion::new(compositor)?,
+            ui,
+            events,
+            content: Content::default(),
+            model: Settings::default(),
+            active: true,
+            root: root.clone(),
+            window,
+            scene: None,
+            offset: 0.0,
+            told: None,
+            drawn: None,
+            rebuilding: false,
+        };
+        view.build()?;
+        Ok(view)
+    }
+
+    pub fn input(&mut self, action: Action) -> Result<Move> {
+        let moved = self.model.apply(action);
+        match moved {
+            Move::Moved => self.refresh(true)?,
+            Move::Selected { category, row } => self.send(Event::Select { category, row }),
+            _ => {}
+        }
+        Ok(moved)
+    }
+
+    /// The categories and their lines as they are now; focus stays where it was as far as it still exists.
+    pub fn set(&mut self, content: Content) -> Result<()> {
+        if content == self.content {
+            return Ok(());
+        }
+        let title_changed = content.title != self.content.title
+            || content.categories.len() != self.content.categories.len();
+        self.content = content;
+        self.model.set_rows(
+            self.content
+                .categories
+                .iter()
+                .map(|c| c.lines.iter().filter(|l| matches!(l, Line::Row(_))).count())
+                .collect(),
+        );
+        if title_changed {
+            return self.build();
+        }
+        if let Some(scene) = &mut self.scene {
+            scene.lines_of = usize::MAX;
+        }
+        self.drawn = None;
+        self.refresh(false)
+    }
+
+    /// Focus on a category (`row` None) or a row of it, without a slide (a closed panel, a return).
+    pub fn focus(&mut self, category: usize, row: Option<usize>) -> Result<()> {
+        if self.model.focus(category, row) {
+            self.refresh(false)?;
+        }
+        Ok(())
+    }
+
+    pub fn set_active(&mut self, active: bool) -> Result<()> {
+        if active != self.active {
+            self.active = active;
+            self.refresh(false)?;
+        }
+        Ok(())
+    }
+
+    pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
+        if window != self.window {
+            self.window = window;
+            self.build()?;
+        }
+        Ok(())
+    }
+
+    pub fn set_accent(&mut self, argb: u32) -> Result<()> {
+        // Nothing here uses the accent yet; kept for the next ones (the accent chooser).
+        let _ = self.gfx.accent.set(argb);
+        Ok(())
+    }
+
+    pub fn check_device(&mut self) {
+        self.recover();
+    }
+
+    pub fn trim(&self) {
+        self.gfx.trim();
+    }
+
+    pub fn memory(&self) -> Memory {
+        self.gfx.memory()
+    }
+
+    pub fn gpu_memory(&self) -> Result<GpuMemory> {
+        self.gfx.gpu_memory()
+    }
+
+    pub fn rebuild(&mut self) -> Result<()> {
+        self.rebuilding = false;
+        self.root.Children()?.RemoveAll()?;
+        self.scene = None;
+        self.gfx.recreate_device()?;
+        self.build()
+    }
+
+    pub fn place(&self) -> Where {
+        Where {
+            category: self.model.category(),
+            row: self.model.row(),
+            offset: self.offset,
+            lines: self.scene.as_ref().map_or(0, |s| s.lines.len()),
+        }
+    }
+
+    fn recover(&mut self) {
+        if !self.rebuilding && self.gfx.is_lost() {
+            log::write("graphics device lost: rebuilding settings");
+            self.rebuilding = true;
+            self.ui.post_idle(|| {
+                with("rebuild", SettingsView::rebuild);
+            });
+        }
+    }
+
+    fn send(&self, event: Event) {
+        let events = self.events.clone();
+        self.ui.post(move || events(event));
+    }
+
+    fn build(&mut self) -> Result<()> {
+        self.root.Children()?.RemoveAll()?;
+        self.scene = None;
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let px = |epx: f32| (epx * scale).round();
+        let frame = Frame::new(&layout);
+        let compositor = self.gfx.compositor.clone();
+        let root = self.root.Children()?;
+        let title = self.gfx.text(&Text {
+            text: &self.content.title,
+            font: Font::Bold,
+            size: layout.page_title.size * scale,
+            line: px(layout.page_title.line),
+            color: color::PRIMARY,
+            max_width: px(layout.content_right - layout.content_left),
+            max_lines: 1,
+            spacing: 0.0,
+        })?;
+        title.place(px(layout.content_left), px(frame.header_top))?;
+        root.InsertAtTop(&title.visual)?;
+        let title_rect = title.rect()?;
+        let categories = compositor.CreateContainerVisual()?;
+        root.InsertAtTop(&categories)?;
+
+        // The list: drawn directly inside the opaque part, and through the fades' pictures at its edges.
+        let (width, height) = self.window;
+        let clip = compositor.CreateContainerVisual()?;
+        clip.SetSize(Vector2 {
+            X: width,
+            Y: height,
+        })?;
+        let host = compositor.CreateContainerVisual()?;
+        let list = compositor.CreateContainerVisual()?;
+        host.Children()?.InsertAtTop(&list)?;
+        clip.Children()?.InsertAtTop(&host)?;
+        root.InsertAtTop(&clip)?;
+        let left = px(frame.list_x - layout.focus_reach);
+        let band = Vector2 {
+            X: px(layout.content_right + layout.focus_reach) - left,
+            Y: px(frame.depth()),
+        };
+        let top = self.gfx.edge_fade(
+            &host.cast()?,
+            point(left, px(frame.viewport_top)),
+            band,
+            Fade::Down,
+        )?;
+        let bottom = self.gfx.edge_fade(
+            &host.cast()?,
+            point(left, px(frame.viewport_bottom) - band.Y),
+            band,
+            Fade::Up,
+        )?;
+        for fade in [&top, &bottom] {
+            fade.visual.SetOpacity(0.0)?;
+            root.InsertAtTop(&fade.visual)?;
+        }
+        let description = compositor.CreateContainerVisual()?;
+        root.InsertAtTop(&description)?;
+        self.scene = Some(Scene {
+            layout,
+            scale,
+            _title: title,
+            title_rect,
+            categories,
+            category_views: Vec::new(),
+            clip,
+            list,
+            lines: Vec::new(),
+            lines_of: usize::MAX,
+            extent: 0.0,
+            fades: [top, bottom],
+            description,
+            _description: None,
+            description_rect: None,
+        });
+        self.drawn = None;
+        self.refresh(false)
+    }
+
+    /// Draws what changed since the last call (categories, lines, focus) and moves the list.
+    fn refresh(&mut self, animate: bool) -> Result<()> {
+        let category = self.model.category();
+        let row = self.model.row();
+        let now = (category, row, self.active);
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let new_lines = scene.lines_of != category;
+        if self.drawn != Some(now) || new_lines {
+            let before = self.drawn.replace(now);
+            draw_categories(
+                &self.gfx,
+                &self.content,
+                scene,
+                (category, row, self.active),
+            )?;
+            if new_lines {
+                draw_lines(&self.gfx, &self.content, scene, category)?;
+                self.offset = 0.0;
+                animate_list(&self.motion, scene, 0.0, false)?;
+            }
+            // Repaint the rows whose focus changed.
+            let focused = row.filter(|_| self.active);
+            let was = before
+                .filter(|b| b.0 == category && !new_lines)
+                .and_then(|b| b.1.filter(|_| b.2));
+            for at in [was, focused].into_iter().flatten() {
+                redraw_row(
+                    &self.gfx,
+                    &self.content,
+                    scene,
+                    category,
+                    at,
+                    focused == Some(at),
+                )?;
+            }
+            if new_lines {
+                for at in 0..scene.lines.len() {
+                    if let Some(r) = scene.lines[at].row
+                        && focused == Some(r)
+                    {
+                        redraw_row(&self.gfx, &self.content, scene, category, r, true)?;
+                    }
+                }
+            }
+            draw_description(&self.gfx, &self.content, scene, category, row)?;
+        }
+        // The list follows the focused row.
+        if let Some(r) = row
+            && let Some(line) = scene.lines.iter().find(|l| l.row == Some(r))
+        {
+            let frame = Frame::new(&scene.layout);
+            let target = scroll_to(
+                (line.top, line.height),
+                scene.layout.focus_reach,
+                (frame.viewport(), scene.extent),
+                frame.pitch,
+                self.offset,
+            );
+            if target != self.offset {
+                self.offset = target;
+                animate_list(&self.motion, scene, target, animate)?;
+            }
+        }
+        self.tell_host();
+        Ok(())
+    }
+
+    fn tell_host(&mut self) {
+        let now = (self.model.category(), self.model.row());
+        if self.told == Some(now) {
+            return;
+        }
+        self.told = Some(now);
+        let Some(category) = self.content.categories.get(now.0) else {
+            return;
+        };
+        match now.1 {
+            None => self.send(Event::CategoryFocus {
+                index: now.0,
+                name: category.label.clone(),
+            }),
+            Some(row) => {
+                let name = rows(category)
+                    .nth(row)
+                    .map(|r| {
+                        if r.value.is_empty() {
+                            r.label.clone()
+                        } else {
+                            format!("{}, {}", r.label, r.value)
+                        }
+                    })
+                    .unwrap_or_default();
+                self.send(Event::RowFocus {
+                    category: now.0,
+                    row,
+                    name,
+                });
+            }
+        }
+    }
+
+    /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx.
+    pub fn trueline(&self) -> Option<String> {
+        let scene = self.scene.as_ref()?;
+        let (layout, scale) = (&scene.layout, scene.scale);
+        let size = (self.window.0 / scale, self.window.1 / scale);
+        let frame = Frame::new(layout);
+        let mut screen = Screen::new("Rust settings", layout, size, false);
+        let at = |px: [f32; 4], dy: f32| Rect::from_px(px, scale, (0.0, dy));
+        screen.push(
+            Part::new("title", "text", "page title", at(scene.title_rect, 0.0))
+                .with("edge", "left")
+                .with("ink", true),
+        );
+        for (k, category) in self.content.categories.iter().enumerate() {
+            let top = frame.content_top + k as f32 * (layout.button_height + layout.gap_s);
+            let id = format!("category{k}");
+            screen.push(
+                Part::new(
+                    &id,
+                    "button",
+                    category.label.as_str(),
+                    Rect::new(
+                        layout.content_left,
+                        top,
+                        frame.category_width,
+                        layout.button_height,
+                    ),
+                )
+                .with("edge", "left")
+                .with("spaced", "categories"),
+            );
+        }
+        let list_top = frame.viewport_top + layout.gap_s - self.offset;
+        for (k, line) in scene.lines.iter().enumerate() {
+            let y = list_top + line.top;
+            // Only what shows whole between the list's edges.
+            if y < frame.viewport_top || y + line.height > frame.viewport_bottom {
+                continue;
+            }
+            let id = format!("line{k}");
+            for (n, (kind, name, px)) in line.marks.iter().enumerate() {
+                let mut part = Part::new(
+                    if n == 0 {
+                        id.clone()
+                    } else {
+                        format!("{id}-{n}")
+                    },
+                    kind,
+                    *name,
+                    at(*px, y),
+                );
+                if n > 0 {
+                    part = part.with("in", id.as_str());
+                }
+                if *kind == "text" {
+                    part = part.with("ink", true);
+                }
+                screen.push(part);
+            }
+        }
+        if let Some(px) = scene.description_rect {
+            screen.push(
+                Part::new("description", "text", "description", at(px, 0.0))
+                    .with("edge", "left")
+                    .with("ink", true),
+            );
+        }
+        Some(screen.to_json())
+    }
+}
+
+fn rows(category: &Category) -> impl Iterator<Item = &Row> {
+    category.lines.iter().filter_map(|line| match line {
+        Line::Row(row) => Some(row),
+        _ => None,
+    })
+}
+
+/// Slides (or puts) the list to `offset` and shows the fades where there is more beyond an edge.
+fn animate_list(motion: &Motion, scene: &mut Scene, offset: f32, animate: bool) -> Result<()> {
+    let layout = scene.layout;
+    let px = |epx: f32| (epx * scene.scale).round();
+    let frame = Frame::new(&layout);
+    let y = px(frame.viewport_top + layout.gap_s - offset);
+    if animate {
+        motion.slide_y(&scene.list.cast::<Visual>()?, y, timing::SCROLL)?;
+    } else {
+        scene.list.SetOffset(point(0.0, y))?;
+    }
+    let max = (scene.extent - frame.viewport()).max(0.0);
+    let (top, bottom) = (max > 0.0 && offset > 0.0, offset < max);
+    let depth = px(frame.depth());
+    let height = scene.clip.Size()?.Y;
+    let inset_top = px(frame.viewport_top) + if top { depth } else { 0.0 };
+    let inset_bottom = height - px(frame.viewport_bottom) + if bottom { depth } else { 0.0 };
+    scene
+        .clip
+        .SetClip(&scene.clip.Compositor()?.CreateInsetClipWithInsets(
+            0.0,
+            inset_top,
+            0.0,
+            inset_bottom.max(0.0),
+        )?)?;
+    scene.fades[0]
+        .visual
+        .SetOpacity(if top { 1.0 } else { 0.0 })?;
+    scene.fades[1]
+        .visual
+        .SetOpacity(if bottom { 1.0 } else { 0.0 })?;
+    Ok(())
+}
+
+/// The category column: each a button high, S apart; the focused one white, the selected one white 14 % with its
+/// label bright and semibold, the others tertiary.
+fn draw_categories(
+    gfx: &Graphics,
+    content: &Content,
+    scene: &mut Scene,
+    (category, row, active): (usize, Option<usize>, bool),
+) -> Result<()> {
+    let layout = scene.layout;
+    let scale = scene.scale;
+    let px = |epx: f32| (epx * scale).round();
+    let frame = Frame::new(&layout);
+    let children = scene.categories.Children()?;
+    children.RemoveAll()?;
+    scene.category_views.clear();
+    for (k, data) in content.categories.iter().enumerate() {
+        let focused = active && row.is_none() && k == category;
+        let selected = k == category;
+        let (fill, ink) = if focused {
+            (color::FILL_FOCUSED, color::FILL_FOCUSED_TEXT)
+        } else if selected {
+            (
+                color::with_alpha(color::PRIMARY, SELECTED_FILL),
+                color::PRIMARY,
+            )
+        } else {
+            (0, TERTIARY)
+        };
+        let (visual, drawn) = surface(
+            gfx,
+            &layout,
+            scale,
+            px(frame.category_width),
+            fill,
+            &[(
+                &data.label,
+                if selected {
+                    Font::Semibold
+                } else {
+                    Font::Regular
+                },
+                ink,
+                false,
+            )],
+        )?;
+        visual.SetOffset(point(
+            px(layout.content_left),
+            px(frame.content_top + k as f32 * (layout.button_height + layout.gap_s)),
+        ))?;
+        children.InsertAtTop(&visual)?;
+        scene.category_views.push((visual, drawn));
+    }
+    Ok(())
+}
+
+/// A button-high surface `width` pixels wide with M padding: `texts` from the left, a `true` one right-aligned after
+/// the others (a value, the ›). Returns its visual and texts.
+fn surface(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    width: f32,
+    fill: u32,
+    texts: &[(&str, Font, u32, bool)],
+) -> Result<(ContainerVisual, Vec<Drawn>)> {
+    let px = |epx: f32| (epx * scale).round();
+    let height = px(layout.button_height);
+    let visual = gfx.compositor.CreateContainerVisual()?;
+    visual.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
+    if fill >> 24 != 0 {
+        let shape = gfx.fill(fill, width, height)?;
+        shape.SetClip(&gfx.rounded_clip(width, height, px(layout.button_height / 2.0))?)?;
+        visual.Children()?.InsertAtTop(&shape)?;
+    }
+    let pad = px(layout.gap_m);
+    let line = px(layout.body.line);
+    let y = ((height - line) / 2.0).round();
+    let mut drawn = Vec::new();
+    // Right-aligned parts first, from the right edge; the label gets what they leave.
+    let mut right = width - pad;
+    for &(text, font, ink, _) in texts.iter().filter(|t| t.3).rev() {
+        let part = gfx.text(&Text {
+            text,
+            font,
+            size: layout.body.size * scale,
+            line,
+            color: ink,
+            max_width: (right - pad).max(1.0),
+            max_lines: 1,
+            spacing: 0.0,
+        })?;
+        let ink_width = part.visual.Size()?.X - 2.0 * part.inset as f32;
+        right -= ink_width;
+        part.place(right, y)?;
+        right -= px(layout.gap_s);
+        visual.Children()?.InsertAtTop(&part.visual)?;
+        drawn.push(part);
+    }
+    for &(text, font, ink, _) in texts.iter().filter(|t| !t.3) {
+        let part = gfx.text(&Text {
+            text,
+            font,
+            size: layout.body.size * scale,
+            line,
+            color: ink,
+            max_width: (right - pad - px(layout.gap_s)).max(1.0),
+            max_lines: 1,
+            spacing: 0.0,
+        })?;
+        part.place(pad, y)?;
+        visual.Children()?.InsertAtTop(&part.visual)?;
+        drawn.insert(0, part);
+    }
+    Ok((visual, drawn))
+}
+
+/// The category's lines, top to bottom: headers (caption, tertiary, upper case, M in, S above and below), rows (a
+/// button high, S under), results (caption, secondary, wrapping, M in, S under) and the sample panel.
+fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: usize) -> Result<()> {
+    let layout = scene.layout;
+    let scale = scene.scale;
+    let px = |epx: f32| (epx * scale).round();
+    let frame = Frame::new(&layout);
+    let children = scene.list.Children()?;
+    children.RemoveAll()?;
+    scene.lines.clear();
+    scene.lines_of = category;
+    let Some(data) = content.categories.get(category) else {
+        scene.extent = 0.0;
+        return Ok(());
+    };
+    let mut y = 0.0;
+    let mut row = 0;
+    let x = px(frame.list_x);
+    let width = px(frame.list_w);
+    for line in &data.lines {
+        let visual = gfx.compositor.CreateContainerVisual()?;
+        let (drawn, height, gap, marks, number) = match line {
+            Line::Header(text) => {
+                let upper = text.to_uppercase();
+                let header = caption(
+                    gfx,
+                    &layout,
+                    scale,
+                    &upper,
+                    TERTIARY,
+                    width - px(layout.gap_m),
+                )?;
+                header.place(px(layout.gap_m), px(layout.gap_s))?;
+                visual.Children()?.InsertAtTop(&header.visual)?;
+                let rect = header.rect()?;
+                (
+                    vec![header],
+                    layout.gap_s + layout.caption.line,
+                    layout.gap_s,
+                    vec![("text", "group header", rect)],
+                    None,
+                )
+            }
+            Line::Row(_) => {
+                row += 1;
+                (
+                    Vec::new(),
+                    layout.button_height,
+                    layout.gap_s,
+                    Vec::new(),
+                    Some(row - 1),
+                )
+            }
+            Line::Result(text) => {
+                let result = gfx.text(&Text {
+                    text,
+                    font: Font::Regular,
+                    size: layout.caption.size * scale,
+                    line: px(layout.caption.line),
+                    color: color::SECONDARY,
+                    max_width: width - px(layout.gap_m),
+                    max_lines: 8,
+                    spacing: 0.0,
+                })?;
+                result.place(px(layout.gap_m), 0.0)?;
+                visual.Children()?.InsertAtTop(&result.visual)?;
+                let rect = result.rect()?;
+                let lines = (rect[3] / px(layout.caption.line)).round().max(1.0);
+                (
+                    vec![result],
+                    lines * layout.caption.line,
+                    layout.gap_s,
+                    vec![("text", "result", rect)],
+                    None,
+                )
+            }
+            Line::Sample(text) => {
+                let height = 2.0 * layout.button_height;
+                let panel = gfx.fill(SAMPLE_FILL, width, px(height))?;
+                panel.SetClip(&gfx.rounded_clip(
+                    width,
+                    px(height),
+                    px(layout.button_height / 2.0),
+                )?)?;
+                visual.Children()?.InsertAtTop(&panel)?;
+                let sample = gfx.text(&Text {
+                    text,
+                    font: Font::Semibold,
+                    size: layout.body.size * scale,
+                    line: px(layout.body.line),
+                    color: color::PRIMARY,
+                    max_width: width,
+                    max_lines: 1,
+                    spacing: 0.0,
+                })?;
+                let ink = sample.visual.Size()?.X - 2.0 * sample.inset as f32;
+                sample.place(
+                    ((width - ink) / 2.0).round(),
+                    ((px(height) - px(layout.body.line)) / 2.0).round(),
+                )?;
+                visual.Children()?.InsertAtTop(&sample.visual)?;
+                (
+                    vec![sample],
+                    height,
+                    layout.gap_s,
+                    vec![("panel", "sample", [0.0, 0.0, width, px(height)])],
+                    None,
+                )
+            }
+        };
+        visual.SetOffset(point(x, px(y)))?;
+        children.InsertAtTop(&visual)?;
+        let marks = marks
+            .into_iter()
+            .map(|(k, n, r)| (k, n, [r[0] + x, r[1], r[2], r[3]]))
+            .collect();
+        scene.lines.push(LineView {
+            visual,
+            _drawn: drawn,
+            top: y,
+            height,
+            row: number,
+            marks,
+        });
+        y += height + gap;
+    }
+    scene.extent = y + layout.gap_s;
+    for at in 0..scene.lines.len() {
+        if let Some(r) = scene.lines[at].row {
+            redraw_row(gfx, content, scene, category, r, false)?;
+        }
+    }
+    Ok(())
+}
+
+fn caption(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    text: &str,
+    ink: u32,
+    width: f32,
+) -> Result<Drawn> {
+    gfx.text(&Text {
+        text,
+        font: Font::Regular,
+        size: layout.caption.size * scale,
+        line: (layout.caption.line * scale).round(),
+        color: ink,
+        max_width: width.max(1.0),
+        max_lines: 1,
+        spacing: 0.0,
+    })
+}
+
+/// Draws row `row` of the category again, focused or at rest.
+fn redraw_row(
+    gfx: &Graphics,
+    content: &Content,
+    scene: &mut Scene,
+    category: usize,
+    row: usize,
+    focused: bool,
+) -> Result<()> {
+    let Some(data) = content
+        .categories
+        .get(category)
+        .and_then(|c| rows(c).nth(row))
+    else {
+        return Ok(());
+    };
+    let layout = scene.layout;
+    let scale = scene.scale;
+    let width = (Frame::new(&layout).list_w * scale).round();
+    let Some(line) = scene.lines.iter_mut().find(|l| l.row == Some(row)) else {
+        return Ok(());
+    };
+    let ink = if focused {
+        color::FILL_FOCUSED_TEXT
+    } else {
+        color::PRIMARY
+    };
+    let label_ink = match (data.destructive, focused) {
+        (true, true) => DESTRUCTIVE_ON_LIGHT,
+        (true, false) => DESTRUCTIVE_ON_DARK,
+        (false, _) => ink,
+    };
+    let quiet = if focused {
+        color::FILL_FOCUSED_TEXT
+    } else {
+        color::QUATERNARY
+    };
+    let mut texts = vec![(
+        data.label.as_str(),
+        if focused {
+            Font::Semibold
+        } else {
+            Font::Regular
+        },
+        label_ink,
+        false,
+    )];
+    if !data.value.is_empty() {
+        texts.push((data.value.as_str(), Font::Regular, quiet, true));
+    }
+    if data.chevron {
+        texts.push(("›", Font::Regular, quiet, true));
+    }
+    let fill = if focused {
+        color::FILL_FOCUSED
+    } else {
+        color::with_alpha(color::PRIMARY, REST_FILL)
+    };
+    let (visual, drawn) = surface(gfx, &layout, scale, width, fill, &texts)?;
+    if data.locked {
+        visual.SetOpacity(if focused { LOCKED_FOCUSED } else { LOCKED })?;
+    }
+    let children = line.visual.Children()?;
+    children.RemoveAll()?;
+    children.InsertAtTop(&visual)?;
+    let x = (Frame::new(&layout).list_x * scale).round();
+    let mut marks = vec![("button", "row", [x, 0.0, width, visual.Size()?.Y])];
+    let names = ["label", "value", "chevron"];
+    for (k, part) in drawn.iter().enumerate() {
+        if let Ok(r) = part.rect() {
+            marks.push(("text", names[k.min(2)], [r[0] + x, r[1], r[2], r[3]]));
+        }
+    }
+    line.marks = marks;
+    line._drawn = drawn;
+    Ok(())
+}
+
+/// The focused row's description on the bottom safe edge (caption, secondary, two lines); nothing on a category.
+fn draw_description(
+    gfx: &Graphics,
+    content: &Content,
+    scene: &mut Scene,
+    category: usize,
+    row: Option<usize>,
+) -> Result<()> {
+    let layout = scene.layout;
+    let scale = scene.scale;
+    let px = |epx: f32| (epx * scale).round();
+    let frame = Frame::new(&layout);
+    scene.description.Children()?.RemoveAll()?;
+    scene._description = None;
+    scene.description_rect = None;
+    let Some(text) = row.and_then(|r| {
+        content
+            .categories
+            .get(category)
+            .and_then(|c| rows(c).nth(r))
+            .map(|r| r.description.as_str())
+    }) else {
+        return Ok(());
+    };
+    if text.is_empty() {
+        return Ok(());
+    }
+    let drawn = gfx.text(&Text {
+        text,
+        font: Font::Regular,
+        size: layout.caption.size * scale,
+        line: px(layout.caption.line),
+        color: color::SECONDARY,
+        max_width: px(frame.list_w),
+        max_lines: DESCRIPTION_LINES as _,
+        spacing: 0.0,
+    })?;
+    drawn.place(px(frame.list_x), px(frame.description_top))?;
+    scene.description.Children()?.InsertAtTop(&drawn.visual)?;
+    scene.description_rect = Some(drawn.rect()?);
+    scene._description = Some(drawn);
+    Ok(())
+}

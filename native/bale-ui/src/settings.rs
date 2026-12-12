@@ -1,0 +1,259 @@
+//! Settings' focus and scroll model (ui-pages.md B.2 item 8; behavior-spec PM-Settings-1): the category column and
+//! the focused category's rows. Right enters the rows on the one last focused there (else the first), Left returns to
+//! the category, Up and Down stop at the ends; Up from the first category leaves (the host's Back bar).
+//!
+//! The list scrolls as Bale.Core's `SettingsFocusScroll` and `VerticalListFade` say: the focused row's top settles 30 %
+//! down the viewport, within the list's range, and its focus ring stays clear of the fades at the list's edges.
+
+use crate::input::Action;
+
+/// What an input did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    Nothing,
+    Moved,
+    /// The focused row was chosen.
+    Selected {
+        category: usize,
+        row: usize,
+    },
+    /// Up from the first category.
+    LeaveUp,
+    /// Back from the categories: the host leaves Settings.
+    Back,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Settings {
+    /// Each category's focusable rows.
+    rows: Vec<usize>,
+    category: usize,
+    /// The focused row, while focus is in the rows.
+    row: Option<usize>,
+    /// The row last focused in each category.
+    remembered: Vec<Option<usize>>,
+}
+
+impl Settings {
+    /// The categories and their row counts. Focus keeps its category and row as far as they still exist.
+    pub fn set_rows(&mut self, rows: Vec<usize>) {
+        self.remembered.resize(rows.len(), None);
+        for (remembered, &count) in self.remembered.iter_mut().zip(&rows) {
+            *remembered = remembered.filter(|&row| row < count);
+        }
+        self.rows = rows;
+        self.category = self.category.min(self.rows.len().saturating_sub(1));
+        let count = self.rows.get(self.category).copied().unwrap_or(0);
+        self.row = match self.row {
+            Some(_) if count == 0 => None,
+            Some(row) => Some(row.min(count - 1)),
+            None => None,
+        };
+    }
+
+    pub fn category(&self) -> usize {
+        self.category
+    }
+
+    /// The focused row, if focus is in the rows.
+    pub fn row(&self) -> Option<usize> {
+        self.row
+    }
+
+    /// Puts focus on a category (`row` None) or one of its rows, as a closed panel returns it.
+    pub fn focus(&mut self, category: usize, row: Option<usize>) -> bool {
+        let Some(&count) = self.rows.get(category) else {
+            return false;
+        };
+        if row.is_some_and(|row| row >= count) {
+            return false;
+        }
+        self.category = category;
+        self.row = row;
+        if row.is_some() {
+            self.remembered[category] = row;
+        }
+        true
+    }
+
+    pub fn apply(&mut self, action: Action) -> Move {
+        let count = self.rows.get(self.category).copied().unwrap_or(0);
+        match (self.row, action) {
+            (Some(row), Action::Select) => Move::Selected {
+                category: self.category,
+                row,
+            },
+            (Some(row), Action::Up) if row > 0 => self.enter(row - 1),
+            (Some(row), Action::Down) if row + 1 < count => self.enter(row + 1),
+            (Some(_), Action::Left | Action::Back) => {
+                self.row = None;
+                Move::Moved
+            }
+            (Some(_), _) => Move::Nothing,
+            (None, Action::Up) if self.category == 0 => Move::LeaveUp,
+            (None, Action::Up) => {
+                self.category -= 1;
+                Move::Moved
+            }
+            (None, Action::Down) if self.category + 1 < self.rows.len() => {
+                self.category += 1;
+                Move::Moved
+            }
+            (None, Action::Right | Action::Select) if count > 0 => {
+                let row = self.remembered[self.category].unwrap_or(0);
+                self.enter(row)
+            }
+            (None, Action::Back) => Move::Back,
+            (None, _) => Move::Nothing,
+        }
+    }
+
+    fn enter(&mut self, row: usize) -> Move {
+        self.row = Some(row);
+        self.remembered[self.category] = Some(row);
+        Move::Moved
+    }
+}
+
+/// `SettingsFocusScroll.PivotFraction`.
+pub const PIVOT: f32 = 0.3;
+
+/// The offset that keeps a focused row in view, from the current offset: Bale.Core's `SettingsFocusScroll.Target` (the
+/// pivot) through `VerticalListFade.FocusOffset` (the ring clear of the fades). `top`/`height`: the row in the list's
+/// content; `reach`: the focus ring's reach; `pitch`: a row's pitch (the fade's depth is ¾ of it).
+pub fn scroll_to(
+    (top, height): (f32, f32),
+    reach: f32,
+    (viewport, extent): (f32, f32),
+    pitch: f32,
+    current: f32,
+) -> f32 {
+    let max = (extent - viewport).max(0.0);
+    if viewport <= 0.0 || height <= 0.0 {
+        return current.clamp(0.0, max);
+    }
+    let pivot = PIVOT * viewport;
+    let leading = if height <= viewport && viewport - pivot < height {
+        viewport - height
+    } else {
+        pivot
+    };
+    let preferred = (top - leading).clamp(0.0, max);
+    focus_offset(
+        preferred,
+        (top - reach, top + height + reach),
+        viewport,
+        max,
+        (0.75 * pitch).min(viewport / 2.0),
+    )
+}
+
+/// `VerticalListFade.FocusOffset`: keeps the ring (`top`..`bottom`) inside the opaque part, keeping `preferred` when it
+/// fits.
+fn focus_offset(
+    preferred: f32,
+    (top, bottom): (f32, f32),
+    viewport: f32,
+    max: f32,
+    depth: f32,
+) -> f32 {
+    let preferred = preferred.clamp(0.0, max);
+    if max == 0.0 {
+        return 0.0;
+    }
+    let first_opaque = bottom - viewport + depth;
+    let last_opaque = top - depth;
+    let start_fits = top >= 0.0 && first_opaque <= 0.0;
+    let end_fits = bottom <= max + viewport && last_opaque >= max;
+    if (preferred == 0.0 && start_fits) || (preferred == max && end_fits) {
+        return preferred;
+    }
+    let lower = first_opaque.max(0.0);
+    let upper = max.min(last_opaque);
+    if lower <= upper {
+        let inside = preferred.clamp(lower, upper);
+        let distance = (inside - preferred).abs();
+        if start_fits && preferred <= distance {
+            return 0.0;
+        }
+        if end_fits && max - preferred <= distance {
+            return max;
+        }
+        return inside;
+    }
+    if start_fits && (!end_fits || preferred <= max - preferred) {
+        return 0.0;
+    }
+    if end_fits {
+        return max;
+    }
+    let visible = (bottom - viewport).clamp(0.0, max);
+    preferred.clamp(visible, visible.max(max.min(top)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Action::*;
+
+    #[test]
+    fn categories_and_rows_move_as_pm_settings_1() {
+        let mut s = Settings::default();
+        s.set_rows(vec![5, 0, 3]);
+        assert_eq!(s.apply(Up), Move::LeaveUp);
+        // Right enters the first row; Down stops at the last.
+        assert_eq!(s.apply(Right), Move::Moved);
+        assert_eq!(s.row(), Some(0));
+        for _ in 0..6 {
+            s.apply(Down);
+        }
+        assert_eq!(s.row(), Some(4));
+        assert_eq!(
+            s.apply(Select),
+            Move::Selected {
+                category: 0,
+                row: 4
+            }
+        );
+        // Left (or Back) to the category; Right again: the remembered row.
+        s.apply(Left);
+        assert_eq!((s.row(), s.category()), (None, 0));
+        s.apply(Right);
+        assert_eq!(s.row(), Some(4));
+        assert_eq!(s.apply(Back), Move::Moved);
+        assert_eq!(s.apply(Back), Move::Back);
+        // A category without rows can't be entered.
+        s.apply(Down);
+        assert_eq!(s.apply(Right), Move::Nothing);
+        s.apply(Down);
+        assert_eq!(s.category(), 2);
+        assert_eq!(s.apply(Down), Move::Nothing);
+        // Rows that go keep focus on the last one there.
+        s.apply(Right);
+        s.apply(Down);
+        s.apply(Down);
+        s.set_rows(vec![5, 0, 1]);
+        assert_eq!(s.row(), Some(0));
+        assert!(s.focus(0, Some(2)));
+        assert!(!s.focus(1, Some(0)));
+    }
+
+    #[test]
+    fn the_list_settles_the_focused_row_at_the_pivot_within_its_range() {
+        // A 300 viewport over 1000 of rows 40 high at a 48 pitch, ring reach 6.
+        let at =
+            |top: f32, current: f32| scroll_to((top, 40.0), 6.0, (300.0, 1000.0), 48.0, current);
+        // Near the top the list stays.
+        assert_eq!(at(0.0, 0.0), 0.0);
+        assert_eq!(at(48.0, 0.0), 0.0);
+        // Further down, the row's top 90 (30 %) down the viewport.
+        assert_eq!(at(480.0, 0.0), 390.0);
+        // At the end, the end of the range.
+        assert_eq!(at(960.0, 0.0), 700.0);
+        // Nothing to scroll: 0.
+        assert_eq!(
+            scroll_to((100.0, 40.0), 6.0, (300.0, 200.0), 48.0, 0.0),
+            0.0
+        );
+    }
+}
