@@ -79,6 +79,9 @@ pub struct Layout {
     pub safe_left: f32,
     pub safe_right: f32,
     pub safe_bottom: f32,
+    /// Text on artwork's shadow (ui-tokens.yaml tokens.artwork_text_shadow, one layer since 12-11): down, blur.
+    pub artwork_shadow_y: f32,
+    pub artwork_shadow_blur: f32,
     pub content_left: f32,
     pub content_right: f32,
     pub poster: Slots,
@@ -182,6 +185,8 @@ impl Layout {
             safe_left,
             safe_right,
             safe_bottom,
+            artwork_shadow_y: u(0.5),
+            artwork_shadow_blur: u(1.5),
             content_left,
             content_right,
             poster,
@@ -233,6 +238,9 @@ pub fn scale_for(window_px: (f32, f32), platform: &Platform) -> f32 {
 /// Colours, as 0xAARRGGBB (ui-tokens.yaml `colors`).
 pub mod color {
     pub const PAGE: u32 = 0xFF0C_0D10;
+    /// Text on artwork's shadow (colors.artwork_text_shadow): black at this opacity.
+    pub const ARTWORK_SHADOW: u32 = 0xFF00_0000;
+    pub const ARTWORK_SHADOW_ALPHA: f32 = 0.45;
     pub const PRIMARY: u32 = 0xFFFF_FFFF;
     pub const SECONDARY: u32 = 0xFFD6_D6D6;
     pub const QUATERNARY: u32 = 0xFF8A_8E96;
@@ -303,6 +311,14 @@ impl Accent {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_artwork_text_shadow_is_one_layer_from_the_tokens() {
+        let l = super::Layout::new(super::XBOX);
+        // u = 2 epx on Xbox: 0.5u down, 1.5u blur, snapped.
+        assert_eq!((l.artwork_shadow_y, l.artwork_shadow_blur), (1.0, 3.0));
+        assert_eq!(super::color::ARTWORK_SHADOW_ALPHA, 0.45);
+    }
+
     #[test]
     fn the_hosts_accent_flows_through_and_only_a_change_repaints() {
         let accent = super::Accent::default();

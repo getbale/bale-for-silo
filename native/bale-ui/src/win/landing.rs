@@ -1680,16 +1680,14 @@ fn joined_text(
     Ok(drawn)
 }
 
-/// Text on artwork (ui-tokens.md "Text on artwork shadow"): black 25 %, 1.5u blur, 0.5u down.
+/// Text on artwork (ui-tokens.md "Text on artwork shadow", one layer since 12-11): the tokens' black 45 %, 0.5u down,
+/// 1.5u blur, as the layout snapped them.
 fn art_shades(layout: &Layout, scale: f32) -> Shade {
-    let u = layout.platform.height / 270.0 * scale;
-    // One shadow per line (the glyphs' own, masked): the token's main shadow. Its 0.5u contact shadow would need a
-    // second shadowed visual per line, so it is left out (reported as a difference).
     Shade {
-        color: 0,
-        opacity: 0.25,
-        blur: 1.5 * u,
-        y: 0.5 * u,
+        color: color::ARTWORK_SHADOW,
+        opacity: color::ARTWORK_SHADOW_ALPHA,
+        blur: layout.artwork_shadow_blur * scale,
+        y: layout.artwork_shadow_y * scale,
     }
 }
 
