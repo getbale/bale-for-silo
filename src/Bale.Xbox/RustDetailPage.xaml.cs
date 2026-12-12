@@ -90,6 +90,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
         _dwellTimer.Tick += OnSeasonDwell;
+        InitPanels();
     }
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
@@ -98,7 +99,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
 
     public void RestoreFocus() => Host.Focus(FocusState.Programmatic);
 
-    public bool OnBack() => Environment.TickCount64 - _usedBackAt < SamePressMs;
+    public bool OnBack() => PanelBack() || Environment.TickCount64 - _usedBackAt < SamePressMs;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -311,6 +312,11 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         return run;
     }
 
+    /// <summary>DetailPage.PublishEpisodeWindow's AddSkeletons: a season still to load shows its count, 1 to slots − 1.</summary>
+    private int Skeletons(int? season) =>
+        season is { } index && index < _seasons.Count
+            ? (int)Math.Clamp(_seasons[index].EpisodeCount, 1, LayoutV2.Tokens.Wide.Count - 1) : 0;
+
     private EpisodeCard? PlayEpisode =>
         _episodeId is null ? null : _episodes.Values.SelectMany(list => list).FirstOrDefault(episode => episode.Plays(_episodeId));
 
@@ -392,17 +398,19 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
     /// <summary>DetailPage.ShowPlaybackSummary for the automatic selection: "credit · audio · subtitles · quality".</summary>
     private string DetailsLine(ItemDetail detail)
     {
-        var selection = PlaybackSelection.Auto;
-        // DetailPage.PlaybackDetail: a series resolves only its Play episode's tracks.
-        var playback = detail.PlaysEpisodes ? (_playDetail?.ContentId == _episodeId ? _playDetail : null) : detail;
+        // DetailPage.PlaybackDetail: a series resolves only its Play episode's tracks; the selectors' picks apply.
+        var playback = PlaybackDetail;
+        var selection = _selections.For(playback);
         var version = playback is null ? null : PlaybackFormatting.SelectDisplayVersion(playback, selection);
-        var automaticAudio = PlaybackAudioSelection.AutomaticAudioOrdinal(version, _preferredAudioLanguage, _audioCapabilities);
+        var automaticAudio = PlaybackAudioSelection.AutomaticAudioOrdinal(version, _preferredAudioLanguage, _audioCapabilities,
+            _selections.PendingAudioChoiceFor(playback));
         var values = _summary.Update(detail, detail.PlaysEpisodes ? _episodeId : null, detail.PlaysEpisodes ? _playDetail : null,
             transitioning: detail.PlaysEpisodes && (_playDetailLoading || _seasons.Count == 0),
             selection.FileId, selection.AudioIndex, selection.SubtitleIndex,
             automaticAudioResolutionKnown: _audioCapabilities is not null,
             automaticAudioTrackOrdinal: automaticAudio, subtitleAutoContext: _subtitleAutoContext,
             selectedEditionId: selection.EditionId);
+        _playback = values;
         return LayoutV2Editorial.Details(detail.CreditLine, values);
     }
 
@@ -423,7 +431,11 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
             var run = EpisodeRun();
             var at = run.FindIndex(entry => entry.Episode.Plays(_episodeId));
             sections.Add(("episodes", RustDetailItems.Episodes(RustDetailItems.SeasonTabs(_seasons), run, Math.Max(0, _shown),
-                at >= 0 ? at : null, detail, _titleArt, _episodeImages) with { RememberSlot = at >= 0 ? _placeSlot : null }));
+                at >= 0 ? at : null, detail, _titleArt, _episodeImages) with
+                {
+                    RememberSlot = at >= 0 ? _placeSlot : null,
+                    Skeletons = run.Count == 0 ? (0, 0) : (Skeletons(SeasonWindow().FetchLeft), Skeletons(SeasonWindow().FetchRight)),
+                }));
             if (at >= 0) _placeSlot = null;
         }
         if (detail.ShowsSupportingSections)
@@ -491,7 +503,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         var episode = detail.IsSeries && !_seriesOverview ? playEpisode : null;
         var editorial = episode is null ? detail
             : detail with { Ratings = _playDetail?.ContentId == episode.ContentId ? _playDetail.Ratings : [] };
-        return (RustDetailItems.Hero(editorial, DetailsLine(detail), episode), playEpisode);
+        return (RustDetailItems.Hero(editorial, DetailsLine(detail), episode, detail.CreditLine), playEpisode);
     }
 
     /// <summary>DetailPage.LoadNextUpPlaybackDetailAsync: the Play episode's own detail, for its tracks and scores.</summary>
@@ -567,7 +579,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 _ = RunActionAsync(first, text);
                 break;
             case DebugRustUi.DetailEventKind.Synopsis:
-                Log.Info("Rust detail: the synopsis reader is not built yet");
+                OpenReader();
                 break;
             case DebugRustUi.DetailEventKind.Button:
                 rust.SetDetailState(DebugRustUi.DetailState.Loading);
@@ -625,10 +637,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 {
                     var target = detail.PlaysEpisodes ? PlayEpisode?.ContentId : detail.PlayTargetId;
                     if (target is null) return;
-                    var playable = await client.Detail.GetAsync(target);
+                    // DetailPage.OpenPlayerAsync: the selector inventory when it is this target's, else its detail.
+                    var playable = PlaybackDetail is { } current && current.ContentId == target ? current : await client.Detail.GetAsync(target);
                     if (_rust is null || playable.PlaysEpisodes) return;
-                    // DetailPage.LaunchSelection reads the selectors' choices; there are none here yet: Auto.
-                    Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, PlaybackSelection.Auto, kind == "restart" ? 0.0 : null));
+                    Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, LaunchSelection(playable), kind == "restart" ? 0.0 : null));
                 }
                 catch (Exception ex)
                 {
@@ -658,6 +670,9 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 {
                     Log.Error("Rust detail: watchlist", ex);
                 }
+                break;
+            case "more":
+                ShowMoreMenu();
                 break;
             default:
                 Log.Info($"Rust detail: {kind} is not built yet");
@@ -746,9 +761,9 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         _opening = true;
         try
         {
-            var playable = await client.Detail.GetAsync(id);
+            var playable = PlaybackDetail is { } current && current.ContentId == id ? current : await client.Detail.GetAsync(id);
             if (_rust is null) return;
-            Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, PlaybackSelection.Auto, null));
+            Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, LaunchSelection(playable), null));
         }
         catch (Exception ex)
         {

@@ -74,12 +74,13 @@
 //!   `watched`, `episodes_left`, `badges`) with `explore` (the row's Explore all end card) and `hero`: `{"title",
 //!   "logo" (a picture key, or null), "backdrop" (a key, or null), "metadata": [the line's text, then with one genre
 //!   fewer each], "ratings": [{"text", "sample" (the source's longest score, or null), "fill", "ink", "outline"}],
-//!   "synopsis", "details"}`. Focus goes to card (`row`, `column`) when there is one (-1: the first card), and the hero
+//!   "synopsis", "details", "credit" (the details line's first part when it is the credit, which gives way to the
+//!   playback parts; else empty)}`. Focus goes to card (`row`, `column`) when there is one (-1: the first card), and the hero
 //!   shows it at once.
 //! - `bale_ui_landing_set_state(handle, state, heading, hint, label)`: 0 the rows, 1 the skeleton, 2 empty (heading,
 //!   hint, and a button when `label` isn't empty), 3 error (heading, and the button `label`).
 //! - `bale_ui_landing_set_hero(handle, json)`: `{"id", "metadata": [...] | null, "ratings": [...], "details": text |
-//!   null}`, what the host learned of a card later (the title's ratings and credit).
+//!   null, "credit"}`, what the host learned of a card later (the title's ratings and credit).
 //! - `bale_ui_landing_picture(handle, key, path)`, `bale_ui_landing_focus_card(handle, row, column)`: as the grid's.
 //! - `bale_ui_landing_focused_art(handle, rect)`: the focused card's art at rest (left, top, width, height in epx), S_FALSE when no
 //!   card has focus; the host anchors its card menu on it.
@@ -109,7 +110,8 @@
 //!   the button `label`).
 //! - `bale_ui_detail_picture(handle, key, path)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
-//!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once.
+//!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and
+//!   "skeletons_before"/"skeletons_after" draw skeleton cards (no focus) at the rail's ends (a season loading).
 //! - `events(kind, first, second, text, length)`: 1 a card chosen (section, column, its id); 2 the pictures wanted now
 //!   (as the landing's); 3 focus (`first` -2 the synopsis, -1 action `second`, -3 the state's button, else section and
 //!   column; `text` its name); 4 an action chosen (its index, `text` its kind); 5 Select on the synopsis (open the

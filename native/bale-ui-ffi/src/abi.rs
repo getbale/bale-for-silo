@@ -892,7 +892,7 @@ pub unsafe extern "C" fn bale_ui_landing_set_state(
 }
 
 /// What the host learned of a card after it set the rows (UTF-8 JSON): `{"id", "metadata": [text, ...] | null,
-/// "ratings": [...], "details": text | null}`, as a card's hero has them; null keeps what the card had.
+/// "ratings": [...], "details": text | null, "credit"}`, as a card's hero has them; null keeps what the card had.
 ///
 /// # Safety
 /// `json` points to `json_length` bytes.
@@ -916,10 +916,13 @@ pub unsafe extern "C" fn bale_ui_landing_set_hero(
         return E_INVALIDARG;
     };
     let metadata = parse_texts(value.get("metadata"));
-    let details = value
-        .get("details")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    let details = value.get("details").and_then(Value::as_str).map(|details| {
+        let credit = value
+            .get("credit")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        (details.to_owned(), credit.to_owned())
+    });
     on_landing(handle, "hero", |view| {
         view.set_hero(id, metadata, ratings, details)
     })
@@ -1300,6 +1303,16 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                     .get("remember")
                     .and_then(Value::as_u64)
                     .map(|c| c as usize),
+                skeletons: (
+                    section
+                        .get("skeletons_before")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0) as usize,
+                    section
+                        .get("skeletons_after")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0) as usize,
+                ),
                 remember_slot: section
                     .get("remember_slot")
                     .and_then(Value::as_u64)
@@ -1366,7 +1379,7 @@ fn parse_landing_card(card: &Value) -> Option<LandingCard> {
     })
 }
 
-/// A hero: `{"title", "subtitle", "logo", "backdrop", "metadata", "ratings", "synopsis", "details"}`.
+/// A hero: `{"title", "subtitle", "logo", "backdrop", "metadata", "ratings", "synopsis", "details", "credit"}`.
 fn parse_hero(hero: &Value) -> Option<Hero> {
     let string = |key: &str| hero.get(key).and_then(Value::as_str).map(str::to_owned);
     Some(Hero {
@@ -1378,6 +1391,7 @@ fn parse_hero(hero: &Value) -> Option<Hero> {
         ratings: parse_ratings(hero.get("ratings"))?,
         synopsis: string("synopsis").unwrap_or_default(),
         details: string("details").unwrap_or_default(),
+        credit: string("credit").unwrap_or_default(),
     })
 }
 

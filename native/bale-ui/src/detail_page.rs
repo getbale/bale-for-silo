@@ -50,6 +50,9 @@ pub struct Section {
     pub remember: Option<usize>,
     /// The visible slot the remembered card is put in, once (a season picked: 0); None keeps the rail's scroll.
     pub remember_slot: Option<usize>,
+    /// Skeleton cards before the first card and after the last (PM-Series-6: a neighbouring season still loading);
+    /// they take no focus.
+    pub skeletons: (usize, usize),
 }
 
 impl Section {

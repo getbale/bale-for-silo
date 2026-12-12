@@ -12,7 +12,7 @@ public sealed record RustLandingRating(string Text, string? Sample, uint Fill, u
 /// <param name="Metadata">The metadata line's text, then with one genre fewer each, down to the first.</param>
 /// <param name="Subtitle">The title's second part (DetailTitle.Split), on its own smaller line under it; empty if none.</param>
 public sealed record RustLandingHero(string Title, string? Logo, string? Backdrop, IReadOnlyList<string> Metadata,
-    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details, string Subtitle = "");
+    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details, string Subtitle = "", string Credit = "");
 
 /// <summary>One card of a Rust landing row: a title card, or the row's Explore all end card.</summary>
 public sealed record RustLandingCard(RustGridItem Item, bool Explore, RustLandingHero Hero);
@@ -73,6 +73,7 @@ public static class RustLandingItems
             Metadata = MetadataTexts(metadata),
             Ratings = Ratings(metadata),
             Details = DetailsLine.Landing(credit, card.OverlayResolution, card.OverlayAudioChannels),
+            Credit = CreditPart(credit),
         };
     }
 
@@ -163,6 +164,7 @@ public static class RustLandingItems
             WriteTexts(json, "metadata", hero.Metadata);
             WriteRatings(json, hero.Ratings);
             json.WriteString("details", hero.Details);
+            json.WriteString("credit", hero.Credit);
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
@@ -181,8 +183,12 @@ public static class RustLandingItems
         WriteRatings(json, hero.Ratings);
         json.WriteString("synopsis", hero.Synopsis);
         json.WriteString("details", hero.Details);
+        json.WriteString("credit", hero.Credit);
         json.WriteEndObject();
     }
+
+    /// <summary>The details line's credit part as DetailsLine.Format puts it first, or empty when it has none.</summary>
+    public static string CreditPart(string? credit) => string.IsNullOrWhiteSpace(credit) ? string.Empty : credit;
 
     private static void WriteTexts(Utf8JsonWriter json, string name, IReadOnlyList<string> texts)
     {

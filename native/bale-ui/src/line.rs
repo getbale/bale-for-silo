@@ -54,6 +54,23 @@ pub fn is_cut(width: f32, lines: u32, max_width: f32, max_lines: u32) -> bool {
     lines > max_lines || width > max_width
 }
 
+/// The room a line's first part (the details line's credit) has when the parts after it (`rest`) always show whole
+/// (ui-pages.md B.1 "Details line", owner decision 27): all of `first` when the line fits in `max`, else what is left
+/// after the rest and the first part's dot. None when there is no room for the first part at all.
+pub fn first_gives_way(first: f32, rest: &[f32], gap: f32, dot: f32, max: f32) -> Option<f32> {
+    if rest.is_empty() {
+        return Some(first.min(max));
+    }
+    let room = max - joined_width(rest, gap, dot) - 2.0 * gap - dot.ceil();
+    if first.ceil() <= room {
+        Some(first)
+    } else if room > 0.0 {
+        Some(room.floor())
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,5 +134,21 @@ mod tests {
         assert_eq!((one.parts, one.width), (vec![5.0], 30.0));
         assert_eq!(join(5.0, &[], 6.0, 4.0).width, 0.0);
         assert_eq!(joined_width(&[10.0, 10.0], 6.0, 4.0), 36.0);
+    }
+
+    #[test]
+    fn a_long_credit_gives_way_and_the_playback_parts_stay_whole() {
+        // "Starring …" 610 wide, then "English 5.1" 92, "Subtitles English" 140, "4K" 20, on a 540 line; gap 6, dot 4.3.
+        let (gap, dot) = (6.0, 4.3);
+        let rest = [92.0, 140.0, 20.0];
+        let room = first_gives_way(610.0, &rest, gap, dot, 540.0).unwrap();
+        // The playback parts and their dots take 92 + 140 + 20 + 2 × (6 + 5 + 6) = 286, the credit's dot 17 more.
+        assert_eq!(room, 540.0 - 286.0 - 17.0);
+        let line = join(0.0, &[room, 92.0, 140.0, 20.0], gap, dot);
+        assert_eq!(line.width, 540.0);
+        // A credit that fits keeps its width; with no room left it goes.
+        assert_eq!(first_gives_way(100.5, &rest, gap, dot, 540.0), Some(100.5));
+        assert_eq!(first_gives_way(610.0, &rest, gap, dot, 300.0), None);
+        assert_eq!(first_gives_way(610.0, &[], gap, dot, 540.0), Some(540.0));
     }
 }

@@ -31,6 +31,9 @@ public sealed record RustDetailSection(string Title, string? Count, string Shape
     /// <summary>The selected season tab.</summary>
     public int Selected { get; init; }
 
+    /// <summary>Skeleton cards before the first card and after the last: a neighbouring season still loading (PM-Series-6).</summary>
+    public (int Before, int After) Skeletons { get; init; }
+
     /// <summary>The visible slot <see cref="Remember"/> is put in, once (a picked season: 0).</summary>
     public int? RememberSlot { get; init; }
 
@@ -54,8 +57,9 @@ public static class RustDetailItems
     /// <summary>
     /// The hero as CompactHeroLayer.ShowDetail shows a title: its facts, scores, synopsis and credit; with
     /// <paramref name="episode"/>, ShowEditorial's episode text (its scores are the caller's: the episode's own, else none).
+    /// <paramref name="credit"/>: the credit that leads <paramref name="details"/>; it gives way to the playback parts.
     /// </summary>
-    public static RustLandingHero Hero(ItemDetail detail, string details, EpisodeCard? episode = null)
+    public static RustLandingHero Hero(ItemDetail detail, string details, EpisodeCard? episode = null, string? credit = null)
     {
         var (title, subtitle) = DetailTitle.Split(detail.Title);
         var metadata = HeroMetadata.FromDetail(detail);
@@ -68,7 +72,8 @@ public static class RustDetailItems
             episode?.HeroSynopsis
                 ?? (detail.Type == "episode" ? HeroMetadata.EpisodeSynopsis(detail.Subtitle, detail.Overview) : detail.Overview) ?? string.Empty,
             details,
-            subtitle?.ToUpperInvariant() ?? string.Empty);
+            subtitle?.ToUpperInvariant() ?? string.Empty,
+            RustLandingItems.CreditPart(credit));
     }
 
     /// <summary>
@@ -234,6 +239,8 @@ public static class RustDetailItems
                 }
                 if (section.Remember is { } remember) json.WriteNumber("remember", remember);
                 if (section.RememberSlot is { } slot) json.WriteNumber("remember_slot", slot);
+                if (section.Skeletons.Before > 0) json.WriteNumber("skeletons_before", section.Skeletons.Before);
+                if (section.Skeletons.After > 0) json.WriteNumber("skeletons_after", section.Skeletons.After);
                 if (section.Facts is { } facts)
                 {
                     json.WriteStartArray("facts");

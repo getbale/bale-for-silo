@@ -133,6 +133,12 @@ public class RustDetailItemsTests
         Assert.Equal(1, row.GetProperty("selected").GetInt32());
         Assert.Equal(2, row.GetProperty("remember").GetInt32());
         Assert.Equal(1, row.GetProperty("cards")[2].GetProperty("season").GetInt32());
+        using var loading = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(series, ""), [],
+            [section with { Skeletons = (0, 3), RememberSlot = 0 }], null, CardOverlayPreset.Classic));
+        var next = loading.RootElement.GetProperty("sections")[0];
+        Assert.Equal(3, next.GetProperty("skeletons_after").GetInt32());
+        Assert.False(next.TryGetProperty("skeletons_before", out _));
+        Assert.Equal(0, next.GetProperty("remember_slot").GetInt32());
     }
 
     [Fact]

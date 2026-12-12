@@ -204,6 +204,8 @@ struct SectionView {
     _facts: Vec<Drawn>,
     /// The episodes' season tabs, in place of the heading.
     tabs: Option<TabRow>,
+    /// The skeleton cards' light (PM-Series-6), while there are any.
+    _sweep: Option<windows::UI::Composition::CompositionPropertySet>,
 }
 
 /// The season tab row (ui-components B.4 Season tabs): the pills from the content edge, scrolled only to keep the
@@ -1163,7 +1165,7 @@ impl DetailView {
             }
             let slots = slots(&layout, data.shape);
             if !scene.views.contains_key(&index) {
-                let view = section_view(gfx, &layout, scale, data, slots)?;
+                let view = section_view(gfx, &layout, scale, data, slots, self.window.0)?;
                 view.visual.SetOffset(point(
                     0.0,
                     px(layout.first_row_line + self.model.rest(index).y),
@@ -1749,6 +1751,7 @@ fn section_view(
     scale: f32,
     data: &Section,
     slots: &Slots,
+    window: f32,
 ) -> Result<SectionView> {
     let px = |epx: f32| (epx * scale).round();
     let visual = gfx.compositor.CreateContainerVisual()?;
@@ -1811,6 +1814,27 @@ fn section_view(
         })
     };
     let rings = Rings::new(gfx, &strip, layout, scale, slots)?;
+    // PM-Series-6: a season still loading shows skeleton cards at the rail's ends (ui-components Loading), in the
+    // card columns before the first card and after the last.
+    let (before, after) = data.skeletons;
+    let sweep = if before + after > 0 {
+        let sweep = Sweep::new(gfx, window)?;
+        let count = data.cards.len() as i64;
+        let columns = (-(before as i64)..0).chain(count..count + after as i64);
+        for column in columns {
+            let x = slots.left + column as f32 * slots.pitch;
+            let tile = sweep.tile(
+                gfx,
+                (px(x), 0.0),
+                (px(slots.width), px(slots.height)),
+                px(slots.radius),
+            )?;
+            strip.Children()?.InsertAtBottom(&tile)?;
+        }
+        Some(sweep.clock)
+    } else {
+        None
+    };
     let (glow, facts) = if data.shape == SectionShape::Facts {
         let (glow, hairlines, facts) = facts_block(gfx, layout, scale, &data.facts)?;
         visual.Children()?.InsertAtBottom(&glow)?;
@@ -1835,6 +1859,7 @@ fn section_view(
         glow,
         _facts: facts,
         tabs,
+        _sweep: sweep,
     })
 }
 

@@ -138,4 +138,14 @@ public class RustLandingItemsTests
         Assert.Equal(2u, score.GetProperty("ink").GetUInt32());
         Assert.Equal(4u, score.GetProperty("ink_to").GetUInt32());
     }
+
+    [Fact]
+    public void TheCreditGoesWithTheDetailsLineSoItCanGiveWay()
+    {
+        var hero = RustLandingItems.Hero(Card("a")) with { Details = "Starring A, B, C · 5.1 · 4K", Credit = RustLandingItems.CreditPart("Starring A, B, C") };
+        using var json = JsonDocument.Parse(RustLandingItems.HeroJson("a", hero));
+        Assert.Equal("Starring A, B, C", json.RootElement.GetProperty("credit").GetString());
+        Assert.Equal(string.Empty, RustLandingItems.CreditPart("  "));
+        Assert.Equal(string.Empty, RustLandingItems.Hero(Card("a")).Credit);
+    }
 }

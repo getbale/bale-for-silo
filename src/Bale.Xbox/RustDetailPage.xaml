@@ -9,5 +9,14 @@
     <controls:RustGridHost x:Name="Host"
         HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
         IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+    <!-- DetailPage's own panels over the Rust page (RustDetailPage.More.cs): More is anchored to an invisible button on
+         Rust's "…" circle, read from its Trueline export. -->
+    <Canvas IsHitTestVisible="False">
+      <Button x:Name="MoreAnchor" Opacity="0" IsTabStop="False" IsHitTestVisible="False" Width="1" Height="1" />
+    </Canvas>
+    <controls:DetailActionPopover x:Name="MorePopover" />
+    <controls:SkylineModalDialog x:Name="SynopsisReader" />
+    <controls:PlaybackSelectorMenu x:Name="SelectorMenu" IsHitTestVisible="False"
+                                   AnchorGap="{StaticResource SkylinePlaybackSelectorGap}" WindowInset="{StaticResource SkylinePlaybackSelectorWindowInset}" />
   </Grid>
 </Page>

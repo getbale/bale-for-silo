@@ -33,7 +33,7 @@ use crate::icon::Glyph;
 use crate::input::Action;
 use crate::landing::{Body, Landing, Move};
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
-use crate::line::{join, joined_width, separator_gap};
+use crate::line::{first_gives_way, join, joined_width, separator_gap};
 use crate::log;
 use crate::trueline::{Item, Rect, Screen, push_card};
 
@@ -95,6 +95,8 @@ pub struct Hero {
     pub ratings: Vec<Rating>,
     pub synopsis: String,
     pub details: String,
+    /// The details line's credit ("Starring …"), its first part when not empty: it gives way to the playback parts.
+    pub credit: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -410,13 +412,13 @@ impl LandingView {
         self.settle()
     }
 
-    /// The scores and the details line of card `id`, which the host learned after the card was set.
+    /// The scores and the details line (its text and its credit) of card `id`, which the host learned after the card was set.
     pub fn set_hero(
         &mut self,
         id: &str,
         metadata: Option<Vec<String>>,
         ratings: Vec<Rating>,
-        details: Option<String>,
+        details: Option<(String, String)>,
     ) -> Result<()> {
         let mut changed = false;
         for (r, row) in self.rows.iter_mut().enumerate() {
@@ -428,8 +430,9 @@ impl LandingView {
                     card.hero.metadata.clone_from(metadata);
                 }
                 card.hero.ratings.clone_from(&ratings);
-                if let Some(details) = &details {
+                if let Some((details, credit)) = &details {
                     card.hero.details.clone_from(details);
+                    card.hero.credit.clone_from(credit);
                 }
                 changed |= self.scene.as_ref().is_some_and(|s| s.shown == Some((r, c)));
             }
@@ -1701,15 +1704,40 @@ pub(super) fn hero_text(
         drawn.push(line);
     }
     // The details line's parts (DetailsLine joins them with " · "), spaced by rule 8.
-    let parts: Vec<&str> = hero
+    let mut parts: Vec<&str> = hero
         .details
         .split(" · ")
         .filter(|part| !part.is_empty())
         .collect();
+    let style = body("", color::QUATERNARY, 1);
+    let mut first = None;
+    if !hero.credit.is_empty() && parts.first() == Some(&hero.credit.as_str()) {
+        // Owner decision 27: the playback parts always show whole, the credit is cut before its dot.
+        let of = |text| Text { text, ..style };
+        let gap = separator_gap(gfx.advance(&of(" "))?);
+        let dot = gfx.advance(&of("·"))?;
+        let rest = parts[1..]
+            .iter()
+            .map(|part| gfx.advance(&of(part)))
+            .collect::<Result<Vec<_>>>()?;
+        match first_gives_way(
+            gfx.advance(&of(parts[0]))?,
+            &rest,
+            gap,
+            dot,
+            style.max_width,
+        ) {
+            Some(room) => first = Some(room),
+            None => {
+                parts.remove(0);
+            }
+        }
+    }
     drawn.extend(joined_text(
         gfx,
         &parts,
-        body("", color::QUATERNARY, 1),
+        style,
+        first,
         (left, px(layout.details.top)),
         &art_shades(layout, scale),
         (Part::DetailText, Part::DetailDot, marks),
@@ -1777,11 +1805,13 @@ pub(super) fn title(
 }
 
 /// One line of text parts joined by dots (§2.3 rule 8) from `left`, no wider than `style.max_width`: a part that no
-/// longer fits is cut with an ellipsis, and one with no room left goes with its dot.
+/// longer fits is cut with an ellipsis, and one with no room left goes with its dot. `first`: the first part's width
+/// when it must give way to the others (cut with an ellipsis to it).
 fn joined_text(
     gfx: &Graphics,
     parts: &[&str],
     style: Text,
+    first: Option<f32>,
     (left, top): (f32, f32),
     shades: &Shade,
     (text_part, dot_part, marks): (Part, Part, &mut Vec<Mark>),
@@ -1790,14 +1820,22 @@ fn joined_text(
     let of = |text| Text { text, ..style };
     let gap = separator_gap(gfx.advance(&of(" "))?);
     let dot_width = gfx.advance(&of("·"))?;
-    let widths = parts
+    let mut widths = parts
         .iter()
         .map(|part| gfx.advance(&of(part)))
         .collect::<Result<Vec<_>>>()?;
+    if let (Some(first), Some(width)) = (first, widths.first_mut()) {
+        *width = width.min(first);
+    }
     let placed = join(left, &widths, gap, dot_width);
     let mut drawn = Vec::new();
     for (i, (part, &at)) in parts.iter().zip(&placed.parts).enumerate() {
-        let room = left + width - at;
+        let mut room = left + width - at;
+        if i == 0
+            && let Some(first) = first
+        {
+            room = room.min(first);
+        }
         // Less room than a dot's worth: the part is left out, with its dot.
         if room < dot_width + 2.0 * gap {
             break;
@@ -1956,6 +1994,7 @@ pub(super) fn metadata_line(
             gfx,
             &pieces,
             text("", room),
+            None,
             (parts.next().unwrap_or(left), top),
             &art_shades(layout, scale),
             (Part::MetaText, Part::MetaDot, &mut *marks),
