@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `3d6faa0b4a0d` | 2026-12-11 |
-| silo-apple | `aba699460ad4` | 2026-12-11 |
-| silo-server | `6ffa6f59d667` | 2026-12-11 |
-| silo-roku | `be84365bd9e0` | 2026-12-06 |
+| silo-android | `86ea009226ea` | 2026-12-12 |
+| silo-apple | `e283572d7d34` | 2026-12-12 |
+| silo-server | `54a6b450a6b9` | 2026-12-12 |
+| silo-roku | `517d9ed856ad` | 2026-12-12 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -329,7 +329,96 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   (`SiloClient.CaptureHeadersAsync` copies it), and the probes (`ServerSetupProbe.cs`, `ServerDiscoveryProbe.cs`) and
   artwork (`Artwork.cs`) their own client's. The product name must be Bale's, not "Silo-…" (trademark policy).
 
+- **Connection recovery (2026-12-12):** the server adds `connection_recovery_v1` (server `c219110a7`): a first-strike
+  learned limit now expires on an escalating TTL, `GET /api/v2/playback/connection` carries `retest_after` (no
+  automatic probe before it; sent at most once per first-strike limit), and a plan's `plan_summary` may carry
+  `clean_played_ms` and `headroom_kbps`, which let the server lift the limit so the next start plays at full quality.
+  All three TV apps claim it (Android `83e28c8e4`, Apple `37650bd7`, Roku `d28d7e2`): the clean window restarts at plan
+  adoption, a counted stall, a pause and the start of an outage (not at the natural end); a segment counts toward
+  headroom only after 10 ms, with at least 100 ms of receiving time across the counted segments (Apple: 8 segments,
+  floor(0.4 x bytes x 8 / ms)); every playback start and connection read waits up to 1000 ms for in-flight
+  `plan_summary` posts; a summary with headroom replaces an outgrown settled probe locally with a lower bound at the
+  headroom. Bale claims none of it: `ConnectionSpeed.AutomaticTestDue` ignores `retest_after`, `buffering.rs` sends no
+  headroom keys, and `PlayerPage.BufferingQuality.cs` posts summaries without the next start waiting. Needs the
+  contract bump for `PlaybackConnection.retest_after`.
+
+- **Farm avatars (2026-12-12):** the server replaces generated avatars with 40 farm presets (`preset:farm-<id>`,
+  256 px PNGs at `/profile-avatars/farm-<id>.png`, in five groups: animals, farmers, harvest, buildings, machines);
+  stored DiceBear and `avatar-N` references now read back as a farm animal chosen by profile id, and
+  `ProfileCollection.farm_avatars_supported` says the server has them (server `118226ed7`). Android TV, tvOS and Roku
+  offer the farm set in New Profile and drop DiceBear; an unknown `preset:` falls back to initials (Android
+  `86ea00922`, `FarmAvatars.kt`; Apple `509b94f3`; Roku `517d9ed`). Bale's editor still saves
+  `preset:dicebear:<style>:<seed>` (`ProfileAvatarPresets.cs`), which an updated server silently replaces. Needs the
+  contract bump for the flag; keep DiceBear only without it.
+
+- **Library "#" jump (2026-12-12):** `name_prefix=#` now selects the titles the letter index files under # (digits,
+  symbols, non-Latin initials; server `c988df0e0`). Bale sends `0-9` (`LibraryBrowseFilter.SelectPrefix`,
+  `LibraryBrowseModels.cs`), which the server matches only as a literal prefix, so the jump lists nothing. tvOS now
+  leaves # out of its letter rail and clears a # prefix (Apple `3799c3d5`, `TVLibraryGridViewModel.swift`).
+
+- **HLS stream token in the path (2026-12-12):** transcode plans for clients without `hls_variable_substitution_v1`
+  now carry the signed token as a path segment, `/playback/transcode/{sid}/st/{token}/master.m3u8`, so media
+  playlists stay small (server `ac5997c57`). Parsing already accepts it (`PlaybackMediaUrl.cs`, `hls.rs`), but
+  `PlaybackReplan.TransportChange` compares URL paths with only the query stripped, so every subtitle-only change on
+  a transcode now reads as `stream.url` and remounts; and `LogRedaction` masks only `st=` query values.
+
 ## Reviews
+
+### 2026-12-12
+
+Four act items: connection recovery (`connection_recovery_v1`, shipped by all three TV apps), farm avatars, the
+library "#" jump, and the stream token that moved into transcode URL paths. The contract gains
+`PlaybackConnection.retest_after`, `ProfileCollection.farm_avatars_supported`, the path-token transcode routes and
+trickplay library fields.
+
+#### silo-android (`3d6faa0b4a0d..86ea009226ea`, 3 commits, 2 act, 1 none)
+
+- `83e28c8e4` act: `connection_recovery_v1` headroom recovery and `retest_after` (see Open items).
+- `86ea00922` act: farm avatars in New Profile on Android TV, DiceBear dropped (see Open items).
+- None for Bale: `000ae7fc8` (child profiles send diagnostic reports to their own server; Bale sends none).
+
+#### silo-apple (`aba699460ad4..e283572d7d34`, 9 commits, 2 act, 1 later, 2 consider, 4 none)
+
+- `37650bd7` act: `connection_recovery_v1`, as Android, plus HLS `plan_summary` throughput (see Open items).
+- `509b94f3` act: farm avatars in New Profile (see Open items).
+- `3799c3d5` later (check): a large design-system refactor; its tvOS behaviour changes: Detail drops a remembered
+  subtitle the server can't deliver (no codec) back to Auto, Off always stands (`DetailPlaybackSelection`); the
+  letter rail leaves # out; the player scrubber takes focus (Left/Right preview, Select or pause seeks, Menu
+  cancels; Bale's controller map is its own). Check Bale's Detail with a codec-less subtitle track.
+- `e283572d` consider: the Resume button is shaded to show playback progress.
+- `217df2f3` consider: top-menu dropdowns drop their repeated heading.
+- None for Bale: `6705abb9`, `39322a6d` (iPhone Duo), `6741c943` (cross-platform fixes and dead code), `b11c9304`
+  (child-profile diagnostic reports).
+
+#### silo-server (`6ffa6f59d667..54a6b450a6b9`, 46 commits, 4 act, 1 later, 1 consider, 40 none)
+
+- `c219110a7` act: escalating learned-limit TTLs, `retest_after`, headroom recovery (see Open items).
+- `118226ed7` act: farm avatars replace generated ones; `farm_avatars_supported` (see Open items).
+- `c988df0e0` act: `name_prefix=#` returns the # titles; Bale sends `0-9` (see Open items).
+- `ac5997c57` act: the stream token moves into the transcode URL path (see Open items).
+- `0b35108ba` later (held, shuffle): shuffled unfinished-episode cards carry `position_seconds` and
+  `duration_seconds` (playback still starts at 0). Bale has no shuffle.
+- `27c37c6fd` consider: web season posters show episodes left from `watched_count`/`unplayed_count`.
+- None for Bale: 40 commits.
+  - Contract additions Bale doesn't use: admin Problems insights (`e0fef3293`), trickplay import with
+    `trickplay_generate` / `trickplay_sidecars` (`d14f9ff28`), descriptions only (`83e0f7e35`, `22eeb73a3`,
+    `6677e714f`).
+  - Already right in Bale: SRT cues end at a whitespace-only line (`8bfdc0950`; `srt.rs` trims first), numbered
+    opening and ending songs as intro markers (`b2f8541e3`; server markers).
+  - Diagnostic reports from child profiles (`83e0f7e35`), Date Viewed estimated totals (`6a694f48f`), Infuse sign-in
+    limits (`79eff330b`), onboarding (`ca4d2d9bc`, `d41d7d5f2`), jellycompat (`c9a3375ab`, `fbf9809d4`, `c4c47ecb5`),
+    Matroska keyframe walks (`03ce7b197`), shared Home row cache (`02a9a0f6e`), scanner, metadata and artwork
+    performance (`9fa1b5d94`, `b528b7da4`, `f2e1e62ea`, `50ba8ae31`, `78bc8dc1f`, `35684427c`, `22eeb73a3`,
+    `54a6b450a`), plugins (`e44b2f1e5`, `41318d8d8`), Mac nodes (`6677e714f`), tracing (`7d7d10780`), tests and deps
+    (`457c74323`, `c9025ea3d`, `979551186`), web only (`9116cae9e`, `dc6076e86`, `cc4bf482b`, `b849bfc05`,
+    `804c0a49f`, `79c91e66d`, `98e8a61e4`, `50c895da0`, `22dcd141c`, `f23f7ae8d`, `1835d0f1d`).
+
+#### silo-roku (`be84365bd9e0..517d9ed856ad`, 3 commits, 2 act, 1 none)
+
+- `d28d7e2` act: `connection_recovery_v1`; a playback start and connection read wait up to 1000 ms for a queued
+  `plan_summary` (see Open items).
+- `517d9ed` act: farm avatars for a new profile (see Open items).
+- None for Bale: `1cd8780` (hosted diagnostic reports only from adult profiles).
 
 ### 2026-12-11
 
