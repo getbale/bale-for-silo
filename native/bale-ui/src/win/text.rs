@@ -6,13 +6,14 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-    DWRITE_FONT_WEIGHT, DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
+    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_AXIS_TAG, DWRITE_FONT_AXIS_VALUE,
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
+    DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
     DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_LEADING,
     DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE, DWRITE_TRIMMING,
     DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
     DWriteCreateFactory, IDWriteFactory5, IDWriteFontCollection, IDWriteFontCollection1,
-    IDWriteTextFormat, IDWriteTextLayout, IDWriteTextLayout1,
+    IDWriteTextFormat, IDWriteTextFormat3, IDWriteTextLayout, IDWriteTextLayout1,
 };
 use windows_core::{HSTRING, Interface, Result, h};
 
@@ -61,6 +62,8 @@ struct FormatKey {
     line: u32,
     wraps: bool,
     right_to_left: bool,
+    /// Inter's optical size in hundredths (0 for the other fonts).
+    opsz: u32,
 }
 
 /// More than the longest field text takes.
@@ -199,6 +202,13 @@ impl TextEngine {
             line: text.line.to_bits(),
             wraps: text.max_lines > 1,
             right_to_left: right_to_left(text.text),
+            opsz: match text.font {
+                Font::Regular | Font::Medium | Font::Semibold | Font::Bold => {
+                    (crate::layout::optical_size(text.size / crate::layout::last_scale()) * 100.0)
+                        .round() as u32
+                }
+                _ => 0,
+            },
         };
         if let Some(format) = self.formats.borrow().get(&key) {
             return Ok(format.clone());
@@ -242,6 +252,23 @@ impl TextEngine {
                 baseline.round(),
             )?;
             format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+            if key.opsz != 0 {
+                // InterVariable's opsz axis (14-32, default 14): set from the size in epx, as XAML does, so Rust text
+                // is as wide as XAML's. The weight still picks wght. A system without axis support keeps the default.
+                let weight_axis = DWRITE_FONT_AXIS_VALUE {
+                    axisTag: DWRITE_FONT_AXIS_TAG(u32::from_le_bytes(*b"wght")),
+                    value: f32::from(weight),
+                };
+                let optical = DWRITE_FONT_AXIS_VALUE {
+                    axisTag: DWRITE_FONT_AXIS_TAG(u32::from_le_bytes(*b"opsz")),
+                    value: key.opsz as f32 / 100.0,
+                };
+                if let Ok(format3) = format.cast::<IDWriteTextFormat3>()
+                    && let Err(error) = format3.SetFontAxisValues(&[weight_axis, optical])
+                {
+                    log::write(&format!("text: optical size not set: {error}"));
+                }
+            }
             format.SetWordWrapping(if key.wraps {
                 DWRITE_WORD_WRAPPING_WRAP
             } else {

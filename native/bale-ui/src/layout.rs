@@ -282,9 +282,27 @@ impl Layout {
 
 /// Physical pixels per epx for a window, letterboxing nothing: the smaller of the two ratios.
 pub fn scale_for(window_px: (f32, f32), platform: &Platform) -> f32 {
-    (window_px.0 / platform.width)
+    let scale = (window_px.0 / platform.width)
         .min(window_px.1 / platform.height)
-        .max(0.1)
+        .max(0.1);
+    LAST_SCALE.with(|last| last.set(scale));
+    scale
+}
+
+thread_local! {
+    static LAST_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+}
+
+/// The physical pixels per epx of the page last laid out on this thread (one page at a time, on the UI thread): the
+/// text engine turns pixel sizes back into epx with it.
+pub fn last_scale() -> f32 {
+    LAST_SCALE.with(std::cell::Cell::get)
+}
+
+/// Inter's optical size for a font size in epx: the size in points (XAML's choice, measured: "Choose a picture" and
+/// "Edit profile" in Bold at the page title size match XAML's ink widths at opsz = 0.75 x epx), within the axis' 14-32.
+pub fn optical_size(size_epx: f32) -> f32 {
+    (size_epx * 0.75).clamp(14.0, 32.0)
 }
 
 /// ui-tokens.yaml `derived.label.box_lift` on Xbox (Inter's cap height and x-height at the body size): how far a
