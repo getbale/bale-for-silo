@@ -5,12 +5,12 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll's profile-menu slot (ABI 28): the shell's profile menu drawn in Rust inside the XAML panel. It takes no
+/// bale_ui.dll's profile-menu slot (ABI 29): the shell's profile menu drawn in Rust inside the XAML panel. It takes no
 /// keys and sends no events. One per thread; a newer one ends the older. UI thread only.
 /// </summary>
 internal sealed unsafe partial class DebugRustMenu : IDisposable
 {
-    private const uint ExpectedAbi = 28;
+    private const uint ExpectedAbi = 29;
     private const string Library = "bale_ui.dll";
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();

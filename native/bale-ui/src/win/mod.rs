@@ -18,6 +18,7 @@ pub mod narrator;
 pub mod overlay;
 mod people;
 mod pictures;
+pub mod pieces;
 pub mod player;
 pub mod profilemenu;
 pub mod profiles;

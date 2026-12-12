@@ -234,6 +234,11 @@ fn attribute<'a>(element: &'a str, key: &str) -> Option<&'a str> {
 }
 
 /// The figures of a path's data, up to the first command it doesn't know.
+/// Any SVG path data on the grid, read as the glyphs are.
+pub fn figures_of(data: &str) -> Vec<Figure> {
+    path(data)
+}
+
 fn path(data: &str) -> Vec<Figure> {
     let mut reader = Reader(data);
     let mut figures: Vec<Figure> = Vec::new();

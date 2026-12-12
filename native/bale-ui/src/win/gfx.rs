@@ -494,6 +494,11 @@ impl Graphics {
     }
 
     /// A filled glyph `size` pixels square.
+    /// SVG path data on the icon grid, filled (a host's own glyph: the shell menus' Material icons).
+    pub fn path_fill(&self, data: &str, size: f32, color: u32) -> Result<Drawn> {
+        self.figures(&icon::figures_of(data), size, color, true, 0.0)
+    }
+
     pub fn glyph(&self, glyph: Glyph, size: f32, color: u32) -> Result<Drawn> {
         self.figures(&glyph.figures(), size, color, true, 0.0)
     }

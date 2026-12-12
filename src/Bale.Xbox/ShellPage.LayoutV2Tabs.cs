@@ -116,6 +116,7 @@ public sealed partial class ShellPage
 #if DEBUG_SERVER
         SyncRustBar();
         SyncRustMenu();
+        QueueRustPieces();
 #endif
     }
 
