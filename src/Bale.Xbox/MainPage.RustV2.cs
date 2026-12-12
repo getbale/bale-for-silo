@@ -135,6 +135,7 @@ public sealed partial class MainPage
         _rustPage = RustPage.None;
         _rustItems.Clear();
         _rustFieldPlaces.Clear();
+        _rustTop = null;
         // Focus that was on the Rust page goes to its XAML twin (Advanced opening keeps focus on Advanced).
         if (hadFocus && _active && _rustFocus is { Visibility: Visibility.Visible } twin)
             twin.Focus(FocusState.Programmatic);
@@ -312,6 +313,8 @@ public sealed partial class MainPage
             }
         done:
             json.WriteEndArray();
+            // Where the XAML copy starts: the same centring (and keyboard scroll) as the XAML page.
+            if (RustColumnTop() is { } top) json.WriteNumber("top", top);
             if (_rustPage == RustPage.Server)
             {
                 json.WriteStartObject("card");
@@ -442,10 +445,24 @@ public sealed partial class MainPage
         }
     }
 
+    private double? _rustTop;
+
+    /// <summary>The XAML copy's first line, in the host's units (null before layout).</summary>
+    private double? RustColumnTop()
+    {
+        var copy = _rustPage == RustPage.Server ? ServerCopy : CodeCopy;
+        if (_rustHost is null || copy.ActualHeight <= 0) return null;
+        _rustTop = Math.Round(copy.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + copy.Padding.Top, 2);
+        return _rustTop;
+    }
+
     /// <summary>Moves each text box from its XAML place onto the place the Rust page left for it.</summary>
     private void PlaceRustFields()
     {
         if (_rust is null || _rustHost is null) return;
+        // The XAML copy moved (laid out again, scrolled with the keyboard): the Rust column follows it.
+        var before = _rustTop;
+        if (RustColumnTop() is { } now && (before is null || Math.Abs(now - before.Value) > 0.5)) SendRust();
         foreach (var (host, place) in _rustFieldPlaces)
         {
             if (host.ActualWidth <= 0 || !_rustFieldShifts.TryGetValue(host, out var shift)) continue;

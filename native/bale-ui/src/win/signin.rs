@@ -119,6 +119,9 @@ pub struct Card {
 pub struct Content {
     pub items: Vec<Placed>,
     pub card: Option<Card>,
+    /// The column's top in epx as the host's own layout has it (its copy, scrolled with the keyboard up); else centred
+    /// between the top bar and the safe bottom.
+    pub top: Option<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -150,6 +153,7 @@ pub struct SignInView {
     marks: Vec<Mark>,
     /// The fields' places as last reported.
     fields: Vec<(usize, [f32; 4])>,
+    tops: (f32, f32),
 }
 
 impl SignInView {
@@ -175,6 +179,7 @@ impl SignInView {
             _drawn: Vec::new(),
             marks: Vec::new(),
             fields: Vec::new(),
+            tops: (0.0, 0.0),
         })
     }
 
@@ -315,6 +320,11 @@ impl SignInView {
 
     pub fn gpu_memory(&self) -> Result<GpuMemory> {
         self.gfx.gpu_memory()
+    }
+
+    /// The column's centred top and the top it is drawn at, in epx (debug stats).
+    pub fn tops(&self) -> (f32, f32) {
+        self.tops
     }
 
     pub fn items(&self) -> usize {
@@ -711,7 +721,9 @@ impl SignInView {
         }
         let top_bar_bottom = layout.bar_top + layout.bar_height;
         let middle = (px(top_bar_bottom) + px(layout.safe_bottom) - y) / 2.0;
-        let top = middle.max(px(top_bar_bottom)).round();
+        let centred = middle.max(px(top_bar_bottom)).round();
+        let top = self.content.top.map_or(centred, px);
+        self.tops = (centred / scale, top / scale);
         let left = px(layout.content_left);
         block.SetOffset(point(left, top))?;
         root.InsertAtTop(&block)?;
