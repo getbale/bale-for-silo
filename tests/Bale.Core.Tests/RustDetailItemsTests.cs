@@ -56,6 +56,7 @@ public class RustDetailItemsTests
         Assert.Equal("play", root.GetProperty("actions")[0].GetProperty("kind").GetString());
         var only = Assert.Single(root.GetProperty("sections").EnumerateArray());
         Assert.Equal("cast", only.GetProperty("shape").GetString());
+        Assert.Equal("2", only.GetProperty("count").GetString());
         var cards = only.GetProperty("cards");
         Assert.Equal("p1", cards[0].GetProperty("id").GetString());
         Assert.Equal("Ann", cards[0].GetProperty("title").GetString());

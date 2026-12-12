@@ -60,14 +60,27 @@ public static class RustDetailItems
         return actions;
     }
 
-    /// <summary>DetailPage.ShowCast: the server's cast order, at most 24 people (TvCastCrewSection.kt).</summary>
+    /// <summary>
+    /// DetailPage.ShowCast: the server's cast order, at most 24 people (TvCastCrewSection.kt). The count is its full,
+    /// loaded list (B.1 "Row headings on Detail"); bale_ui shows it when the row holds more than its slots.
+    /// </summary>
     public static RustDetailSection Cast(ItemDetail detail)
     {
         var members = detail.Cast.Take(24).ToList();
         var cards = members.Select((member, index) => new RustGridItem(member.PersonId ?? $"cast:{index}", member.Name, member.Name,
             member.PhotoUrl?.ToString(), null, false, null, Array.Empty<RustGridBadge>())).ToList();
-        return new("Cast & Crew", null, "cast", cards, members.Select(member => member.Role ?? string.Empty).ToList());
+        return new("Cast & Crew", Count(cards.Count), "cast", cards, members.Select(member => member.Role ?? string.Empty).ToList());
     }
+
+    /// <summary>DetailPage.ShowSupportingSections: Trailers &amp; More as wide cards, keyed by the trailer's key, with its count.</summary>
+    public static RustDetailSection Trailers(ItemDetail detail)
+    {
+        var cards = detail.Trailers.Select(card => new RustGridItem(card.Key, card.Title, card.Title, card.ThumbnailUrl?.ToString(),
+            null, false, null, Array.Empty<RustGridBadge>())).ToList();
+        return new("Trailers & More", Count(cards.Count), "wide", cards, Array.Empty<string>());
+    }
+
+    private static string Count(int count) => count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
     /// <summary>A poster section of media cards (Related).</summary>
     public static RustDetailSection Posters(string title, IReadOnlyList<MediaCard> cards,

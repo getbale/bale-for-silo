@@ -39,7 +39,7 @@ public sealed partial class BackBar : UserControl
         if (content is not (DetailPage or PersonPage or CatalogGridPage
             or RequestDetailPage or SettingsPage or HomeSectionsPage or ServerListPage
 #if DEBUG_SERVER
-            or RustGridPage
+            or RustGridPage or RustDetailPage
 #endif
             )
             || content is not Page { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;

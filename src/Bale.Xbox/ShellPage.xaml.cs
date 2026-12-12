@@ -666,7 +666,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     {
         ClosePanels();
 #if DEBUG_SERVER
-        if (RustDetailFor(type)) { Frame.Navigate(typeof(RustDetailPage), contentId); return; }
+        if (RustDetailFor(type)) { Frame.Navigate(typeof(RustDetailPage), new RustDetailEntry(contentId)); return; }
 #endif
         Frame.Navigate(typeof(DetailPage), type is null ? contentId : new DetailLoadingEntry(contentId, type));
     }
@@ -675,7 +675,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     {
         ClosePanels();
 #if DEBUG_SERVER
-        if (RustDetailFor(type)) { Frame.Navigate(typeof(RustDetailPage), contentId); return; }
+        if (RustDetailFor(type)) { Frame.Navigate(typeof(RustDetailPage), new RustDetailEntry(contentId)); return; }
 #endif
         Frame.Navigate(typeof(DetailPage), new LandingDetailEntry(contentId, type));
     }

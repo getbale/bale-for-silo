@@ -4,10 +4,12 @@ using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Microsoft.Kiota.Abstractions;
+using Windows.System;
 using Windows.ApplicationModel;
 using Windows.Graphics.Display;
 using Windows.UI.Composition;
@@ -21,10 +23,11 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// A movie's Detail page drawn by native/bale-ui (ui-pages.md B.1 Detail), for the debug switch `rust-detail`
-/// (docs/debug-tools.md); DetailPage otherwise. First stage: the hero, the action row, Cast &amp; Crew and Related. This
-/// page loads the title (client.Detail), fetches artwork, and keeps Play, Start Over, Watchlist and Back; Rust draws
-/// the page and moves focus. Not there yet: the synopsis reader, Trailer, More, the playback selectors, the remaining
-/// sections, and series.
+/// (docs/debug-tools.md); DetailPage otherwise. The hero (with DetailPage's playback summary on its details line), the
+/// action row, and DetailPage's movie sections in its order: Cast &amp; Crew, Trailers &amp; More, the collections row,
+/// Related. This page loads the title, fetches artwork, keeps the back bar (BackBar), Play, Start Over, Trailer,
+/// Watchlist and Back; Rust draws the page and moves focus. Not there yet: the synopsis reader, More, the playback
+/// selectors, the Details facts, the person page, Explore all on a collection preview, and series.
 /// </summary>
 public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
 {
@@ -32,20 +35,26 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
     private const long SamePressMs = 500;
 
     private readonly Dictionary<string, Uri> _pictures = new(StringComparer.Ordinal);
-    private string _contentId = string.Empty;
+    private readonly PlaybackSummaryState _summary = new();
+    private RustDetailEntry _entry = new(string.Empty);
     private ItemDetail? _detail;
     private IReadOnlyList<MediaCard> _similar = Array.Empty<MediaCard>();
+    private ItemCollectionsRow? _collections;
+    // What each shown section is (DetailPage's rails), so that a chosen card goes where DetailPage sends it.
+    private readonly List<string> _kinds = new();
     private IReadOnlyList<RustDetailSection> _sections = Array.Empty<RustDetailSection>();
     private IReadOnlyList<RustDetailAction> _actions = Array.Empty<RustDetailAction>();
+    private ClientAudioCapabilities? _audioCapabilities;
+    private string? _preferredAudioLanguage;
+    private SubtitleAutoContext? _subtitleAutoContext;
     private ContainerVisual? _container;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
     private bool _opening;
-    // Where focus was (Rust's Focus event): a card to come back to after the player or another title.
-    private (int Section, int Column)? _focusCard;
-    private int _focusAction = -1;
+    // A return's card, put back once its section is there (sections arrive one by one).
+    private (string Kind, int Column)? _restore;
 
     public RustDetailPage()
     {
@@ -70,19 +79,17 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        var id = e.Parameter switch
+        // The frame keeps the entry object: Back brings this page's own one, with the card it left from.
+        _entry = e.Parameter switch
         {
-            string contentId => contentId,
-            DetailLoadingEntry entry => entry.ContentId,
-            LandingDetailEntry entry => entry.ContentId,
-            _ => string.Empty,
+            RustDetailEntry entry => entry,
+            string contentId => new RustDetailEntry(contentId),
+            _ => new RustDetailEntry(string.Empty),
         };
-        if (id == _contentId) return;
-        _contentId = id;
         _detail = null;
         _similar = Array.Empty<MediaCard>();
-        _focusCard = null;
-        _focusAction = -1;
+        _collections = null;
+        _restore = _entry.Card;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -101,9 +108,9 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         _rust.SetFocused(false);
         Host.Focus(FocusState.Programmatic);
         _life = new CancellationTokenSource();
-        // Back from the player or another title: the title kept, focus where it was.
         if (_detail is not null) Show(_rust);
         _ = LoadAsync(_rust, _life.Token);
+        if (Session.Client is { } client) _ = LoadAudioPolicyAsync(_rust, client, _life.Token);
     }
 
     private void Close()
@@ -122,19 +129,23 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         Host.Clear();
     }
 
-    /// <summary>DetailPage.LoadAsync for a movie: the title, then its Related row after the hero (never in its path).</summary>
+    /// <summary>
+    /// DetailPage.LoadAsync for a movie: the title, then its collections row and Related after the hero (never in its
+    /// path).
+    /// </summary>
     private async Task LoadAsync(DebugRustUi rust, CancellationToken token)
     {
-        if (Session.Client is not { } client || _contentId.Length == 0) return;
+        if (Session.Client is not { } client || _entry.ContentId.Length == 0) return;
         try
         {
-            var detail = await client.Detail.GetAsync(_contentId).WaitAsync(token);
+            var detail = await client.Detail.GetAsync(_entry.ContentId).WaitAsync(token);
             if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
             _detail = detail;
             Show(rust);
             if (!detail.ShowsSupportingSections || detail.Type == "episode") return;
+            _ = LoadCollectionsAsync(rust, client, detail, token);
             var similar = await client.Detail.SimilarAsync(detail.ContentId, token);
-            if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust) || _detail?.ContentId != detail.ContentId) return;
+            if (!Owns(rust, detail, token)) return;
             _similar = similar;
             Show(rust);
         }
@@ -147,15 +158,85 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         }
         catch (Exception ex)
         {
-            Log.Error($"Rust detail {_contentId} load", ex);
+            Log.Error($"Rust detail {_entry.ContentId} load", ex);
             if (_detail is null && ReferenceEquals(rust, _rust)) ShowError(rust, $"Couldn't load this title. {ex.Message}");
         }
+    }
+
+    private bool Owns(DebugRustUi rust, ItemDetail detail, CancellationToken token) =>
+        !token.IsCancellationRequested && ReferenceEquals(rust, _rust) && _detail?.ContentId == detail.ContentId;
+
+    /// <summary>DetailPage.LoadCollectionsAsync: the collection's preview or "Also in"; a failed read shows none.</summary>
+    private async Task LoadCollectionsAsync(DebugRustUi rust, SiloClient client, ItemDetail detail, CancellationToken token)
+    {
+        if (!ItemCollections.Asks(detail.Type)) return;
+        try
+        {
+            var row = await client.Detail.CollectionsAsync(detail, token);
+            if (!Owns(rust, detail, token)) return;
+            _collections = row;
+            Show(rust);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust detail collections", ex);
+        }
+    }
+
+    /// <summary>
+    /// DetailPage.LoadAutomaticAudioPolicyAsync: the audio language and subtitle preferences the playback summary
+    /// resolves Auto with; a failed read keeps the device and settings fallback.
+    /// </summary>
+    private async Task LoadAudioPolicyAsync(DebugRustUi rust, SiloClient client, CancellationToken token)
+    {
+        var profileId = client.ProfileId;
+        _preferredAudioLanguage = PlaybackAudioSelection.EffectivePreferredAudioLanguage(AppSettings.AudioLanguage, null);
+        try
+        {
+            if (profileId is not null)
+            {
+                var subtitles = client.SubtitleSettings.ReadPreferencesAsync(token);
+                Bale.Core.Api.Models.Profile? profile = null;
+                try { profile = (await client.GetProfilesAsync(token)).FirstOrDefault(item => item.Id == profileId); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+                catch (Exception ex) { Log.Error("Rust detail audio policy", ex); }
+                var resolved = await subtitles;
+                if (token.IsCancellationRequested) return;
+                _preferredAudioLanguage = PlaybackAudioSelection.EffectivePreferredAudioLanguage(AppSettings.AudioLanguage, profile?.Language);
+                _subtitleAutoContext = SubtitlePreferences.AutoContextFor(resolved, profile);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception ex)
+        {
+            Log.Error("Rust detail audio policy", ex);
+        }
+        if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
+        _audioCapabilities = XboxAudioCapabilities.Current;
+        Show(rust);
     }
 
     private void ShowError(DebugRustUi rust, string message)
     {
         rust.SetDetailState(DebugRustUi.DetailState.Error, message, HomeFeedback.RetryLabel);
         Host.Clear();
+    }
+
+    /// <summary>DetailPage.ShowPlaybackSummary for the automatic selection: "credit · audio · subtitles · quality".</summary>
+    private string DetailsLine(ItemDetail detail)
+    {
+        var selection = PlaybackSelection.Auto;
+        var version = PlaybackFormatting.SelectDisplayVersion(detail, selection);
+        var automaticAudio = PlaybackAudioSelection.AutomaticAudioOrdinal(version, _preferredAudioLanguage, _audioCapabilities);
+        var values = _summary.Update(detail, null, null, transitioning: false,
+            selection.FileId, selection.AudioIndex, selection.SubtitleIndex,
+            automaticAudioResolutionKnown: _audioCapabilities is not null,
+            automaticAudioTrackOrdinal: automaticAudio, subtitleAutoContext: _subtitleAutoContext,
+            selectedEditionId: selection.EditionId);
+        return LayoutV2Editorial.Details(detail.CreditLine, values);
     }
 
     private void Show(DebugRustUi rust)
@@ -165,30 +246,46 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         var raster = XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
         CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false,
             LayoutV2.Tokens.Poster.Width, raster);
-        // The details line before the playback summary has loaded: the credit alone (DetailPage shows audio,
-        // subtitles and quality once its selectors have read the versions).
-        var hero = RustDetailItems.Hero(detail, DetailsLine.Format(detail.CreditLine, null, null, null));
-        _actions = RustDetailItems.Actions(detail, HasTrailer(detail));
-        var sections = new List<RustDetailSection>();
-        if (detail.ShowsSupportingSections && detail.Cast.Count > 0) sections.Add(RustDetailItems.Cast(detail));
-        if (_similar.Count > 0)
-            sections.Add(RustDetailItems.Posters(detail.SimilarTitle, _similar, card => card.IsCollection ? Array.Empty<RustGridBadge>() : Badges(card, prefs, metrics)));
-        _sections = sections.Where(section => section.Cards.Count > 0).ToList();
+        var hero = RustDetailItems.Hero(detail, DetailsLine(detail));
+        _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null);
+        IReadOnlyList<RustGridBadge> CardBadges(MediaCard card) =>
+            card.IsCollection ? Array.Empty<RustGridBadge>() : Badges(card, prefs, metrics);
+        var sections = new List<(string Kind, RustDetailSection Section)>();
+        if (detail.ShowsSupportingSections)
+        {
+            sections.Add(("cast", RustDetailItems.Cast(detail)));
+            sections.Add(("trailers", RustDetailItems.Trailers(detail)));
+            if (_collections is { } row) sections.Add(("collections", RustDetailItems.Posters(row.Title, row.Cards, CardBadges)));
+            sections.Add(("related", RustDetailItems.Posters(detail.SimilarTitle, _similar, CardBadges)));
+        }
+        sections.RemoveAll(entry => entry.Section.Cards.Count == 0);
+        _kinds.Clear();
+        _kinds.AddRange(sections.Select(entry => entry.Kind));
+        _sections = sections.Select(entry => entry.Section).ToList();
         _pictures.Clear();
         foreach (var uri in new[] { detail.LogoUrl, detail.BackdropUrl })
             if (uri is not null) _pictures[uri.ToString()] = uri;
+        // Every card's picture key is its artwork URL.
         foreach (var card in _sections.SelectMany(section => section.Cards))
             if (card.Picture is { } key && Uri.TryCreate(key, UriKind.Absolute, out var uri)) _pictures[key] = uri;
-        var focus = _focusCard is { } at && at.Section < _sections.Count && at.Column < _sections[at.Section].Cards.Count ? at : (-1, -1);
+        var focus = (-1, -1);
+        if (_restore is { } restore && _kinds.IndexOf(restore.Kind) is >= 0 and var at && restore.Column < _sections[at].Cards.Count)
+        {
+            focus = (at, restore.Column);
+            _restore = null;
+        }
         rust.SetDetail(RustDetailItems.Json(hero, _actions, _sections, metrics, prefs?.Preset ?? CardOverlayPreset.Classic),
             focus.Item1, focus.Item2);
-        if (focus.Item1 < 0 && _focusAction >= 0 && _focusAction < _actions.Count) rust.FocusAction(_focusAction);
+        if (focus.Item1 < 0 && _restore is null && _entry.Card is null && _entry.Action >= 0 && _entry.Action < _actions.Count)
+            rust.FocusAction(_entry.Action);
         rust.SetDetailState(DebugRustUi.DetailState.Content);
         Host.SetItems(Array.Empty<string>(), append: false);
     }
 
-    private static bool HasTrailer(ItemDetail detail) =>
-        detail.Trailers.Any(card => TrailerLaunch.For(card) is TrailerLink or ExtraPlayback);
+    /// <summary>DetailPage.HeroTrailer: the first YouTube trailer, else the first local extra.</summary>
+    private static TrailerCard? HeroTrailer(ItemDetail detail) =>
+        detail.Trailers.FirstOrDefault(card => TrailerLaunch.For(card) is TrailerLink)
+        ?? detail.Trailers.FirstOrDefault(card => TrailerLaunch.For(card) is ExtraPlayback);
 
     private static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
     {
@@ -218,15 +315,15 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 }
                 break;
             case DebugRustUi.DetailEventKind.Focus:
-                _focusCard = first >= 0 ? (first, second) : null;
-                _focusAction = first == -1 ? second : -1;
+                _entry.Card = first >= 0 && first < _kinds.Count ? (_kinds[first], second) : null;
+                _entry.Action = first == -1 ? second : -1;
                 Host.FocusChanged(first < -1 ? -1 : 0, text);
                 break;
             case DebugRustUi.DetailEventKind.Action:
                 _ = RunActionAsync(first, text);
                 break;
             case DebugRustUi.DetailEventKind.Synopsis:
-                Log.Info("Rust detail: the synopsis reader is not in the first stage");
+                Log.Info("Rust detail: the synopsis reader is not built yet");
                 break;
             case DebugRustUi.DetailEventKind.Button:
                 rust.SetDetailState(DebugRustUi.DetailState.Loading);
@@ -235,10 +332,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         }
     }
 
-    /// <summary>DetailPage's action buttons: Play and Start Over to the player, Watchlist toggled on the server.</summary>
+    /// <summary>DetailPage's action buttons: Play and Start Over to the player, Trailer, Watchlist toggled on the server.</summary>
     private async Task RunActionAsync(int index, string kind)
     {
-        if (_detail is not { } detail || Session.Client is not { } client || ShellPage.Current is not { } shell) return;
+        if (_detail is not { } detail || Session.Client is not { } client) return;
         switch (kind)
         {
             case "play":
@@ -249,8 +346,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 {
                     var playable = await client.Detail.GetAsync(detail.PlayTargetId);
                     if (_rust is null || playable.PlaysEpisodes) return;
-                    // DetailPage.LaunchSelection reads the selectors' choices; the first stage has none: Auto.
-                    shell.OpenPlayer(new PlayerRequest(playable, PlaybackSelection.Auto, kind == "restart" ? 0.0 : null));
+                    // DetailPage.LaunchSelection reads the selectors' choices; there are none here yet: Auto.
+                    Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, PlaybackSelection.Auto, kind == "restart" ? 0.0 : null));
                 }
                 catch (Exception ex)
                 {
@@ -261,6 +358,9 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                     _opening = false;
                 }
                 break;
+            case "trailer":
+                if (HeroTrailer(detail) is { } trailer) await PlayTrailerAsync(trailer);
+                break;
             case "watchlist":
                 var on = !detail.Flags.InWatchlist;
                 try
@@ -268,9 +368,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                     await client.Detail.SetWatchlistAsync(detail.ContentId, on);
                     if (_detail?.ContentId != detail.ContentId || _rust is not { } rust) return;
                     _detail = _detail with { Flags = _detail.Flags with { InWatchlist = on } };
-                    _focusAction = index;
-                    _focusCard = null;
+                    _entry.Action = index;
+                    _entry.Card = null;
                     Show(rust);
+                    rust.FocusAction(index);
                 }
                 catch (Exception ex)
                 {
@@ -278,21 +379,86 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 }
                 break;
             default:
-                Log.Info($"Rust detail: {kind} is not in the first stage");
+                Log.Info($"Rust detail: {kind} is not built yet");
                 break;
         }
     }
 
-    /// <summary>DetailPage's rails: a related title to its own Detail; a person's page is not in the first stage.</summary>
+    /// <summary>
+    /// DetailPage.PlayTrailerAsync: a local extra plays in the player from its start; a YouTube trailer goes to the app
+    /// that opens youtube.com links, with Android's toast when none does. A trailer's link is never logged.
+    /// </summary>
+    private async Task PlayTrailerAsync(TrailerCard card)
+    {
+        if (_opening || Session.Client is not { } client) return;
+        _opening = true;
+        try
+        {
+            switch (TrailerLaunch.For(card))
+            {
+                case ExtraPlayback extra:
+                    var playable = await client.Detail.GetAsync(extra.ContentId);
+                    if (_rust is null) return;
+                    if (TrailerLaunch.Selection(playable, extra) is { } selection)
+                        Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, selection, TrailerLaunch.StartPosition));
+                    else ExitNotice.ShowShort("Couldn't load playback details. Try again.");
+                    break;
+                case TrailerLink link:
+                    if (!(TrailerLaunch.IsAllowedLink(link.Link) && await Launcher.LaunchUriAsync(link.Link)))
+                        ExitNotice.ShowShort(TrailerLaunch.NoAppMessage);
+                    break;
+                default:
+                    ExitNotice.ShowShort("Couldn't load playback details. Try again.");
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"Rust detail trailer type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
+        }
+        finally
+        {
+            _opening = false;
+        }
+    }
+
+    /// <summary>
+    /// DetailPage's rails: a trailer plays; a related or collection title opens its own Detail on this frame (Back
+    /// returns here, on the card); a collection opens its grid. A person's page is not built yet.
+    /// </summary>
     private void OpenCard(int section, int column, string id)
     {
-        if (section < 0 || section >= _sections.Count || ShellPage.Current is not { } shell) return;
-        if (_sections[section].Shape == "cast")
+        if (section < 0 || section >= _kinds.Count || _detail is not { } detail || Session.Client is not { } client) return;
+        _entry.Card = (_kinds[section], column);
+        _entry.Action = -1;
+        switch (_kinds[section])
         {
-            Log.Info("Rust detail: the person page is not in the first stage");
-            return;
+            case "trailers":
+                if (detail.Trailers.FirstOrDefault(card => card.Key == id) is { } trailer) _ = PlayTrailerAsync(trailer);
+                break;
+            case "related":
+                if (_similar.FirstOrDefault(card => card.ContentId == id) is { } related) OpenTitle(related);
+                break;
+            case "collections":
+                if (_collections is not { } row || row.Cards.FirstOrDefault(card => card.ContentId == id) is not { } card) return;
+                if (card.IsCollection)
+                {
+                    var source = row.Open(card, client.LibraryBrowse);
+                    Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
+                }
+                else OpenTitle(card);
+                break;
+            default:
+                Log.Info("Rust detail: the person page is not built yet");
+                break;
         }
-        if (_similar.FirstOrDefault(card => card.ContentId == id) is { } card) shell.OpenDetail(card.ContentId, card.Type);
+    }
+
+    private void OpenTitle(MediaCard card)
+    {
+        if (card.ContentId == _entry.ContentId) return;
+        if (card.Type == "movie") Frame.Navigate(typeof(RustDetailPage), new RustDetailEntry(card.ContentId));
+        else Frame.Navigate(typeof(DetailPage), card.Type is null ? card.ContentId : new DetailLoadingEntry(card.ContentId, card.Type));
     }
 
     private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)
@@ -318,6 +484,11 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
             case DebugRustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
+            case DebugRustUi.KeyReply.LeaveUp:
+                // TB-9: Up from the first zone goes to the back bar; Down from it comes back (BackBar.TryDirection).
+                BackBar.FocusFor(this);
+                e.Handled = true;
+                break;
             case DebugRustUi.KeyReply.LeaveBack:
                 // Unhandled: Bale's own Back takes it (App.GoBack: back to the page Detail was opened from).
                 _leaving = true;
@@ -333,5 +504,17 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 
     private void OnResuming(object? sender, object e) => _rust?.Resume();
+}
+
+/// <summary>A Rust Detail page's navigation parameter: the title, and where focus was when the page was left.</summary>
+internal sealed class RustDetailEntry(string contentId)
+{
+    public string ContentId { get; } = contentId;
+
+    /// <summary>The focused card: its section's kind (cast, trailers, collections, related) and column.</summary>
+    public (string Kind, int Column)? Card { get; set; }
+
+    /// <summary>The focused action, or -1.</summary>
+    public int Action { get; set; } = -1;
 }
 #endif
