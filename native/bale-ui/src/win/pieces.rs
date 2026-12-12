@@ -29,6 +29,9 @@ pub enum Piece {
         fill: u32,
         stroke: u32,
         line: f32,
+        /// The bottom colours of a top-to-bottom gradient fill and stroke (a panel's chrome); none when solid.
+        fill_end: Option<u32>,
+        stroke_end: Option<u32>,
         clip: Option<Rect>,
     },
     Text {
@@ -38,6 +41,9 @@ pub enum Piece {
         size: f32,
         color: u32,
         weight: u16,
+        /// How far right the text may run (its container's inner edge): letter-spaced captions are wider than the
+        /// box XAML reports for them.
+        right: f32,
         /// A system family (an icon font) or empty for Inter.
         family: String,
         spacing: f32,
@@ -174,23 +180,66 @@ impl PiecesView {
                     fill,
                     stroke,
                     line,
+                    fill_end,
+                    stroke_end,
                     clip,
                 } => {
                     let (w, h) = (px(*w), px(*h));
                     if w < 1.0 || h < 1.0 {
                         continue;
                     }
-                    let shape = self.gfx.draw_box(
-                        (w, h),
-                        radius * scale,
-                        *fill,
-                        (*stroke, line * scale),
-                    )?;
-                    shape.place(px(*x), px(*y))?;
-                    let visual: Visual = shape.visual.cast()?;
-                    if self.clip(&visual, (px(*x), px(*y)), (w, h), *clip)? {
-                        children.InsertAtTop(&shape.visual)?;
-                        drawn.push(shape);
+                    let at = (px(*x), px(*y));
+                    if fill_end.is_none() && stroke_end.is_none() {
+                        let shape = self.gfx.draw_box(
+                            (w, h),
+                            radius * scale,
+                            *fill,
+                            (*stroke, line * scale),
+                        )?;
+                        shape.place(at.0, at.1)?;
+                        let visual: Visual = shape.visual.cast()?;
+                        if self.clip(&visual, at, (w, h), *clip)? {
+                            children.InsertAtTop(&shape.visual)?;
+                            drawn.push(shape);
+                        }
+                        continue;
+                    }
+                    // A gradient chrome: the stroke's gradient over the whole box, the fill's inside it (as XAML's
+                    // Border paints its background inside its border).
+                    let radius = radius * scale;
+                    let line = if *stroke >> 24 == 0 && stroke_end.is_none_or(|c| c >> 24 == 0) {
+                        0.0
+                    } else {
+                        (line * scale).max(1.0).round()
+                    };
+                    let group = self.gfx.compositor.CreateContainerVisual()?;
+                    group.SetOffset(super::gfx::point(at.0, at.1))?;
+                    group.SetSize(windows_numerics::Vector2 { X: w, Y: h })?;
+                    if line > 0.0 {
+                        let edge = self.gfx.gradient(
+                            &[(0.0, *stroke), (1.0, stroke_end.unwrap_or(*stroke))],
+                            true,
+                            w,
+                            h,
+                        )?;
+                        edge.SetClip(&self.gfx.rounded_clip(w, h, radius)?)?;
+                        group.Children()?.InsertAtTop(&edge)?;
+                    }
+                    let (iw, ih) = (w - 2.0 * line, h - 2.0 * line);
+                    if iw >= 1.0 && ih >= 1.0 {
+                        let body = self.gfx.gradient(
+                            &[(0.0, *fill), (1.0, fill_end.unwrap_or(*fill))],
+                            true,
+                            iw,
+                            ih,
+                        )?;
+                        body.SetOffset(super::gfx::point(line, line))?;
+                        body.SetClip(&self.gfx.rounded_clip(iw, ih, (radius - line).max(0.0))?)?;
+                        group.Children()?.InsertAtTop(&body)?;
+                    }
+                    let visual: Visual = group.cast()?;
+                    if self.clip(&visual, at, (w, h), *clip)? {
+                        children.InsertAtTop(&group)?;
                     }
                 }
                 Piece::Text {
@@ -199,6 +248,7 @@ impl PiecesView {
                     size,
                     color,
                     weight,
+                    right,
                     family,
                     spacing,
                     clip,
@@ -214,7 +264,7 @@ impl PiecesView {
                         size,
                         line,
                         color: *color,
-                        max_width: px(*w) + 1.0,
+                        max_width: (px(*right) - px(*x)).max(px(*w) + 1.0),
                         max_lines: 1,
                         spacing: spacing * scale,
                     })?;

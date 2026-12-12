@@ -197,8 +197,8 @@ pub extern "C" fn bale_ui_pieces_close(handle: u64) -> i32 {
     })
 }
 
-/// `{"pieces": [{"kind": "box", "rect", "radius", "fill", "stroke", "line", "clip"?}, {"kind": "text", "text", "rect",
-/// "size", "color", "weight", "family", "spacing", "clip"?}, {"kind": "path", "data", "rect", "color", "clip"?}]}`, rects
+/// `{"pieces": [{"kind": "box", "rect", "radius", "fill", "fill_end"?, "stroke", "stroke_end"?, "line", "clip"?}, {"kind": "text", "text", "rect",
+/// "size", "color", "weight", "right", "family", "spacing", "clip"?}, {"kind": "path", "data", "rect", "color", "clip"?}]}`, rects
 /// `[x, y, w, h]` in epx, colours ARGB, in paint order.
 fn parse_pieces(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
@@ -232,6 +232,14 @@ fn parse_pieces(json: &str) -> Option<Content> {
                     fill: argb(p, "fill"),
                     stroke: argb(p, "stroke"),
                     line: num(p, "line"),
+                    fill_end: p
+                        .get("fill_end")
+                        .and_then(Value::as_u64)
+                        .and_then(|n| u32::try_from(n).ok()),
+                    stroke_end: p
+                        .get("stroke_end")
+                        .and_then(Value::as_u64)
+                        .and_then(|n| u32::try_from(n).ok()),
                     clip,
                 },
                 "text" => Piece::Text {
@@ -244,6 +252,7 @@ fn parse_pieces(json: &str) -> Option<Content> {
                         .and_then(Value::as_u64)
                         .and_then(|n| u16::try_from(n).ok())
                         .unwrap_or(400),
+                    right: num(p, "right"),
                     family: text(p, "family"),
                     spacing: num(p, "spacing"),
                     clip,
@@ -268,7 +277,7 @@ mod tests {
     #[test]
     fn parses_pieces() {
         let content = parse_pieces(
-            r#"{"pieces": [{"kind": "box", "rect": [0, 0, 230, 120], "radius": 11, "fill": 4280000000, "stroke": 0, "line": 0},
+            r#"{"pieces": [{"kind": "box", "rect": [0, 0, 230, 120], "radius": 11, "fill": 4280000000, "fill_end": 4279000000, "stroke": 0, "line": 0},
                 {"kind": "text", "text": "Movies", "rect": [20, 10, 80, 15], "size": 12, "color": 4294967295, "weight": 600,
                  "family": "", "spacing": 0, "clip": [0, 0, 230, 90]},
                 {"kind": "path", "data": "M3,3 H11 V11 H3 Z", "rect": [8, 40, 9, 9], "color": 4294967295}]}"#,
@@ -284,6 +293,14 @@ mod tests {
             }
         ));
         assert!(matches!(&content.pieces[2], Piece::Path { clip: None, .. }));
+        assert!(matches!(
+            &content.pieces[0],
+            Piece::Box {
+                fill_end: Some(_),
+                stroke_end: None,
+                ..
+            }
+        ));
         assert!(parse_pieces(r#"{"pieces": [{"kind": "star"}]}"#).is_none());
     }
 }

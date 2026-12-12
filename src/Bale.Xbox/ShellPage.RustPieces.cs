@@ -36,7 +36,7 @@ public sealed partial class ShellPage
     private readonly HashSet<UIElement> _rustHidden = [];
 
     // The XAML's own path data (ShellPage.xaml LibrarySectionTemplate/LibraryFlyoutTemplate, ForYouSelector.xaml): a
-    // markup Path's geometry can't be read back, so each is known by its place.
+    // markup Path's geometry can't be read back, so a section's is known by its place and a For You row's by its name.
     private static readonly string[] SectionGlyphs =
     [
         "M19,9 L20.25,6.25 L23,5 L20.25,3.75 L19,1 L17.75,3.75 L15,5 L17.75,6.25 Z M11,9 L8.5,3 L6,9 L0,11.5 L6,14 L8.5,20 L11,14 L17,11.5 Z M19,15 L17.75,17.75 L15,19 L17.75,20.25 L19,23 L20.25,20.25 L23,19 L20.25,17.75 Z",
@@ -46,9 +46,9 @@ public sealed partial class ShellPage
 
     private static readonly Dictionary<string, string> ForYouGlyphs = new(StringComparer.Ordinal)
     {
-        ["watchlist"] = "M17,3 L7,3 C5.9,3 5.01,3.9 5.01,5 L5,21 L12,18 L19,21 L19,5 C19,3.9 18.1,3 17,3 Z",
-        ["favorites"] = "M12,21.35 L10.55,20.03 C5.4,15.36 2,12.28 2,8.5 C2,5.42 4.42,3 7.5,3 C9.24,3 10.91,3.81 12,5.09 C13.09,3.81 14.76,3 16.5,3 C19.58,3 22,5.42 22,8.5 C22,12.28 18.6,15.36 13.45,20.04 Z",
-        ["recommendations"] = "M19,9 L20.25,6.25 L23,5 L20.25,3.75 L19,1 L17.75,3.75 L15,5 L17.75,6.25 Z M11.5,9.5 L9,4 L6.5,9.5 L1,12 L6.5,14.5 L9,20 L11.5,14.5 L17,12 Z M19,15 L17.75,17.75 L15,19 L17.75,20.25 L19,23 L20.25,20.25 L23,19 L20.25,17.75 Z",
+        ["WatchlistRow"] = "M17,3 L7,3 C5.9,3 5.01,3.9 5.01,5 L5,21 L12,18 L19,21 L19,5 C19,3.9 18.1,3 17,3 Z",
+        ["FavoritesRow"] = "M12,21.35 L10.55,20.03 C5.4,15.36 2,12.28 2,8.5 C2,5.42 4.42,3 7.5,3 C9.24,3 10.91,3.81 12,5.09 C13.09,3.81 14.76,3 16.5,3 C19.58,3 22,5.42 22,8.5 C22,12.28 18.6,15.36 13.45,20.04 Z",
+        ["RecommendationsRow"] = "M19,9 L20.25,6.25 L23,5 L20.25,3.75 L19,1 L17.75,3.75 L15,5 L17.75,6.25 Z M11.5,9.5 L9,4 L6.5,9.5 L1,12 L6.5,14.5 L9,20 L11.5,14.5 L17,12 Z M19,15 L17.75,17.75 L15,19 L17.75,20.25 L19,23 L20.25,20.25 L23,19 L20.25,17.75 Z",
     };
 
     /// <summary>UpdateTopBarFocus and every menu change: the open menu sent again, once this dispatcher pass is done.</summary>
@@ -203,10 +203,22 @@ public sealed partial class ShellPage
         private Rect Bounds(FrameworkElement element) =>
             element.TransformToVisual(host).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
 
-        private static uint Argb(Brush? brush, double opacity) =>
-            brush is SolidColorBrush { Color: var c } solid
-                ? (uint)Math.Round(c.A * solid.Opacity * opacity) << 24 | (uint)c.R << 16 | (uint)c.G << 8 | c.B
-                : 0;
+        private static uint Argb(Windows.UI.Color c, double opacity) =>
+            (uint)Math.Round(c.A * opacity) << 24 | (uint)c.R << 16 | (uint)c.G << 8 | c.B;
+
+        /// <summary>A solid brush's colour; a gradient's first stop (the top of the panels' vertical chrome).</summary>
+        private static uint Argb(Brush? brush, double opacity) => brush switch
+        {
+            SolidColorBrush solid => Argb(solid.Color, solid.Opacity * opacity),
+            GradientBrush { GradientStops.Count: > 0 } gradient => Argb(gradient.GradientStops.OrderBy(s => s.Offset).First().Color, gradient.Opacity * opacity),
+            _ => 0,
+        };
+
+        /// <summary>A vertical gradient's last stop; null for anything else (drawn solid).</summary>
+        private static uint? ArgbEnd(Brush? brush, double opacity) =>
+            brush is GradientBrush { GradientStops.Count: > 1 } gradient
+                ? Argb(gradient.GradientStops.OrderBy(s => s.Offset).Last().Color, gradient.Opacity * opacity)
+                : null;
 
         private void Rect(string name, Rect r)
         {
@@ -289,7 +301,9 @@ public sealed partial class ShellPage
             Writer.WriteNumber("radius", radius);
             Writer.WriteNumber("fill", fillArgb);
             Writer.WriteNumber("stroke", strokeArgb);
-            Writer.WriteNumber("line", strokeArgb == 0 ? 0 : line);
+            Writer.WriteNumber("line", strokeArgb == 0 && ArgbEnd(stroke, opacity) is null ? 0 : line);
+            if (ArgbEnd(fill, opacity) is { } fillEnd) Writer.WriteNumber("fill_end", fillEnd);
+            if (line > 0 && ArgbEnd(stroke, opacity) is { } strokeEnd) Writer.WriteNumber("stroke_end", strokeEnd);
             Writer.WriteEndObject();
         }
 
@@ -301,6 +315,11 @@ public sealed partial class ShellPage
             Writer.WriteNumber("size", size);
             Writer.WriteNumber("color", Argb(color, opacity));
             Writer.WriteNumber("weight", weight);
+            // The container's inner right edge: XAML's box for a letter-spaced caption leaves out its last spacing.
+            var right = Bounds(element).Right;
+            if (VisualTreeHelper.GetParent(element) is FrameworkElement parent)
+                right = Math.Max(right, Bounds(parent).Right - (parent is Border b ? b.Padding.Right : 0));
+            Writer.WriteNumber("right", Math.Round(right, 2));
             // Inter (the app font, a package path) or a system family by name: an icon font.
             Writer.WriteString("family", family.Source.Contains('#') || family.Source.Contains('/') ? string.Empty : family.Source);
             Writer.WriteNumber("spacing", Math.Round(spacing / 1000.0 * size, 3));
@@ -315,16 +334,17 @@ public sealed partial class ShellPage
             Writer.WriteEndObject();
         }
 
-        /// <summary>A section glyph by its place in its 24-unit grid; a For You glyph by its row's tag.</summary>
+        /// <summary>A For You glyph by its row's x:Name; otherwise a section glyph by its place in its 24-unit grid.</summary>
         private static string? GlyphOf(FrameworkElement element)
         {
+            // First: a PathIcon draws through a Path of its own in a Grid, which the place rule took for a section's.
+            for (DependencyObject? node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+                if (node is Button { Name: { Length: > 0 } name } && ForYouGlyphs.TryGetValue(name, out var data)) return data;
             if (element is Path && VisualTreeHelper.GetParent(element) is Grid grid)
             {
                 var index = grid.Children.IndexOf(element);
                 return index >= 0 && index < SectionGlyphs.Length ? SectionGlyphs[index] : null;
             }
-            for (DependencyObject? node = element; node is not null; node = VisualTreeHelper.GetParent(node))
-                if (node is Button { Tag: string tag } && ForYouGlyphs.TryGetValue(tag, out var data)) return data;
             return null;
         }
     }
