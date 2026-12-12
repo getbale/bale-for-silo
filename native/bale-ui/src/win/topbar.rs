@@ -1,0 +1,481 @@
+//! The shell's top bar (ShellPage TopBar, ui-spec B.4 Top bar): the wordmark and the tab group with its pills, icons,
+//! the focused tab's label and cursor and the current tab's mark, drawn in its own slot over any page. The host keeps
+//! every decision: which tab is current and focused and the opacities of each state (TB-7), the places and widths,
+//! and focus, keys and the menus, which stay on its own invisible tab buttons.
+//!
+//! Cost: nothing per frame. A `set` that only changes states animates once: the pill and icon opacities over the fade
+//! (TM-13, 150 ms), the focused tab's width, label, cursor and mark and the group's centring over the focus move
+//! (TM-1, 120 ms), all composition animations. Anything else (new tabs, a resize) draws the bar again.
+
+use std::time::Duration;
+
+use windows::UI::Composition::{
+    CompositionEasingFunction, CompositionRoundedRectangleGeometry, Compositor, ContainerVisual,
+    ShapeVisual, SpriteVisual,
+};
+use windows_core::{HSTRING, Result};
+use windows_numerics::{Vector2, Vector3};
+
+use super::gfx::{Drawn, Graphics, argb, point};
+use super::text::{Font, Text};
+use crate::icon::Icon;
+use crate::log;
+
+super::slot::page_slot!(BarView);
+
+/// The wordmark as the host lays it out, in epx.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wordmark {
+    pub rect: [f32; 4],
+    pub text: String,
+    pub size: f32,
+    pub line: f32,
+    pub spacing: f32,
+    pub color: u32,
+}
+
+/// The tabs' shared look, in epx and ARGB.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Style {
+    pub center: f32,
+    pub top: f32,
+    pub height: f32,
+    pub gap: f32,
+    pub icon: f32,
+    pub icon_inset: f32,
+    pub label_left: f32,
+    /// The label's top in the tab and its line height (XAML lifts every button label; ui-spec B.4).
+    pub label_top: f32,
+    pub label_line: f32,
+    pub label_size: f32,
+    pub label_color: u32,
+    pub pill_color: u32,
+    pub cursor_color: u32,
+    pub cursor_width: f32,
+    pub mark_color: u32,
+    pub mark_height: f32,
+    pub fade_ms: f32,
+    pub move_ms: f32,
+}
+
+/// One tab: what it shows, its widths and marks collapsed and expanded, and its state now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tab {
+    pub icon: String,
+    pub title: String,
+    pub widths: [f32; 2],
+    /// `[x, y, width]` collapsed and expanded.
+    pub marks: [[f32; 3]; 2],
+    pub state: TabState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TabState {
+    pub current: bool,
+    pub expanded: bool,
+    pub pill: f32,
+    pub ink: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Content {
+    pub wordmark: Wordmark,
+    pub style: Style,
+    pub tabs: Vec<Tab>,
+    /// The text-on-artwork shadow for the wordmark and icons (`[color, opacity, blur, y]`); none when opacity is 0.
+    pub shade: [f32; 4],
+    /// The wordmark's own shadow, the same way.
+    pub wordmark_shade: [f32; 4],
+}
+
+impl Content {
+    /// The same bar apart from the tabs' states: those animate, anything else draws again.
+    fn same_shape(&self, other: &Content) -> bool {
+        let strip = |c: &Content| {
+            let mut c = c.clone();
+            for tab in &mut c.tabs {
+                tab.state = TabState::default();
+            }
+            c
+        };
+        strip(self) == strip(other)
+    }
+}
+
+fn icon_named(name: &str) -> Icon {
+    match name {
+        "search" => Icon::Search,
+        "film" => Icon::Film,
+        "tv" => Icon::Tv,
+        "music" => Icon::Music,
+        "book-headphones" => Icon::BookHeadphones,
+        "layers" => Icon::Layers,
+        "sparkles" => Icon::Sparkles,
+        "calendar" => Icon::Calendar,
+        _ => Icon::House,
+    }
+}
+
+struct TabVisual {
+    container: ContainerVisual,
+    pill: SpriteVisual,
+    pill_shape: CompositionRoundedRectangleGeometry,
+    clip_shape: CompositionRoundedRectangleGeometry,
+    icon: Drawn,
+    label: Drawn,
+    cursor: ShapeVisual,
+    cursor_shape: CompositionRoundedRectangleGeometry,
+    mark: SpriteVisual,
+}
+
+pub struct BarView {
+    gfx: Graphics,
+    root: ContainerVisual,
+    window: (f32, f32),
+    /// Physical pixels per epx, from the host: the bar's slot is only the bar's height, so it can't be derived from
+    /// the slot's size as a page's scale is.
+    scale: f32,
+    content: Content,
+    tabs: Vec<TabVisual>,
+    _wordmark: Option<Drawn>,
+    linear: CompositionEasingFunction,
+}
+
+impl BarView {
+    pub fn new(
+        compositor: &Compositor,
+        root: &ContainerVisual,
+        window: (f32, f32),
+        scale: f32,
+        fonts: &std::path::Path,
+    ) -> Result<Self> {
+        Ok(Self {
+            gfx: Graphics::new(compositor, fonts)?,
+            root: root.clone(),
+            window,
+            scale,
+            content: Content::default(),
+            tabs: Vec::new(),
+            _wordmark: None,
+            linear: windows_core::Interface::cast(&compositor.CreateLinearEasingFunction()?)?,
+        })
+    }
+
+    fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// The slot's size in pixels and the host's scale.
+    pub fn size(&self) -> ((f32, f32), f32) {
+        (self.window, self.scale)
+    }
+
+    pub fn set(&mut self, content: Content) -> Result<()> {
+        if content == self.content {
+            return Ok(());
+        }
+        let animate = !self.tabs.is_empty() && content.same_shape(&self.content);
+        let before = std::mem::replace(&mut self.content, content);
+        if animate {
+            self.animate(&before)
+        } else {
+            self.draw()
+        }
+    }
+
+    pub fn resize(&mut self, window: (f32, f32), scale: f32) -> Result<()> {
+        if window != self.window || scale != self.scale {
+            self.window = window;
+            self.scale = scale;
+            self.draw()?;
+        }
+        Ok(())
+    }
+
+    pub fn recover(&mut self) {
+        if self.gfx.is_lost() {
+            log::write("graphics device lost: rebuilding the top bar");
+            if self.gfx.recreate_device().is_ok() {
+                let _ = self.draw();
+            }
+        }
+    }
+
+    /// Each tab's left edge, in epx, with every tab at its state's width.
+    fn lefts(&self) -> Vec<f32> {
+        let style = &self.content.style;
+        let widths: Vec<f32> = self
+            .content
+            .tabs
+            .iter()
+            .map(|t| t.widths[usize::from(t.state.expanded)])
+            .collect();
+        let total = widths.iter().sum::<f32>() + style.gap * widths.len().saturating_sub(1) as f32;
+        let mut x = style.center - total / 2.0;
+        widths
+            .iter()
+            .map(|w| {
+                let left = x;
+                x += w + style.gap;
+                left
+            })
+            .collect()
+    }
+
+    fn draw(&mut self) -> Result<()> {
+        let children = self.root.Children()?;
+        children.RemoveAll()?;
+        self.tabs.clear();
+        self._wordmark = None;
+        let scale = self.scale();
+        let px = |v: f32| (v * scale).round();
+        let content = self.content.clone();
+        let shade = (content.shade[1] > 0.0).then(|| super::gfx::Shade {
+            color: content.shade[0] as u32,
+            opacity: content.shade[1],
+            blur: content.shade[2] * scale,
+            y: content.shade[3] * scale,
+        });
+        let wordmark_shade = (content.wordmark_shade[1] > 0.0).then(|| super::gfx::Shade {
+            color: content.wordmark_shade[0] as u32,
+            opacity: content.wordmark_shade[1],
+            blur: content.wordmark_shade[2] * scale,
+            y: content.wordmark_shade[3] * scale,
+        });
+        let w = &content.wordmark;
+        if !w.text.is_empty() {
+            let drawn = self.gfx.text(&Text {
+                text: &w.text,
+                font: Font::Bold,
+                size: w.size * scale,
+                line: px(w.line),
+                color: w.color,
+                max_width: px(w.rect[2]) + 2.0 * px(w.spacing) + 4.0,
+                max_lines: 1,
+                spacing: w.spacing * scale,
+            })?;
+            drawn.place(px(w.rect[0]), px(w.rect[1]))?;
+            if let Some(shade) = &wordmark_shade {
+                self.gfx.shadowed(&drawn, shade)?;
+            }
+            children.InsertAtTop(&drawn.visual)?;
+            self._wordmark = Some(drawn);
+        }
+        let style = &content.style;
+        let (height, radius) = (px(style.height), px(style.height) / 2.0);
+        let lefts = self.lefts();
+        let compositor = self.gfx.compositor.clone();
+        for (tab, left) in content.tabs.iter().zip(lefts) {
+            let width = px(tab.widths[usize::from(tab.state.expanded)]);
+            let container = compositor.CreateContainerVisual()?;
+            container.SetOffset(point(px(left), px(style.top)))?;
+            // The pill, as wide as the tab, and the same shape clipping the label to it.
+            let pill_shape = compositor.CreateRoundedRectangleGeometry()?;
+            pill_shape.SetSize(Vector2 {
+                X: width,
+                Y: height,
+            })?;
+            pill_shape.SetCornerRadius(Vector2 {
+                X: radius,
+                Y: radius,
+            })?;
+            let pill = compositor.CreateSpriteVisual()?;
+            pill.SetBrush(&compositor.CreateColorBrushWithColor(argb(style.pill_color))?)?;
+            pill.SetSize(Vector2 {
+                X: px(tab.widths[1].max(tab.widths[0])),
+                Y: height,
+            })?;
+            pill.SetClip(&compositor.CreateGeometricClipWithGeometry(&pill_shape)?)?;
+            pill.SetOpacity(tab.state.pill)?;
+            container.Children()?.InsertAtTop(&pill)?;
+            let icon = self
+                .gfx
+                .icon(icon_named(&tab.icon), px(style.icon), style.label_color)?;
+            icon.place(px(style.icon_inset), px(style.icon_inset))?;
+            icon.visual.SetOpacity(tab.state.ink)?;
+            if let Some(shade) = &shade {
+                self.gfx.shadowed(&icon, shade)?;
+            }
+            container.Children()?.InsertAtTop(&icon.visual)?;
+            let label = self.gfx.text(&Text {
+                text: &tab.title,
+                font: Font::Regular,
+                size: style.label_size * scale,
+                line: px(style.label_line),
+                color: style.label_color,
+                max_width: px(tab.widths[1]),
+                max_lines: 1,
+                spacing: 0.0,
+            })?;
+            let clip_shape = compositor.CreateRoundedRectangleGeometry()?;
+            clip_shape.SetSize(Vector2 {
+                X: width,
+                Y: height,
+            })?;
+            clip_shape.SetCornerRadius(Vector2 {
+                X: radius,
+                Y: radius,
+            })?;
+            let label_box = compositor.CreateContainerVisual()?;
+            label_box.SetSize(Vector2 {
+                X: px(tab.widths[1].max(tab.widths[0])),
+                Y: height,
+            })?;
+            label_box.SetClip(&compositor.CreateGeometricClipWithGeometry(&clip_shape)?)?;
+            label.place(px(style.label_left), px(style.label_top))?;
+            label
+                .visual
+                .SetOpacity(if tab.state.expanded { 1.0 } else { 0.0 })?;
+            label_box.Children()?.InsertAtTop(&label.visual)?;
+            container.Children()?.InsertAtTop(&label_box)?;
+            let line = px(style.cursor_width).max(1.0);
+            let cursor_shape = compositor.CreateRoundedRectangleGeometry()?;
+            cursor_shape.SetOffset(Vector2 {
+                X: line / 2.0,
+                Y: line / 2.0,
+            })?;
+            cursor_shape.SetSize(Vector2 {
+                X: width - line,
+                Y: height - line,
+            })?;
+            cursor_shape.SetCornerRadius(Vector2 {
+                X: radius - line / 2.0,
+                Y: radius - line / 2.0,
+            })?;
+            let stroke = compositor.CreateSpriteShapeWithGeometry(&cursor_shape)?;
+            stroke
+                .SetStrokeBrush(&compositor.CreateColorBrushWithColor(argb(style.cursor_color))?)?;
+            stroke.SetStrokeThickness(line)?;
+            let cursor = compositor.CreateShapeVisual()?;
+            cursor.SetSize(Vector2 {
+                X: px(tab.widths[1].max(tab.widths[0])),
+                Y: height,
+            })?;
+            cursor.Shapes()?.Append(&stroke)?;
+            cursor.SetOpacity(if tab.state.expanded { 1.0 } else { 0.0 })?;
+            container.Children()?.InsertAtTop(&cursor)?;
+            let [mx, my, mw] = tab.marks[usize::from(tab.state.expanded)];
+            let mark_h = px(style.mark_height).max(1.0);
+            let mark = compositor.CreateSpriteVisual()?;
+            mark.SetBrush(&compositor.CreateColorBrushWithColor(argb(style.mark_color))?)?;
+            mark.SetSize(Vector2 {
+                X: px(mw),
+                Y: mark_h,
+            })?;
+            mark.SetOffset(point(px(mx), px(my)))?;
+            mark.SetIsVisible(tab.state.current)?;
+            container.Children()?.InsertAtTop(&mark)?;
+            children.InsertAtTop(&container)?;
+            self.tabs.push(TabVisual {
+                container,
+                pill,
+                pill_shape,
+                clip_shape,
+                icon,
+                label,
+                cursor,
+                cursor_shape,
+                mark,
+            });
+        }
+        Ok(())
+    }
+
+    /// The states changed, nothing else: fades and the focus move run as composition animations.
+    fn animate(&mut self, before: &Content) -> Result<()> {
+        let scale = self.scale();
+        let px = |v: f32| (v * scale).round();
+        let style = self.content.style.clone();
+        let height = px(style.height);
+        let line = px(style.cursor_width).max(1.0);
+        let fade = Duration::from_secs_f32(style.fade_ms.max(1.0) / 1000.0);
+        let moves = Duration::from_secs_f32(style.move_ms.max(1.0) / 1000.0);
+        let lefts = self.lefts();
+        let compositor = self.gfx.compositor.clone();
+        let scalar =
+            |visual: &windows::UI::Composition::Visual, to: f32, time: Duration| -> Result<()> {
+                let run = compositor.CreateScalarKeyFrameAnimation()?;
+                run.InsertKeyFrameWithEasingFunction(1.0, to, &self.linear)?;
+                run.SetDuration(time.into())?;
+                visual.StartAnimation(&HSTRING::from("Opacity"), &run)
+            };
+        let vector2 = |object: &windows::UI::Composition::CompositionObject,
+                       property: &str,
+                       to: Vector2|
+         -> Result<()> {
+            let run = compositor.CreateVector2KeyFrameAnimation()?;
+            run.InsertKeyFrameWithEasingFunction(1.0, to, &self.linear)?;
+            run.SetDuration(moves.into())?;
+            object.StartAnimation(&HSTRING::from(property), &run)
+        };
+        let vector3 = |object: &windows::UI::Composition::CompositionObject,
+                       property: &str,
+                       to: Vector3|
+         -> Result<()> {
+            let run = compositor.CreateVector3KeyFrameAnimation()?;
+            run.InsertKeyFrameWithEasingFunction(1.0, to, &self.linear)?;
+            run.SetDuration(moves.into())?;
+            object.StartAnimation(&HSTRING::from(property), &run)
+        };
+        use windows_core::Interface;
+        for (i, (tab, left)) in self.content.tabs.iter().zip(lefts).enumerate() {
+            let (Some(view), Some(old)) = (self.tabs.get(i), before.tabs.get(i)) else {
+                continue;
+            };
+            let (now, was) = (tab.state, old.state);
+            if now.pill != was.pill {
+                scalar(&view.pill.cast()?, now.pill, fade)?;
+            }
+            if now.ink != was.ink {
+                scalar(&view.icon.visual.cast()?, now.ink, fade)?;
+            }
+            view.mark.SetIsVisible(now.current)?;
+            vector3(
+                &view.container.cast()?,
+                "Offset",
+                point(px(left), px(style.top)),
+            )?;
+            if now.expanded != was.expanded {
+                let width = px(tab.widths[usize::from(now.expanded)]);
+                let shown = if now.expanded { 1.0 } else { 0.0 };
+                vector2(
+                    &view.pill_shape.cast()?,
+                    "Size",
+                    Vector2 {
+                        X: width,
+                        Y: height,
+                    },
+                )?;
+                vector2(
+                    &view.clip_shape.cast()?,
+                    "Size",
+                    Vector2 {
+                        X: width,
+                        Y: height,
+                    },
+                )?;
+                vector2(
+                    &view.cursor_shape.cast()?,
+                    "Size",
+                    Vector2 {
+                        X: width - line,
+                        Y: height - line,
+                    },
+                )?;
+                scalar(&view.label.visual.cast()?, shown, moves)?;
+                scalar(&view.cursor.cast()?, shown, moves)?;
+                let [mx, my, mw] = tab.marks[usize::from(now.expanded)];
+                vector2(
+                    &view.mark.cast()?,
+                    "Size",
+                    Vector2 {
+                        X: px(mw),
+                        Y: px(style.mark_height).max(1.0),
+                    },
+                )?;
+                vector3(&view.mark.cast()?, "Offset", point(px(mx), px(my)))?;
+            }
+        }
+        Ok(())
+    }
+}

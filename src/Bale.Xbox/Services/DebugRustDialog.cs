@@ -5,12 +5,12 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll's dialog slot (ABI 26): a modal dialog drawn in Rust beside whatever page is open, Rust or XAML.
+/// bale_ui.dll's dialog slot (ABI 27): a modal dialog drawn in Rust beside whatever page is open, Rust or XAML.
 /// One per thread; a newer one ends the older. UI thread only.
 /// </summary>
 internal sealed unsafe partial class DebugRustDialog : IDisposable
 {
-    private const uint ExpectedAbi = 26;
+    private const uint ExpectedAbi = 27;
     private const string Library = "bale_ui.dll";
 
     internal enum EventKind { Focus = 1, Choose = 2 }

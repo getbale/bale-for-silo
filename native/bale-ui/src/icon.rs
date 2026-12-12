@@ -8,6 +8,7 @@ pub const STROKE: f32 = 2.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     ArrowLeftRight,
+    BookHeadphones,
     Calendar,
     CalendarDays,
     CalendarX,
@@ -20,8 +21,10 @@ pub enum Icon {
     GripVertical,
     House,
     Info,
+    Layers,
     Lock,
     LogOut,
+    Music,
     Pencil,
     Play,
     Plus,
@@ -44,6 +47,9 @@ impl Icon {
         }
         match self {
             Self::ArrowLeftRight => lucide!("arrow-left-right"),
+            Self::BookHeadphones => lucide!("book-headphones"),
+            Self::Layers => lucide!("layers"),
+            Self::Music => lucide!("music"),
             Self::Calendar => lucide!("calendar"),
             Self::CalendarDays => lucide!("calendar-days"),
             Self::CalendarX => lucide!("calendar-x"),
@@ -436,6 +442,9 @@ mod tests {
             (Icon::Info, 3, 4),
             (Icon::GripVertical, 6, 12),
             (Icon::ChevronsUpDown, 2, 4),
+            (Icon::Music, 3, 7),
+            (Icon::BookHeadphones, 4, 16),
+            (Icon::Layers, 3, 13),
         ] {
             let read = icon.figures();
             let count: usize = read.iter().map(|f| f.segments.len()).sum();

@@ -1,0 +1,197 @@
+#if DEBUG_SERVER
+using System.Text;
+using System.Text.Json;
+using Bale.Core.Layout;
+using Bale.Xbox.Services;
+using Bale.Xbox.Views;
+using Windows.Foundation;
+using Windows.Graphics.Display;
+using Windows.UI.Text;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Hosting;
+using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
+
+namespace Bale.Xbox;
+
+/// <summary>
+/// The debug switch `rust-shell`, round A: native/bale-ui draws the top bar's wordmark and tabs (pills, icons, the
+/// focused tab's label and cursor, the current tab's mark) in a host inside TopBar, so the bar's own visibility and
+/// fades apply. The XAML wordmark and tabs stay laid out, invisible, and keep focus, keys, routes, the dwell and the
+/// Library/For You/profile menus anchored to them; the avatar stays XAML. Each UpdateTopBarFocus sends the tabs'
+/// states (TopBarTabState, the same rule as XAML) and Rust animates the change: nothing is sent or drawn per frame.
+/// </summary>
+public sealed partial class ShellPage
+{
+    private Border? _rustBarHost;
+    private DebugRustBar? _rustBar;
+    private readonly Dictionary<string, double> _rustLabelWidths = new(StringComparer.Ordinal);
+
+    private static float RustBarScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
+
+    /// <summary>UpdateTopBarFocus' last step: the Rust bar opened or closed as the switch is, and sent the states now.</summary>
+    private void SyncRustBar()
+    {
+        if (!DebugRustShell.Enabled)
+        {
+            CloseRustBar();
+            return;
+        }
+        if (TopBar.ActualWidth < 1 || TopBar.ActualHeight < 1 || _tabs.Count == 0) return;
+        if (_rustBar is not { IsOpen: true })
+        {
+            if (_rustBarHost is null)
+            {
+                _rustBarHost = new Border { IsHitTestVisible = false };
+                _rustBarHost.SizeChanged += (_, e) => _rustBar?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, RustBarScale);
+                // Under the XAML avatar, over nothing else of the bar's.
+                TopBar.Children.Insert(0, _rustBarHost);
+                Grid.SetColumnSpan(_rustBarHost, Math.Max(1, TopBar.ColumnDefinitions.Count));
+                return; // Laid out on the next pass; UpdateTopBarFocus comes again with focus changes and LayoutUpdated.
+            }
+            if (_rustBarHost.ActualWidth < 1) return;
+            var compositor = Window.Current.Compositor;
+            var container = compositor.CreateContainerVisual();
+            _rustBar = DebugRustBar.Open(compositor, container, (float)_rustBarHost.ActualWidth, (float)_rustBarHost.ActualHeight, RustBarScale);
+            if (_rustBar is null) return;
+            ElementCompositionPreview.SetElementChildVisual(_rustBarHost, container);
+        }
+        SetXamlBarShown(false);
+        _rustBar.Set(RustBarJson(_rustBarHost!));
+        var focusedTab = _tabs.FindIndex(t => ButtonFor(t) is { } b && b.FocusState != FocusState.Unfocused);
+        _rustBar.Tabs = $"{_tabs.Count}, focused {(focusedTab < 0 ? "none" : $"{focusedTab} {_tabs[focusedTab].Title}")}";
+    }
+
+    private void CloseRustBar()
+    {
+        if (_rustBar is null && _rustBarHost is null) return;
+        _rustBar?.Dispose();
+        _rustBar = null;
+        if (_rustBarHost is not null) ElementCompositionPreview.SetElementChildVisual(_rustBarHost, null);
+        SetXamlBarShown(true);
+    }
+
+    private void SetXamlBarShown(bool shown)
+    {
+        if (Wordmark.Parent is UIElement wordmark) wordmark.Opacity = shown ? 1 : 0;
+        Tabs.Opacity = shown ? 1 : 0;
+    }
+
+    private static string RustIcon(TopBarTab destination) => destination switch
+    {
+        TopBarTab.Search => "search",
+        TopBarTab.Home => "house",
+        TopBarTab.Movies => "film",
+        TopBarTab.Series => "tv",
+        TopBarTab.Music => "music",
+        TopBarTab.Audiobooks => "book-headphones",
+        TopBarTab.Mixed => "layers",
+        TopBarTab.ForYou => "sparkles",
+        _ => "calendar",
+    };
+
+    /// <summary>A label's advance as TopBarChrome measures it (Inter, body size, regular).</summary>
+    private double RustLabelWidth(string title)
+    {
+        if (_rustLabelWidths.TryGetValue(title, out var width)) return width;
+        var text = new TextBlock { Text = title, FontFamily = LayoutV2.Inter, FontSize = LayoutV2.Tokens.Body.Size, FontWeight = FontWeights.Normal };
+        text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return _rustLabelWidths[title] = text.DesiredSize.Width;
+    }
+
+    private static uint Rgb(uint argb) => argb & 0xFFFFFF;
+
+    private string RustBarJson(UIElement host)
+    {
+        var tokens = LayoutV2.Tokens;
+        var focused = FocusManager.GetFocusedElement() as DependencyObject;
+        var probe = new TextBlock { Text = "Ag", FontFamily = LayoutV2.Inter, FontSize = tokens.Body.Size };
+        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var labelLine = probe.DesiredSize.Height;
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteStartObject("wordmark");
+            var mark = Wordmark.TransformToVisual(host).TransformBounds(new Rect(0, 0, Wordmark.ActualWidth, Wordmark.ActualHeight));
+            json.WriteStartArray("rect");
+            foreach (var v in new[] { mark.X, mark.Y, mark.Width, mark.Height }) json.WriteNumberValue(Math.Round(v, 2));
+            json.WriteEndArray();
+            json.WriteString("text", Wordmark.Text);
+            json.WriteNumber("size", Wordmark.FontSize);
+            json.WriteNumber("line", Math.Round(Wordmark.ActualHeight, 2));
+            json.WriteNumber("spacing", Math.Round(Wordmark.CharacterSpacing / 1000.0 * Wordmark.FontSize, 3));
+            json.WriteNumber("color", LayoutColors.TopBarWordmark);
+            json.WriteEndObject();
+
+            json.WriteStartObject("style");
+            var bar = TopBar.TransformToVisual(host).TransformBounds(new Rect(0, 0, TopBar.ActualWidth, TopBar.ActualHeight));
+            // Tabs is centred in TopBar, vertically and across.
+            json.WriteNumber("center", Math.Round(bar.X + bar.Width / 2, 2));
+            json.WriteNumber("top", Math.Round(bar.Y + (bar.Height - tokens.TopBarHeight) / 2, 2));
+            json.WriteNumber("height", tokens.TopBarHeight);
+            json.WriteNumber("gap", tokens.GapSmall);
+            json.WriteNumber("icon", tokens.TopBarIconSize);
+            json.WriteNumber("icon_inset", TopBarLayout.IconInset(tokens));
+            json.WriteNumber("label_left", TopBarLayout.LabelLeft(tokens));
+            // As TopBarChrome: lifted like every button label.
+            json.WriteNumber("label_top", Math.Round((tokens.TopBarHeight - labelLine - tokens.ButtonLabelMarginBottom) / 2, 2));
+            json.WriteNumber("label_line", Math.Round(labelLine, 2));
+            json.WriteNumber("label_size", tokens.Body.Size);
+            json.WriteNumber("label_color", LayoutColors.TopBarLabel);
+            json.WriteNumber("pill_color", LayoutColors.TopBarPill);
+            json.WriteNumber("cursor_color", LayoutColors.TopBarCursor);
+            json.WriteNumber("cursor_width", tokens.TopBarCursor);
+            var accent = _topBarMark.Color;
+            json.WriteNumber("mark_color", (uint)accent.A << 24 | (uint)accent.R << 16 | (uint)accent.G << 8 | accent.B);
+            json.WriteNumber("mark_height", tokens.TopBarMarkHeight);
+            json.WriteNumber("fade_ms", LayoutTokens.TopBarFadeMilliseconds);
+            json.WriteNumber("move_ms", TopBarLayout.FocusMilliseconds);
+            json.WriteEndObject();
+
+            json.WriteStartArray("shade");
+            foreach (var v in new double[] { Rgb(LayoutColors.ArtworkTextShadow), LayoutColors.ArtworkTextShadowOpacity, tokens.ArtworkTextShadowBlur, tokens.ArtworkTextShadowOffsetY })
+                json.WriteNumberValue(v);
+            json.WriteEndArray();
+            json.WriteStartArray("wordmark_shade");
+            foreach (var v in new double[] { Rgb(LayoutColors.TopBarWordmarkShadow), LayoutColors.TopBarWordmarkShadowOpacity, tokens.TopBarWordmarkShadowBlur, 0 })
+                json.WriteNumberValue(v);
+            json.WriteEndArray();
+
+            json.WriteStartArray("tabs");
+            foreach (var item in _tabs)
+            {
+                var label = RustLabelWidth(item.Title);
+                var state = ResolveTopBarTab(item, focused);
+                json.WriteStartObject();
+                json.WriteString("icon", RustIcon(item.Destination));
+                json.WriteString("title", item.Title);
+                json.WriteStartArray("widths");
+                json.WriteNumberValue(Math.Round(TopBarLayout.Width(tokens, false, label), 2));
+                json.WriteNumberValue(Math.Round(TopBarLayout.Width(tokens, true, label), 2));
+                json.WriteEndArray();
+                json.WriteStartArray("marks");
+                foreach (var expanded in new[] { false, true })
+                {
+                    var m = TopBarLayout.Mark(tokens, expanded, label);
+                    json.WriteStartArray();
+                    json.WriteNumberValue(Math.Round(m.X, 2));
+                    json.WriteNumberValue(Math.Round(m.Y, 2));
+                    json.WriteNumberValue(Math.Round(m.Width, 2));
+                    json.WriteEndArray();
+                }
+                json.WriteEndArray();
+                json.WriteBoolean("current", state.Current);
+                json.WriteBoolean("expanded", state.Expanded);
+                json.WriteNumber("pill", state.PillOpacity);
+                json.WriteNumber("ink", state.IconOpacity);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+}
+#endif

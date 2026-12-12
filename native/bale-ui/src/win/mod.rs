@@ -29,6 +29,7 @@ pub mod signin;
 mod slot;
 mod system;
 mod text;
+pub mod topbar;
 
 pub use pictures::workers as picture_workers;
 pub use system::{

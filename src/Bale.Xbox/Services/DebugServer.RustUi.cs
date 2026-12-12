@@ -73,6 +73,17 @@ internal sealed partial class DebugServer
         return ("200 OK", "rust-dialogs: " + (DebugRustDialogs.Enabled ? "on" : "off") + "\n" + failure + body + "\n");
     }
 
+    private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?mode={on|off}\n";
+
+    private static (string Status, string Body) RustShellStats()
+    {
+        var failure = DebugRustBar.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        return ("200 OK", "rust-shell: " + (DebugRustShell.Enabled ? "on" : "off") + "\n" + failure
+            + "bar open: " + (DebugRustBar.Current is { IsOpen: true } bar
+                ? $"yes\nbar size: {bar.Size.Width:0.#}x{bar.Size.Height:0.#} epx at scale {bar.Size.Scale:0.##}\ntabs: {bar.Tabs}"
+                : "no") + "\n");
+    }
+
     private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections or POST /rust-home-sections?mode={on|off}\n";
 
     private static async Task<(string Status, string Body)> RustHomeSectionsStatsAsync()

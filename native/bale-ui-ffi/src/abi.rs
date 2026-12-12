@@ -86,7 +86,10 @@ use crate::{Reply, reply};
 #[path = "dialog_abi.rs"]
 mod dialog_abi;
 
-const ABI_VERSION: u32 = 26;
+#[path = "bar_abi.rs"]
+mod bar_abi;
+
+const ABI_VERSION: u32 = 27;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;

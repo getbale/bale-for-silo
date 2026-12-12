@@ -83,6 +83,7 @@
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [on|off|stats]  the top bar's Search drawn by native/bale-ui around a XAML text field (kept across starts, off by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [on|off|stats]  the Calendar's header and day grid drawn by native/bale-ui; picker, filter menu, data and every action stay C# (kept across starts, off by default); stats (default): as rust-search
+#   scripts/bale-debug.sh rust-shell [on|off|stats]    the shell's top bar (wordmark, tabs) drawn by native/bale-ui; focus, keys, routes, menus and the avatar stay XAML (kept across starts, off by default, applies when the shell next shows); stats (default): the switch and whether the bar is open
 #   scripts/bale-debug.sh rust-dialogs [on|off|stats]  plain dialogs (Sign out, Leave Bale?, other confirmations) drawn by native/bale-ui over any page; buttons' actions, Back and focus boundary stay C# (kept across starts, off by default, applies to the next dialog); stats (default): the switch and the open dialog's JSON
 #   scripts/bale-debug.sh rust-home-sections [on|off|stats]  Customize Home's title, pills, row cards and hint drawn by native/bale-ui; editor, panels, reset prompt, saving and every action stay C# (kept across starts, off by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-requests [on|off|stats]  the Requests page's marquee, rows and states drawn by native/bale-ui; art, tint, toast, action dialog, data and every action stay C# (kept across starts, off by default); stats (default): as rust-search
@@ -963,6 +964,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/rust-dialogs"
     else
       curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-dialogs?mode=$2"
+    fi
+    ;;
+  rust-shell)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-shell [on|off|stats]' >&2
+      exit 2
+    fi
+    if [[ "${2-stats}" == stats ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/rust-shell"
+    else
+      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-shell?mode=$2"
     fi
     ;;
   rust-home-sections)
