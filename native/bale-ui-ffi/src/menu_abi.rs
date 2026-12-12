@@ -8,8 +8,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use serde_json::Value;
+use ui::icon::Icon;
 use ui::log;
-use ui::win::profilemenu::{self, Content, Label, MenuView, Row};
+use ui::profile_menu::{Row, Style};
+use ui::win::profilemenu::{self, Content, MenuView};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
@@ -193,9 +195,8 @@ pub extern "C" fn bale_ui_menu_close(handle: u64) -> i32 {
     })
 }
 
-/// `{"surface": [x, y, w, h], "radius", "color", "name": label, "server": label, "rows": [{"icon", "icon_rect":
-/// [x, y, side, side], "icon_color", "pill_rect": [x, y, w, h], "pill_radius", "pill", "focused", "label": label}]}`
-/// with `label` = `{"text", "rect": [x, y, w, line], "size", "color", "semibold", "right"}`, in epx and ARGB.
+/// `{"style": {tokens and colours, see `Style`; "shadow": [color, opacity, blur, y]}, "name", "server", "initial",
+/// "rows": [{"label", "icon", "destructive"}], "focus": row | null}`, in epx and ARGB.
 fn parse_menu(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
     let num = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map_or(0.0, |n| n as f32);
@@ -205,52 +206,79 @@ fn parse_menu(json: &str) -> Option<Content> {
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(0)
     };
-    let four = |v: &Value, key: &str| -> [f32; 4] {
-        let list: Vec<f32> = v
-            .get(key)
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(Value::as_f64)
-                    .map(|n| n as f32)
-                    .collect()
-            })
-            .unwrap_or_default();
-        std::array::from_fn(|i| list.get(i).copied().unwrap_or(0.0))
-    };
     let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let label = |v: Option<&Value>| -> Label {
-        v.map(|v| Label {
-            text: text(v, "text"),
-            rect: four(v, "rect"),
-            size: num(v, "size"),
-            color: argb(v, "color"),
-            semibold: v.get("semibold").and_then(Value::as_bool).unwrap_or(false),
-            right: num(v, "right"),
-        })
-        .unwrap_or_default()
+    let st = value.get("style")?;
+    let shadow = st.get("shadow").and_then(Value::as_array);
+    let at = |i: usize| {
+        shadow
+            .and_then(|a| a.get(i))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+    };
+    let style = Style {
+        width: num(st, "width"),
+        padding: num(st, "padding"),
+        radius: num(st, "radius"),
+        surface: argb(st, "surface"),
+        header_height: num(st, "header_height"),
+        header_side: num(st, "header_side"),
+        header_bottom: num(st, "header_bottom"),
+        avatar: num(st, "avatar"),
+        avatar_fill: argb(st, "avatar_fill"),
+        initial_color: argb(st, "initial_color"),
+        gap: num(st, "gap"),
+        row_height: num(st, "row_height"),
+        row_radius: num(st, "row_radius"),
+        row_side: num(st, "row_side"),
+        icon: num(st, "icon"),
+        body_size: num(st, "body_size"),
+        body_line: num(st, "body_line"),
+        caption_size: num(st, "caption_size"),
+        caption_line: num(st, "caption_line"),
+        label_line: num(st, "label_line"),
+        label_bottom: num(st, "label_bottom"),
+        name_color: argb(st, "name_color"),
+        caption_color: argb(st, "caption_color"),
+        text: argb(st, "text"),
+        focused_text: argb(st, "focused_text"),
+        destructive: argb(st, "destructive"),
+        destructive_focused: argb(st, "destructive_focused"),
+        pill: argb(st, "pill"),
+        shadow: (at(0) as u32, at(1) as f32, at(2) as f32, at(3) as f32),
     };
     let rows = value
         .get("rows")?
         .as_array()?
         .iter()
-        .map(|r| Row {
-            icon: text(r, "icon"),
-            icon_rect: four(r, "icon_rect"),
-            icon_color: argb(r, "icon_color"),
-            pill_rect: four(r, "pill_rect"),
-            pill_radius: num(r, "pill_radius"),
-            pill: argb(r, "pill"),
-            label: label(r.get("label")),
-            focused: r.get("focused").and_then(Value::as_bool).unwrap_or(false),
+        .map(|r| {
+            Some(Row {
+                label: text(r, "label"),
+                icon: match r.get("icon")?.as_str()? {
+                    "history" => Icon::History,
+                    "inbox" => Icon::Inbox,
+                    "settings" => Icon::Settings,
+                    "users" => Icon::Users,
+                    "user-plus" => Icon::UserPlus,
+                    "arrow-left-right" => Icon::ArrowLeftRight,
+                    "log-out" => Icon::LogOut,
+                    _ => return None,
+                },
+                destructive: r
+                    .get("destructive")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            })
         })
-        .collect();
+        .collect::<Option<Vec<_>>>()?;
     Some(Content {
-        surface: four(&value, "surface"),
-        radius: num(&value, "radius"),
-        color: argb(&value, "color"),
-        name: label(value.get("name")),
-        server: label(value.get("server")),
+        style,
+        name: text(&value, "name"),
+        server: text(&value, "server"),
+        initial: text(&value, "initial"),
+        focus: value
+            .get("focus")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok()),
         rows,
     })
 }
@@ -262,17 +290,15 @@ mod tests {
     #[test]
     fn parses_a_menu() {
         let menu = parse_menu(
-            r#"{"surface": [0, 0, 200, 180], "radius": 12, "color": 4280000000,
-                "name": {"text": "Bale Test", "rect": [40, 10, 60, 14], "size": 12, "color": 4294967295, "semibold": true},
-                "rows": [{"icon": "history", "icon_rect": [16, 50, 14, 14], "icon_color": 4278190080,
-                          "pill_rect": [8, 44, 184, 26], "pill_radius": 13, "pill": 4294967295, "focused": true,
-                          "label": {"text": "History", "rect": [36, 50, 40, 14], "size": 12, "color": 4278190080}}]}"#,
+            r#"{"style": {"width": 140, "row_height": 20, "pill": 4294967295, "shadow": [4278190080, 0.5, 16, 4]},
+                "name": "Bale Test", "server": "demo", "initial": "B", "focus": 1,
+                "rows": [{"label": "History", "icon": "history"}, {"label": "Sign out", "icon": "log-out", "destructive": true}]}"#,
         )
         .expect("menu");
-        assert_eq!(menu.rows.len(), 1);
-        assert!(menu.rows[0].focused && menu.name.semibold);
-        assert_eq!(menu.rows[0].pill_rect[2], 184.0);
-        assert!(menu.server.text.is_empty());
-        assert!(parse_menu(r#"{"surface": []}"#).is_none());
+        assert_eq!(menu.rows.len(), 2);
+        assert!(menu.rows[1].destructive && menu.focus == Some(1));
+        assert_eq!(menu.style.shadow.1, 0.5);
+        assert!(parse_menu(r#"{"style": {}, "rows": [{"label": "x", "icon": "star"}]}"#).is_none());
+        assert!(parse_menu(r#"{"rows": []}"#).is_none());
     }
 }
