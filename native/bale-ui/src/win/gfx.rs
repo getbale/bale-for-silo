@@ -256,42 +256,26 @@ impl Graphics {
         })
     }
 
-    /// Puts `drawn` under drop shadows of its own shape, the first nearest (text on artwork, tokens
-    /// artwork_text_shadow; the hero title's own): its picture moves into a layer per shadow.
-    pub fn shadowed(&self, drawn: &Drawn, shades: &[Shade]) -> Result<()> {
-        let size = drawn.visual.Size()?;
-        let inner = self.compositor.CreateSpriteVisual()?;
-        inner.SetSize(size)?;
-        inner.SetBrush(&drawn.visual.Brush()?)?;
-        drawn.visual.SetBrush(
-            &self
-                .compositor
-                .CreateColorBrushWithColor(Color::default())?,
-        )?;
-        let mut child: Visual = inner.cast()?;
-        for shade in shades {
-            let shadow = self.compositor.CreateDropShadow()?;
-            shadow.SetBlurRadius(shade.blur)?;
-            shadow.SetOffset(Vector3 {
-                X: 0.0,
-                Y: shade.y,
-                Z: 0.0,
-            })?;
-            let [_, r, g, b] = shade.color.to_be_bytes();
-            shadow.SetColor(Color {
-                A: 255,
-                R: r,
-                G: g,
-                B: b,
-            })?;
-            shadow.SetOpacity(shade.opacity)?;
-            let layer = self.compositor.CreateLayerVisual()?;
-            layer.SetSize(size)?;
-            layer.SetShadow(&shadow)?;
-            layer.Children()?.InsertAtTop(&child)?;
-            child = layer.cast()?;
-        }
-        drawn.visual.Children()?.InsertAtTop(&child)
+    /// Gives `drawn` a drop shadow of its own glyphs (the surface's alpha as the shadow's mask), drawn under it:
+    /// text on artwork, the hero title. One shadow, no extra layers.
+    pub fn shadowed(&self, drawn: &Drawn, shade: &Shade) -> Result<()> {
+        let shadow = self.compositor.CreateDropShadow()?;
+        shadow.SetBlurRadius(shade.blur)?;
+        shadow.SetOffset(Vector3 {
+            X: 0.0,
+            Y: shade.y,
+            Z: 0.0,
+        })?;
+        let [_, r, g, b] = shade.color.to_be_bytes();
+        shadow.SetColor(Color {
+            A: 255,
+            R: r,
+            G: g,
+            B: b,
+        })?;
+        shadow.SetOpacity(shade.opacity)?;
+        shadow.SetMask(&drawn.visual.Brush()?)?;
+        drawn.visual.SetShadow(&shadow)
     }
 
     /// A rounded box `width` x `height` pixels in `fill`, with an outline `line` thick in `outline` inside its edge
