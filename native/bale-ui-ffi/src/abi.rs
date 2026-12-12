@@ -16,7 +16,7 @@ use ui::landing::Move as LandingMove;
 use ui::log;
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
-    Section as DetailSection, SectionCard, SectionShape, State as DetailState,
+    Section as DetailSection, SectionCard, SectionShape, State as DetailState, TitleArtKeys,
 };
 use ui::win::grid::{
     self, Control, Event, GridView, Header, Item, Letters, More, State as GridState,
@@ -1263,6 +1263,15 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                             .get("season")
                             .and_then(Value::as_u64)
                             .map(|s| s as usize),
+                        title_art: card.get("title_art").and_then(|art| {
+                            Some(TitleArtKeys {
+                                logo: art.get("logo")?.as_str()?.to_owned(),
+                                background: art
+                                    .get("background")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_owned),
+                            })
+                        }),
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;

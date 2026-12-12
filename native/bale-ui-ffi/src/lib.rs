@@ -102,7 +102,8 @@
 //!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"title", "count"
 //!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [grid items, cast cards with "role"],
 //!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards), "tabs": [{"name", "count",
-//!   "watched" (0 to 1)}] (the episodes' season tabs, in place of the heading; a card's "season" is its tab),
+//!   "watched" (0 to 1)}] (the episodes' season tabs, in place of the heading; a card's "season" is its tab; a card
+//!   with no "picture" may have "title_art": {"logo", "background" (or none)}, the logo over the background blurred),
 //!   "selected" (the selected tab), "remember" (the card the rail rests on)}]}`. Focus on a tab is told as
 //!   first -4, second the tab. Focus
 //!   goes to card (`section`, `column`) when both are 0 or more, else stays where it was (first: the action row).

@@ -22,6 +22,15 @@ pub struct SectionCard {
     pub role: String,
     /// An episode's season: its index among the section's tabs.
     pub season: Option<usize>,
+    /// With no `picture`: the series' logo centred over its wide art or poster (ui-components.md "Wide card art").
+    pub title_art: Option<TitleArtKeys>,
+}
+
+/// The host's keys of a title-art card: the logo, and the background blurred under it (none: the rest fill).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TitleArtKeys {
+    pub logo: String,
+    pub background: Option<String>,
 }
 
 /// A season tab (ui-components B.4 Season tabs): its name, the count shown while it has focus ("8 episodes",

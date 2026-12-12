@@ -16,11 +16,20 @@ public sealed record RustDetailAction(string Kind, string Label, string? Detail 
 /// <param name="Shape">cast, poster, wide or facts.</param>
 /// <param name="Roles">A cast card's role under its name, by card; empty for other shapes.</param>
 /// <param name="Facts">The facts block's rows (shape facts; no cards): one focus stop.</param>
+/// <summary>A title-art card's keys: the logo, and the background blurred under it (null: the card's rest fill).</summary>
+public sealed record RustTitleArt(string Logo, string? Background);
+
 public sealed record RustDetailSection(string Title, string? Count, string Shape, IReadOnlyList<RustGridItem> Cards,
     IReadOnlyList<string> Roles, IReadOnlyList<DetailFact>? Facts = null)
 {
     /// <summary>Its focus stops: the cards, or the facts block as one.</summary>
     public int Stops => Shape == "facts" ? (Facts is { Count: > 0 } ? 1 : 0) : Cards.Count;
+
+    /// <summary>
+    /// Each card's title art when it has no picture (the episodes): the series' logo over its wide art or poster
+    /// (ui-components.md "Wide card art"); null entries, or empty, for none.
+    /// </summary>
+    public IReadOnlyList<RustTitleArt?> TitleArt { get; init; } = [];
 
     /// <summary>The episodes' season tabs (in place of the heading); empty for other sections.</summary>
     public IReadOnlyList<RustSeasonTab> Tabs { get; init; } = [];
@@ -148,7 +157,7 @@ public static class RustDetailItems
     /// <summary>
     /// The episode rail (PM-Series-3): the loaded seasons' episodes back to back, each card's caption as DetailPage's
     /// LayoutV2 EpisodeView ("3  Title", "3–4  Title" for a folded file), its art the still (EpisodeCard.RailArtwork's
-    /// spoiler rule), else the series' wide art.
+    /// spoiler rule), else title art (the series' logo over its blurred wide art or poster), else the series' wide art.
     /// </summary>
     public static RustDetailSection Episodes(IReadOnlyList<RustSeasonTab> tabs, IReadOnlyList<(int Season, EpisodeCard Episode)> episodes,
         int selected, int? remember, ItemDetail series, bool showTitleArt, EpisodeImagePreference images)
@@ -160,18 +169,33 @@ public static class RustDetailItems
                 ? $"{episode.EpisodeNumber}{(episode.LastEpisodeNumber > episode.EpisodeNumber ? $"\u2013{episode.LastEpisodeNumber}" : "")}  {episode.Title}"
                 : episode.Caption;
             var art = episode.RailArtwork(series, showTitleArt, images);
-            var picture = art is { Kind: CalendarArtwork.ArtKind.Still } still ? still.Url : series.EpisodeRailBackdropUrl;
+            var picture = art switch
+            {
+                { Kind: CalendarArtwork.ArtKind.Still } still => still.Url,
+                { Kind: CalendarArtwork.ArtKind.Logo } => null,
+                _ => series.EpisodeRailBackdropUrl,
+            };
             return new RustGridItem(episode.ContentId, caption, caption, picture?.ToString(), episode.Progress, episode.Played, null,
                 Array.Empty<RustGridBadge>());
         }).ToList();
+        var titleArt = episodes.Select(entry => TitleArt(entry.Episode.RailArtwork(series, showTitleArt, images))).ToList();
         return new RustDetailSection("Episodes", null, "wide", cards, Array.Empty<string>())
         {
             Tabs = tabs,
             Seasons = episodes.Select(entry => entry.Season).ToList(),
+            TitleArt = titleArt,
             Selected = selected,
             Remember = remember,
         };
     }
+
+    /// <summary>
+    /// Steps 2–4 of the episode rail's art: the logo over the series' wide art, else over its poster, else on the rest
+    /// fill; null for a still or no title art.
+    /// </summary>
+    internal static RustTitleArt? TitleArt(CalendarArtwork.CardArt? art) => art is { Kind: CalendarArtwork.ArtKind.Logo } logo
+        ? new(logo.Url.ToString(), (logo.WideBackgroundUrl ?? logo.PosterUrl)?.ToString())
+        : null;
 
     private static string Count(int count) => count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 
@@ -220,6 +244,13 @@ public static class RustDetailItems
                     RustGridItems.WriteItem(json, section.Cards[i]);
                     if (i < section.Roles.Count) json.WriteString("role", section.Roles[i]);
                     if (i < section.Seasons.Count) json.WriteNumber("season", section.Seasons[i]);
+                    if (i < section.TitleArt.Count && section.TitleArt[i] is { } art)
+                    {
+                        json.WriteStartObject("title_art");
+                        json.WriteString("logo", art.Logo);
+                        if (art.Background is { } background) json.WriteString("background", background);
+                        json.WriteEndObject();
+                    }
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();

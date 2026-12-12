@@ -7,6 +7,7 @@
 //! and frees everything on close. Shared between them: `card` (badges, status) with `win::card`, and `win::slot`.
 
 pub mod access;
+pub mod art;
 pub mod card;
 pub mod detail;
 pub mod detail_page;

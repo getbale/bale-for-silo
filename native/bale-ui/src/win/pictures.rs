@@ -15,6 +15,7 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
 };
 
+use crate::art::{self, Image, TitleArtLook, logo_box};
 use crate::log;
 use crate::queue::Queue;
 
@@ -52,6 +53,8 @@ struct Job {
     width: u32,
     height: u32,
     fit: Fit,
+    /// A title-art card (ui-components.md "Wide card art"): `path` is the logo, this the background and the look.
+    title_art: Option<(Option<PathBuf>, TitleArtLook)>,
 }
 
 type Finished = (u64, Result<Pixels, String>);
@@ -99,13 +102,38 @@ impl Loader {
         fit: Fit,
         priority: u32,
     ) -> u64 {
-        self.next += 1;
         let job = Job {
             path: path.to_owned(),
             width,
             height,
             fit,
+            title_art: None,
         };
+        self.push(job, priority)
+    }
+
+    /// Asks for a title-art card `width` x `height`: `logo` centred over `background` (blurred and dimmed), or over
+    /// nothing, as `look` says.
+    pub fn request_title_art(
+        &mut self,
+        background: Option<&Path>,
+        logo: &Path,
+        (width, height): (u32, u32),
+        look: TitleArtLook,
+        priority: u32,
+    ) -> u64 {
+        let job = Job {
+            path: logo.to_owned(),
+            width,
+            height,
+            fit: Fit::Inside,
+            title_art: Some((background.map(Path::to_owned), look)),
+        };
+        self.push(job, priority)
+    }
+
+    fn push(&mut self, job: Job, priority: u32) -> u64 {
+        self.next += 1;
         lock(&self.shared.queue).push(self.next, priority, job);
         self.shared.waiting.notify_one();
         self.next
@@ -182,15 +210,63 @@ fn work(shared: &Shared) {
                 }
             }
         };
-        let picture = std::fs::read(&job.path)
-            .map_err(|error| error.to_string())
-            .and_then(|bytes| decode(&factory, &bytes, &job).map_err(|error| error.to_string()));
+        let picture = match &job.title_art {
+            None => load(&factory, &job.path, (job.width, job.height), job.fit),
+            Some((background, look)) => title_art(&factory, &job, background.as_deref(), look),
+        };
         lock(&shared.finished).push_back((id, picture));
         (shared.notify)();
     }
 }
 
-fn decode(factory: &IWICImagingFactory, bytes: &[u8], job: &Job) -> windows_core::Result<Pixels> {
+fn load(
+    factory: &IWICImagingFactory,
+    path: &Path,
+    size: (u32, u32),
+    fit: Fit,
+) -> Result<Pixels, String> {
+    std::fs::read(path)
+        .map_err(|error| error.to_string())
+        .and_then(|bytes| decode(factory, &bytes, size, fit).map_err(|error| error.to_string()))
+}
+
+/// The logo (fitted inside its box) over the background (covering the card) blurred and dimmed; a background that
+/// can't be had leaves the card clear, as one there is none.
+fn title_art(
+    factory: &IWICImagingFactory,
+    job: &Job,
+    background: Option<&Path>,
+    look: &TitleArtLook,
+) -> Result<Pixels, String> {
+    let (width, height) = (job.width as usize, job.height as usize);
+    let image = |pixels: Pixels| Image {
+        width: pixels.width as usize,
+        height: pixels.height as usize,
+        data: pixels.data,
+    };
+    let background = background
+        .and_then(|path| load(factory, path, (job.width, job.height), Fit::Centre).ok())
+        .map(image);
+    let logo = image(load(
+        factory,
+        &job.path,
+        logo_box(look, width, height),
+        Fit::Inside,
+    )?);
+    let card = art::title_art(background, &logo, (width, height), look);
+    Ok(Pixels {
+        width: job.width,
+        height: job.height,
+        data: card.data,
+    })
+}
+
+fn decode(
+    factory: &IWICImagingFactory,
+    bytes: &[u8],
+    (job_width, job_height): (u32, u32),
+    fit: Fit,
+) -> windows_core::Result<Pixels> {
     // SAFETY: `bytes` outlives the stream and everything that reads it (all dropped on return), and `data` is
     // `height` rows of `stride` bytes, as CopyPixels is told.
     unsafe {
@@ -202,15 +278,15 @@ fn decode(factory: &IWICImagingFactory, bytes: &[u8], job: &Job) -> windows_core
         let (mut from_width, mut from_height) = (0, 0);
         frame.GetSize(&mut from_width, &mut from_height)?;
         let (across, down) = (
-            f64::from(job.width) / f64::from(from_width.max(1)),
-            f64::from(job.height) / f64::from(from_height.max(1)),
+            f64::from(job_width) / f64::from(from_width.max(1)),
+            f64::from(job_height) / f64::from(from_height.max(1)),
         );
-        let (scale, width, height) = if job.fit == Fit::Inside {
+        let (scale, width, height) = if fit == Fit::Inside {
             let scale = across.min(down);
             let fitted = |from: u32| ((f64::from(from) * scale).round() as u32).max(1);
             (scale, fitted(from_width), fitted(from_height))
         } else {
-            (across.max(down), job.width, job.height)
+            (across.max(down), job_width, job_height)
         };
         let stride = width * 4;
         let mut data = vec![0; (stride * height) as usize];
@@ -234,7 +310,7 @@ fn decode(factory: &IWICImagingFactory, bytes: &[u8], job: &Job) -> windows_core
             WICBitmapPaletteTypeCustom,
         )?;
         let (spare_x, spare_y) = (scaled_width - width, scaled_height - height);
-        let top_right = job.fit == Fit::TopRight;
+        let top_right = fit == Fit::TopRight;
         let crop = WICRect {
             X: if top_right { spare_x } else { spare_x / 2 } as i32,
             Y: if top_right { 0 } else { spare_y / 2 } as i32,

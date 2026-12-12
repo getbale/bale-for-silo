@@ -142,6 +142,35 @@ public class RustDetailItemsTests
     }
 
     [Fact]
+    public void AStilllessEpisodeGetsTheSeriesLogoOverItsWideArtElsePosterElseRestFill()
+    {
+        var logo = new Uri("https://example.test/logo.png");
+        var wide = new Uri("https://example.test/wide.jpg");
+        var poster = new Uri("https://example.test/poster.jpg");
+        var series = Movie() with { Type = "series", LogoUrl = logo, SeriesPosterUrl = poster, EpisodeRailBackdropUrl = wide };
+        var tabs = RustDetailItems.SeasonTabs([new SeasonChoice(1, "Season 1", 1)]);
+        var episode = new EpisodeCard("e", 1, 1, "T", null, null, null, null, null, false);
+        RustDetailSection Rail(ItemDetail s, bool titleArt = true) =>
+            RustDetailItems.Episodes(tabs, [(0, episode)], 0, null, s, titleArt, EpisodeImagePreference.Unknown);
+
+        var rail = Rail(series);
+        Assert.Null(rail.Cards[0].Picture);
+        Assert.Equal(new RustTitleArt(logo.ToString(), wide.ToString()), rail.TitleArt[0]);
+        using var json = JsonDocument.Parse(RustDetailItems.Json(RustDetailItems.Hero(series, ""), [], [rail], null,
+            CardOverlayPreset.Classic));
+        var art = json.RootElement.GetProperty("sections")[0].GetProperty("cards")[0].GetProperty("title_art");
+        Assert.Equal(logo.ToString(), art.GetProperty("logo").GetString());
+        Assert.Equal(wide.ToString(), art.GetProperty("background").GetString());
+
+        Assert.Equal(poster.ToString(), Rail(series with { EpisodeRailBackdropUrl = null }).TitleArt[0]?.Background);
+        Assert.Null(Rail(series with { EpisodeRailBackdropUrl = null, SeriesPosterUrl = null }).TitleArt[0]?.Background);
+        // Title art off: no logo card, the series' wide art as before.
+        var off = Rail(series, titleArt: false);
+        Assert.Null(off.TitleArt[0]);
+        Assert.Equal(wide.ToString(), off.Cards[0].Picture);
+    }
+
+    [Fact]
     public void ASeriesPlaysItsRememberedEpisode()
     {
         var series = Movie() with { Type = "series" };
