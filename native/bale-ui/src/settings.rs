@@ -201,10 +201,11 @@ pub enum Shown {
 }
 
 impl Settings {
-    /// What shows focus now: with a choice panel open only its option does, the row behind it is drawn at rest.
-    pub fn shown(&self, active: bool, choice: Option<&Choice>) -> Option<Shown> {
-        match (choice, active, self.row) {
-            (Some(choice), _, _) => Some(Shown::Option(choice.index)),
+    /// What shows focus now: with a panel open (a choice, the accent swatches) only its item does, the row behind it
+    /// is drawn at rest.
+    pub fn shown(&self, active: bool, panel: Option<usize>) -> Option<Shown> {
+        match (panel, active, self.row) {
+            (Some(index), _, _) => Some(Shown::Option(index)),
             (None, false, _) => None,
             (None, true, Some(row)) => Some(Shown::Row {
                 category: self.category,
@@ -259,6 +260,46 @@ impl Choice {
     }
 }
 
+/// The accent swatches (ui-pages.md B.2 item 8, Accent colour): a grid of `columns` × `rows`, numbered down each
+/// column (the custom panel's hue by shade, C#'s SettingsAccent.MoveCustom); the strip is one row. Left and Right
+/// move along a row, Up and Down along a column; nothing wraps, and vertical never shifts sideways.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Swatches {
+    pub columns: usize,
+    pub rows: usize,
+    pub index: usize,
+}
+
+impl Swatches {
+    pub fn new(columns: usize, rows: usize, focus: usize) -> Self {
+        Self {
+            columns,
+            rows,
+            index: focus.min((columns * rows).saturating_sub(1)),
+        }
+    }
+
+    pub fn apply(&mut self, action: Action) -> ChoiceMove {
+        let (column, row) = (self.index / self.rows.max(1), self.index % self.rows.max(1));
+        let to = match action {
+            Action::Left if column > 0 => Some((column - 1, row)),
+            Action::Right if column + 1 < self.columns => Some((column + 1, row)),
+            Action::Up if row > 0 => Some((column, row - 1)),
+            Action::Down if row + 1 < self.rows => Some((column, row + 1)),
+            Action::Select => return ChoiceMove::Chosen(self.index),
+            Action::Back => return ChoiceMove::Closed,
+            _ => None,
+        };
+        match to {
+            Some((column, row)) => {
+                self.index = column * self.rows + row;
+                ChoiceMove::Moved
+            }
+            None => ChoiceMove::Nothing,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,8 +322,8 @@ mod tests {
         );
         let choice = Choice::new(4, Some(2));
         // The row behind the panel is drawn at rest; the panel's option alone is focused, page focused or not.
-        assert_eq!(s.shown(true, Some(&choice)), Some(Shown::Option(2)));
-        assert_eq!(s.shown(false, Some(&choice)), Some(Shown::Option(2)));
+        assert_eq!(s.shown(true, Some(choice.index)), Some(Shown::Option(2)));
+        assert_eq!(s.shown(false, Some(choice.index)), Some(Shown::Option(2)));
         // Closed again: focus shows on the same row.
         assert_eq!(
             s.shown(true, None),
@@ -291,6 +332,30 @@ mod tests {
                 row: 1
             })
         );
+    }
+
+    #[test]
+    fn swatches_move_by_hue_and_shade_and_never_wrap() {
+        // The custom panel: 12 hues × 3 shades, focus on the first hue's 500.
+        let mut g = Swatches::new(12, 3, 1);
+        assert_eq!(g.apply(Up), ChoiceMove::Moved);
+        assert_eq!(g.index, 0);
+        assert_eq!(g.apply(Up), ChoiceMove::Nothing);
+        assert_eq!(g.apply(Left), ChoiceMove::Nothing);
+        assert_eq!(g.apply(Right), ChoiceMove::Moved);
+        assert_eq!(g.index, 3);
+        g.apply(Down);
+        g.apply(Down);
+        assert_eq!(g.apply(Down), ChoiceMove::Nothing);
+        assert_eq!(g.index, 5);
+        assert_eq!(g.apply(Select), ChoiceMove::Chosen(5));
+        // The strip: one row; Up and Down do nothing, the ends stay put.
+        let mut strip = Swatches::new(10, 1, 9);
+        assert_eq!(strip.apply(Right), ChoiceMove::Nothing);
+        assert_eq!(strip.apply(Down), ChoiceMove::Nothing);
+        assert_eq!(strip.apply(Left), ChoiceMove::Moved);
+        assert_eq!(strip.index, 8);
+        assert_eq!(strip.apply(Back), ChoiceMove::Closed);
     }
 
     #[test]

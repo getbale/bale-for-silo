@@ -36,6 +36,16 @@ public sealed partial class SettingsPage
         return true;
     }
 
+    /// <summary>The accent chooser in Rust (slice 4): it takes the list's place; a choice comes back as an event.</summary>
+    private bool OpenRustAccent()
+    {
+        if (_rust is not { } rust || _rustHost is not { } host) return false;
+        rust.OpenAccent(RustSettingsRows.AccentJson(ProfileAccent.Override, SettingsTextV2.Accent, SettingsTextV2.ServerAccentHint,
+            SettingsTextV2.Custom, SettingsTextV2.CustomAccent, SettingsTextV2.CustomAccentHint));
+        FocusRetry.Until(this, () => !OwnsSettings || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
+        return true;
+    }
+
     /// <summary>The host's Back: the Rust choice panel closes with nothing changed, as OnBack closes the XAML one.</summary>
     private bool CloseRustChoice()
     {
@@ -247,7 +257,20 @@ public sealed partial class SettingsPage
                 CloseRustChoice();
                 return;
             case DebugRustUi.SettingsEventKind.ChoiceFocus:
+            case DebugRustUi.SettingsEventKind.AccentFocus:
                 _rustHost?.FocusChanged(-1, text);
+                return;
+            case DebugRustUi.SettingsEventKind.AccentChosen:
+                // Server (0) clears the override; then the presets in order. The page repaints when the accent changes.
+                if (first == 0) SaveAccentV2(null);
+                else if (first - 1 < Bale.Core.Layout.SettingsAccent.Presets.Count)
+                    SaveAccentV2(Bale.Core.Layout.SettingsAccent.Presets[first - 1]);
+                return;
+            case DebugRustUi.SettingsEventKind.AccentCustom:
+                if (first >= 0 && first < Bale.Core.Layout.SettingsAccent.Custom.Count)
+                    SaveAccentV2(Bale.Core.Layout.SettingsAccent.Custom[first]);
+                return;
+            case DebugRustUi.SettingsEventKind.AccentClosed:
                 return;
         }
         if (first < 0 || first >= _categoriesV2.Count) return;

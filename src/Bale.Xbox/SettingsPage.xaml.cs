@@ -283,6 +283,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     {
 #if DEBUG_SERVER
         if (CloseRustChoice()) return true;
+        if (_rust?.AccentBack() == true) return true;
 #endif
         if (SignOutPrompt.Dismiss()) return true;
         if (ResetPrompt.Dismiss()) return true;

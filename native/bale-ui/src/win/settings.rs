@@ -13,6 +13,7 @@ use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
+use super::accent::{AccentData, AccentView, Outcome};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::system::{GpuMemory, Memory, UiThread};
@@ -86,6 +87,14 @@ pub enum Event {
     ChoiceFocus { index: usize, name: String },
     /// Back closed the choice panel with nothing changed.
     ChoiceClosed,
+    /// Focus moved to an accent swatch named so.
+    AccentFocus { name: String },
+    /// A strip swatch was chosen (the chooser closed): store it.
+    AccentChosen { index: usize },
+    /// A custom colour was chosen (the panel and the chooser closed): store it.
+    AccentCustom { index: usize },
+    /// Back closed the accent chooser with nothing changed.
+    AccentClosed,
     /// A row was chosen.
     Select { category: usize, row: usize },
     /// Focus moved to a category.
@@ -165,6 +174,8 @@ pub struct SettingsView {
     /// The open choice panel: what it shows, its focus, and its visuals.
     choice: Option<(ChoiceData, Choice)>,
     choice_scene: Option<ChoiceScene>,
+    /// The open accent chooser, and what it was opened with (drawn again after a rebuild).
+    accent: Option<(AccentView, AccentData)>,
 }
 
 /// What a choice panel shows (ui-pages.md B.2 item 8, PM-Settings-2).
@@ -448,12 +459,32 @@ impl SettingsView {
             rebuilding: false,
             choice: None,
             choice_scene: None,
+            accent: None,
         };
         view.build()?;
         Ok(view)
     }
 
     pub fn input(&mut self, action: Action) -> Result<Move> {
+        if let Some((view, _)) = &mut self.accent {
+            match view.input(&self.gfx, &self.root, action)? {
+                Outcome::Nothing => {}
+                Outcome::Focus(name) => self.send(Event::AccentFocus { name }),
+                Outcome::Chosen(index) => {
+                    self.close_accent()?;
+                    self.send(Event::AccentChosen { index });
+                }
+                Outcome::Custom(index) => {
+                    self.close_accent()?;
+                    self.send(Event::AccentCustom { index });
+                }
+                Outcome::Closed => {
+                    self.close_accent()?;
+                    self.send(Event::AccentClosed);
+                }
+            }
+            return Ok(Move::Nothing);
+        }
         if let Some((data, choice)) = &mut self.choice {
             let before = choice.index;
             match choice.apply(action) {
@@ -522,6 +553,74 @@ impl SettingsView {
         self.refresh(false)?;
         self.draw_choice()?;
         self.send(Event::ChoiceFocus { index, name });
+        Ok(())
+    }
+
+    /// Opens the accent chooser in the list's place (ui-pages.md B.2 item 8 Accent colour), focus on the selected
+    /// swatch; the page's row is drawn at rest meanwhile and focus is back on it when the chooser closes.
+    pub fn open_accent(&mut self, data: AccentData) -> Result<()> {
+        self.close_choice()?;
+        self.close_accent()?;
+        if data.swatches.is_empty() {
+            return Ok(());
+        }
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let frame = Frame::new(&layout);
+        let at = (
+            (frame.list_x * scale).round(),
+            (frame.content_top * scale).round(),
+        );
+        let view = AccentView::new(&self.gfx, &self.root, self.window, at, data.clone())?;
+        let name = view.focused_name();
+        self.accent = Some((view, data));
+        self.show_list(false)?;
+        self.refresh(false)?;
+        self.send(Event::AccentFocus { name });
+        Ok(())
+    }
+
+    /// The host's Back: the custom panel closes if it is open, else the chooser; false when neither was open.
+    pub fn accent_back(&mut self) -> Result<bool> {
+        let Some((view, _)) = &mut self.accent else {
+            return Ok(false);
+        };
+        if view.back(&self.gfx, &self.root)? {
+            let name = view.focused_name();
+            self.send(Event::AccentFocus { name });
+            return Ok(true);
+        }
+        self.close_accent()
+    }
+
+    fn close_accent(&mut self) -> Result<bool> {
+        let Some((mut view, _)) = self.accent.take() else {
+            return Ok(false);
+        };
+        view.close(&self.root)?;
+        self.show_list(true)?;
+        self.drawn = None;
+        self.refresh(false)?;
+        self.told = None;
+        self.tell_host();
+        Ok(true)
+    }
+
+    /// The list, its fades and the description show, or give the chooser their place.
+    fn show_list(&mut self, shown: bool) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let opacity = if shown { 1.0 } else { 0.0 };
+        scene.clip.SetOpacity(opacity)?;
+        scene.description.SetOpacity(opacity)?;
+        if shown {
+            animate_list(&self.motion, scene, self.offset, false)?;
+        } else {
+            for fade in &scene.fades {
+                fade.visual.SetOpacity(0.0)?;
+            }
+        }
         Ok(())
     }
 
@@ -828,7 +927,12 @@ impl SettingsView {
         });
         self.drawn = None;
         self.refresh(false)?;
-        self.draw_choice()
+        self.draw_choice()?;
+        // The chooser again on the new scene, from the start.
+        if let Some((_, data)) = self.accent.take() {
+            self.open_accent(data)?;
+        }
+        Ok(())
     }
 
     /// Draws what changed since the last call (categories, lines, focus) and moves the list.
@@ -836,9 +940,13 @@ impl SettingsView {
         let category = self.model.category();
         let row = self.model.row();
         // One focus (PM-Settings-2): while a choice panel is open the page draws its row at rest, under the scrim.
+        let panel = self
+            .choice
+            .as_ref()
+            .map(|(_, choice)| choice.index)
+            .or(self.accent.as_ref().map(|_| 0));
         let active = matches!(
-            self.model
-                .shown(self.active, self.choice.as_ref().map(|(_, choice)| choice)),
+            self.model.shown(self.active, panel),
             Some(Shown::Category(_) | Shown::Row { .. })
         );
         let now = (category, row, active);
@@ -903,7 +1011,7 @@ impl SettingsView {
     }
 
     fn tell_host(&mut self) {
-        if self.choice.is_some() {
+        if self.choice.is_some() || self.accent.is_some() {
             return;
         }
         let now = (self.model.category(), self.model.row());
@@ -1041,6 +1149,9 @@ impl SettingsView {
                     .with("flush", true)
                     .with("ink", true),
             );
+        }
+        if let Some((accent, _)) = &self.accent {
+            accent.trueline(&mut screen, scale);
         }
         if let Some(choice) = &self.choice_scene {
             let [x, y, w, h] = choice.panel;

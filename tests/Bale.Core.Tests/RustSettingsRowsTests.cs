@@ -83,6 +83,32 @@ public sealed class RustSettingsRowsTests
     }
 
     [Fact]
+    public void TheAccentChooserHasServerThePresetsAndCustom()
+    {
+        using var json = JsonDocument.Parse(RustSettingsRows.AccentJson("#10B981", "Accent colour", "Server", "Custom", "Custom accent", "h"));
+        var root = json.RootElement;
+        var swatches = root.GetProperty("swatches").EnumerateArray().ToList();
+        Assert.Equal(10, swatches.Count);
+        Assert.Equal("server", swatches[0].GetProperty("paint").GetString());
+        Assert.Equal(0xFF4F46E5u, swatches[1].GetProperty("paint").GetUInt32());
+        Assert.Equal("wheel", swatches[9].GetProperty("paint").GetString());
+        // #10B981 is the third preset.
+        Assert.Equal(3, root.GetProperty("selected").GetInt32());
+        var custom = root.GetProperty("custom");
+        Assert.Equal(36, custom.GetProperty("colors").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, custom.GetProperty("selected").ValueKind);
+        Assert.Equal(1, custom.GetProperty("focus").GetInt32());
+        Assert.Equal(3, custom.GetProperty("shades").GetInt32());
+
+        using var stored = JsonDocument.Parse(RustSettingsRows.AccentJson("#22C55E", "", "", "", "", ""));
+        Assert.Equal(9, stored.RootElement.GetProperty("selected").GetInt32());
+        Assert.Equal(16, stored.RootElement.GetProperty("custom").GetProperty("selected").GetInt32());
+        Assert.Equal(16, stored.RootElement.GetProperty("custom").GetProperty("focus").GetInt32());
+        using var none = JsonDocument.Parse(RustSettingsRows.AccentJson(null, "", "", "", "", ""));
+        Assert.Equal(0, none.RootElement.GetProperty("selected").GetInt32());
+    }
+
+    [Fact]
     public void ALockedRowCarriesItsReasonAsTheDescription()
     {
         RustSettingsRows.Category[] categories =

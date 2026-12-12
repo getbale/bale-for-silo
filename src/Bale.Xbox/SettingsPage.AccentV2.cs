@@ -20,6 +20,9 @@ public sealed partial class SettingsPage
 
     private void ShowAccentV2()
     {
+#if DEBUG_SERVER
+        if (OpenRustAccent()) return;
+#endif
         if (_contentV2 is not { } host || _scrollV2 is not { } scroll || _returnTarget is not { } origin) return;
         var panel = new StackPanel { Spacing = Metrics.GapMedium };
         panel.Children.Add(TextV2(SettingsTextV2.Accent, Metrics.Body, LayoutColors.TextSecondary));

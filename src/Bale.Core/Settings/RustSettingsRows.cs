@@ -92,6 +92,66 @@ public static class RustSettingsRows
         return alpha << 24 | (uint)red << 16 | (uint)green << 8 | blue;
     }
 
+    /// <summary>
+    /// The accent chooser (ui-pages.md B.2 item 8 Accent colour): `{"title", "swatches": [{"paint", "name"}],
+    /// "selected", "custom": {"title", "hint", "colors": [{"argb", "name"}], "selected", "focus", "shades"}}` with Server,
+    /// the presets and Custom in the strip and <see cref="Bale.Core.Layout.SettingsAccent.Custom"/> in the panel; the
+    /// stored <paramref name="value"/> picks the selected swatch, the custom one with the check and where focus enters.
+    /// </summary>
+    public static string AccentJson(string? value, string title, string serverName, string customName, string customTitle,
+        string customHint)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteString("title", title);
+            json.WriteStartArray("swatches");
+            Swatch(json, "server", serverName);
+            foreach (var preset in Bale.Core.Layout.SettingsAccent.Presets)
+            {
+                json.WriteStartObject();
+                json.WriteNumber("paint", Opaque(preset));
+                json.WriteString("name", preset);
+                json.WriteEndObject();
+            }
+            Swatch(json, "wheel", customName);
+            json.WriteEndArray();
+            json.WriteNumber("selected", Bale.Core.Layout.SettingsAccent.SelectedSwatch(value));
+            json.WriteStartObject("custom");
+            json.WriteString("title", customTitle);
+            json.WriteString("hint", customHint);
+            json.WriteStartArray("colors");
+            foreach (var color in Bale.Core.Layout.SettingsAccent.Custom)
+            {
+                json.WriteStartObject();
+                json.WriteNumber("argb", Opaque(color));
+                json.WriteString("name", color);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            var stored = Bale.Core.Layout.SettingsAccent.Normalize(value);
+            var custom = stored is null ? -1 : Bale.Core.Layout.SettingsAccent.Custom.ToList().IndexOf(stored);
+            if (custom < 0) json.WriteNull("selected");
+            else json.WriteNumber("selected", custom);
+            json.WriteNumber("focus", Bale.Core.Layout.SettingsAccent.CustomFocus(value));
+            json.WriteNumber("shades", Bale.Core.Layout.SettingsAccent.ShadeCount);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+
+        static void Swatch(Utf8JsonWriter json, string paint, string name)
+        {
+            json.WriteStartObject();
+            json.WriteString("paint", paint);
+            json.WriteString("name", name);
+            json.WriteEndObject();
+        }
+
+        static uint Opaque(string hex) => 0xFF000000 | Convert.ToUInt32(hex[1..], 16);
+    }
+
     /// <summary>`{"title", "categories": [{"label", "lines": [...]}]}`.</summary>
     public static string Json(string title, IReadOnlyList<Category> categories)
     {

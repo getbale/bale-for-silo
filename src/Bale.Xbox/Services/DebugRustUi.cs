@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 14;
+    private const uint ExpectedAbi = 15;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -59,6 +59,8 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice_close(ulong handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent_back(ulong handle);
 
     /// <summary>A grid page's event (the DLL's grid event kinds), on the UI thread; 11 and 12 are a person's bio.</summary>
     internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10, Bio = 11, BioFocus = 12, Person = 13, PersonFocus = 14 }
@@ -82,7 +84,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum DetailState { Content = 0, Loading = 1, Error = 3 }
 
     /// <summary>The Settings page's event (the DLL's Settings event kinds), on the UI thread.</summary>
-    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6 }
+    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
 
     private enum PageKind { Home, Grid, Landing, Detail, Settings }
 
@@ -441,6 +443,16 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     /// <summary>Closes Settings' choice panel with nothing chosen; false when none was open.</summary>
     internal bool CloseChoice() => bale_ui_settings_choice_close(_handle) == 0;
+
+    /// <summary>Opens Settings' accent chooser from <see cref="Bale.Core.Settings.RustSettingsRows.AccentJson"/>.</summary>
+    internal void OpenAccent(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("settings accent", bale_ui_settings_accent(_handle, text, (nuint)bytes.Length));
+    }
+
+    /// <summary>The host's Back on the accent chooser: false when it wasn't open.</summary>
+    internal bool AccentBack() => bale_ui_settings_accent_back(_handle) == 0;
 
     [UnmanagedCallersOnly]
     private static void OnSettingsEvent(int kind, int first, int second, byte* text, nuint length)

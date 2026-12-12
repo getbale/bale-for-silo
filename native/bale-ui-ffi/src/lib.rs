@@ -158,6 +158,13 @@
 //!   null, "fill": ARGB | null, "position": "bottom" | "lower_third" | "top"}`, drawn as SettingsPage's preview; a choice
 //!   may carry `"sample"` (the text) and `"previews": [look, ...]`, one per option, shown above the options for the
 //!   focused one.
+//! - ABI 15, the accent chooser: `bale_ui_settings_accent(handle, json)`: `{"title", "swatches": [{"paint": "server" |
+//!   "wheel" | ARGB, "name"}], "selected", "custom": {"title", "hint", "colors": [{"argb", "name"}] (by hue, then
+//!   shade), "selected": index | null, "focus", "shades"}}` puts the swatch strip in the list's place, focus on
+//!   `selected`; Left and Right move, Select on the wheel opens the custom panel (Left/Right the hue, Up/Down the
+//!   shade). Events: 7 focus (`text` the swatch's name), 8 a strip swatch chosen (`first`), 9 a custom colour chosen
+//!   (`first`), 10 Back closed the chooser; each choice closes it. `bale_ui_settings_accent_back(handle)`: the host's
+//!   Back closes the custom panel if open, else the chooser (S_FALSE: neither open).
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
