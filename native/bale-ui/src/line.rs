@@ -1,6 +1,7 @@
 //! Parts of one line joined by separators (ui-tokens.md §2.3 rule 8): every " · " has the same gap on both sides,
 //! 2 × the advance of a space in the line's font at its size, snapped down to whole pixels (rule 6), measured from a
-//! text part's typeset advance end or a box's outer outline to the dot's advance box.
+//! text part's typeset advance end (taken to the next whole pixel, where its drawn box ends) or a box's outer outline to
+//! the dot's advance box.
 
 /// The gap on each side of a dot, from the advance of one space (U+0020) in the line's font and size, in pixels.
 pub fn separator_gap(space_advance: f32) -> f32 {
@@ -18,21 +19,22 @@ pub struct Joined {
     pub width: f32,
 }
 
-/// Lays out parts of advance `widths` from `left`, a dot `dot` wide between each two with `gap` on both its sides;
-/// every position snapped down to a whole pixel.
+/// Lays out parts of advance `widths` from `left`, a dot `dot` wide between each two with `gap` on both its sides.
+/// Every part and dot ends on the whole pixel after its advance (where its drawn box ends: text is drawn on whole
+/// pixels, a box is whole already), and the gap is measured from there, so a gap after text, a dot or a box is the
+/// same `gap`. `left` is snapped down.
 pub fn join(left: f32, widths: &[f32], gap: f32, dot: f32) -> Joined {
     let mut parts = Vec::with_capacity(widths.len());
     let mut dots = Vec::with_capacity(widths.len().saturating_sub(1));
-    let mut x = left;
+    let mut x = left.floor();
     for (i, width) in widths.iter().enumerate() {
         if i > 0 {
-            let at = (x + gap).floor();
+            let at = x + gap;
             dots.push(at);
-            x = at + dot + gap;
+            x = at + dot.ceil() + gap;
         }
-        let at = x.floor();
-        parts.push(at);
-        x = at + width;
+        parts.push(x);
+        x += width.ceil();
     }
     Joined {
         parts,
@@ -65,16 +67,37 @@ mod tests {
 
     #[test]
     fn a_dot_has_the_same_gap_on_both_sides_text_or_box() {
-        // "Thriller" (40.5 advance), a box 22 wide, another 25 wide; dot 4, gap 6.
-        let line = join(10.0, &[40.5, 22.0, 25.0], 6.0, 4.0);
-        assert_eq!(line.parts, vec![10.0, 66.0, 104.0]);
-        assert_eq!(line.dots, vec![56.0, 94.0]);
-        // The text's advance ends at 50.5: its gap loses the half pixel to the snap, never gains one.
-        assert_eq!(line.dots[0] - (10.0 + 40.5), 5.5);
-        assert_eq!(line.parts[1] - (line.dots[0] + 4.0), 6.0);
+        // "Thriller" (40.5 advance), a box 22 wide, another 25 wide; dot 4.3, gap 6.
+        let line = join(10.0, &[40.5, 22.0, 25.0], 6.0, 4.3);
+        assert_eq!(line.parts, vec![10.0, 68.0, 107.0]);
+        assert_eq!(line.dots, vec![57.0, 96.0]);
+        // Gaps from each drawn box's end (text and dots end on the next whole pixel): all the same.
+        assert_eq!(line.dots[0] - (10.0 + 41.0), 6.0);
+        assert_eq!(line.parts[1] - (line.dots[0] + 5.0), 6.0);
         assert_eq!(line.dots[1] - (line.parts[1] + 22.0), 6.0);
-        assert_eq!(line.parts[2] - (line.dots[1] + 4.0), 6.0);
-        assert_eq!(line.width, 104.0 + 25.0 - 10.0);
+        assert_eq!(line.parts[2] - (line.dots[1] + 5.0), 6.0);
+        assert_eq!(line.width, 107.0 + 25.0 - 10.0);
+    }
+
+    #[test]
+    fn two_score_boxes_after_text_keep_every_gap_even() {
+        // Text, then two rating boxes, as the hero's metadata line; fractional advances for the text and the dot.
+        let (gap, dot) = (13.0, 6.4);
+        let widths = [123.7, 40.0, 52.0];
+        let line = join(108.3, &widths, gap, dot);
+        let ends = |i: usize| line.parts[i] + widths[i].ceil();
+        let mut gaps = Vec::new();
+        for (i, &at) in line.dots.iter().enumerate() {
+            gaps.push(at - ends(i));
+            gaps.push(line.parts[i + 1] - (at + dot.ceil()));
+        }
+        assert_eq!(gaps, vec![gap; 4]);
+        assert!(
+            line.parts
+                .iter()
+                .chain(&line.dots)
+                .all(|x| x.fract() == 0.0)
+        );
     }
 
     #[test]

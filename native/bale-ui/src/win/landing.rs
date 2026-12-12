@@ -1912,11 +1912,11 @@ fn metadata_line(
     // A text still too long is cut to what the boxes and their dots leave.
     let boxes_room = joined_width(&widths(0.0, shown), gap, dot_width)
         + if shown > 0 {
-            2.0 * gap + dot_width
+            2.0 * gap + dot_width.ceil()
         } else {
             0.0
         };
-    let room = width - boxes_room;
+    let room = (width - boxes_room).floor();
     let first_width = if first.is_empty() {
         0.0
     } else {
