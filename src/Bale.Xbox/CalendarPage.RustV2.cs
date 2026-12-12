@@ -95,6 +95,10 @@ public sealed partial class CalendarPage
             {
                 // XAML focus that lands on the invisible header (the focus router, a closed picker or menu) moves to Rust.
                 _rustRedirectsHooked = true;
+                // Focus that would land on the invisible buttons from outside the page (the top bar while the switch
+                // flips mid-page) stays where it is; from the picker or the filter menu it moves to the Rust buttons.
+                MonthButton.GettingFocus += KeepOutsideFocus;
+                FilterButton.GettingFocus += KeepOutsideFocus;
                 MonthButton.GotFocus += (_, _) => FocusRust(RustMonth);
                 FilterButton.GotFocus += (_, _) => FocusRust(RustFilter);
                 DayStrip.GotFocus += (_, _) => FocusRust(RustStrip);
@@ -125,6 +129,12 @@ public sealed partial class CalendarPage
         }
         SendRust();
         SendRustDay();
+    }
+
+    private void KeepOutsideFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (_rust is null || args.OldFocusedElement is not DependencyObject old) return;
+        if (!XamlFocusRouter.Within(old, this) && !XamlFocusRouter.Within(old, CalendarOverlays)) args.TryCancel();
     }
 
     private void OnRustFirstSize(object sender, SizeChangedEventArgs e)

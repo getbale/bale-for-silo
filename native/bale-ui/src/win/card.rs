@@ -185,6 +185,12 @@ impl CardView {
         })
     }
 
+    /// Moves the caption down `dy` pixels (a page whose caption lines sit lower, as the Calendar's).
+    pub fn lower_caption(&mut self, dy: f32) -> Result<()> {
+        self.caption_box.top += dy;
+        self.caption.place(0.0, self.caption_box.top)
+    }
+
     pub fn has_picture(&self) -> bool {
         self.picture.is_some()
     }
