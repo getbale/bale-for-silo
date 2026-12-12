@@ -508,6 +508,14 @@ impl LandingView {
     }
 
     /// Draws everything again on a new device.
+    /// The viewer's accent: what uses it is drawn again when it changed.
+    pub fn set_accent(&mut self, argb: u32) -> Result<()> {
+        if self.gfx.accent.set(argb) {
+            self.build()?;
+        }
+        Ok(())
+    }
+
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
         self.clear()?;

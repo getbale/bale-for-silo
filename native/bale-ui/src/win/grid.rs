@@ -507,6 +507,14 @@ impl GridView {
     }
 
     /// Draws everything again on a new device.
+    /// The viewer's accent: what uses it is drawn again when it changed.
+    pub fn set_accent(&mut self, argb: u32) -> Result<()> {
+        if self.gfx.accent.set(argb) {
+            self.build()?;
+        }
+        Ok(())
+    }
+
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
         // Dropped first: its surfaces belong to the old device.
@@ -918,6 +926,7 @@ impl GridView {
             }
             scene.column = Some(Column { chip, entries });
         }
+        let accent = self.gfx.accent.get();
         let Some(drawn_column) = &mut scene.column else {
             return Ok(());
         };
@@ -937,7 +946,7 @@ impl GridView {
             let (size, line, mut ink) = step(entry);
             let (size, line) = (u(size), u(line));
             if entry != highlight && entry == chosen {
-                ink = color::ACCENT;
+                ink = accent;
             }
             let bold = entry == highlight || entry == chosen;
             let slot = &mut drawn_column.entries[entry];

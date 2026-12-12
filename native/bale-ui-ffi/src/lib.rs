@@ -12,6 +12,9 @@
 //! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) or a landing (`bale_ui_landing_open`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
+//! - ABI 6: `bale_ui_set_accent(handle, argb)` gives any page the viewer's accent (Settings › Appearance › Accent
+//!   colour, or high contrast's system colour); the host sends it after opening and on every change. Before it, a
+//!   page draws with `color::ACCENT_FALLBACK`.
 //!
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!

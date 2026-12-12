@@ -49,7 +49,7 @@ use super::pictures::Pixels;
 use super::system::{GpuMemory, Memory};
 use super::text::{Text, TextEngine};
 use crate::icon::{self, Glyph, Icon, Segment};
-use crate::layout::color;
+use crate::layout::{Accent, color};
 
 /// A drawing surface shown by one sprite, in physical pixels. `inset`: how far the content's top left is from the
 /// surface's (text has room for overhanging glyphs).
@@ -132,6 +132,8 @@ pub struct Graphics {
     /// One clip per size and radius, shared by every card of a kind.
     clips: RefCell<HashMap<[u32; 3], CompositionClip>>,
     memory: Rc<Cell<Memory>>,
+    /// The viewer's accent (the host's `set_accent`).
+    pub accent: Accent,
 }
 
 impl Graphics {
@@ -144,6 +146,7 @@ impl Graphics {
             text: TextEngine::new(fonts)?,
             clips: RefCell::default(),
             memory: Rc::default(),
+            accent: Accent::default(),
         })
     }
 

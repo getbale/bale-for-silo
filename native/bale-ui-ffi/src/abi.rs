@@ -29,7 +29,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 5;
+const ABI_VERSION: u32 = 6;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -471,6 +471,7 @@ trait Common {
     fn resize(&mut self, window: (f32, f32)) -> Result<()>;
     fn trim(&self);
     fn check_device(&mut self);
+    fn set_accent(&mut self, argb: u32) -> Result<()>;
 }
 
 macro_rules! common {
@@ -487,6 +488,9 @@ macro_rules! common {
             }
             fn check_device(&mut self) {
                 <$view>::check_device(self)
+            }
+            fn set_accent(&mut self, argb: u32) -> Result<()> {
+                <$view>::set_accent(self, argb)
             }
         }
     };
@@ -511,6 +515,15 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
 pub extern "C" fn bale_ui_focus(handle: u64, focused: i32) -> i32 {
     page(handle, "focus", |open| {
         either(open, "focus", |view| view.set_active(focused != 0))
+    })
+}
+
+/// The viewer's accent (0xAARRGGBB, made opaque): the page draws its accent parts with it from now on and repaints
+/// them when it changed. Until the first call a page uses `color::ACCENT_FALLBACK`.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_set_accent(handle: u64, argb: u32) -> i32 {
+    page(handle, "accent", |open| {
+        either(open, "accent", |view| view.set_accent(argb))
     })
 }
 

@@ -238,7 +238,9 @@ pub mod color {
     pub const QUATERNARY: u32 = 0xFF8A_8E96;
     pub const PANEL: u32 = 0xFF1C_1E23;
     pub const BAR_PILL: u32 = 0xFF2A_2C31;
-    pub const ACCENT: u32 = 0xFF2B_B3E8;
+    /// The accent until the host gives the viewer's (Settings › Appearance › Accent colour, or high contrast's
+    /// system colour): Silo's default preset. Pages draw with [`super::Accent`], never this directly.
+    pub const ACCENT_FALLBACK: u32 = 0xFF2B_B3E8;
     /// Progress track: white 30 % (the approved Home render).
     pub const TRACK: u32 = 0x4DFF_FFFF;
     /// The tertiary text colour (#C8CCD2) as white over the page: card titles at rest are the white text's surface
@@ -276,8 +278,43 @@ pub mod timing {
     pub const BACKDROP: u64 = 500;
 }
 
+/// The accent a page draws with: the host's colour once it has sent one, [`color::ACCENT_FALLBACK`] before.
+#[derive(Debug)]
+pub struct Accent(std::cell::Cell<u32>);
+
+impl Default for Accent {
+    fn default() -> Self {
+        Self(std::cell::Cell::new(color::ACCENT_FALLBACK))
+    }
+}
+
+impl Accent {
+    pub fn get(&self) -> u32 {
+        self.0.get()
+    }
+
+    /// Takes the host's accent (made opaque: an accent is never see-through); true when it changed, so the page
+    /// repaints what uses it.
+    pub fn set(&self, argb: u32) -> bool {
+        let argb = argb | 0xFF00_0000;
+        self.0.replace(argb) != argb
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_hosts_accent_flows_through_and_only_a_change_repaints() {
+        let accent = super::Accent::default();
+        assert_eq!(accent.get(), super::color::ACCENT_FALLBACK);
+        assert!(accent.set(0xFFE8_5D2B));
+        assert_eq!(accent.get(), 0xFFE8_5D2B);
+        assert!(!accent.set(0xFFE8_5D2B));
+        // Opaque whatever alpha came.
+        assert!(accent.set(0x0012_3456));
+        assert_eq!(accent.get(), 0xFF12_3456);
+    }
+
     use super::*;
 
     #[test]

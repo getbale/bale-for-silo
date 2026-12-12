@@ -522,6 +522,14 @@ impl HomeView {
     }
 
     /// Draws everything again on a new device.
+    /// The viewer's accent: what uses it is drawn again when it changed.
+    pub fn set_accent(&mut self, argb: u32) -> Result<()> {
+        if self.gfx.accent.set(argb) {
+            self.build()?;
+        }
+        Ok(())
+    }
+
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
         // Dropped first: its surfaces belong to the old device.
@@ -794,7 +802,7 @@ impl HomeView {
             );
             let ink =
                 (layout.bar_height - layout.top_bar_icon) / 2.0 + layout.top_bar_icon * 22.0 / 24.0;
-            let mark = gfx.fill(color::ACCENT, width, height)?;
+            let mark = gfx.fill(gfx.accent.get(), width, height)?;
             mark.SetOpacity(0.0)?;
             mark.SetClip(&gfx.rounded_clip(width, height, height / 2.0)?)?;
             let y = px((ink + layout.bar_height - layout.top_bar_mark_height) / 2.0);

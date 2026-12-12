@@ -92,7 +92,7 @@ impl CardView {
             let (track, bar) = (width - 2.0 * inset, px(layout.progress_height));
             for (fill, wide) in [
                 (color::TRACK, track),
-                (color::ACCENT, (track * progress.clamp(0.0, 1.0)).round()),
+                (gfx.accent.get(), (track * progress.clamp(0.0, 1.0)).round()),
             ] {
                 let part = gfx.fill(fill, wide, bar)?;
                 part.SetClip(&gfx.rounded_clip(wide, bar, bar / 2.0)?)?;
