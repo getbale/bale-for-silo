@@ -180,7 +180,8 @@ public sealed partial class ProfilesPage
         {
             var actions = Actions();
             var index = _lastAction is Button last ? Array.IndexOf(actions, last) : -1;
-            rust.FocusProfiles(-1, Math.Max(0, index));
+            // The last profile goes along: Up from the buttons returns to it, as on the XAML picker.
+            rust.FocusProfiles(_tiles.Count == 0 ? -1 : Math.Clamp(_lastProfileIndex, 0, _tiles.Count - 1), Math.Max(0, index));
         }
         else rust.FocusProfiles(Math.Clamp(_lastProfileIndex, 0, _tiles.Count - 1), -1);
         FocusRetry.Until(this, () => !_active || PinPrompt.IsOpen || SignOutPrompt.IsOpen || RememberPrompt.IsOpen

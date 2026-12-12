@@ -190,7 +190,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             Check("profiles picture", bale_ui_profiles_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
     }
 
-    /// <summary>Focus on tile <paramref name="tile"/> (0 or more), else on button <paramref name="button"/>.</summary>
+    /// <summary>Focus on button <paramref name="button"/> (0 or more) with tile <paramref name="tile"/> as the picture Up returns to, else on tile <paramref name="tile"/>.</summary>
     internal void FocusProfiles(int tile, int button) => Check("profiles focus", bale_ui_profiles_focus(_handle, tile, button));
 
     [UnmanagedCallersOnly]

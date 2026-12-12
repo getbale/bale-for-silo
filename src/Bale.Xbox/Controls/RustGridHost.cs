@@ -19,6 +19,9 @@ public sealed partial class RustGridHost : ContentControl
     /// <summary>The card focused, or -1 when focus is on something else of the page (Retry).</summary>
     internal int Focused { get; private set; } = -1;
 
+    /// <summary>What Rust's focus is called (debug `where`).</summary>
+    internal string FocusedName { get; private set; } = string.Empty;
+
     internal void SetItems(IEnumerable<string> names, bool append)
     {
         if (!append) Clear();
@@ -37,6 +40,7 @@ public sealed partial class RustGridHost : ContentControl
     internal void FocusChanged(int index, string name)
     {
         Focused = index;
+        FocusedName = name;
         AutomationPeer peer;
         if (index >= 0 && index < _names.Count)
         {

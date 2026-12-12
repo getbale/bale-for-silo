@@ -486,7 +486,7 @@ public sealed partial class MainPage : Page, IBackHandler, IRestoresFocus, ILeav
     {
         if (HttpPrompt.IsOpen || !_active) return;
 #if DEBUG_SERVER
-        if (ServerPanel.Visibility == Visibility.Visible && FocusRust()) return;
+        if (FocusRust()) return;
 #endif
         if (ServerPanel.Visibility == Visibility.Visible)
             FocusRetry.Until(ServerPanel, () => !_active || HttpPrompt.IsOpen || ServerPanel.Visibility != Visibility.Visible || ServerBox.Focus(FocusState.Programmatic));

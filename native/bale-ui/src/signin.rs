@@ -22,6 +22,8 @@ pub struct Column {
     row: usize,
     index: usize,
     remembered: Vec<usize>,
+    /// A row's fixed entry (the password box, Sign in), else the remembered place.
+    entries: Vec<Option<usize>>,
 }
 
 impl Column {
@@ -37,6 +39,11 @@ impl Column {
                 .unwrap_or(1)
                 .saturating_sub(1),
         );
+    }
+
+    /// Rows whose entry is always the same control (MainPage.Entry).
+    pub fn set_entries(&mut self, entries: Vec<Option<usize>>) {
+        self.entries = entries;
     }
 
     pub fn at(&self) -> (usize, usize) {
@@ -84,7 +91,13 @@ impl Column {
                     return Move::Nothing;
                 }
                 self.remembered[self.row] = self.index;
-                let entry = self.remembered[to].min(self.rows[to] - 1);
+                let entry = self
+                    .entries
+                    .get(to)
+                    .copied()
+                    .flatten()
+                    .unwrap_or(self.remembered[to])
+                    .min(self.rows[to] - 1);
                 self.focus(to, entry);
                 Move::Moved
             }
@@ -116,5 +129,19 @@ mod tests {
         assert_eq!(c.at(), (1, 1));
         assert_eq!(c.apply(Action::Select), Move::Chosen(1, 1));
         assert_eq!(c.apply(Action::Back), Move::Back);
+    }
+
+    #[test]
+    fn a_fixed_entry_wins_over_the_remembered_place() {
+        let mut c = Column::default();
+        // Username; password and reveal; Show a new code, Sign in, Change server.
+        c.set(vec![1, 2, 3]);
+        c.set_entries(vec![None, Some(0), Some(1)]);
+        assert_eq!(c.apply(Action::Down), Move::Moved);
+        assert_eq!(c.apply(Action::Right), Move::Moved);
+        assert_eq!(c.apply(Action::Down), Move::Moved);
+        assert_eq!(c.at(), (2, 1));
+        assert_eq!(c.apply(Action::Up), Move::Moved);
+        assert_eq!(c.at(), (1, 0));
     }
 }

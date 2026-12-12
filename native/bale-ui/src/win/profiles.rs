@@ -264,6 +264,22 @@ impl ProfilesView {
         self.content.tiles.len()
     }
 
+    /// The tiles' names, then what focus is on (a tile's name or a button's label).
+    pub fn names(&self) -> (Vec<String>, String) {
+        let names = self.content.tiles.iter().map(|t| t.name.clone()).collect();
+        let focus = match self.model.at() {
+            At::Tile(i) => self.content.tiles.get(i).map(|t| t.name.clone()),
+            At::Button(j) => self.content.buttons.get(j).map(|b| b.label.clone()),
+        };
+        (names, focus.unwrap_or_default())
+    }
+
+    /// Focus on a button, with `tile` as the picture Up returns to.
+    pub fn focus_button(&mut self, button: usize, tile: usize) -> Result<()> {
+        self.model.remember_tile(tile);
+        self.focus(At::Button(button))
+    }
+
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
         self.root.Children()?.RemoveAll()?;

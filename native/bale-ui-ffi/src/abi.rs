@@ -42,7 +42,7 @@ use ui::win::settings::{
 use ui::win::signin::{
     self, Button as SignInButton, Card as SignInCard, Content as SignInContent,
     Event as SignInEvent, Gap as SignInGap, Ink as SignInInk, Item as SignInItem,
-    Placed as SignInPlaced, SignInView, Width as SignInWidth,
+    Placed as SignInPlaced, Round as SignInRound, SignInView, Width as SignInWidth,
 };
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -1977,8 +1977,14 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Profiles {
-        let (at, tiles, memory, gpu) = profiles::with("stats", |view| {
-            Ok((view.at(), view.tiles(), view.memory(), view.gpu_memory()?))
+        let (at, tiles, names, memory, gpu) = profiles::with("stats", |view| {
+            Ok((
+                view.at(),
+                view.tiles(),
+                view.names(),
+                view.memory(),
+                view.gpu_memory()?,
+            ))
         })?;
         let (tile, button) = match at {
             ProfilesAt::Tile(i) => (Some(i), None),
@@ -1989,6 +1995,8 @@ fn page_stats(open: &Open) -> Option<Value> {
             "tiles": tiles,
             "focus_tile": tile,
             "focus_button": button,
+            "focus_name": names.1,
+            "tile_names": names.0,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
@@ -2669,15 +2677,16 @@ pub unsafe extern "C" fn bale_ui_profiles_picture(
     on_profiles(handle, "picture", |view| view.picture(key, path))
 }
 
-/// Puts focus on tile `tile` (0 or more), else on button `button`.
+/// Puts focus on button `button` (0 or more) with tile `tile` as the picture Up returns to, else on tile `tile`.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_profiles_focus(handle: u64, tile: i32, button: i32) -> i32 {
-    let at = match (usize::try_from(tile), usize::try_from(button)) {
-        (Ok(i), _) => ProfilesAt::Tile(i),
-        (_, Ok(j)) => ProfilesAt::Button(j),
-        _ => return E_INVALIDARG,
-    };
-    on_profiles(handle, "focus", |view| view.focus(at))
+    match (usize::try_from(tile), usize::try_from(button)) {
+        (tile, Ok(j)) => on_profiles(handle, "focus", |view| {
+            view.focus_button(j, tile.unwrap_or(usize::MAX))
+        }),
+        (Ok(i), _) => on_profiles(handle, "focus", |view| view.focus(ProfilesAt::Tile(i))),
+        _ => E_INVALIDARG,
+    }
 }
 
 fn parse_profiles(json: &str) -> Option<ProfilesContent> {
@@ -2890,6 +2899,20 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
                     Some("port") => SignInWidth::Port,
                     _ => SignInWidth::Column,
                 },
+                button: v
+                    .get("button")
+                    .filter(|b| b.is_object())
+                    .map(|b| SignInRound {
+                        icon: match b.get("icon").and_then(Value::as_str) {
+                            Some("eye-off") => Icon::EyeOff,
+                            _ => Icon::Eye,
+                        },
+                        name: string(b, "name"),
+                    }),
+            },
+            "notice" => SignInItem::Notice {
+                text: string(v, "text"),
+                alert: string(v, "alert"),
             },
             "buttons" => SignInItem::Buttons(
                 v.get("buttons")?
@@ -2914,7 +2937,11 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
             Some("l") => SignInGap::L,
             _ => SignInGap::None,
         };
-        items.push(SignInPlaced { item, gap });
+        let entry = v
+            .get("entry")
+            .and_then(Value::as_u64)
+            .and_then(|e| usize::try_from(e).ok());
+        items.push(SignInPlaced { item, gap, entry });
     }
     let card = value
         .get("card")
@@ -2958,6 +2985,24 @@ mod signin_tests {
             ])
         );
         assert!(content.card.is_some());
+        let password = parse_signin(
+            r#"{"items":[{"kind":"notice","text":"a.example","alert":"Not encrypted"},
+                {"kind":"field","name":"Password","width":"password","entry":0,
+                 "button":{"icon":"eye-off","name":"Hide password"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(password.items[1].entry, Some(0));
+        assert!(matches!(
+            &password.items[1].item,
+            SignInItem::Field {
+                button: Some(SignInRound {
+                    icon: Icon::EyeOff,
+                    ..
+                }),
+                ..
+            }
+        ));
+        assert!(password.card.is_none());
         assert!(parse_signin(r#"{"items":[{"kind":"what"}]}"#).is_none());
         assert!(parse_signin("{}").is_none());
     }

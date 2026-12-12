@@ -1573,8 +1573,11 @@ internal sealed partial class DebugServer
         builder.Append("Focus: ").Append(DebugScreenText.Compact(DescribeFocus(), 320));
         if (FocusManager.GetFocusedElement() is FrameworkElement focus)
         {
+            // A Rust page's focus is inside its host: its name, as Narrator hears it.
+            if (focus is Controls.RustGridHost { FocusedName: { Length: > 0 } rustName })
+                builder.Append(" rust=\"").Append(EscapeText(DebugScreenText.Compact(rustName))).Append('"');
             // A rail view's card (Home rows on the rail model) is item i of its row, not of the page's Rows list around it.
-            if (Controls.RailView.Of(focus) is { } rail)
+            else if (Controls.RailView.Of(focus) is { } rail)
             {
                 var index = rail.IndexAtSource(focus) ?? -1;
                 builder.Append($" in {ElementName(rail)} {(index < 0 ? "?" : (index + 1).ToString())}/{rail.Count}");

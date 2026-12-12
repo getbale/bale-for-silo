@@ -78,6 +78,13 @@ pub enum Item {
     Field {
         name: String,
         width: Width,
+        /// A round button S after it (show password).
+        button: Option<Round>,
+    },
+    /// An info line: the info icon S before secondary text, and a destructive part after it (Not encrypted).
+    Notice {
+        text: String,
+        alert: String,
     },
     Buttons(Vec<Button>),
     /// A caption over rows (FOUND NEARBY).
@@ -92,6 +99,14 @@ pub enum Item {
 pub struct Placed {
     pub item: Item,
     pub gap: Gap,
+    /// Where a move up or down into this row lands, always (MainPage.Entry), else where it was left.
+    pub entry: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Round {
+    pub icon: Icon,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -177,18 +192,22 @@ impl SignInView {
         self.content = content;
         self.row_items.clear();
         let mut rows = Vec::new();
+        let mut entries = Vec::new();
         for (k, placed) in self.content.items.iter().enumerate() {
             let count = match &placed.item {
-                Item::Field { .. } | Item::Row { .. } => 1,
+                Item::Field { button, .. } => 1 + usize::from(button.is_some()),
+                Item::Row { .. } => 1,
                 Item::Buttons(buttons) => buttons.len(),
                 _ => 0,
             };
             if count > 0 {
                 self.row_items.push(k);
                 rows.push(count);
+                entries.push(placed.entry);
             }
         }
         self.model.set(rows);
+        self.model.set_entries(entries);
         self.draw()?;
         if self.focused() != before {
             self.tell();
@@ -235,6 +254,9 @@ impl SignInView {
             return;
         };
         let name = match &self.content.items[item].item {
+            Item::Field { button, .. } if index == 1 => {
+                button.as_ref().map(|b| b.name.clone()).unwrap_or_default()
+            }
             Item::Field { name, .. } => name.clone(),
             Item::Buttons(buttons) => buttons
                 .get(index)
@@ -406,7 +428,58 @@ impl SignInView {
                     y += r[3].max(px(layout.body.line));
                     drawn.push(line);
                 }
-                Item::Field { name, width } => {
+                Item::Notice { text, alert } => {
+                    let icon_side = px(layout.field_icon);
+                    let line_h = px(layout.body.line);
+                    let icon = self.gfx.icon(Icon::Info, icon_side, color::SECONDARY)?;
+                    icon.place(0.0, y + ((line_h - icon_side) / 2.0).round())?;
+                    in_block.InsertAtTop(&icon.visual)?;
+                    let x = icon_side + px(layout.gap_s);
+                    let max = px(column_w) - x;
+                    let body = self.wrapped(
+                        text,
+                        Font::Regular,
+                        layout.body,
+                        color::SECONDARY,
+                        max,
+                        scale,
+                    )?;
+                    body.place(x, y)?;
+                    in_block.InsertAtTop(&body.visual)?;
+                    let r = body.rect()?;
+                    marks.push((format!("item{k}"), "text", "notice".to_owned(), r));
+                    let mut h = r[3].max(line_h);
+                    if !alert.is_empty() {
+                        let part = self.gfx.text(&Text {
+                            text: alert,
+                            font: Font::Regular,
+                            size: layout.body.size * scale,
+                            line: line_h,
+                            color: DESTRUCTIVE_ON_DARK,
+                            max_width: max,
+                            max_lines: 1,
+                            spacing: 0.0,
+                        })?;
+                        // After the text on its line, an em apart (the XAML run's em space), else on a line of its own.
+                        let em = (layout.body.size * scale).round();
+                        let w = part.rect()?[2];
+                        if h <= line_h && r[2] + em + w <= max {
+                            part.place(x + r[2] + em, y)?;
+                        } else {
+                            part.place(x, y + h)?;
+                            h += line_h;
+                        }
+                        in_block.InsertAtTop(&part.visual)?;
+                        drawn.push(part);
+                    }
+                    y += h;
+                    drawn.extend([icon, body]);
+                }
+                Item::Field {
+                    name,
+                    width,
+                    button,
+                } => {
                     let w = match width {
                         Width::Column => column_w,
                         Width::Password => column_w - layout.gap_s - layout.button_height,
@@ -420,6 +493,49 @@ impl SignInView {
                         name.clone(),
                         [0.0, y, px(w), height],
                     ));
+                    if let Some(round) = button {
+                        // PillButton.Round: a circle the button's height, its icon in the middle.
+                        let focused = focus == Some((k, 1));
+                        let x = px(w) + px(layout.gap_s);
+                        let circle = self.gfx.compositor.CreateContainerVisual()?;
+                        circle.SetOffset(point(x, y))?;
+                        let fill = if focused {
+                            color::FILL_FOCUSED
+                        } else {
+                            color::with_alpha(color::PRIMARY, BUTTON_FILL)
+                        };
+                        let plate = self.gfx.fill(fill, height, height)?;
+                        plate.SetClip(&self.gfx.rounded_clip(height, height, height / 2.0)?)?;
+                        circle.Children()?.InsertAtTop(&plate)?;
+                        if focused {
+                            let outline = self.gfx.outline(
+                                height + 2.0 * reach,
+                                height + 2.0 * reach,
+                                height / 2.0 + reach,
+                                px(layout.focus_line),
+                            )?;
+                            outline.SetOffset(point(-reach, -reach))?;
+                            circle.Children()?.InsertAtTop(&outline)?;
+                        }
+                        let side = px(layout.field_icon);
+                        let ink = if focused {
+                            color::FILL_FOCUSED_TEXT
+                        } else {
+                            color::PRIMARY
+                        };
+                        let glyph = self.gfx.icon(round.icon, side, ink)?;
+                        let at = ((height - side) / 2.0).round();
+                        glyph.place(at, at)?;
+                        circle.Children()?.InsertAtTop(&glyph.visual)?;
+                        in_block.InsertAtTop(&circle)?;
+                        marks.push((
+                            format!("item{k}-button"),
+                            "button",
+                            round.name.clone(),
+                            [x, y, height, height],
+                        ));
+                        drawn.push(glyph);
+                    }
                     y += height;
                 }
                 Item::Buttons(buttons) => {

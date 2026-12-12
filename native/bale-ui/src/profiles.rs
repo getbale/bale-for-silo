@@ -83,6 +83,13 @@ impl Picker {
         true
     }
 
+    /// The picture Up from the buttons returns to (ProfilesPage's last profile), without moving focus.
+    pub fn remember_tile(&mut self, tile: usize) {
+        if tile < self.tiles {
+            self.last_tile = tile;
+        }
+    }
+
     pub fn apply(&mut self, action: Action) -> Move {
         match (self.at, action) {
             (at, Action::Select) => Move::Chosen(at),
@@ -169,6 +176,21 @@ mod tests {
         assert_eq!(p.at(), At::Button(2));
         assert_eq!(p.apply(Action::Select), Move::Chosen(At::Button(2)));
         assert_eq!(p.apply(Action::Back), Move::Back);
+    }
+
+    #[test]
+    fn up_from_the_buttons_returns_to_the_remembered_picture() {
+        let mut p = Picker::default();
+        p.set(3, 2);
+        // The host restores focus on Sign out after a dialog, with the last profile it had.
+        p.remember_tile(2);
+        p.focus(At::Button(1));
+        assert_eq!(p.apply(Action::Up), Move::Moved);
+        assert_eq!(p.at(), At::Tile(2));
+        p.remember_tile(9);
+        assert_eq!(p.apply(Action::Down), Move::Moved);
+        assert_eq!(p.apply(Action::Up), Move::Moved);
+        assert_eq!(p.at(), At::Tile(2));
     }
 
     #[test]

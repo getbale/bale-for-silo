@@ -11,8 +11,11 @@ pub enum Icon {
     Calendar,
     Check,
     Ellipsis,
+    Eye,
+    EyeOff,
     Film,
     House,
+    Info,
     Lock,
     LogOut,
     Pencil,
@@ -39,8 +42,11 @@ impl Icon {
             Self::Calendar => lucide!("calendar"),
             Self::Check => lucide!("check"),
             Self::Ellipsis => lucide!("ellipsis"),
+            Self::Eye => lucide!("eye"),
+            Self::EyeOff => lucide!("eye-off"),
             Self::Film => lucide!("film"),
             Self::House => lucide!("house"),
+            Self::Info => lucide!("info"),
             Self::Lock => lucide!("lock"),
             Self::LogOut => lucide!("log-out"),
             Self::Pencil => lucide!("pencil"),
@@ -409,6 +415,9 @@ mod tests {
             (Icon::ArrowLeftRight, 4, 6),
             (Icon::LogOut, 3, 8),
             (Icon::Smartphone, 2, 9),
+            (Icon::Eye, 2, 6),
+            (Icon::EyeOff, 4, 8),
+            (Icon::Info, 3, 4),
         ] {
             let read = icon.figures();
             let count: usize = read.iter().map(|f| f.segments.len()).sum();
