@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 8;
+    private const uint ExpectedAbi = 9;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -47,6 +47,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set(ulong handle, byte* json, nuint jsonLength, int section, int column);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_top(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* label, nuint labelLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
@@ -339,6 +340,13 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     /// <summary>The Detail page's title: <see cref="Bale.Core.Browse.RustDetailItems"/>' JSON; focus on card (section,
     /// column) when both are 0 or more, else where it was.</summary>
+    /// <summary>The hero and the actions alone (ABI 9), from the same JSON; the sections and focus stay.</summary>
+    internal void SetDetailTop(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("detail top", bale_ui_detail_set_top(_handle, text, (nuint)bytes.Length));
+    }
+
     internal void SetDetail(string json, int section = -1, int column = -1)
     {
         var bytes = Encoding.UTF8.GetBytes(json);

@@ -72,6 +72,8 @@ pub struct Layout {
     pub caption: TextSize,
     pub body: TextSize,
     pub heading: TextSize,
+    /// tokens `text.page_title`: the hero title without logo art (TitleBlock's LayoutV2 PageTitle).
+    pub page_title: TextSize,
     pub bar_height: f32,
     pub focus_line: f32,
     pub focus_offset: f32,
@@ -130,6 +132,7 @@ impl Layout {
             line: u(line),
         };
         let (caption, body, heading) = (text(5.0, 8.0), text(6.0, 8.0), text(8.0, 10.0));
+        let page_title = text(12.0, 14.0);
         let bar_height = u(14.0);
         let (focus_line, focus_offset) = (u(1.0), u(2.0));
         let focus_reach = focus_line + focus_offset;
@@ -198,6 +201,7 @@ impl Layout {
             caption,
             body,
             heading,
+            page_title,
             bar_height,
             focus_line,
             focus_offset,

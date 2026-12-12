@@ -32,27 +32,15 @@ use crate::card::{BadgeStyle, Face};
 use crate::icon::Glyph;
 use crate::input::Action;
 use crate::landing::{Body, Landing, Move};
-use crate::layout::{Layout, Slots, TextSize, XBOX, color, scale_for, timing};
+use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
 use crate::line::{join, joined_width, separator_gap};
 use crate::log;
 use crate::trueline::{Item, Rect, Screen, push_card};
 
-/// The hero title's size (Inter Tight Black, two lines in the logo slot), as Home's.
-const TITLE: TextSize = TextSize {
-    size: 28.0,
-    line: 32.0,
-};
-
-/// The subtitle line under a split title (Themes/Skyline.xaml SkylineDetailSubtitleStyle against its title style:
-/// 17.2 / 36 of the title's size, line 18.9, letter spacing 38/1000 em, white at 0xF2, 2 apart), in the title's
-/// scale here.
-const SUBTITLE: TextSize = TextSize {
-    size: 28.0 * 17.2 / 36.0,
-    line: 28.0 * 18.9 / 36.0,
-};
+/// The subtitle line under a split title: TitleBlock's LayoutV2 heading text (tokens `text.heading`), letter
+/// spacing 38/1000 em (SkylineDetailSubtitleStyle), white at 0xF2, right under the title (TextTitle.Spacing 0).
 const SUBTITLE_COLOR: u32 = 0xF2FF_FFFF;
 const SUBTITLE_SPACING: f32 = 38.0 / 1000.0;
-const SUBTITLE_GAP: f32 = 2.0 * 28.0 / 36.0;
 
 /// The hero title's own shadow (TitleBlock.AttachTitleShadow): black at 0.55, blur 8, 2 down, in epx.
 const TITLE_SHADOW: (f32, f32, f32) = (0.55, 8.0, 2.0);
@@ -1749,12 +1737,12 @@ pub(super) fn title(
     let mut drawn = Vec::new();
     let mut bottom_of_title = bottom;
     if !hero.subtitle.is_empty() {
-        let size = SUBTITLE.size * scale;
+        let size = layout.heading.size * scale;
         let subtitle = gfx.text(&Text {
             text: &hero.subtitle,
             font: Font::Title,
             size,
-            line: px(SUBTITLE.line),
+            line: px(layout.heading.line),
             color: SUBTITLE_COLOR,
             max_width: px(layout.logo_width),
             max_lines: 1,
@@ -1763,15 +1751,16 @@ pub(super) fn title(
         let top = bottom - (subtitle.height - 2 * subtitle.inset) as f32;
         subtitle.place(left, top)?;
         gfx.shadowed(&subtitle, &shades)?;
-        bottom_of_title = top - px(SUBTITLE_GAP);
+        bottom_of_title = top;
         marks.push((Part::Subtitle, subtitle.rect()?));
         drawn.push(subtitle);
     }
     let title = gfx.text(&Text {
         text: &hero.title,
         font: Font::Title,
-        size: TITLE.size * scale,
-        line: px(TITLE.line),
+        // TitleBlock's LayoutV2: tokens `text.page_title`, at most two lines in `logo_max_width`.
+        size: layout.page_title.size * scale,
+        line: px(layout.page_title.line),
         color: color::PRIMARY,
         max_width: px(layout.logo_width),
         max_lines: if hero.subtitle.is_empty() { 2 } else { 1 },

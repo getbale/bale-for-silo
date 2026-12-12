@@ -10,7 +10,7 @@
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
 //! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) a landing (`bale_ui_landing_open`) or
-//!   Detail (`bale_ui_detail_open`, ABI 8);
+//!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
 //! - ABI 6: `bale_ui_set_accent(handle, argb)` gives any page the viewer's accent (Settings › Appearance › Accent
@@ -108,6 +108,8 @@
 //! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and
 //!   the button `label`).
 //! - `bale_ui_detail_picture(handle, key, path)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
+//! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
+//!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once.
 //! - `events(kind, first, second, text, length)`: 1 a card chosen (section, column, its id); 2 the pictures wanted now
 //!   (as the landing's); 3 focus (`first` -2 the synopsis, -1 action `second`, -3 the state's button, else section and
 //!   column; `text` its name); 4 an action chosen (its index, `text` its kind); 5 Select on the synopsis (open the

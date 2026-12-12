@@ -34,7 +34,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 8;
+const ABI_VERSION: u32 = 9;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -1093,6 +1093,27 @@ pub unsafe extern "C" fn bale_ui_detail_set(
     on_detail(handle, "page", |view| view.set_page(page, focus))
 }
 
+/// The hero and the action row alone, from the same JSON as [`bale_ui_detail_set`] (its sections ignored): the
+/// sections, their visuals and focus stay (ABI 9).
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_detail_set_top(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(page) = parse_detail(json) else {
+        return E_INVALIDARG;
+    };
+    on_detail(handle, "top", |view| view.set_top(page.hero, page.actions))
+}
+
 /// What the Detail page shows: 0 its content, 1 its skeleton, 3 the error (`heading`, and `label` on its button).
 ///
 /// # Safety
@@ -1277,6 +1298,10 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                 selected: section.get("selected").and_then(Value::as_u64).unwrap_or(0) as usize,
                 remember: section
                     .get("remember")
+                    .and_then(Value::as_u64)
+                    .map(|c| c as usize),
+                remember_slot: section
+                    .get("remember_slot")
                     .and_then(Value::as_u64)
                     .map(|c| c as usize),
             })

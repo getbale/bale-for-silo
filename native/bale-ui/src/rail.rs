@@ -53,6 +53,16 @@ impl Rail {
         true
     }
 
+    /// Focus on `column`, scrolled so it sits in visible slot `slot` (0 the first), as far as the rail's end allows.
+    pub fn place(&mut self, column: usize, slot: usize) {
+        if column >= self.count {
+            return;
+        }
+        self.focus = column;
+        let last_first = self.count.saturating_sub(self.slots);
+        self.first = column.saturating_sub(slot).min(last_first).min(column);
+    }
+
     /// Back to the first card, unscrolled.
     pub fn reset(&mut self) {
         (self.focus, self.first) = (0, 0);
@@ -121,5 +131,18 @@ mod tests {
         assert_eq!(rail.realised(), 10..20);
         assert_eq!(Rail::new(8, 3).realised(), 0..3);
         assert_eq!(Rail::new(8, 0).realised(), 0..0);
+    }
+
+    #[test]
+    fn place_puts_the_card_in_its_slot_unless_the_end_is_near() {
+        let mut rail = Rail::new(4, 60);
+        rail.place(57, 0);
+        assert_eq!((rail.focus(), rail.first()), (57, 56));
+        rail.place(20, 0);
+        assert_eq!((rail.focus(), rail.first()), (20, 20));
+        rail.place(20, 1);
+        assert_eq!(rail.first(), 19);
+        rail.place(1, 3);
+        assert_eq!(rail.first(), 0);
     }
 }

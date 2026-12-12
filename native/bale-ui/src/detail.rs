@@ -150,11 +150,16 @@ impl Detail {
         self.tab = self.tab.min(tabs.saturating_sub(1));
     }
 
-    /// Rests section `section`'s rail on `column` (the host's remembered card) without moving focus there.
-    pub fn remember(&mut self, section: usize, column: usize) {
+    /// Rests section `section`'s rail on `column` (the host's remembered card) without moving focus there: in visible
+    /// slot `slot` when given (a season picked: its first episode in the first slot, as DetailPage.PlaceEpisode),
+    /// else by the fewest steps.
+    pub fn remember(&mut self, section: usize, column: usize, slot: Option<usize>) {
         if let Some(rail) = self.rails.get_mut(section)
             && column < rail.count()
         {
+            if let Some(slot) = slot {
+                rail.place(column, slot);
+            }
             while rail.focus() != column {
                 rail.step(if rail.focus() < column { 1 } else { -1 });
             }
@@ -455,7 +460,7 @@ mod tests {
     fn series_focus_goes_actions_tabs_episodes_and_back_up() {
         let mut page = page();
         page.set_sections(&[episodes(), section(12, 168.0)]);
-        page.remember(0, 5);
+        page.remember(0, 5, None);
         assert_eq!(page.apply(Down), Move::Moved);
         // PM-Series-1/4: the tabs on the remembered episode's season.
         assert_eq!(page.tab(), Some((0, 1)));
@@ -482,6 +487,32 @@ mod tests {
         assert_eq!(page.card(), Some((1, 0)));
         page.apply(Up);
         assert_eq!(page.card(), Some((0, 7)));
+    }
+
+    #[test]
+    fn a_picked_season_puts_its_first_episode_in_the_first_slot() {
+        let mut page = page();
+        let long = Section {
+            count: 60,
+            seasons: [vec![0; 57], vec![1; 3]].concat(),
+            ..episodes()
+        };
+        page.set_sections(&[long]);
+        page.remember(0, 50, None);
+        page.remember(0, 57, Some(0));
+        // Its last three: as far as the rail's end allows.
+        assert_eq!((page.rail(0).focus(), page.rail(0).first()), (57, 56));
+        let longer = Section {
+            count: 70,
+            seasons: [vec![0; 57], vec![1; 13]].concat(),
+            ..episodes()
+        };
+        page.set_sections(&[longer]);
+        page.remember(0, 57, Some(0));
+        assert_eq!((page.rail(0).focus(), page.rail(0).first()), (57, 57));
+        page.apply(Down);
+        page.apply(Down);
+        assert_eq!(page.card(), Some((0, 57)));
     }
 
     #[test]

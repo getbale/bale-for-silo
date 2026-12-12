@@ -62,6 +62,8 @@ pub enum Glyph {
     Clear,
     /// The Explore all end card's arrow (Themes/Skyline.xaml SkylineExploreAllCardStyle).
     Arrow,
+    /// Detail's Play/Resume: Lucide's play triangle, filled (ui-pages B.1, decisions #25).
+    Play,
 }
 
 impl Glyph {
@@ -73,6 +75,7 @@ impl Glyph {
             Self::Filter => {
                 "M10,18 L14,18 L14,16 L10,16 Z M3,6 L3,8 L21,8 L21,6 Z M6,13 L18,13 L18,11 L6,11 Z"
             }
+            Self::Play => "M6,3 L20,12 L6,21 Z",
             Self::Arrow => {
                 "M12,4 L10.59,5.41 L16.17,11 L4,11 L4,13 L16.17,13 L10.59,18.59 L12,20 L20,12 Z"
             }

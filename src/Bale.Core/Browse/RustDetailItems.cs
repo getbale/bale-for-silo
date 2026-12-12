@@ -31,6 +31,9 @@ public sealed record RustDetailSection(string Title, string? Count, string Shape
     /// <summary>The selected season tab.</summary>
     public int Selected { get; init; }
 
+    /// <summary>The visible slot <see cref="Remember"/> is put in, once (a picked season: 0).</summary>
+    public int? RememberSlot { get; init; }
+
     /// <summary>The card the rail rests on and focus comes back to.</summary>
     public int? Remember { get; init; }
 
@@ -48,8 +51,11 @@ public sealed record RustSeasonTab(string Name, string Count, double Watched);
 /// </summary>
 public static class RustDetailItems
 {
-    /// <summary>The hero as CompactHeroLayer.ShowDetail shows a movie: its facts, scores, synopsis and credit.</summary>
-    public static RustLandingHero Hero(ItemDetail detail, string details)
+    /// <summary>
+    /// The hero as CompactHeroLayer.ShowDetail shows a title: its facts, scores, synopsis and credit; with
+    /// <paramref name="episode"/>, ShowEditorial's episode text (its scores are the caller's: the episode's own, else none).
+    /// </summary>
+    public static RustLandingHero Hero(ItemDetail detail, string details, EpisodeCard? episode = null)
     {
         var (title, subtitle) = DetailTitle.Split(detail.Title);
         var metadata = HeroMetadata.FromDetail(detail);
@@ -59,7 +65,8 @@ public static class RustDetailItems
             detail.BackdropUrl?.ToString(),
             RustLandingItems.MetadataTexts(metadata),
             RustLandingItems.Ratings(metadata),
-            (detail.Type == "episode" ? HeroMetadata.EpisodeSynopsis(detail.Subtitle, detail.Overview) : detail.Overview) ?? string.Empty,
+            episode?.HeroSynopsis
+                ?? (detail.Type == "episode" ? HeroMetadata.EpisodeSynopsis(detail.Subtitle, detail.Overview) : detail.Overview) ?? string.Empty,
             details,
             subtitle?.ToUpperInvariant() ?? string.Empty);
     }
@@ -226,6 +233,7 @@ public static class RustDetailItems
                     json.WriteNumber("selected", section.Selected);
                 }
                 if (section.Remember is { } remember) json.WriteNumber("remember", remember);
+                if (section.RememberSlot is { } slot) json.WriteNumber("remember_slot", slot);
                 if (section.Facts is { } facts)
                 {
                     json.WriteStartArray("facts");

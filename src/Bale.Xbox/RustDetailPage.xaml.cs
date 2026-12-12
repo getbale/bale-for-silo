@@ -70,6 +70,14 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
     private readonly SeasonTabDwell _dwell = new();
     private readonly DispatcherTimer _dwellTimer = new() { Interval = TimeSpan.FromMilliseconds(SeasonTabDwell.Milliseconds) };
     private int _dwellTab = -1;
+    // DetailPage._seriesOverview: the hero shows the series until a season is picked or an episode has focus, then the
+    // remembered episode's text; its playback detail (DetailPage._nextUpPlaybackDetail) feeds the details line.
+    private bool _seriesOverview = true;
+    private ItemDetail? _playDetail;
+    private string? _playDetailFor;
+    private bool _playDetailLoading;
+    // The visible slot the remembered episode is put in on the next update, once (a picked season: the first).
+    private int? _placeSlot;
 
     public RustDetailPage()
     {
@@ -111,6 +119,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         _reading.Clear();
         _shown = -1;
         _episodeId = _entry.EpisodeId;
+        _seriesOverview = _entry.EpisodeId is null;
+        _playDetail = null;
+        _playDetailFor = null;
+        _placeSlot = null;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -241,6 +253,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
             if (await ReadSeasonAsync(detail, index, token) is null || !Owns(rust, detail, token) || _shown != index) return;
         }
         var episodes = _episodes[index];
+        // DetailPage.PickSeasonAsync and PlaceEpisode: a picked season shows its first episode's text, that episode in
+        // the rail's first slot; an opening season its next-up episode in the middle slot.
+        if (firstEpisode) _seriesOverview = false;
+        _placeSlot = firstEpisode ? 0 : (LayoutV2.Tokens.Wide.Count - 1) / 2;
         var remembered = firstEpisode ? null : episodes.FirstOrDefault(episode => episode.Plays(_episodeId));
         _episodeId = (remembered ?? (firstEpisode ? null : DetailEpisodes.NextUp(episodes)) ?? episodes.FirstOrDefault())?.ContentId ?? _episodeId;
         Show(rust);
@@ -377,9 +393,12 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
     private string DetailsLine(ItemDetail detail)
     {
         var selection = PlaybackSelection.Auto;
-        var version = PlaybackFormatting.SelectDisplayVersion(detail, selection);
+        // DetailPage.PlaybackDetail: a series resolves only its Play episode's tracks.
+        var playback = detail.PlaysEpisodes ? (_playDetail?.ContentId == _episodeId ? _playDetail : null) : detail;
+        var version = playback is null ? null : PlaybackFormatting.SelectDisplayVersion(playback, selection);
         var automaticAudio = PlaybackAudioSelection.AutomaticAudioOrdinal(version, _preferredAudioLanguage, _audioCapabilities);
-        var values = _summary.Update(detail, null, null, transitioning: false,
+        var values = _summary.Update(detail, detail.PlaysEpisodes ? _episodeId : null, detail.PlaysEpisodes ? _playDetail : null,
+            transitioning: detail.PlaysEpisodes && (_playDetailLoading || _seasons.Count == 0),
             selection.FileId, selection.AudioIndex, selection.SubtitleIndex,
             automaticAudioResolutionKnown: _audioCapabilities is not null,
             automaticAudioTrackOrdinal: automaticAudio, subtitleAutoContext: _subtitleAutoContext,
@@ -394,9 +413,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         var raster = XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
         CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false,
             LayoutV2.Tokens.Poster.Width, raster);
-        var hero = RustDetailItems.Hero(detail, DetailsLine(detail));
-        var playEpisode = PlayEpisode;
-        _playShown = playEpisode?.ContentId;
+        var (hero, playEpisode) = Top(rust, detail);
         _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null, playEpisode);
         IReadOnlyList<RustGridBadge> CardBadges(MediaCard card) =>
             card.IsCollection ? Array.Empty<RustGridBadge>() : Badges(card, prefs, metrics);
@@ -406,7 +423,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
             var run = EpisodeRun();
             var at = run.FindIndex(entry => entry.Episode.Plays(_episodeId));
             sections.Add(("episodes", RustDetailItems.Episodes(RustDetailItems.SeasonTabs(_seasons), run, Math.Max(0, _shown),
-                at >= 0 ? at : null, detail, _titleArt, _episodeImages)));
+                at >= 0 ? at : null, detail, _titleArt, _episodeImages) with { RememberSlot = at >= 0 ? _placeSlot : null }));
+            if (at >= 0) _placeSlot = null;
         }
         if (detail.ShowsSupportingSections)
         {
@@ -453,6 +471,58 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
             rust.FocusAction(_entry.Action);
         rust.SetDetailState(DebugRustUi.DetailState.Content);
         Host.SetItems(Array.Empty<string>(), append: false);
+    }
+
+    /// <summary>
+    /// The hero for the page now (DetailPage.ShowEditorial): the series overview, else the remembered episode's text with
+    /// its own scores once its playback detail is here (none before); asks for that detail when the episode changed.
+    /// </summary>
+    private (RustLandingHero Hero, EpisodeCard? Episode) Top(DebugRustUi rust, ItemDetail detail)
+    {
+        var playEpisode = PlayEpisode;
+        _playShown = playEpisode?.ContentId;
+        if (detail.PlaysEpisodes && playEpisode?.ContentId != _playDetailFor)
+        {
+            _playDetailFor = playEpisode?.ContentId;
+            _playDetail = null;
+            _playDetailLoading = playEpisode is not null;
+            if (playEpisode is not null && _life is { } life) _ = LoadPlayDetailAsync(rust, detail, playEpisode.ContentId, life.Token);
+        }
+        var episode = detail.IsSeries && !_seriesOverview ? playEpisode : null;
+        var editorial = episode is null ? detail
+            : detail with { Ratings = _playDetail?.ContentId == episode.ContentId ? _playDetail.Ratings : [] };
+        return (RustDetailItems.Hero(editorial, DetailsLine(detail), episode), playEpisode);
+    }
+
+    /// <summary>DetailPage.LoadNextUpPlaybackDetailAsync: the Play episode's own detail, for its tracks and scores.</summary>
+    private async Task LoadPlayDetailAsync(DebugRustUi rust, ItemDetail detail, string episodeId, CancellationToken token)
+    {
+        ItemDetail? loaded = null;
+        try
+        {
+            if (Session.Client is { } client) loaded = await client.Detail.GetAsync(episodeId).WaitAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception ex)
+        {
+            Log.Error("Rust detail playback summary", ex);
+        }
+        // A -> B -> A can finish out of order.
+        if (!Owns(rust, detail, token) || _playDetailFor != episodeId) return;
+        _playDetail = loaded;
+        _playDetailLoading = false;
+        ShowTop(rust);
+    }
+
+    /// <summary>The hero and the actions alone (bale_ui_detail_set_top): an episode's focus, its detail arriving.</summary>
+    private void ShowTop(DebugRustUi rust)
+    {
+        if (_detail is not { } detail) return;
+        var (hero, playEpisode) = Top(rust, detail);
+        _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null, playEpisode);
+        var prefs = MenuCardOverlays.Current;
+        rust.SetDetailTop(RustDetailItems.Json(hero, _actions, Array.Empty<RustDetailSection>(), null,
+            prefs?.Preset ?? CardOverlayPreset.Classic));
     }
 
     /// <summary>DetailPage.HeroTrailer: the first YouTube trailer, else the first local extra.</summary>
@@ -527,6 +597,9 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
         {
             _episodeId = _sections[first].Cards[second].Id;
             _entry.EpisodeId = _episodeId;
+            var overview = _seriesOverview;
+            _seriesOverview = false;
+            if (overview || _playShown != _episodeId) ShowTop(rust);
             var season = _sections[first].Seasons[second];
             _entry.EpisodeSeason = _seasons[season].Number;
             if (season != _shown)
@@ -535,7 +608,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
                 _ = FillWindowAsync(rust, detail, life.Token);
             }
         }
-        else if (first == -1 && _playShown != _episodeId) Show(rust);
+
     }
 
     /// <summary>DetailPage's action buttons: Play and Start Over to the player, Trailer, Watchlist toggled on the server.</summary>

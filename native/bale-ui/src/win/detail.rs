@@ -505,7 +505,7 @@ impl DetailView {
         self.model.set_sections(&sections);
         for (index, s) in page.sections.iter().enumerate() {
             if let Some(column) = s.remember {
-                self.model.remember(index, column);
+                self.model.remember(index, column, s.remember_slot);
             }
         }
         if let Some((section, column)) = focus {
@@ -518,6 +518,24 @@ impl DetailView {
         self.show_overlay()?;
         self.show_hero()?;
         self.refresh(false)
+    }
+
+    /// The hero and the action row alone (a series' focused episode: its text and "Play S01E02"), the sections kept as
+    /// they are.
+    pub fn set_top(&mut self, hero: Hero, actions: Vec<ActionItem>) -> Result<()> {
+        if self.state != State::Content {
+            return Ok(());
+        }
+        self.model.set_synopsis(!hero.synopsis.is_empty());
+        self.model.set_actions(actions.len());
+        let text_changed = hero != self.page.hero;
+        self.page.hero = hero;
+        self.page.actions = actions;
+        self.told = None;
+        if text_changed {
+            self.show_hero()?;
+        }
+        self.refresh(true)
     }
 
     pub fn set_state(&mut self, state: State) -> Result<()> {
@@ -1033,7 +1051,12 @@ impl DetailView {
                 }
             }
             let mut drawn = Vec::new();
-            let icon = gfx.icon(item.kind.icon(), icon_side, ink)?;
+            // B.1 (decisions #25): Play's triangle is filled; the other actions keep their outline icons.
+            let icon = if play {
+                gfx.glyph(crate::icon::Glyph::Play, icon_side, ink)?
+            } else {
+                gfx.icon(item.kind.icon(), icon_side, ink)?
+            };
             let icon_x = if label.is_some() {
                 inset
             } else {
@@ -2006,7 +2029,7 @@ fn facts_block(
 /// The hairline between fact rows (Skyline's SkylineHairline: white 12 %).
 const FACT_HAIRLINE: u32 = 0x1FFF_FFFF;
 
-/// A cast card (ui-layout-gen.py `movie`): the circle, then the name (body) and the role (caption, quaternary) centred
+/// A cast card (ui-layout-gen.py `movie`): the circle, then the name (body, semibold) and the role (caption, quaternary) centred
 /// on the photo, each at most the poster slot's width, one line each.
 fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) -> Result<CastCard> {
     let px = |epx: f32| (epx * scale).round();
@@ -2020,8 +2043,8 @@ fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) ->
     art.Children()?
         .InsertAtBottom(&gfx.fill(color::PANEL, side, side)?)?;
     visual.Children()?.InsertAtTop(&art)?;
-    let line = |text, size: f32, height: f32, ink| {
-        one_line(text, Font::Regular, size * scale, px(height), ink, slot)
+    let line = |text, font, size: f32, height: f32, ink| {
+        one_line(text, font, size * scale, px(height), ink, slot)
     };
     // Centred on the photo (the text may be as wide as the slot), by its typeset advance: the drawn box ends on the
     // next whole pixel (rule 8), which would put every odd one half a pixel left.
@@ -2031,8 +2054,10 @@ fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) ->
         let advance = gfx.advance(text)?.min(drawn_width);
         drawn.place(((side - advance) / 2.0).round(), top)
     };
+    // B.1 (decisions #26): the name semibold, the role regular.
     let name_text = line(
         &card.face.title,
+        Font::Semibold,
         layout.body.size,
         layout.body.line,
         color::PRIMARY,
@@ -2044,6 +2069,7 @@ fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) ->
     visual.Children()?.InsertAtTop(&name.visual)?;
     let role_text = line(
         &card.role,
+        Font::Regular,
         layout.caption.size,
         layout.caption.line,
         color::QUATERNARY,

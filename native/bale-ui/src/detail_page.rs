@@ -48,6 +48,8 @@ pub struct Section {
     pub selected: usize,
     /// The card the rail rests on and focus comes back to (the host's remembered or next-up episode).
     pub remember: Option<usize>,
+    /// The visible slot the remembered card is put in, once (a season picked: 0); None keeps the rail's scroll.
+    pub remember_slot: Option<usize>,
 }
 
 impl Section {
