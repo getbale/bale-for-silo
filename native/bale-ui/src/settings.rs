@@ -32,6 +32,8 @@ pub struct Settings {
     row: Option<usize>,
     /// The row last focused in each category.
     remembered: Vec<Option<usize>>,
+    /// One column (Accounts): focus stays in the rows, Up from the first leaves, Left does nothing.
+    single: bool,
 }
 
 impl Settings {
@@ -49,6 +51,16 @@ impl Settings {
             Some(row) => Some(row.min(count - 1)),
             None => None,
         };
+    }
+
+    /// One column: focus goes into the first category's rows and stays there.
+    pub fn set_single(&mut self, single: bool) {
+        self.single = single;
+        if single && self.row.is_none() && self.rows.first().is_some_and(|&n| n > 0) {
+            self.category = 0;
+            let row = self.remembered[0].unwrap_or(0);
+            self.enter(row);
+        }
     }
 
     pub fn category(&self) -> usize {
@@ -78,6 +90,18 @@ impl Settings {
 
     pub fn apply(&mut self, action: Action) -> Move {
         let count = self.rows.get(self.category).copied().unwrap_or(0);
+        if self.single {
+            return match (self.row, action) {
+                (Some(row), Action::Select) => Move::Selected { category: 0, row },
+                (Some(row), Action::Up) if row > 0 => self.enter(row - 1),
+                (Some(_), Action::Up) => Move::LeaveUp,
+                (Some(row), Action::Down) if row + 1 < count => self.enter(row + 1),
+                (None, Action::Up) => Move::LeaveUp,
+                (None, Action::Down | Action::Right) if count > 0 => self.enter(0),
+                (_, Action::Back) => Move::Back,
+                _ => Move::Nothing,
+            };
+        }
         match (self.row, action) {
             (Some(row), Action::Select) => Move::Selected {
                 category: self.category,
@@ -112,6 +136,34 @@ impl Settings {
         self.row = Some(row);
         self.remembered[self.category] = Some(row);
         Move::Moved
+    }
+}
+
+#[cfg(test)]
+mod single_tests {
+    use super::*;
+
+    #[test]
+    fn one_column_stays_in_its_rows_and_leaves_up_from_the_first() {
+        let mut s = Settings::default();
+        s.set_rows(vec![3]);
+        s.set_single(true);
+        assert_eq!(s.row(), Some(0));
+        assert_eq!(s.apply(Action::Left), Move::Nothing);
+        assert_eq!(s.apply(Action::Down), Move::Moved);
+        assert_eq!(s.apply(Action::Down), Move::Moved);
+        assert_eq!(s.apply(Action::Down), Move::Nothing);
+        assert_eq!(s.row(), Some(2));
+        assert_eq!(
+            s.apply(Action::Select),
+            Move::Selected {
+                category: 0,
+                row: 2
+            }
+        );
+        assert_eq!(s.apply(Action::Back), Move::Back);
+        s.focus(0, Some(0));
+        assert_eq!(s.apply(Action::Up), Move::LeaveUp);
     }
 }
 

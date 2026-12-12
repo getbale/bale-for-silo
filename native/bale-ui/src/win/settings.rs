@@ -76,6 +76,10 @@ pub struct Category {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
     pub title: String,
+    /// One column, no category list (Settings › Accounts, ui-pages.md B.2 item 8): the title on the grid pages'
+    /// title line, the rows from their first line, 60 % of the content wide; Left does nothing and Up from the first
+    /// row leaves.
+    pub single: bool,
     pub categories: Vec<Category>,
 }
 
@@ -137,6 +141,7 @@ struct LineView {
 
 struct Scene {
     layout: Layout,
+    single: bool,
     scale: f32,
     _title: Drawn,
     title_rect: [f32; 4],
@@ -403,19 +408,31 @@ struct Frame {
 }
 
 impl Frame {
-    fn new(l: &Layout) -> Self {
-        let header_top = l.bar_top + l.bar_height + l.gap_l;
-        let content_top = header_top + l.page_title.line + l.gap_l;
+    fn new(l: &Layout, single: bool) -> Self {
         let width = l.content_right - l.content_left;
         let category_width = width / 4.0;
-        let list_x = l.content_left + category_width + l.gap_l;
+        let (header_top, content_top, list_x, list_w) = if single {
+            // ServerListPage: the grid pages' title line and first line; x-accounts' 60 % of the content.
+            let lines = crate::grid::GridLines::new(l);
+            let list_w = (width * 0.6 * 2.0).round() / 2.0;
+            (lines.title_top, lines.first_art, l.content_left, list_w)
+        } else {
+            let header_top = l.bar_top + l.bar_height + l.gap_l;
+            let list_x = l.content_left + category_width + l.gap_l;
+            (
+                header_top,
+                header_top + l.page_title.line + l.gap_l,
+                list_x,
+                l.content_right - list_x,
+            )
+        };
         let description_top = l.safe_bottom - DESCRIPTION_LINES as f32 * l.caption.line;
         Self {
             header_top,
             content_top,
             category_width,
             list_x,
-            list_w: l.content_right - list_x,
+            list_w,
             // The pane's S padding above its first line; the list ends S above the description's M gap's end.
             viewport_top: content_top - l.gap_s,
             viewport_bottom: description_top - l.gap_s,
@@ -520,7 +537,8 @@ impl SettingsView {
             return Ok(());
         }
         let title_changed = content.title != self.content.title
-            || content.categories.len() != self.content.categories.len();
+            || content.categories.len() != self.content.categories.len()
+            || content.single != self.content.single;
         self.content = content;
         self.model.set_rows(
             self.content
@@ -529,6 +547,7 @@ impl SettingsView {
                 .map(|c| c.lines.iter().filter(|l| matches!(l, Line::Row(_))).count())
                 .collect(),
         );
+        self.model.set_single(self.content.single);
         if title_changed {
             return self.build();
         }
@@ -566,7 +585,7 @@ impl SettingsView {
         }
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
-        let frame = Frame::new(&layout);
+        let frame = Frame::new(&layout, self.content.single);
         let at = (
             (frame.list_x * scale).round(),
             (frame.content_top * scale).round(),
@@ -854,7 +873,7 @@ impl SettingsView {
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
         let px = |epx: f32| (epx * scale).round();
-        let frame = Frame::new(&layout);
+        let frame = Frame::new(&layout, self.content.single);
         let compositor = self.gfx.compositor.clone();
         let root = self.root.Children()?;
         let title = self.gfx.text(&Text {
@@ -887,7 +906,7 @@ impl SettingsView {
         root.InsertAtTop(&clip)?;
         let left = px(frame.list_x - layout.focus_reach);
         let band = Vector2 {
-            X: px(layout.content_right + layout.focus_reach) - left,
+            X: px(frame.list_x + frame.list_w + layout.focus_reach) - left,
             Y: px(frame.depth()),
         };
         let top = self.gfx.edge_fade(
@@ -910,6 +929,7 @@ impl SettingsView {
         root.InsertAtTop(&description)?;
         self.scene = Some(Scene {
             layout,
+            single: self.content.single,
             scale,
             _title: title,
             title_rect,
@@ -992,7 +1012,7 @@ impl SettingsView {
         if let Some(r) = row
             && let Some(line) = scene.lines.iter().find(|l| l.row == Some(r))
         {
-            let frame = Frame::new(&scene.layout);
+            let frame = Frame::new(&scene.layout, scene.single);
             let target = scroll_to(
                 // In the pane, under its S padding (SettingsViewportInsetsV2).
                 (scene.layout.gap_s + line.top, line.height),
@@ -1052,7 +1072,7 @@ impl SettingsView {
         let scene = self.scene.as_ref()?;
         let (layout, scale) = (&scene.layout, scene.scale);
         let size = (self.window.0 / scale, self.window.1 / scale);
-        let frame = Frame::new(layout);
+        let frame = Frame::new(layout, scene.single);
         let mut screen = Screen::new("Rust settings", layout, size, false);
         let at = |px: [f32; 4], dy: f32| Rect::from_px(px, scale, (0.0, dy));
         screen.push(
@@ -1367,7 +1387,7 @@ fn rows(category: &Category) -> impl Iterator<Item = &Row> {
 fn animate_list(motion: &Motion, scene: &mut Scene, offset: f32, animate: bool) -> Result<()> {
     let layout = scene.layout;
     let px = |epx: f32| (epx * scene.scale).round();
-    let frame = Frame::new(&layout);
+    let frame = Frame::new(&layout, scene.single);
     let y = px(frame.viewport_top + layout.gap_s - offset);
     if animate {
         motion.slide_y(&scene.list.cast::<Visual>()?, y, timing::SCROLL)?;
@@ -1408,10 +1428,13 @@ fn draw_categories(
     let layout = scene.layout;
     let scale = scene.scale;
     let px = |epx: f32| (epx * scale).round();
-    let frame = Frame::new(&layout);
+    let frame = Frame::new(&layout, scene.single);
     let children = scene.categories.Children()?;
     children.RemoveAll()?;
     scene.category_views.clear();
+    if scene.single {
+        return Ok(());
+    }
     for (k, data) in content.categories.iter().enumerate() {
         let focused = active && row.is_none() && k == category;
         let selected = k == category;
@@ -1572,7 +1595,7 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
     let layout = scene.layout;
     let scale = scene.scale;
     let px = |epx: f32| (epx * scale).round();
-    let frame = Frame::new(&layout);
+    let frame = Frame::new(&layout, scene.single);
     let children = scene.list.Children()?;
     children.RemoveAll()?;
     scene.lines.clear();
@@ -1719,7 +1742,7 @@ fn redraw_row(
     };
     let layout = scene.layout;
     let scale = scene.scale;
-    let width = (Frame::new(&layout).list_w * scale).round();
+    let width = (Frame::new(&layout, scene.single).list_w * scale).round();
     let Some(line) = scene.lines.iter_mut().find(|l| l.row == Some(row)) else {
         return Ok(());
     };
@@ -1766,7 +1789,7 @@ fn redraw_row(
     let children = line.visual.Children()?;
     children.RemoveAll()?;
     children.InsertAtTop(&visual)?;
-    let x = (Frame::new(&layout).list_x * scale).round();
+    let x = (Frame::new(&layout, scene.single).list_x * scale).round();
     let mut marks: Vec<Mark> = vec![("button", "row", [x, 0.0, width, visual.Size()?.Y], None)];
     let names = ["label"]
         .into_iter()
@@ -1799,7 +1822,7 @@ fn draw_description(
     let layout = scene.layout;
     let scale = scene.scale;
     let px = |epx: f32| (epx * scale).round();
-    let frame = Frame::new(&layout);
+    let frame = Frame::new(&layout, scene.single);
     scene.description.Children()?.RemoveAll()?;
     scene._description = None;
     scene.description_rect = None;

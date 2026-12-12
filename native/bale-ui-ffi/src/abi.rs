@@ -2327,6 +2327,10 @@ fn parse_settings(json: &str) -> Option<Content> {
         .collect();
     Some(Content {
         title: string(&value, "title"),
+        single: value
+            .get("single")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         categories,
     })
 }
@@ -2334,6 +2338,20 @@ fn parse_settings(json: &str) -> Option<Content> {
 #[cfg(test)]
 mod settings_tests {
     use super::*;
+
+    #[test]
+    fn settings_json_reads_one_column() {
+        let content = parse_settings(
+            r#"{"title":"Accounts","single":true,"categories":[{"label":"Accounts","lines":[]}]}"#,
+        )
+        .unwrap();
+        assert!(content.single);
+        assert!(
+            !parse_settings(r#"{"title":"S","categories":[]}"#)
+                .unwrap()
+                .single
+        );
+    }
 
     #[test]
     fn settings_json_reads_every_line_and_skips_unknown_ones() {

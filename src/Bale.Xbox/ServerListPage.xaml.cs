@@ -35,6 +35,11 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     private readonly StackPanel _rows = new();
     private readonly ScrollViewer _scroller = new();
     private readonly TextBlock _description = new();
+    private const string PageTitle = "Accounts";
+    // The title, the list and the description: what the Rust page draws instead.
+    private FrameworkElement[] _xamlParts = [];
+    // Each row's words and action, for the Rust page (debug switch rust-settings).
+    private readonly Dictionary<Button, (string Label, string Value, bool Destructive, string Description, Action Select)> _rowLines = [];
     private Action? _confirm;
     private Action? _signInAgain;
     private string? _lastKey;
@@ -88,6 +93,9 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     protected override void OnNavigatedFrom(NavigationEventArgs args)
     {
         _active = false;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         Prompt.Hide();
         ClearPrompt();
         base.OnNavigatedFrom(args);
@@ -99,7 +107,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         Root.Background = Brush(LayoutColors.PageBackground);
         var width = Tokens.Snap(Tokens.ContentWidth * 0.6); // x-accounts: 60% of the content span.
         var rightInset = Tokens.Platform.Width - Tokens.ContentLeft - width;
-        var title = Text("Accounts", Tokens.PageTitle, PrimaryText);
+        var title = Text(PageTitle, Tokens.PageTitle, PrimaryText);
         title.FontWeight = FontWeights.Bold;
         title.VerticalAlignment = VerticalAlignment.Top;
         title.Margin = new Thickness(Tokens.ContentLeft, Tokens.GridTitleLine.Top, rightInset, 0);
@@ -133,6 +141,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         _description.Margin = new Thickness(Tokens.ContentLeft, descriptionTop, rightInset, 0);
         AutomationProperties.SetLiveSetting(_description, AutomationLiveSetting.Polite);
         Root.Children.Insert(2, _description);
+        _xamlParts = [title, viewport, _description];
     }
 
     private void Populate()
@@ -141,6 +150,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         _description.Text = string.Empty;
         _rows.Children.Clear();
         _buttons.Clear();
+        _rowLines.Clear();
 
         var groups = Servers.Groups;
         foreach (var group in groups)
@@ -167,6 +177,9 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         addServer.Margin = LayoutV2.TopGap(groups.Count > 0 ? Tokens.GapMedium : Tokens.FocusReach);
 
         if (!_buttons.Any(row => row.Key == _lastKey)) _lastKey = AccountsSettings.EntryKey(groups);
+#if DEBUG_SERVER
+        SyncRust();
+#endif
         RestoreFocus();
     }
 
@@ -211,6 +224,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
             select();
         };
         _buttons.Add((button, key));
+        _rowLines[button] = (label, value, destructive, description, select);
         _rows.Children.Add(button);
         return button;
 
@@ -245,6 +259,9 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
 
     public void RestoreFocus()
     {
+#if DEBUG_SERVER
+        if (FocusRust()) return;
+#endif
         FocusRetry.Until(_rows, () =>
         {
             if (!_active || Prompt.IsOpen) return true;
@@ -256,6 +273,9 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (Prompt.IsOpen) return;
+#if DEBUG_SERVER
+        if (RustHasFocus) return;
+#endif
         var vertical = SettingsInput.VerticalStep(args.Key);
         if (vertical == 0 && SettingsInput.HorizontalStep(args.Key) == 0) return;
         args.Handled = true;
@@ -457,6 +477,9 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     {
         _error = message;
         _description.Text = message;
+#if DEBUG_SERVER
+        SendRust();
+#endif
     }
 
     public bool OnBack()

@@ -165,6 +165,10 @@
 //!   shade). Events: 7 focus (`text` the swatch's name), 8 a strip swatch chosen (`first`), 9 a custom colour chosen
 //!   (`first`), 10 Back closed the chooser; each choice closes it. `bale_ui_settings_accent_back(handle)`: the host's
 //!   Back closes the custom panel if open, else the chooser (S_FALSE: neither open).
+//!   Optional, still ABI 15: each swatch and custom colour may carry `"sample"` (ARGB, the page gradient's centre it
+//!   would give), drawn under the strip and following focus (PM-Settings-3). `bale_ui_settings_set`'s JSON may carry
+//!   `"single": true`: one column, no category list (Settings › Accounts); focus stays in the first category's rows,
+//!   Left does nothing and Up from the first row leaves.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

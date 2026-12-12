@@ -116,6 +116,16 @@ public sealed class RustSettingsRowsTests
     }
 
     [Fact]
+    public void OneColumnIsMarkedOnlyWhenAsked()
+    {
+        var lines = new[] { RustSettingsRows.Line.Header("SERVER"), RustSettingsRows.Line.Row("a", "1 profile", true, false, false, "d") };
+        using var single = JsonDocument.Parse(RustSettingsRows.Json("Accounts", [new("Accounts", lines)], single: true));
+        Assert.True(single.RootElement.GetProperty("single").GetBoolean());
+        using var two = JsonDocument.Parse(RustSettingsRows.Json("Settings", [new("Accounts", lines)]));
+        Assert.False(two.RootElement.TryGetProperty("single", out _));
+    }
+
+    [Fact]
     public void ALockedRowCarriesItsReasonAsTheDescription()
     {
         RustSettingsRows.Category[] categories =

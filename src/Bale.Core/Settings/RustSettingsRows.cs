@@ -161,14 +161,18 @@ public static class RustSettingsRows
         static uint Opaque(string hex) => 0xFF000000 | Convert.ToUInt32(hex[1..], 16);
     }
 
-    /// <summary>`{"title", "categories": [{"label", "lines": [...]}]}`.</summary>
-    public static string Json(string title, IReadOnlyList<Category> categories)
+    /// <summary>
+    /// `{"title", "single", "categories": [{"label", "lines": [...]}]}`; <paramref name="single"/>: one column with no
+    /// category list (Settings › Accounts), the first category's lines.
+    /// </summary>
+    public static string Json(string title, IReadOnlyList<Category> categories, bool single = false)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
             json.WriteStartObject();
             json.WriteString("title", title);
+            if (single) json.WriteBoolean("single", true);
             json.WriteStartArray("categories");
             foreach (var category in categories)
             {
