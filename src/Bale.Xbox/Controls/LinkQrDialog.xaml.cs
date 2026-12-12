@@ -38,6 +38,9 @@ public sealed partial class LinkQrDialog : UserControl
         AutomationProperties.SetName(QrImage, qrName);
         IsHitTestVisible = true;
         LoadQr(url);
+#if DEBUG_SERVER
+        Dialog.RustQr = (AboutLinks.QrSvg(url), url);
+#endif
         Dialog.ShowModal(
             title: title,
             message: message,

@@ -14,7 +14,7 @@ use ui::log;
 use ui::win::UiThread;
 use ui::win::dialog::{
     self, Button as DialogButton, Content as DialogContent, DialogView, Event as DialogEvent,
-    Places as DialogPlaces,
+    Pin as DialogPin, Places as DialogPlaces, Qr as DialogQr,
 };
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
@@ -348,11 +348,69 @@ fn parse_dialog(json: &str) -> Option<DialogContent> {
             enabled: b.get("enabled").and_then(Value::as_bool).unwrap_or(true),
         })
         .collect();
-    if buttons.is_empty() || buttons.len() > 3 {
+    let pin = value
+        .get("pin")
+        .filter(|p| p.is_object())
+        .map(|p| -> Option<DialogPin> {
+            let four = |key: &str| -> Option<[f32; 4]> {
+                let list: Vec<f32> = p
+                    .get(key)?
+                    .as_array()?
+                    .iter()
+                    .filter_map(Value::as_f64)
+                    .map(|v| v as f32)
+                    .collect();
+                <[f32; 4]>::try_from(list).ok()
+            };
+            let three = four_or_three(p, "dot")?;
+            Some(DialogPin {
+                name: string(p, "name"),
+                status: string(p, "status"),
+                error: p.get("error").and_then(Value::as_bool).unwrap_or(false),
+                digits: p.get("digits").and_then(Value::as_u64).unwrap_or(0).min(4) as usize,
+                card: four("card")?,
+                name_top: number(p, "name_top")?,
+                status_top: number(p, "status_top")?,
+                dots_top: number(p, "dots_top")?,
+                keypad_top: number(p, "keypad_top")?,
+                dot: (three[0], three[1], three[2]),
+                key_gap: number(p, "key_gap")?,
+                radius: number(p, "radius")?,
+                key_fill: p
+                    .get("key_fill")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok())?,
+            })
+        });
+    let pin = match pin {
+        Some(Some(pin)) => Some(pin),
+        Some(None) => return None,
+        None => None,
+    };
+    if buttons.len() > 3 || (buttons.is_empty() && pin.is_none()) {
         return None;
+    }
+    let qr = value.get("qr").filter(|q| q.is_object()).and_then(|q| {
+        Some(DialogQr {
+            svg: string(q, "svg"),
+            address: string(q, "address"),
+            frame: number(q, "frame")?,
+            radius: number(q, "radius")?,
+            pad: number(q, "pad")?,
+            address_width: number(q, "address_width")?,
+            gap: number(q, "gap")?,
+        })
+    });
+    if pin.is_some() {
+        return Some(DialogContent {
+            pin,
+            ..DialogContent::default()
+        });
     }
     let p = value.get("places")?;
     Some(DialogContent {
+        qr,
+        pin: None,
         title: string(&value, "title"),
         message: value
             .get("message")
@@ -367,6 +425,17 @@ fn parse_dialog(json: &str) -> Option<DialogContent> {
             button_radius: number(p, "button_radius")?,
         },
     })
+}
+
+fn four_or_three(v: &Value, key: &str) -> Option<[f32; 3]> {
+    let list: Vec<f32> = v
+        .get(key)?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_f64)
+        .map(|v| v as f32)
+        .collect();
+    <[f32; 3]>::try_from(list).ok()
 }
 
 #[cfg(test)]
@@ -386,6 +455,22 @@ mod tests {
         assert!(content.buttons[0].enabled);
         assert_eq!(content.message.as_deref(), Some("Sure?"));
         assert_eq!(content.places.button_width, 110.0);
+    }
+
+    #[test]
+    fn parses_a_pin_pad_and_a_qr_body() {
+        let pin = r#"{"buttons":[],"pin":{"name":"Kid","status":"Enter your PIN","digits":2,"card":[1,2,3,4],"name_top":5,"status_top":6,"dots_top":7,"keypad_top":8,"dot":[10,8,1],"key_gap":6,"radius":12,"key_fill":436207615}}"#;
+        let content = parse_dialog(pin).expect("pin parses");
+        let pad = content.pin.expect("pin");
+        assert_eq!(pad.digits, 2);
+        assert_eq!(pad.card, [1.0, 2.0, 3.0, 4.0]);
+        let qr = format!(
+            r#"{{"title":"Privacy","buttons":[{{"label":"Done"}}],"qr":{{"svg":"<svg/>","address":"a","frame":160,"radius":12,"pad":8,"address_width":320,"gap":10}},{PLACES}}}"#
+        );
+        assert_eq!(
+            parse_dialog(&qr).and_then(|c| c.qr).map(|q| q.frame),
+            Some(160.0)
+        );
     }
 
     #[test]

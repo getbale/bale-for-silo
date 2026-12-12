@@ -19,4 +19,18 @@ public static class AboutLinks
         using var png = new PngByteQRCode(data);
         return png.GetGraphic(6);
     }
+
+    /// <summary>The same code as an SVG: one square per dark module (quiet zone included) on a clear field, for a
+    /// renderer that draws vector art (the Rust dialog).</summary>
+    public static string QrSvg(string url)
+    {
+        using var data = QRCodeGenerator.GenerateQrCode(url, QRCodeGenerator.ECCLevel.M);
+        var matrix = data.ModuleMatrix;
+        var size = matrix.Count;
+        var path = new System.Text.StringBuilder();
+        for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+                if (matrix[y][x]) path.Append('M').Append(x).Append(' ').Append(y).Append("h1v1h-1z");
+        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {size} {size}\" shape-rendering=\"crispEdges\"><path fill=\"#000000\" d=\"{path}\"/></svg>";
+    }
 }
