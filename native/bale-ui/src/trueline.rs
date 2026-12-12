@@ -247,6 +247,9 @@ pub struct CardParts {
     pub badges: Vec<(Rect, Rect)>,
     /// The focus ring around the art, when the card has focus.
     pub ring: Option<Rect>,
+    /// The watch-status corner (a count's circle or pill, or the check's circle), its mark, and whether the mark is
+    /// text.
+    pub status: Option<(Rect, Rect, bool)>,
     /// The card may go past the safe area (a row the grid's bottom fade runs over).
     pub bleed: bool,
 }
@@ -284,6 +287,21 @@ pub fn push_card(screen: &mut Screen, id: &str, row: &str, card: &CardParts) {
             Item::new(format!("{badge_id}-label"), "text", "badge label", *label)
                 .with("in", badge_id.as_str())
                 .with("centre", "y")
+                .with("ink", true),
+        );
+    }
+    if let Some((corner, mark, text)) = card.status {
+        let corner_id = format!("{id}-status");
+        screen.push(Item::new(&corner_id, "badge", "watch status", corner).with("in", id));
+        let (kind, name) = if text {
+            ("text", "episodes left")
+        } else {
+            ("icon", "watched check")
+        };
+        screen.push(
+            Item::new(format!("{corner_id}-mark"), kind, name, mark)
+                .with("in", corner_id.as_str())
+                .with("centre", "xy")
                 .with("ink", true),
         );
     }
@@ -367,6 +385,11 @@ mod tests {
                 Rect::new(60.0, 335.0, 16.0, 6.0),
             )],
             ring: Some(Rect::new(50.0, 326.0, 108.0, 158.0)),
+            status: Some((
+                Rect::new(120.0, 334.0, 30.0, 16.0),
+                Rect::new(128.0, 336.0, 14.0, 12.0),
+                true,
+            )),
             bleed: false,
         };
         push_card(&mut s, "row0-card0", "row0", &card);
@@ -378,6 +401,8 @@ mod tests {
             "\"id\":\"row0-card0-badge0\",\"kind\":\"badge\"",
             "\"id\":\"row0-card0-badge0-label\",\"kind\":\"text\",\"name\":\"badge label\",\"x\":60,\"y\":335,\"w\":16,\"h\":6,\"in\":\"row0-card0-badge0\",\"centre\":\"y\",\"ink\":true}",
             "\"id\":\"row0-card0-ring\",\"kind\":\"ring\"",
+            "{\"id\":\"row0-card0-status\",\"kind\":\"badge\",\"name\":\"watch status\",\"x\":120,\"y\":334,\"w\":30,\"h\":16,\"in\":\"row0-card0\"}",
+            "{\"id\":\"row0-card0-status-mark\",\"kind\":\"text\",\"name\":\"episodes left\",\"x\":128,\"y\":336,\"w\":14,\"h\":12,\"in\":\"row0-card0-status\",\"centre\":\"xy\",\"ink\":true}",
         ] {
             assert!(json.contains(part), "{part} missing from {json}");
         }
@@ -487,6 +512,7 @@ mod tests {
                             slots.height + 2.0 * r,
                         )
                     }),
+                    status: None,
                     bleed: false,
                 },
             );

@@ -51,6 +51,8 @@ pub struct CardView {
     /// Where the progress bar's track and the badges (box, then label) are on the art, in pixels: for Trueline.
     progress_at: Option<[f32; 4]>,
     badges_at: Vec<BadgeAt>,
+    /// The watch-status corner's box and its mark, and whether the mark is text (a count) or the check.
+    status_at: Option<(BadgeAt, bool)>,
 }
 
 /// A badge's box and its label's, in pixels on the art.
@@ -123,8 +125,9 @@ impl CardView {
                 (&mut marks, &mut badges_at),
             )?;
         }
+        let mut status_at = None;
         if slots.height >= slots.width {
-            draw_status(gfx, &art, scale, slots.width, face, &mut marks)?;
+            status_at = draw_status(gfx, &art, scale, slots.width, face, &mut marks)?;
         }
         visual.Children()?.InsertAtTop(&art)?;
         let caption_box = CaptionBox {
@@ -152,6 +155,7 @@ impl CardView {
             _marks: marks,
             progress_at,
             badges_at,
+            status_at,
         })
     }
 
@@ -176,6 +180,7 @@ impl CardView {
                 .map(|(b, l)| (at(*b), at(*l)))
                 .collect(),
             ring: ring.map(|r| Rect::new(art.x - r, art.y - r, art.w + 2.0 * r, art.h + 2.0 * r)),
+            status: self.status_at.map(|((b, l), text)| (at(b), at(l), text)),
             bleed: false,
         })
     }
@@ -487,7 +492,7 @@ fn draw_status(
     width: f32,
     face: &Face,
     marks: &mut Vec<Drawn>,
-) -> Result<()> {
+) -> Result<Option<(BadgeAt, bool)>> {
     let px = |epx: f32| (epx * scale).round();
     let side = (width * 0.24).clamp(20.0, 32.0);
     let inset = (width * 0.06).clamp(4.0, 8.0);
@@ -498,7 +503,7 @@ fn draw_status(
         (false, Some(left)) if left > 0 => {
             (status::LEFT, status::LEFT_EDGE, Some(left.to_string()))
         }
-        _ => return Ok(()),
+        _ => return Ok(None),
     };
     let text = label
         .map(|label| {
@@ -519,7 +524,9 @@ fn draw_status(
         Ok((ink + 2.0 * px(5.0)).max(h))
     })?;
     let frame = gfx.compositor.CreateContainerVisual()?;
-    frame.SetOffset(point(px(width - inset) - w, px(inset)))?;
+    let at = (px(width - inset) - w, px(inset));
+    frame.SetOffset(point(at.0, at.1))?;
+    let is_text = text.is_some();
     let shape = gfx.fill(fill, w, h)?;
     shape.SetClip(&gfx.rounded_clip(w, h, h / 2.0)?)?;
     frame.Children()?.InsertAtTop(&shape)?;
@@ -541,6 +548,10 @@ fn draw_status(
     };
     frame.Children()?.InsertAtTop(&mark.visual)?;
     parts.InsertAtTop(&frame)?;
+    let m = mark.rect()?;
     marks.push(mark);
-    Ok(())
+    Ok(Some((
+        ([at.0, at.1, w, h], [at.0 + m[0], at.1 + m[1], m[2], m[3]]),
+        is_text,
+    )))
 }
