@@ -733,13 +733,13 @@ internal sealed partial class DebugServer
 
             case ("GET", "/rust-shell"):
                 if (query.Count != 0) return ("400 Bad Request", RustShellUsage);
-                return RustShellStats();
+                return ("200 OK", await OnUiAsync(RustShellStats));
 
             case ("POST", "/rust-shell"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustShellUsage);
                 DebugRustShell.Enabled = query["mode"] == "on";
-                return RustShellStats();
+                return ("200 OK", await OnUiAsync(RustShellStats));
 
             case ("GET", "/rust-home-sections"):
                 if (query.Count != 0) return ("400 Bad Request", RustHomeSectionsUsage);

@@ -75,16 +75,24 @@ internal sealed partial class DebugServer
 
     private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?mode={on|off}\n";
 
-    private static (string Status, string Body) RustShellStats()
+    /// <summary>Runs on the UI thread: the focus line reads the model's XAML row.</summary>
+    private static string RustShellStats()
     {
+        // Each line on its own: one failing reader prints its error instead of failing the whole request.
+        static string Line(Func<string> read)
+        {
+            try { return read(); }
+            catch (Exception ex) { return $"error {ex.GetType().Name}: {ex.Message}"; }
+        }
         var failure = DebugRustBar.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return ("200 OK", "rust-shell: " + (DebugRustShell.Enabled ? "on" : "off") + "\n" + failure
-            + "bar open: " + (DebugRustBar.Current is { IsOpen: true } bar
+        return "rust-shell: " + (DebugRustShell.Enabled ? "on" : "off") + "\n" + failure
+            + "bar open: " + Line(() => DebugRustBar.Current is { IsOpen: true } bar
                 ? $"yes\nbar size: {bar.Size.Width:0.#}x{bar.Size.Height:0.#} epx at scale {bar.Size.Scale:0.##}\ntabs: {bar.Tabs}"
                 : "no") + "\n"
-            + "menu open: " + (DebugRustMenu.Current is { IsOpen: true } menu ? $"yes\nmenu size: {menu.Size.Width:0.#}x{menu.Size.Height:0.#} epx at scale {menu.Size.Scale:0.##}\nmenu rows: {menu.Rows}" : "no") + "\n"
-            + "cascade: " + (DebugRustPieces.Current is { IsOpen: true } pieces ? $"{pieces.Menu}, {pieces.Pieces} pieces\ncascade rows: {pieces.Rows}" : "none") + "\n"
-            + "keys: " + (ShellPage.Current?.RustShellFocusText() ?? "xaml") + "\n");
+            + "menu open: " + Line(() => DebugRustMenu.Current is { IsOpen: true } menu && ShellPage.Current?.ProfileMenuVisible == true
+                ? $"yes\nmenu size: {menu.Size.Width:0.#}x{menu.Size.Height:0.#} epx at scale {menu.Size.Scale:0.##}\nmenu rows: {menu.Rows}" : "no") + "\n"
+            + "cascade: " + Line(() => DebugRustPieces.Current is { IsOpen: true } pieces ? $"{pieces.Menu}, {pieces.Pieces} pieces\ncascade rows: {pieces.Rows}" : "none") + "\n"
+            + "keys: " + Line(() => ShellPage.Current?.RustShellFocusText() ?? "xaml") + "\n";
     }
 
     private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections or POST /rust-home-sections?mode={on|off}\n";

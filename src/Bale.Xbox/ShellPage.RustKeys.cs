@@ -9,6 +9,7 @@ using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox;
 
@@ -276,7 +277,7 @@ public sealed partial class ShellPage
     private void ActivateShellRow(int menu, int column, int row)
     {
         if (ShellRowButton(column, row) is not Button button) return;
-        DebugNavigationHistory.Shared.Add("focus", $"shell activate {RustShellModel.MenuName(menu)} {AutomationProperties.GetName(button)}");
+        DebugNavigationHistory.Shared.Add("focus", $"shell activate {RustShellModel.MenuName(menu)} {ShellRowText(button)}");
         _shellProfileActivating = menu == 2;
         try
         {
@@ -318,12 +319,31 @@ public sealed partial class ShellPage
         PaintShellRow(null);
     }
 
+    /// <summary>A row's label: its automation name, else its first text (library and For You rows have no name).</summary>
+    private static string ShellRowText(Control row)
+    {
+        if (AutomationProperties.GetName(row) is { Length: > 0 } name) return name;
+        return FirstShellText(row);
+    }
+
+    private static string FirstShellText(DependencyObject node)
+    {
+        if (node is TextBlock { Text: { Length: > 1 } text }) return text;
+        var count = VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < count; i++)
+            if (FirstShellText(VisualTreeHelper.GetChild(node, i)) is { Length: > 0 } found) return found;
+        return string.Empty;
+    }
+
+    /// <summary>Whether the profile menu is on screen, for the stats (the Rust slot may outlive a close).</summary>
+    internal bool ProfileMenuVisible => ProfilePanel.Visibility == Visibility.Visible;
+
     /// <summary>The debug server's focus line while the host holds focus.</summary>
     internal string? RustShellFocusText()
     {
         if (!RustShellKeys) return null;
         var (focus, open) = _shellModel!.State;
-        var row = _shellRow is { } button ? $" \"{AutomationProperties.GetName(button)}\"" : string.Empty;
+        var row = _shellRow is { } button ? $" \"{ShellRowText(button)}\"" : string.Empty;
         return $"rust shell {RustShellModel.FocusName(focus.X, focus.Y, focus.Z)}{row} menu={RustShellModel.MenuName(open.Menu)}";
     }
 
