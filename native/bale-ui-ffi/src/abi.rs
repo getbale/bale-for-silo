@@ -38,8 +38,8 @@ use ui::win::landing::{
     Shape as LandingShape, State as LandingState,
 };
 use ui::win::player::{
-    self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent, PlayerView,
-    Progress as PlayerProgress,
+    self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent,
+    Menu as PlayerMenu, MenuRow as PlayerMenuRow, PlayerView, Progress as PlayerProgress,
 };
 use ui::win::profiles::{
     self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
@@ -63,7 +63,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 19;
+const ABI_VERSION: u32 = 20;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -2006,8 +2006,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Player {
-        let (at, name, visible, memory, gpu) = player::with("stats", |view| {
+        let (menu, at, name, visible, memory, gpu) = player::with("stats", |view| {
             Ok((
+                view.menu_open(),
                 view.at(),
                 view.focus_name(),
                 view.is_visible(),
@@ -2018,6 +2019,7 @@ fn page_stats(open: &Open) -> Option<Value> {
         return Some(json!({
             "kind": "player",
             "visible": visible,
+            "menu_open": menu,
             "focus_button": match at { PlayerAt::Bar => None, PlayerAt::Button(i) => Some(i) },
             "focus_name": name,
             "surfaces": memory.surfaces,
@@ -3396,7 +3398,8 @@ mod pictures_tests {
 
 /// Opens the player controls (ABI 19) in `container`, hidden until `bale_ui_player_show`. `events(kind, first, second,
 /// text, length)` on the UI thread: 1 chosen (`first` a button, or -1 the timeline bar); 3 focus (as 1, `text` its name);
-/// 4 the scrub preview moves (`first` 1 forward, 0 back).
+/// 4 the scrub preview moves (`first` 1 forward, 0 back); ABI 20: 5 a track menu row chosen (`first` the row); 6 focus
+/// on a menu row (`first` the row, `text` its title).
 ///
 /// # Safety
 /// As `bale_ui_open`; `events` stays callable until the page is closed.
@@ -3457,6 +3460,8 @@ fn deliver_player(handle: u64, events: Events, event: PlayerEvent) {
         PlayerEvent::Chosen(at) => (1, player_place(at), String::new()),
         PlayerEvent::Focus(at, name) => (3, player_place(at), name),
         PlayerEvent::Nudge(forward) => (4, i32::from(forward), String::new()),
+        PlayerEvent::MenuChosen(row) => (5, i32::try_from(row).unwrap_or(i32::MAX), String::new()),
+        PlayerEvent::MenuFocus(row, name) => (6, i32::try_from(row).unwrap_or(i32::MAX), name),
     };
     events(kind, first, -1, text.as_ptr(), text.len());
 }
@@ -3534,6 +3539,54 @@ pub unsafe extern "C" fn bale_ui_player_progress(
     on_player(handle, "progress", |view| view.progress(progress))
 }
 
+/// Opens a track menu (UTF-8 JSON `{"label", "opener": button, "rows": [{"title", "detail", "selected", "enabled"}]}`), or
+/// closes it (`json_length` 0); focus returns to its button.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_menu(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    if json_length == 0 {
+        return on_player(handle, "menu", PlayerView::hide_menu);
+    }
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(menu) = parse_player_menu(json) else {
+        return E_INVALIDARG;
+    };
+    on_player(handle, "menu", |view| view.show_menu(menu))
+}
+
+fn parse_player_menu(json: &str) -> Option<PlayerMenu> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let flag = |v: &Value, key: &str, default: bool| {
+        v.get(key).and_then(Value::as_bool).unwrap_or(default)
+    };
+    let rows = value
+        .get("rows")?
+        .as_array()?
+        .iter()
+        .map(|r| PlayerMenuRow {
+            title: string(r, "title"),
+            detail: string(r, "detail"),
+            selected: flag(r, "selected", false),
+            enabled: flag(r, "enabled", true),
+        })
+        .collect();
+    Some(PlayerMenu {
+        label: string(&value, "label"),
+        rows,
+        opener: usize::try_from(value.get("opener")?.as_u64()?).ok()?,
+    })
+}
+
 /// Puts focus on button `button` (0 or more), or on the timeline bar (-1).
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_player_focus(handle: u64, button: i32) -> i32 {
@@ -3592,5 +3645,13 @@ mod player_tests {
         assert_eq!(content.buttons[1].value, "English");
         assert_eq!(content.chapters, [0.25]);
         assert!(parse_player("{}").is_none());
+        let menu = parse_player_menu(
+            r#"{"label":"AUDIO","opener":3,"rows":[{"title":"English","selected":true},{"title":"x","enabled":false}]}"#,
+        )
+        .unwrap();
+        assert_eq!(menu.opener, 3);
+        assert!(menu.rows[0].selected && menu.rows[0].enabled);
+        assert!(!menu.rows[1].enabled);
+        assert!(parse_player_menu(r#"{"rows":[]}"#).is_none());
     }
 }

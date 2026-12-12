@@ -29,6 +29,8 @@ public sealed partial class PlayerPage
     private ContainerVisual? _rustControlsContainer;
     private DebugRustUi? _rustControls;
     private string? _rustControlsSent;
+    // The track menu Rust draws (TrackMenu stays closed), with the options its rows stand for.
+    private IReadOnlyList<Bale.Core.Detail.PlaybackSelectorOption>? _rustTrackMenu;
 
     private static float RustPixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -96,12 +98,52 @@ public sealed partial class PlayerPage
     /// <summary>HideControls: the Rust controls go away with the XAML ones; focus goes back to the page there.</summary>
     private void RustControlsHidden()
     {
+        _rustTrackMenu = null;
         _rustControls?.ShowPlayer(false);
         if (_rustControlsHost is not null) _rustControlsHost.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>OpenTrackMenu's way while the Rust controls are up: the list is drawn by Rust, over them.</summary>
+    private bool ShowRustTrackMenu(string label, IReadOnlyList<Bale.Core.Detail.PlaybackSelectorOption> options, Button opener)
+    {
+        if (_rustControls is not { } rust || _rustControlsHost is not { Visibility: Visibility.Visible } host) return false;
+        var index = Array.IndexOf(RustRow, opener);
+        if (index < 0) return false;
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteString("label", label.ToUpperInvariant());
+            json.WriteNumber("opener", index);
+            json.WriteStartArray("rows");
+            foreach (var option in options)
+            {
+                json.WriteStartObject();
+                json.WriteString("title", option.Title);
+                json.WriteString("detail", option.Detail);
+                json.WriteBoolean("selected", option.IsSelected);
+                json.WriteBoolean("enabled", option.IsEnabled);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+        _rustTrackMenu = options;
+        rust.PlayerMenu(Encoding.UTF8.GetString(stream.ToArray()));
+        host.Focus(FocusState.Keyboard);
+        return true;
+    }
+
+    private void HideRustTrackMenu()
+    {
+        if (_rustTrackMenu is null) return;
+        _rustTrackMenu = null;
+        _rustControls?.PlayerMenu(null);
+    }
+
     private void CloseRustPlayer()
     {
+        _rustTrackMenu = null;
         if (_rustControlsHost is null) return;
         ElementCompositionPreview.SetElementChildVisual(_rustControlsHost, null);
         _rustControls?.Dispose();
@@ -220,6 +262,12 @@ public sealed partial class PlayerPage
                     _scrub.Nudge(_skipTarget ?? SourcePosition(attempt), _duration, first == 1);
                     UpdateControls(force: true);
                 }
+                break;
+            case DebugRustUi.PlayerEventKind.MenuFocus:
+                _rustControlsHost?.FocusChanged(-1, text);
+                break;
+            case DebugRustUi.PlayerEventKind.MenuChosen:
+                if (_rustTrackMenu is { } options && first >= 0 && first < options.Count) OnTrackChosen(options[first]);
                 break;
             case DebugRustUi.PlayerEventKind.Chosen:
                 if (first < 0) OnScrubberClick(ScrubberButton, new RoutedEventArgs());

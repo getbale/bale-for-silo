@@ -76,14 +76,24 @@ public sealed partial class PlayerPage
         if (options.Count == 0) return;
         _trackMenuKind = kind;
         _trackMenuOpener = opener;
+#if DEBUG_SERVER
+        if (ShowRustTrackMenu(label, options, opener)) return;
+#endif
         TrackMenu.Show(label, options, opener);
     }
 
+#if DEBUG_SERVER
+    private bool TrackMenuOpen => TrackMenu.IsOpen || _rustTrackMenu is not null;
+#else
     private bool TrackMenuOpen => TrackMenu.IsOpen;
+#endif
 
     private void CloseTrackMenu()
     {
         TrackMenu.Hide();
+#if DEBUG_SERVER
+        HideRustTrackMenu();
+#endif
         var opener = _trackMenuOpener;
         _trackMenuKind = null;
         _trackMenuOpener = null;

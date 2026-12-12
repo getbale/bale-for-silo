@@ -97,9 +97,56 @@ impl Controls {
     }
 }
 
+/// A track menu's first focus: the selected enabled row, else the first enabled one (PlaybackSelectorNavigation).
+pub fn menu_initial(rows: &[(bool, bool)]) -> Option<usize> {
+    rows.iter()
+        .position(|&(selected, enabled)| selected && enabled)
+        .or_else(|| rows.iter().position(|&(_, enabled)| enabled))
+}
+
+/// The next enabled row past `from`, without wrapping: a disabled row is out of the D-pad's path.
+pub fn menu_next(enabled: &[bool], from: usize, forward: bool) -> Option<usize> {
+    if forward {
+        (from + 1..enabled.len()).find(|&i| enabled[i])
+    } else {
+        (0..from.min(enabled.len())).rev().find(|&i| enabled[i])
+    }
+}
+
+/// The list's scroll that brings a row into a viewport (PlaybackSelectorNavigation.ScrollTarget).
+pub fn menu_scroll(scroll: f32, top: f32, height: f32, viewport: f32, max: f32) -> f32 {
+    if viewport <= 0.0 || height <= 0.0 {
+        return scroll;
+    }
+    let target = if top < scroll {
+        top
+    } else if top + height > scroll + viewport {
+        top + height - viewport
+    } else {
+        scroll
+    };
+    target.clamp(0.0, max.max(0.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_rows_skip_disabled_ones_and_stop_at_the_ends() {
+        let rows = [(false, false), (true, false), (false, true), (true, true)];
+        assert_eq!(menu_initial(&rows), Some(3));
+        assert_eq!(menu_initial(&[(true, false), (false, true)]), Some(1));
+        assert_eq!(menu_initial(&[(true, false)]), None);
+        let enabled = [true, false, true, true];
+        assert_eq!(menu_next(&enabled, 0, true), Some(2));
+        assert_eq!(menu_next(&enabled, 2, false), Some(0));
+        assert_eq!(menu_next(&enabled, 3, true), None);
+        assert_eq!(menu_next(&enabled, 0, false), None);
+        assert_eq!(menu_scroll(0.0, 300.0, 36.0, 270.0, 200.0), 66.0);
+        assert_eq!(menu_scroll(66.0, 10.0, 36.0, 270.0, 200.0), 10.0);
+        assert_eq!(menu_scroll(10.0, 40.0, 36.0, 270.0, 200.0), 10.0);
+    }
 
     #[test]
     fn bar_and_buttons_move_as_the_xaml_controls() {

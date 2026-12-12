@@ -19,7 +19,7 @@ use super::text::{Font, Text};
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, scale_for};
 use crate::log;
-use crate::player::{At, Controls, Move};
+use crate::player::{At, Controls, Move, menu_initial, menu_next, menu_scroll};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(PlayerView);
@@ -91,11 +91,61 @@ pub struct Progress {
     pub scrubbing: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MenuRow {
+    pub title: String,
+    pub detail: String,
+    pub selected: bool,
+    pub enabled: bool,
+}
+
+/// An Audio or Subtitles list (PlaybackSelectorMenu, TvAnchoredSelectorMenu.kt), anchored to the button that opened it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Menu {
+    /// The header, as shown (upper case).
+    pub label: String,
+    pub rows: Vec<MenuRow>,
+    /// The button it opened from.
+    pub opener: usize,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Chosen(At),
     Nudge(bool),
     Focus(At, String),
+    /// A menu row chosen.
+    MenuChosen(usize),
+    /// Focus on a menu row; its name.
+    MenuFocus(usize, String),
+}
+
+/// PlaybackSelectorMenu's Skyline styles, in epx.
+const MENU_MIN: f32 = 300.0;
+const MENU_MAX: f32 = 400.0;
+const MENU_RADIUS: f32 = 20.0;
+const MENU_PAD: (f32, f32, f32) = (10.0, 14.0, 10.0);
+const MENU_GAP: f32 = 6.0;
+const MENU_INSET: f32 = 48.0;
+const MENU_LIST: f32 = 270.0;
+const HEADER: (f32, f32) = (11.0, 13.3);
+const ROW_PAD: (f32, f32) = (10.0, 9.0);
+const CHECK_SLOT: f32 = 28.0;
+const CHECK: f32 = 19.0;
+const ROW_TITLE: (f32, f32) = (15.0, 18.15);
+const ROW_DETAIL: (f32, f32) = (14.0, 16.95);
+const ROW_RADIUS: f32 = 10.0;
+const ROW_SELECTED: u32 = 0x13ED_EDED;
+const FADE: f32 = 26.0;
+const CHEVRON: f32 = 14.0;
+const PANEL_TOP: u32 = 0xFF1D_1F24;
+const PANEL_BOTTOM: u32 = 0xFF17_181B;
+const PANEL_BORDER: u32 = 0x24FF_FFFF;
+
+/// A colour with its alpha scaled (a disabled row's 38 %, a detail's 60 %).
+fn faded(color: u32, opacity: f32) -> u32 {
+    let alpha = ((color >> 24) as f32 * opacity).round() as u32;
+    (alpha.min(255) << 24) | (color & 0xFF_FFFF)
 }
 
 /// What `progress` changes without drawing the rest.
@@ -118,6 +168,9 @@ fn glyph_path(glyph: &str) -> &'static str {
             "M12,5 V1 L7,6 L12,11 V7 C15.31,7 18,9.69 18,13 C18,16.31 15.31,19 12,19 C8.69,19 6,16.31 6,13 H4 C4,17.42 7.58,21 12,21 C16.42,21 20,17.42 20,13 C20,8.58 16.42,5 12,5 Z"
         }
         "pause" => "M6,19 H10 V5 H6 Z M14,5 V19 H18 V5 Z",
+        "check" => "M9,16.17 L4.83,12 L3.41,13.41 L9,19 L21,7 L19.59,5.59 Z",
+        "chevron-up" => "M7.41,15.41 L12,10.83 L16.59,15.41 L18,14 L12,8 L6,14 Z",
+        "chevron-down" => "M7.41,8.59 L12,13.17 L16.59,8.59 L18,10 L12,16 L6,10 Z",
         "play" => "M8,5 V19 L19,12 Z",
         "up-next" => "M6,18 L14.5,12 L6,6 Z M16,6 V18 H18 V6 Z",
         "audio" => {
@@ -165,6 +218,10 @@ pub struct PlayerView {
     live: Option<Live>,
     _drawn: Vec<Drawn>,
     marks: Vec<Mark>,
+    /// The open track menu, its focused row and its list's scroll (epx).
+    menu: Option<(Menu, usize, f32)>,
+    /// Where each button was drawn, in pixels: a menu opens from one.
+    button_rects: Vec<[f32; 4]>,
 }
 
 impl PlayerView {
@@ -192,6 +249,8 @@ impl PlayerView {
             live: None,
             _drawn: Vec::new(),
             marks: Vec::new(),
+            menu: None,
+            button_rects: Vec::new(),
         })
     }
 
@@ -228,6 +287,7 @@ impl PlayerView {
             self.draw()?;
             self.tell();
         } else {
+            self.menu = None;
             // Nothing kept on screen while hidden: the visuals go until the controls come up again.
             self.root.Children()?.RemoveAll()?;
             self.live = None;
@@ -281,7 +341,72 @@ impl PlayerView {
         Ok(())
     }
 
+    /// Opens a track menu over the controls, focus on its selected row.
+    pub fn show_menu(&mut self, menu: Menu) -> Result<()> {
+        let rows: Vec<(bool, bool)> = menu.rows.iter().map(|r| (r.selected, r.enabled)).collect();
+        let focus = menu_initial(&rows).unwrap_or(0);
+        self.menu = Some((menu, focus, 0.0));
+        self.redraw()?;
+        self.tell_menu();
+        Ok(())
+    }
+
+    /// Closes the track menu; focus returns to the button that opened it.
+    pub fn hide_menu(&mut self) -> Result<()> {
+        if let Some((menu, _, _)) = self.menu.take() {
+            self.model.focus(At::Button(menu.opener));
+            self.redraw()?;
+            self.tell();
+        }
+        Ok(())
+    }
+
+    pub fn menu_open(&self) -> bool {
+        self.menu.is_some()
+    }
+
+    fn tell_menu(&self) {
+        if let Some((menu, focus, _)) = &self.menu
+            && let Some(row) = menu.rows.get(*focus)
+        {
+            self.send(Event::MenuFocus(*focus, row.title.clone()));
+        }
+    }
+
+    /// Keys while a menu is open: Up and Down along its enabled rows, Select chooses, Back is the host's (it closes the
+    /// menu); Left and Right do nothing but stay in the menu.
+    fn menu_input(&mut self, action: Action) -> Result<Move> {
+        let Some((menu, focus, _)) = &self.menu else {
+            return Ok(Move::Nothing);
+        };
+        let focus = *focus;
+        let enabled: Vec<bool> = menu.rows.iter().map(|r| r.enabled).collect();
+        match action {
+            Action::Back => Ok(Move::Back),
+            Action::Select => {
+                if enabled.get(focus).copied().unwrap_or(false) {
+                    self.send(Event::MenuChosen(focus));
+                }
+                Ok(Move::Moved)
+            }
+            Action::Up | Action::Down => {
+                if let Some(next) = menu_next(&enabled, focus, action == Action::Down)
+                    && let Some(open) = &mut self.menu
+                {
+                    open.1 = next;
+                    self.redraw()?;
+                    self.tell_menu();
+                }
+                Ok(Move::Moved)
+            }
+            _ => Ok(Move::Moved),
+        }
+    }
+
     pub fn input(&mut self, action: Action) -> Result<Move> {
+        if self.menu.is_some() {
+            return self.menu_input(action);
+        }
         let moved = self.model.apply(action);
         match moved {
             Move::Moved => {
@@ -321,6 +446,13 @@ impl PlayerView {
     }
 
     pub fn focus_name(&self) -> String {
+        if let Some((menu, focus, _)) = &self.menu {
+            return menu
+                .rows
+                .get(*focus)
+                .map(|r| r.title.clone())
+                .unwrap_or_default();
+        }
         self.name_of(self.model.at())
     }
 
@@ -488,7 +620,8 @@ impl PlayerView {
         let bar_top = clock_top - CLOCK_GAP - BAR;
         let title_top = bar_top - TITLE_GAP - TITLE_LINE;
         let eyebrow_top = title_top - EYEBROW_GAP - EYEBROW_LINE;
-        let focus = self.active.then(|| self.model.at());
+        // While a menu is open focus is in it; no button looks focused.
+        let focus = (self.active && self.menu.is_none()).then(|| self.model.at());
 
         // The scrim: black from clear to 86 %, under everything.
         let scrim = self.gfx.gradient(
@@ -611,6 +744,7 @@ impl PlayerView {
         // button widens into a pill with its label (and value).
         let row_y = px(row_top);
         let size = px(ROW);
+        self.button_rects.clear();
         let mut built = Vec::new();
         for (i, button) in self.content.buttons.iter().enumerate() {
             let focused = focus == Some(At::Button(i));
@@ -721,6 +855,7 @@ impl PlayerView {
             };
             visual.SetOffset(point(bx, row_y))?;
             root.InsertAtTop(&visual)?;
+            self.button_rects.push([bx, row_y, w, size]);
             self.marks.push((
                 format!("button{i}"),
                 "button",
@@ -738,7 +873,244 @@ impl PlayerView {
             elapsed,
             remaining,
         });
+        self.draw_menu(&mut drawn)?;
         self._drawn = drawn;
+        Ok(())
+    }
+
+    /// The open track menu: a panel above (or below) its button, the header, and the rows in a list that scrolls past
+    /// 270 epx with a fade and a chevron at an edge that can still scroll.
+    fn draw_menu(&mut self, drawn: &mut Vec<Drawn>) -> Result<()> {
+        let Some((menu, focus, scroll)) = self.menu.clone() else {
+            return Ok(());
+        };
+        let scale = self.scale();
+        let px = |epx: f32| (epx * scale).round();
+        let (width, height) = self.window;
+        let root = self.root.Children()?;
+        let text = |gfx: &Graphics,
+                    t: &str,
+                    font: Font,
+                    (size, line): (f32, f32),
+                    ink: u32,
+                    max: f32,
+                    lines: u32| {
+            gfx.text(&Text {
+                text: t,
+                font,
+                size: size * scale,
+                line: px(line),
+                color: ink,
+                max_width: max.max(1.0),
+                max_lines: lines,
+                spacing: 0.0,
+            })
+        };
+        // The panel's width from its widest title, within 300-400.
+        let mut widest: f32 = 0.0;
+        for row in &menu.rows {
+            widest = widest.max(self.gfx.text_width(&Text {
+                text: &row.title,
+                font: Font::Medium,
+                size: ROW_TITLE.0 * scale,
+                line: px(ROW_TITLE.1),
+                color: PAPER,
+                max_width: px(MENU_MAX),
+                max_lines: 1,
+                spacing: 0.0,
+            })?);
+        }
+        let chrome = px(MENU_PAD.0) * 2.0 + px(ROW_PAD.0) * 2.0;
+        let panel_w = (widest + chrome + px(CHECK_SLOT))
+            .clamp(px(MENU_MIN), px(MENU_MAX))
+            .round();
+        let text_w = panel_w - chrome - px(CHECK_SLOT);
+        // The rows, laid out once to know their heights.
+        let mut rows = Vec::new();
+        let mut top = 0.0;
+        for (i, row) in menu.rows.iter().enumerate() {
+            let focused = i == focus;
+            let mut ink = if focused { INK } else { PAPER };
+            if !row.enabled {
+                ink = faded(ink, 0.38);
+            }
+            let title = text(
+                &self.gfx,
+                &row.title,
+                Font::Medium,
+                ROW_TITLE,
+                ink,
+                text_w,
+                1,
+            )?;
+            let detail = if row.detail.is_empty() {
+                None
+            } else {
+                Some(text(
+                    &self.gfx,
+                    &row.detail,
+                    Font::Medium,
+                    ROW_DETAIL,
+                    faded(ink, 0.6),
+                    text_w,
+                    2,
+                )?)
+            };
+            let detail_h = match &detail {
+                Some(d) => px(2.0) + d.rect()?[3].max(px(ROW_DETAIL.1)),
+                None => 0.0,
+            };
+            let h = px(ROW_PAD.1) * 2.0 + px(ROW_TITLE.1) + detail_h;
+            rows.push((top, h, title, detail, ink));
+            top += h;
+        }
+        let list_h = top;
+        let viewport = list_h.min(px(MENU_LIST));
+        let max_scroll = (list_h - viewport).max(0.0);
+        let mut scroll = px(scroll);
+        if let Some((t, h, ..)) = rows.get(focus) {
+            scroll = menu_scroll(scroll, *t, *h, viewport, max_scroll);
+        }
+        if let Some(open) = &mut self.menu {
+            open.2 = scroll / scale;
+        }
+        let header_h = px(HEADER.1) + px(MENU_GAP);
+        let panel_h = px(MENU_PAD.1) + header_h + viewport + px(MENU_PAD.2);
+        // Below the button if it fits inside the window's inset, else above, else centred (Material DropdownMenu).
+        let anchor = self.button_rects.get(menu.opener).copied().unwrap_or([
+            width / 2.0,
+            height / 2.0,
+            0.0,
+            0.0,
+        ]);
+        let x = anchor[0].clamp(0.0, (width - panel_w).max(0.0)).round();
+        let below = anchor[1] + anchor[3] + px(MENU_GAP);
+        let above = anchor[1] - px(MENU_GAP) - panel_h;
+        let y = if below + panel_h <= height - px(MENU_INSET) {
+            below
+        } else if above >= px(MENU_INSET) {
+            above
+        } else {
+            px(MENU_INSET).max((height - panel_h) / 2.0)
+        }
+        .round();
+        let panel = self.gfx.compositor.CreateContainerVisual()?;
+        panel.SetOffset(point(x, y))?;
+        let children = panel.Children()?;
+        let fill = self.gfx.gradient(
+            &[(0.0, PANEL_TOP), (1.0, PANEL_BOTTOM)],
+            true,
+            panel_w,
+            panel_h,
+        )?;
+        fill.SetClip(&self.gfx.rounded_clip(panel_w, panel_h, px(MENU_RADIUS))?)?;
+        children.InsertAtTop(&fill)?;
+        children.InsertAtTop(&self.gfx.outline_in(
+            PANEL_BORDER,
+            panel_w,
+            panel_h,
+            px(MENU_RADIUS),
+            px(0.5).max(1.0),
+        )?)?;
+        let header = self.gfx.text(&Text {
+            text: &menu.label,
+            font: Font::Semibold,
+            size: HEADER.0 * scale,
+            line: px(HEADER.1),
+            color: QUIET,
+            max_width: panel_w - 2.0 * px(MENU_PAD.0) - 2.0 * px(ROW_PAD.0),
+            max_lines: 1,
+            spacing: EYEBROW_TRACKING * HEADER.0 * scale,
+        })?;
+        header.place(px(MENU_PAD.0) + px(ROW_PAD.0), px(MENU_PAD.1))?;
+        children.InsertAtTop(&header.visual)?;
+        drawn.push(header);
+        let list_x = px(MENU_PAD.0);
+        let list_y = px(MENU_PAD.1) + header_h;
+        let list_w = panel_w - 2.0 * px(MENU_PAD.0);
+        let list = self.gfx.compositor.CreateContainerVisual()?;
+        list.SetOffset(point(list_x, list_y))?;
+        list.SetSize(Vector2 {
+            X: list_w,
+            Y: viewport,
+        })?;
+        list.SetClip(&self.gfx.compositor.CreateInsetClip()?)?;
+        let in_list = list.Children()?;
+        let radius = px(ROW_RADIUS);
+        for (i, (top, h, title, detail, ink)) in rows.into_iter().enumerate() {
+            let ry = top - scroll;
+            let row = &menu.rows[i];
+            let focused = i == focus;
+            if focused || row.selected {
+                let plate = self
+                    .gfx
+                    .fill(if focused { PAPER } else { ROW_SELECTED }, list_w, h)?;
+                plate.SetClip(&self.gfx.rounded_clip(list_w, h, radius)?)?;
+                plate.SetOffset(point(0.0, ry))?;
+                in_list.InsertAtTop(&plate)?;
+            }
+            let tx = px(ROW_PAD.0);
+            let ty = ry + px(ROW_PAD.1);
+            if row.selected {
+                let check = self.glyph("check", px(CHECK), ink)?;
+                check.place(tx, ty + px(1.0))?;
+                in_list.InsertAtTop(&check.visual)?;
+                drawn.push(check);
+            }
+            title.place(tx + px(CHECK_SLOT), ty)?;
+            in_list.InsertAtTop(&title.visual)?;
+            drawn.push(title);
+            if let Some(detail) = detail {
+                detail.place(tx + px(CHECK_SLOT), ty + px(ROW_TITLE.1) + px(2.0))?;
+                in_list.InsertAtTop(&detail.visual)?;
+                drawn.push(detail);
+            }
+            self.marks.push((
+                format!("menu{i}"),
+                "button",
+                row.title.clone(),
+                [x + list_x, y + list_y + ry, list_w, h],
+            ));
+        }
+        children.InsertAtTop(&list)?;
+        // Fades in the panel's fill and chevrons where the list can still scroll.
+        let chevron = px(CHEVRON);
+        let cx = ((panel_w - chevron) / 2.0).round();
+        if scroll > 0.5 {
+            let fade = self.gfx.gradient(
+                &[(0.0, 0xFF1C_1E23), (1.0, 0x001C_1E23)],
+                true,
+                list_w,
+                px(FADE),
+            )?;
+            fade.SetOffset(point(list_x, list_y))?;
+            children.InsertAtTop(&fade)?;
+            let up = self.glyph("chevron-up", chevron, faded(PAPER, 0.7))?;
+            up.place(cx, list_y)?;
+            children.InsertAtTop(&up.visual)?;
+            drawn.push(up);
+        }
+        if scroll < max_scroll - 0.5 {
+            let fade = self.gfx.gradient(
+                &[(0.0, 0x0018_191D), (1.0, 0xFF18_191D)],
+                true,
+                list_w,
+                px(FADE),
+            )?;
+            fade.SetOffset(point(list_x, list_y + viewport - px(FADE)))?;
+            children.InsertAtTop(&fade)?;
+            let down = self.glyph("chevron-down", chevron, faded(PAPER, 0.7))?;
+            down.place(cx, list_y + viewport - chevron)?;
+            children.InsertAtTop(&down.visual)?;
+            drawn.push(down);
+        }
+        root.InsertAtTop(&panel)?;
+        self.marks.push((
+            "menu".into(),
+            "panel",
+            menu.label.clone(),
+            [x, y, panel_w, panel_h],
+        ));
         Ok(())
     }
 
