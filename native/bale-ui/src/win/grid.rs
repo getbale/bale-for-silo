@@ -117,6 +117,31 @@ pub struct Letters {
     pub chosen: usize,
 }
 
+/// A person's page (ui-pages.md B.2 item 7): the info box over the first row, whose heading line is the page title and
+/// the filter pills. An empty `name`: the profile is still on its way (the skeleton's circle and name).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Person {
+    pub name: String,
+    /// Up to two initials, shown in the round slot when there is no photo.
+    pub initials: String,
+    /// The host's key for the round photo.
+    pub photo: Option<String>,
+    /// "Born …" and the like, one line.
+    pub birth: String,
+    /// Two lines here; Select on them opens the whole bio (the host's reader). Empty: no focus stop.
+    pub bio: String,
+    /// "Actor · 12 titles in your library".
+    pub details: String,
+}
+
+/// A title-line part for Trueline: kind, name, box in pixels, the screen edge it keeps to.
+type TitleMark = (&'static str, String, [f32; 4], Option<&'static str>);
+
+/// The photo's request in the decode queue, among the cards' indices.
+const PHOTO: usize = usize::MAX;
+/// The bio highlight's corner (as Detail's synopsis).
+const BIO_GLOW_RADIUS: f32 = 18.0;
+
 /// What the page shows besides cards.
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
@@ -170,6 +195,10 @@ pub enum Event {
     Action,
     /// An A–Z entry was picked (0 All, 1 #, then A–Z); `from_card`: the column was opened from a card.
     Letter { entry: usize, from_card: bool },
+    /// A person's bio was activated: the host opens it in full.
+    Above,
+    /// Focus moved to a person's bio.
+    AboveFocus { name: String },
 }
 
 /// Where focus and the scroll target are, and what is held.
@@ -202,6 +231,11 @@ struct Scene {
     _edges: Vec<EdgeFade>,
     title: ContainerVisual,
     _title: Vec<Drawn>,
+    /// The title line's parent: on a person's page it holds the info box too and moves with the cards.
+    lead: ContainerVisual,
+    /// A person's round photo, over the slot `title` draws.
+    portrait: ContainerVisual,
+    _portrait: Option<Drawn>,
     /// The focused card's shelf, named in the controls slot.
     shelf: ContainerVisual,
     _shelf: Option<Drawn>,
@@ -214,7 +248,7 @@ struct Scene {
     _overlay: Vec<Drawn>,
     footer: Option<(ContainerVisual, Vec<Drawn>)>,
     /// The title line's parts for Trueline: kind, name, box in pixels, the screen edge it keeps to.
-    title_marks: Vec<(&'static str, String, [f32; 4], Option<&'static str>)>,
+    title_marks: Vec<TitleMark>,
     /// The skeleton's light: its position, shared by every placeholder.
     sweep: Option<windows::UI::Composition::CompositionPropertySet>,
 }
@@ -227,6 +261,9 @@ pub struct GridView {
     events: Arc<dyn Fn(Event) + Send + Sync>,
     title: String,
     header: Header,
+    /// A person's page, once the host said so.
+    person: Option<Person>,
+    photo_request: Option<u64>,
     /// Shelf names by section (`None`: the unnamed one); empty when the page has no shelves.
     sections: Vec<Option<String>>,
     items: Vec<Item>,
@@ -248,7 +285,7 @@ pub struct GridView {
     wanted: Vec<String>,
     told: Option<Told>,
     /// What the header and the message's buttons were last drawn with: the focused control and button.
-    drawn_focus: Option<(Option<usize>, Option<usize>)>,
+    drawn_focus: Option<(Option<usize>, Option<usize>, bool)>,
     /// The A–Z highlight last drawn (`Some(None)`: drawn closed).
     letters_drawn: Option<Option<usize>>,
     /// The shelf last named.
@@ -296,6 +333,8 @@ impl GridView {
             events,
             title,
             header: Header::default(),
+            person: None,
+            photo_request: None,
             sections: Vec::new(),
             items: Vec::new(),
             badges: None,
@@ -328,6 +367,7 @@ impl GridView {
         let moved = self.grid.apply(action);
         match moved {
             Move::Moved => self.after_move(true)?,
+            Move::Selected if self.grid.on_above() => self.send(Event::Above),
             Move::Selected if self.grid.in_header() => self.send(Event::Control {
                 index: self.grid.control(),
             }),
@@ -422,6 +462,11 @@ impl GridView {
             return Ok(());
         }
         self.grid.set_controls(header.controls.len());
+        if self.person.is_some() {
+            // A person's filters: Up from the cards enters on the selected one.
+            self.grid
+                .set_entry(header.controls.iter().position(|control| control.active));
+        }
         let letters = header.letters.unwrap_or_default();
         self.grid
             .set_letters(header.letters.is_some(), letters.jump, letters.chosen);
@@ -437,6 +482,42 @@ impl GridView {
             self.after_move(false)?;
         }
         Ok(())
+    }
+
+    /// Makes this a person's page (B.2 item 7), or updates its info box. The first call moves the cards one row down,
+    /// under the info box; the page stays a person's from then on.
+    pub fn set_person(&mut self, person: Person) -> Result<()> {
+        if self.person.as_ref() == Some(&person) {
+            return Ok(());
+        }
+        let first = self.person.is_none();
+        let photo_changed = self.person.as_ref().map(|p| &p.photo) != Some(&person.photo);
+        self.grid.set_lead(true);
+        self.grid.set_above(!person.bio.is_empty());
+        self.grid.set_entry(
+            self.header
+                .controls
+                .iter()
+                .position(|control| control.active),
+        );
+        self.person = Some(person);
+        self.drawn_focus = None;
+        if photo_changed {
+            if let Some(id) = self.photo_request.take() {
+                self.loader.cancel(id);
+                self.requests.remove(&id);
+            }
+            if let Some(scene) = &mut self.scene {
+                scene.portrait.Children()?.RemoveAll()?;
+                scene._portrait = None;
+            }
+        }
+        if first {
+            return self.build();
+        }
+        self.show_title()?;
+        self.show_overlay()?;
+        self.refresh(false)
     }
 
     pub fn set_state(&mut self, state: State) -> Result<()> {
@@ -576,21 +657,42 @@ impl GridView {
         let scene = self.scene.as_ref()?;
         let (layout, lines, scale) = (&scene.layout, &scene.lines, scene.scale);
         let size = (self.window.0 / scale, self.window.1 / scale);
-        let mut screen = Screen::new(format!("Rust grid: {}", self.title), layout, size, false);
-        for (k, (kind, name, px, edge)) in scene.title_marks.iter().enumerate() {
+        let page = if self.person.is_some() {
+            "Rust person"
+        } else {
+            "Rust grid"
+        };
+        let mut screen = Screen::new(format!("{page}: {}", self.title), layout, size, false);
+        // A person's info box and heading line move with the cards and are cut off at the logo slot's top.
+        let lead = if self.person.is_some() {
+            self.grid.offset(lines.pitch) * scale
+        } else {
+            0.0
+        };
+        let photo = scene
+            ._portrait
+            .as_ref()
+            .and_then(|photo| photo.rect().ok())
+            .map(|px| ("picture", "photo".to_owned(), px, Some("left")));
+        let marks = scene.title_marks.iter().cloned().chain(photo);
+        for (k, (kind, name, mut px, edge)) in marks.enumerate() {
+            px[1] -= lead;
+            if lead > 0.0 && px[1] < layout.logo.top * scale {
+                continue;
+            }
             let mut item = Part::new(
                 format!("title{k}"),
                 kind,
                 name.as_str(),
-                Rect::from_px(*px, scale, (0.0, 0.0)),
+                Rect::from_px(px, scale, (0.0, 0.0)),
             );
-            if *kind == "button" {
+            if kind == "button" {
                 item = item.with("spaced", "controls");
             } else {
                 item = item.with("ink", true);
             }
             if let Some(edge) = edge {
-                item = item.with("edge", *edge);
+                item = item.with("edge", edge);
             }
             screen.push(item);
         }
@@ -673,6 +775,7 @@ impl GridView {
         for id in std::mem::take(&mut self.requests).into_keys() {
             self.loader.cancel(id);
         }
+        self.photo_request = None;
         if let Some(scene) = &mut self.scene {
             for card in std::mem::take(&mut scene.cards).into_values() {
                 scene.scroll.Children()?.Remove(&card.visual)?;
@@ -725,8 +828,28 @@ impl GridView {
         let letters = compositor.CreateContainerVisual()?;
         letters.SetOpacity(0.0)?;
         root.InsertAtTop(&letters)?;
+        // The title line in its frame: on a person's page the frame keeps it, the info box and the photo below the
+        // logo slot's top as they scroll away with the cards.
+        let frame = compositor.CreateContainerVisual()?;
+        frame.SetSize(Vector2 {
+            X: width,
+            Y: height,
+        })?;
+        if self.person.is_some() {
+            frame.SetClip(&compositor.CreateInsetClipWithInsets(
+                0.0,
+                px(layout.logo.top),
+                0.0,
+                0.0,
+            )?)?;
+        }
+        root.InsertAtTop(&frame)?;
+        let lead = compositor.CreateContainerVisual()?;
+        frame.Children()?.InsertAtTop(&lead)?;
         let title = compositor.CreateContainerVisual()?;
-        root.InsertAtTop(&title)?;
+        lead.Children()?.InsertAtTop(&title)?;
+        let portrait = compositor.CreateContainerVisual()?;
+        lead.Children()?.InsertAtTop(&portrait)?;
         let shelf = compositor.CreateContainerVisual()?;
         root.InsertAtTop(&shelf)?;
         let overlay = compositor.CreateContainerVisual()?;
@@ -741,6 +864,9 @@ impl GridView {
             _edges: edges,
             title,
             _title: Vec::new(),
+            lead,
+            portrait,
+            _portrait: None,
             shelf,
             _shelf: None,
             letters,
@@ -754,6 +880,7 @@ impl GridView {
         self.drawn_focus = None;
         self.letters_drawn = None;
         self.shelf_shown = None;
+        self.photo_request = None;
         self.show_title()?;
         self.show_overlay()?;
         self.show_footer()?;
@@ -774,6 +901,18 @@ impl GridView {
         children.RemoveAll()?;
         scene._title.clear();
         scene.title_marks.clear();
+        if let Some(person) = &self.person {
+            let focus = (focused, self.active && self.grid.on_above());
+            return person_header(
+                gfx,
+                &layout,
+                scale,
+                (&self.title, &self.header.controls, person),
+                focus,
+                &children,
+                (&mut scene._title, &mut scene.title_marks),
+            );
+        }
         if self.state == State::Loading {
             return Ok(());
         }
@@ -929,14 +1068,15 @@ impl GridView {
         let control = (self.active && self.grid.in_header() && self.grid.alphabet().is_none())
             .then(|| self.grid.control());
         let button = (self.active && !self.grid.in_header()).then(|| self.grid.button());
-        let now = (control, button);
+        let above = self.active && self.grid.on_above();
+        let now = (control, button, above);
         if self.drawn_focus != Some(now) {
             let before = self.drawn_focus.replace(now);
-            if before.map(|(c, _)| c) != Some(control) {
+            if before.map(|(c, _, a)| (c, a)) != Some((control, above)) {
                 self.show_title()?;
             }
             if matches!(self.state, State::Error { .. } | State::Empty { .. })
-                && before.map(|(_, b)| b) != Some(button)
+                && before.map(|(_, b, _)| b) != Some(button)
             {
                 self.show_overlay()?;
             }
@@ -1126,6 +1266,14 @@ impl GridView {
         children.RemoveAll()?;
         scene._overlay.clear();
         scene.sweep = None;
+        // A message is centred on the screen; on a person's page in the band under the heading line, which stays.
+        let band = match &self.person {
+            Some(person) if !person.name.is_empty() => {
+                (px(lines.second_art), px(layout.safe_bottom))
+            }
+            _ => (0.0, height),
+        };
+        let centred = |block: f32| band.0 + ((band.1 - band.0 - block) / 2.0).round();
         match &self.state {
             State::Content => {}
             State::Loading => {
@@ -1134,10 +1282,37 @@ impl GridView {
                 let line = layout.body.size.min(lines.title_line);
                 let title_y = lines.title_top + (lines.title_line - line) / 2.0;
                 let unit = layout.platform.height / 270.0;
-                let mut shapes =
-                    vec![(layout.content_left, title_y, 60.0 * unit, line, line / 2.0)];
+                let mut shapes = Vec::new();
                 let slots = layout.poster;
                 let mut y = lines.first_art;
+                match &self.person {
+                    // A person's: the round slot and the name while the profile loads (PersonPage's skeleton), the
+                    // cards from the second line.
+                    Some(person) => {
+                        if person.name.is_empty() {
+                            let side = layout.logo.height();
+                            shapes.push((
+                                layout.content_left,
+                                layout.logo.top,
+                                side,
+                                side,
+                                side / 2.0,
+                            ));
+                            let name = layout.page_title.line;
+                            shapes.push((
+                                layout.content_left + side + layout.gap_m,
+                                layout.logo.bottom - name,
+                                60.0 * unit,
+                                name,
+                                line / 2.0,
+                            ));
+                        }
+                        y = lines.second_art;
+                    }
+                    None => {
+                        shapes.push((layout.content_left, title_y, 60.0 * unit, line, line / 2.0))
+                    }
+                }
                 while y < layout.safe_bottom {
                     for column in 0..slots.count {
                         let x = slots.left + column as f32 * slots.pitch;
@@ -1156,7 +1331,7 @@ impl GridView {
                 let hint = message_line(gfx, &layout, scale, hint, false)?;
                 // The text block centred on the screen (B.2 item 4).
                 let block = px(layout.heading.line + layout.gap_s + layout.caption.line);
-                let y = ((height - block) / 2.0).round();
+                let y = centred(block);
                 centre(&heading, width, y)?;
                 centre(&hint, width, y + px(layout.heading.line + layout.gap_s))?;
                 for drawn in [heading, hint] {
@@ -1178,7 +1353,7 @@ impl GridView {
             }
             State::Error { message } => {
                 let heading = message_line(gfx, &layout, scale, message, true)?;
-                let y = ((height - px(layout.heading.line)) / 2.0).round();
+                let y = centred(px(layout.heading.line));
                 centre(&heading, width, y)?;
                 children.InsertAtTop(&heading.visual)?;
                 scene._overlay.push(heading);
@@ -1276,6 +1451,17 @@ impl GridView {
         } else {
             Vec::new()
         };
+        let photo = self.person.as_ref().and_then(|person| person.photo.clone());
+        let wanted: Vec<String> =
+            photo
+                .into_iter()
+                .chain(wanted)
+                .fold(Vec::new(), |mut keys, key| {
+                    if !keys.contains(&key) {
+                        keys.push(key);
+                    }
+                    keys
+                });
         if wanted != self.wanted {
             self.files.retain(|key, _| wanted.contains(key));
             self.wanted = wanted.clone();
@@ -1289,6 +1475,15 @@ impl GridView {
                     index: None,
                     last_visible: self.grid.last_visible(),
                     name: LETTER_NAMES[entry].to_owned(),
+                });
+            }
+            return;
+        }
+        if self.grid.on_above() {
+            if self.told != Some(Told::Above) {
+                self.told = Some(Told::Above);
+                self.send(Event::AboveFocus {
+                    name: "Biography".to_owned(),
                 });
             }
             return;
@@ -1353,6 +1548,7 @@ impl GridView {
         let (layout, lines, scale) = (scene.layout, scene.lines, scene.scale);
         let px = |epx: f32| (epx * scale).round();
         let y = -px(grid.offset(lines.pitch));
+        let person = self.person.is_some();
         let content = self.state == State::Content;
         let focused = (self.active
             && content
@@ -1377,10 +1573,13 @@ impl GridView {
             )
         });
         let mut start = || -> Result<()> {
-            if animate {
-                motion.slide_y(&scene.scroll.cast::<Visual>()?, y, timing::SCROLL)?;
-            } else {
-                scene.scroll.SetOffset(point(0.0, y))?;
+            let lead = person.then_some(&scene.lead);
+            for visual in std::iter::once(&scene.scroll).chain(lead) {
+                if animate {
+                    motion.slide_y(&visual.cast::<Visual>()?, y, timing::SCROLL)?;
+                } else {
+                    visual.SetOffset(point(0.0, y))?;
+                }
             }
             scene.rings.show(motion, at)?;
             for (&index, card) in &scene.cards {
@@ -1457,6 +1656,20 @@ impl GridView {
             px(layout.poster.width) as u32,
             px(layout.poster.height) as u32,
         );
+        if self.photo_request.is_none()
+            && scene._portrait.is_none()
+            && let Some(path) = self
+                .person
+                .as_ref()
+                .and_then(|person| person.photo.as_ref())
+                .and_then(|key| self.files.get(key))
+                .and_then(Option::as_ref)
+        {
+            let side = px(layout.logo.height()) as u32;
+            let id = self.loader.request(path, (side, side), Fit::Centre, 0);
+            self.requests.insert(id, PHOTO);
+            self.photo_request = Some(id);
+        }
         let (focus_row, on_screen) = (self.grid.row(), self.grid.cards(self.grid.on_screen_rows()));
         for (&index, card) in &mut scene.cards {
             if card.has_picture() || card.request.is_some() {
@@ -1516,6 +1729,13 @@ impl GridView {
                     continue;
                 }
             };
+            if index == PHOTO {
+                if self.photo_request == Some(id) {
+                    self.photo_request = None;
+                    self.show_photo(&pixels)?;
+                }
+                continue;
+            }
             let card = self
                 .scene
                 .as_mut()
@@ -1534,6 +1754,194 @@ impl GridView {
         }
         Ok(())
     }
+}
+
+impl GridView {
+    /// A person's photo, round in the logo slot's square (PersonPage's portrait).
+    fn show_photo(&mut self, pixels: &super::pictures::Pixels) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let px = |epx: f32| (epx * scene.scale).round();
+        let photo = self.gfx.picture(pixels)?;
+        let side = px(scene.layout.logo.height());
+        photo
+            .visual
+            .SetClip(&self.gfx.rounded_clip(side, side, side / 2.0)?)?;
+        photo.place(px(scene.layout.content_left), px(scene.layout.logo.top))?;
+        let children = scene.portrait.Children()?;
+        children.RemoveAll()?;
+        children.InsertAtTop(&photo.visual)?;
+        scene._portrait = Some(photo);
+        Ok(())
+    }
+}
+
+/// A person's info box (ui-pages.md B.2 item 7, PersonPage.LayoutV2): the round slot (its fill and initials; the
+/// photo goes over it), the name beside it on the logo slot's bottom, the birth line, two lines of bio, the details
+/// line, and on the first-row line the heading with the filter pills after it. `focus`: the focused pill, and whether
+/// the bio has focus.
+fn person_header(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    (heading, controls, person): (&str, &[Control], &Person),
+    (focused, bio_focused): (Option<usize>, bool),
+    children: &windows::UI::Composition::VisualCollection,
+    (drawn, marks): (&mut Vec<Drawn>, &mut Vec<TitleMark>),
+) -> Result<()> {
+    if person.name.is_empty() {
+        return Ok(());
+    }
+    let px = |epx: f32| (epx * scale).round();
+    let unit = layout.platform.height / 270.0;
+    let u = |n: f32| (n * unit / layout.platform.step + 0.001).floor() * layout.platform.step;
+    let left = px(layout.content_left);
+    let side = px(layout.logo.height());
+    let top = px(layout.logo.top);
+    let mut add =
+        |item: Drawn, kind: &'static str, name: &str, edge: Option<&'static str>| -> Result<()> {
+            marks.push((kind, name.to_owned(), item.rect()?, edge));
+            children.InsertAtTop(&item.visual)?;
+            drawn.push(item);
+            Ok(())
+        };
+    // The round slot: the panel fill, and the initials centred in the dialog title's text.
+    let circle = gfx.fill(color::PANEL, side, side)?;
+    circle.SetClip(&gfx.rounded_clip(side, side, side / 2.0)?)?;
+    circle.SetOffset(point(left, top))?;
+    children.InsertAtTop(&circle)?;
+    if person.photo.is_none() && !person.initials.is_empty() {
+        let initials = gfx.text(&Text {
+            text: &person.initials,
+            font: Font::Semibold,
+            size: u(10.0) * scale,
+            line: px(u(12.0)),
+            color: color::SECONDARY,
+            max_width: side,
+            max_lines: 1,
+            spacing: 0.0,
+        })?;
+        let ink = initials.visual.Size()?.X - 2.0 * initials.inset as f32;
+        initials.place(
+            left + ((side - ink) / 2.0).round(),
+            top + ((side - px(u(12.0))) / 2.0).round(),
+        )?;
+        add(initials, "text", "initials", None)?;
+    }
+    let beside = left + side + px(layout.gap_m);
+    let name = gfx.text(&Text {
+        text: &person.name,
+        font: Font::Bold,
+        size: layout.page_title.size * scale,
+        line: px(layout.page_title.line),
+        color: color::PRIMARY,
+        max_width: (px(layout.content_right) - beside).max(1.0),
+        max_lines: 1,
+        spacing: 0.0,
+    })?;
+    name.place(beside, px(layout.logo.bottom - layout.page_title.line))?;
+    add(name, "text", "name", None)?;
+    fn body<'a>(
+        layout: &Layout,
+        scale: f32,
+        text: &'a str,
+        ink: u32,
+        lines: u32,
+        width: f32,
+    ) -> Text<'a> {
+        Text {
+            text,
+            font: Font::Regular,
+            size: layout.body.size * scale,
+            line: (layout.body.line * scale).round(),
+            color: ink,
+            max_width: width,
+            max_lines: lines,
+            spacing: 0.0,
+        }
+    }
+    let full = px(layout.content_right) - left;
+    if !person.birth.is_empty() {
+        let birth = gfx.text(&body(
+            layout,
+            scale,
+            &person.birth,
+            color::SECONDARY,
+            1,
+            full,
+        ))?;
+        birth.place(left, px(layout.metadata.top))?;
+        add(birth, "text", "birth line", Some("left"))?;
+    }
+    if !person.bio.is_empty() {
+        let bio = gfx.text(&body(
+            layout,
+            scale,
+            &person.bio,
+            color::PRIMARY,
+            2,
+            px(layout.synopsis_width),
+        ))?;
+        bio.place(left, px(layout.synopsis.top))?;
+        if bio_focused {
+            // Detail's synopsis highlight: white 6 % padded S, the facts' corner.
+            let rect = bio.rect()?;
+            let pad = px(layout.gap_s);
+            let (w, h) = (rect[2] + 2.0 * pad, rect[3] + 2.0 * pad);
+            let glow = gfx.fill(color::FILL_REST, w, h)?;
+            glow.SetClip(&gfx.rounded_clip(w, h, px(BIO_GLOW_RADIUS))?)?;
+            glow.SetOffset(point(rect[0] - pad, rect[1] - pad))?;
+            children.InsertAtTop(&glow)?;
+        }
+        add(bio, "text", "bio", Some("left"))?;
+    }
+    if !person.details.is_empty() {
+        let details = gfx.text(&body(
+            layout,
+            scale,
+            &person.details,
+            color::QUATERNARY,
+            1,
+            full,
+        ))?;
+        details.place(left, px(layout.details.top))?;
+        add(details, "text", "details line", Some("left"))?;
+    }
+    // The heading line on the first-row line: "In Your Library", then the pills (PersonPage: the heading's M margin
+    // and the pills' S spacing after it, S between pills), each centred on the heading's line.
+    let line_top = px(layout.first_row_line);
+    let line = px(layout.heading.line);
+    let title = gfx.text(&Text {
+        text: heading,
+        font: Font::Semibold,
+        size: layout.heading.size * scale,
+        line,
+        color: color::PRIMARY,
+        max_width: full,
+        max_lines: 1,
+        spacing: 0.0,
+    })?;
+    title.place(left, line_top)?;
+    let mut x = left + title.visual.Size()?.X - 2.0 * title.inset as f32;
+    add(title, "text", "heading", Some("left"))?;
+    x += px(layout.gap_m) + px(layout.gap_s);
+    for (index, control) in controls.iter().enumerate() {
+        let (pill, parts) = selector_pill(gfx, layout, scale, control, focused == Some(index))?;
+        let size = pill.Size()?;
+        let pill_top = line_top + ((line - size.Y) / 2.0).round();
+        pill.SetOffset(point(x, pill_top))?;
+        marks.push((
+            "button",
+            format!("control {}", index + 1),
+            [x, pill_top, size.X, size.Y],
+            None,
+        ));
+        children.InsertAtTop(&pill)?;
+        drawn.extend(parts);
+        x += size.X + px(layout.gap_s);
+    }
+    Ok(())
 }
 
 /// A heading (semibold, primary) or hint (caption, quaternary) line of a centred message.
@@ -1634,6 +2042,7 @@ enum Told {
     Body(Option<usize>, bool),
     Control(usize),
     Letter(usize),
+    Above,
 }
 
 /// A header control as a B.4 selector pill (the XAML `LayoutV2Pill`): white 10 % (20 % when active) at pill height,

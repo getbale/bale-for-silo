@@ -10,7 +10,8 @@
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
 //! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) a landing (`bale_ui_landing_open`) or
-//!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`);
+//!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`); ABI 10 makes a grid a person's page
+//!   (`bale_ui_grid_set_person`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
 //! - ABI 6: `bale_ui_set_accent(handle, argb)` gives any page the viewer's accent (Settings › Appearance › Accent
@@ -58,7 +59,13 @@
 //!   control was activated (`index`); 8 focus on a header control (`index`, `text` = its name); 9 the action button
 //!   (`bale_ui_grid_set_action`) was chosen; 10 an A–Z entry was picked (`index` = the entry, `extra` = 1 when the
 //!   column was opened from a card: focus the new first card; 0: it was opened from "Jump to letter", which keeps
-//!   focus). While the column is open, event 3 names the highlighted entry with `index` -1.
+//!   focus). While the column is open, event 3 names the highlighted entry with `index` -1. ABI 10: 11 a person's bio
+//!   was activated (open it in full); 12 focus on the bio (`text` = its name).
+//! - ABI 10: `bale_ui_grid_set_person(handle, json)`: `{"name", "initials", "photo": key | null, "birth", "bio",
+//!   "details"}` makes the grid a person's page (ui-pages.md B.2 item 7): the info box takes the first row, the title is
+//!   its heading on the first-row line with the header's controls (the filters) after it, Up from the cards enters on
+//!   the active control, and above the controls the bio is a focus stop when there is one. An empty name: the profile
+//!   is still loading (the skeleton's circle and name). The page stays a person's once set.
 //!   Leaving up and going back are `bale_ui_key`'s replies, so that one press is one step for the host.
 //!
 //! ## The landing pages (ABI 5)

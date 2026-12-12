@@ -125,6 +125,14 @@ pub struct Grid {
     jump: Option<usize>,
     chosen: usize,
     alphabet: Option<Alphabet>,
+    /// Slots before the first card: a header that takes the first row (a person's info box and its heading line),
+    /// so the first cards rest on the second line and scroll it away.
+    lead: usize,
+    /// A focus stop above the controls (a person's bio), and whether it has focus.
+    above: bool,
+    on_above: bool,
+    /// The control Up from the cards lands on (the selected filter), else the first.
+    entry: Option<usize>,
 }
 
 impl Grid {
@@ -147,7 +155,41 @@ impl Grid {
             jump: None,
             chosen: 0,
             alphabet: None,
+            lead: 0,
+            above: false,
+            on_above: false,
+            entry: None,
         }
+    }
+
+    /// Whether a header takes the first row: the cards start on the second (a person's page).
+    pub fn set_lead(&mut self, lead: bool) {
+        self.lead = if lead { self.columns } else { 0 };
+        self.rest();
+    }
+
+    /// Whether there is a focus stop above the controls. Focus on it that goes moves to the controls.
+    pub fn set_above(&mut self, above: bool) {
+        self.above = above;
+        if !above && self.on_above {
+            self.on_above = false;
+        }
+    }
+
+    /// Whether the stop above the controls has focus.
+    pub fn on_above(&self) -> bool {
+        self.on_above
+    }
+
+    /// The control that Up from the cards, or Down from above, lands on.
+    pub fn set_entry(&mut self, entry: Option<usize>) {
+        self.entry = entry;
+    }
+
+    fn entry_control(&self) -> usize {
+        self.entry
+            .filter(|&entry| entry < self.controls)
+            .unwrap_or(0)
     }
 
     pub fn columns(&self) -> usize {
@@ -164,11 +206,12 @@ impl Grid {
 
     /// The slot of card `index`: its row is `slot / columns`, its column `slot % columns`.
     pub fn slot(&self, index: usize) -> usize {
-        self.slots.get(index).copied().unwrap_or(index)
+        self.lead + self.slots.get(index).copied().unwrap_or(index)
     }
 
     /// The card in `slot`, if one is there.
     fn at_slot(&self, slot: usize) -> Option<usize> {
+        let slot = slot.checked_sub(self.lead)?;
         if self.slots.is_empty() {
             return (slot < self.count).then_some(slot);
         }
@@ -208,6 +251,10 @@ impl Grid {
             letters: self.letters,
             jump: self.jump,
             chosen: self.chosen,
+            lead: self.lead,
+            above: self.above,
+            on_above: self.on_above,
+            entry: self.entry,
             ..Self::new(self.columns, count)
         };
     }
@@ -321,6 +368,7 @@ impl Grid {
         }
         self.on_footer = false;
         self.in_header = false;
+        self.on_above = false;
         self.forced = false;
         self.focus = index;
         self.rest();
@@ -331,17 +379,24 @@ impl Grid {
         if let Some(alphabet) = self.alphabet {
             return self.apply_alphabet(alphabet, action);
         }
+        if self.on_above {
+            return self.apply_above(action);
+        }
         if self.in_header {
             return self.apply_header(action);
         }
-        // Up from the top of what is under the header: the header first, when it has controls.
+        // Up from the top of what is under the header: the header first, when it has controls, else the stop above.
         let up = |grid: &mut Self| {
             if grid.controls == 0 {
+                if grid.above {
+                    grid.on_above = true;
+                    return Move::Moved;
+                }
                 return Move::LeaveUp;
             }
             grid.in_header = true;
             grid.forced = false;
-            grid.control = 0;
+            grid.control = grid.entry_control();
             Move::Moved
         };
         match self.body {
@@ -387,7 +442,7 @@ impl Grid {
         let target = match action {
             Action::Select => return Move::Selected,
             Action::Back => return Move::Back,
-            Action::Up if self.row() == 0 => return up(self),
+            Action::Up if self.row() == self.lead / self.columns => return up(self),
             // Nothing directly above (a shorter section's row) stays put, as nothing directly below does.
             Action::Up => self.at_slot(slot - self.columns),
             // The footer is below every card of the last row.
@@ -430,6 +485,11 @@ impl Grid {
             }
             Action::Select => Move::Selected,
             Action::Back => Move::Back,
+            Action::Up if self.above => {
+                self.in_header = false;
+                self.on_above = true;
+                Move::Moved
+            }
             Action::Up => Move::LeaveUp,
             Action::Left if self.control > 0 => {
                 self.control -= 1;
@@ -443,6 +503,30 @@ impl Grid {
             Action::Down if self.body_focusable() => {
                 self.in_header = false;
                 self.forced = false;
+                if self.body == Body::Cards {
+                    self.rest();
+                }
+                Move::Moved
+            }
+            _ => Move::Nothing,
+        }
+    }
+
+    /// The stop above the controls: Select activates it, Down goes to the entry control (or the cards).
+    fn apply_above(&mut self, action: Action) -> Move {
+        match action {
+            Action::Select => Move::Selected,
+            Action::Back => Move::Back,
+            Action::Up => Move::LeaveUp,
+            Action::Down if self.controls > 0 => {
+                self.on_above = false;
+                self.in_header = true;
+                self.forced = false;
+                self.control = self.entry_control();
+                Move::Moved
+            }
+            Action::Down if self.body_focusable() => {
+                self.on_above = false;
                 if self.body == Body::Cards {
                     self.rest();
                 }
@@ -533,6 +617,10 @@ impl Grid {
         let first = row.saturating_sub(1);
         let last = row.min(last_row.saturating_sub(1));
         self.top = self.top.clamp(first, last.max(first));
+        // With a leading header, the first cards bring it back whole.
+        if self.lead > 0 && row == self.lead / self.columns {
+            self.top = 0;
+        }
     }
 
     /// The rows on screen at rest: the two resting rows and the one starting in the bottom margin under the fade.
@@ -547,7 +635,10 @@ impl Grid {
 
     /// The cards of `rows`.
     pub fn cards(&self, rows: Range<usize>) -> Range<usize> {
-        let (start, end) = (rows.start * self.columns, rows.end * self.columns);
+        let (start, end) = (
+            (rows.start * self.columns).saturating_sub(self.lead),
+            (rows.end * self.columns).saturating_sub(self.lead),
+        );
         if self.slots.is_empty() {
             return start.min(self.count)..end.min(self.count);
         }
@@ -894,5 +985,64 @@ mod tests {
         assert_eq!(grid.apply(Up), Move::Moved);
         assert_eq!(grid.apply(Up), Move::Moved);
         assert!(grid.in_header());
+    }
+
+    #[test]
+    fn a_leading_header_row_puts_the_cards_on_the_second_line_and_scrolls_away() {
+        // A person's page: 8 columns, 20 titles, the info box in the first row.
+        let mut grid = Grid::new(8, 20);
+        grid.set_lead(true);
+        grid.set_controls(3);
+        grid.set_entry(Some(1));
+        grid.set_above(true);
+        grid.set_body(Body::Cards);
+        // The first card is on the second line, unscrolled.
+        assert_eq!((grid.slot(0), grid.row(), grid.top()), (8, 1, 0));
+        assert_eq!(grid.rows(), 4);
+        assert_eq!(grid.cards(0..2), 0..8);
+        assert_eq!(grid.cards(1..3), 0..16);
+        // Down: the second row of cards on the second line, the first on the first: the header scrolled one pitch.
+        grid.apply(Down);
+        assert_eq!(
+            (grid.focus(), grid.top(), grid.offset(188.0)),
+            (8, 1, 188.0)
+        );
+        // Back up to the first cards: the header comes back.
+        grid.apply(Up);
+        assert_eq!((grid.focus(), grid.top()), (0, 0));
+        // Up from the first cards: the selected filter, then the bio, then the top bar.
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert_eq!((grid.in_header(), grid.control()), (true, 1));
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert!(grid.on_above() && !grid.in_header());
+        assert_eq!(grid.apply(Select), Move::Selected);
+        assert_eq!(grid.apply(Up), Move::LeaveUp);
+        // Down from the bio: the selected filter again, then the remembered card.
+        grid.apply(Left);
+        assert!(grid.on_above());
+        grid.apply(Down);
+        assert_eq!((grid.in_header(), grid.control()), (true, 1));
+        grid.apply(Down);
+        assert_eq!((grid.in_header(), grid.focus()), (false, 0));
+        // Without a bio the filters lead to the top bar.
+        grid.set_above(false);
+        run(&mut grid, &[Up]);
+        assert_eq!(grid.apply(Up), Move::LeaveUp);
+    }
+
+    #[test]
+    fn a_leading_header_row_keeps_short_rows_and_sections_in_place() {
+        let mut grid = Grid::new(4, 6);
+        grid.set_lead(true);
+        grid.set_body(Body::Cards);
+        grid.focus_card(5);
+        assert_eq!((grid.slot(5), grid.row()), (9, 2));
+        // Nothing directly above column 1 of the last row? Card 1 is: column 1 of the first card row.
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert_eq!(grid.focus(), 1);
+        grid.reset(6);
+        grid.set_sections(&[3, 3]);
+        assert_eq!((grid.slot(0), grid.slot(3)), (4, 8));
+        assert_eq!(grid.cards(2..3), 3..6);
     }
 }
