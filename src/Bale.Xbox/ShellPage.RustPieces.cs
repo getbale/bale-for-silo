@@ -114,7 +114,9 @@ public sealed partial class ShellPage
         var font = (FontFamily)Application.Current.Resources["SkylineFont"];
         var row = new TextBlock { Text = "Ag", FontFamily = font, FontSize = 12.04 };
         row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var header = new TextBlock { Text = "AG", Style = (Style)Application.Current.Resources["SkylineLibraryCascadeHeaderStyle"] };
+        // The header style's values set directly: a detached TextBlock doesn't resolve the style's StaticResource size,
+        // and measured at the default size (a line about 17 epx where XAML's is under 9).
+        var header = new TextBlock { Text = "AG", FontFamily = font, FontSize = 7, CharacterSpacing = 260 };
         header.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var trailing = new FontIcon { Glyph = "", FontSize = 10 };
         trailing.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -210,7 +212,7 @@ public sealed partial class ShellPage
             var focused = focus is { } spot && spot.Column is 0 or 1 && spot.Row >= 0 && spot.Row < labels[spot.Column].Count
                 ? $"column {spot.Column} row {spot.Row} {labels[spot.Column][spot.Row]}"
                 : "none";
-            rows = $"{labels[0].Count + labels[1].Count}, focused {focused}";
+            rows = $"{labels[0].Count + labels[1].Count}, focused {focused}; lines row {rowLine:0.##} header {headerLine:0.##} trailing {trailing:0.##}";
         }
         return (Encoding.UTF8.GetString(stream.ToArray()), menu, rows);
 

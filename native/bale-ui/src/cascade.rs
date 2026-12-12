@@ -62,7 +62,7 @@ pub struct Panel {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Library {
     pub name: String,
-    /// Its type's Segoe MDL2 glyph, and the trailing check (current) or chevron.
+    /// Its type's icon-font glyph, and the trailing check (current) or chevron.
     pub glyph: String,
     pub trailing: String,
 }
@@ -167,7 +167,8 @@ const LIBRARY_WIDTH: f32 = 230.0;
 const SECTION_WIDTH: f32 = 150.0;
 const COLUMN_GAP: f32 = 9.0;
 const LIST_MAX: f32 = 180.0;
-const ICON_FONT: &str = "Segoe MDL2 Assets";
+/// The FontIcon default (SymbolThemeFontFamily): Fluent first, as XAML draws the type glyphs (film with perforations).
+const ICON_FONT: &str = "Segoe Fluent Icons";
 
 /// Material glyphs on a 24-unit grid (ShellPage.xaml LibrarySectionTemplate, ForYouSelector.xaml).
 pub fn section_glyph(kind: SectionKind) -> &'static str {
