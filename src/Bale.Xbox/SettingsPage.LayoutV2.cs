@@ -68,7 +68,15 @@ public sealed partial class SettingsPage
             var pane = new StackPanel { Padding = SettingsViewportInsetsV2 };
             SettingsScroll.OwnBringIntoView(pane);
             _panesV2.Add(category, pane);
-            button.GotFocus += (_, _) => SelectCategoryV2(category);
+            button.GotFocus += (_, _) =>
+            {
+#if DEBUG_SERVER
+                // The hidden XAML frame while Rust draws the page (focus can reach it before OnGettingFocus is hooked):
+                // Rust keeps its place, and focus goes to its host.
+                if (RustHoldsHiddenFocus(button)) return;
+#endif
+                SelectCategoryV2(category);
+            };
             button.LostFocus += (_, _) => PaintCategoryV2(category);
             button.Click += (_, _) => EnterContentV2();
             rail.Children.Add(button);
@@ -106,9 +114,16 @@ public sealed partial class SettingsPage
         _ => SettingsTextV2.About,
     };
 
-    private void SelectCategoryV2(CategoryV2 category)
+    private void SelectCategoryV2(CategoryV2 category,
+        [System.Runtime.CompilerServices.CallerMemberName] string caller = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         if (_scrollV2 is null || _descriptionV2 is null) return;
+#if DEBUG_SERVER
+        // navlog "focus": every change of the category and return target, with its caller.
+        if (category != _categoryV2 || !ReferenceEquals(_returnTarget, _categoriesV2[category].Button))
+            TraceFocus($"select category {category} from {caller}:{line}");
+#endif
         var previous = _categoryV2;
         _categoryV2 = category;
         if (!ReferenceEquals(_scrollV2.Content, _panesV2[category]))
@@ -181,6 +196,9 @@ public sealed partial class SettingsPage
         _panesV2[category].Children.Add(button);
         button.GotFocus += (_, _) =>
         {
+#if DEBUG_SERVER
+            if (RustHoldsHiddenFocus(button)) return;
+#endif
             _returnTarget = _rememberedV2[category] = button;
             SubPageRowFocused(button);
             PaintRowV2(row);

@@ -7,6 +7,7 @@ using Windows.Graphics.Display;
 using Windows.System;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Input;
@@ -214,6 +215,15 @@ public sealed partial class SettingsPage
             return index < 0 ? null : ((int)category, index);
         }
         return null;
+    }
+
+    /// <summary>A hidden XAML frame button got focus while the Rust page is open: focus moves to the host, nothing changes.</summary>
+    private bool RustHoldsHiddenFocus(Control button)
+    {
+        if (_rust is not { IsOpen: true } || _rustHost is not { } host) return false;
+        TraceFocus($"xaml focus on hidden {AutomationProperties.GetName(button)} moved to rust");
+        FocusRetry.Until(this, () => !OwnsSettings || host.Focus(FocusState.Programmatic) || host.FocusState != FocusState.Unfocused);
+        return true;
     }
 
     /// <summary>OnGettingFocus while the Rust page is open: XAML focus never lands on the hidden XAML frame (its first
