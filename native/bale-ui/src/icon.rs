@@ -9,11 +9,16 @@ pub const STROKE: f32 = 2.0;
 pub enum Icon {
     Calendar,
     Check,
+    Ellipsis,
     Film,
     House,
     Lock,
+    Play,
+    Plus,
+    RotateCcw,
     Search,
     Sparkles,
+    SquarePlay,
     Tv,
     User,
 }
@@ -28,11 +33,16 @@ impl Icon {
         match self {
             Self::Calendar => lucide!("calendar"),
             Self::Check => lucide!("check"),
+            Self::Ellipsis => lucide!("ellipsis"),
             Self::Film => lucide!("film"),
             Self::House => lucide!("house"),
             Self::Lock => lucide!("lock"),
+            Self::Play => lucide!("play"),
+            Self::Plus => lucide!("plus"),
+            Self::RotateCcw => lucide!("rotate-ccw"),
             Self::Search => lucide!("search"),
             Self::Sparkles => lucide!("sparkles"),
+            Self::SquarePlay => lucide!("square-play"),
             Self::Tv => lucide!("tv"),
             Self::User => lucide!("user"),
         }
@@ -145,14 +155,14 @@ fn parse(svg: &str) -> Vec<Figure> {
                     closed: true,
                 });
             }
-            "polyline" => {
+            "polyline" | "polygon" => {
                 let mut reader = Reader(attribute(element, "points").unwrap_or_default());
                 let mut points = std::iter::from_fn(|| reader.point());
                 if let Some(start) = points.next() {
                     figures.push(Figure {
                         start,
                         segments: points.map(Segment::Line).collect(),
-                        closed: false,
+                        closed: name == "polygon",
                     });
                 }
             }
@@ -379,6 +389,11 @@ mod tests {
             (Icon::Sparkles, 5, 19),
             (Icon::Tv, 2, 10),
             (Icon::User, 2, 7),
+            (Icon::Ellipsis, 3, 6),
+            (Icon::Play, 1, 3),
+            (Icon::Plus, 2, 2),
+            (Icon::RotateCcw, 2, 5),
+            (Icon::SquarePlay, 2, 10),
         ] {
             let read = icon.figures();
             let count: usize = read.iter().map(|f| f.segments.len()).sum();

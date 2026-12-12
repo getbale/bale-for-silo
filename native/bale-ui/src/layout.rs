@@ -86,10 +86,15 @@ pub struct Layout {
     pub content_right: f32,
     pub poster: Slots,
     pub wide: Slots,
+    /// Cast cards (ui-tokens `art.cast_height`, `cast_left_offset`): a circle `height` across in the poster's slots,
+    /// `left` its art's left; the name and role are centred in the poster slot's width.
+    pub cast: Slots,
     pub heading_to_art: f32,
     pub first_row_line: f32,
     pub bar_top: f32,
     pub logo: Band,
+    /// Detail's action row (B.1 item 1): one L gap above the first-row line.
+    pub buttons: Band,
     pub metadata: Band,
     pub synopsis: Band,
     pub details: Band,
@@ -101,6 +106,13 @@ pub struct Layout {
     pub top_bar_mark_height: f32,
     pub top_bar_icon: f32,
     pub button_height: f32,
+    /// An action's icon box: the body text size (B.1 "Buttons and pills with an icon").
+    pub button_icon: f32,
+    /// A labelled button's side padding (8u).
+    pub button_pad: f32,
+    /// How far a button's label is raised so its optical centre sits on the button's centre (ui-tokens.yaml
+    /// `derived.label.margin_bottom` / 2).
+    pub label_lift: f32,
     /// The icon in a text field (B.2 item 9's render).
     pub field_icon: f32,
 }
@@ -143,6 +155,14 @@ impl Layout {
         };
         let poster = fit(44.0, 2.0 / 3.0, 3.0);
         let wide = fit(96.0, 16.0 / 9.0, 6.0);
+        let cast_side = snap_unit(poster.width);
+        let cast_slots = Slots {
+            width: cast_side,
+            height: cast_side,
+            left: poster.left + snap((poster.width - cast_side) / 2.0),
+            radius: cast_side / 2.0,
+            ..poster
+        };
 
         let heading_to_art = heading.line + gap_m;
         let under_art = gap_s + body.line;
@@ -191,10 +211,12 @@ impl Layout {
             content_right,
             poster,
             wide,
+            cast: cast_slots,
             heading_to_art,
             first_row_line,
             bar_top,
             logo,
+            buttons,
             metadata,
             synopsis,
             details,
@@ -214,6 +236,9 @@ impl Layout {
             top_bar_mark_height: u(0.75),
             top_bar_icon: u(8.0),
             button_height: u(20.0),
+            button_icon: body.size,
+            button_pad: u(8.0),
+            label_lift: snap(2.0 * LABEL_BOX_LIFT) / 2.0,
             field_icon: u(7.0),
         }
     }
@@ -234,6 +259,10 @@ pub fn scale_for(window_px: (f32, f32), platform: &Platform) -> f32 {
         .min(window_px.1 / platform.height)
         .max(0.1)
 }
+
+/// ui-tokens.yaml `derived.label.box_lift` on Xbox (Inter's cap height and x-height at the body size): how far a
+/// label is raised for its optical centre.
+const LABEL_BOX_LIFT: f32 = 0.544_921_9;
 
 /// Colours, as 0xAARRGGBB (ui-tokens.yaml `colors`).
 pub mod color {
@@ -260,6 +289,15 @@ pub mod color {
     pub const FIELD_HINT: u32 = 0xFF6B_6F77;
     /// Selected text's ground in a focused field: the accent at 40 %.
     pub const SELECTION: u32 = 0x662B_B3E8;
+    /// Buttons (colors.fill): at rest white 6 %; Play and focus white, with its ink.
+    pub const FILL_REST: u32 = 0x0FFF_FFFF;
+    pub const FILL_FOCUSED: u32 = 0xFFFF_FFFF;
+    pub const FILL_FOCUSED_TEXT: u32 = 0xFF11_1111;
+    /// Resume's watched share inside the white button (colors.progress_tint).
+    pub const PROGRESS_TINT: u32 = 0xFFC9_CCD2;
+    /// Resume's time left on the white button: the approved render's ink (ui-layout-gen.py `info`).
+    pub const TIME_LEFT: u32 = 0xFF55_5555;
+    pub const FOCUS_RING: u32 = 0xFFFF_FFFF;
     pub const SCRIM_MIDDLE: f32 = 0.60;
     pub const SCRIM_ROW: f32 = 0.85;
 
@@ -317,6 +355,22 @@ pub fn progress_bar_top(card_height: f32, inset: f32, bar: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn detail_tokens_match_the_xbox_snapshot() {
+        let l = super::Layout::new(super::XBOX);
+        // ui-tokens.xbox.json: art.cast_height 92, cast_left_offset 0; B.1 buttons 250.5–290.5.
+        assert_eq!(
+            (l.cast.width, l.cast.height, l.cast.left),
+            (92.0, 92.0, l.poster.left)
+        );
+        assert_eq!((l.cast.pitch, l.cast.radius), (l.poster.pitch, 46.0));
+        assert_eq!((l.buttons.top, l.buttons.bottom), (250.5, 290.5));
+        assert_eq!(
+            (l.button_icon, l.button_pad, l.label_lift),
+            (12.0, 16.0, 0.5)
+        );
+    }
+
     #[test]
     fn the_artwork_text_shadow_is_one_layer_from_the_tokens() {
         let l = super::Layout::new(super::XBOX);
