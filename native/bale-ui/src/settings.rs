@@ -191,6 +191,30 @@ fn focus_offset(
     preferred.clamp(visible, visible.max(max.min(top)))
 }
 
+/// The one thing drawn focused (the page's one-focus rule): the open choice panel's option, else the page's row or
+/// category while the host's focus is on the page, else nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    Category(usize),
+    Row { category: usize, row: usize },
+    Option(usize),
+}
+
+impl Settings {
+    /// What shows focus now: with a choice panel open only its option does, the row behind it is drawn at rest.
+    pub fn shown(&self, active: bool, choice: Option<&Choice>) -> Option<Shown> {
+        match (choice, active, self.row) {
+            (Some(choice), _, _) => Some(Shown::Option(choice.index)),
+            (None, false, _) => None,
+            (None, true, Some(row)) => Some(Shown::Row {
+                category: self.category,
+                row,
+            }),
+            (None, true, None) => Some(Shown::Category(self.category)),
+        }
+    }
+}
+
 /// What a key did in the choice panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChoiceMove {
@@ -239,6 +263,35 @@ impl Choice {
 mod tests {
     use super::*;
     use Action::*;
+
+    #[test]
+    fn one_thing_shows_focus_and_an_open_choice_takes_it_from_the_row() {
+        let mut s = Settings::default();
+        s.set_rows(vec![3, 2]);
+        assert_eq!(s.shown(true, None), Some(Shown::Category(0)));
+        assert_eq!(s.shown(false, None), None);
+        s.apply(Right);
+        s.apply(Down);
+        assert_eq!(
+            s.shown(true, None),
+            Some(Shown::Row {
+                category: 0,
+                row: 1
+            })
+        );
+        let choice = Choice::new(4, Some(2));
+        // The row behind the panel is drawn at rest; the panel's option alone is focused, page focused or not.
+        assert_eq!(s.shown(true, Some(&choice)), Some(Shown::Option(2)));
+        assert_eq!(s.shown(false, Some(&choice)), Some(Shown::Option(2)));
+        // Closed again: focus shows on the same row.
+        assert_eq!(
+            s.shown(true, None),
+            Some(Shown::Row {
+                category: 0,
+                row: 1
+            })
+        );
+    }
 
     #[test]
     fn a_choice_opens_on_the_current_value_and_stops_at_its_ends() {

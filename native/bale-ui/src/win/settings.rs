@@ -21,7 +21,7 @@ use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
-use crate::settings::{Choice, ChoiceMove, Move, Settings, scroll_to};
+use crate::settings::{Choice, ChoiceMove, Move, Settings, Shown, scroll_to};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(SettingsView);
@@ -108,6 +108,14 @@ pub struct Where {
     pub lines: usize,
 }
 
+/// A part of a line for Trueline: kind, name, pixels in the line, and its letters (as [`Piece`]).
+type Mark = (
+    &'static str,
+    &'static str,
+    [f32; 4],
+    Option<([f32; 4], [f32; 4])>,
+);
+
 /// A drawn line of the list, at `top` in the list's content (epx).
 struct LineView {
     visual: ContainerVisual,
@@ -117,7 +125,7 @@ struct LineView {
     /// Its row number among the category's rows, for a row.
     row: Option<usize>,
     /// For Trueline: what it is and its parts in pixels in the line.
-    marks: Vec<(&'static str, &'static str, [f32; 4])>,
+    marks: Vec<Mark>,
 }
 
 struct Scene {
@@ -126,7 +134,7 @@ struct Scene {
     _title: Drawn,
     title_rect: [f32; 4],
     categories: ContainerVisual,
-    category_views: Vec<(ContainerVisual, Vec<Drawn>)>,
+    category_views: Vec<(ContainerVisual, Vec<Piece>)>,
     /// The list's clip, its picture source and the scrolled content.
     clip: ContainerVisual,
     list: ContainerVisual,
@@ -175,7 +183,9 @@ struct ChoiceScene {
     layer: ContainerVisual,
     _texts: Vec<Drawn>,
     list: ContainerVisual,
-    rows: Vec<(ContainerVisual, Vec<Drawn>)>,
+    clip: ContainerVisual,
+    fades: [EdgeFade; 2],
+    rows: Vec<(ContainerVisual, Vec<Piece>)>,
     /// Pixels: the panel's top left and size, the list's top in the panel, the visible list height.
     panel: [f32; 4],
     title: [f32; 4],
@@ -336,6 +346,7 @@ impl SettingsView {
         let name = data.options[choice.index].clone();
         let index = choice.index;
         self.choice = Some((data, choice));
+        self.refresh(false)?;
         self.draw_choice()?;
         self.send(Event::ChoiceFocus { index, name });
         Ok(())
@@ -348,6 +359,7 @@ impl SettingsView {
             self.root.Children()?.Remove(&scene.layer)?;
         }
         if open {
+            self.refresh(false)?;
             // The page's focus shows again in its own words for Narrator.
             self.told = None;
             self.tell_host();
@@ -402,6 +414,12 @@ impl SettingsView {
                 width,
                 fill,
                 focused,
+                // The check's column (OptionPanel: an auto column S after the label) while it shows.
+                if data.selected == Some(index) {
+                    px(layout.top_bar_icon) + px(layout.gap_s)
+                } else {
+                    0.0
+                },
                 &[(data.options[index].as_str(), font, ink, false)],
             )?;
             if data.selected == Some(index) {
@@ -414,7 +432,10 @@ impl SettingsView {
                     ((px(layout.button_height) - side) / 2.0).round(),
                 )?;
                 row.Children()?.InsertAtTop(&check.visual)?;
-                texts.push(check);
+                texts.push(Piece {
+                    drawn: check,
+                    letters: None,
+                });
             }
             let children = visual.Children()?;
             children.RemoveAll()?;
@@ -434,14 +455,37 @@ impl SettingsView {
         );
         if target != scene.offset || !animate {
             scene.offset = target;
-            let y = -px(target);
+            let pad = px(layout.dialog_padding);
+            let y = scene.list_top - px(target);
             if animate {
                 self.motion
                     .slide_y(&scene.list.cast::<Visual>()?, y, timing::SCROLL)?;
             } else {
-                scene.list.SetOffset(point(0.0, y))?;
+                scene.list.SetOffset(point(pad, y))?;
             }
         }
+        // Faded where there is more beyond an edge, clipped a fade's depth further there (the rows list's rule).
+        let max = (scene.extent - scene.list_height / scale).max(0.0);
+        let (top, bottom) = (max > 0.0 && scene.offset > 0.0, scene.offset < max - 0.01);
+        let depth = scene.fades[0].visual.Size()?.Y;
+        let height = scene.panel[3];
+        let inset_top = scene.list_top + if top { depth } else { 0.0 };
+        let inset_bottom =
+            height - scene.list_top - scene.list_height + if bottom { depth } else { 0.0 };
+        scene
+            .clip
+            .SetClip(&self.gfx.compositor.CreateInsetClipWithInsets(
+                0.0,
+                inset_top,
+                0.0,
+                inset_bottom.max(0.0),
+            )?)?;
+        scene.fades[0]
+            .visual
+            .SetOpacity(if top { 1.0 } else { 0.0 })?;
+        scene.fades[1]
+            .visual
+            .SetOpacity(if bottom { 1.0 } else { 0.0 })?;
         Ok(())
     }
 
@@ -609,26 +653,27 @@ impl SettingsView {
     fn refresh(&mut self, animate: bool) -> Result<()> {
         let category = self.model.category();
         let row = self.model.row();
-        let now = (category, row, self.active);
+        // One focus (PM-Settings-2): while a choice panel is open the page draws its row at rest, under the scrim.
+        let active = matches!(
+            self.model
+                .shown(self.active, self.choice.as_ref().map(|(_, choice)| choice)),
+            Some(Shown::Category(_) | Shown::Row { .. })
+        );
+        let now = (category, row, active);
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
         let new_lines = scene.lines_of != category;
         if self.drawn != Some(now) || new_lines {
             let before = self.drawn.replace(now);
-            draw_categories(
-                &self.gfx,
-                &self.content,
-                scene,
-                (category, row, self.active),
-            )?;
+            draw_categories(&self.gfx, &self.content, scene, (category, row, active))?;
             if new_lines {
                 draw_lines(&self.gfx, &self.content, scene, category)?;
                 self.offset = 0.0;
                 animate_list(&self.motion, scene, 0.0, false)?;
             }
             // Repaint the rows whose focus changed.
-            let focused = row.filter(|_| self.active);
+            let focused = row.filter(|_| active);
             let was = before
                 .filter(|b| b.0 == category && !new_lines)
                 .and_then(|b| b.1.filter(|_| b.2));
@@ -744,18 +789,18 @@ impl SettingsView {
                     .with("edge", "left")
                     .with("spaced", "categories"),
             );
-            if let Some(Ok(r)) = drawn.first().map(Drawn::rect) {
-                screen.push(
-                    Part::new(
-                        format!("{id}-label"),
-                        "text",
-                        "category label",
-                        at([offset.X + r[0], offset.Y + r[1], r[2], r[3]], 0.0),
-                    )
+            if let Some(piece) = drawn.first()
+                && let Ok(r) = piece.drawn.rect()
+            {
+                let shift = |b: [f32; 4]| at([offset.X + b[0], offset.Y + b[1], b[2], b[3]], 0.0);
+                let mut part = Part::new(format!("{id}-label"), "text", "category label", shift(r))
                     .with("in", id.as_str())
                     .with("centre", "y")
-                    .with("ink", true),
-                );
+                    .with("ink", true);
+                if let Some((capital, low)) = piece.letters {
+                    part = part.with("capital", shift(capital)).with("low", shift(low));
+                }
+                screen.push(part);
             }
         }
         let list_top = frame.viewport_top + layout.gap_s - self.offset;
@@ -766,7 +811,7 @@ impl SettingsView {
                 continue;
             }
             let id = format!("line{k}");
-            for (n, (kind, name, px)) in line.marks.iter().enumerate() {
+            for (n, (kind, name, px, letters)) in line.marks.iter().enumerate() {
                 let mut part = Part::new(
                     if n == 0 {
                         id.clone()
@@ -786,6 +831,11 @@ impl SettingsView {
                 }
                 if *kind == "text" {
                     part = part.with("ink", true);
+                }
+                if let Some((capital, low)) = letters {
+                    part = part
+                        .with("capital", at(*capital, y))
+                        .with("low", at(*low, y));
                 }
                 screen.push(part);
             }
@@ -845,18 +895,19 @@ impl SettingsView {
                     Part::new(&id, "button", "option", at([pad + reach, top, row_w, bh]))
                         .with("in", "choice"),
                 );
-                if let Some(Ok(r)) = drawn.first().map(Drawn::rect) {
-                    screen.push(
-                        Part::new(
-                            format!("{id}-label"),
-                            "text",
-                            "option label",
-                            at([pad + reach + r[0], top + r[1], r[2], r[3]]),
-                        )
-                        .with("in", id.as_str())
-                        .with("centre", "y")
-                        .with("ink", true),
-                    );
+                if let Some(piece) = drawn.first()
+                    && let Ok(r) = piece.drawn.rect()
+                {
+                    let shift = |b: [f32; 4]| at([pad + reach + b[0], top + b[1], b[2], b[3]]);
+                    let mut part =
+                        Part::new(format!("{id}-label"), "text", "option label", shift(r))
+                            .with("in", id.as_str())
+                            .with("centre", "y")
+                            .with("ink", true);
+                    if let Some((capital, low)) = piece.letters {
+                        part = part.with("capital", shift(capital)).with("low", shift(low));
+                    }
+                    screen.push(part);
                 }
             }
         }
@@ -942,16 +993,34 @@ fn draw_choice(
     panel.Children()?.InsertAtTop(&title.visual)?;
     panel.Children()?.InsertAtTop(&hint.visual)?;
     let clip = compositor.CreateContainerVisual()?;
-    // The rings reach past the options: the clip spans the panel's inner width and the reach.
-    clip.SetOffset(point(pad, list_top))?;
+    // As the page's list: the clip spans the panel, its insets the list's band (and a fade's depth more where one
+    // shows); the fades draw the host's picture at the band's edges. The rings reach past the options, inside the band.
     clip.SetSize(Vector2 {
-        X: inner,
-        Y: list_height,
+        X: width,
+        Y: height,
     })?;
-    clip.SetClip(&compositor.CreateInsetClipWithInsets(0.0, 0.0, 0.0, 0.0)?)?;
+    let host = compositor.CreateContainerVisual()?;
     let list = compositor.CreateContainerVisual()?;
-    clip.Children()?.InsertAtTop(&list)?;
+    list.SetOffset(point(pad, list_top))?;
+    host.Children()?.InsertAtTop(&list)?;
+    clip.Children()?.InsertAtTop(&host)?;
     panel.Children()?.InsertAtTop(&clip)?;
+    let pitch = layout.button_height + layout.gap_s;
+    let band = Vector2 {
+        X: inner,
+        Y: px((0.75 * pitch).min(extent.min(most) / 2.0)),
+    };
+    let top = gfx.edge_fade(&host.cast()?, point(pad, list_top), band, Fade::Down)?;
+    let bottom = gfx.edge_fade(
+        &host.cast()?,
+        point(pad, list_top + list_height - band.Y),
+        band,
+        Fade::Up,
+    )?;
+    for fade in [&top, &bottom] {
+        fade.visual.SetOpacity(0.0)?;
+        panel.Children()?.InsertAtTop(&fade.visual)?;
+    }
     let mut rows = Vec::new();
     for k in 0..data.options.len() {
         let row = compositor.CreateContainerVisual()?;
@@ -969,6 +1038,8 @@ fn draw_choice(
         layer,
         _texts: vec![title, hint],
         list,
+        clip,
+        fades: [top, bottom],
         rows,
         panel: [x, y, width, height],
         title: title_rect,
@@ -1056,6 +1127,7 @@ fn draw_categories(
             px(frame.category_width),
             fill,
             focused,
+            0.0,
             &[(
                 &data.label,
                 if selected {
@@ -1077,8 +1149,17 @@ fn draw_categories(
     Ok(())
 }
 
+/// A text drawn on a surface, and its first capital's and first plain small letter's boxes (Trueline's `capital` and
+/// `low`, pixels in the surface) when it has both.
+struct Piece {
+    drawn: Drawn,
+    letters: Option<([f32; 4], [f32; 4])>,
+}
+
 /// A button-high surface `width` pixels wide with M padding: `texts` from the left, a `true` one right-aligned after
-/// the others (a value, the ›). Returns its visual and texts.
+/// the others (a value, the ›), `reserve` pixels kept free at the right (the choice panel's check). The texts sit
+/// raised by the label lift, as LayoutV2 buttons' labels. Returns its visual and the texts in `texts`' order.
+#[allow(clippy::too_many_arguments)]
 fn surface(
     gfx: &Graphics,
     layout: &Layout,
@@ -1086,8 +1167,9 @@ fn surface(
     width: f32,
     fill: u32,
     ring: bool,
+    reserve: f32,
     texts: &[(&str, Font, u32, bool)],
-) -> Result<(ContainerVisual, Vec<Drawn>)> {
+) -> Result<(ContainerVisual, Vec<Piece>)> {
     let px = |epx: f32| (epx * scale).round();
     let height = px(layout.button_height);
     let visual = gfx.compositor.CreateContainerVisual()?;
@@ -1114,44 +1196,69 @@ fn surface(
     }
     let pad = px(layout.gap_m);
     let line = px(layout.body.line);
-    let y = ((height - line) / 2.0).round();
-    let mut drawn = Vec::new();
+    let y = ((height - line) / 2.0).round() - px(layout.label_lift);
+    fn style<'a>(
+        layout: &Layout,
+        scale: f32,
+        line: f32,
+        text: &'a str,
+        font: Font,
+        ink: u32,
+        max_width: f32,
+    ) -> Text<'a> {
+        Text {
+            text,
+            font,
+            size: layout.body.size * scale,
+            line,
+            color: ink,
+            max_width: max_width.max(1.0),
+            max_lines: 1,
+            spacing: 0.0,
+        }
+    }
+    let mut parts: Vec<Option<Piece>> = texts.iter().map(|_| None).collect();
+    let mut place = |k: usize, text: Text, x: f32, drawn: Drawn| -> Result<()> {
+        drawn.place(x, y)?;
+        visual.Children()?.InsertAtTop(&drawn.visual)?;
+        let letters = match crate::trueline::capital_and_low(text.text) {
+            Some((capital, low)) => {
+                let r = drawn.rect()?;
+                let letter = |index| -> Result<[f32; 4]> {
+                    let b = gfx.letter_box(&text, index)?;
+                    Ok([r[0] + b[0], r[1] + b[1], b[2], b[3]])
+                };
+                Some((letter(capital)?, letter(low)?))
+            }
+            None => None,
+        };
+        parts[k] = Some(Piece { drawn, letters });
+        Ok(())
+    };
     // Right-aligned parts first, from the right edge; the label gets what they leave.
-    let mut right = width - pad;
-    for &(text, font, ink, _) in texts.iter().filter(|t| t.3).rev() {
-        let part = gfx.text(&Text {
-            text,
-            font,
-            size: layout.body.size * scale,
-            line,
-            color: ink,
-            max_width: (right - pad).max(1.0),
-            max_lines: 1,
-            spacing: 0.0,
-        })?;
-        let ink_width = part.visual.Size()?.X - 2.0 * part.inset as f32;
+    let mut right = width - pad - reserve;
+    for (k, &(text, font, ink, _)) in texts.iter().enumerate().filter(|t| t.1.3).rev() {
+        let shown = style(layout, scale, line, text, font, ink, right - pad);
+        let drawn = gfx.text(&shown)?;
+        let ink_width = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
         right -= ink_width;
-        part.place(right, y)?;
+        place(k, shown, right, drawn)?;
         right -= px(layout.gap_s);
-        visual.Children()?.InsertAtTop(&part.visual)?;
-        drawn.push(part);
     }
-    for &(text, font, ink, _) in texts.iter().filter(|t| !t.3) {
-        let part = gfx.text(&Text {
+    for (k, &(text, font, ink, _)) in texts.iter().enumerate().filter(|t| !t.1.3) {
+        let shown = style(
+            layout,
+            scale,
+            line,
             text,
             font,
-            size: layout.body.size * scale,
-            line,
-            color: ink,
-            max_width: (right - pad - px(layout.gap_s)).max(1.0),
-            max_lines: 1,
-            spacing: 0.0,
-        })?;
-        part.place(pad, y)?;
-        visual.Children()?.InsertAtTop(&part.visual)?;
-        drawn.insert(0, part);
+            ink,
+            right - pad - px(layout.gap_s),
+        );
+        let drawn = gfx.text(&shown)?;
+        place(k, shown, pad, drawn)?;
     }
-    Ok((visual, drawn))
+    Ok((visual, parts.into_iter().flatten().collect()))
 }
 
 /// The category's lines, top to bottom: headers (caption, tertiary, upper case, M in, S above and below), rows (a
@@ -1193,7 +1300,7 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
                     vec![header],
                     layout.gap_s + layout.caption.line,
                     layout.gap_s,
-                    vec![("text", "group header", rect)],
+                    vec![("text", "group header", rect, None)],
                     None,
                 )
             }
@@ -1226,7 +1333,7 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
                     vec![result],
                     lines * layout.caption.line,
                     layout.gap_s,
-                    vec![("text", "result", rect)],
+                    vec![("text", "result", rect, None)],
                     None,
                 )
             }
@@ -1259,7 +1366,7 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
                     vec![sample],
                     height,
                     layout.gap_s,
-                    vec![("panel", "sample", [0.0, 0.0, width, px(height)])],
+                    vec![("panel", "sample", [0.0, 0.0, width, px(height)], None)],
                     None,
                 )
             }
@@ -1268,7 +1375,7 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
         children.InsertAtTop(&visual)?;
         let marks = marks
             .into_iter()
-            .map(|(k, n, r)| (k, n, [r[0] + x, r[1], r[2], r[3]]))
+            .map(|(k, n, r, l)| (k, n, [r[0] + x, r[1], r[2], r[3]], l))
             .collect();
         scene.lines.push(LineView {
             visual,
@@ -1368,7 +1475,7 @@ fn redraw_row(
     } else {
         color::with_alpha(color::PRIMARY, REST_FILL)
     };
-    let (visual, drawn) = surface(gfx, &layout, scale, width, fill, focused, &texts)?;
+    let (visual, drawn) = surface(gfx, &layout, scale, width, fill, focused, 0.0, &texts)?;
     if data.locked {
         visual.SetOpacity(if focused { LOCKED_FOCUSED } else { LOCKED })?;
     }
@@ -1376,15 +1483,24 @@ fn redraw_row(
     children.RemoveAll()?;
     children.InsertAtTop(&visual)?;
     let x = (Frame::new(&layout).list_x * scale).round();
-    let mut marks = vec![("button", "row", [x, 0.0, width, visual.Size()?.Y])];
-    let names = ["label", "value", "chevron"];
-    for (k, part) in drawn.iter().enumerate() {
-        if let Ok(r) = part.rect() {
-            marks.push(("text", names[k.min(2)], [r[0] + x, r[1], r[2], r[3]]));
+    let mut marks: Vec<Mark> = vec![("button", "row", [x, 0.0, width, visual.Size()?.Y], None)];
+    let names = ["label"]
+        .into_iter()
+        .chain((!data.value.is_empty()).then_some("value"))
+        .chain(data.chevron.then_some("chevron"));
+    let shift = |b: [f32; 4]| [b[0] + x, b[1], b[2], b[3]];
+    for (piece, name) in drawn.iter().zip(names) {
+        if let Ok(r) = piece.drawn.rect() {
+            marks.push((
+                "text",
+                name,
+                shift(r),
+                piece.letters.map(|(c, l)| (shift(c), shift(l))),
+            ));
         }
     }
     line.marks = marks;
-    line._drawn = drawn;
+    line._drawn = drawn.into_iter().map(|piece| piece.drawn).collect();
     Ok(())
 }
 
