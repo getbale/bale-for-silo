@@ -5,12 +5,12 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll's top-bar slot (ABI 27): the shell's wordmark and tabs drawn in Rust beside whatever page is open. It
+/// bale_ui.dll's top-bar slot (ABI 28): the shell's wordmark and tabs drawn in Rust beside whatever page is open. It
 /// takes no keys and sends no events. One per thread; a newer one ends the older. UI thread only.
 /// </summary>
 internal sealed unsafe partial class DebugRustBar : IDisposable
 {
-    private const uint ExpectedAbi = 27;
+    private const uint ExpectedAbi = 28;
     private const string Library = "bale_ui.dll";
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();

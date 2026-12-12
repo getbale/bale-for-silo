@@ -19,6 +19,7 @@ pub mod overlay;
 mod people;
 mod pictures;
 pub mod player;
+pub mod profilemenu;
 pub mod profiles;
 pub mod requests;
 mod rows;

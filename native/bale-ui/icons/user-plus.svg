@@ -1,0 +1,15 @@
+<!-- @license lucide-static v0.460.0 - ISC (path data as Views/LucidePaths.g.cs has it) -->
+<svg
+  class="lucide lucide-user-plus"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M 16 21 v -2 a 4 4 0 0 0 -4 -4 H 6 a 4 4 0 0 0 -4 4 v 2 M 5 7 A 4 4 0 0 1 13 7 A 4 4 0 0 1 5 7 Z M 19 8 L 19 14 M 22 11 L 16 11" />
+</svg>

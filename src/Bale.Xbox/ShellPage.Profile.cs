@@ -25,6 +25,9 @@ public sealed partial class ShellPage
     private void InitializeProfileMenu()
     {
         BuildProfileMenu();
+#if DEBUG_SERVER
+        InitializeRustMenu();
+#endif
         AvatarButton.GotFocus += OnAvatarFocus;
         AvatarButton.LostFocus += OnAvatarBlur;
         ProfilePanel.PreviewKeyDown += OnProfilePanelPreviewKeyDown;

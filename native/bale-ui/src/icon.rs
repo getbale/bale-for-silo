@@ -19,7 +19,9 @@ pub enum Icon {
     EyeOff,
     Film,
     GripVertical,
+    History,
     House,
+    Inbox,
     Info,
     Layers,
     Lock,
@@ -31,11 +33,14 @@ pub enum Icon {
     RefreshCw,
     RotateCcw,
     Search,
+    Settings,
     Sparkles,
     Smartphone,
     SquarePlay,
     Tv,
     User,
+    UserPlus,
+    Users,
 }
 
 impl Icon {
@@ -75,6 +80,11 @@ impl Icon {
             Self::SquarePlay => lucide!("square-play"),
             Self::Tv => lucide!("tv"),
             Self::User => lucide!("user"),
+            Self::UserPlus => lucide!("user-plus"),
+            Self::Users => lucide!("users"),
+            Self::History => lucide!("history"),
+            Self::Inbox => lucide!("inbox"),
+            Self::Settings => lucide!("settings"),
         }
     }
 
@@ -445,6 +455,11 @@ mod tests {
             (Icon::Music, 3, 7),
             (Icon::BookHeadphones, 4, 16),
             (Icon::Layers, 3, 13),
+            (Icon::History, 3, 7),
+            (Icon::Inbox, 2, 15),
+            (Icon::Settings, 2, 14),
+            (Icon::Users, 4, 10),
+            (Icon::UserPlus, 4, 9),
         ] {
             let read = icon.figures();
             let count: usize = read.iter().map(|f| f.segments.len()).sum();

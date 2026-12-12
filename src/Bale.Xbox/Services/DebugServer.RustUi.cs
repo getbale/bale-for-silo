@@ -81,7 +81,8 @@ internal sealed partial class DebugServer
         return ("200 OK", "rust-shell: " + (DebugRustShell.Enabled ? "on" : "off") + "\n" + failure
             + "bar open: " + (DebugRustBar.Current is { IsOpen: true } bar
                 ? $"yes\nbar size: {bar.Size.Width:0.#}x{bar.Size.Height:0.#} epx at scale {bar.Size.Scale:0.##}\ntabs: {bar.Tabs}"
-                : "no") + "\n");
+                : "no") + "\n"
+            + "menu open: " + (DebugRustMenu.Current is { IsOpen: true } menu ? $"yes\nmenu size: {menu.Size.Width:0.#}x{menu.Size.Height:0.#} epx at scale {menu.Size.Scale:0.##}\nmenu rows: {menu.Rows}" : "no") + "\n");
     }
 
     private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections or POST /rust-home-sections?mode={on|off}\n";

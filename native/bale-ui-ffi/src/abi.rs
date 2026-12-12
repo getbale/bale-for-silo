@@ -88,8 +88,10 @@ mod dialog_abi;
 
 #[path = "bar_abi.rs"]
 mod bar_abi;
+#[path = "menu_abi.rs"]
+mod menu_abi;
 
-const ABI_VERSION: u32 = 27;
+const ABI_VERSION: u32 = 28;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
