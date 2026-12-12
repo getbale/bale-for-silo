@@ -33,7 +33,8 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustProfileEditorStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-profile-editor: " + (DebugRustProfileEditor.Enabled ? "on" : "off") + "\n" + body);
+        var failure = DebugRustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        return (status, "rust-profile-editor: " + (DebugRustProfileEditor.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
     private const string RustSignInUsage = "usage: GET /rust-signin or POST /rust-signin?mode={on|off}\n";

@@ -294,17 +294,27 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         return this;
     }
 
+    /// <summary>Why the last open returned null (shown by the debug server's stats), or null after one that worked.</summary>
+    internal static string? LastOpenFailure { get; private set; }
+
+    private static DebugRustUi? Failed(string why)
+    {
+        LastOpenFailure = why;
+        Log.Info("Rust UI: " + why);
+        return null;
+    }
+
     private static DebugRustUi? OpenPage(PageKind kind, Windows.UI.Composition.Compositor compositor,
         Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, string? title)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
         try
         {
+            if (!(width >= 1 && height >= 1)) return Failed($"{kind} not opened: host size {width}x{height}");
             var abi = bale_ui_abi_version();
             if (abi != ExpectedAbi)
             {
-                Log.Info($"Rust UI: bale_ui ABI {abi}, expected {ExpectedAbi}");
-                return null;
+                return Failed($"bale_ui ABI {abi}, expected {ExpectedAbi}");
             }
             // bale_ui.dll holds one page per thread and refuses a second: a page pushed over another (a Collection
             // from the Collections list) opens before the old page's Unloaded. The newest page wins; the old one
@@ -367,9 +377,9 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             }
             if (hr < 0)
             {
-                Log.Info($"Rust UI: open failed 0x{unchecked((uint)hr):X8}");
-                return null;
+                return Failed($"{kind} open failed 0x{unchecked((uint)hr):X8}");
             }
+            LastOpenFailure = null;
             Current = new DebugRustUi(handle);
             HookAccent();
             Current.SendAccent();
@@ -378,8 +388,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         catch (Exception ex)
         {
             // Includes a missing DLL: not every debug build packages it.
-            Log.Info($"Rust UI: open failed ({ex.GetType().Name} 0x{unchecked((uint)ex.HResult):X8})");
-            return null;
+            return Failed($"{kind} open failed ({ex.GetType().Name} 0x{unchecked((uint)ex.HResult):X8})");
         }
         finally
         {

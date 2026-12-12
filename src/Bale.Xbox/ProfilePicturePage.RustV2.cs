@@ -30,6 +30,7 @@ public sealed partial class ProfilePicturePage
     private DebugRustUi? _rust;
     private CancellationTokenSource? _rustLife;
     private readonly Dictionary<string, Uri> _rustPictures = [];
+    private bool _rustWaitingForSize;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -40,6 +41,16 @@ public sealed partial class ProfilePicturePage
         if (!DebugRustProfileEditor.Enabled || !_active)
         {
             CloseRust();
+            return;
+        }
+        if (_rust is null && (Root.ActualWidth < 1 || Root.ActualHeight < 1))
+        {
+            // Called from OnNavigatedTo before layout: open on the first real size, then take focus into Rust.
+            if (!_rustWaitingForSize)
+            {
+                _rustWaitingForSize = true;
+                Root.SizeChanged += OnRustFirstSize;
+            }
             return;
         }
         if (_rust is null)
@@ -89,6 +100,14 @@ public sealed partial class ProfilePicturePage
             Application.Current.Resuming += OnRustResuming;
         }
         SendRust();
+    }
+
+    private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
+        Root.SizeChanged -= OnRustFirstSize;
+        _rustWaitingForSize = false;
+        if (_active && DebugRustProfileEditor.Enabled) FocusRust();
     }
 
     private void CloseRust()
