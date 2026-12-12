@@ -212,6 +212,7 @@ public sealed partial class ProfileEditorPage
             json.WriteStartObject("side");
             json.WriteString("name", CardName.Text);
             json.WriteString("button", AutomationProperties.GetName(ChangePictureButton));
+            if (string.IsNullOrWhiteSpace(_form.Name)) json.WriteBoolean("placeholder", true);
             json.WriteEndObject();
             if (!string.IsNullOrEmpty(Description.Text))
             {

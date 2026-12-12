@@ -125,6 +125,8 @@ pub struct Card {
 pub struct Side {
     pub name: String,
     pub button: String,
+    /// No name typed: `name` is the placeholder ("Name"), drawn in the caption colour.
+    pub placeholder: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -739,7 +741,8 @@ impl SignInView {
                             spacing: 0.0,
                         })
                     };
-                    let ty = ((height - px(layout.body.line)) / 2.0).round();
+                    let ty =
+                        ((height - px(layout.body.line)) / 2.0).round() - px(layout.label_lift);
                     // As a Settings row (settings.rs surface): the trailing texts end on the row's end, M in;
                     // without a chevron the value itself does.
                     let mark = if *chevron {
@@ -928,7 +931,11 @@ impl SignInView {
                 font: Font::Semibold,
                 size: layout.heading.size * scale,
                 line: px(layout.heading.line),
-                color: color::PRIMARY,
+                color: if side.placeholder {
+                    color::QUATERNARY
+                } else {
+                    color::PRIMARY
+                },
                 max_width: inner,
                 max_lines: 1,
                 spacing: 0.0,

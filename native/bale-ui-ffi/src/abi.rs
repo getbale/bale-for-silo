@@ -2970,6 +2970,10 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
         .map(|s| SignInSide {
             name: string(s, "name"),
             button: string(s, "button"),
+            placeholder: s
+                .get("placeholder")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         });
     let description = value.get("description").filter(|d| d.is_object()).map(|d| {
         (
