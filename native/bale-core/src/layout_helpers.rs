@@ -14,7 +14,7 @@ use crate::layout_tokens::{
 
 const PAGE_BACKGROUND: u32 = 0xFF0C_0D10;
 const TEXT_PRIMARY: u32 = 0xFFFF_FFFF;
-const ACCENT_DEFAULT: u32 = 0xFF2B_B3E8;
+const ACCENT_DEFAULT: u32 = 0xFFE3_B54B;
 const DIALOG_SURFACE: u32 = 0xFF1B_1D22;
 const PANEL_SURFACE: u32 = 0xFF1C_1E23;
 const ACCENT_TINT_OPACITY: f64 = 0.20;
@@ -740,7 +740,7 @@ mod tests {
         );
         assert_eq!(accent_from_server_color(Some(&utf16("#fff"))), 0xFFFF_FFFF);
         assert_eq!(
-            accent_from_server_color(Some(&utf16("#2BB3E8"))),
+            accent_from_server_color(Some(&utf16("#E3B54B"))),
             ACCENT_DEFAULT
         );
         assert_eq!(accent_from_server_color(None), ACCENT_DEFAULT);

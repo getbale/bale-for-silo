@@ -174,7 +174,7 @@ pub unsafe extern "C" fn bale_core_layout_accent_from_server_color(
         // SAFETY: caller guarantees `chars`/`len` validity.
         layout_helpers::accent_from_server_color(unsafe { utf16_slice(chars, len) })
     }))
-    .unwrap_or(0xFF2B_B3E8)
+    .unwrap_or(0xFFE3_B54B)
 }
 
 /// Derives the 4.5:1 accent text ARGB value from a server color string (`len < 0` for null).
@@ -190,7 +190,7 @@ pub unsafe extern "C" fn bale_core_layout_accent_text_from_server_color(
         // SAFETY: caller guarantees `chars`/`len` validity.
         layout_helpers::accent_text_from_server_color(unsafe { utf16_slice(chars, len) })
     }))
-    .unwrap_or(0xFF2B_B3E8)
+    .unwrap_or(0xFFE3_B54B)
 }
 
 /// Derives the accent backdrop ARGB value from a server color string (`len < 0` for null).

@@ -12,7 +12,7 @@ public class AccentMarkTests
     [InlineData("#001050", 0xFF667096u)]
     [InlineData("#8a0011", 0xFFAD4C58u)]
     [InlineData("#fff", 0xFFFFFFFFu)]
-    [InlineData("#2BB3E8", LayoutColors.Accent)]
+    [InlineData("#E3B54B", LayoutColors.Accent)]
     [InlineData(null, LayoutColors.Accent)]
     [InlineData("#12345678", LayoutColors.Accent)]
     [InlineData("#XYZ", LayoutColors.Accent)]
@@ -33,7 +33,8 @@ public class AccentMarkTests
     [InlineData("#64748B", 0xFF64748Bu)]
     [InlineData("#10B981", 0xFF2B8568u)]
     [InlineData("#2BB3E8", 0xFF317E9Du)]
-    [InlineData(null, 0xFF317E9Du)]
+    [InlineData("#E3B54B", 0xFF896E31u)]
+    [InlineData(null, 0xFF896E31u)]
     public void DerivesTheAccentBackdrop(string? source, uint expected) =>
         Assert.Equal(expected, AccentMark.BackdropFromServerColor(source));
 

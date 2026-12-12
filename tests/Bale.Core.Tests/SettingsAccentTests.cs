@@ -8,7 +8,7 @@ public class SettingsAccentTests
     [InlineData("#abc", "#010203", "#AABBCC")]
     [InlineData(null, "#010203", "#010203")]
     [InlineData("invalid", "#abc", "#AABBCC")]
-    [InlineData(null, "invalid", "#2BB3E8")]
+    [InlineData(null, "invalid", "#E3B54B")]
     public void OverridePrecedesTheServerAndBaleDefault(string? profile, string? server, string result) =>
         Assert.Equal(result, SettingsAccent.Resolve(profile, server));
 

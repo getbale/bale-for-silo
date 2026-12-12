@@ -277,7 +277,7 @@ pub mod color {
     pub const BAR_PILL: u32 = 0xFF2A_2C31;
     /// The accent until the host gives the viewer's (Settings › Appearance › Accent colour, or high contrast's
     /// system colour): Silo's default preset. Pages draw with [`super::Accent`], never this directly.
-    pub const ACCENT_FALLBACK: u32 = 0xFF2B_B3E8;
+    pub const ACCENT_FALLBACK: u32 = 0xFFE3_B54B;
     /// Progress track: white 30 % (the approved Home render).
     pub const TRACK: u32 = 0x4DFF_FFFF;
     /// The tertiary text colour (#C8CCD2) as white over the page: card titles at rest are the white text's surface
