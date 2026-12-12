@@ -20,6 +20,9 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     private ProfileView? _pinProfile;
     private ProfileView? _chosen;
     private int _lastProfileIndex;
+    // The tile that opened the editor (a profile id, empty for Add), and whether Add started the manage mode.
+    private string? _returnTo;
+    private bool _addEndsManaging;
     private bool _active;
     private bool _verifying;
     private bool _leaving;
@@ -53,8 +56,12 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         _pinForManagement = _verifying = false;
         _pinVerification = null;
         RememberPrompt.Hide();
+        // Back from an editor opened by Add in the picker's own mode: the picker comes back in that mode.
+        if (returning && _addEndsManaging) _gate?.Done();
+        _addEndsManaging = false;
         if (!returning)
         {
+            _returnTo = null;
             _lastProfileIndex = 0;
             _focusInUtilities = false;
             _lastAction = null;
@@ -72,9 +79,9 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         _reverify.Activate(household.Repository.Management);
         await LoadAsync(restoreFocus: returning);
         // The profile menu's Add Profile: the picker's Add, primary PIN first (ProfileMenuRow.kt).
-        if (household.StartAdd && e.NavigationMode != NavigationMode.Back && CanUsePicker && _gate is { } gate && _profiles.Count > 0
+        if (household.StartAdd && e.NavigationMode != NavigationMode.Back && CanUsePicker && _gate is not null && _profiles.Count > 0
             && CanAddProfile)
-            ApplyManagementAction(gate.Request(_profiles, add: true));
+            RequestAdd();
 #if DEBUG_SERVER
         if (household is { IsPreview: true, StartPin: true } && e.NavigationMode != NavigationMode.Back && CanUsePicker
             && _profiles.FirstOrDefault(profile => profile.HasPin == true) is { } locked)
@@ -243,7 +250,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     private void OnProfileClick(ProfileView chosen)
     {
         if (!CanUsePicker) return;
-        if (chosen.IsAdd) { ApplyManagementAction(_gate!.Request(_profiles, add: true)); return; }
+        if (chosen.IsAdd) { RequestAdd(); return; }
         if (string.IsNullOrEmpty(chosen.Profile.Id)) return;
         if (_gate?.IsManaging == true) { OpenEditor(chosen.Profile); return; }
         if (chosen.Profile.HasPin == true) OpenPin(chosen);

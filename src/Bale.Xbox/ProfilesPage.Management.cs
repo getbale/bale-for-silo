@@ -43,9 +43,14 @@ public sealed partial class ProfilesPage
         DoneButton.Visibility = managing ? Visibility.Visible : Visibility.Collapsed;
         ShowHeading(managing);
         var selectedId = IsProfilePreview ? null : Session.Client?.ProfileId ?? AppSettings.ProfileId;
-        var index = restoreFocus && previous is not null
+        var back = restoreFocus ? _returnTo : null;
+        _returnTo = null;
+        var index = back is not null
+            ? views.FindIndex(view => back.Length == 0 ? view.IsAdd : !view.IsAdd && view.Profile.Id == back)
+            : restoreFocus && previous is not null
             ? views.FindIndex(view => previous.IsAdd ? view.IsAdd : !view.IsAdd && view.Profile.Id == previous.Profile.Id)
             : views.FindIndex(view => !view.IsAdd && view.Profile.Id == selectedId);
+        if (back is not null && index >= 0) _focusInUtilities = false;
         _lastProfileIndex = index >= 0 ? index : Math.Clamp(_lastProfileIndex, 0, Math.Max(0, views.Count - 1));
 #if DEBUG_SERVER
         SyncRust();
@@ -108,6 +113,16 @@ public sealed partial class ProfilesPage
     private void OpenEditor(Profile? profile = null)
     {
         if (_household is null || _gate?.IsManaging != true || !CanUsePicker) return;
+        // Back here focuses the tile that opened the editor: the edited profile, or Add.
+        _returnTo = profile?.Id ?? string.Empty;
         Frame.Navigate(typeof(ProfileEditorPage), new ProfileEditorNavigation(_household, profile));
+    }
+
+    /// <summary>Add from the picker's own mode: it asks for the manage gate, so coming back ends that again.</summary>
+    private void RequestAdd()
+    {
+        if (_gate is not { } gate) return;
+        _addEndsManaging = !gate.IsManaging;
+        ApplyManagementAction(gate.Request(_profiles, add: true));
     }
 }
