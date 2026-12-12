@@ -246,11 +246,11 @@ struct Scene {
 }
 
 /// A hero part's role and its box in pixels.
-type Mark = (Part, [f32; 4]);
+pub(super) type Mark = (Part, [f32; 4]);
 
 /// What a hero part is, for Trueline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Part {
+pub(super) enum Part {
     Logo,
     Title,
     Subtitle,
@@ -727,38 +727,7 @@ impl LandingView {
         let root = self.root.Children()?;
         root.InsertAtTop(&self.gfx.fill(color::PAGE, width, height)?)?;
 
-        // B.1 item 3: the backdrop, then its horizontal and vertical scrims.
-        let b = layout.backdrop;
-        let backdrop = Fading::new(&compositor)?;
-        backdrop.parent.SetOffset(point(px(b.left), 0.0))?;
-        root.InsertAtTop(&backdrop.parent)?;
-        let page_at = |alpha| color::with_alpha(color::PAGE, alpha);
-        let across = |x: f32| (x - b.left) / b.width;
-        let scrim = self.gfx.gradient(
-            &[
-                (0.0, page_at(1.0)),
-                (across(b.middle_x), page_at(color::SCRIM_MIDDLE)),
-                (across(b.clear_x), page_at(0.0)),
-            ],
-            false,
-            px(b.width),
-            px(b.height),
-        )?;
-        scrim.SetOffset(point(px(b.left), 0.0))?;
-        root.InsertAtTop(&scrim)?;
-        let fall = b.height - b.clear_y;
-        let scrim = self.gfx.gradient(
-            &[
-                (0.0, page_at(0.0)),
-                ((b.row_y - b.clear_y) / fall, page_at(color::SCRIM_ROW)),
-                (1.0, page_at(1.0)),
-            ],
-            true,
-            px(b.width),
-            px(fall),
-        )?;
-        scrim.SetOffset(point(px(b.left), px(b.clear_y)))?;
-        root.InsertAtTop(&scrim)?;
+        let backdrop = backdrop_layers(&self.gfx, &layout, scale, &root)?;
 
         let logo = Fading::new(&compositor)?;
         root.InsertAtTop(&logo.parent)?;
@@ -1340,50 +1309,14 @@ impl LandingView {
         let Some(card) = self.rows.get(row).and_then(|r| r.cards.get(column)) else {
             return Ok(());
         };
-        let (layout, scale) = (scene.layout, scene.scale);
-        let px = |epx: f32| (epx * scale).round();
-        let (left, width) = (px(layout.content_left), px(layout.synopsis_width));
-        let body = |text, color, lines| Text {
-            text,
-            font: Font::Regular,
-            size: layout.body.size * scale,
-            line: px(layout.body.line),
-            color,
-            max_width: width,
-            max_lines: lines,
-            spacing: 0.0,
-        };
-        let hero = &card.hero;
         let mut marks = Vec::new();
-        let mut drawn = metadata_line(
+        let drawn = hero_text(
             &self.gfx,
-            &layout,
-            scale,
-            hero,
-            (left, px(layout.metadata.top)),
+            &scene.layout,
+            scene.scale,
+            &card.hero,
             &mut marks,
         )?;
-        if !hero.synopsis.is_empty() {
-            let line = self.gfx.text(&body(&hero.synopsis, color::PRIMARY, 2))?;
-            line.place(left, px(layout.synopsis.top))?;
-            self.gfx.shadowed(&line, &art_shades(&layout, scale))?;
-            marks.push((Part::Synopsis, line.rect()?));
-            drawn.push(line);
-        }
-        // The details line's parts (DetailsLine joins them with " · "), spaced by rule 8.
-        let parts: Vec<&str> = hero
-            .details
-            .split(" · ")
-            .filter(|part| !part.is_empty())
-            .collect();
-        drawn.extend(joined_text(
-            &self.gfx,
-            &parts,
-            body("", color::QUATERNARY, 1),
-            (left, px(layout.details.top)),
-            &art_shades(&layout, scale),
-            (Part::DetailText, Part::DetailDot, &mut marks),
-        )?);
         scene.hero_marks = marks;
         let ms = if again { 0 } else { timing::FOCUS };
         scene
@@ -1693,9 +1626,103 @@ fn show_fading(
     })
 }
 
+/// B.1 item 3: the backdrop's crossfade layer, then its horizontal and vertical scrims, on top of `root`.
+pub(super) fn backdrop_layers(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    root: &windows::UI::Composition::VisualCollection,
+) -> Result<Fading> {
+    let px = |epx: f32| (epx * scale).round();
+    let b = layout.backdrop;
+    let backdrop = Fading::new(&gfx.compositor)?;
+    backdrop.parent.SetOffset(point(px(b.left), 0.0))?;
+    root.InsertAtTop(&backdrop.parent)?;
+    let page_at = |alpha| color::with_alpha(color::PAGE, alpha);
+    let across = |x: f32| (x - b.left) / b.width;
+    let scrim = gfx.gradient(
+        &[
+            (0.0, page_at(1.0)),
+            (across(b.middle_x), page_at(color::SCRIM_MIDDLE)),
+            (across(b.clear_x), page_at(0.0)),
+        ],
+        false,
+        px(b.width),
+        px(b.height),
+    )?;
+    scrim.SetOffset(point(px(b.left), 0.0))?;
+    root.InsertAtTop(&scrim)?;
+    let fall = b.height - b.clear_y;
+    let scrim = gfx.gradient(
+        &[
+            (0.0, page_at(0.0)),
+            ((b.row_y - b.clear_y) / fall, page_at(color::SCRIM_ROW)),
+            (1.0, page_at(1.0)),
+        ],
+        true,
+        px(b.width),
+        px(fall),
+    )?;
+    scrim.SetOffset(point(px(b.left), px(b.clear_y)))?;
+    root.InsertAtTop(&scrim)?;
+    Ok(backdrop)
+}
+
+/// The hero's metadata line, synopsis and details line (ui-pages.md B.1), each part's box in `marks`.
+pub(super) fn hero_text(
+    gfx: &Graphics,
+    layout: &Layout,
+    scale: f32,
+    hero: &Hero,
+    marks: &mut Vec<Mark>,
+) -> Result<Vec<Drawn>> {
+    let px = |epx: f32| (epx * scale).round();
+    let (left, width) = (px(layout.content_left), px(layout.synopsis_width));
+    let body = |text, color, lines| Text {
+        text,
+        font: Font::Regular,
+        size: layout.body.size * scale,
+        line: px(layout.body.line),
+        color,
+        max_width: width,
+        max_lines: lines,
+        spacing: 0.0,
+    };
+    let mut drawn = metadata_line(
+        gfx,
+        layout,
+        scale,
+        hero,
+        (left, px(layout.metadata.top)),
+        &mut *marks,
+    )?;
+    if !hero.synopsis.is_empty() {
+        let line = gfx.text(&body(&hero.synopsis, color::PRIMARY, 2))?;
+        line.place(left, px(layout.synopsis.top))?;
+        gfx.shadowed(&line, &art_shades(layout, scale))?;
+        marks.push((Part::Synopsis, line.rect()?));
+        drawn.push(line);
+    }
+    // The details line's parts (DetailsLine joins them with " · "), spaced by rule 8.
+    let parts: Vec<&str> = hero
+        .details
+        .split(" · ")
+        .filter(|part| !part.is_empty())
+        .collect();
+    drawn.extend(joined_text(
+        gfx,
+        &parts,
+        body("", color::QUATERNARY, 1),
+        (left, px(layout.details.top)),
+        &art_shades(layout, scale),
+        (Part::DetailText, Part::DetailDot, marks),
+    )?);
+    Ok(drawn)
+}
+
 /// The title in the logo slot (Inter Tight Black, bottom on the slot's bottom): two lines, or one and its subtitle
 /// under it (TitleBlock.SetTitle), each under the title's own shadow.
-fn title(
+pub(super) fn title(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
@@ -1801,7 +1828,7 @@ fn joined_text(
 
 /// Text on artwork (ui-tokens.md "Text on artwork shadow", one layer since 12-11): the tokens' black 45 %, 0.5u down,
 /// 1.5u blur, as the layout snapped them.
-fn art_shades(layout: &Layout, scale: f32) -> Shade {
+pub(super) fn art_shades(layout: &Layout, scale: f32) -> Shade {
     Shade {
         color: color::ARTWORK_SHADOW,
         opacity: color::ARTWORK_SHADOW_ALPHA,
@@ -1821,7 +1848,7 @@ fn scores_of<F: for<'a> Fn(&'a str, u32) -> Text<'a>>(make: F) -> F {
 
 /// The metadata line (ui-pages.md B.1): its text, then a dot and a box for each score shown. A line too long drops
 /// the second score, then genres down to the first, and only then cuts its text.
-fn metadata_line(
+pub(super) fn metadata_line(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
@@ -2046,7 +2073,12 @@ fn rail_offset(model: &Landing, row: usize, slots: &Slots) -> f32 {
 /// The hero's items: the logo or title, then each line on the left edge (§2.3 rule 1); the metadata line's and the
 /// details line's parts equally spaced (rule 8), the score boxes alike and level with the line's text, each score
 /// centred in its box.
-fn hero_items(screen: &mut Screen, logo: &[Mark], hero: &[Mark], at: impl Fn([f32; 4]) -> Rect) {
+pub(super) fn hero_items(
+    screen: &mut Screen,
+    logo: &[Mark],
+    hero: &[Mark],
+    at: impl Fn([f32; 4]) -> Rect,
+) {
     for (k, &(part, px)) in logo.iter().enumerate() {
         let (kind, name) = match part {
             Part::Logo => ("whole", "logo"),
