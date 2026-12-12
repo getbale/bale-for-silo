@@ -40,6 +40,20 @@ public sealed class RustSettingsRowsTests
     }
 
     [Fact]
+    public void AChoiceNamesItsOptionsAndTheCheckedOne()
+    {
+        var model = new SettingsPickerModel("Skip Intros", [new("a", "Ask"), new("b", "Always"), new("c", "Never")], "b");
+        using var json = JsonDocument.Parse(RustSettingsRows.ChoiceJson(model, "Back closes without a change"));
+        var root = json.RootElement;
+        Assert.Equal("Skip Intros", root.GetProperty("title").GetString());
+        Assert.Equal("Back closes without a change", root.GetProperty("hint").GetString());
+        Assert.Equal(["Ask", "Always", "Never"], root.GetProperty("options").EnumerateArray().Select(o => o.GetString()));
+        Assert.Equal(1, root.GetProperty("selected").GetInt32());
+        using var none = JsonDocument.Parse(RustSettingsRows.ChoiceJson(model with { SelectedId = null }, ""));
+        Assert.Equal(JsonValueKind.Null, none.RootElement.GetProperty("selected").ValueKind);
+    }
+
+    [Fact]
     public void ALockedRowCarriesItsReasonAsTheDescription()
     {
         RustSettingsRows.Category[] categories =

@@ -226,6 +226,19 @@ public sealed partial class SettingsPage
         else if (rows.FirstOrDefault() is { } first) FocusTarget(first);
     }
 
+    /// <summary>
+    /// A choice row's panel: Rust's while the Rust page is open (slice 2), unless it previews the subtitle look, which stays
+    /// the XAML panel until the Rust page draws the preview; else the XAML OptionPanel.
+    /// </summary>
+    private void ShowChoicesV2(Control row, Bale.Core.Settings.SettingsPickerModel model, Action<string> chosen,
+        FrameworkElement? sample = null, Action<string>? preview = null)
+    {
+#if DEBUG_SERVER
+        if (sample is null && OpenRustChoice(model, chosen)) return;
+#endif
+        PanelV2.ShowChoices(row, model, SettingsTextV2.ChoiceHint, chosen, sample, preview);
+    }
+
     private bool BackV2()
     {
 #if DEBUG_SERVER

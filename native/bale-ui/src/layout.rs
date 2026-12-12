@@ -117,6 +117,14 @@ pub struct Layout {
     pub label_lift: f32,
     /// The icon in a text field (B.2 item 9's render).
     pub field_icon: f32,
+    /// ui-tokens `text.dialog_title`: a dialog's or option panel's title.
+    pub dialog_title: TextSize,
+    /// A dialog's padding (L), corner radius (8u) and inner height at most (the safe area less the padding).
+    pub dialog_padding: f32,
+    pub dialog_radius: f32,
+    pub dialog_inner_max_height: f32,
+    /// Settings' choice panel: a third of the content width.
+    pub settings_choice_panel_width: f32,
 }
 
 impl Layout {
@@ -244,6 +252,11 @@ impl Layout {
             button_pad: u(8.0),
             label_lift: snap(2.0 * LABEL_BOX_LIFT) / 2.0,
             field_icon: u(7.0),
+            dialog_title: text(10.0, 12.0),
+            dialog_padding: gap_l,
+            dialog_radius: u(8.0),
+            dialog_inner_max_height: safe_bottom - bar_top - 2.0 * gap_l,
+            settings_choice_panel_width: snap(content / 3.0),
         }
     }
 

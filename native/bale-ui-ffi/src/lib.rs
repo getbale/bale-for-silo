@@ -149,6 +149,11 @@
 //! - `events(kind, first, second, text, length)`: 1 a row chosen (category, row); 2 focus on a category (index, -1, its
 //!   label); 3 focus on a row (category, row, its name). Up from the first category and Back from a category are
 //!   `bale_ui_key`'s replies.
+//! - ABI 13, the choice panel: `bale_ui_settings_choice(handle, json)`: `{"title", "hint", "options": [label, ...],
+//!   "selected": index | null}` opens it over the page (the dialog scrim), focus on `selected`; Up and Down move, Select
+//!   closes it with event 4 (`first` the option: store it), Back closes it with event 6; event 5 is focus on an option
+//!   (index, -1, its label). `bale_ui_settings_choice_close(handle)`: the host's Back closes it (S_FALSE: none open).
+//!   Focus on the page stays on the row meanwhile.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

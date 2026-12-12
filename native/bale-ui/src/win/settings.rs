@@ -17,10 +17,11 @@ use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
+use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
-use crate::settings::{Move, Settings, scroll_to};
+use crate::settings::{Choice, ChoiceMove, Move, Settings, scroll_to};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(SettingsView);
@@ -38,6 +39,9 @@ const LOCKED: f32 = 0.40;
 const LOCKED_FOCUSED: f32 = 0.55;
 /// The sample line's panel until slice 3 draws the subtitle preview: the middle of the XAML preview's gradient.
 const SAMPLE_FILL: u32 = 0xFF33_3436;
+/// The dialog scrim's opacity and the dialog surface (ui-tokens `dialog`).
+const DIALOG_SCRIM: f32 = 0.62;
+const DIALOG_SURFACE: u32 = 0xFF1B_1D22;
 /// The description's lines (ui-tokens `settings.description_lines`).
 const DESCRIPTION_LINES: usize = 2;
 
@@ -78,6 +82,12 @@ pub struct Content {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
+    /// An option of the choice panel was chosen: it closed; store it.
+    Chosen { index: usize },
+    /// Focus moved to an option of the choice panel.
+    ChoiceFocus { index: usize, name: String },
+    /// Back closed the choice panel with nothing changed.
+    ChoiceClosed,
     /// A row was chosen.
     Select { category: usize, row: usize },
     /// Focus moved to a category.
@@ -146,6 +156,35 @@ pub struct SettingsView {
     /// The focus the categories and the rows were last drawn with.
     drawn: Option<(usize, Option<usize>, bool)>,
     rebuilding: bool,
+    /// The open choice panel: what it shows, its focus, and its visuals.
+    choice: Option<(ChoiceData, Choice)>,
+    choice_scene: Option<ChoiceScene>,
+}
+
+/// What a choice panel shows (ui-pages.md B.2 item 8, PM-Settings-2).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChoiceData {
+    pub title: String,
+    pub hint: String,
+    pub options: Vec<String>,
+    /// The current value's option, if any: it has the check, and focus starts on it.
+    pub selected: Option<usize>,
+}
+
+struct ChoiceScene {
+    layer: ContainerVisual,
+    _texts: Vec<Drawn>,
+    list: ContainerVisual,
+    rows: Vec<(ContainerVisual, Vec<Drawn>)>,
+    /// Pixels: the panel's top left and size, the list's top in the panel, the visible list height.
+    panel: [f32; 4],
+    title: [f32; 4],
+    hint: [f32; 4],
+    list_top: f32,
+    list_height: f32,
+    /// epx: the list's scroll and its content's height.
+    offset: f32,
+    extent: f32,
 }
 
 impl Drop for SettingsView {
@@ -224,12 +263,34 @@ impl SettingsView {
             told: None,
             drawn: None,
             rebuilding: false,
+            choice: None,
+            choice_scene: None,
         };
         view.build()?;
         Ok(view)
     }
 
     pub fn input(&mut self, action: Action) -> Result<Move> {
+        if let Some((data, choice)) = &mut self.choice {
+            let before = choice.index;
+            match choice.apply(action) {
+                ChoiceMove::Moved => {
+                    let (index, name) = (choice.index, data.options[choice.index].clone());
+                    self.redraw_choice_rows(&[before, index], true)?;
+                    self.send(Event::ChoiceFocus { index, name });
+                }
+                ChoiceMove::Chosen(index) => {
+                    self.close_choice()?;
+                    self.send(Event::Chosen { index });
+                }
+                ChoiceMove::Closed => {
+                    self.close_choice()?;
+                    self.send(Event::ChoiceClosed);
+                }
+                ChoiceMove::Nothing => {}
+            }
+            return Ok(Move::Nothing);
+        }
         let moved = self.model.apply(action);
         match moved {
             Move::Moved => self.refresh(true)?,
@@ -262,6 +323,126 @@ impl SettingsView {
         }
         self.drawn = None;
         self.refresh(false)
+    }
+
+    /// Opens the choice panel over the page (the dialog scrim under it), focus on the current value. Focus on the
+    /// page stays on its row, where it is again when the panel closes.
+    pub fn open_choice(&mut self, data: ChoiceData) -> Result<()> {
+        self.close_choice()?;
+        if data.options.is_empty() {
+            return Ok(());
+        }
+        let choice = Choice::new(data.options.len(), data.selected);
+        let name = data.options[choice.index].clone();
+        let index = choice.index;
+        self.choice = Some((data, choice));
+        self.draw_choice()?;
+        self.send(Event::ChoiceFocus { index, name });
+        Ok(())
+    }
+
+    /// Closes the choice panel; false when none was open.
+    pub fn close_choice(&mut self) -> Result<bool> {
+        let open = self.choice.take().is_some();
+        if let Some(scene) = self.choice_scene.take() {
+            self.root.Children()?.Remove(&scene.layer)?;
+        }
+        if open {
+            // The page's focus shows again in its own words for Narrator.
+            self.told = None;
+            self.tell_host();
+        }
+        Ok(open)
+    }
+
+    fn draw_choice(&mut self) -> Result<()> {
+        if let Some(scene) = self.choice_scene.take() {
+            self.root.Children()?.Remove(&scene.layer)?;
+        }
+        let Some((data, choice)) = &self.choice else {
+            return Ok(());
+        };
+        let scene = draw_choice(&self.gfx, self.window, data, *choice)?;
+        self.root.Children()?.InsertAtTop(&scene.layer)?;
+        self.choice_scene = Some(scene);
+        self.redraw_choice_rows(&(0..data.options.len()).collect::<Vec<_>>(), false)
+    }
+
+    /// Draws options `which` again (focused or not) and keeps the focused one in view.
+    fn redraw_choice_rows(&mut self, which: &[usize], animate: bool) -> Result<()> {
+        let (Some((data, choice)), Some(scene)) = (&self.choice, &mut self.choice_scene) else {
+            return Ok(());
+        };
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let px = |epx: f32| (epx * scale).round();
+        let width = px(layout.settings_choice_panel_width)
+            - 2.0 * px(layout.dialog_padding)
+            - 2.0 * px(layout.focus_reach);
+        let accent = self.gfx.accent.get();
+        for &index in which {
+            let Some((visual, drawn)) = scene.rows.get_mut(index) else {
+                continue;
+            };
+            let focused = index == choice.index;
+            let (fill, ink) = if focused {
+                (color::FILL_FOCUSED, color::FILL_FOCUSED_TEXT)
+            } else {
+                (0, color::PRIMARY)
+            };
+            let font = if focused {
+                Font::Semibold
+            } else {
+                Font::Regular
+            };
+            let (row, mut texts) = surface(
+                &self.gfx,
+                &layout,
+                scale,
+                width,
+                fill,
+                focused,
+                &[(data.options[index].as_str(), font, ink, false)],
+            )?;
+            if data.selected == Some(index) {
+                let side = px(layout.top_bar_icon);
+                let check = self
+                    .gfx
+                    .icon(Icon::Check, side, if focused { ink } else { accent })?;
+                check.place(
+                    width - px(layout.gap_m) - side,
+                    ((px(layout.button_height) - side) / 2.0).round(),
+                )?;
+                row.Children()?.InsertAtTop(&check.visual)?;
+                texts.push(check);
+            }
+            let children = visual.Children()?;
+            children.RemoveAll()?;
+            children.InsertAtTop(&row)?;
+            *drawn = texts;
+        }
+        let pitch = layout.button_height + layout.gap_s;
+        let target = scroll_to(
+            (
+                layout.gap_s + choice.index as f32 * pitch,
+                layout.button_height,
+            ),
+            layout.focus_reach,
+            (scene.list_height / scale, scene.extent),
+            pitch,
+            scene.offset,
+        );
+        if target != scene.offset || !animate {
+            scene.offset = target;
+            let y = -px(target);
+            if animate {
+                self.motion
+                    .slide_y(&scene.list.cast::<Visual>()?, y, timing::SCROLL)?;
+            } else {
+                scene.list.SetOffset(point(0.0, y))?;
+            }
+        }
+        Ok(())
     }
 
     /// Focus on a category (`row` None) or a row of it, without a slide (a closed panel, a return).
@@ -420,7 +601,8 @@ impl SettingsView {
             description_rect: None,
         });
         self.drawn = None;
-        self.refresh(false)
+        self.refresh(false)?;
+        self.draw_choice()
     }
 
     /// Draws what changed since the last call (categories, lines, focus) and moves the list.
@@ -494,6 +676,9 @@ impl SettingsView {
     }
 
     fn tell_host(&mut self) {
+        if self.choice.is_some() {
+            return;
+        }
         let now = (self.model.category(), self.model.row());
         if self.told == Some(now) {
             return;
@@ -625,8 +810,174 @@ impl SettingsView {
                     .with("ink", true),
             );
         }
+        if let Some(choice) = &self.choice_scene {
+            let [x, y, w, h] = choice.panel;
+            let at =
+                |r: [f32; 4]| Rect::from_px([x + r[0], y + r[1], r[2], r[3]], scale, (0.0, 0.0));
+            screen.push(
+                Part::new("choice", "panel", "choice panel", at([0.0, 0.0, w, h]))
+                    .with("centre", "x"),
+            );
+            screen.push(
+                Part::new("choice-title", "text", "choice title", at(choice.title))
+                    .with("in", "choice")
+                    .with("flush", true)
+                    .with("ink", true),
+            );
+            screen.push(
+                Part::new("choice-hint", "text", "choice hint", at(choice.hint))
+                    .with("in", "choice")
+                    .with("ink", true),
+            );
+            let pad = (layout.dialog_padding * scale).round();
+            let reach = (layout.focus_reach * scale).round();
+            let pitch = ((layout.button_height + layout.gap_s) * scale).round();
+            let bh = (layout.button_height * scale).round();
+            for (k, (_, drawn)) in choice.rows.iter().enumerate() {
+                let top = choice.list_top + (layout.gap_s * scale).round() + k as f32 * pitch
+                    - (choice.offset * scale).round();
+                if top < choice.list_top || top + bh > choice.list_top + choice.list_height {
+                    continue;
+                }
+                let id = format!("option{k}");
+                let row_w = w - 2.0 * pad - 2.0 * reach;
+                screen.push(
+                    Part::new(&id, "button", "option", at([pad + reach, top, row_w, bh]))
+                        .with("in", "choice"),
+                );
+                if let Some(Ok(r)) = drawn.first().map(Drawn::rect) {
+                    screen.push(
+                        Part::new(
+                            format!("{id}-label"),
+                            "text",
+                            "option label",
+                            at([pad + reach + r[0], top + r[1], r[2], r[3]]),
+                        )
+                        .with("in", id.as_str())
+                        .with("centre", "y")
+                        .with("ink", true),
+                    );
+                }
+            }
+        }
         Some(screen.to_json())
     }
+}
+
+/// The choice panel (OptionPanel's look): the dialog scrim over the page, the dialog surface centred, its bold title, the
+/// hint under it, and the options a button high, S apart, in a list at most as high as a dialog's inner height allows.
+fn draw_choice(
+    gfx: &Graphics,
+    window: (f32, f32),
+    data: &ChoiceData,
+    choice: Choice,
+) -> Result<ChoiceScene> {
+    let layout = Layout::new(XBOX);
+    let scale = scale_for(window, &XBOX);
+    let px = |epx: f32| (epx * scale).round();
+    let compositor = &gfx.compositor;
+    let layer = compositor.CreateContainerVisual()?;
+    layer.SetSize(Vector2 {
+        X: window.0,
+        Y: window.1,
+    })?;
+    layer.Children()?.InsertAtTop(&gfx.fill(
+        color::with_alpha(0xFF00_0000, DIALOG_SCRIM),
+        window.0,
+        window.1,
+    )?)?;
+    let (pad, width) = (
+        px(layout.dialog_padding),
+        px(layout.settings_choice_panel_width),
+    );
+    let inner = width - 2.0 * pad;
+    let count = data.options.len() as f32;
+    let extent = layout.gap_s
+        + count * layout.button_height
+        + (count - 1.0).max(0.0) * layout.gap_s
+        + layout.gap_s;
+    let most = layout.dialog_inner_max_height
+        - layout.dialog_title.line
+        - layout.caption.line
+        - layout.gap_m;
+    let list_height = px(extent.min(most));
+    let hint_top = pad + px(layout.dialog_title.line) + px(layout.gap_s);
+    let list_top = hint_top + px(layout.caption.line) + px(layout.gap_m);
+    let height = list_top + list_height + pad;
+    let (x, y) = (
+        ((window.0 - width) / 2.0).round(),
+        ((window.1 - height) / 2.0).round(),
+    );
+    let panel = compositor.CreateContainerVisual()?;
+    panel.SetOffset(point(x, y))?;
+    panel.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })?;
+    let surface = gfx.fill(DIALOG_SURFACE, width, height)?;
+    surface.SetClip(&gfx.rounded_clip(width, height, px(layout.dialog_radius))?)?;
+    panel.Children()?.InsertAtTop(&surface)?;
+    let title = gfx.text(&Text {
+        text: &data.title,
+        font: Font::Bold,
+        size: layout.dialog_title.size * scale,
+        line: px(layout.dialog_title.line),
+        color: color::PRIMARY,
+        max_width: inner,
+        max_lines: 1,
+        spacing: 0.0,
+    })?;
+    title.place(pad, pad)?;
+    let hint = gfx.text(&Text {
+        text: &data.hint,
+        font: Font::Regular,
+        size: layout.caption.size * scale,
+        line: px(layout.caption.line),
+        color: TERTIARY,
+        max_width: inner,
+        max_lines: 1,
+        spacing: 0.0,
+    })?;
+    hint.place(pad, hint_top)?;
+    panel.Children()?.InsertAtTop(&title.visual)?;
+    panel.Children()?.InsertAtTop(&hint.visual)?;
+    let clip = compositor.CreateContainerVisual()?;
+    // The rings reach past the options: the clip spans the panel's inner width and the reach.
+    clip.SetOffset(point(pad, list_top))?;
+    clip.SetSize(Vector2 {
+        X: inner,
+        Y: list_height,
+    })?;
+    clip.SetClip(&compositor.CreateInsetClipWithInsets(0.0, 0.0, 0.0, 0.0)?)?;
+    let list = compositor.CreateContainerVisual()?;
+    clip.Children()?.InsertAtTop(&list)?;
+    panel.Children()?.InsertAtTop(&clip)?;
+    let mut rows = Vec::new();
+    for k in 0..data.options.len() {
+        let row = compositor.CreateContainerVisual()?;
+        row.SetOffset(point(
+            px(layout.focus_reach),
+            px(layout.gap_s) + k as f32 * px(layout.button_height + layout.gap_s),
+        ))?;
+        list.Children()?.InsertAtTop(&row)?;
+        rows.push((row, Vec::new()));
+    }
+    layer.Children()?.InsertAtTop(&panel)?;
+    let (title_rect, hint_rect) = (title.rect()?, hint.rect()?);
+    let _ = choice;
+    Ok(ChoiceScene {
+        layer,
+        _texts: vec![title, hint],
+        list,
+        rows,
+        panel: [x, y, width, height],
+        title: title_rect,
+        hint: hint_rect,
+        list_top,
+        list_height,
+        offset: 0.0,
+        extent,
+    })
 }
 
 fn rows(category: &Category) -> impl Iterator<Item = &Row> {

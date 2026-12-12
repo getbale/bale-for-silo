@@ -191,10 +191,70 @@ fn focus_offset(
     preferred.clamp(visible, visible.max(max.min(top)))
 }
 
+/// What a key did in the choice panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChoiceMove {
+    Nothing,
+    Moved,
+    /// Select on an option: store it and close.
+    Chosen(usize),
+    /// Back: close with nothing changed.
+    Closed,
+}
+
+/// The choice panel's focus (PM-Settings-2): it opens on the current value, Up and Down stop at the ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub count: usize,
+    pub index: usize,
+}
+
+impl Choice {
+    /// `count` options, focus on `current` (the first when there is none).
+    pub fn new(count: usize, current: Option<usize>) -> Self {
+        Self {
+            count,
+            index: current.filter(|&i| i < count).unwrap_or(0),
+        }
+    }
+
+    pub fn apply(&mut self, action: Action) -> ChoiceMove {
+        match action {
+            Action::Up if self.index > 0 => {
+                self.index -= 1;
+                ChoiceMove::Moved
+            }
+            Action::Down if self.index + 1 < self.count => {
+                self.index += 1;
+                ChoiceMove::Moved
+            }
+            Action::Select if self.count > 0 => ChoiceMove::Chosen(self.index),
+            Action::Back => ChoiceMove::Closed,
+            _ => ChoiceMove::Nothing,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use Action::*;
+
+    #[test]
+    fn a_choice_opens_on_the_current_value_and_stops_at_its_ends() {
+        let mut c = Choice::new(3, Some(1));
+        assert_eq!(c.index, 1);
+        assert_eq!(c.apply(Up), ChoiceMove::Moved);
+        assert_eq!(c.apply(Up), ChoiceMove::Nothing);
+        assert_eq!(c.apply(Left), ChoiceMove::Nothing);
+        c.apply(Down);
+        c.apply(Down);
+        assert_eq!(c.apply(Down), ChoiceMove::Nothing);
+        assert_eq!(c.apply(Select), ChoiceMove::Chosen(2));
+        assert_eq!(c.apply(Back), ChoiceMove::Closed);
+        assert_eq!(Choice::new(2, Some(7)).index, 0);
+        assert_eq!(Choice::new(2, None).index, 0);
+    }
 
     #[test]
     fn categories_and_rows_move_as_pm_settings_1() {

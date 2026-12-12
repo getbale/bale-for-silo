@@ -28,6 +28,26 @@ public static class RustSettingsRows
             new("row", label, value, chevron, destructive, locked, description);
     }
 
+    /// <summary>The choice panel: `{"title", "hint", "options": [label, ...], "selected": index | null}`.</summary>
+    public static string ChoiceJson(SettingsPickerModel model, string hint)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteString("title", model.Title);
+            json.WriteString("hint", hint);
+            json.WriteStartArray("options");
+            foreach (var option in model.Options) json.WriteStringValue(option.Label);
+            json.WriteEndArray();
+            var selected = model.Options.ToList().FindIndex(option => option.Id == model.SelectedId);
+            if (selected < 0) json.WriteNull("selected");
+            else json.WriteNumber("selected", selected);
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
     /// <summary>`{"title", "categories": [{"label", "lines": [...]}]}`.</summary>
     public static string Json(string title, IReadOnlyList<Category> categories)
     {

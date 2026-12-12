@@ -235,7 +235,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
                 var current = settings.Appearance.Value;
                 preview = id => update(SubtitleSettingsPickers.Apply(picker, id, current) ?? current);
             }
-            PanelV2.ShowChoices(v2.Button, model with { Title = v2.Label.Text }, SettingsTextV2.ChoiceHint, OnPickerChosen, sample, preview);
+            ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, OnPickerChosen, sample, preview);
         }
     }
 
@@ -278,6 +278,9 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     public bool OnBack()
     {
+#if DEBUG_SERVER
+        if (CloseRustChoice()) return true;
+#endif
         if (SignOutPrompt.Dismiss()) return true;
         if (ResetPrompt.Dismiss()) return true;
         if (LinkPrompt.Dismiss()) return true;

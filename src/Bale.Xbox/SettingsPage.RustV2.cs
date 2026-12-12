@@ -23,6 +23,29 @@ public sealed partial class SettingsPage
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private DebugRustUi? _rust;
+    // The open Rust choice panel's options and what a choice does.
+    private (Bale.Core.Settings.SettingsPickerModel Model, Action<string> Chosen)? _rustChoice;
+
+    private bool OpenRustChoice(Bale.Core.Settings.SettingsPickerModel model, Action<string> chosen)
+    {
+        if (_rust is not { } rust || _rustHost is not { } host || model.Options.Count == 0) return false;
+        _rustChoice = (model, chosen);
+        rust.OpenChoice(RustSettingsRows.ChoiceJson(model, SettingsTextV2.ChoiceHint));
+        FocusRetry.Until(this, () => !OwnsSettings || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
+        return true;
+    }
+
+    /// <summary>The host's Back: the Rust choice panel closes with nothing changed, as OnBack closes the XAML one.</summary>
+    private bool CloseRustChoice()
+    {
+        if (_rustChoice is null) return false;
+        _rustChoice = null;
+        _rust?.CloseChoice();
+        _sheet = null;
+        _subtitlePicker = null;
+        _sheetRow = null;
+        return true;
+    }
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -85,6 +108,7 @@ public sealed partial class SettingsPage
     private void CloseRust()
     {
         if (_rustHost is null) return;
+        _rustChoice = null;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
@@ -208,7 +232,24 @@ public sealed partial class SettingsPage
 
     private void OnRustEvent(DebugRustUi.SettingsEventKind kind, int first, int second, string text)
     {
-        if (!OwnsSettings || _rust is null || first < 0 || first >= _categoriesV2.Count) return;
+        if (!OwnsSettings || _rust is null) return;
+        switch (kind)
+        {
+            case DebugRustUi.SettingsEventKind.Chosen:
+                if (_rustChoice is { } open && first >= 0 && first < open.Model.Options.Count)
+                {
+                    _rustChoice = null;
+                    open.Chosen(open.Model.Options[first].Id);
+                }
+                return;
+            case DebugRustUi.SettingsEventKind.ChoiceClosed:
+                CloseRustChoice();
+                return;
+            case DebugRustUi.SettingsEventKind.ChoiceFocus:
+                _rustHost?.FocusChanged(-1, text);
+                return;
+        }
+        if (first < 0 || first >= _categoriesV2.Count) return;
         var category = (CategoryV2)first;
         switch (kind)
         {

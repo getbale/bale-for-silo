@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 12;
+    private const uint ExpectedAbi = 13;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -57,6 +57,8 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice_close(ulong handle);
 
     /// <summary>A grid page's event (the DLL's grid event kinds), on the UI thread; 11 and 12 are a person's bio.</summary>
     internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10, Bio = 11, BioFocus = 12, Person = 13, PersonFocus = 14 }
@@ -80,7 +82,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum DetailState { Content = 0, Loading = 1, Error = 3 }
 
     /// <summary>The Settings page's event (the DLL's Settings event kinds), on the UI thread.</summary>
-    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3 }
+    internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6 }
 
     private enum PageKind { Home, Grid, Landing, Detail, Settings }
 
@@ -429,6 +431,16 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     /// <summary>Focus on a category (<paramref name="row"/> -1) or its row, without a slide.</summary>
     internal void FocusSettings(int category, int row) => Check("settings focus", bale_ui_settings_focus(_handle, category, row));
+
+    /// <summary>Opens Settings' choice panel from <see cref="Bale.Core.Settings.RustSettingsRows.ChoiceJson"/>.</summary>
+    internal void OpenChoice(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("settings choice", bale_ui_settings_choice(_handle, text, (nuint)bytes.Length));
+    }
+
+    /// <summary>Closes Settings' choice panel with nothing chosen; false when none was open.</summary>
+    internal bool CloseChoice() => bale_ui_settings_choice_close(_handle) == 0;
 
     [UnmanagedCallersOnly]
     private static void OnSettingsEvent(int kind, int first, int second, byte* text, nuint length)

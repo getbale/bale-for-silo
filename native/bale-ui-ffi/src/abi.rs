@@ -29,7 +29,8 @@ use ui::win::landing::{
     Shape as LandingShape, State as LandingState,
 };
 use ui::win::settings::{
-    self, Category, Content, Event as SettingsEvent, Line, Row as SettingsRow, SettingsView,
+    self, Category, ChoiceData, Content, Event as SettingsEvent, Line, Row as SettingsRow,
+    SettingsView,
 };
 use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
@@ -39,7 +40,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 12;
+const ABI_VERSION: u32 = 13;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -2036,6 +2037,9 @@ fn deliver_settings(handle: u64, events: Events, event: SettingsEvent) {
             row,
             name,
         } => (3, index(category), index(row), name),
+        SettingsEvent::Chosen { index: at } => (4, index(at), -1, String::new()),
+        SettingsEvent::ChoiceFocus { index: at, name } => (5, index(at), -1, name),
+        SettingsEvent::ChoiceClosed => (6, -1, -1, String::new()),
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -2083,6 +2087,63 @@ pub extern "C" fn bale_ui_settings_focus(handle: u64, category: i32, row: i32) -
     };
     let row = usize::try_from(row).ok();
     on_settings(handle, "focus", |view| view.focus(category, row))
+}
+
+/// Opens Settings' choice panel (ABI 13) from UTF-8 JSON: `{"title", "hint", "options": [label, ...], "selected": index
+/// | null}`. Focus starts on `selected`; events 4 (chosen, closed), 5 (focus) and 6 (Back closed it) follow.
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_settings_choice(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(data) = parse_choice(json) else {
+        return E_INVALIDARG;
+    };
+    on_settings(handle, "choice", |view| view.open_choice(data))
+}
+
+/// Closes Settings' choice panel with nothing chosen (the host's Back); S_FALSE when none was open (ABI 13).
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_settings_choice_close(handle: u64) -> i32 {
+    let mut was = false;
+    let hr = on_settings(handle, "choice close", |view| {
+        was = view.close_choice()?;
+        Ok(())
+    });
+    if hr == OK && !was { S_FALSE } else { hr }
+}
+
+fn parse_choice(json: &str) -> Option<ChoiceData> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    Some(ChoiceData {
+        title: string("title"),
+        hint: string("hint"),
+        options: value
+            .get("options")?
+            .as_array()?
+            .iter()
+            .map(|o| o.as_str().unwrap_or_default().to_owned())
+            .collect(),
+        selected: value
+            .get("selected")
+            .and_then(Value::as_u64)
+            .and_then(|i| usize::try_from(i).ok()),
+    })
 }
 
 fn parse_settings(json: &str) -> Option<Content> {
@@ -2163,5 +2224,15 @@ mod settings_tests {
             })
         );
         assert!(parse_settings("{}").is_none());
+        let choice =
+            parse_choice(r#"{"title":"T","hint":"H","options":["a","b"],"selected":1}"#).unwrap();
+        assert_eq!(choice.options, ["a", "b"]);
+        assert_eq!(choice.selected, Some(1));
+        assert_eq!(
+            parse_choice(r#"{"options":[],"selected":null}"#)
+                .unwrap()
+                .selected,
+            None
+        );
     }
 }

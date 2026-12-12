@@ -120,7 +120,7 @@ public class SettingsPickerWiringTests
         Assert.Equal(["ProfileLaunch", "BufferingQuality", "NextUp", "IntroSkip", "HardwareDecoding", "SdrBrightness", "Subtitles"], sheets);
         // Show: remember the row (also as the page's return target), then open the sheet on the model.
         InOrder(Section(code, "private void ShowPicker(", "private void ClosePicker("),
-            "_returnTarget = _sheetRow = row;", "_sheet = sheet;", "_subtitlePicker = subtitle;", "PanelV2.ShowChoices(v2.Button, model with { Title = v2.Label.Text }, SettingsTextV2.ChoiceHint, OnPickerChosen, sample, preview);");
+            "_returnTarget = _sheetRow = row;", "_sheet = sheet;", "_subtitlePicker = subtitle;", "ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, OnPickerChosen, sample, preview);");
         // Close: hide, forget the sheet, focus the row that opened it (TVSettingsView.swift restorePickerFocus).
         InOrder(Section(code, "private void ClosePicker(", "private async void OnPickerChosen("),
             "_sheet = null;", "_subtitlePicker = null;", "if (_sheetRow is { } row) FocusTarget(row);");
