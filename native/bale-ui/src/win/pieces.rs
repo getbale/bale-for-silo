@@ -1,16 +1,21 @@
-//! A host's laid-out XAML drawn as pieces (the shell's Library and For You menus, rust-shell round C): rounded boxes,
-//! lines of text and filled paths, each at the place, colour and weight the host read off its own elements, in the
-//! order they paint. The host keeps every decision, focus, keys and actions; this draws what it is told and nothing
-//! else. A piece may carry a clip (a scrolled list's viewport).
+//! The shell's Library and For You menus (rust-shell step 3), drawn from the host's model: `crate::cascade` lays them
+//! out, this draws the panels' shadows, chrome, rows and glyphs, and runs the 120 ms open and close (opacity 0 to 1,
+//! scale 0.96 to 1 around the tab, ease-out; TopMenuPanelMotion) as composition animations. The host keeps focus, keys
+//! and actions; it sends the model again on every change.
 //!
-//! Cost: nothing per frame; a `set` that changed anything draws again (a menu is a few dozen pieces).
+//! Cost: nothing per frame; a `set` that changed the layout draws again (a menu is a few dozen pieces).
 
 use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{Interface, Result};
+use windows_numerics::Vector3;
 
-use super::gfx::{Drawn, Graphics};
+use super::gfx::{Drawn, Graphics, Shade};
+use super::motion::Motion;
 use super::text::{Font, Text};
+use crate::cascade::{self, Laid, Menu, Model, Panel, Scroll};
 use crate::log;
+
+pub use crate::cascade::{Piece, Rect};
 
 super::slot::page_slot!(PiecesView);
 
@@ -18,49 +23,19 @@ super::slot::page_slot!(PiecesView);
 const ASCENT: f32 = 1984.0 / 2048.0;
 const DESCENT: f32 = 494.0 / 2048.0;
 
-/// `[x, y, width, height]` in epx.
-pub type Rect = [f32; 4];
+/// TopMenuPanelMotion: 120 ms, resting scale 0.96.
+const MOTION_MS: u64 = 120;
+const RESTING: f32 = 0.96;
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum Piece {
-    Box {
-        rect: Rect,
-        radius: f32,
-        fill: u32,
-        stroke: u32,
-        line: f32,
-        /// The bottom colours of a top-to-bottom gradient fill and stroke (a panel's chrome); none when solid.
-        fill_end: Option<u32>,
-        stroke_end: Option<u32>,
-        clip: Option<Rect>,
-    },
-    Text {
-        text: String,
-        /// The text's box; its height is its line.
-        rect: Rect,
-        size: f32,
-        color: u32,
-        weight: u16,
-        /// How far right the text may run (its container's inner edge): letter-spaced captions are wider than the
-        /// box XAML reports for them.
-        right: f32,
-        /// A system family (an icon font) or empty for Inter.
-        family: String,
-        spacing: f32,
-        clip: Option<Rect>,
-    },
-    /// Path data on a 24-unit grid, filled, scaled to `rect`.
-    Path {
-        data: String,
-        rect: Rect,
-        color: u32,
-        clip: Option<Rect>,
-    },
-}
+/// SkylinePanel's two shadows (TvSkylinePanelChrome.kt): black at 35 % blur 8 down 2, at 55 % blur 32 down 8.
+const SHADES: [(f32, f32, f32); 2] = [(0.35, 8.0, 2.0), (0.55, 32.0, 8.0)];
 
+/// What the host sends: the model, whether the menu is open, and whether animations are on.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
-    pub pieces: Vec<Piece>,
+    pub model: Model,
+    pub open: bool,
+    pub animate: bool,
 }
 
 fn font(family: &str, weight: u16) -> Font {
@@ -78,11 +53,18 @@ fn font(family: &str, weight: u16) -> Font {
 
 pub struct PiecesView {
     gfx: Graphics,
-    root: ContainerVisual,
+    /// Everything drawn, under the open and close motion.
+    motion: ContainerVisual,
+    moves: Motion,
     window: (f32, f32),
     scale: f32,
     content: Content,
+    scroll: Scroll,
+    laid: Vec<Piece>,
+    panels: Vec<Panel>,
     drawn: Vec<Drawn>,
+    /// Which menu is on screen (its kind and left): another one opens from the resting state.
+    shown: Option<(u8, u32)>,
 }
 
 impl PiecesView {
@@ -93,13 +75,21 @@ impl PiecesView {
         scale: f32,
         fonts: &std::path::Path,
     ) -> Result<Self> {
+        let motion = compositor.CreateContainerVisual()?;
+        motion.SetOpacity(0.0)?;
+        root.Children()?.InsertAtTop(&motion)?;
         Ok(Self {
             gfx: Graphics::new(compositor, fonts)?,
-            root: root.clone(),
+            motion,
+            moves: Motion::new(compositor)?,
             window,
             scale,
             content: Content::default(),
+            scroll: Scroll::default(),
+            laid: Vec::new(),
+            panels: Vec::new(),
             drawn: Vec::new(),
+            shown: None,
         })
     }
 
@@ -107,8 +97,76 @@ impl PiecesView {
         if content == self.content {
             return Ok(());
         }
+        let was_open = self.content.open;
         self.content = content;
-        self.draw()
+        let model = self.content.model.clone();
+        let key = match model.menu {
+            Menu::None => None,
+            Menu::Library { .. } => Some((1, model.left.to_bits())),
+            Menu::ForYou { .. } => Some((2, model.left.to_bits())),
+        };
+        if !self.content.open || key.is_none() {
+            // Closing: the last menu stays drawn while it fades out; the next open centres its list again.
+            self.scroll = Scroll::default();
+            if was_open {
+                self.run(0.0, RESTING)?;
+            }
+            return Ok(());
+        }
+        let Laid { panels, pieces } = cascade::layout(&model, &mut self.scroll);
+        if pieces != self.laid || panels != self.panels {
+            self.laid = pieces;
+            self.panels = panels;
+            self.draw()?;
+        }
+        let s = self.scale;
+        self.motion.SetCenterPoint(Vector3 {
+            X: ((model.left + model.center_x) * s).round(),
+            Y: (model.top * s).round(),
+            Z: 0.0,
+        })?;
+        if !was_open || key != self.shown {
+            if key != self.shown {
+                // A new menu starts from rest (TopMenuPanelMotion's restart); a reopened one from where it is.
+                self.motion
+                    .StopAnimation(&windows_core::HSTRING::from("Opacity"))?;
+                self.motion
+                    .StopAnimation(&windows_core::HSTRING::from("Scale.X"))?;
+                self.motion
+                    .StopAnimation(&windows_core::HSTRING::from("Scale.Y"))?;
+                self.motion.SetOpacity(0.0)?;
+                self.motion.SetScale(Vector3 {
+                    X: RESTING,
+                    Y: RESTING,
+                    Z: 1.0,
+                })?;
+            }
+            self.shown = key;
+            self.run(1.0, 1.0)?;
+        }
+        Ok(())
+    }
+
+    /// The motion to `opacity` and `scale`: animated, or at once when animations are off.
+    fn run(&self, opacity: f32, scale: f32) -> Result<()> {
+        let visual: Visual = self.motion.cast()?;
+        let ms = if self.content.animate { MOTION_MS } else { 0 };
+        self.moves.fade(&visual, opacity, ms)?;
+        self.moves.scale_to(&visual, scale, ms)
+    }
+
+    /// The focused row and the row count, for the stats.
+    pub fn rows(&self) -> (usize, Option<(usize, usize)>) {
+        let count = match &self.content.model.menu {
+            Menu::None => 0,
+            Menu::Library {
+                libraries,
+                sections,
+                ..
+            } => libraries.len() + sections.len(),
+            Menu::ForYou { rows, .. } => rows.len(),
+        };
+        (count, self.content.model.focus)
     }
 
     pub fn resize(&mut self, window: (f32, f32), scale: f32) -> Result<()> {
@@ -130,7 +188,7 @@ impl PiecesView {
     }
 
     pub fn count(&self) -> usize {
-        self.content.pieces.len()
+        self.laid.len()
     }
 
     /// Clips `visual` (at `at`, `size` pixels) to `clip`; false when nothing of it is inside.
@@ -166,13 +224,38 @@ impl PiecesView {
     }
 
     fn draw(&mut self) -> Result<()> {
-        let children = self.root.Children()?;
+        let children = self.motion.Children()?;
         children.RemoveAll()?;
         self.drawn.clear();
         let scale = self.scale;
         let px = |v: f32| (v * scale).round();
         let mut drawn = Vec::new();
-        for piece in &self.content.pieces.clone() {
+        // SkylinePanel: the shadows under each panel, cast by a mask inset 1 epx under its fill.
+        for panel in &self.panels.clone() {
+            let [x, y, w, h] = panel.rect;
+            let (w, h) = (px(w) - 2.0, px(h) - 2.0);
+            if w < 1.0 || h < 1.0 {
+                continue;
+            }
+            for (opacity, blur, down) in SHADES {
+                let mask =
+                    self.gfx
+                        .draw_box((w, h), panel.radius * scale, 0xFF00_0000, (0, 0.0))?;
+                mask.place(px(x) + 1.0, px(y) + 1.0)?;
+                self.gfx.shadowed(
+                    &mask,
+                    &Shade {
+                        color: 0,
+                        opacity,
+                        blur: blur * scale,
+                        y: down * scale,
+                    },
+                )?;
+                children.InsertAtTop(&mask.visual)?;
+                drawn.push(mask);
+            }
+        }
+        for piece in &self.laid.clone() {
             match piece {
                 Piece::Box {
                     rect: [x, y, w, h],
@@ -273,6 +356,42 @@ impl PiecesView {
                     let engine = ((line + (ASCENT - DESCENT) * size) / 2.0).round();
                     let top = (y * scale + xaml).round() - engine;
                     label.place(px(*x), top)?;
+                    let visual: Visual = label.visual.cast()?;
+                    let [rx, ry, rw, rh] = label.rect()?;
+                    if self.clip(&visual, (rx, ry), (rw, rh), *clip)? {
+                        children.InsertAtTop(&label.visual)?;
+                        drawn.push(label);
+                    }
+                }
+                Piece::Glyph {
+                    text,
+                    family,
+                    size,
+                    center: [cx, cy],
+                    color,
+                    clip,
+                } => {
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let size = size * scale;
+                    let label = self.gfx.text(&Text {
+                        text,
+                        font: font(family, 400),
+                        size,
+                        line: size.ceil(),
+                        color: *color,
+                        max_width: size * 4.0,
+                        max_lines: 1,
+                        spacing: 0.0,
+                    })?;
+                    // A FontIcon centres its glyph's box on its own.
+                    let [_, _, w, h] = label.rect()?;
+                    let at = (
+                        (cx * scale - w / 2.0).round(),
+                        (cy * scale - h / 2.0).round(),
+                    );
+                    label.place(at.0, at.1)?;
                     let visual: Visual = label.visual.cast()?;
                     let [rx, ry, rw, rh] = label.rect()?;
                     if self.clip(&visual, (rx, ry), (rw, rh), *clip)? {

@@ -5,12 +5,12 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// It takes no keys and sends no events. One per thread; a newer one ends the older. UI thread only.
-/// keys and sends no events. One per thread; a newer one ends the older. UI thread only.
+/// The shell's Library and For You menus drawn by bale_ui from the menu model ShellPage sends (rust-shell step 3). It
+/// takes no keys and sends no events. One per thread; a newer one ends the older. UI thread only.
 /// </summary>
 internal sealed unsafe partial class DebugRustPieces : IDisposable
 {
-    private const uint ExpectedAbi = 29;
+    private const uint ExpectedAbi = 30;
     private const string Library = "bale_ui.dll";
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
@@ -38,9 +38,6 @@ internal sealed unsafe partial class DebugRustPieces : IDisposable
 
     /// <summary>Which menu the slot draws (library, for-you), for `rust-shell stats`.</summary>
     internal string Menu { get; set; } = "none";
-
-    /// <summary>The pieces in the last send.</summary>
-    internal int Pieces { get; set; }
 
     /// <summary>Opens an empty slot (drawn once <see cref="Set"/> says what it is); null (and logged) when it can't.</summary>
     internal static DebugRustPieces? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
@@ -84,7 +81,7 @@ internal sealed unsafe partial class DebugRustPieces : IDisposable
         return null;
     }
 
-    /// <summary>The pieces as they are now; sent only when it changed.</summary>
+    /// <summary>The menu model as it is now (JSON); sent only when it changed.</summary>
     internal void Set(string json)
     {
         if (json == _sent) return;

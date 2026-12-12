@@ -84,6 +84,9 @@ public sealed partial class ShellPage
         var restore = IsWithin(focused, list) ? focused?.DataContext as LibrarySectionChoiceView : null;
         _cascadeSections = sections;
         list.ItemsSource = sections.Select(section => new LibrarySectionChoiceView(section)).ToList();
+#if DEBUG_SERVER
+        QueueRustPieces();
+#endif
         if (restore is not null)
         {
             var target = sections.Contains(restore.Section) ? restore.Section : LibrarySection.Recommended;
@@ -224,6 +227,9 @@ public sealed partial class ShellPage
         UpdateLibrarySections();
         LibraryMenu.UpdateLayout();
         AlignLibraryFlyout();
+#if DEBUG_SERVER
+        QueueRustPieces();
+#endif
     }
 
     private void AlignLibraryFlyout()

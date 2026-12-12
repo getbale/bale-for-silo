@@ -1,5 +1,5 @@
-//! The pieces slot (ui::win::pieces): the shell's Library and For You menus drawn from pieces the host read off its
-//! XAML, with its own handle and root visual beside the page's, the dialog's, the bar's and the profile menu's. One per
+//! The pieces slot (ui::win::pieces): the shell's Library and For You menus drawn from the host's model (rust-shell
+//! step 3), with its own handle and root visual beside the page's, the dialog's, the bar's and the profile menu's. One per
 //! thread; a newer one ends the older (the host moves it between its menus). It takes no keys and sends no events.
 
 use std::cell::{Cell, RefCell};
@@ -8,8 +8,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use serde_json::Value;
+use ui::cascade::{ForYouKind, ForYouRow, Library, Menu, Metrics, Model, Section, SectionKind};
 use ui::log;
-use ui::win::pieces::{self, Content, Piece, PiecesView};
+use ui::win::pieces::{self, Content, PiecesView};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
@@ -143,7 +144,7 @@ pub unsafe extern "C" fn bale_ui_pieces_open(
     })
 }
 
-/// The pieces as they are now (UTF-8 JSON; see `parse_pieces`).
+/// The menu as it is now (UTF-8 JSON; see `parse_model`).
 ///
 /// # Safety
 /// `json` points to `json_length` bytes.
@@ -157,7 +158,7 @@ pub unsafe extern "C" fn bale_ui_pieces_set(
     let Some(json) = (unsafe { text(json, json_length) }) else {
         return E_POINTER;
     };
-    let Some(content) = parse_pieces(json) else {
+    let Some(content) = parse_model(json) else {
         return E_INVALIDARG;
     };
     guard("set", || {
@@ -197,77 +198,103 @@ pub extern "C" fn bale_ui_pieces_close(handle: u64) -> i32 {
     })
 }
 
-/// `{"pieces": [{"kind": "box", "rect", "radius", "fill", "fill_end"?, "stroke", "stroke_end"?, "line", "clip"?}, {"kind": "text", "text", "rect",
-/// "size", "color", "weight", "right", "family", "spacing", "clip"?}, {"kind": "path", "data", "rect", "color", "clip"?}]}`, rects
-/// `[x, y, w, h]` in epx, colours ARGB, in paint order.
-fn parse_pieces(json: &str) -> Option<Content> {
+/// `{"open", "animate", "left", "top", "center_x", "focus": [column, row] | null, "metrics": {"row_line", "header_line",
+/// "trailing_width"}, "menu": "library" | "for-you" | "none", "header", "libraries": [{"name", "glyph", "trailing"}],
+/// "anchor", "current", "section_header", "sections": [{"title", "kind"}], "rows": [{"title", "kind"}]}`, in epx.
+fn parse_model(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
     let num = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map_or(0.0, |n| n as f32);
-    let argb = |v: &Value, key: &str| {
+    let index = |v: &Value, key: &str| {
         v.get(key)
             .and_then(Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok())
+            .and_then(|n| usize::try_from(n).ok())
             .unwrap_or(0)
     };
-    let rect = |v: &Value, key: &str| -> Option<[f32; 4]> {
-        let list: Vec<f32> = v
-            .get(key)?
-            .as_array()?
-            .iter()
-            .map(|n| n.as_f64().map(|n| n as f32))
-            .collect::<Option<_>>()?;
-        list.get(..4)?.try_into().ok()
-    };
     let text = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let pieces = value
-        .get("pieces")?
-        .as_array()?
-        .iter()
-        .map(|p| {
-            let clip = rect(p, "clip");
-            Some(match p.get("kind")?.as_str()? {
-                "box" => Piece::Box {
-                    rect: rect(p, "rect")?,
-                    radius: num(p, "radius"),
-                    fill: argb(p, "fill"),
-                    stroke: argb(p, "stroke"),
-                    line: num(p, "line"),
-                    fill_end: p
-                        .get("fill_end")
-                        .and_then(Value::as_u64)
-                        .and_then(|n| u32::try_from(n).ok()),
-                    stroke_end: p
-                        .get("stroke_end")
-                        .and_then(Value::as_u64)
-                        .and_then(|n| u32::try_from(n).ok()),
-                    clip,
-                },
-                "text" => Piece::Text {
-                    text: text(p, "text"),
-                    rect: rect(p, "rect")?,
-                    size: num(p, "size"),
-                    color: argb(p, "color"),
-                    weight: p
-                        .get("weight")
-                        .and_then(Value::as_u64)
-                        .and_then(|n| u16::try_from(n).ok())
-                        .unwrap_or(400),
-                    right: num(p, "right"),
-                    family: text(p, "family"),
-                    spacing: num(p, "spacing"),
-                    clip,
-                },
-                "path" => Piece::Path {
-                    data: text(p, "data"),
-                    rect: rect(p, "rect")?,
-                    color: argb(p, "color"),
-                    clip,
-                },
-                _ => return None,
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(Content { pieces })
+    let list = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let metrics = value
+        .get("metrics")
+        .map_or_else(Metrics::default, |m| Metrics {
+            row_line: num(m, "row_line"),
+            header_line: num(m, "header_line"),
+            trailing_width: num(m, "trailing_width"),
+        });
+    let focus = value.get("focus").and_then(Value::as_array).and_then(|f| {
+        Some((
+            usize::try_from(f.first()?.as_u64()?).ok()?,
+            usize::try_from(f.get(1)?.as_u64()?).ok()?,
+        ))
+    });
+    let menu = match value.get("menu").and_then(Value::as_str)? {
+        "none" => Menu::None,
+        "library" => Menu::Library {
+            header: text(&value, "header"),
+            libraries: list("libraries")
+                .iter()
+                .map(|l| Library {
+                    name: text(l, "name"),
+                    glyph: text(l, "glyph"),
+                    trailing: text(l, "trailing"),
+                })
+                .collect(),
+            anchor: index(&value, "anchor"),
+            current: index(&value, "current"),
+            section_header: text(&value, "section_header"),
+            sections: list("sections")
+                .iter()
+                .map(|s| {
+                    Some(Section {
+                        title: text(s, "title"),
+                        kind: match s.get("kind")?.as_str()? {
+                            "recommended" => SectionKind::Recommended,
+                            "browse" => SectionKind::Browse,
+                            "collections" => SectionKind::Collections,
+                            _ => return None,
+                        },
+                    })
+                })
+                .collect::<Option<_>>()?,
+        },
+        "for-you" => Menu::ForYou {
+            header: text(&value, "header"),
+            rows: list("rows")
+                .iter()
+                .map(|r| {
+                    Some(ForYouRow {
+                        title: text(r, "title"),
+                        kind: match r.get("kind")?.as_str()? {
+                            "watchlist" => ForYouKind::Watchlist,
+                            "favorites" => ForYouKind::Favorites,
+                            "recommendations" => ForYouKind::Recommendations,
+                            _ => return None,
+                        },
+                    })
+                })
+                .collect::<Option<_>>()?,
+        },
+        _ => return None,
+    };
+    Some(Content {
+        model: Model {
+            menu,
+            left: num(&value, "left"),
+            top: num(&value, "top"),
+            center_x: num(&value, "center_x"),
+            focus,
+            metrics,
+        },
+        open: value.get("open").and_then(Value::as_bool).unwrap_or(false),
+        animate: value
+            .get("animate")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+    })
 }
 
 #[cfg(test)]
@@ -275,32 +302,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_pieces() {
-        let content = parse_pieces(
-            r#"{"pieces": [{"kind": "box", "rect": [0, 0, 230, 120], "radius": 11, "fill": 4280000000, "fill_end": 4279000000, "stroke": 0, "line": 0},
-                {"kind": "text", "text": "Movies", "rect": [20, 10, 80, 15], "size": 12, "color": 4294967295, "weight": 600,
-                 "family": "", "spacing": 0, "clip": [0, 0, 230, 90]},
-                {"kind": "path", "data": "M3,3 H11 V11 H3 Z", "rect": [8, 40, 9, 9], "color": 4294967295}]}"#,
+    fn parses_a_library_model() {
+        let content = parse_model(
+            r#"{"open": true, "animate": true, "left": 300, "top": 66, "center_x": 115, "focus": [1, 0],
+                "metrics": {"row_line": 15, "header_line": 9, "trailing_width": 10},
+                "menu": "library", "header": "MOVIE LIBRARIES", "anchor": 1, "current": 0,
+                "libraries": [{"name": "Movies", "glyph": "a", "trailing": "b"}, {"name": "Kids", "glyph": "a", "trailing": "c"}],
+                "section_header": "KIDS", "sections": [{"title": "Recommended", "kind": "recommended"}, {"title": "Browse", "kind": "browse"}]}"#,
         )
-        .expect("pieces");
-        assert_eq!(content.pieces.len(), 3);
-        assert!(matches!(
-            &content.pieces[1],
-            Piece::Text {
-                weight: 600,
-                clip: Some(_),
-                ..
-            }
-        ));
-        assert!(matches!(&content.pieces[2], Piece::Path { clip: None, .. }));
-        assert!(matches!(
-            &content.pieces[0],
-            Piece::Box {
-                fill_end: Some(_),
-                stroke_end: None,
-                ..
-            }
-        ));
-        assert!(parse_pieces(r#"{"pieces": [{"kind": "star"}]}"#).is_none());
+        .expect("model");
+        assert!(content.open);
+        assert_eq!(content.model.focus, Some((1, 0)));
+        assert!(
+            matches!(&content.model.menu, Menu::Library { libraries, sections, anchor: 1, .. } if libraries.len() == 2 && sections.len() == 2)
+        );
+    }
+
+    #[test]
+    fn parses_for_you_and_refuses_unknown_kinds() {
+        let content = parse_model(
+            r#"{"open": false, "menu": "for-you", "header": "FOR YOU", "focus": null,
+                "rows": [{"title": "Watchlist", "kind": "watchlist"}]}"#,
+        )
+        .expect("model");
+        assert!(!content.open && content.model.focus.is_none());
+        assert!(
+            parse_model(r#"{"menu": "for-you", "rows": [{"title": "x", "kind": "star"}]}"#)
+                .is_none()
+        );
+        assert!(parse_model(r#"{"menu": "star"}"#).is_none());
     }
 }

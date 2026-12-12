@@ -260,6 +260,7 @@ public sealed partial class ShellPage
         if (_shellRow is { } old) Paint(old, false);
         _shellRow = row;
         if (row is not null) Paint(row, true);
+        QueueRustPieces();
 
         void Paint(Button button, bool focused)
         {
