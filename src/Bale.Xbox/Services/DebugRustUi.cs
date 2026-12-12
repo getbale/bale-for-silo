@@ -6,12 +6,12 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// bale_ui.dll (native/bale-ui-ffi): a page drawn in Rust inside a XAML element, for the debug commands `rust-home`,
-/// `rust-grid`, `rust-landing`, `rust-detail` and `rust-person`.
+/// `rust-grid`, `rust-landing`, `rust-detail`, `rust-person` and `rust-search`.
 /// UI thread only, except the DLL's own threads. A handle is a number the DLL checks, so a late or second call is safe.
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 10;
+    private const uint ExpectedAbi = 11;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -38,6 +38,8 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_header(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_control(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_person(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_people(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_person(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_action(ulong handle, byte* label, nuint labelLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_rows(ulong handle, byte* json, nuint jsonLength, int row, int column);
@@ -54,7 +56,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
 
     /// <summary>A grid page's event (the DLL's grid event kinds), on the UI thread; 11 and 12 are a person's bio.</summary>
-    internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10, Bio = 11, BioFocus = 12 }
+    internal enum GridEventKind { Activate = 1, WantPictures = 2, Focus = 3, NearEnd = 4, Retry = 5, RetryMore = 6, Control = 7, ControlFocus = 8, Action = 9, Letter = 10, Bio = 11, BioFocus = 12, Person = 13, PersonFocus = 14 }
 
     /// <summary>What the grid shows (bale_ui_grid_set_state).</summary>
     internal enum GridState { Content = 0, Loading = 1, Empty = 2, Error = 3 }
@@ -290,6 +292,16 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         var bytes = Encoding.UTF8.GetBytes(json);
         fixed (byte* text = bytes) Check("person", bale_ui_grid_set_person(_handle, text, (nuint)bytes.Length));
     }
+
+    /// <summary>Search's People rail: <see cref="Bale.Core.Browse.RustSearchItems.PeopleJson"/>; an empty list takes it away.</summary>
+    internal void SetPeople(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes) Check("people", bale_ui_grid_set_people(_handle, text, (nuint)bytes.Length));
+    }
+
+    /// <summary>Puts focus on person <paramref name="index"/> of Search's People rail, without a slide.</summary>
+    internal void FocusPerson(int index) => Check("focus person", bale_ui_grid_focus_person(_handle, index));
 
     /// <summary>Puts focus on the header's pill <paramref name="index"/>.</summary>
     internal void FocusControl(int index) => Check("focus control", bale_ui_grid_focus_control(_handle, index));

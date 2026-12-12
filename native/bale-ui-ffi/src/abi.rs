@@ -19,7 +19,8 @@ use ui::win::detail::{
     Section as DetailSection, SectionCard, SectionShape, State as DetailState, TitleArtKeys,
 };
 use ui::win::grid::{
-    self, Control, Event, GridView, Header, Item, Letters, More, Person, State as GridState,
+    self, Control, Event, GridView, Header, Item, Letters, More, Person, PersonItem,
+    State as GridState,
 };
 use ui::win::home::{self, HomeView};
 use ui::win::landing::{
@@ -34,7 +35,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 10;
+const ABI_VERSION: u32 = 11;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -301,6 +302,8 @@ fn deliver(handle: u64, events: Events, event: Event) {
         }
         Event::Above => (11, -1, -1, String::new()),
         Event::AboveFocus { name } => (12, -1, -1, name),
+        Event::Person { index: at } => (13, index(Some(at)), -1, String::new()),
+        Event::PersonFocus { index: at, name } => (14, index(Some(at)), -1, name),
     };
     events(kind, first, second, text.as_ptr(), text.len());
 }
@@ -773,6 +776,52 @@ fn parse_person(json: &str) -> Option<Person> {
     })
 }
 
+/// Search's People rail (UTF-8 JSON): `[{"name", "picture": key | null}]`; an empty array takes it away (ABI 11).
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_grid_set_people(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(people) = parse_people(json) else {
+        return E_INVALIDARG;
+    };
+    on_grid(handle, "people", |view| view.set_people(people))
+}
+
+fn parse_people(json: &str) -> Option<Vec<PersonItem>> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    value
+        .as_array()?
+        .iter()
+        .map(|person| {
+            Some(PersonItem {
+                name: person.get("name")?.as_str()?.to_owned(),
+                picture: person
+                    .get("picture")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            })
+        })
+        .collect()
+}
+
+/// Puts focus on person `index` of Search's People rail without a slide (ABI 11).
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_grid_focus_person(handle: u64, index: i32) -> i32 {
+    let Ok(index) = usize::try_from(index) else {
+        return E_INVALIDARG;
+    };
+    on_grid(handle, "focus person", |view| view.focus_person(index))
+}
+
 /// Puts focus on header control `index`, as a closed panel returns it to the pill that opened it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_grid_focus_control(handle: u64, index: i32) -> i32 {
@@ -782,9 +831,13 @@ pub extern "C" fn bale_ui_grid_focus_control(handle: u64, index: i32) -> i32 {
     on_grid(handle, "focus control", |view| view.focus_control(index))
 }
 
-/// Puts focus on card `index` without a slide, as a return to the page does.
+/// Puts focus on card `index` without a slide, as a return to the page does; -1 (ABI 11): under the header, the
+/// remembered card or the first button under the message (a failed search's Retry).
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_grid_focus_item(handle: u64, index: i32) -> i32 {
+    if index == -1 {
+        return on_grid(handle, "focus body", GridView::focus_body);
+    }
     let Ok(index) = usize::try_from(index) else {
         return E_INVALIDARG;
     };
@@ -1538,6 +1591,10 @@ fn parse_header(json: &str) -> Option<Header> {
         caption: string(&value, "caption"),
         controls,
         letters,
+        field: value
+            .get("field")
+            .and_then(Value::as_f64)
+            .map(|field| field as f32),
     })
 }
 
@@ -1830,6 +1887,7 @@ fn page_stats(open: &Open) -> Option<Value> {
             "focus": at.focus,
             "on_footer": at.on_footer,
             "control": at.control,
+            "person": at.person,
             "top_row": at.top_row,
             "count": at.count,
             "offset_epx": at.offset,

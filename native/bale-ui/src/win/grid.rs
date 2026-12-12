@@ -21,6 +21,8 @@ use windows_numerics::Vector2;
 use super::card::{CardView, Rings};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
+use super::people::PeopleRow;
+pub use super::people::PersonItem;
 use super::pictures::{Fit, Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
@@ -107,6 +109,9 @@ pub struct Header {
     pub controls: Vec<Control>,
     /// Library Browse's A–Z column (PM-Grid-3), when the page has one.
     pub letters: Option<Letters>,
+    /// Search (ui-pages.md B.2 item 5): the title line is the search line, under the top bar, and its left part, this
+    /// wide in epx, is the host's field; no title, the count after the field when it fits.
+    pub field: Option<f32>,
 }
 
 /// The A–Z column of a header: the "Jump to letter" control that opens it, and the chosen entry (0 All, 1 #, then
@@ -139,6 +144,8 @@ type TitleMark = (&'static str, String, [f32; 4], Option<&'static str>);
 
 /// The photo's request in the decode queue, among the cards' indices.
 const PHOTO: usize = usize::MAX;
+/// The People rail's requests: person `i` is `PEOPLE + i`.
+const PEOPLE: usize = usize::MAX / 2;
 /// The bio highlight's corner (as Detail's synopsis).
 const BIO_GLOW_RADIUS: f32 = 18.0;
 
@@ -199,6 +206,10 @@ pub enum Event {
     Above,
     /// Focus moved to a person's bio.
     AboveFocus { name: String },
+    /// A person of Search's People rail was activated.
+    Person { index: usize },
+    /// Focus moved to a person of Search's People rail.
+    PersonFocus { index: usize, name: String },
 }
 
 /// Where focus and the scroll target are, and what is held.
@@ -209,6 +220,8 @@ pub struct Where {
     pub on_footer: bool,
     /// The header control with focus, if focus is there.
     pub control: Option<usize>,
+    /// The person of Search's People rail with focus, if focus is there.
+    pub person: Option<usize>,
     pub top_row: usize,
     pub count: usize,
     /// The scroll target, in epx.
@@ -251,6 +264,8 @@ struct Scene {
     title_marks: Vec<TitleMark>,
     /// The skeleton's light: its position, shared by every placeholder.
     sweep: Option<windows::UI::Composition::CompositionPropertySet>,
+    /// Search's People rail, in the leading row.
+    people: Option<PeopleRow>,
 }
 
 pub struct GridView {
@@ -263,6 +278,8 @@ pub struct GridView {
     header: Header,
     /// A person's page, once the host said so.
     person: Option<Person>,
+    /// Search's People rail.
+    people: Vec<PersonItem>,
     photo_request: Option<u64>,
     /// Shelf names by section (`None`: the unnamed one); empty when the page has no shelves.
     sections: Vec<Option<String>>,
@@ -334,6 +351,7 @@ impl GridView {
             title,
             header: Header::default(),
             person: None,
+            people: Vec::new(),
             photo_request: None,
             sections: Vec::new(),
             items: Vec::new(),
@@ -368,6 +386,9 @@ impl GridView {
         match moved {
             Move::Moved => self.after_move(true)?,
             Move::Selected if self.grid.on_above() => self.send(Event::Above),
+            Move::Selected if self.grid.on_people() => self.send(Event::Person {
+                index: self.grid.people().focus(),
+            }),
             Move::Selected if self.grid.in_header() => self.send(Event::Control {
                 index: self.grid.control(),
             }),
@@ -638,6 +659,7 @@ impl GridView {
             focus: self.grid.focus(),
             on_footer: self.grid.on_footer(),
             control: self.grid.in_header().then(|| self.grid.control()),
+            person: self.grid.on_people().then(|| self.grid.people().focus()),
             top_row: self.grid.top(),
             count: self.items.len(),
             offset: self.grid.offset(pitch),
@@ -659,6 +681,8 @@ impl GridView {
         let size = (self.window.0 / scale, self.window.1 / scale);
         let page = if self.person.is_some() {
             "Rust person"
+        } else if self.header.field.is_some() {
+            "Rust search"
         } else {
             "Rust grid"
         };
@@ -695,6 +719,18 @@ impl GridView {
                 item = item.with("edge", edge);
             }
             screen.push(item);
+        }
+        // The People rail, while it isn't scrolled away.
+        if let Some(row) = scene.people.as_ref().filter(|_| self.grid.top() == 0) {
+            let focused =
+                (self.active && self.grid.on_people()).then(|| self.grid.people().focus());
+            row.trueline(
+                &mut screen,
+                layout,
+                scale,
+                (lines.first_art, self.grid.people().first()),
+                focused,
+            );
         }
         if let Some(Ok(px)) = scene._shelf.as_ref().map(Drawn::rect) {
             screen.push(
@@ -876,15 +912,89 @@ impl GridView {
             footer: None,
             sweep: None,
             title_marks: Vec::new(),
+            people: None,
         });
         self.drawn_focus = None;
         self.letters_drawn = None;
         self.shelf_shown = None;
         self.photo_request = None;
+        self.show_people()?;
         self.show_title()?;
         self.show_overlay()?;
         self.show_footer()?;
         self.refresh(false)
+    }
+
+    /// Search's People rail (PM-Search-1): `people` in the leading row between the header and the results, or none.
+    /// The results move down a row while there is a rail; focus on it starts on the first person.
+    pub fn set_people(&mut self, people: Vec<PersonItem>) -> Result<()> {
+        if people == self.people {
+            return Ok(());
+        }
+        self.grid.set_people(people.len());
+        self.people = people;
+        self.told = None;
+        self.show_people()?;
+        // The cards' rows moved with the leading row.
+        if let Some(scene) = &self.scene {
+            let (layout, lines, scale) = (scene.layout, scene.lines, scene.scale);
+            let px = |epx: f32| (epx * scale).round();
+            let columns = self.grid.columns();
+            for (&index, card) in &scene.cards {
+                let slot = self.grid.slot(index);
+                card.visual.SetOffset(point(
+                    px(layout.poster.left + (slot % columns) as f32 * layout.poster.pitch),
+                    px(lines.first_art + (slot / columns) as f32 * lines.pitch),
+                ))?;
+            }
+        }
+        self.show_overlay()?;
+        self.show_footer()?;
+        self.refresh(false)
+    }
+
+    /// Puts focus under the header without a slide: the remembered card, or the first button under a message.
+    pub fn focus_body(&mut self) -> Result<()> {
+        if self.grid.focus_body() {
+            self.after_move(false)?;
+        }
+        Ok(())
+    }
+
+    /// Puts focus on person `index` of the People rail without a slide (RT-5, back from that person's page).
+    pub fn focus_person(&mut self, index: usize) -> Result<()> {
+        if self.grid.focus_person(index) {
+            self.after_move(false)?;
+        }
+        Ok(())
+    }
+
+    /// Draws the People rail again from `people`; its decodes start over.
+    fn show_people(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        if let Some(row) = scene.people.take() {
+            scene.scroll.Children()?.Remove(&row.visual)?;
+            for id in row.cards.iter().filter_map(|card| card.request) {
+                self.loader.cancel(id);
+                self.requests.remove(&id);
+            }
+        }
+        if self.people.is_empty() {
+            return Ok(());
+        }
+        let row = PeopleRow::new(
+            &self.gfx,
+            &scene.layout,
+            scene.scale,
+            &self.people,
+            scene.lines.first_art,
+            &scene.scroll,
+        )?;
+        scene.rings.raise(&scene.scroll)?;
+        scene.people = Some(row);
+        Ok(())
     }
 
     /// The title line (title, count, controls) and the caption over it; nothing while the page loads (its skeleton
@@ -913,11 +1023,19 @@ impl GridView {
                 (&mut scene._title, &mut scene.title_marks),
             );
         }
-        if self.state == State::Loading {
+        let field = self.header.field;
+        if self.state == State::Loading && field.is_none() {
             return Ok(());
         }
         let (left, right) = (px(layout.content_left), px(layout.content_right));
-        let (top, line) = (px(lines.title_top), px(lines.title_line));
+        // Search's line: one L under the top bar, a button high (ui-tokens `pages.search.header_top`).
+        let (top, line) = match field {
+            Some(_) => (
+                px(layout.bar_top + layout.bar_height + layout.gap_l),
+                px(layout.button_height),
+            ),
+            None => (px(lines.title_top), px(lines.title_line)),
+        };
         // The controls first, from the right: the title gets what they leave.
         let gap = px(layout.gap_s);
         let mut x = right;
@@ -953,6 +1071,39 @@ impl GridView {
             ));
             x -= gap;
             pills.push((pill, parts));
+        }
+        if let Some(field) = field {
+            // The result count as caption text after the field, when it fits before the filters.
+            if let Some(count) = &self.header.count {
+                let after = left + px(field) + px(layout.gap_s);
+                let text = Text {
+                    text: count,
+                    font: Font::Regular,
+                    size: layout.caption.size * scale,
+                    line: px(layout.caption.line),
+                    color: color::QUATERNARY,
+                    max_width: (x - after).max(1.0),
+                    max_lines: 1,
+                    spacing: 0.0,
+                };
+                if after + gfx.advance(&text)? <= x {
+                    let count = gfx.text(&text)?;
+                    count.place(
+                        after,
+                        top + ((line - px(layout.caption.line)) / 2.0).round(),
+                    )?;
+                    scene
+                        .title_marks
+                        .push(("text", "count".to_owned(), count.rect()?, None));
+                    children.InsertAtTop(&count.visual)?;
+                    scene._title.push(count);
+                }
+            }
+            for (pill, parts) in pills {
+                children.InsertAtTop(&pill)?;
+                scene._title.extend(parts);
+            }
+            return Ok(());
         }
         let room = (x - left - px(layout.gap_m)).max(0.0);
         let title = gfx.text(&Text {
@@ -1309,6 +1460,12 @@ impl GridView {
                         }
                         y = lines.second_art;
                     }
+                    // Search keeps its line (the host's field, the filters) and, with people, the rail above.
+                    None if self.header.field.is_some() => {
+                        if !self.people.is_empty() {
+                            y = lines.second_art;
+                        }
+                    }
                     None => {
                         shapes.push((layout.content_left, title_y, 60.0 * unit, line, line / 2.0))
                     }
@@ -1452,9 +1609,20 @@ impl GridView {
             Vec::new()
         };
         let photo = self.person.as_ref().and_then(|person| person.photo.clone());
+        // The People rail's photos near its visible slots, while it is on screen.
+        let people: Vec<String> = if self.grid.top() == 0 {
+            let realised = self.grid.people().realised();
+            self.people[realised]
+                .iter()
+                .filter_map(|person| person.picture.clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let wanted: Vec<String> =
             photo
                 .into_iter()
+                .chain(people)
                 .chain(wanted)
                 .fold(Vec::new(), |mut keys, key| {
                     if !keys.contains(&key) {
@@ -1476,6 +1644,19 @@ impl GridView {
                     last_visible: self.grid.last_visible(),
                     name: LETTER_NAMES[entry].to_owned(),
                 });
+            }
+            return;
+        }
+        if self.grid.on_people() {
+            let index = self.grid.people().focus();
+            if self.told != Some(Told::Person(index)) {
+                self.told = Some(Told::Person(index));
+                if let Some(person) = self.people.get(index) {
+                    self.send(Event::PersonFocus {
+                        index,
+                        name: person.name.clone(),
+                    });
+                }
             }
             return;
         }
@@ -1549,6 +1730,7 @@ impl GridView {
         let px = |epx: f32| (epx * scale).round();
         let y = -px(grid.offset(lines.pitch));
         let person = self.person.is_some();
+        let active = self.active;
         let content = self.state == State::Content;
         let focused = grid.focused_card().filter(|_| self.active && content);
         let slots = layout.poster;
@@ -1576,6 +1758,10 @@ impl GridView {
                 }
             }
             scene.rings.show(motion, at)?;
+            if let Some(row) = &mut scene.people {
+                let person = (active && grid.on_people()).then(|| grid.people().focus());
+                row.place(motion, &layout, scale, grid.people(), person, animate)?;
+            }
             for (&index, card) in &scene.cards {
                 card.set_focused(gfx, motion, Some(index) == focused)?;
                 let dim = shelf.is_some_and(|shelf| items[index].section != shelf);
@@ -1664,6 +1850,28 @@ impl GridView {
             self.requests.insert(id, PHOTO);
             self.photo_request = Some(id);
         }
+        if let Some(row) = &mut scene.people {
+            let side = px(layout.cast.width) as u32;
+            let on_screen = self.grid.people().on_screen();
+            for (index, card) in row.cards.iter_mut().enumerate() {
+                if card.picture.is_some() || card.request.is_some() {
+                    continue;
+                }
+                let path = self.people[index]
+                    .picture
+                    .as_ref()
+                    .and_then(|key| self.files.get(key))
+                    .and_then(Option::as_ref);
+                if let Some(path) = path {
+                    let priority = u32::from(!on_screen.contains(&index));
+                    let id = self
+                        .loader
+                        .request(path, (side, side), Fit::Centre, priority);
+                    self.requests.insert(id, PEOPLE + index);
+                    card.request = Some(id);
+                }
+            }
+        }
         let (focus_row, on_screen) = (self.grid.row(), self.grid.cards(self.grid.on_screen_rows()));
         for (&index, card) in &mut scene.cards {
             if card.has_picture() || card.request.is_some() {
@@ -1727,6 +1935,18 @@ impl GridView {
                 if self.photo_request == Some(id) {
                     self.photo_request = None;
                     self.show_photo(&pixels)?;
+                }
+                continue;
+            }
+            if index >= PEOPLE {
+                let person = index - PEOPLE;
+                if let Some(row) = self.scene.as_mut().and_then(|scene| scene.people.as_mut())
+                    && let Some(card) = row.cards.get_mut(person)
+                    && card.request == Some(id)
+                {
+                    card.request = None;
+                    let drawn = self.gfx.picture(&pixels)?;
+                    row.show_picture(&self.motion, person, drawn)?;
                 }
                 continue;
             }
@@ -2037,6 +2257,7 @@ enum Told {
     Control(usize),
     Letter(usize),
     Above,
+    Person(usize),
 }
 
 /// A header control as a B.4 selector pill (the XAML `LayoutV2Pill`): white 10 % (20 % when active) at pill height,

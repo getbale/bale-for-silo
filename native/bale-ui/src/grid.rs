@@ -10,6 +10,7 @@ use std::ops::Range;
 
 use crate::input::Action;
 use crate::layout::Layout;
+use crate::rail::Rail;
 
 /// The grid's lines on the page, in epx (ui-pages.md B.2 item 2, ui-tokens `pages.grid`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -133,6 +134,10 @@ pub struct Grid {
     on_above: bool,
     /// The control Up from the cards lands on (the selected filter), else the first.
     entry: Option<usize>,
+    /// Search's People rail (PM-Search-1): a row of people in the leading row, between the header and the cards, and
+    /// whether it has focus.
+    people: Rail,
+    on_people: bool,
 }
 
 impl Grid {
@@ -159,7 +164,54 @@ impl Grid {
             above: false,
             on_above: false,
             entry: None,
+            people: Rail::new(columns.max(1), 0),
+            on_people: false,
         }
+    }
+
+    /// Search's People rail: `count` people in the leading row, the first focused when focus comes. With none, the
+    /// leading row goes and focus on the rail moves to the entry control (the selected filter).
+    pub fn set_people(&mut self, count: usize) {
+        self.people = Rail::new(self.columns, count);
+        if count == 0 && self.on_people {
+            self.on_people = false;
+            if self.controls > 0 {
+                self.in_header = true;
+                self.forced = false;
+                self.control = self.entry_control();
+            }
+        }
+        self.set_lead(count > 0);
+    }
+
+    /// The People rail: its focused person and first visible one, once any scroll has ended.
+    pub fn people(&self) -> &Rail {
+        &self.people
+    }
+
+    /// Whether the People rail has focus.
+    pub fn on_people(&self) -> bool {
+        self.on_people
+    }
+
+    /// Puts focus on person `index` of the People rail, in the rail's first slot as far as its end allows (a return
+    /// from that person's page, RT-5).
+    pub fn focus_person(&mut self, index: usize) -> bool {
+        if index >= self.people.count() {
+            return false;
+        }
+        self.people.place(index, 0);
+        self.enter_people();
+        true
+    }
+
+    fn enter_people(&mut self) {
+        self.on_people = true;
+        self.in_header = false;
+        self.on_above = false;
+        self.on_footer = false;
+        self.forced = false;
+        self.top = 0;
     }
 
     /// Whether a header takes the first row: the cards start on the second (a person's page).
@@ -183,6 +235,7 @@ impl Grid {
             && self.count > 0
             && !self.in_header
             && !self.on_above
+            && !self.on_people
             && !self.on_footer
             && self.alphabet.is_none())
         .then_some(self.focus)
@@ -267,6 +320,8 @@ impl Grid {
             above: self.above,
             on_above: self.on_above,
             entry: self.entry,
+            people: self.people,
+            on_people: self.on_people,
             ..Self::new(self.columns, count)
         };
     }
@@ -305,7 +360,7 @@ impl Grid {
                 self.in_header = false;
                 self.forced = false;
             }
-        } else if self.controls > 0 && !self.in_header {
+        } else if self.controls > 0 && !self.in_header && !self.on_people {
             self.in_header = true;
             self.forced = true;
             self.control = 0;
@@ -339,9 +394,29 @@ impl Grid {
         if index >= self.controls {
             return false;
         }
+        self.on_people = false;
         self.in_header = true;
         self.forced = false;
         self.control = index;
+        true
+    }
+
+    /// Puts focus under the header: the remembered card, or the first button under a message (a failed search's
+    /// Retry, ST-2). False when nothing there can take it.
+    pub fn focus_body(&mut self) -> bool {
+        if !self.body_focusable() {
+            return false;
+        }
+        self.in_header = false;
+        self.on_people = false;
+        self.on_above = false;
+        self.on_footer = false;
+        self.forced = false;
+        self.alphabet = None;
+        self.button = 0;
+        if self.body == Body::Cards {
+            self.rest();
+        }
         true
     }
 
@@ -381,6 +456,7 @@ impl Grid {
         self.on_footer = false;
         self.in_header = false;
         self.on_above = false;
+        self.on_people = false;
         self.forced = false;
         self.focus = index;
         self.rest();
@@ -394,11 +470,18 @@ impl Grid {
         if self.on_above {
             return self.apply_above(action);
         }
+        if self.on_people {
+            return self.apply_people(action);
+        }
         if self.in_header {
             return self.apply_header(action);
         }
         // Up from the top of what is under the header: the header first, when it has controls, else the stop above.
         let up = |grid: &mut Self| {
+            if grid.people.count() > 0 {
+                grid.enter_people();
+                return Move::Moved;
+            }
             if grid.controls == 0 {
                 if grid.above {
                     grid.on_above = true;
@@ -511,6 +594,11 @@ impl Grid {
                 self.control += 1;
                 Move::Moved
             }
+            // Search's People rail first (PM-Search-1).
+            Action::Down if self.people.count() > 0 => {
+                self.enter_people();
+                Move::Moved
+            }
             // Back to the remembered card (PM-Grid-1), or the Retry under the header.
             Action::Down if self.body_focusable() => {
                 self.in_header = false;
@@ -540,6 +628,41 @@ impl Grid {
             Action::Down if self.body_focusable() => {
                 self.on_above = false;
                 if self.body == Body::Cards {
+                    self.rest();
+                }
+                Move::Moved
+            }
+            _ => Move::Nothing,
+        }
+    }
+
+    /// Search's People rail: Left and Right walk it, Up goes to the selected filter (or the host's field), Down to the
+    /// first-row card under the focused person, the nearest one when that row is shorter (TvSearchScreen.kt).
+    fn apply_people(&mut self, action: Action) -> Move {
+        match action {
+            Action::Select => Move::Selected,
+            Action::Back => Move::Back,
+            Action::Left if self.people.step(-1) => Move::Moved,
+            Action::Right if self.people.step(1) => Move::Moved,
+            Action::Up if self.controls > 0 => {
+                self.on_people = false;
+                self.in_header = true;
+                self.forced = false;
+                self.control = self.entry_control();
+                Move::Moved
+            }
+            Action::Up => Move::LeaveUp,
+            Action::Down if self.body_focusable() => {
+                self.on_people = false;
+                if self.body == Body::Cards {
+                    let column = self.people.focus() - self.people.first();
+                    let first_row = (0..self.count)
+                        .take_while(|&i| self.slot(i) < self.lead + self.columns)
+                        .last()
+                        .unwrap_or(0);
+                    self.focus = (0..=first_row)
+                        .min_by_key(|&i| (self.slot(i) - self.lead).abs_diff(column))
+                        .unwrap_or(0);
                     self.rest();
                 }
                 Move::Moved
@@ -1102,5 +1225,64 @@ mod tests {
         // Down: the first card.
         assert_eq!(grid.apply(Down), Move::Moved);
         assert_eq!(grid.focused_card(), Some(0));
+    }
+
+    #[test]
+    fn searchs_people_rail_sits_between_the_filters_and_the_results() {
+        // 8 columns, 20 results, 3 filters (the second selected), 12 people.
+        let mut grid = Grid::new(8, 0);
+        grid.set_controls(3);
+        grid.set_entry(Some(1));
+        grid.reset(20);
+        grid.set_body(Body::Cards);
+        grid.set_people(12);
+        // The results start on the second line, under the rail.
+        assert_eq!((grid.slot(0), grid.top()), (8, 0));
+        // Up from the first results: the rail; again: the selected filter; again: the host's field.
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert!(grid.on_people() && grid.focused_card().is_none());
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert_eq!((grid.in_header(), grid.control()), (true, 1));
+        assert_eq!(grid.apply(Up), Move::LeaveUp);
+        // Down from the filters: the rail, on the person it had.
+        grid.apply(Down);
+        assert!(grid.on_people());
+        // Right walks the rail; past the eighth slot it scrolls by one.
+        run(
+            &mut grid,
+            &[
+                Right, Right, Right, Right, Right, Right, Right, Right, Right,
+            ],
+        );
+        assert_eq!((grid.people().focus(), grid.people().first()), (9, 2));
+        // Down: the first-row card under that person (slot 7).
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert_eq!((grid.focused_card(), grid.top()), (Some(7), 0));
+        // The second row of results scrolls the rail away by one whole step.
+        grid.apply(Down);
+        assert_eq!((grid.focus(), grid.top()), (15, 1));
+        // A shorter first row: the nearest card.
+        grid.reset(3);
+        grid.set_body(Body::Cards);
+        assert!(grid.focus_person(11));
+        assert_eq!(grid.people().first(), 4);
+        grid.apply(Down);
+        assert_eq!(grid.focused_card(), Some(2));
+        // The people go while the rail has focus: the selected filter takes it.
+        grid.apply(Up);
+        grid.set_people(0);
+        assert_eq!(
+            (grid.on_people(), grid.in_header(), grid.control()),
+            (false, true, 1)
+        );
+        assert_eq!(grid.slot(0), 0);
+        // No results: the rail still takes focus from the filters, and Down from it does nothing.
+        grid.set_people(4);
+        grid.reset(0);
+        grid.set_body(Body::Nothing);
+        grid.apply(Down);
+        assert!(grid.on_people());
+        assert_eq!(grid.apply(Down), Move::Nothing);
+        assert!(grid.on_people());
     }
 }

@@ -9,6 +9,7 @@ pub mod home;
 pub mod landing;
 mod motion;
 pub mod narrator;
+mod people;
 mod pictures;
 mod rows;
 pub mod sample;

@@ -11,7 +11,7 @@
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
 //! - One page at a time, Home (`bale_ui_open`), a grid (`bale_ui_grid_open`) a landing (`bale_ui_landing_open`) or
 //!   Detail (`bale_ui_detail_open`, ABI 8; ABI 9 adds `bale_ui_detail_set_top`); ABI 10 makes a grid a person's page
-//!   (`bale_ui_grid_set_person`);
+//!   (`bale_ui_grid_set_person`), ABI 11 Search (`bale_ui_grid_set_people`, the header's `field`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.
 //! - ABI 6: `bale_ui_set_accent(handle, argb)` gives any page the viewer's accent (Settings › Appearance › Accent
@@ -49,7 +49,8 @@
 //!   (heading, with Retry). `bale_ui_grid_set_action(handle, label)`: a button under an empty page's message or under
 //!   an error's Retry (Clear filters); an empty label removes it. `bale_ui_grid_set_more(handle, more)`: the next page 0 idle, 1 loading, 2 failed.
 //! - `bale_ui_grid_picture(handle, key, path)`: the file of a wanted picture, or a null path when there is none.
-//! - `bale_ui_grid_focus_item(handle, index)`: focus on a card without a slide (a return to the page).
+//! - `bale_ui_grid_focus_item(handle, index)`: focus on a card without a slide (a return to the page); ABI 11: -1 puts
+//!   focus under the header (the remembered card, or the first button under a message: a failed search's Retry).
 //! - `events(kind, index, extra, text, length)`, called on the UI thread and never inside a call to the DLL; `text` is
 //!   UTF-8, valid during the call only:
 //!   1 activate (`index`, `text` = the item's id); 2 the pictures wanted now (`text` = a JSON array of keys, nearest
@@ -66,6 +67,15 @@
 //!   its heading on the first-row line with the header's controls (the filters) after it, Up from the cards enters on
 //!   the active control, and above the controls the bio is a focus stop when there is one. An empty name: the profile
 //!   is still loading (the skeleton's circle and name). The page stays a person's once set.
+//! - ABI 11, Search (ui-pages.md B.2 item 5): the header's `"field": epx | null` makes the title line Search's line, one
+//!   L under the top bar and a button high, with no title: its left part, `field` epx wide, is left to the host's text
+//!   field, and the count follows it as caption text when it fits before the controls (the filters). Up from the
+//!   controls leaves (`bale_ui_key` reply 2: the host's field). `bale_ui_grid_set_people(handle, json)`: `[{"name",
+//!   "picture": key | null}]`, the People rail in a leading row between the header and the cards (an empty array takes
+//!   it away); its photos come through events 2 and `bale_ui_grid_picture` like the cards'. Focus order: controls →
+//!   people → cards; Down from a person goes to the first-row card under it. `bale_ui_grid_focus_person(handle,
+//!   index)`: focus on a person without a slide (a return from that person's page). Events: 13 a person was activated
+//!   (`index`); 14 focus on a person (`index`, `text` = the name).
 //!   Leaving up and going back are `bale_ui_key`'s replies, so that one press is one step for the host.
 //!
 //! ## The landing pages (ABI 5)
