@@ -1,17 +1,21 @@
 //! The Calendar's header (ui-pages.md B.2 item 6; CalendarPage), drawn for a host that keeps every decision: the
 //! month button and the filter on the button line, and the seven-day strip under it with the selected day in the
 //! middle slot. The host keeps the day grid, the picker and the filter menu, sends the strip's days and their places
-//! (epx) as JSON, and says how many days the selection moved so the strip slides. Events: a button chosen, a day step,
-//! the grid entered, focus.
+//! (epx) as JSON, and says how many days the selection moved so the strip slides. Under the strip, the selected day
+//! (calendar_day): its releases, or the loading tiles, the empty day or the error. Events: a button chosen, a day step,
+//! the grid entered, focus, a release opened, Retry, the pictures wanted.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
+use super::calendar_day::{Day as DayContent, DayGrid, DayMove};
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
+use super::pictures::{Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::calendar::{At, Header, Move};
@@ -76,7 +80,13 @@ pub enum Event {
     Chosen(At),
     Step(i32),
     Enter,
-    Focus(At, String),
+    /// Focus moved: where, the focused card (or -1), its name.
+    Focus(At, i32, String),
+    /// A release was opened: its index and id.
+    Open(usize, String),
+    Retry,
+    /// The pictures wanted, as a JSON array of keys.
+    Want(String),
 }
 
 type Mark = (String, &'static str, String, [f32; 4]);
@@ -87,6 +97,9 @@ pub struct CalendarView {
     ui: UiThread,
     events: Arc<dyn Fn(Event) + Send + Sync>,
     root: ContainerVisual,
+    /// The header's visuals, redrawn whole; the day's live under them.
+    head: ContainerVisual,
+    day: DayGrid,
     window: (f32, f32),
     content: Content,
     model: Header,
@@ -105,12 +118,28 @@ impl CalendarView {
         ui: UiThread,
         events: Arc<dyn Fn(Event) + Send + Sync>,
     ) -> Result<Self> {
+        let gfx = Graphics::new(compositor, fonts)?;
+        let notify = ui.clone();
+        let loader = Loader::new(move || {
+            notify.post_idle(|| {
+                with("pictures", CalendarView::show_pictures);
+            });
+        })
+        .map_err(|error| {
+            windows_core::Error::new(windows::Win32::Foundation::E_FAIL, error.to_string())
+        })?;
+        let day = DayGrid::new(&gfx, loader)?;
+        let head = compositor.CreateContainerVisual()?;
+        root.Children()?.InsertAtTop(day.visual())?;
+        root.Children()?.InsertAtTop(&head)?;
         Ok(Self {
-            gfx: Graphics::new(compositor, fonts)?,
+            gfx,
             motion: Motion::new(compositor)?,
             ui,
             events,
             root: root.clone(),
+            head,
+            day,
             window,
             content: Content::default(),
             model: Header::default(),
@@ -136,7 +165,70 @@ impl CalendarView {
         self.draw(slide, slide_ms)
     }
 
-    pub fn focus(&mut self, at: At) -> Result<()> {
+    /// The day under the strip as it is now.
+    pub fn set_day(&mut self, day: DayContent) -> Result<()> {
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let wanted = self.day.set(&self.gfx, &self.motion, &layout, scale, day)?;
+        self.want(wanted);
+        // Focus on a day that lost what it focused (another day loaded, empty) goes to the strip.
+        if self.model.at() == At::Grid && !self.day.focusable() {
+            self.model.focus(At::Strip);
+            self.day
+                .set_focused(&self.gfx, &self.motion, &layout, false)?;
+            self.draw(0, 0)?;
+            self.tell();
+        }
+        Ok(())
+    }
+
+    fn want(&self, keys: Vec<String>) {
+        if !keys.is_empty() {
+            self.send(Event::Want(json_keys(&keys)));
+        }
+    }
+
+    /// The file of the picture `key`; none: it can't be had.
+    pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
+        self.day.picture(&Layout::new(XBOX), key, path);
+        Ok(())
+    }
+
+    /// Uploads decoded pictures, a few milliseconds at a time.
+    fn show_pictures(&mut self) -> Result<()> {
+        let budget = UploadBudget::start();
+        while let Some((id, picture)) = self.day.loader().take_finished() {
+            match picture {
+                Ok(pixels) => self
+                    .day
+                    .show_picture(&self.gfx, &self.motion, id, &pixels)?,
+                Err(error) => self.day.log_failure(id, &error),
+            }
+            if budget.spent() {
+                self.ui.post_idle(|| {
+                    with("pictures", CalendarView::show_pictures);
+                });
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Focus on `at`; on the grid, card `index` (or Retry). Focus stays where it is when the day has nothing to
+    /// focus.
+    pub fn focus(&mut self, at: At, index: usize) -> Result<()> {
+        let layout = Layout::new(XBOX);
+        if at == At::Grid {
+            if !self
+                .day
+                .focus_card(&self.gfx, &self.motion, &layout, index)?
+            {
+                return Ok(());
+            }
+        } else if self.model.at() == At::Grid {
+            self.day
+                .set_focused(&self.gfx, &self.motion, &layout, false)?;
+        }
         if self.model.focus(at) {
             self.draw(0, 0)?;
         }
@@ -145,6 +237,36 @@ impl CalendarView {
     }
 
     pub fn input(&mut self, action: Action) -> Result<Move> {
+        if self.model.at() == At::Grid {
+            let layout = Layout::new(XBOX);
+            let (moved, wanted) = self.day.input(&self.gfx, &self.motion, &layout, action)?;
+            self.want(wanted);
+            return Ok(match moved {
+                DayMove::Moved => {
+                    self.tell();
+                    Move::Moved
+                }
+                DayMove::Open(i) => {
+                    if let Some(id) = self.day.id(i) {
+                        self.send(Event::Open(i, id));
+                    }
+                    Move::Moved
+                }
+                DayMove::Retry => {
+                    self.send(Event::Retry);
+                    Move::Moved
+                }
+                DayMove::Leave => {
+                    self.day
+                        .set_focused(&self.gfx, &self.motion, &layout, false)?;
+                    self.model.focus(At::Strip);
+                    self.draw(0, 0)?;
+                    self.tell();
+                    Move::Moved
+                }
+                DayMove::Nothing => Move::Nothing,
+            });
+        }
         let moved = self.model.apply(action);
         match moved {
             Move::Moved => {
@@ -169,12 +291,31 @@ impl CalendarView {
                 .get(CENTER)
                 .map(|d| d.name.clone())
                 .unwrap_or_default(),
+            At::Grid => self.day.focus_name(),
         }
     }
 
     fn tell(&self) {
         let at = self.model.at();
-        self.send(Event::Focus(at, self.name_of(at)));
+        let index = match at {
+            At::Grid => self
+                .day
+                .focused_index()
+                .map_or(-1, |i| i32::try_from(i).unwrap_or(i32::MAX)),
+            _ => -1,
+        };
+        self.send(Event::Focus(at, index, self.name_of(at)));
+    }
+
+    /// The day's state, its card count, the cards made and those with their picture.
+    pub fn day_stats(&self) -> (&'static str, usize, usize, usize) {
+        self.day.stats()
+    }
+
+    pub fn focused_card(&self) -> Option<usize> {
+        (self.model.at() == At::Grid)
+            .then(|| self.day.focused_index())
+            .flatten()
     }
 
     pub fn at(&self) -> At {
@@ -190,6 +331,9 @@ impl CalendarView {
         if active != self.active {
             self.active = active;
             self.draw(0, 0)?;
+            let on_grid = active && self.model.at() == At::Grid;
+            self.day
+                .set_focused(&self.gfx, &self.motion, &Layout::new(XBOX), on_grid)?;
         }
         Ok(())
     }
@@ -198,6 +342,11 @@ impl CalendarView {
         if window != self.window {
             self.window = window;
             self.draw(0, 0)?;
+            let day = self.day.current().clone();
+            let scale = scale_for(self.window, &XBOX);
+            let layout = Layout::new(XBOX);
+            let wanted = self.day.set(&self.gfx, &self.motion, &layout, scale, day)?;
+            self.want(wanted);
         }
         Ok(())
     }
@@ -235,9 +384,30 @@ impl CalendarView {
 
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
-        self.root.Children()?.RemoveAll()?;
+        self.head.Children()?.RemoveAll()?;
         self.gfx.recreate_device()?;
-        self.draw(0, 0)
+        self.draw(0, 0)?;
+        // The day's cards are made again, with their pictures.
+        let day = self.day.current().clone();
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let loader = Loader::new({
+            let notify = self.ui.clone();
+            move || {
+                notify.post_idle(|| {
+                    with("pictures", CalendarView::show_pictures);
+                });
+            }
+        })
+        .map_err(|error| {
+            windows_core::Error::new(windows::Win32::Foundation::E_FAIL, error.to_string())
+        })?;
+        self.root.Children()?.Remove(self.day.visual())?;
+        self.day = DayGrid::new(&self.gfx, loader)?;
+        self.root.Children()?.InsertAtBottom(self.day.visual())?;
+        let wanted = self.day.set(&self.gfx, &self.motion, &layout, scale, day)?;
+        self.want(wanted);
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -264,7 +434,7 @@ impl CalendarView {
     }
 
     fn draw(&mut self, slide: i32, slide_ms: u64) -> Result<()> {
-        self.root.Children()?.RemoveAll()?;
+        self.head.Children()?.RemoveAll()?;
         self.marks.clear();
         if self.content.days.is_empty() {
             self._drawn = Vec::new();
@@ -273,7 +443,7 @@ impl CalendarView {
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
         let px = |epx: f32| (epx * scale).round();
-        let root = self.root.Children()?;
+        let root = self.head.Children()?;
         let mut drawn = Vec::new();
         let places = self.content.places.clone();
         let focus = self.active.then(|| self.model.at());
@@ -503,7 +673,12 @@ impl CalendarView {
         let scale = scale_for(self.window, &XBOX);
         let size = (self.window.0 / scale, self.window.1 / scale);
         let mut screen = Screen::new("Rust calendar", &layout, size, false);
-        for (id, kind, name, px) in &self.marks {
+        let day = self.day.marks().unwrap_or_default();
+        let cards = day
+            .iter()
+            .map(|(id, name, px)| (id.clone(), "button", name.clone(), *px));
+        for (id, kind, name, px) in self.marks.iter().cloned().chain(cards) {
+            let (id, kind, name, px) = (&id, kind, &name, &px);
             let mut part = Part::new(
                 id.as_str(),
                 kind,
@@ -513,8 +688,33 @@ impl CalendarView {
             if id.starts_with("day") {
                 part = part.with("spaced", "strip");
             }
+            if id.starts_with("card") {
+                part = part.with("spaced", "releases");
+            }
             screen.push(part);
         }
         Some(screen.to_json())
     }
+}
+
+/// The keys as a JSON array of strings.
+fn json_keys(keys: &[String]) -> String {
+    let mut out = String::from("[");
+    for (k, key) in keys.iter().enumerate() {
+        if k > 0 {
+            out.push(',');
+        }
+        out.push('"');
+        for c in key.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+    }
+    out.push(']');
+    out
 }

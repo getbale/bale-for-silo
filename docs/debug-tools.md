@@ -62,9 +62,9 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-player on   # the player's on-screen controls drawn by native/bale-ui (title, timeline bar with chapter gaps, times, buttons); video, pipeline, subtitles, stats pane and every action stay C#; kept across starts, off by default
 ./scripts/bale-debug.sh rust-player off  # back to the XAML controls
 ./scripts/bale-debug.sh rust-player [stats]  # the switch + the open page's JSON (visible, focus_name) + app memory and handles
-./scripts/bale-debug.sh rust-calendar on   # the Calendar's header drawn by native/bale-ui (month button, filter, day strip sliding one day per move); the day grid, empty and error states, picker, filter menu and every action stay C#; kept across starts, off by default
+./scripts/bale-debug.sh rust-calendar on   # the Calendar drawn by native/bale-ui: header (month button, filter, day strip sliding one day per move) and the selected day (release cards with their art, loading tiles, empty day, error with Retry); picker, filter menu, data and every action stay C#; kept across starts, off by default
 ./scripts/bale-debug.sh rust-calendar off  # back to the XAML header
-./scripts/bale-debug.sh rust-calendar [stats]  # the switch + the open page's JSON (focus: month, filter or strip; focus_name) + app memory and handles
+./scripts/bale-debug.sh rust-calendar [stats]  # the switch + the open page's JSON (focus: month, filter, strip or grid; focus_card, focus_name, day_state, day_cards, cards_made, pictures_shown) + app memory and handles
 ./scripts/bale-debug.sh rust-profile-editor on   # New/Edit profile drawn by native/bale-ui (title, rows, Save/Delete, the card's name and Change picture, the description); the name box and picture stay XAML over their places; also Choose a picture (title, style pills, Shuffle, pictures, big picture and name; Select on a picture or Initials sets the editor draft only, Save saves); loading, option panels, PIN pad and delete dialog stay XAML; kept across starts, off by default
 ./scripts/bale-debug.sh rust-profile-editor off  # back to the XAML editor
 ./scripts/bale-debug.sh rust-profile-editor [stats]  # the switch + the open page's JSON (focus_name) + app memory and handles

@@ -3,6 +3,7 @@
 pub mod accent;
 pub mod avatars;
 pub mod calendar;
+pub mod calendar_day;
 mod card;
 pub mod detail;
 pub mod entry;

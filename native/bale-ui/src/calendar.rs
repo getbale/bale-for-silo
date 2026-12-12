@@ -2,7 +2,7 @@
 //! (the month button, then the filter) over the day strip. The strip keeps its selected day in the middle slot, so
 //! Left and Right on it ask the host for the day before or after; Down or Select enter the day's grid, which the host
 //! keeps. Up from the strip goes to the month button; Down from the button line returns to the strip; Up from the
-//! button line leaves (the top bar).
+//! button line leaves (the top bar). The day grid under the strip is the view's: the header only knows focus is there.
 
 use crate::input::Action;
 
@@ -11,6 +11,8 @@ pub enum At {
     Month,
     Filter,
     Strip,
+    /// The day's grid (or its Retry): the view's grid model takes the keys.
+    Grid,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

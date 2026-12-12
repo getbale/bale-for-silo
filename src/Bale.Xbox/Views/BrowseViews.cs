@@ -373,6 +373,10 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 
     public double ArtworkSkeletonRadius => (_layout ?? LayoutTokens.Xbox).CardRadius;
 
+    /// <summary>The Calendar art this card shows, and whether it is still on its way (the Rust Calendar reads them).</summary>
+    internal CalendarArtwork.CardArt? CalendarArt => _calendarArtwork;
+    internal bool CalendarArtPending => _calendarArtworkPending;
+
     internal void UpdateCalendarArtwork(CalendarArtwork.CardArt? artwork, bool pending = false)
     {
         if (_calendarArtworkPending == pending && _calendarArtwork?.Kind == artwork?.Kind

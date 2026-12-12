@@ -10,6 +10,7 @@ pub enum Icon {
     ArrowLeftRight,
     Calendar,
     CalendarDays,
+    CalendarX,
     Check,
     Ellipsis,
     Eye,
@@ -43,6 +44,7 @@ impl Icon {
             Self::ArrowLeftRight => lucide!("arrow-left-right"),
             Self::Calendar => lucide!("calendar"),
             Self::CalendarDays => lucide!("calendar-days"),
+            Self::CalendarX => lucide!("calendar-x"),
             Self::Check => lucide!("check"),
             Self::Ellipsis => lucide!("ellipsis"),
             Self::Eye => lucide!("eye"),
@@ -406,6 +408,7 @@ mod tests {
         for (icon, figures, segments) in [
             (Icon::Calendar, 4, 11),
             (Icon::CalendarDays, 10, 17),
+            (Icon::CalendarX, 6, 13),
             (Icon::Check, 1, 2),
             (Icon::Film, 8, 15),
             (Icon::House, 2, 14),

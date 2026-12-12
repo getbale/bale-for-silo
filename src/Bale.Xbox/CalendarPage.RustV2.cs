@@ -19,10 +19,11 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// Under the debug switch `rust-calendar` (DebugRustCalendar), native/bale-ui draws the Calendar's header (the month
-/// button, the filter and the day strip) in a host over the page. The XAML header stays laid out, invisible, and keeps
-/// every action: the month button and the filter are pressed through their XAML buttons (the picker and the menu
-/// still open from them), and a day step or Down on the strip goes through SelectDay and EnterGrid. The day grid, the
-/// empty and error states, the picker and the filter menu stay XAML.
+/// button, the filter and the day strip) and the selected day under it (the release cards with the art CalendarArtwork
+/// chose, the loading tiles, the empty day, the error with Retry) in a host over the page. The XAML page stays laid
+/// out, invisible, and keeps every action and the data: the month button and the filter are pressed through their XAML
+/// buttons (the picker and the menu still open from them), a day step or Down on the strip goes through SelectDay and
+/// EnterGrid, a card opens through OpenRelease and Retry through OnRetry. The picker and the filter menu stay XAML.
 /// </summary>
 public sealed partial class CalendarPage
 {
@@ -34,6 +35,9 @@ public sealed partial class CalendarPage
     private bool _rustRedirectsHooked;
     /// <summary>How many days the selection moved since the header was last sent: the strip slides that far.</summary>
     private int _rustSlide;
+    private const int RustGrid = 3;
+    private readonly Dictionary<string, Uri> _rustPictures = [];
+    private CancellationTokenSource? _rustLife;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -94,6 +98,11 @@ public sealed partial class CalendarPage
                 MonthButton.GotFocus += (_, _) => FocusRust(RustMonth);
                 FilterButton.GotFocus += (_, _) => FocusRust(RustFilter);
                 DayStrip.GotFocus += (_, _) => FocusRust(RustStrip);
+                Releases.GotFocus += (_, e) =>
+                {
+                    if (_rust is not null) FocusRust(RustGrid, _grid.IndexAtSource(e.OriginalSource as DependencyObject) ?? 0);
+                };
+                RetryButton.GotFocus += (_, _) => FocusRust(RustGrid);
             }
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
@@ -106,14 +115,16 @@ public sealed partial class CalendarPage
                 return;
             }
             ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
-            HeaderLine.Opacity = StripViewport.Opacity = 0;
-            HeaderLine.IsHitTestVisible = StripViewport.IsHitTestVisible = false;
+            HeaderLine.Opacity = StripViewport.Opacity = Releases.Opacity = StateArea.Opacity = 0;
+            HeaderLine.IsHitTestVisible = StripViewport.IsHitTestVisible = Releases.IsHitTestVisible = StateArea.IsHitTestVisible = false;
+            _rustLife = new CancellationTokenSource();
             _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
             Application.Current.Suspending += OnRustSuspending;
             Application.Current.Resuming += OnRustResuming;
             _rustSlide = 0;
         }
         SendRust();
+        SendRustDay();
     }
 
     private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
@@ -145,8 +156,11 @@ public sealed partial class CalendarPage
         _rustContainer = null;
         _rustHost.Clear();
         _rustHost.Visibility = Visibility.Collapsed;
-        HeaderLine.Opacity = StripViewport.Opacity = 1;
-        HeaderLine.IsHitTestVisible = StripViewport.IsHitTestVisible = true;
+        _rustLife?.Cancel();
+        _rustLife = null;
+        _rustPictures.Clear();
+        HeaderLine.Opacity = StripViewport.Opacity = Releases.Opacity = StateArea.Opacity = 1;
+        HeaderLine.IsHitTestVisible = StripViewport.IsHitTestVisible = Releases.IsHitTestVisible = StateArea.IsHitTestVisible = true;
         if (hadFocus && _active) SelectedPill.Focus(FocusState.Programmatic);
     }
 
@@ -206,12 +220,113 @@ public sealed partial class CalendarPage
         }
     }
 
-    /// <summary>Focus on the Rust header at <paramref name="at"/>, when it is open.</summary>
-    private bool FocusRust(int at)
+    /// <summary>The selected day as the XAML page shows it now: its cards (with the art each one has so far), the loading
+    /// tiles, the empty day or the error.</summary>
+    private void SendRustDay()
+    {
+        if (_rust is not { } rust) return;
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteString("key", $"{_selectedDay:O}|{_filter}");
+            var state = StateArea.Visibility != Visibility.Visible ? "cards"
+                : LoadError.Visibility == Visibility.Visible ? "error"
+                : EmptyDay.Visibility == Visibility.Visible ? "empty" : "loading";
+            json.WriteString("state", state);
+            if (state == "empty")
+            {
+                var parts = CalendarLocale.Empty(UiCulture).Split("{date}", StringSplitOptions.None);
+                json.WriteStartArray("empty");
+                json.WriteStringValue(parts[0]);
+                json.WriteStringValue(CalendarLocale.FullDate(_selectedDay, UiCulture));
+                json.WriteStringValue(parts.Length > 1 ? parts[1] : string.Empty);
+                json.WriteEndArray();
+            }
+            json.WriteString("error", ErrorLabel.Text);
+            json.WriteString("retry", RetryButton.Content as string ?? string.Empty);
+            json.WriteStartArray("cards");
+            if (state == "cards")
+                foreach (var card in _cards)
+                {
+                    json.WriteStartObject();
+                    json.WriteString("id", card.Key);
+                    json.WriteString("title", card.Title);
+                    json.WriteString("caption", card.Subtitle);
+                    json.WriteString("name", string.IsNullOrEmpty(card.Subtitle) ? card.Title : card.Title + ", " + card.Subtitle);
+                    json.WriteStartObject("art");
+                    switch (card.CalendarArtPending ? null : card.CalendarArt)
+                    {
+                        case { Kind: CalendarArtwork.ArtKind.Still or CalendarArtwork.ArtKind.Wide } art:
+                            json.WriteString("kind", "cover");
+                            json.WriteString("key", RustKey(art.Url));
+                            break;
+                        case { Kind: CalendarArtwork.ArtKind.Poster } art:
+                            json.WriteString("kind", "poster");
+                            json.WriteString("key", RustKey(art.Url));
+                            break;
+                        case { Kind: CalendarArtwork.ArtKind.Logo } art:
+                            json.WriteString("kind", "title");
+                            json.WriteString("logo", RustKey(art.Url));
+                            if (art.PosterUrl is { } poster) json.WriteString("background", RustKey(poster));
+                            break;
+                        default:
+                            json.WriteString("kind", "none");
+                            break;
+                    }
+                    json.WriteEndObject();
+                    json.WriteEndObject();
+                }
+            json.WriteEndArray();
+            json.WriteStartObject("places");
+            json.WriteNumber("top", Tokens.CalendarGridTop);
+            json.WriteStartArray("lefts");
+            foreach (var left in Tokens.Wide.LeftPositions) json.WriteNumberValue(left);
+            json.WriteEndArray();
+            json.WriteStartArray("card");
+            json.WriteNumberValue(Tokens.Wide.Width);
+            json.WriteNumberValue(Tokens.Wide.Height);
+            json.WriteNumberValue(Tokens.CardRadius);
+            json.WriteEndArray();
+            json.WriteNumber("pitch", Tokens.CalendarGridPitch);
+            json.WriteStartArray("area");
+            json.WriteNumberValue(Tokens.CalendarGridTop);
+            json.WriteNumberValue(Tokens.SafeBottom);
+            json.WriteEndArray();
+            json.WriteNumber("icon", Tokens.CalendarEmptyIconSize);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        rust.SetCalendarDay(Encoding.UTF8.GetString(stream.ToArray()));
+
+        string RustKey(Uri uri)
+        {
+            _rustPictures[uri.AbsoluteUri] = uri;
+            return uri.AbsoluteUri;
+        }
+    }
+
+    /// <summary>A picture through the artwork cache; null when it can't be had.</summary>
+    private async Task DeliverRustPictureAsync(DebugRustUi rust, string key, CancellationToken cancellation)
+    {
+        string? path = null;
+        try
+        {
+            if (_rustPictures.GetValueOrDefault(key) is { } uri) path = await Artwork.CachedFileAsync(uri);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust calendar picture", ex);
+        }
+        if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.CalendarPicture(key, path);
+    }
+
+    /// <summary>Focus on the Rust page at <paramref name="at"/> (on the day: card <paramref name="card"/>), when it is open.</summary>
+    private bool FocusRust(int at, int card = 0)
     {
         if (_rust is not { } rust || _rustHost is not { } host) return false;
         _rustAt = at;
-        rust.FocusCalendar(at);
+        rust.FocusCalendar(at, card);
         FocusRetry.Until(host, () => !_active || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
         return true;
     }
@@ -231,14 +346,28 @@ public sealed partial class CalendarPage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.CalendarEventKind kind, int first, string text)
+    private void OnRustEvent(DebugRustUi.CalendarEventKind kind, int first, int second, string text)
     {
-        if (!_active || _rust is null) return;
+        if (!_active || _rust is not { } rust) return;
         switch (kind)
         {
             case DebugRustUi.CalendarEventKind.Focus:
                 _rustAt = first;
-                _rustHost?.FocusChanged(-1, text);
+                _rustHost?.FocusChanged(second, text);
+                if (first == RustGrid && second >= 0 && second < _cards.Count)
+                    _memory.RememberRail(CalendarFocus.DayZone(_selectedDay), _cards[second].Key, second,
+                        second % _grid.Columns, _grid.Slots, focused: true);
+                break;
+            case DebugRustUi.CalendarEventKind.Open:
+                if (first >= 0 && first < _cards.Count) OpenRelease(_cards[first]);
+                break;
+            case DebugRustUi.CalendarEventKind.Retry:
+                OnRetry(this, new RoutedEventArgs());
+                break;
+            case DebugRustUi.CalendarEventKind.WantPictures:
+                using (var keys = JsonDocument.Parse(text))
+                    foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
+                        _ = DeliverRustPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
                 break;
             case DebugRustUi.CalendarEventKind.Chosen:
                 // The XAML button's own Click: the picker or the filter menu opens, anchored on the invisible button.

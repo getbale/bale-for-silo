@@ -283,6 +283,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
 
     private void FocusDayGrid()
     {
+#if DEBUG_SERVER
+        if (FocusRust(RustGrid)) return;
+#endif
         if (_grid.Count > 0) _grid.FocusAt(0);
         else if (LoadError.Visibility == Visibility.Visible && StateArea.Visibility == Visibility.Visible)
             RetryButton.Focus(FocusState.Programmatic);
@@ -313,6 +316,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
                 Tokens.CardRadius, bottom: Tokens.SafeBottom - Tokens.CalendarGridTop));
         LoadError.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
         EmptyDay.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+#if DEBUG_SERVER
+        SendRustDay();
+#endif
     }
 
     private void ShowReleases(IReadOnlyList<CalendarItem> items, CalendarArtwork artwork,
@@ -402,6 +408,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         if (_returnId is null) return;
         var index = _memory.ResolveRail(CalendarFocus.DayZone(_selectedDay), _cards.Select(card => card.Key).ToArray(), _grid.Slots)?.Index;
         _returnId = null;
+#if DEBUG_SERVER
+        if (index is { } card && _cards.Count > 0 && FocusRust(RustGrid, card)) return;
+#endif
         if (index is { } target && _grid.Count > 0) _grid.FocusAt(target, animate: false);
         else FocusContent();
     }

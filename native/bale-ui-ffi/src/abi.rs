@@ -29,6 +29,9 @@ use ui::win::calendar::{
     self, CalendarView, Content as CalendarContent, Day as CalendarDay, Event as CalendarEvent,
     Places as CalendarPlaces,
 };
+use ui::win::calendar_day::{
+    Art as ReleaseArt, Body as DayBody, Day as CalendarDayContent, Places as DayPlaces, Release,
+};
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
     Section as DetailSection, SectionCard, SectionShape, State as DetailState, TitleArtKeys,
@@ -68,7 +71,7 @@ use windows_numerics::Vector3;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 21;
+const ABI_VERSION: u32 = 22;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -2056,10 +2059,12 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Calendar {
-        let (at, name, memory, gpu) = calendar::with("stats", |view| {
+        let (at, card, name, day, memory, gpu) = calendar::with("stats", |view| {
             Ok((
                 view.at(),
+                view.focused_card(),
                 view.focus_name(),
+                view.day_stats(),
                 view.memory(),
                 view.gpu_memory()?,
             ))
@@ -2067,7 +2072,12 @@ fn page_stats(open: &Open) -> Option<Value> {
         return Some(json!({
             "kind": "calendar",
             "focus": calendar_at_name(at),
+            "focus_card": card,
             "focus_name": name,
+            "day_state": day.0,
+            "day_cards": day.1,
+            "cards_made": day.2,
+            "pictures_shown": day.3,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
@@ -3722,6 +3732,7 @@ fn calendar_at_name(at: CalendarAt) -> &'static str {
         CalendarAt::Month => "month",
         CalendarAt::Filter => "filter",
         CalendarAt::Strip => "strip",
+        CalendarAt::Grid => "grid",
     }
 }
 
@@ -3730,13 +3741,16 @@ fn calendar_at_index(at: CalendarAt) -> i32 {
         CalendarAt::Month => 0,
         CalendarAt::Filter => 1,
         CalendarAt::Strip => 2,
+        CalendarAt::Grid => 3,
     }
 }
 
 /// Opens the Calendar's header (ui-pages.md B.2 item 6; ABI 21) in `container`: the month button, the filter and the
 /// day strip. It shows nothing until `bale_ui_calendar_set`. `events(kind, first, second, text, length)` on the UI
 /// thread: 1 chosen (`first` 0 the month button, 1 the filter); 2 a day step (`first` -1 or 1); 3 focus (`first` 0
-/// month, 1 filter, 2 strip; `text` its name); 4 the grid entered (Down or Select on the strip).
+/// month, 1 filter, 2 strip, 3 the day; `second` the focused card or -1; `text` its name); 4 the grid entered (Down or
+/// Select on the strip); 5 a release opened (`first` its index, `text` its id); 6 Retry; 7 the pictures wanted
+/// (`text` a JSON array of keys; answer each with `bale_ui_calendar_picture`). ABI 22 adds the day.
 ///
 /// # Safety
 /// As `bale_ui_open`; `events` stays callable until the page is closed.
@@ -3786,13 +3800,17 @@ fn deliver_calendar(handle: u64, events: Events, event: CalendarEvent) {
     if !open {
         return;
     }
-    let (kind, first, text) = match event {
-        CalendarEvent::Chosen(at) => (1, calendar_at_index(at), String::new()),
-        CalendarEvent::Step(days) => (2, days, String::new()),
-        CalendarEvent::Focus(at, name) => (3, calendar_at_index(at), name),
-        CalendarEvent::Enter => (4, -1, String::new()),
+    let int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
+    let (kind, first, second, text) = match event {
+        CalendarEvent::Chosen(at) => (1, calendar_at_index(at), -1, String::new()),
+        CalendarEvent::Step(days) => (2, days, -1, String::new()),
+        CalendarEvent::Focus(at, card, name) => (3, calendar_at_index(at), card, name),
+        CalendarEvent::Enter => (4, -1, -1, String::new()),
+        CalendarEvent::Open(index, id) => (5, int(index), -1, id),
+        CalendarEvent::Retry => (6, -1, -1, String::new()),
+        CalendarEvent::Want(keys) => (7, -1, -1, keys),
     };
-    events(kind, first, -1, text.as_ptr(), text.len());
+    events(kind, first, second, text.as_ptr(), text.len());
 }
 
 fn on_calendar(handle: u64, what: &str, work: impl FnOnce(&mut CalendarView) -> Result<()>) -> i32 {
@@ -3833,16 +3851,135 @@ pub unsafe extern "C" fn bale_ui_calendar_set(
     })
 }
 
-/// Puts focus on the month button (0), the filter (1) or the strip (2).
+/// Puts focus on the month button (0), the filter (1), the strip (2) or the day's card `card` (3; Retry on an error
+/// day). Focus stays where it is when the day has nothing to focus.
 #[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_calendar_focus(handle: u64, at: i32) -> i32 {
+pub extern "C" fn bale_ui_calendar_focus(handle: u64, at: i32, card: i32) -> i32 {
     let at = match at {
         0 => CalendarAt::Month,
         1 => CalendarAt::Filter,
         2 => CalendarAt::Strip,
+        3 => CalendarAt::Grid,
         _ => return E_INVALIDARG,
     };
-    on_calendar(handle, "focus", |view| view.focus(at))
+    let card = usize::try_from(card).unwrap_or(0);
+    on_calendar(handle, "focus", |view| view.focus(at, card))
+}
+
+/// The selected day under the strip (UTF-8 JSON; see `parse_calendar_day`).
+///
+/// # Safety
+/// `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_calendar_day(
+    handle: u64,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(day) = parse_calendar_day(json) else {
+        return E_INVALIDARG;
+    };
+    on_calendar(handle, "calendar day", |view| view.set_day(day))
+}
+
+/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
+///
+/// # Safety
+/// `key` and `path` point to their lengths' bytes; `path` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_calendar_picture(
+    handle: u64,
+    key: *const u8,
+    key_length: usize,
+    path: *const u8,
+    path_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
+    let Some(key) = key else {
+        return E_POINTER;
+    };
+    let path = path.map(std::path::PathBuf::from);
+    on_calendar(handle, "calendar picture", |view| view.picture(key, path))
+}
+
+/// `{"key", "state": "loading"|"empty"|"error"|"cards", "empty": [before, date, after], "error": message, "retry": label,
+/// "cards": [{"id", "title", "caption", "name", "art": {"kind": "none"|"cover"|"poster"|"title", "key", "logo",
+/// "background"}}], "places": {"top", "lefts": [..], "card": [width, height, radius], "pitch", "area": [top, bottom],
+/// "icon"}}`, places in epx.
+fn parse_calendar_day(json: &str) -> Option<CalendarDayContent> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let optional = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::to_owned);
+    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
+    let numbers = |v: &Value, key: &str| -> Option<Vec<f32>> {
+        v.get(key)?
+            .as_array()?
+            .iter()
+            .map(|n| n.as_f64().map(|n| n as f32))
+            .collect()
+    };
+    let body = match value.get("state")?.as_str()? {
+        "loading" => DayBody::Loading,
+        "empty" => {
+            let parts: Vec<String> = value
+                .get("empty")?
+                .as_array()?
+                .iter()
+                .map(|p| p.as_str().unwrap_or("").to_owned())
+                .collect();
+            let [before, date, after] = <[String; 3]>::try_from(parts).ok()?;
+            DayBody::Empty(before, date, after)
+        }
+        "error" => DayBody::Error(string(&value, "error"), string(&value, "retry")),
+        "cards" => DayBody::Cards(
+            value
+                .get("cards")?
+                .as_array()?
+                .iter()
+                .map(|c| {
+                    let art = c.get("art");
+                    let art = match art.and_then(|a| a.get("kind")).and_then(Value::as_str) {
+                        Some("cover") => ReleaseArt::Cover(optional(art?, "key")?),
+                        Some("poster") => ReleaseArt::Poster(optional(art?, "key")?),
+                        Some("title") => ReleaseArt::Title {
+                            logo: optional(art?, "logo")?,
+                            background: optional(art?, "background"),
+                        },
+                        _ => ReleaseArt::None,
+                    };
+                    Some(Release {
+                        id: string(c, "id"),
+                        title: string(c, "title"),
+                        caption: string(c, "caption"),
+                        name: string(c, "name"),
+                        art,
+                    })
+                })
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        _ => return None,
+    };
+    let p = value.get("places")?;
+    let card = numbers(p, "card").filter(|c| c.len() == 3)?;
+    let area = numbers(p, "area").filter(|a| a.len() == 2)?;
+    let lefts = numbers(p, "lefts").filter(|l| !l.is_empty())?;
+    Some(CalendarDayContent {
+        key: string(&value, "key"),
+        body,
+        places: DayPlaces {
+            top: number(p, "top")?,
+            lefts,
+            card: (card[0], card[1], card[2]),
+            pitch: number(p, "pitch")?,
+            area: (area[0], area[1]),
+            icon: number(p, "icon")?,
+        },
+    })
 }
 
 /// `{"month", "filter", "release_ink": ARGB, "days": [{"weekday", "number", "release", "today", "opacity", "name"}],
@@ -3924,5 +4061,40 @@ mod calendar_tests {
         let six = json.replacen(&format!("{day},"), "", 1);
         assert!(parse_calendar(&six).is_none());
         assert!(parse_calendar("{}").is_none());
+    }
+
+    #[test]
+    fn parses_the_calendar_day() {
+        let places = r#""places":{"top":167,"lefts":[120,329,538,747],"card":[201,113,12],"pitch":161,"area":[167,489],"icon":24}"#;
+        let cards = format!(
+            r#"{{"key":"2026-12-12","state":"cards","cards":[{{"id":"a","title":"T","caption":"S01E01","name":"T","art":{{"kind":"title","logo":"l","background":"p"}}}},{{"id":"b","title":"U","caption":"","name":"U","art":{{"kind":"none"}}}}],{places}}}"#
+        );
+        let day = parse_calendar_day(&cards).expect("cards");
+        let DayBody::Cards(list) = &day.body else {
+            panic!("cards")
+        };
+        assert_eq!(list.len(), 2);
+        assert_eq!(
+            list[0].art,
+            ReleaseArt::Title {
+                logo: "l".into(),
+                background: Some("p".into())
+            }
+        );
+        assert_eq!(day.places.lefts.len(), 4);
+        let empty = format!(
+            r#"{{"key":"d","state":"empty","empty":["Nothing scheduled for ","Saturday, December 12","."],{places}}}"#
+        );
+        assert!(matches!(
+            parse_calendar_day(&empty).expect("empty").body,
+            DayBody::Empty(..)
+        ));
+        let error =
+            format!(r#"{{"key":"d","state":"error","error":"Failed","retry":"Retry",{places}}}"#);
+        assert!(matches!(
+            parse_calendar_day(&error).expect("error").body,
+            DayBody::Error(..)
+        ));
+        assert!(parse_calendar_day(r#"{"state":"what"}"#).is_none());
     }
 }

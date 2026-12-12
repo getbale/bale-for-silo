@@ -143,7 +143,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-player  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-player?mode=on|off  the player's on-screen controls drawn by native/bale-ui (video, pipeline, subtitles, stats and all actions stay C#); kept across starts, off by default
 ///   GET  /rust-calendar  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-calendar?mode=on|off  the Calendar's header (month button, filter, day strip) drawn by native/bale-ui (grid, picker, filter menu and all actions stay C#); kept across starts, off by default
+///   POST /rust-calendar?mode=on|off  the Calendar's header and day grid drawn by native/bale-ui (picker, filter menu, data and all actions stay C#); kept across starts, off by default
 ///   GET  /rust-profile-editor  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-profile-editor?mode=on|off  New/Edit profile and Choose a picture drawn by native/bale-ui (the page keeps its logic, name box, picture, panels and dialogs); kept across starts, off by default
 ///   GET  /rust-signin     the switch, bale_ui's measurements (JSON), app memory and handles
