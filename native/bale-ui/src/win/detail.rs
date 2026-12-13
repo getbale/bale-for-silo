@@ -2093,7 +2093,7 @@ fn facts_block(
 const FACT_HAIRLINE: u32 = 0x1FFF_FFFF;
 
 /// A cast card (ui-layout-gen.py `movie`): the circle, then the name (body, semibold) and the role (caption, quaternary) centred
-/// on the photo, each at most the poster slot's width, one line each.
+/// on the photo, each at most the poster slot's width, one line each; with no role the name may take two lines.
 fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) -> Result<CastCard> {
     let px = |epx: f32| (epx * scale).round();
     let cast = layout.cast;
@@ -2118,16 +2118,30 @@ fn cast_card(gfx: &Graphics, layout: &Layout, scale: f32, card: &SectionCard) ->
         drawn.place(((side - advance) / 2.0).round(), top)
     };
     // B.1 (decisions #26): the name semibold, the role regular.
-    let name_text = line(
+    let mut name_text = line(
         &card.face.title,
         Font::Semibold,
         layout.body.size,
         layout.body.line,
         color::PRIMARY,
     );
-    let name = gfx.text(&name_text)?;
+    // No role: the name may wrap into the role's line, two lines then "…", each centred (B.2 item 2, owner 12-12).
+    if card.role.is_empty() {
+        name_text.max_lines = 2;
+    }
+    let wraps = card.role.is_empty() && gfx.text_height(&name_text)? > name_text.line;
+    let name = if wraps {
+        gfx.text_centered(&name_text)?
+    } else {
+        gfx.text(&name_text)?
+    };
     let name_top = side + px(layout.gap_s);
-    centred(&name, &name_text, name_top)?;
+    if wraps {
+        let drawn_width = name.visual.Size()?.X - 2.0 * name.inset as f32;
+        name.place(((side - drawn_width) / 2.0).round(), name_top)?;
+    } else {
+        centred(&name, &name_text, name_top)?;
+    }
     name.visual.SetOpacity(color::TERTIARY_OPACITY)?;
     visual.Children()?.InsertAtTop(&name.visual)?;
     let role_text = line(

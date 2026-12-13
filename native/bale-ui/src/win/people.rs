@@ -172,7 +172,7 @@ impl PeopleRow {
                 0.0,
                 art_y,
                 layout.platform.width,
-                cast.height + layout.gap_s + layout.body.line,
+                cast.height + layout.gap_s + layout.body.line + layout.caption.line,
             ),
         ));
         for (index, card) in self.cards.iter().enumerate().skip(first) {
@@ -219,7 +219,7 @@ impl PeopleRow {
     }
 }
 
-/// Detail's cast card without the role: the circle (the panel fill, and the contact mark while there is no photo),
+/// Detail's cast card without the role (its name may take the role's line): the circle (the panel fill, and the contact mark while there is no photo),
 /// and the name centred under it in the poster slot's width.
 fn person_card(
     gfx: &Graphics,
@@ -253,13 +253,24 @@ fn person_card(
         line: px(layout.body.line),
         color: color::PRIMARY,
         max_width: slot,
-        max_lines: 1,
+        // No role line here: the name may wrap into its room, two lines then "…" (B.2 item 2, owner 12-12).
+        max_lines: 2,
         spacing: 0.0,
     };
-    let name = gfx.text(&text)?;
-    // Centred on the photo by its typeset advance (a cut line by its drawn width), as Detail's cast names.
+    let wraps = gfx.text_height(&text)? > text.line;
+    let name = if wraps {
+        gfx.text_centered(&text)?
+    } else {
+        gfx.text(&text)?
+    };
+    // Centred on the photo by its typeset advance (a cut or wrapped name by its drawn width, its lines each
+    // centred), as Detail's cast names.
     let drawn_width = name.visual.Size()?.X - 2.0 * name.inset as f32;
-    let advance = gfx.advance(&text)?.min(drawn_width);
+    let advance = if wraps {
+        drawn_width
+    } else {
+        gfx.advance(&text)?.min(drawn_width)
+    };
     name.place(((side - advance) / 2.0).round(), side + px(layout.gap_s))?;
     name.visual.SetOpacity(color::TERTIARY_OPACITY)?;
     visual.Children()?.InsertAtTop(&name.visual)?;
