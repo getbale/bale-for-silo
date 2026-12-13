@@ -105,6 +105,39 @@ switch (command)
         return 0;
     }
 
+    case "setting":
+    {
+        // Development only: set or clear one Silo setting at profile scope (Bale Test unless BALE_PROFILE names another).
+        // bale-cli setting <key> <json-value|clear>, e.g. setting ui.title_art false
+        if (args.Length != 3) return Usage();
+        using var client = await CliSession.ResumeAsync(identity, cts.Token);
+        if (client is null) { Console.Error.WriteLine("Not signed in."); return 1; }
+        var profileName = Environment.GetEnvironmentVariable("BALE_PROFILE") is { Length: > 0 } named ? named : "Bale Test";
+        var profile = (await client.GetProfilesAsync(cts.Token)).FirstOrDefault(p => p.Name == profileName);
+        if (profile?.Id is null) { Console.Error.WriteLine($"No profile named {profileName}."); return 1; }
+        client.UseProfile(profile.Id);
+        var item = client.Api.Api.V2.Settings.Values[args[1]];
+        if (args[2] == "clear")
+        {
+            await item.DeleteAsync(c => c.QueryParameters.Scope = Bale.Core.Api.Api.V2.Settings.Values.Item.DeleteScopeQueryParameterType.Profile, cts.Token);
+            Console.WriteLine($"{args[1]} cleared for {profileName}");
+            return 0;
+        }
+        using var parsed = JsonDocument.Parse(args[2]);
+        Microsoft.Kiota.Abstractions.Serialization.UntypedNode value = parsed.RootElement.ValueKind switch
+        {
+            JsonValueKind.True => new Microsoft.Kiota.Abstractions.Serialization.UntypedBoolean(true),
+            JsonValueKind.False => new Microsoft.Kiota.Abstractions.Serialization.UntypedBoolean(false),
+            JsonValueKind.String => new Microsoft.Kiota.Abstractions.Serialization.UntypedString(parsed.RootElement.GetString()),
+            JsonValueKind.Number => new Microsoft.Kiota.Abstractions.Serialization.UntypedDouble(parsed.RootElement.GetDouble()),
+            _ => throw new ArgumentException("value must be true, false, a number or a JSON string"),
+        };
+        _ = await item.PutAsync(new Bale.Core.Api.Models.SettingValueWrite { Value = value },
+            c => c.QueryParameters.Scope = Bale.Core.Api.Api.V2.Settings.Values.Item.PutScopeQueryParameterType.Profile, cts.Token);
+        Console.WriteLine($"{args[1]} set for {profileName}");
+        return 0;
+    }
+
     case "play-plan":
     {
         if (args.Length < 2) return Usage();
@@ -384,7 +417,7 @@ catch (Bale.Core.Api.Models.Problem problem)
 
 static int Usage()
 {
-    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|logout>");
+    Console.Error.WriteLine("usage: bale-cli <capability|pair-test|login> <server> | <profiles|home [--json] [--for-you]|detail <id>|search <query>|overlays|library-collections|library-containers|play-plan <id> [Bale Test] [--file <fileId>] [--subtitle <index|-1>] [--av1-max-height <1080|2160>] [--hdr10] [--fallback-claims] [--delivery auto|hls|remux] [--start <seconds>] [--reanchor <seconds>] [--inspect-hls] [--url-file <path>] [--save-head <path> <MiB>] [--save-range <path> <offset> <bytes>] [--hold <seconds>]|setting <key> <json-value|clear>|logout>");
     return 2;
 }
 
