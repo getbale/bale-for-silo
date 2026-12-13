@@ -33,7 +33,10 @@ public class EpisodeRailArtworkTests
         var art = Episode.RailArtwork(Series, true, EpisodeImagePreference.HideUnwatched);
 
         Assert.Equal(new CalendarArtwork.CardArt(Logo, CalendarArtwork.ArtKind.Logo, Poster, Wide), art);
-        Assert.Null(Episode.RailArtwork(Series, false, EpisodeImagePreference.HideUnwatched));
+        Assert.Equal(new CalendarArtwork.CardArt(Wide, CalendarArtwork.ArtKind.BlurredWide, null, Wide),
+            Episode.RailArtwork(Series, false, EpisodeImagePreference.HideUnwatched));
+        Assert.Null(Episode.RailArtwork(Series with { EpisodeRailBackdropUrl = null }, false,
+            EpisodeImagePreference.HideUnwatched));
     }
 
     [Fact]

@@ -10,7 +10,9 @@ namespace Bale.Core.Browse;
 /// <summary>Artwork for one server and viewer session. Retain URLs and watch flags only.</summary>
 public sealed class CalendarArtwork
 {
-    public enum ArtKind { Still, Wide, Poster, Logo }
+    /// <summary>A card's art. <see cref="ArtKind.BlurredWide"/>: the series' wide art blurred and dimmed with no logo (an
+    /// episode without a still when title art is off; ui-components "Wide card art"), its Url the wide art.</summary>
+    public enum ArtKind { Still, Wide, Poster, Logo, BlurredWide }
 
     public readonly record struct CardArt(Uri Url, ArtKind Kind, Uri? PosterUrl = null, Uri? WideBackgroundUrl = null);
 

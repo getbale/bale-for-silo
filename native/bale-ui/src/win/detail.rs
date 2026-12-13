@@ -1364,7 +1364,8 @@ impl DetailView {
                 let art = card.title_art.as_ref().filter(|_| card.picture.is_none());
                 let keys = card.picture.iter().chain(
                     art.into_iter()
-                        .flat_map(|art| std::iter::once(&art.logo).chain(&art.background)),
+                        .flat_map(|art| std::iter::once(&art.logo).chain(&art.background))
+                        .filter(|key| !key.is_empty()),
                 );
                 for key in keys {
                     if !wanted.contains(key) {
@@ -1434,8 +1435,14 @@ impl DetailView {
                     self.loader.request(&path, size, Fit::Centre, priority)
                 } else if let Some(art) = &entry.title_art {
                     // Both files settled (a background that could not be had leaves the rest fill).
-                    let Some(Some(logo)) = self.files.get(&art.logo) else {
-                        continue;
+                    // An empty logo key: title art off, the background alone.
+                    let logo = if art.logo.is_empty() {
+                        None
+                    } else {
+                        let Some(Some(logo)) = self.files.get(&art.logo) else {
+                            continue;
+                        };
+                        Some(logo.as_path())
                     };
                     let background = match &art.background {
                         None => None,

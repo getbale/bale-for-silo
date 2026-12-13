@@ -42,7 +42,7 @@ pub fn logo_box(look: &TitleArtLook, width: usize, height: usize) -> (u32, u32) 
 /// card's rest fill shows through), and `logo` (fitted inside its box) centred over it under its shadow.
 pub fn title_art(
     background: Option<Image>,
-    logo: &Image,
+    logo: Option<&Image>,
     (width, height): (usize, usize),
     look: &TitleArtLook,
 ) -> Image {
@@ -53,6 +53,10 @@ pub fn title_art(
             art
         }
         _ => Image::clear(width, height),
+    };
+    // No logo (title art off): the blurred, dimmed background alone.
+    let Some(logo) = logo else {
+        return card;
     };
     let x = (width as isize - logo.width as isize) / 2;
     let y = (height as isize - logo.height as isize) / 2;
@@ -241,7 +245,7 @@ mod tests {
     fn the_background_is_dimmed_to_its_brightness() {
         let card = title_art(
             Some(filled(100, 50, [200, 200, 200, 255])),
-            &Image::clear(1, 1),
+            Some(&Image::clear(1, 1)),
             (100, 50),
             &LOOK,
         );
@@ -251,7 +255,7 @@ mod tests {
     #[test]
     fn the_logo_is_centred_under_a_soft_shadow_and_without_art_the_rest_is_clear() {
         let logo = filled(20, 10, [255, 255, 255, 255]);
-        let card = title_art(None, &logo, (100, 50), &LOOK);
+        let card = title_art(None, Some(&logo), (100, 50), &LOOK);
         let px = |x: usize, y: usize| &card.data[(y * 100 + x) * 4..(y * 100 + x) * 4 + 4];
         // The logo covers (40..60, 20..30), opaque white.
         assert_eq!(px(40, 20), &[255; 4]);
@@ -261,6 +265,17 @@ mod tests {
         assert!(edge[3] > 0 && edge[3] <= 128 && edge[..3] == [0, 0, 0]);
         assert_eq!(px(0, 0), &[0; 4]);
         assert_eq!(logo_box(&LOOK, 100, 50), (70, 30));
+    }
+
+    #[test]
+    fn without_a_logo_the_background_is_blurred_and_dimmed_alone() {
+        let card = title_art(
+            Some(filled(100, 50, [200, 200, 200, 255])),
+            None,
+            (100, 50),
+            &LOOK,
+        );
+        assert!(card.data.chunks(4).all(|p| p == [80, 80, 80, 255]));
     }
 
     #[test]

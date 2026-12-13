@@ -574,7 +574,7 @@ impl DayGrid {
                     };
                     self.loader.request_title_art(
                         background,
-                        logo,
+                        Some(logo),
                         size,
                         title_art_look(layout, scale),
                         priority,

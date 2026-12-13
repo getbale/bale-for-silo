@@ -205,8 +205,15 @@ public sealed record EpisodeCard(
         if (StillUrl is { } still && (preference != EpisodeImagePreference.HideUnwatched || started))
             return new(still, CalendarArtwork.ArtKind.Still);
 
-        return showTitleArt && series?.LogoUrl is { } logo
-            ? new(logo, CalendarArtwork.ArtKind.Logo, series.SeriesPosterUrl, series.EpisodeRailBackdropUrl)
+        if (showTitleArt)
+        {
+            return series?.LogoUrl is { } logo
+                ? new(logo, CalendarArtwork.ArtKind.Logo, series.SeriesPosterUrl, series.EpisodeRailBackdropUrl)
+                : null;
+        }
+        // Title art off (owner 12-12): step 2 without the logo, the wide art blurred and dimmed; none, the empty card.
+        return series?.EpisodeRailBackdropUrl is { } wide
+            ? new(wide, CalendarArtwork.ArtKind.BlurredWide, null, wide)
             : null;
     }
 

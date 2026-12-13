@@ -157,7 +157,8 @@ public static class RustDetailItems
     /// <summary>
     /// The episode rail (PM-Series-3): the loaded seasons' episodes back to back, each card's caption as DetailPage's
     /// LayoutV2 EpisodeView ("3  Title", "3–4  Title" for a folded file), its art the still (EpisodeCard.RailArtwork's
-    /// spoiler rule), else title art (the series' logo over its blurred wide art or poster), else the series' wide art.
+    /// spoiler rule), else title art (the series' logo over its blurred wide art or poster), else the series' wide art; with
+    /// title art off, that wide art blurred and dimmed with no logo, else the empty card.
     /// </summary>
     public static RustDetailSection Episodes(IReadOnlyList<RustSeasonTab> tabs, IReadOnlyList<(int Season, EpisodeCard Episode)> episodes,
         int selected, int? remember, ItemDetail series, bool showTitleArt, EpisodeImagePreference images)
@@ -172,8 +173,10 @@ public static class RustDetailItems
             var picture = art switch
             {
                 { Kind: CalendarArtwork.ArtKind.Still } still => still.Url,
-                { Kind: CalendarArtwork.ArtKind.Logo } => null,
-                _ => series.EpisodeRailBackdropUrl,
+                { Kind: CalendarArtwork.ArtKind.Logo or CalendarArtwork.ArtKind.BlurredWide } => null,
+                // Title art on but no logo: the series' wide art as before; title art off without wide art: empty.
+                null when showTitleArt => series.EpisodeRailBackdropUrl,
+                _ => null,
             };
             return new RustGridItem(episode.ContentId, caption, caption, picture?.ToString(), episode.Progress, episode.Played, null,
                 Array.Empty<RustGridBadge>());
@@ -191,11 +194,15 @@ public static class RustDetailItems
 
     /// <summary>
     /// Steps 2–4 of the episode rail's art: the logo over the series' wide art, else over its poster, else on the rest
-    /// fill; null for a still or no title art.
+    /// fill; with title art off, the wide art blurred and dimmed with no logo (Logo empty); null for a still or none.
     /// </summary>
-    internal static RustTitleArt? TitleArt(CalendarArtwork.CardArt? art) => art is { Kind: CalendarArtwork.ArtKind.Logo } logo
-        ? new(logo.Url.ToString(), (logo.WideBackgroundUrl ?? logo.PosterUrl)?.ToString())
-        : null;
+    internal static RustTitleArt? TitleArt(CalendarArtwork.CardArt? art) => art switch
+    {
+        { Kind: CalendarArtwork.ArtKind.Logo } logo => new(logo.Url.ToString(), (logo.WideBackgroundUrl ?? logo.PosterUrl)?.ToString()),
+        // No logo ("" for none): the wide art alone, blurred and dimmed as under a logo.
+        { Kind: CalendarArtwork.ArtKind.BlurredWide } wide => new(string.Empty, wide.Url.ToString()),
+        _ => null,
+    };
 
     private static string Count(int count) => count.ToString(System.Globalization.CultureInfo.CurrentCulture);
 

@@ -113,17 +113,17 @@ impl Loader {
     }
 
     /// Asks for a title-art card `width` x `height`: `logo` centred over `background` (blurred and dimmed), or over
-    /// nothing, as `look` says.
+    /// nothing, as `look` says; no logo, the background alone.
     pub fn request_title_art(
         &mut self,
         background: Option<&Path>,
-        logo: &Path,
+        logo: Option<&Path>,
         (width, height): (u32, u32),
         look: TitleArtLook,
         priority: u32,
     ) -> u64 {
         let job = Job {
-            path: logo.to_owned(),
+            path: logo.map(Path::to_owned).unwrap_or_default(),
             width,
             height,
             fit: Fit::Inside,
@@ -256,13 +256,18 @@ fn title_art(
     let background = background
         .and_then(|path| load(factory, path, (job.width, job.height), Fit::Centre).ok())
         .map(image);
-    let logo = image(load(
-        factory,
-        &job.path,
-        logo_box(look, width, height),
-        Fit::Inside,
-    )?);
-    let card = art::title_art(background, &logo, (width, height), look);
+    // An empty path: no logo, the background alone (title art off).
+    let logo = if job.path.as_os_str().is_empty() {
+        None
+    } else {
+        Some(image(load(
+            factory,
+            &job.path,
+            logo_box(look, width, height),
+            Fit::Inside,
+        )?))
+    };
+    let card = art::title_art(background, logo.as_ref(), (width, height), look);
     Ok(Pixels {
         width: job.width,
         height: job.height,

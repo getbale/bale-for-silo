@@ -44,7 +44,8 @@ public sealed partial class WideCardArt : UserControl
         var logo = GetLogoUrl(surface);
         var wide = GetWideUrl(surface);
         var logoOnly = GetLogoOnly(surface);
-        if (logo is null && (poster is null || logoOnly))
+        // A logo-only card with wide art and no logo: the wide art alone, blurred and dimmed (title art off).
+        if (logo is null && (poster is null || logoOnly) && !(logoOnly && wide is not null))
         {
             if (view is not null) surface.Children.Remove(view);
             return;
@@ -134,7 +135,7 @@ public sealed partial class WideCardArt : UserControl
         ClearSource(_right);
         ClearSource(_cover);
         ClearSource(_logo);
-        if (!_loaded || (_url is null && _logoUrl is null) || ActualWidth <= 0 || ActualHeight <= 0) return;
+        if (!_loaded || (_url is null && _logoUrl is null && !(_logoOnly && _wideUrl is not null)) || ActualWidth <= 0 || ActualHeight <= 0) return;
 
         var request = new CancellationTokenSource();
         _request = request;
@@ -190,6 +191,11 @@ public sealed partial class WideCardArt : UserControl
                 return;
             }
 
+            if (logo is null && logoOnly && wide is not null)
+            {
+                await LoadCoverAsync(wide, width, height, scale, cancellation);
+                return;
+            }
             if (logoOnly || url is null || cancellation.IsCancellationRequested) return;
             var art = await Task.Run(() => DecodeAsync(url, width, height, scale, cancellation), cancellation);
             if (art is null) return;

@@ -164,10 +164,13 @@ public class RustDetailItemsTests
 
         Assert.Equal(poster.ToString(), Rail(series with { EpisodeRailBackdropUrl = null }).TitleArt[0]?.Background);
         Assert.Null(Rail(series with { EpisodeRailBackdropUrl = null, SeriesPosterUrl = null }).TitleArt[0]?.Background);
-        // Title art off: no logo card, the series' wide art as before.
+        // Title art off (owner 12-12): no logo, the wide art blurred and dimmed; no wide art, the empty card.
         var off = Rail(series, titleArt: false);
-        Assert.Null(off.TitleArt[0]);
-        Assert.Equal(wide.ToString(), off.Cards[0].Picture);
+        Assert.Null(off.Cards[0].Picture);
+        Assert.Equal(new RustTitleArt(string.Empty, wide.ToString()), off.TitleArt[0]);
+        var bare = Rail(series with { EpisodeRailBackdropUrl = null }, titleArt: false);
+        Assert.Null(bare.Cards[0].Picture);
+        Assert.Null(bare.TitleArt[0]);
     }
 
     [Fact]
