@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `86ea009226ea` | 2026-12-12 |
-| silo-apple | `e283572d7d34` | 2026-12-12 |
-| silo-server | `54a6b450a6b9` | 2026-12-12 |
-| silo-roku | `517d9ed856ad` | 2026-12-12 |
+| silo-android | `0d28ea222f0a` | 2026-12-13 |
+| silo-apple | `7c584b523570` | 2026-12-13 |
+| silo-server | `db2ac8d8ba16` | 2026-12-13 |
+| silo-roku | `c3223d5bcb01` | 2026-12-13 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -363,6 +363,48 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   a transcode now reads as `stream.url` and remounts; and `LogRedaction` masks only `st=` query values.
 
 ## Reviews
+
+### 2026-12-13
+
+No act items. The server's alternate-version fallback now also skips versions whose audio an account may not
+convert (`audio_transcoding_disabled`), which Bale gets without a change; Android TV gains an opt-in app-packed
+TrueHD/DTS-HD passthrough for Fire OS; tvOS pins AetherEngine 7.82.0 with subtitle fixes. Contract changes are
+admin-only (library `providers` on create, `library_id` on item metadata refresh, a 409, break-glass descriptions).
+
+#### silo-android (`86ea009226ea..0d28ea222f0a`, 3 commits, 1 later, 2 none)
+
+- `ba99870ef` later (held): Direct HD Audio Passthrough (Android TV setting, per profile, off by default): the app packs
+  TrueHD (MAT), DTS and DTS-HD into IEC 61937 itself because Fire OS's HAL silently converts them, and claims them
+  only while HDMI owns the route (DTS only when the receiver decodes it; 48 kHz family only). Reason is a Fire OS HAL
+  trade-off, not binding for Xbox; Bale claims no encoded passthrough.
+- None for Bale: `0d28ea222` (decode Dolby audio to PCM when the HDMI sink can't bitstream it; Bale decodes AC-3/E-AC-3
+  in Media Foundation and claims no passthrough), `ea88fac2f` (agent docs).
+
+#### silo-apple (`e283572d7d34..7c584b523570`, 5 commits, 1 later, 4 none)
+
+- `2392deb2` later (check): AetherEngine pinned to 7.82.0 (Silo-Server/AetherEngine#34, "subtitle repairs") with
+  FFmpegBuild 4.1.1. Bale follows AetherEngine for playback behaviour: read the engine's subtitle changes since the
+  last pin for anything Bale's subtitle path lacks (the local reference clone is at 7.70.0).
+- None for Bale: `3f84eacb`, `6674adfc`, `ed12daa1` (iPhone/iPad only), `cf7bd9c7` (agent docs).
+
+#### silo-server (`54a6b450a6b9..db2ac8d8ba16`, 12 commits, 1 later, 11 none)
+
+- `61f6703ea` later (check): with video and audio transcoding both off for an account, the planner passes over routes
+  that convert audio (surround bitstream conversion included), refuses a version with no other route with
+  `audio_transcoding_disabled`, and the server's alternate-version fallback finds a version whose audio plays as it
+  is, keeping the selected audio language. Server-side; Bale keys on no refusal reason, so check once on the console
+  with such an account.
+- None for Bale: 11 commits.
+  - Contract changes Bale doesn't use: break-glass sign-in policy (`bf28caf02`, descriptions), library-scoped item
+    metadata refresh and initial library providers (`80b6c9869`).
+  - Server-side, Bale benefits as is: intro markers (`431c94e5a`, `db2ac8d8b`), NFO edits after a match
+    (`0462d07ea`), poster overlay audio codec (`160465c75`), smart collection rules (`fc9476cd0`), Recently Added
+    performance (`8ab17fb6e`).
+  - Push relay retries (`7fc2ead30`), web only (`508cd658c`), agent docs (`411711cd6`).
+
+#### silo-roku (`517d9ed856ad..c3223d5bcb01`, 1 commit, 1 none)
+
+- None for Bale: `c3223d5` (submission rules moved to the README).
 
 ### 2026-12-12
 
