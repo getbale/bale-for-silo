@@ -4,6 +4,7 @@
 //! or last one scrolls by one pitch. The position is a slot number, so it is always the target of a scroll and never
 //! an offset read in the middle of one (behavior-spec SC-3).
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +84,16 @@ impl Rail {
         self.window(2)
     }
 
+    /// Once a slide has settled, release cards outside its final window. The caller
+    /// detaches their visuals and cancels any work still owned by those cards.
+    pub fn evict<T>(&self, cards: &mut BTreeMap<usize, T>) -> Vec<T> {
+        let keep = self.realised();
+        cards
+            .extract_if(.., |column, _| !keep.contains(column))
+            .map(|(_, card)| card)
+            .collect()
+    }
+
     fn window(&self, beyond: usize) -> Range<usize> {
         let start = self.first.saturating_sub(beyond).min(self.count);
         start..(self.first + self.slots + beyond).min(self.count)
@@ -136,6 +147,24 @@ mod tests {
         assert_eq!(rail.realised(), 10..20);
         assert_eq!(Rail::new(8, 3).realised(), 0..3);
         assert_eq!(Rail::new(8, 0).realised(), 0..0);
+    }
+
+    #[test]
+    fn settling_after_retargeted_slides_keeps_only_the_last_window() {
+        let mut rail = Rail::new(4, 100);
+        let mut cards = std::collections::BTreeMap::new();
+        for column in [0, 20, 22, 99, 40] {
+            rail.place(column, 0);
+            for i in rail.realised() {
+                cards.entry(i).or_insert(i);
+            }
+        }
+        let before = cards.len();
+        let evicted = rail.evict(&mut cards);
+        assert_eq!(cards.len() + evicted.len(), before);
+        assert!(evicted.contains(&0) && evicted.contains(&99));
+        assert!(cards.keys().copied().eq(rail.realised()));
+        assert!(rail.evict(&mut cards).is_empty());
     }
 
     #[test]

@@ -278,7 +278,8 @@ pub struct DetailView {
     requests: HashMap<u64, Target>,
     wanted: Vec<String>,
     told: Option<(i32, i32)>,
-    move_batch: Option<CompositionScopedBatch>,
+    // The token lives exactly as long as the current slide, even across page replacement.
+    move_batch: Option<(CompositionScopedBatch, Arc<()>)>,
     rebuilding: bool,
 }
 
@@ -1324,12 +1325,39 @@ impl DetailView {
             }
             Ok(())
         };
+        self.move_batch = None;
         if animate {
-            self.move_batch = Some(motion.batch(start, || {})?);
+            let token = Arc::new(());
+            let current = Arc::downgrade(&token);
+            let batch = motion.batch(start, move || {
+                // A replaced batch can still complete during the next slide.
+                if current.upgrade().is_some() {
+                    with("trim", DetailView::trim_cards);
+                }
+            })?;
+            self.move_batch = Some((batch, token));
             Ok(())
         } else {
-            start()
+            start()?;
+            self.trim_cards()
         }
+    }
+
+    fn trim_cards(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        // Resolve the current section indices after any late row reconciliation.
+        for (&section, view) in &mut scene.views {
+            for card in self.model.rail(section).evict(&mut view.cards) {
+                if let Some(id) = card.request() {
+                    self.loader.cancel(id);
+                    self.requests.remove(&id);
+                }
+                view.strip.Children()?.Remove(card.visual())?;
+            }
+        }
+        Ok(())
     }
 
     fn pulse(&self, section: usize, column: usize) -> Result<()> {
