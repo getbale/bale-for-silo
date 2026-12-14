@@ -2,6 +2,40 @@
 
 use crate::card::Face;
 
+/// The host redelivers the hero files whenever a rail's wanted window changes.
+/// A failed logo stays settled until the hero changes or the scene is rebuilt.
+#[cfg(any(windows, test))]
+#[derive(Default)]
+pub(crate) enum LogoDecode {
+    #[default]
+    Idle,
+    Pending(u64, String),
+    Failed(String),
+}
+
+#[cfg(any(windows, test))]
+impl LogoDecode {
+    pub fn settled_or_pending(&self, key: &str) -> bool {
+        matches!(self,Self::Pending(_,k) | Self::Failed(k) if k == key)
+    }
+
+    pub fn finish(&mut self, id: u64, current: Option<&str>, success: bool) -> bool {
+        if !matches!(self, Self::Pending(request,_) if *request == id) {
+            return false;
+        }
+        let Self::Pending(_, key) = std::mem::take(self) else {
+            return false;
+        };
+        if current != Some(key.as_str()) {
+            return false;
+        }
+        if !success {
+            *self = Self::Failed(key);
+        }
+        true
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SectionShape {
     #[default]
@@ -107,6 +141,22 @@ impl Section {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_logo_settles_once_and_late_completions_cannot_replace_a_new_hero() {
+        let mut logo = LogoDecode::Pending(1, "first".into());
+        assert!(logo.finish(1, Some("first"), false));
+        assert!(matches!(logo, LogoDecode::Failed(_)));
+        assert!(logo.settled_or_pending("first"));
+        assert!(!logo.settled_or_pending("next"));
+        logo = LogoDecode::Pending(2, "next".into());
+        assert!(!logo.finish(1, Some("next"), false));
+        assert!(logo.finish(2, Some("next"), true));
+        assert!(!logo.settled_or_pending("next"));
+        logo = LogoDecode::Pending(3, "old".into());
+        assert!(!logo.finish(3, Some("new"), false));
+        assert!(matches!(logo, LogoDecode::Idle));
+    }
 
     #[test]
     fn late_rows_keep_matching_sections_and_reject_changed_pictures() {

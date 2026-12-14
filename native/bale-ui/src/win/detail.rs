@@ -26,6 +26,7 @@ use super::text::{Font, Text};
 use crate::art::TitleArtLook;
 use crate::card::BadgeStyle;
 use crate::detail::{Detail, Move, Section as ModelSection, Zone};
+use crate::detail_page::LogoDecode;
 pub use crate::detail_page::{SeasonTab, Section, SectionCard, SectionShape, TitleArtKeys};
 use crate::icon::Icon;
 use crate::input::Action;
@@ -256,7 +257,7 @@ struct Scene {
     sweep: Option<windows::UI::Composition::CompositionPropertySet>,
     hero_marks: Vec<Mark>,
     logo_marks: Vec<Mark>,
-    logo_request: Option<(u64, String)>,
+    logo_request: LogoDecode,
     backdrop_request: Option<(u64, String)>,
 }
 
@@ -844,7 +845,7 @@ impl DetailView {
             sweep: None,
             hero_marks: Vec::new(),
             logo_marks: Vec::new(),
-            logo_request: None,
+            logo_request: LogoDecode::Idle,
             backdrop_request: None,
         });
         self.show_overlay()?;
@@ -980,11 +981,31 @@ impl DetailView {
             scene.text_drawn = drawn;
             scene.hero_marks = marks;
         }
+        if self.state != State::Content || hero.backdrop.is_none() {
+            scene.backdrop.clear()?;
+            scene.backdrop_shown = None;
+        }
+        // A new episode can have different title text in the same slot.
+        if scene.logo_shown == Some(None) {
+            scene.logo_shown = None;
+            scene.logo.Children()?.RemoveAll()?;
+            scene.logo_marks.clear();
+            scene.logo_drawn.clear();
+        }
+        self.show_logo_slot()
+    }
+
+    fn show_logo_slot(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let (layout, scale) = (scene.layout, scene.scale);
+        let hero = &self.page.hero;
         // The logo slot: the logo once decoded; the title while there is none or it failed.
-        let failed = hero
-            .logo
-            .as_ref()
-            .is_some_and(|key| matches!(self.files.get(key), Some(None)));
+        let failed = hero.logo.as_ref().is_some_and(|key| {
+            matches!(self.files.get(key), Some(None))
+                || matches!(&scene.logo_request, LogoDecode::Failed(k) if k == key)
+        });
         let wants_title = self.state == State::Content && (hero.logo.is_none() || failed);
         let showing_title = scene.logo_shown == Some(None);
         if wants_title && !showing_title {
@@ -1008,10 +1029,6 @@ impl DetailView {
             scene.logo_drawn.clear();
             scene.logo_marks.clear();
             scene.logo_shown = None;
-        }
-        if self.state != State::Content || hero.backdrop.is_none() {
-            scene.backdrop.clear()?;
-            scene.backdrop_shown = None;
         }
         Ok(())
     }
@@ -1481,7 +1498,7 @@ impl DetailView {
                 .logo_shown
                 .as_ref()
                 .is_none_or(|s| s.as_ref() != Some(key))
-            && scene.logo_request.as_ref().map(|r| &r.1) != Some(key)
+            && !scene.logo_request.settled_or_pending(key)
             && let Some(path) = file(key)
         {
             let size = (
@@ -1490,7 +1507,7 @@ impl DetailView {
             );
             let id = self.loader.request(&path, size, Fit::Inside, 0);
             self.requests.insert(id, Target::Logo(key.clone()));
-            scene.logo_request = Some((id, key.clone()));
+            scene.logo_request = LogoDecode::Pending(id, key.clone());
         }
         let focus = self.model.row();
         for (&s, view) in &mut scene.views {
@@ -1548,7 +1565,7 @@ impl DetailView {
             .as_ref()
             .is_some_and(|key| matches!(self.files.get(key), Some(None)))
         {
-            self.show_hero()?;
+            self.show_logo_slot()?;
         }
         Ok(())
     }
@@ -1562,7 +1579,18 @@ impl DetailView {
             };
             match picture {
                 Ok(pixels) => self.show_picture(id, target, &pixels)?,
-                Err(error) => log::write(&format!("picture of {target:?}: {error}")),
+                Err(error) => {
+                    log::write(&format!("detail picture decode failed: {error}"));
+                    if let Target::Logo(key) = target
+                        && let Some(scene) = &mut self.scene
+                        && scene
+                            .logo_request
+                            .finish(id, self.page.hero.logo.as_deref(), false)
+                    {
+                        self.files.insert(key, None);
+                        self.show_logo_slot()?;
+                    }
+                }
             }
             if budget.spent() {
                 self.ui.post_idle(|| {
@@ -1649,8 +1677,10 @@ impl DetailView {
                 }
             }
             Target::Logo(key) => {
-                if scene.logo_request.as_ref().is_some_and(|r| r.0 == id) {
-                    scene.logo_request = None;
+                if scene
+                    .logo_request
+                    .finish(id, self.page.hero.logo.as_deref(), true)
+                {
                     let drawn = self.gfx.picture(pixels)?;
                     let px = |epx: f32| (epx * scene.scale).round();
                     // Bottom left in the logo slot.
