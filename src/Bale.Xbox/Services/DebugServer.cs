@@ -1523,9 +1523,10 @@ internal sealed partial class DebugServer
             CatalogGridPage grid => grid.DebugRoute,
             _ => string.Empty,
         };
+        var rust = (page as IRustSurface)?.RustLayer is { } layer ? "\nRust visual: " + layer.Describe() : string.Empty;
         return DebugScreenText.Compact((page?.GetType().Name ?? "none")
             + (shell is null ? string.Empty : $" tab={shell.DebugTab}")
-            + (route.Length == 0 ? string.Empty : " " + route), 320);
+            + (route.Length == 0 ? string.Empty : " " + route), 320) + rust;
     }
 
     private static string ElementName(FrameworkElement element) =>

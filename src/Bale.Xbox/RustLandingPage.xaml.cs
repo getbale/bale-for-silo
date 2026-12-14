@@ -47,9 +47,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private bool _loading;
     private ContainerVisual? _container;
 
-    UIElement IRustSurface.RustHost => Host;
+    private RustPageLayer? _layer;
 
-    Visual? IRustSurface.RustVisual => _container;
+    RustPageLayer? IRustSurface.RustLayer => _layer;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private long _usedBackAt = -SamePressMs;
@@ -120,7 +120,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _container = compositor.CreateContainerVisual();
         _rust = DebugRustUi.OpenLanding(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             OnLandingEvent);
-        ElementCompositionPreview.SetElementChildVisual(Host, _container);
+        _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = _feed switch { Feed.Library => _libraryTitle ?? "Library", Feed.ForYou => "For You", _ => "Home" };
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
@@ -178,7 +178,8 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _life?.Dispose();
         _life = null;
         _loading = false;
-        ElementCompositionPreview.SetElementChildVisual(Host, null);
+        _layer?.Detach();
+        _layer = null;
         _rust?.Dispose();
         _rust = null;
         _container?.Dispose();

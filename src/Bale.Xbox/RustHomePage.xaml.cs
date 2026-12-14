@@ -22,9 +22,9 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
 
     private ContainerVisual? _container;
 
-    UIElement IRustSurface.RustHost => Host;
+    private RustPageLayer? _layer;
 
-    Visual? IRustSurface.RustVisual => _container;
+    RustPageLayer? IRustSurface.RustLayer => _layer;
     private DebugRustUi? _rust;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
@@ -61,7 +61,7 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
         _rust = DebugRustUi.Open(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale);
-        ElementCompositionPreview.SetElementChildVisual(Host, _container);
+        _layer = RustPageLayer.Attach(Host, _container);
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
         RestoreFocus();
@@ -71,7 +71,8 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
     {
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
-        ElementCompositionPreview.SetElementChildVisual(Host, null);
+        _layer?.Detach();
+        _layer = null;
         _rust?.Dispose();
         _rust = null;
         _container?.Dispose();

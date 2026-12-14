@@ -37,9 +37,9 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     private CatalogGridEntry? _entry;
     private ContainerVisual? _container;
 
-    UIElement IRustSurface.RustHost => Host;
+    private RustPageLayer? _layer;
 
-    Visual? IRustSurface.RustVisual => _container;
+    RustPageLayer? IRustSurface.RustLayer => _layer;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private int _sent;
@@ -157,7 +157,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _container = compositor.CreateContainerVisual();
         _rust = DebugRustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             entry.Source.Title, OnGridEvent);
-        ElementCompositionPreview.SetElementChildVisual(Host, _container);
+        _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = entry.Source.Title;
         ConfigureOverlay(entry);
         Application.Current.Suspending += OnSuspending;
@@ -218,7 +218,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _life?.Dispose();
         _life = null;
         _entry?.Results.StopLoading();
-        ElementCompositionPreview.SetElementChildVisual(Host, null);
+        _layer?.Detach();
+        _layer = null;
         _rust?.Dispose();
         _rust = null;
         _container?.Dispose();

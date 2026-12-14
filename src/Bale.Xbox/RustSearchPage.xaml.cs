@@ -41,9 +41,9 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private IReadOnlyList<SearchPerson> _people = [];
     private ContainerVisual? _container;
 
-    UIElement IRustSurface.RustHost => Host;
+    private RustPageLayer? _layer;
 
-    Visual? IRustSurface.RustVisual => _container;
+    RustPageLayer? IRustSurface.RustLayer => _layer;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private CancellationTokenSource? _search;
@@ -221,7 +221,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         _container = compositor.CreateContainerVisual();
         _rust = DebugRustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             "Search", OnGridEvent);
-        ElementCompositionPreview.SetElementChildVisual(Host, _container);
+        _layer = RustPageLayer.Attach(Host, _container);
         // Rust draws focus only while Host has it (the field usually has it here).
         _rust?.SetFocused(Host.FocusState != FocusState.Unfocused);
         Host.Title = "Search";
@@ -248,7 +248,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         _life?.Cancel();
         _life?.Dispose();
         _life = null;
-        ElementCompositionPreview.SetElementChildVisual(Host, null);
+        _layer?.Detach();
+        _layer = null;
         _rust?.Dispose();
         _rust = null;
         _container?.Dispose();

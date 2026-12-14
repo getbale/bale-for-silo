@@ -391,8 +391,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 
     internal bool HasLandingPage(Page page) => ReferenceEquals(ContentFrame.Content, page);
 
-    /// <summary>The page in the shell's frame (a root crossfade layers it when it is a Rust page).</summary>
-    internal Page? FadeContentPage => ContentFrame.Content as Page;
 
     internal SkylineModalDialog? GetLandingReader(Page page) =>
         HasLandingPage(page) ? LandingSynopsisReader : null;

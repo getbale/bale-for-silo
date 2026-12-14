@@ -36,9 +36,9 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     private PersonPageEntry? _entry;
     private ContainerVisual? _container;
 
-    UIElement IRustSurface.RustHost => Host;
+    private RustPageLayer? _layer;
 
-    Visual? IRustSurface.RustVisual => _container;
+    RustPageLayer? IRustSurface.RustLayer => _layer;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private int _sent;
@@ -97,7 +97,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         _container = compositor.CreateContainerVisual();
         _rust = DebugRustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             RustPersonItems.Heading, OnGridEvent);
-        ElementCompositionPreview.SetElementChildVisual(Host, _container);
+        _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = entry.Profile?.Name ?? "Person";
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
@@ -141,7 +141,8 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         _life?.Dispose();
         _life = null;
         _entry?.Works.StopLoading();
-        ElementCompositionPreview.SetElementChildVisual(Host, null);
+        _layer?.Detach();
+        _layer = null;
         _rust?.Dispose();
         _rust = null;
         _container?.Dispose();
