@@ -20,7 +20,7 @@ use windows::Win32::System::Com::SAFEARRAY;
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
-use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayPutElement};
+use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayDestroy, SafeArrayPutElement};
 use windows::Win32::System::Variant::{VARIANT, VT_BOOL, VT_BSTR, VT_I4};
 use windows::Win32::UI::Accessibility::{
     IInvokeProvider, IInvokeProvider_Impl, IRawElementProviderFragment,
@@ -408,14 +408,19 @@ impl IRawElementProviderFragment_Impl for Element_Impl {
 
     fn GetRuntimeId(&self) -> Result<*mut SAFEARRAY> {
         let id = [UiaAppendRuntimeId as i32, self.id as i32];
-        // SAFETY: the array has room for the two 4-byte integers put in it; the caller frees it.
+        // SAFETY: the array has room for the two 4-byte integers put in it; ownership passes to the caller only on success.
         unsafe {
             let array = SafeArrayCreateVector(VT_I4, 0, id.len() as u32);
             if array.is_null() {
                 return Err(nothing());
             }
             for (index, value) in (0i32..).zip(&id) {
-                SafeArrayPutElement(array, &index, std::ptr::from_ref(value).cast())?;
+                if let Err(error) =
+                    SafeArrayPutElement(array, &index, std::ptr::from_ref(value).cast())
+                {
+                    let _ = SafeArrayDestroy(array);
+                    return Err(error);
+                }
             }
             Ok(array)
         }
