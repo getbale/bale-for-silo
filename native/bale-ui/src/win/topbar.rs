@@ -73,6 +73,8 @@ pub struct Tab {
 pub struct TabState {
     pub current: bool,
     pub expanded: bool,
+    /// The focus outline: the focused tab's; the tab whose menu has focus stays expanded without it (TB-8).
+    pub cursor: bool,
     pub pill: f32,
     pub ink: f32,
 }
@@ -479,7 +481,7 @@ impl BarView {
                 Y: height,
             })?;
             cursor.Shapes()?.Append(&stroke)?;
-            cursor.SetOpacity(if tab.state.expanded { 1.0 } else { 0.0 })?;
+            cursor.SetOpacity(if tab.state.cursor { 1.0 } else { 0.0 })?;
             container.Children()?.InsertAtTop(&cursor)?;
             let [mx, my, mw] = tab.marks[usize::from(tab.state.expanded)];
             let mark_h = px(style.mark_height).max(1.0);
@@ -562,6 +564,10 @@ impl BarView {
                 "Offset",
                 point(px(left), px(style.top)),
             )?;
+            if now.cursor != was.cursor {
+                let shown = if now.cursor { 1.0 } else { 0.0 };
+                scalar(&view.cursor.cast()?, shown, moves)?;
+            }
             if now.expanded != was.expanded {
                 let width = px(tab.widths[usize::from(now.expanded)]);
                 let shown = if now.expanded { 1.0 } else { 0.0 };
@@ -590,7 +596,6 @@ impl BarView {
                     },
                 )?;
                 scalar(&view.label.visual.cast()?, shown, moves)?;
-                scalar(&view.cursor.cast()?, shown, moves)?;
                 let [mx, my, mw] = tab.marks[usize::from(now.expanded)];
                 vector2(
                     &view.mark.cast()?,

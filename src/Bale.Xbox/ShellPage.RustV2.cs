@@ -65,7 +65,11 @@ public sealed partial class ShellPage
         var focusedTab = ShellBarFocus() is { Tab: { } shellTab }
             ? _tabs.FindIndex(t => t.Destination == shellTab)
             : _tabs.FindIndex(t => ButtonFor(t) is { } b && b.FocusState != FocusState.Unfocused);
-        _rustBar.Tabs = $"{_tabs.Count}, focused {(focusedTab < 0 ? "none" : $"{focusedTab} {_tabs[focusedTab].Title}")}";
+        var focused = FocusManager.GetFocusedElement() as DependencyObject;
+        var expanded = _tabs.FindIndex(t => ResolveTopBarTab(t, focused).State.Expanded);
+        var outlined = expanded >= 0 && ResolveTopBarTab(_tabs[expanded], focused).Cursor;
+        _rustBar.Tabs = $"{_tabs.Count}, focused {(focusedTab < 0 ? "none" : $"{focusedTab} {_tabs[focusedTab].Title}")}"
+            + $", expanded {(expanded < 0 ? "none" : $"{expanded} {_tabs[expanded].Title} ({(outlined ? "outlined" : "no outline")})")}";
     }
 
     private void CloseRustBar()
@@ -219,7 +223,7 @@ public sealed partial class ShellPage
             foreach (var item in _tabs)
             {
                 var label = RustLabelWidth(item.Title);
-                var state = ResolveTopBarTab(item, focused);
+                var (state, cursor) = ResolveTopBarTab(item, focused);
                 json.WriteStartObject();
                 json.WriteString("icon", RustIcon(item.Destination));
                 json.WriteString("title", item.Title);
@@ -240,6 +244,7 @@ public sealed partial class ShellPage
                 json.WriteEndArray();
                 json.WriteBoolean("current", state.Current);
                 json.WriteBoolean("expanded", state.Expanded);
+                json.WriteBoolean("cursor", state.Expanded && cursor);
                 json.WriteNumber("pill", state.PillOpacity);
                 json.WriteNumber("ink", state.IconOpacity);
                 json.WriteEndObject();

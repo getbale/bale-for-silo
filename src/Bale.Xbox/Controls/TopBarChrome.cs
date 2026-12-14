@@ -24,6 +24,7 @@ internal class TopBarChrome
     private readonly double _labelWidth;
     private readonly double _labelHeight;
     private TopBarTabState? _state;
+    private bool _cursorShown = true;
     private Storyboard? _fade;
     private Storyboard? _focusMotion;
 
@@ -83,9 +84,16 @@ internal class TopBarChrome
         tab.Content = new Grid { IsHitTestVisible = false, Children = { _fill, ink, _cursor } };
     }
 
-    public void Update(TopBarTabState state, bool animate)
+    /// <summary><paramref name="cursor"/> false: an expanded tab without its focus outline (the tab whose menu has
+    /// focus, TB-8).</summary>
+    public void Update(TopBarTabState state, bool animate, bool cursor = true)
     {
         if (_tab is ToggleButton toggle) toggle.IsChecked = state.Current;
+        if (_cursorShown != cursor)
+        {
+            _cursorShown = cursor;
+            if (_state == state) _cursor.Opacity = CursorOpacity(state);
+        }
         if (_state == state) return;
         if (_state is not { } previous)
         {
@@ -122,7 +130,8 @@ internal class TopBarChrome
     private void ApplyFocus(TopBarTabState state)
     {
         _tab.Width = TopBarLayout.Width(_tokens, state.Expanded, _labelWidth);
-        _label.Opacity = _cursor.Opacity = state.Expanded ? 1 : 0;
+        _label.Opacity = state.Expanded ? 1 : 0;
+        _cursor.Opacity = CursorOpacity(state);
         var mark = TopBarLayout.Mark(_tokens, state.Expanded, _labelWidth);
         Canvas.SetLeft(_mark, mark.X);
         Canvas.SetTop(_mark, mark.Y);
@@ -138,7 +147,7 @@ internal class TopBarChrome
         var mark = TopBarLayout.Mark(_tokens, state.Expanded, _labelWidth);
         double opacity = state.Expanded ? 1 : 0;
         AddMotion(motion, _tab, "Width", _tab.Width, TopBarLayout.Width(_tokens, state.Expanded, _labelWidth), duration, dependent: true);
-        AddMotion(motion, _cursor, "Opacity", _cursor.Opacity, opacity, duration);
+        AddMotion(motion, _cursor, "Opacity", _cursor.Opacity, CursorOpacity(state), duration);
         AddMotion(motion, _label, "Opacity", _label.Opacity, opacity, duration);
         AddMotion(motion, _mark, "Width", _mark.Width, mark.Width, duration, dependent: true);
         AddMotion(motion, _mark, "(Canvas.Left)", Canvas.GetLeft(_mark), mark.X, duration, dependent: true);
@@ -147,6 +156,8 @@ internal class TopBarChrome
         ApplyFocus(state);
         _focusMotion = Start(motion, animate);
     }
+
+    private double CursorOpacity(TopBarTabState state) => state.Expanded && _cursorShown ? 1 : 0;
 
     private static Storyboard? Start(Storyboard motion, bool animate)
     {

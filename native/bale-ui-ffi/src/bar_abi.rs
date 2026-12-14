@@ -224,7 +224,7 @@ pub unsafe extern "C" fn bale_ui_bar_tab_center(handle: u64, index: u32, center:
 /// "icon", "icon_inset", "label_left", "label_top", "label_line", "label_size", "label_color", "pill_color",
 /// "cursor_color", "cursor_width", "mark_color", "mark_height", "fade_ms", "move_ms"}, "shade": [color, opacity, blur,
 /// y], "wordmark_shade": the same, "tabs": [{"icon", "title", "widths": [collapsed, expanded], "marks": [[x, y, w], [x, y, w]], "current",
-/// "expanded", "pill", "ink"}]}`, in epx and ARGB.
+/// "expanded", "cursor", "pill", "ink"}]}`, in epx and ARGB.
 fn parse_bar(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
     let num = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map_or(0.0, |n| n as f32);
@@ -288,6 +288,7 @@ fn parse_bar(json: &str) -> Option<Content> {
             let marks = t.get("marks")?.as_array()?;
             let mark =
                 |i: usize| -> Option<[f32; 3]> { floats(marks.get(i))?.get(..3)?.try_into().ok() };
+            let expanded = t.get("expanded").and_then(Value::as_bool).unwrap_or(false);
             Some(Tab {
                 icon: t
                     .get("icon")
@@ -303,7 +304,9 @@ fn parse_bar(json: &str) -> Option<Content> {
                 marks: [mark(0)?, mark(1)?],
                 state: TabState {
                     current: t.get("current").and_then(Value::as_bool).unwrap_or(false),
-                    expanded: t.get("expanded").and_then(Value::as_bool).unwrap_or(false),
+                    expanded,
+                    // Without "cursor", an expanded tab has its outline (as before TB-8's menu rule).
+                    cursor: t.get("cursor").and_then(Value::as_bool).unwrap_or(expanded),
                     pill: num(t, "pill"),
                     ink: num(t, "ink"),
                 },
@@ -362,5 +365,20 @@ mod tests {
         assert_eq!(bar.style.fade_ms, 150.0);
         assert_eq!(bar.shade[2], 6.0);
         assert!(parse_bar(r#"{"style": {}, "tabs": []}"#).is_none());
+    }
+
+    #[test]
+    fn an_expanded_tab_has_its_outline_unless_the_host_says_not() {
+        let tab = |state: &str| {
+            let json = format!(
+                r#"{{"wordmark": {{"rect": [0, 0, 1, 1]}}, "style": {{"center": 1}},
+                    "tabs": [{{"icon": "tv", "title": "Series", "widths": [28, 70], "marks": [[0, 0, 0], [0, 0, 0]], {state}}}]}}"#
+            );
+            parse_bar(&json).expect("bar").tabs[0].state
+        };
+        assert!(tab(r#""expanded": true"#).cursor);
+        let menu = tab(r#""expanded": true, "cursor": false"#);
+        assert!(menu.expanded && !menu.cursor);
+        assert!(!tab(r#""expanded": false"#).cursor);
     }
 }

@@ -292,6 +292,22 @@ impl ShellModel {
         out.push(Action::Focused(focus));
     }
 
+    /// TB-5 (owner 12-14, decisions #29): Up past a library or For You menu's first row goes back to its tab and
+    /// leaves the menu open as a preview at once (no dwell), the flyout as it was.
+    fn back_to_preview(&mut self, out: &mut Vec<Action>) {
+        let Some((menu, anchor, _)) = self.open else {
+            return;
+        };
+        self.open = Some((menu, anchor, false));
+        self.dwell = None;
+        let focus = match anchor {
+            Anchor::Tab(i) => Focus::Tab(i),
+            Anchor::Avatar => Focus::Avatar,
+        };
+        self.focus = Some(focus);
+        out.push(Action::Focused(focus));
+    }
+
     fn leave_to_page(&mut self, out: &mut Vec<Action>) {
         if self.open.take().is_some() {
             out.push(Action::Close);
@@ -362,7 +378,7 @@ impl ShellModel {
             (Menu::Profile, Key::Left | Key::Right | Key::Menu) => {}
             (Menu::Profile, Key::Back) => self.dismiss(out),
             (_, Key::Menu | Key::Back) => self.dismiss(out),
-            (_, Key::Up) if row == 0 => self.dismiss(out),
+            (_, Key::Up) if row == 0 => self.back_to_preview(out),
             (_, Key::Up) => {
                 if column == 0 {
                     self.library_row = row - 1;
@@ -542,10 +558,23 @@ mod tests {
         );
         m.key(Key::Up, 250);
         let up = m.key(Key::Up, 260);
-        assert_eq!(up, vec![Action::Close, Action::Focused(Focus::Tab(1))]);
+        assert_eq!(
+            up,
+            vec![Action::Focused(Focus::Tab(1))],
+            "Up past the first row: back to the tab, the menu stays as a preview"
+        );
+        assert_eq!(m.open(), Some((Menu::Library, Anchor::Tab(1))));
+        assert!(m.tick(1000).is_empty(), "nothing waits to open it again");
+        assert_eq!(
+            m.key(Key::Down, 1050),
+            vec![Action::Focused(Focus::Row { column: 0, row: 0 })],
+            "Down enters the preview again"
+        );
+        let back = m.key(Key::Back, 1060);
+        assert_eq!(back, vec![Action::Close, Action::Focused(Focus::Tab(1))]);
         assert!(
-            m.tick(1000).is_empty(),
-            "the tab focus that closed it doesn't reopen it"
+            m.tick(2000).is_empty(),
+            "the tab focus Back closed it to doesn't reopen it"
         );
         m.key(Key::Right, 1100);
         m.key(Key::Left, 1110);
@@ -553,6 +582,23 @@ mod tests {
             m.deadline(),
             Some(1110 + DWELL_MS),
             "leaving and coming back dwells again"
+        );
+    }
+
+    #[test]
+    fn up_from_the_flyouts_first_row_also_leaves_a_preview() {
+        let mut m = shell();
+        m.enter_at(Anchor::Tab(1), 0);
+        m.tick(DWELL_MS);
+        m.set_rows([3, 2]);
+        m.key(Key::Down, 200);
+        m.key(Key::Right, 210);
+        assert_eq!(m.key(Key::Up, 220), vec![Action::Focused(Focus::Tab(1))]);
+        assert_eq!(m.open(), Some((Menu::Library, Anchor::Tab(1))));
+        let moved = m.key(Key::Left, 230);
+        assert!(
+            moved.contains(&Action::Close),
+            "a tab without a menu closes the preview"
         );
     }
 

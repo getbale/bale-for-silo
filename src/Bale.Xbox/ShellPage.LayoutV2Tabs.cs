@@ -90,10 +90,13 @@ public sealed partial class ShellPage
         }
 
         var focused = FocusManager.GetFocusedElement() as DependencyObject;
-        chrome.Update(ResolveTopBarTab(item, focused), animate: false);
+        var (state, cursor) = ResolveTopBarTab(item, focused);
+        chrome.Update(state, animate: false, cursor);
     }
 
-    private TopBarTabState ResolveTopBarTab(TabView item, DependencyObject? focused)
+    /// <summary>The tab's state, and whether it shows the focus outline. TB-8 (owner 12-14): the tab whose menu is open
+    /// stays expanded while focus is in that menu, without the outline.</summary>
+    private (TopBarTabState State, bool Cursor) ResolveTopBarTab(TabView item, DependencyObject? focused)
     {
         // TB-7 uses logical menu state. An exiting panel may still be visible during its own fade.
         bool inBar = IsWithin(focused, TopBar);
@@ -103,7 +106,10 @@ public sealed partial class ShellPage
 #endif
         bool barFocused = inBar || _libraryMenu.IsOpen || _forYouMenu.IsOpen
             || ProfilePanel.Visibility == Visibility.Visible;
-        return TopBarTabState.Resolve(item.Destination, CurrentTab?.Destination, focusedTab, barFocused);
+        var menuTab = (_libraryMenu.IsOpen || _forYouMenu.IsOpen) && _panelTab is Control { DataContext: TabView open }
+            ? open.Destination : (TopBarTab?)null;
+        var state = TopBarTabState.Resolve(item.Destination, CurrentTab?.Destination, focusedTab ?? menuTab, barFocused);
+        return (state, focusedTab == item.Destination);
     }
 
     private void UpdateTopBarFocus()
@@ -114,7 +120,10 @@ public sealed partial class ShellPage
         foreach (var item in _tabs)
         {
             if (ButtonFor(item) is { } tab && _tabChrome.TryGetValue(tab, out var chrome))
-                chrome.Update(ResolveTopBarTab(item, focused), animate);
+            {
+                var (state, cursor) = ResolveTopBarTab(item, focused);
+                chrome.Update(state, animate, cursor);
+            }
         }
 #if DEBUG_SERVER
         SyncRustBar();
