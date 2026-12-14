@@ -832,12 +832,14 @@ impl GridView {
 
     fn take_cards(&mut self) -> Result<Vec<(String, Drawn)>> {
         let mut pictures = Vec::new();
-        for id in std::mem::take(&mut self.requests).into_keys() {
-            self.loader.cancel(id);
-        }
-        self.photo_request = None;
+        // Only the result cards are replaced. The portrait and Search's People rail
+        // still own their pending requests and must receive the completions.
         if let Some(scene) = &mut self.scene {
             for (index, mut card) in std::mem::take(&mut scene.cards) {
+                if let Some(id) = card.request.take() {
+                    self.loader.cancel(id);
+                    self.requests.remove(&id);
+                }
                 scene.scroll.Children()?.Remove(&card.visual)?;
                 if let (Some(key), Some(drawn)) = (&self.items[index].picture, card.take_picture()?)
                 {
