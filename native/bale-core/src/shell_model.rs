@@ -122,12 +122,15 @@ impl ShellModel {
     /// The open menu's row counts (the host rebuilt it: a library's sections, Requests appearing). Focus stays in range.
     pub fn set_rows(&mut self, columns: [usize; 2]) {
         self.rows = columns;
+        self.library_row = self.library_row.min(columns[0].saturating_sub(1));
         if let Some(Focus::Row { column, row }) = self.focus {
             let count = columns[column];
-            if count == 0 {
+            if columns == [0, 0] {
+                self.back_to_preview();
+            } else if count == 0 {
                 self.focus = Some(Focus::Row {
-                    column: 0,
-                    row: self.library_row.min(columns[0].saturating_sub(1)),
+                    column: 1 - column,
+                    row: if column == 1 { self.library_row } else { 0 },
                 });
             } else if row >= count {
                 self.focus = Some(Focus::Row {
@@ -241,6 +244,7 @@ impl ShellModel {
     }
 
     fn show(&mut self, menu: Menu, anchor: Anchor, entered: bool, out: &mut Vec<Action>) {
+        self.rows = [0, 0];
         self.open = Some((menu, anchor, entered));
         self.dwell = None;
         self.entry = 0;
@@ -294,7 +298,7 @@ impl ShellModel {
 
     /// TB-5 (owner 12-14, decisions #29): Up past a library or For You menu's first row goes back to its tab and
     /// leaves the menu open as a preview at once (no dwell), the flyout as it was.
-    fn back_to_preview(&mut self, out: &mut Vec<Action>) {
+    fn back_to_preview(&mut self) {
         let Some((menu, anchor, _)) = self.open else {
             return;
         };
@@ -305,7 +309,6 @@ impl ShellModel {
             Anchor::Avatar => Focus::Avatar,
         };
         self.focus = Some(focus);
-        out.push(Action::Focused(focus));
     }
 
     fn leave_to_page(&mut self, out: &mut Vec<Action>) {
@@ -344,8 +347,8 @@ impl ShellModel {
             (Key::Right, Anchor::Tab(i)) => self.arrive(Anchor::Tab(i + 1), now, out),
             (Key::Down, _) => match self.open {
                 // Into the menu hanging here (XYFocusDown is its first row while it shows).
-                Some((menu, anchor, _)) if anchor == at => {
-                    let row = self.entry.min(self.rows[0].saturating_sub(1));
+                Some((menu, anchor, _)) if anchor == at && self.rows[0] > 0 => {
+                    let row = self.entry.min(self.rows[0] - 1);
                     self.open = Some((menu, anchor, true));
                     self.library_row = row;
                     self.focus = Some(Focus::Row { column: 0, row });
@@ -353,6 +356,7 @@ impl ShellModel {
                 }
                 _ => self.leave_to_page(out),
             },
+            (Key::Back, _) if self.open.is_some() => self.dismiss(out),
             (Key::Select, Anchor::Tab(i)) => out.push(Action::Navigate(i)),
             (Key::Select, Anchor::Avatar) => self.show(Menu::Profile, Anchor::Avatar, true, out),
             _ => {}
@@ -365,12 +369,17 @@ impl ShellModel {
         };
         let count = self.rows[column];
         let mut go = |model: &mut Self, column: usize, row: usize| {
+            if row >= model.rows[column] {
+                return;
+            }
             model.focus = Some(Focus::Row { column, row });
             out.push(Action::Focused(Focus::Row { column, row }));
         };
         match (menu, key) {
             (_, Key::Select) => {
-                out.push(Action::Activate { menu, column, row });
+                if row < count {
+                    out.push(Action::Activate { menu, column, row });
+                }
             }
             (Menu::Profile, Key::Up) => go(self, 0, row.saturating_sub(1)),
             (Menu::Profile, Key::Down) => go(self, 0, (row + 1).min(count.saturating_sub(1))),
@@ -378,7 +387,12 @@ impl ShellModel {
             (Menu::Profile, Key::Left | Key::Right | Key::Menu) => {}
             (Menu::Profile, Key::Back) => self.dismiss(out),
             (_, Key::Menu | Key::Back) => self.dismiss(out),
-            (_, Key::Up) if row == 0 => self.back_to_preview(out),
+            (_, Key::Up) if row == 0 => {
+                self.back_to_preview();
+                if let Some(focus) = self.focus {
+                    out.push(Action::Focused(focus));
+                }
+            }
             (_, Key::Up) => {
                 if column == 0 {
                     self.library_row = row - 1;
@@ -396,8 +410,8 @@ impl ShellModel {
                 self.library_row = row;
                 go(self, 1, 0);
             }
-            (Menu::Library, Key::Left) if column == 1 => {
-                let back = self.library_row;
+            (Menu::Library, Key::Left) if column == 1 && self.rows[0] > 0 => {
+                let back = self.library_row.min(self.rows[0] - 1);
                 go(self, 0, back);
             }
             _ => {}
@@ -659,6 +673,30 @@ mod tests {
             vec![Action::Close, Action::Focused(Focus::Avatar)]
         );
         assert_eq!(m.deadline(), None, "no dwell on the avatar it went back to");
+    }
+
+    #[test]
+    fn empty_menu_returns_to_the_anchor_and_never_activates_a_missing_row() {
+        let mut m = shell();
+        m.enter_at(Anchor::Tab(1), 0);
+        m.tick(DWELL_MS);
+        m.set_rows([2, 1]);
+        m.key(Key::Down, 200);
+        m.set_rows([0, 1]);
+        assert_eq!(m.focus(), Some(Focus::Row { column: 1, row: 0 }));
+        assert!(m.key(Key::Left, 210).is_empty());
+        m.set_rows([0, 0]);
+        assert_eq!(m.focus(), Some(Focus::Tab(1)));
+        assert_eq!(
+            m.key(Key::Down, 220),
+            vec![Action::Close, Action::Focused(Focus::Content)]
+        );
+        m.enter_at(Anchor::Avatar, 230);
+        m.key(Key::Select, 240);
+        assert!(m.key(Key::Select, 250).is_empty());
+        m.set_rows([0, 0]);
+        assert_eq!(m.focus(), Some(Focus::Avatar));
+        assert!(m.key(Key::Back, 260).contains(&Action::Close));
     }
 
     #[test]
