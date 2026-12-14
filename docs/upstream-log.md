@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `0d28ea222f0a` | 2026-12-13 |
-| silo-apple | `7c584b523570` | 2026-12-13 |
-| silo-server | `db2ac8d8ba16` | 2026-12-13 |
-| silo-roku | `c3223d5bcb01` | 2026-12-13 |
+| silo-android | `aba4e0008c26` | 2026-12-14 |
+| silo-apple | `6e33f40e63a0` | 2026-12-14 |
+| silo-server | `fee449c86015` | 2026-12-14 |
+| silo-roku | `4fa043d8375f` | 2026-12-14 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -362,7 +362,86 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `PlaybackReplan.TransportChange` compares URL paths with only the query stripped, so every subtitle-only change on
   a transcode now reads as `stream.url` and remounts; and `LogRedaction` masks only `st=` query values.
 
+- **Audio language "Original language" (2026-12-14):** with `playback.audio_language` unset, the server now picks
+  the track in the item's original language (a movie's own, an episode's series'), then the default-flagged track,
+  then the first; a language match prefers the main mix to a commentary; `x-silo-original`, `original` and unset mean
+  the same (settings revision 34 labels the unset value "Original language"; server `ed881c659`). tvOS lists
+  "Original language" after "Use Profile Setting" in the Audio Language picker and stores `x-silo-original` for the
+  device; a stored sentinel in either spelling is that one row and is never passed to the player as a language (Apple
+  `b61cacc6`). Roku shows one Original language row and drops its local English fallback: no language goes to the
+  playable default, then the best main mix (Roku `d3633c3`). Bale offers no such row (`SettingsPage.RowsV2.cs`
+  `ShowAudioLanguageV2`), and an unset device language falls back to the profile's language
+  (`PlaybackAudioSelection.EffectivePreferredAudioLanguage`, used by Detail, `CardPlayback` and Up Next), so Bale picks
+  the profile language where the server and the official apps now play the original.
+
 ## Reviews
+
+### 2026-12-14
+
+One act item: "Original language" is now the unset audio language (server, tvOS, Roku), and Bale still falls back to
+the profile's language. The big change is Silo Sync (all four repos): phones authorize TVs, share accounts and
+profiles to them and manage connected apps; held until the owner decides to build it. tvOS and the server add a Show
+Next Up Off choice (held until Android TV). The contract grows by the Sync routes (app keys, profile sets, device
+pre-approvals, sign-in links) and settings revisions 33/34.
+
+#### silo-android (`0d28ea222f0a..aba4e0008c26`, 2 commits, 1 later, 1 none)
+
+- `aba4e0008` later (held): Silo Sync on Android and Android TV. The TV side pairs with a phone (`TvSyncPanel`,
+  `TvInbox`, `TvSharedProfiles`), receives approved accounts and invitations from the Sync inbox, shows shared
+  profiles on profile selection (guarded from ordinary deletion) and reconciles profile PINs. Large new feature with
+  its own service; Bale has none of it.
+- None for Bale: `c415d61d2` (phone remote picker shows TV names).
+
+#### silo-apple (`7c584b523570..6e33f40e63a0`, 4 commits, 1 act, 2 later, 1 none)
+
+- `b61cacc6` act: Settings › Audio Language offers "Original language" after "Use Profile Setting" (stores
+  `x-silo-original` for the device; the sentinel in either spelling is that one row and never a language passed to
+  the player; a legacy local `original` migrates). Bale has no such row and falls back to the profile language
+  (`ShowAudioLanguageV2`, `PlaybackAudioSelection.EffectivePreferredAudioLanguage`). See Open items.
+- `aa238dcf` later (held): Show Next Up offers Off first (`playback.next_up_enabled`, settings revision 33, profile
+  and device, default true; offered only once the server reports it). With Off the player opens no Next Up before
+  the end or over credits running to the end and closes at the natural end as Close does (also when Next Up was
+  opened by hand); a shuffle still advances; the Auto-play toggles hide; only the end or a credits skip marks the
+  item finished; choosing a time writes both keys; Use Profile Setting clears both. Bale's Show Next Up picker has no
+  Off (`NextUpPromptChoices`, `PlaybackSettingsFeed`). Waits until Android TV offers it.
+- `6e33f40e` later (held): Silo Sync on Apple devices (encrypted accounts, device approvals, shared TV profiles).
+  Same condition as Android's.
+- None for Bale: `4a2d64a7` (remote picker TV names; the tvOS receiver now advertises the system device name, Bale
+  has no Silo Control receiver).
+
+#### silo-server (`db2ac8d8ba16..fee449c86015`, 10 commits, 1 act, 3 later, 6 none)
+
+- `ed881c659` act: unset audio language plays the original language (original, then default-flagged, then first;
+  main mix before commentary; `und`/`zxx` count as unknown; TMDB `cn` matches `yue`); the old fallback from
+  `x-silo-original` to the profile language is gone; settings revision 34 labels unset "Original language". Contract:
+  descriptions only. See Open items.
+- `fee449c86` later (check and held): Silo Sync on the server: app keys and pending app-key approval, profile sets
+  with owner overrides, device-login pre-approval (a phone can approve a TV's code sign-in in advance), sign-in links,
+  API keys, connected-app management. Large additive contract change; regenerate and check that the login,
+  refresh and session schemas Bale uses still match (fixtures `login_ok`, `refresh_session_ok`,
+  `poll_device_login_ok` changed).
+- `b680c6d4c` later (held): `playback.next_up_enabled` (settings revision 33): false means no card, countdown or
+  automatic next episode; the player closes as Close does; `next_up_prompt_seconds` counts from the end of the file.
+  Web picker gets Off. With Apple `aa238dcf`.
+- `93ee8fe29` later (held): `ui.card_unstarted_episode_counts` (settings, off by default) shows episodes-left counts
+  on posters of series and seasons not started yet; the cards already carry the counts. Web only; take it if a TV
+  app adopts it.
+- None for Bale: 6 commits.
+  - Server-side, Bale benefits as is: season badge query stalling Home (`50d4c9d90`), badge file pick by index
+    (`4b5b06df7`), hidden files and `__MACOSX` skipped by scans (`35f5e022f`), library titles kept when replacement
+    paths are unreachable (`4ff6fdc28`).
+  - Web only (`74f3bdbe4`), Jellyfin compatibility (`3f5ff7ea5`).
+
+#### silo-roku (`c3223d5bcb01..4fa043d8375f`, 4 commits, 1 act, 1 later, 1 consider, 1 none)
+
+- `d3633c3` act: one "Original language" audio row (the manifest's unset label), and the local audio fallback drops
+  English first: no language, `x-silo-original` or legacy `original` go to the playable default, then the best main
+  mix. With server `ed881c659`.
+- `1efe69e`, `4fa043d` later (held): Silo Sync on Roku (paired shared accounts, invitations fetched from the Sync
+  inbox and redeemed only at their approval route). Same condition as Android's.
+- `8317e36` consider: Up Next's primary pill reads "Play Next Up" and grows to fit its label; a shuffle's Pick Another
+  gets its own row under it, as Android TV stacks them. Label already held (Android `4d661fe1` line); layout is
+  Bale's spec.
 
 ### 2026-12-13
 
