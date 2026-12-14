@@ -194,7 +194,17 @@ impl DayGrid {
             }
             self.day = day;
         } else {
-            let focus = self.model.focused_card();
+            let focus = self.model.focused_card().map(|i| {
+                let index = match (&self.day.body, &day.body) {
+                    (Body::Cards(old), Body::Cards(new)) => crate::calendar::release_index(
+                        i,
+                        old.get(i).map(|c| c.id.as_str()),
+                        new.iter().map(|c| c.id.as_str()),
+                    ),
+                    _ => i,
+                };
+                (index, self.model.row().saturating_sub(self.model.top()))
+            });
             let keep = day.key == self.day.key;
             self.day = day;
             self.scale = scale;
@@ -208,11 +218,25 @@ impl DayGrid {
                 Body::Error(..) => GridBody::Buttons(1),
                 _ => GridBody::Nothing,
             });
-            if keep && let Some(i) = focus {
-                self.model.focus_card(i.min(count.saturating_sub(1)));
+            if keep && let Some((i, line)) = focus {
+                self.model
+                    .restore_card(i.min(count.saturating_sub(1)), line);
             }
             self.build(gfx, layout)?;
         }
+        self.realise(gfx, motion, layout)?;
+        Ok(self.wanted())
+    }
+
+    /// Only the drawing surfaces belong to the lost device. Keep the release list and its
+    /// model together so focus, resting line, active state and pending files all survive.
+    pub fn rebuild(
+        &mut self,
+        gfx: &Graphics,
+        motion: &Motion,
+        layout: &Layout,
+    ) -> Result<Vec<String>> {
+        self.build(gfx, layout)?;
         self.realise(gfx, motion, layout)?;
         Ok(self.wanted())
     }

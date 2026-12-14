@@ -73,9 +73,26 @@ impl Header {
     }
 }
 
+/// A day refreshed under focus may have gained or lost earlier releases.
+pub fn release_index<'a>(
+    index: usize,
+    id: Option<&str>,
+    mut ids: impl Iterator<Item = &'a str>,
+) -> usize {
+    id.and_then(|old| ids.position(|new| old == new))
+        .unwrap_or(index)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follow_a_release_across_a_refresh_or_keep_the_slot_if_removed() {
+        let ids = ["a", "b", "c"];
+        assert_eq!(release_index(1, Some("c"), ids.into_iter()), 2);
+        assert_eq!(release_index(1, Some("d"), ids.into_iter()), 1);
+    }
 
     #[test]
     fn strip_steps_and_enters() {

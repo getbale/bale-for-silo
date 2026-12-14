@@ -96,7 +96,6 @@ pub struct CalendarView {
     motion: Motion,
     ui: UiThread,
     events: Arc<dyn Fn(Event) + Send + Sync>,
-    root: ContainerVisual,
     /// The header's visuals, redrawn whole; the day's live under them.
     head: ContainerVisual,
     day: DayGrid,
@@ -137,7 +136,6 @@ impl CalendarView {
             motion: Motion::new(compositor)?,
             ui,
             events,
-            root: root.clone(),
             head,
             day,
             window,
@@ -387,25 +385,9 @@ impl CalendarView {
         self.head.Children()?.RemoveAll()?;
         self.gfx.recreate_device()?;
         self.draw(0, 0)?;
-        // The day's cards are made again, with their pictures.
-        let day = self.day.current().clone();
-        let layout = Layout::new(XBOX);
-        let scale = scale_for(self.window, &XBOX);
-        let loader = Loader::new({
-            let notify = self.ui.clone();
-            move || {
-                notify.post_idle(|| {
-                    with("pictures", CalendarView::show_pictures);
-                });
-            }
-        })
-        .map_err(|error| {
-            windows_core::Error::new(windows::Win32::Foundation::E_FAIL, error.to_string())
-        })?;
-        self.root.Children()?.Remove(self.day.visual())?;
-        self.day = DayGrid::new(&self.gfx, loader)?;
-        self.root.Children()?.InsertAtBottom(self.day.visual())?;
-        let wanted = self.day.set(&self.gfx, &self.motion, &layout, scale, day)?;
+        let wanted = self
+            .day
+            .rebuild(&self.gfx, &self.motion, &Layout::new(XBOX))?;
         self.want(wanted);
         Ok(())
     }
