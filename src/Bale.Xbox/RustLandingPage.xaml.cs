@@ -35,7 +35,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
 
     private readonly HomeFeedState _home = new();
     // Each row's remembered card (BrowseFocus identities), so that every row comes back where it was (FR-*).
-    private readonly Dictionary<string, string> _rowFocus = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Key, int Slot)> _rowFocus = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Uri> _pictures = new(StringComparer.Ordinal);
     private Feed _feed;
     private string? _libraryId;
@@ -405,20 +405,17 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         var rows = _rows.Select(row => RustLandingItems.Row(row, card => card.IsCollection ? Array.Empty<RustGridBadge>()
             : Badges(card, prefs, row.Shape == CardShape.Poster ? metrics : wideMetrics))).ToList();
         _pictures.Clear();
-        foreach (var card in _rows.SelectMany(row => row.Cards))
-            foreach (var uri in new[] { card.ImageUrl, card.BackdropUrl, card.LogoUrl })
-                if (uri is not null) _pictures[uri.ToString()] = uri;
         var focus = RustLandingItems.Focus(_rows, _remembered);
-        rust.SetRows(RustLandingItems.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, wideMetrics), -1, -1);
-        // Every row back on its own card first (FR-*), then the focused one.
+        // SetRows settles the hero and posts picture requests immediately. Restore the rails as data,
+        // without driving focus through the first card and every remembered row on the way.
         for (var i = 0; i < _rows.Count; i++)
         {
-            if (!_rowFocus.TryGetValue(_rows[i].Id, out var key)) continue;
-            var column = ColumnOf(_rows[i], key);
-            if (column > 0) rust.FocusCard(i, column);
+            if (_rowFocus.TryGetValue(_rows[i].Id, out var saved))
+                rows[i] = rows[i] with { Column = ColumnOf(_rows[i], saved.Key), Slot = saved.Slot };
         }
-        if (focus is { } at) rust.FocusCard(at.Row, at.Column);
-        else if (_rows.Count > 0) rust.FocusCard(0, ColumnOf(_rows[0], _rowFocus.GetValueOrDefault(_rows[0].Id)));
+        rust.SetRows(RustLandingItems.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, wideMetrics,
+            url => DebugRustUi.PictureKey(_pictures, url)),
+            focus?.Row ?? 0, focus?.Column ?? rows[0].Column);
         rust.SetLandingState(DebugRustUi.LandingState.Content);
         Host.SetItems(Array.Empty<string>(), append: false);
     }
@@ -468,7 +465,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
                 if (first >= 0 && RustLandingItems.Target(_rows, first, second) is { } target)
                 {
                     _remembered = target;
-                    _rowFocus[target.SectionId] = target.ItemId;
+                    _rowFocus[target.SectionId] = (target.ItemId, rust.ReturnSlot);
                 }
                 Host.FocusChanged(first < 0 ? -1 : 0, text);
                 break;
@@ -542,16 +539,17 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)
     {
         string? path;
+        var cached = false;
         try
         {
-            path = await Artwork.CachedFileAsync(uri);
+            path = await Artwork.CachedFileAsync(uri, out cached);
         }
         catch (Exception ex)
         {
             Log.Error("Rust landing artwork", ex);
             path = null;
         }
-        if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.LandingPicture(key, path);
+        if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.LandingPicture(key, path, cached);
     }
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)

@@ -17,7 +17,7 @@ public sealed record RustLandingHero(string Title, string? Logo, string? Backdro
 /// <summary>One card of a Rust landing row: a title card, or the row's Explore all end card.</summary>
 public sealed record RustLandingCard(RustGridItem Item, bool Explore, RustLandingHero Hero);
 
-public sealed record RustLandingRow(string Title, bool Wide, IReadOnlyList<RustLandingCard> Cards);
+public sealed record RustLandingRow(string Title, bool Wide, IReadOnlyList<RustLandingCard> Cards, int Column = 0, int Slot = 0);
 
 /// <summary>
 /// The rows of bale_ui.dll's landing page (native/bale-ui-ffi, `bale_ui_landing_set_rows`; debug switch rust-landing):
@@ -120,7 +120,7 @@ public static class RustLandingItems
     /// `badge_style` when <paramref name="wideMetrics"/> is given (CardOverlayLayer measures wide cards apart).
     /// </summary>
     public static string Json(IEnumerable<RustLandingRow> rows, CardOverlayMetrics? metrics, CardOverlayPreset preset,
-        CardOverlayMetrics? wideMetrics = null)
+        CardOverlayMetrics? wideMetrics = null, Func<string, string>? pictureKey = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -132,16 +132,18 @@ public static class RustLandingItems
             {
                 json.WriteStartObject();
                 json.WriteString("title", row.Title);
+                json.WriteNumber("column", row.Column);
+                json.WriteNumber("slot", row.Slot);
                 json.WriteString("shape", row.Wide ? "wide" : "poster");
                 if (row.Wide && wideMetrics is not null) RustGridItems.WriteStyle(json, wideMetrics, preset);
                 json.WriteStartArray("cards");
                 foreach (var card in row.Cards)
                 {
                     json.WriteStartObject();
-                    RustGridItems.WriteItem(json, card.Item);
+                    RustGridItems.WriteItem(json, card.Item, pictureKey);
                     if (card.Explore) json.WriteBoolean("explore", true);
                     json.WritePropertyName("hero");
-                    WriteHero(json, card.Hero);
+                    WriteHero(json, card.Hero, pictureKey);
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();
@@ -170,14 +172,14 @@ public static class RustLandingItems
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    internal static void WriteHero(Utf8JsonWriter json, RustLandingHero hero)
+    internal static void WriteHero(Utf8JsonWriter json, RustLandingHero hero, Func<string, string>? pictureKey = null)
     {
         json.WriteStartObject();
         json.WriteString("title", hero.Title);
         json.WriteString("subtitle", hero.Subtitle);
-        if (hero.Logo is { } logo) json.WriteString("logo", logo);
+        if (hero.Logo is { } logo) json.WriteString("logo", pictureKey?.Invoke(logo) ?? logo);
         else json.WriteNull("logo");
-        if (hero.Backdrop is { } backdrop) json.WriteString("backdrop", backdrop);
+        if (hero.Backdrop is { } backdrop) json.WriteString("backdrop", pictureKey?.Invoke(backdrop) ?? backdrop);
         else json.WriteNull("backdrop");
         WriteTexts(json, "metadata", hero.Metadata);
         WriteRatings(json, hero.Ratings);

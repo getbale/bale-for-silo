@@ -68,6 +68,20 @@ impl Landing {
         self.row = 0;
     }
 
+    /// Restore all scroll positions before exposing a single hero or asking for pictures.
+    pub fn restore(
+        &mut self,
+        positions: impl Iterator<Item = (usize, usize)>,
+        focus: Option<(usize, usize)>,
+    ) {
+        for (rail, (column, slot)) in self.rails.iter_mut().zip(positions) {
+            rail.place(column, slot.min(rail.slots() - 1));
+        }
+        if let Some((row, column)) = focus {
+            self.focus_card(row, column);
+        }
+    }
+
     pub fn set_body(&mut self, body: Body) {
         self.body = body;
     }
@@ -265,6 +279,18 @@ mod tests {
         page.set_body(Body::Nothing);
         assert_eq!(page.apply(Select), Move::Nothing);
         assert_eq!(page.apply(Up), Move::LeaveUp);
+    }
+
+    #[test]
+    fn restore_places_every_rail_without_visiting_its_hero() {
+        let mut page = Landing::new(&[(4, 12, 100.0); 3]);
+        page.restore([(8, 1), (6, 2), (3, 3)].into_iter(), Some((1, 6)));
+        assert_eq!(page.hero(), Some((1, 6)));
+        assert_eq!(page.rail(0).first(), 7);
+        assert_eq!(page.rail(1).first(), 4);
+        assert_eq!(page.rail(2).first(), 0);
+        page.restore([(0, 0); 3].into_iter(), Some((1, 99)));
+        assert_eq!(page.hero(), Some((1, 0)));
     }
 
     #[test]

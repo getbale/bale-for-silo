@@ -245,6 +245,23 @@ public sealed partial class PageFrame : Frame
             await FocusRetry.WhenSettledAsync(page, cancellation);
             if (restoreFocus && page is ShellPage artworkShell) await artworkShell.PrepareReturnArtworkAsync(cancellation);
             if (page is CatalogGridPage artworkGrid) await artworkGrid.PrepareSectionArtworkAsync(cancellation);
+#if DEBUG_SERVER
+            if (restoreFocus && (page is RustGridPage or RustLandingPage
+                || page is ShellPage { DebugContentPage: RustLandingPage or RustGridPage })
+                && DebugRustUi.Current is { } returning)
+            {
+                // Like BrowsePage.PrepareReturnArtworkAsync, keep the incoming slot hidden during local
+                // decodes. WantPictures runs at normal priority and disk hits answer synchronously.
+                var pending = false;
+                await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => pending = returning.ArtworkPending);
+                var started = Environment.TickCount64;
+                while (pending && Environment.TickCount64 - started < Fade.TotalMilliseconds)
+                {
+                    await Task.Delay(16, cancellation);
+                    pending = returning.ArtworkPending;
+                }
+            }
+#endif
             if (page is DetailPage artworkDetail) await artworkDetail.PrepareEntryArtworkAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
 #if DEBUG_SERVER

@@ -54,7 +54,8 @@ public sealed class CatalogGridEntry(ICatalogGridSource source, SiloClient clien
     // TvPersonalScreens.kt: the For You variant shares the grid, without secondary-page chrome.
     public bool InlinePersonal { get; init; }
     public bool SavedListFallback { get; set; }
-    public CatalogGridResults Results { get; } = new();
+    public CatalogGridResults Results { get; internal set; } = new();
+    internal int ReturnLine { get; set; }
     public string? ReturnItemId { get; set; }
     public int ReturnItemIndex { get; set; }
     public bool IsCurrent(SiloClient? current) => ReferenceEquals(Client, current) && current?.ProfileId == ProfileId;

@@ -35,7 +35,7 @@
 //! the page, its header controls included.
 //!
 //! - `bale_ui_grid_open(..., title, card_kind = 0, events, &handle)`: the page starts with its skeleton.
-//! - `bale_ui_grid_set_items(handle, json, append)`: `{"badge_style": {...} | null, "items": [...]}`. An item:
+//! - `bale_ui_grid_set_items(handle, json, append, focus, line)`: `{"badge_style": {...} | null, "items": [...]}`. An item:
 //!   `id`, `title`, `name` (what a screen reader says; the title if absent), `picture` (the host's key, or null),
 //!   `progress` (0 to 1, or null), `watched`, `episodes_left` (or null) and `badges`: `[{"position": "top_left" |
 //!   "bottom_left" | "bottom_right" | "left_edge" | "right_edge", "text", "fill", "ink", "edge"}]`, colours as
@@ -55,7 +55,7 @@
 //! - `bale_ui_grid_set_state(handle, state, heading, hint)`: 0 items, 1 skeleton, 2 empty (heading and hint), 3 error
 //!   (heading, with Retry). `bale_ui_grid_set_action(handle, label)`: a button under an empty page's message or under
 //!   an error's Retry (Clear filters); an empty label removes it. `bale_ui_grid_set_more(handle, more)`: the next page 0 idle, 1 loading, 2 failed.
-//! - `bale_ui_grid_picture(handle, key, path)`: the file of a wanted picture, or a null path when there is none.
+//! - `bale_ui_grid_picture(handle, key, path, cached)`: the file of a wanted picture, or a null path when there is none.
 //! - `bale_ui_grid_focus_item(handle, index)`: focus on a card without a slide (a return to the page); ABI 11: -1 puts
 //!   focus under the header (the remembered card, or the first button under a message: a failed search's Retry).
 //! - `events(kind, index, extra, text, length)`, called on the UI thread and never inside a call to the DLL; `text` is
@@ -85,6 +85,11 @@
 //!   (`index`); 14 focus on a person (`index`, `text` = the name).
 //!   Leaving up and going back are `bale_ui_key`'s replies, so that one press is one step for the host.
 //!
+//! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
+//! on the outgoing host until XAML unloads it when transition is nonzero. It also adds a final disk-hit flag to grid, landing and detail picture deliveries, and focus index
+//! (-1 for no restore) and resting line to grid_set_items. bale_ui_return_slot reads the focused
+//! landing slot or grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
+//!
 //! ## The landing pages (ABI 5)
 //!
 //! Home, a library's Recommended and For You (ui-pages.md B.1): the hero over rows of rails, under the host's top bar.
@@ -94,7 +99,7 @@
 //! - `bale_ui_landing_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`: the
 //!   page starts with its skeleton.
 //! - `bale_ui_landing_set_rows(handle, json, row, column)`: `{"badge_style": {...} | null, "rows": [{"title", "shape":
-//!   "poster" | "wide", "cards": [...]}]}`. A card is a grid item (`id`, `title`, `name`, `picture`, `progress`,
+//!   "poster" | "wide", "column": remembered card, "slot": visible slot, "cards": [...]}]}`. A card is a grid item (`id`, `title`, `name`, `picture`, `progress`,
 //!   `watched`, `episodes_left`, `badges`) with `explore` (the row's Explore all end card) and `hero`: `{"title",
 //!   "logo" (a picture key, or null), "backdrop" (a key, or null), "metadata": [the line's text, then with one genre
 //!   fewer each], "ratings": [{"text", "sample" (the source's longest score, or null), "fill", "ink", "outline"}],
@@ -105,7 +110,7 @@
 //!   hint, and a button when `label` isn't empty), 3 error (heading, and the button `label`).
 //! - `bale_ui_landing_set_hero(handle, json)`: `{"id", "metadata": [...] | null, "ratings": [...], "details": text |
 //!   null, "credit"}`, what the host learned of a card later (the title's ratings and credit).
-//! - `bale_ui_landing_picture(handle, key, path)`, `bale_ui_landing_focus_card(handle, row, column)`: as the grid's.
+//! - `bale_ui_landing_picture(handle, key, path, cached)`, `bale_ui_landing_focus_card(handle, row, column)`: as the grid's.
 //! - `bale_ui_landing_focused_art(handle, rect)`: the focused card's art at rest (left, top, width, height in epx), S_FALSE when no
 //!   card has focus; the host anchors its card menu on it.
 //! - `events(kind, first, second, text, length)`: 1 activate (`first` row, `second` column, `text` the card's id); 2
@@ -133,7 +138,7 @@
 //!   goes to card (`section`, `column`) when both are 0 or more, else stays where it was (first: the action row).
 //! - `bale_ui_detail_set_state(handle, state, heading, label)`: 0 the content, 1 the skeleton, 3 error (heading, and
 //!   the button `label`).
-//! - `bale_ui_detail_picture(handle, key, path)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
+//! - `bale_ui_detail_picture(handle, key, path, cached)` as the grid's; `bale_ui_detail_focus_action(handle, index)`.
 //! - ABI 9: `bale_ui_detail_set_top(handle, json)`: the hero and the actions alone, from `bale_ui_detail_set`'s shape
 //!   (its sections ignored); a section's "remember_slot" puts the remembered card in that visible slot once, and
 //!   "skeletons_before"/"skeletons_after" draw skeleton cards (no focus) at the rail's ends (a season loading).

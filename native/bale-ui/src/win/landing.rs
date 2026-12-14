@@ -114,6 +114,8 @@ pub struct Card {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
+    pub column: usize,
+    pub slot: usize,
     pub title: String,
     pub shape: Shape,
     pub cards: Vec<Card>,
@@ -269,6 +271,7 @@ pub struct LandingView {
     window: (f32, f32),
     scene: Option<Scene>,
     files: HashMap<String, Option<PathBuf>>,
+    disk_hits: BTreeSet<String>,
     requests: HashMap<u64, Target>,
     wanted: Vec<String>,
     /// The focus last told to the host.
@@ -283,9 +286,7 @@ super::slot::page_slot!(LandingView);
 
 impl Drop for LandingView {
     fn drop(&mut self) {
-        if let Err(error) = self.clear() {
-            log::write(&format!("closing the landing: {error}"));
-        }
+        // The outgoing slot still owns the visual tree until the end of the page fade.
         let _ = self.dwell.Stop();
     }
 }
@@ -332,6 +333,7 @@ impl LandingView {
             window,
             scene: None,
             files: HashMap::new(),
+            disk_hits: BTreeSet::new(),
             requests: HashMap::new(),
             wanted: Vec::new(),
             told: None,
@@ -370,6 +372,7 @@ impl LandingView {
             let slots = slots(&scene.layout, self.rows[row].shape);
             view.pulse(&self.motion, slots, scene.scale)?;
         }
+        log::write(&format!("landing selected {row}/{column}"));
         self.send(Event::Activate { row, column, id });
         Ok(())
     }
@@ -382,6 +385,13 @@ impl LandingView {
         badges: Option<BadgeStyle>,
         focus: Option<(usize, usize)>,
     ) -> Result<()> {
+        let old_hero = self
+            .scene
+            .as_ref()
+            .and_then(|s| s.shown)
+            .and_then(|(r, c)| self.card(r, c))
+            .map(|card| (card.id.clone(), card.hero.clone()));
+        let mut pictures = self.replace_rows(&rows, badges.as_ref())?;
         self.rows = rows;
         self.badges = badges;
         let layout = Layout::new(XBOX);
@@ -398,18 +408,62 @@ impl LandingView {
             })
             .collect();
         self.model.set_rows(&dims);
-        if let Some((row, column)) = focus {
-            self.model.focus_card(row, column);
-        }
+        self.model
+            .restore(self.rows.iter().map(|r| (r.column, r.slot)), focus);
         self.model.set_body(self.body());
         self.told = None;
-        self.drop_rows()?;
+        let hero = self.model.card();
+        let same = hero
+            .and_then(|(r, c)| self.card(r, c))
+            .zip(old_hero.as_ref())
+            .is_some_and(|(card, (id, old))| {
+                card.id == *id
+                    && card.hero.logo == old.logo
+                    && card.hero.backdrop == old.backdrop
+                    && card.hero.title == old.title
+                    && card.hero.subtitle == old.subtitle
+            });
         if let Some(scene) = &mut self.scene {
-            scene.shown = None;
+            scene.shown = if same { hero } else { None };
         }
-        self.refresh(false)?;
+        log::write(&format!(
+            "landing restore {:?} slot {}",
+            self.model.hero(),
+            self.return_slot()
+        ));
+        self.realise(&mut pictures)?;
+        self.move_to_targets(false)?;
+        self.trim_rows()?;
         self.dwell.Stop()?;
-        self.settle()
+        if same {
+            self.tell_host();
+            // Keep the enriched credit and scores on screen while the host refreshes them.
+            if let Some((r, c)) = hero
+                && let Some((_, old)) = old_hero
+            {
+                let card = &mut self.rows[r].cards[c];
+                if card.hero.synopsis == old.synopsis && !card.explore {
+                    card.hero = old;
+                } else {
+                    self.show_hero_text(true)?;
+                }
+            }
+            self.request_hero_pictures()?;
+            if let Some((row, column)) = hero
+                && let Some(card) = self.card(row, column).filter(|card| !card.explore)
+            {
+                self.send(Event::Hero {
+                    row,
+                    column,
+                    id: card.id.clone(),
+                });
+            }
+            Ok(())
+        } else {
+            self.settle()?;
+            self.tell_host();
+            Ok(())
+        }
     }
 
     /// The scores and the details line (its text and its credit) of card `id`, which the host learned after the card was set.
@@ -424,6 +478,14 @@ impl LandingView {
         for (r, row) in self.rows.iter_mut().enumerate() {
             for (c, card) in row.cards.iter_mut().enumerate() {
                 if card.id != id {
+                    continue;
+                }
+                if card.hero.ratings == ratings
+                    && metadata.as_ref().is_none_or(|m| *m == card.hero.metadata)
+                    && details
+                        .as_ref()
+                        .is_none_or(|(d, c)| *d == card.hero.details && *c == card.hero.credit)
+                {
                     continue;
                 }
                 if let Some(metadata) = &metadata {
@@ -458,17 +520,20 @@ impl LandingView {
             self.clear_hero()?;
         }
         self.show_overlay()?;
-        self.refresh(false)?;
         if self.state == State::Content {
             self.settle()?;
         }
-        Ok(())
+        self.refresh(false)
     }
 
     /// The host has the picture of `key` at `path`, or (`None`) could not get it.
-    pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
+    pub fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
         if !self.wanted.iter().any(|wanted| wanted == key) {
             return Ok(());
+        }
+        // Repeated deliveries of a wanted key must not turn an in-flight download into a disk hit.
+        if cached && !self.files.contains_key(key) {
+            self.disk_hits.insert(key.to_owned());
         }
         self.files.insert(key.to_owned(), path);
         self.request_pictures();
@@ -478,7 +543,7 @@ impl LandingView {
     /// Puts focus on a card without a slide, as a return to the page does.
     pub fn focus_card(&mut self, row: usize, column: usize) -> Result<()> {
         if self.model.focus_card(row, column) {
-            self.realise()?;
+            self.realise(&mut Vec::new())?;
             self.move_to_targets(false)?;
             self.trim_rows()?;
             self.tell_host();
@@ -689,28 +754,80 @@ impl LandingView {
         Ok(())
     }
 
-    /// Drops every row's visuals and the decodes of their cards.
-    fn drop_rows(&mut self) -> Result<()> {
-        let cards: Vec<u64> = self
-            .requests
-            .iter()
-            .filter(|(_, target)| matches!(target, Target::Card(..)))
-            .map(|(&id, _)| id)
-            .collect();
-        for id in cards {
-            self.loader.cancel(id);
-            self.requests.remove(&id);
-        }
-        if let Some(scene) = &mut self.scene {
-            for view in std::mem::take(&mut scene.rows).into_values() {
-                scene.rows_scroll.Children()?.Remove(&view.visual)?;
+    /// A quiet read can change badges, reorder cards or insert rows. Retain unchanged rows
+    /// (including pending decodes), and hand the other rows' art straight to its new slots.
+    fn replace_rows(
+        &mut self,
+        rows: &[Row],
+        badges: Option<&BadgeStyle>,
+    ) -> Result<Vec<(Shape, String, Drawn)>> {
+        let mut pictures = Vec::new();
+        let Some(scene) = &mut self.scene else {
+            return Ok(pictures);
+        };
+        for (r, mut view) in std::mem::take(&mut scene.rows) {
+            let old = &self.rows[r];
+            if rows.get(r).is_some_and(|new| {
+                old.title == new.title
+                    && old.shape == new.shape
+                    && old.badges.as_ref().or(self.badges.as_ref())
+                        == new.badges.as_ref().or(badges)
+                    && view.cards.keys().all(|&c| {
+                        new.cards.get(c).is_some_and(|card| {
+                            let prev = &old.cards[c];
+                            prev.face == card.face
+                                && prev.picture == card.picture
+                                && prev.explore == card.explore
+                        })
+                    })
+            }) {
+                scene.rows.insert(r, view);
+                continue;
             }
-            scene.explore.clear();
+            scene.rows_scroll.Children()?.Remove(&view.visual)?;
+            scene.explore.retain(|&(row, _), _| row != r);
+            for (c, card) in &mut view.cards {
+                if let Some(id) = card.request {
+                    self.loader.cancel(id);
+                    self.requests.remove(&id);
+                }
+                if let (Some(key), Some(drawn)) = (&old.cards[*c].picture, card.take_picture()?) {
+                    pictures.push((old.shape, key.clone(), drawn));
+                }
+            }
         }
-        Ok(())
+        log::write(&format!(
+            "landing rows kept {} pictures to move {}",
+            scene.rows.len(),
+            pictures.len()
+        ));
+        Ok(pictures)
+    }
+
+    /// Called after the host has answered disk hits. Network misses and prefetch never hold Back.
+    pub fn artwork_pending(&self) -> bool {
+        self.requests.values().any(|target| match target {
+            Target::Backdrop(key) | Target::Logo(key) => self.disk_hits.contains(key),
+            Target::Card(r, c) => {
+                *r == self.model.row()
+                    && self.model.rail(*r).on_screen().contains(c)
+                    && self.rows[*r].cards[*c]
+                        .picture
+                        .as_ref()
+                        .is_some_and(|key| self.disk_hits.contains(key))
+            }
+            Target::Ahead(_) => false,
+        })
+    }
+
+    pub fn return_slot(&self) -> usize {
+        self.model
+            .hero()
+            .map_or(0, |(r, c)| c - self.model.rail(r).first())
     }
 
     fn build(&mut self) -> Result<()> {
+        log::write(&format!("landing scene built {:?}", self.window));
         self.clear()?;
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
@@ -928,7 +1045,7 @@ impl LandingView {
     }
 
     fn refresh(&mut self, animate: bool) -> Result<()> {
-        self.realise()?;
+        self.realise(&mut Vec::new())?;
         self.move_to_targets(animate)?;
         if !animate {
             self.trim_rows()?;
@@ -953,6 +1070,7 @@ impl LandingView {
         let wanted = self.wanted_pictures();
         if wanted != self.wanted {
             self.files.retain(|key, _| wanted.contains(key));
+            self.disk_hits.retain(|key| self.files.contains_key(key));
             self.wanted = wanted.clone();
             self.send(Event::WantPictures(wanted));
         }
@@ -1103,7 +1221,7 @@ impl LandingView {
     }
 
     /// Adds the rows and cards the target shows or may show next.
-    fn realise(&mut self) -> Result<()> {
+    fn realise(&mut self, pictures: &mut Vec<(Shape, String, Drawn)>) -> Result<()> {
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
@@ -1119,6 +1237,7 @@ impl LandingView {
             let view = match scene.rows.entry(row) {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
+                    log::write(&format!("landing row rebuilt {row}"));
                     let view = RowView::new(gfx, &layout, scale, &data.title, slots)?;
                     let rest = model.rest(row);
                     view.visual.SetOffset(point(0.0, px(rest.y)))?;
@@ -1134,7 +1253,7 @@ impl LandingView {
                     continue;
                 }
                 let card = &data.cards[column];
-                let card_view = if card.explore {
+                let mut card_view = if card.explore {
                     let face = Face::default();
                     let card_view = CardView::new(gfx, &layout, scale, slots, &face, None)?;
                     let parts = ExploreParts::new(gfx, &card_view, slots, scale)?;
@@ -1150,6 +1269,14 @@ impl LandingView {
                         data.badges.as_ref().or(self.badges.as_ref()),
                     )?
                 };
+                if let Some(key) = &card.picture
+                    && let Some(at) = pictures
+                        .iter()
+                        .position(|(shape, k, _)| *shape == data.shape && k == key)
+                {
+                    card_view.attach_picture(None, pictures.swap_remove(at).2)?;
+                    log::write(&format!("landing card {row}/{column} shown retained"));
+                }
                 // Beside the strip's start by whole pixels, so every card rests on the pixel grid.
                 let x = px(slots.left + column as f32 * slots.pitch);
                 card_view.visual.SetOffset(point(x, 0.0))?;
@@ -1256,6 +1383,7 @@ impl LandingView {
         let Some((row, column)) = hero else {
             return self.clear_hero();
         };
+        log::write(&format!("landing hero shown {row}/{column}"));
         self.show_hero_text(false)?;
         self.show_logo_slot()?;
         self.tell_host();
@@ -1340,6 +1468,11 @@ impl LandingView {
         else {
             return Ok(());
         };
+        if card.hero.logo.is_some()
+            && scene.logo_request.as_ref().map(|r| &r.1) == card.hero.logo.as_ref()
+        {
+            return Ok(());
+        }
         if let Some((id, _)) = scene.logo_request.take() {
             self.loader.cancel(id);
             self.requests.remove(&id);
@@ -1365,6 +1498,10 @@ impl LandingView {
         };
         scene.logo_marks = marks;
         scene.logo_shown = None;
+        // An empty first layer would make even the first cached logo a crossfade.
+        if drawn.is_empty() && scene.logo.len() == 0 {
+            return Ok(());
+        }
         show_fading(
             &self.gfx,
             &self.motion,
@@ -1405,6 +1542,11 @@ impl LandingView {
             match &hero.backdrop {
                 Some(key) if scene.ahead.as_ref().is_some_and(|(k, _)| k == key) => {
                     let (key, drawn) = scene.ahead.take().expect("checked");
+                    log::write(if self.disk_hits.contains(&key) {
+                        "landing backdrop cached"
+                    } else {
+                        "landing backdrop loaded"
+                    });
                     scene.backdrop_shown = Some(key);
                     show_fading(
                         &self.gfx,
@@ -1542,12 +1684,28 @@ impl LandingView {
                     .filter(|card| card.request == Some(id));
                 if let Some(card) = card {
                     card.request = None;
-                    card.show_picture(&self.motion, self.gfx.picture(pixels)?)?;
+                    let cached = self.rows[row].cards[column]
+                        .picture
+                        .as_ref()
+                        .is_some_and(|key| self.disk_hits.contains(key));
+                    card.attach_picture(
+                        (!cached).then_some(&self.motion),
+                        self.gfx.picture(pixels)?,
+                    )?;
+                    log::write(&format!(
+                        "landing card {row}/{column} shown {}",
+                        if cached { "cached" } else { "loaded" }
+                    ));
                 }
             }
             Target::Backdrop(key) => {
                 if scene.backdrop_request.as_ref().is_some_and(|r| r.0 == id) {
                     scene.backdrop_request = None;
+                    log::write(if self.disk_hits.contains(&key) {
+                        "landing backdrop cached"
+                    } else {
+                        "landing backdrop loaded"
+                    });
                     scene.backdrop_shown = Some(key);
                     let drawn = self.gfx.backdrop(pixels, scene.layout.backdrop)?;
                     show_fading(
@@ -1565,6 +1723,11 @@ impl LandingView {
             Target::Logo(key) => {
                 if scene.logo_request.as_ref().is_some_and(|r| r.0 == id) {
                     scene.logo_request = None;
+                    log::write(if self.disk_hits.contains(&key) {
+                        "landing logo cached"
+                    } else {
+                        "landing logo loaded"
+                    });
                     scene.logo_shown = Some(key);
                     let drawn = self.gfx.picture(pixels)?;
                     // Bottom left in the logo slot.

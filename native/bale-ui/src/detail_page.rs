@@ -64,6 +64,22 @@ pub struct Section {
     pub skeletons: (usize, usize),
 }
 
+/// A late supporting row can move the rows after it. Match each old view at most once,
+/// including its in-flight decodes, only when all the content it draws is still the same.
+pub fn retained_sections(old: &[Section], new: &[Section]) -> Vec<Option<usize>> {
+    let mut used = vec![false; new.len()];
+    old.iter()
+        .map(|section| {
+            let at = new
+                .iter()
+                .enumerate()
+                .position(|(i, next)| !used[i] && section == next)?;
+            used[at] = true;
+            Some(at)
+        })
+        .collect()
+}
+
 impl Section {
     /// Its focus stops: the cards, or the facts block as one.
     pub fn stops(&self) -> usize {
@@ -91,6 +107,23 @@ impl Section {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_rows_keep_matching_sections_and_reject_changed_pictures() {
+        let cast = Section {
+            shape: SectionShape::Cast,
+            ..Default::default()
+        };
+        let mut row = Section {
+            cards: vec![SectionCard::default()],
+            ..Default::default()
+        };
+        let old = [cast.clone(), row.clone(), row.clone()];
+        let new = [Section::default(), cast, row.clone()];
+        assert_eq!(retained_sections(&old, &new), [Some(1), Some(2), None]);
+        row.cards[0].picture = Some("changed".into());
+        assert_eq!(retained_sections(&old, &[row]), [None, None, None]);
+    }
 
     #[test]
     fn a_section_with_a_stop_but_no_cards_realises_nothing_and_is_named_by_its_heading() {

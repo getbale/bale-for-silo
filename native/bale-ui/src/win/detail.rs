@@ -4,7 +4,7 @@
 //! (PM-Detail-Scroll); the backdrop stays. The host keeps the server calls, the artwork cache, the reader, the
 //! player and Back.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -274,6 +274,7 @@ pub struct DetailView {
     window: (f32, f32),
     scene: Option<Scene>,
     files: HashMap<String, Option<PathBuf>>,
+    disk_hits: BTreeSet<String>,
     requests: HashMap<u64, Target>,
     wanted: Vec<String>,
     told: Option<(i32, i32)>,
@@ -283,13 +284,8 @@ pub struct DetailView {
 
 super::slot::page_slot!(DetailView);
 
-impl Drop for DetailView {
-    fn drop(&mut self) {
-        if let Err(error) = self.clear() {
-            log::write(&format!("closing the detail page: {error}"));
-        }
-    }
-}
+// The host owns the root through the outgoing fade. Drop the loader and scene normally,
+// leaving the compositor's references intact until the host detaches the root.
 
 fn slots(layout: &Layout, shape: SectionShape) -> &Slots {
     match shape {
@@ -422,6 +418,7 @@ impl DetailView {
             window,
             scene: None,
             files: HashMap::new(),
+            disk_hits: BTreeSet::new(),
             requests: HashMap::new(),
             wanted: Vec::new(),
             told: None,
@@ -464,6 +461,7 @@ impl DetailView {
                     .and_then(|s| s.cards.get(column))
                 {
                     let id = card.id.clone();
+                    log::write(&format!("detail selected {section}/{column}"));
                     self.pulse(section, column)?;
                     self.send(Event::Card {
                         section,
@@ -514,12 +512,19 @@ impl DetailView {
         if let Some((section, column)) = focus {
             self.model.focus_card(section, column);
         }
+        let first = self.state != State::Content;
+        let hero_changed = first || self.page.hero != page.hero;
+        self.retain_sections(&page)?;
         self.page = page;
         self.state = State::Content;
         self.told = None;
-        self.drop_sections()?;
-        self.show_overlay()?;
-        self.show_hero()?;
+        if first {
+            self.show_overlay()?;
+        }
+        if hero_changed {
+            self.show_hero()?;
+            log::write(&format!("detail hero shown restore {focus:?}"));
+        }
         self.refresh(false)
     }
 
@@ -559,9 +564,13 @@ impl DetailView {
         self.refresh(false)
     }
 
-    pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
+    pub fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
         if !self.wanted.iter().any(|k| k == key) {
             return Ok(());
+        }
+        // Repeated deliveries of a wanted key must not turn an in-flight download into a disk hit.
+        if cached && !self.files.contains_key(key) {
+            self.disk_hits.insert(key.to_owned());
         }
         self.files.insert(key.to_owned(), path);
         self.request_pictures()
@@ -680,6 +689,43 @@ impl DetailView {
         Ok(())
     }
 
+    fn retain_sections(&mut self, page: &Page) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        let mut keep = crate::detail_page::retained_sections(&self.page.sections, &page.sections);
+        if self.page.badges != page.badges {
+            for (section, index) in self.page.sections.iter().zip(&mut keep) {
+                if matches!(section.shape, SectionShape::Wide | SectionShape::Poster) {
+                    *index = None;
+                }
+            }
+        }
+        for (old, view) in std::mem::take(&mut scene.views) {
+            if let Some(new) = keep[old] {
+                scene.views.insert(new, view);
+            } else {
+                scene.sections.Children()?.Remove(&view.visual)?;
+            }
+        }
+        self.requests.retain(|&id, target| {
+            if let Target::Card(section, _) = target {
+                let Some(new) = keep[*section] else {
+                    self.loader.cancel(id);
+                    return false;
+                };
+                *section = new;
+            }
+            true
+        });
+        log::write(&format!(
+            "detail sections kept {} of {}",
+            scene.views.len(),
+            page.sections.len()
+        ));
+        Ok(())
+    }
+
     fn drop_sections(&mut self) -> Result<()> {
         let cards: Vec<u64> = self
             .requests
@@ -699,6 +745,7 @@ impl DetailView {
     }
 
     fn build(&mut self) -> Result<()> {
+        log::write(&format!("detail scene built {:?}", self.window));
         self.clear()?;
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
@@ -1166,6 +1213,7 @@ impl DetailView {
             }
             let slots = slots(&layout, data.shape);
             if !scene.views.contains_key(&index) {
+                log::write(&format!("detail row rebuilt {index}"));
                 let view = section_view(gfx, &layout, scale, data, slots, self.window.0)?;
                 view.visual.SetOffset(point(
                     0.0,
@@ -1302,6 +1350,7 @@ impl DetailView {
         let wanted = self.wanted_pictures();
         if wanted != self.wanted {
             self.files.retain(|key, _| wanted.contains(key));
+            self.disk_hits.retain(|key| self.files.contains_key(key));
             self.wanted = wanted.clone();
             self.send(Event::WantPictures(wanted));
         }
@@ -1513,20 +1562,46 @@ impl DetailView {
                 };
                 card.set_request(None);
                 let drawn = self.gfx.picture(pixels)?;
+                let entry = &self.page.sections[section].cards[column];
+                let cached = entry.picture.as_ref().map_or_else(
+                    || {
+                        entry.title_art.as_ref().is_some_and(|art| {
+                            (art.logo.is_empty() || self.disk_hits.contains(&art.logo))
+                                && art
+                                    .background
+                                    .as_ref()
+                                    .is_none_or(|k| self.disk_hits.contains(k))
+                        })
+                    },
+                    |key| self.disk_hits.contains(key),
+                );
                 match card {
-                    CardKind::Media(card) => card.show_picture(&self.motion, drawn)?,
+                    CardKind::Media(card) => {
+                        card.attach_picture((!cached).then_some(&self.motion), drawn)?
+                    }
                     CardKind::Cast(card) => {
-                        drawn.visual.SetOpacity(0.0)?;
+                        if !cached {
+                            drawn.visual.SetOpacity(0.0)?;
+                            self.motion
+                                .fade(&drawn.visual.cast()?, 1.0, timing::FOCUS)?;
+                        }
                         card.art.Children()?.InsertAtTop(&drawn.visual)?;
-                        self.motion
-                            .fade(&drawn.visual.cast()?, 1.0, timing::FOCUS)?;
                         card.picture = Some(drawn);
                     }
                 }
+                log::write(&format!(
+                    "detail card {section}/{column} shown {}",
+                    if cached { "cached" } else { "loaded" }
+                ));
             }
             Target::Backdrop(key) => {
                 if scene.backdrop_request.as_ref().is_some_and(|r| r.0 == id) {
                     scene.backdrop_request = None;
+                    log::write(if self.disk_hits.contains(&key) {
+                        "detail backdrop cached"
+                    } else {
+                        "detail backdrop loaded"
+                    });
                     scene.backdrop_shown = Some(key);
                     let drawn = self.gfx.backdrop(pixels, scene.layout.backdrop)?;
                     scene.backdrop.show(
@@ -1559,6 +1634,11 @@ impl DetailView {
                     scene.logo.Children()?.InsertAtTop(&drawn.visual)?;
                     scene.logo_marks = vec![(Part::Logo, drawn.rect()?)];
                     scene.logo_drawn = vec![drawn];
+                    log::write(if self.disk_hits.contains(&key) {
+                        "detail logo shown cached"
+                    } else {
+                        "detail logo shown loaded"
+                    });
                     scene.logo_shown = Some(Some(key));
                 }
             }

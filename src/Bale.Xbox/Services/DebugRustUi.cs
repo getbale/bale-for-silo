@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 33;
+    private const uint ExpectedAbi = 34;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -28,12 +28,12 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_stats(ulong handle, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* title, nuint titleLength, int cardKind, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_items(ulong handle, byte* json, nuint jsonLength, int append);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_items(ulong handle, byte* json, nuint jsonLength, int append, int focus, int line);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* hint, nuint hintLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_more(ulong handle, int more);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_item(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_header(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_focus_control(ulong handle, int index);
@@ -45,14 +45,14 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_rows(ulong handle, byte* json, nuint jsonLength, int row, int column);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* hint, nuint hintLength, byte* label, nuint labelLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_set_hero(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focus_card(ulong handle, int row, int column);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_landing_focused_art(ulong handle, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set(ulong handle, byte* json, nuint jsonLength, int section, int column);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_top(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* label, nuint labelLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_set(ulong handle, byte* json, nuint jsonLength);
@@ -159,6 +159,22 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     /// <summary>False once closed, also when a newer page took the DLL's one page (OpenPage).</summary>
     internal bool IsOpen => _handle != 0;
+
+    // A refresh can re-sign every URL. Use the disk cache's identity for comparisons in Rust
+    // and keep the newest signed URL here for any downloads.
+    internal static string PictureKey(Dictionary<string, Uri> pictures, string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return url;
+        var key = ArtworkIdentity.Of(uri);
+        pictures[key] = uri;
+        return key;
+    }
+
+    internal int ReturnSlot => Math.Max(0, bale_ui_return_slot(_handle));
+    internal bool ArtworkPending => IsOpen && bale_ui_artwork_pending(_handle) == 1;
+
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_return_slot(ulong handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_artwork_pending(ulong handle);
 
     /// <summary>Opens the Home page in <paramref name="container"/>; null (and logged) when it can't.</summary>
     internal static DebugRustUi? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
@@ -544,7 +560,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             // bale_ui.dll holds one page per thread and refuses a second: a page pushed over another (a Collection
             // from the Collections list) opens before the old page's Unloaded. The newest page wins; the old one
             // sees IsOpen false and opens again when it is shown again.
-            Current?.Dispose();
+            Current?.Close(PageFrame.IsTransitioning && kind is PageKind.Landing or PageKind.Grid or PageKind.Detail);
             // References for this call only: Rust adds its own for what it keeps.
             nativeCompositor = WinRT.MarshalInspectable<object>.FromManaged(compositor);
             nativeContainer = WinRT.MarshalInspectable<object>.FromManaged(container);
@@ -693,10 +709,10 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal void Resume() => Check("resume", bale_ui_resume(_handle));
 
     /// <summary>Gives the grid <see cref="Bale.Core.Browse.RustGridItems"/>' JSON: replacing its items, or after them.</summary>
-    internal void SetItems(string json, bool append)
+    internal void SetItems(string json, bool append, int focus = -1, int line = 0)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("items", bale_ui_grid_set_items(_handle, text, (nuint)bytes.Length, append ? 1 : 0));
+        fixed (byte* text = bytes) Check("items", bale_ui_grid_set_items(_handle, text, (nuint)bytes.Length, append ? 1 : 0, focus, line));
     }
 
     internal void SetState(GridState state, string? heading = null, string? hint = null)
@@ -711,13 +727,13 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal void SetMore(GridMore more) => Check("more", bale_ui_grid_set_more(_handle, (int)more));
 
     /// <summary>The picture of <paramref name="key"/> is the file at <paramref name="path"/>, or null when it can't be had.</summary>
-    internal void Picture(string key, string? path)
+    internal void Picture(string key, string? path, bool cached = false)
     {
         var name = Encoding.UTF8.GetBytes(key);
         var file = path is null ? null : Encoding.UTF8.GetBytes(path);
         fixed (byte* k = name)
         fixed (byte* p = file)
-            Check("picture", bale_ui_grid_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
+            Check("picture", bale_ui_grid_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0), cached ? 1 : 0));
     }
 
     internal void FocusItem(int index) => Check("focus item", bale_ui_grid_focus_item(_handle, index));
@@ -785,13 +801,13 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         fixed (byte* text = bytes) Check("hero", bale_ui_landing_set_hero(_handle, text, (nuint)bytes.Length));
     }
 
-    internal void LandingPicture(string key, string? path)
+    internal void LandingPicture(string key, string? path, bool cached = false)
     {
         var name = Encoding.UTF8.GetBytes(key);
         var file = path is null ? null : Encoding.UTF8.GetBytes(path);
         fixed (byte* k = name)
         fixed (byte* p = file)
-            Check("landing picture", bale_ui_landing_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
+            Check("landing picture", bale_ui_landing_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0), cached ? 1 : 0));
     }
 
     /// <summary>The focused card's art at rest, in view pixels from the page's top left; null when no card has focus.</summary>
@@ -829,13 +845,13 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             Check("detail state", bale_ui_detail_set_state(_handle, (int)state, a, (nuint)first.Length, b, (nuint)second.Length));
     }
 
-    internal void DetailPicture(string key, string? path)
+    internal void DetailPicture(string key, string? path, bool cached = false)
     {
         var name = Encoding.UTF8.GetBytes(key);
         var file = path is null ? null : Encoding.UTF8.GetBytes(path);
         fixed (byte* k = name)
         fixed (byte* p = file)
-            Check("detail picture", bale_ui_detail_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
+            Check("detail picture", bale_ui_detail_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0), cached ? 1 : 0));
     }
 
     internal void FocusAction(int index) => Check("focus action", bale_ui_detail_focus_action(_handle, index));
@@ -966,10 +982,12 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => Close(false);
+
+    private void Close(bool transition)
     {
         if (_handle == 0) return;
-        Check("close", bale_ui_close(_handle));
+        Check("close", bale_ui_close(_handle, transition ? 1 : 0));
         _handle = 0;
         _events = null;
         _landingEvents = null;

@@ -467,6 +467,14 @@ impl Grid {
         true
     }
 
+    /// Back restores which of the two resting rows held the card, even after a reload.
+    pub fn restore_card(&mut self, index: usize, line: usize) {
+        if self.focus_card(index) {
+            self.top = self.row().saturating_sub(line);
+            self.rest();
+        }
+    }
+
     pub fn apply(&mut self, action: Action) -> Move {
         if let Some(alphabet) = self.alphabet {
             return self.apply_alphabet(alphabet, action);
@@ -974,6 +982,17 @@ mod tests {
         grid.apply(Down);
         grid.set_footer(false);
         assert_eq!((grid.on_footer(), grid.top()), (false, 1));
+    }
+
+    #[test]
+    fn return_keeps_the_resting_line_and_clamps_at_the_end() {
+        let mut grid = Grid::new(8, 80);
+        grid.restore_card(26, 0);
+        assert_eq!((grid.focus(), grid.top()), (26, 3));
+        grid.restore_card(26, 1);
+        assert_eq!((grid.focus(), grid.top()), (26, 2));
+        grid.restore_card(79, 0);
+        assert_eq!((grid.focus(), grid.top()), (79, 8));
     }
 
     #[test]

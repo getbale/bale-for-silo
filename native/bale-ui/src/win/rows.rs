@@ -48,6 +48,9 @@ impl Fading {
         ms: u64,
         ended: impl Fn(u64) + Send + 'static,
     ) -> Result<()> {
+        if ms == 0 {
+            self.clear()?;
+        }
         let layer = gfx.compositor.CreateContainerVisual()?;
         for item in &drawn {
             layer.Children()?.InsertAtTop(&item.visual)?;

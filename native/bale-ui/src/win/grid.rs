@@ -297,6 +297,7 @@ pub struct GridView {
     scene: Option<Scene>,
     /// Picture files by the host's key: a path, or `None` when it could not get the picture.
     files: HashMap<String, Option<PathBuf>>,
+    disk_hits: BTreeSet<String>,
     /// Decodes on their way, by card.
     requests: HashMap<u64, usize>,
     wanted: Vec<String>,
@@ -312,13 +313,8 @@ pub struct GridView {
     rebuilding: bool,
 }
 
-impl Drop for GridView {
-    fn drop(&mut self) {
-        if let Err(error) = self.clear() {
-            log::write(&format!("closing the grid: {error}"));
-        }
-    }
-}
+// The host owns the root through the outgoing fade. Drop the loader and scene normally,
+// leaving the compositor's references intact until the host detaches the root.
 
 impl GridView {
     /// `window`: its size in physical pixels. `fonts`: the folder of the packaged fonts. `events` runs on the UI
@@ -365,6 +361,7 @@ impl GridView {
             window,
             scene: None,
             files: HashMap::new(),
+            disk_hits: BTreeSet::new(),
             requests: HashMap::new(),
             wanted: Vec::new(),
             told: None,
@@ -432,12 +429,12 @@ impl GridView {
         {
             card.pulse(&self.motion, &scene.layout.poster, scene.scale)?;
         }
+        log::write(&format!("grid selected {index}"));
         self.send(Event::Activate { index, id });
         Ok(())
     }
 
-    /// Replaces the items (`append`: adds a next page's). A replacement puts focus on the first card.
-    /// Replaces the items (`append`: adds a next page's). A replacement puts focus on the first card. `sections`: the
+    /// Replaces the items (or appends a next page), restoring focus before realising cards. `sections`: the
     /// shelves' names, which the items' `section` index; empty for a page without shelves.
     pub fn set_items(
         &mut self,
@@ -445,10 +442,13 @@ impl GridView {
         badges: Option<BadgeStyle>,
         sections: Vec<Option<String>>,
         append: bool,
+        restore: Option<(usize, usize)>,
     ) -> Result<()> {
-        if badges != self.badges {
+        let mut pictures = Vec::new();
+        if badges != self.badges || (!append && (items != self.items || sections != self.sections))
+        {
+            pictures = self.take_cards()?;
             self.badges = badges;
-            self.drop_cards()?;
         }
         if append {
             self.items.extend(items);
@@ -458,7 +458,6 @@ impl GridView {
             self.grid.reset(self.items.len());
             self.told = None;
             self.shelf_shown = None;
-            self.drop_cards()?;
         }
         if !append || !sections.is_empty() {
             self.sections = sections;
@@ -474,7 +473,11 @@ impl GridView {
         }
         self.grid.set_body(self.body());
         self.grid.set_footer(self.more == More::Failed);
-        self.refresh(false)
+        if let Some((index, line)) = restore {
+            self.grid.restore_card(index, line);
+            log::write(&format!("grid restore {index} line {line}"));
+        }
+        self.refresh_with(false, pictures)
     }
 
     /// The count, caption and controls around the title. Focus on a control stays on the same place.
@@ -575,9 +578,13 @@ impl GridView {
     }
 
     /// The host has the picture of `key` at `path`, or (`None`) could not get it.
-    pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
+    pub fn picture(&mut self, key: &str, path: Option<PathBuf>, cached: bool) -> Result<()> {
         if !self.wanted.iter().any(|wanted| wanted == key) {
             return Ok(());
+        }
+        // Repeated deliveries of a wanted key must not turn an in-flight download into a disk hit.
+        if cached && !self.files.contains_key(key) {
+            self.disk_hits.insert(key.to_owned());
         }
         self.files.insert(key.to_owned(), path);
         self.request_pictures();
@@ -807,20 +814,46 @@ impl GridView {
         Ok(())
     }
 
-    fn drop_cards(&mut self) -> Result<()> {
+    pub fn artwork_pending(&self) -> bool {
+        let visible = self.grid.cards(self.grid.on_screen_rows());
+        self.requests.values().any(|i| {
+            visible.contains(i)
+                && self
+                    .items
+                    .get(*i)
+                    .and_then(|item| item.picture.as_ref())
+                    .is_some_and(|key| self.disk_hits.contains(key))
+        })
+    }
+
+    pub fn return_slot(&self) -> usize {
+        self.grid.row().saturating_sub(self.grid.top())
+    }
+
+    fn take_cards(&mut self) -> Result<Vec<(String, Drawn)>> {
+        let mut pictures = Vec::new();
         for id in std::mem::take(&mut self.requests).into_keys() {
             self.loader.cancel(id);
         }
         self.photo_request = None;
         if let Some(scene) = &mut self.scene {
-            for card in std::mem::take(&mut scene.cards).into_values() {
+            for (index, mut card) in std::mem::take(&mut scene.cards) {
                 scene.scroll.Children()?.Remove(&card.visual)?;
+                if let (Some(key), Some(drawn)) = (&self.items[index].picture, card.take_picture()?)
+                {
+                    pictures.push((key.clone(), drawn));
+                }
             }
         }
-        Ok(())
+        log::write(&format!(
+            "grid rows rebuilt pictures to move {}",
+            pictures.len()
+        ));
+        Ok(pictures)
     }
 
     fn build(&mut self) -> Result<()> {
+        log::write(&format!("grid scene built {:?}", self.window));
         self.clear()?;
         let layout = Layout::new(XBOX);
         let lines = GridLines::new(&layout);
@@ -1574,7 +1607,11 @@ impl GridView {
 
     /// After the items or the next page's state changed: cards, scroll, pictures and the host's events.
     fn refresh(&mut self, animate: bool) -> Result<()> {
-        self.realise()?;
+        self.refresh_with(animate, Vec::new())
+    }
+
+    fn refresh_with(&mut self, animate: bool, mut pictures: Vec<(String, Drawn)>) -> Result<()> {
+        self.realise(&mut pictures)?;
         self.move_to_targets(animate)?;
         self.sync_focus_visuals()?;
         if !animate {
@@ -1632,6 +1669,7 @@ impl GridView {
                 });
         if wanted != self.wanted {
             self.files.retain(|key, _| wanted.contains(key));
+            self.disk_hits.retain(|key| self.files.contains_key(key));
             self.wanted = wanted.clone();
             self.send(Event::WantPictures(wanted));
         }
@@ -1787,7 +1825,7 @@ impl GridView {
 
     /// Adds the cards of the rows the target shows or may show next. The card focus goes to exists before anything
     /// moves; those left behind stay until the slide has ended.
-    fn realise(&mut self) -> Result<()> {
+    fn realise(&mut self, pictures: &mut Vec<(String, Drawn)>) -> Result<()> {
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
@@ -1803,7 +1841,7 @@ impl GridView {
                 continue;
             }
             let item = &self.items[index];
-            let card = CardView::new(
+            let mut card = CardView::new(
                 &self.gfx,
                 &layout,
                 scale,
@@ -1811,6 +1849,12 @@ impl GridView {
                 &item.face,
                 self.badges.as_ref(),
             )?;
+            if let Some(key) = &item.picture
+                && let Some(at) = pictures.iter().position(|(k, _)| k == key)
+            {
+                card.attach_picture(None, pictures.swap_remove(at).1)?;
+                log::write(&format!("grid card {index} shown retained"));
+            }
             let slot = self.grid.slot(index);
             let (row, column) = (slot / columns, slot % columns);
             card.visual.SetOffset(point(
@@ -1957,7 +2001,18 @@ impl GridView {
                 .filter(|card| card.request == Some(id));
             if let Some(card) = card {
                 card.request = None;
-                card.show_picture(&self.motion, self.gfx.picture(&pixels)?)?;
+                let cached = self.items[index]
+                    .picture
+                    .as_ref()
+                    .is_some_and(|key| self.disk_hits.contains(key));
+                card.attach_picture(
+                    (!cached).then_some(&self.motion),
+                    self.gfx.picture(&pixels)?,
+                )?;
+                log::write(&format!(
+                    "grid card {index} shown {}",
+                    if cached { "cached" } else { "loaded" }
+                ));
             }
             if budget.spent() {
                 self.ui.post_idle(|| {

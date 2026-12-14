@@ -104,12 +104,12 @@ public static class RustGridItems
     }
 
     /// <summary>An item's fields, inside an object the caller opened.</summary>
-    internal static void WriteItem(Utf8JsonWriter json, RustGridItem item)
+    internal static void WriteItem(Utf8JsonWriter json, RustGridItem item, Func<string, string>? pictureKey = null)
     {
         json.WriteString("id", item.Id);
         json.WriteString("title", item.Title);
         json.WriteString("name", item.Name);
-        if (item.Picture is { } picture) json.WriteString("picture", picture);
+        if (item.Picture is { } picture) json.WriteString("picture", pictureKey?.Invoke(picture) ?? picture);
         else json.WriteNull("picture");
         if (item.Progress is { } progress) json.WriteNumber("progress", progress);
         else json.WriteNull("progress");

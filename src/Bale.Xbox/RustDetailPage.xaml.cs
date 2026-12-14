@@ -458,11 +458,6 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         _kinds.AddRange(sections.Select(entry => entry.Kind));
         _sections = sections.Select(entry => entry.Section).ToList();
         _pictures.Clear();
-        foreach (var uri in new[] { detail.LogoUrl, detail.BackdropUrl })
-            if (uri is not null) _pictures[uri.ToString()] = uri;
-        // Every card's picture key is its artwork URL.
-        foreach (var card in _sections.SelectMany(section => section.Cards))
-            if (card.Picture is { } key && Uri.TryCreate(key, UriKind.Absolute, out var uri)) _pictures[key] = uri;
         // The focused card by its section's kind, re-sent on every update: a section arriving late (the collections
         // row) goes before others, and bale_ui keeps focus by index. A return's card first, once its section is there.
         // An episode is kept by its id: the rail's columns move as neighbouring seasons load before it.
@@ -482,7 +477,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         {
             focus = current;
         }
-        rust.SetDetail(RustDetailItems.Json(hero, _actions, _sections, metrics, prefs?.Preset ?? CardOverlayPreset.Classic),
+        rust.SetDetail(RustDetailItems.Json(hero, _actions, _sections, metrics, prefs?.Preset ?? CardOverlayPreset.Classic,
+            url => DebugRustUi.PictureKey(_pictures, url)),
             focus.Item1, focus.Item2);
         if (focus.Item1 < 0 && _restore is null && _entry.Card is null && _entry.Action >= 0 && _entry.Action < _actions.Count)
             rust.FocusAction(_entry.Action);
@@ -539,7 +535,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null, playEpisode);
         var prefs = MenuCardOverlays.Current;
         rust.SetDetailTop(RustDetailItems.Json(hero, _actions, Array.Empty<RustDetailSection>(), null,
-            prefs?.Preset ?? CardOverlayPreset.Classic));
+            prefs?.Preset ?? CardOverlayPreset.Classic, url => DebugRustUi.PictureKey(_pictures, url)));
     }
 
     /// <summary>DetailPage.HeroTrailer: the first YouTube trailer, else the first local extra.</summary>
@@ -812,16 +808,17 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)
     {
         string? path;
+        var cached = false;
         try
         {
-            path = await Artwork.CachedFileAsync(uri);
+            path = await Artwork.CachedFileAsync(uri, out cached);
         }
         catch (Exception ex)
         {
             Log.Error("Rust detail artwork", ex);
             path = null;
         }
-        if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.DetailPicture(key, path);
+        if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.DetailPicture(key, path, cached);
     }
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)

@@ -70,6 +70,31 @@ public class RustLandingItemsTests
     }
 
     [Fact]
+    public void ReturnSendsRailPositionsAndStablePictureKeysTogether()
+    {
+        var row = RustLandingItems.Row(Row("r", CardShape.Poster, Card("a"), Card("b")), NoBadges);
+        var card = row.Cards[1];
+        var restored = row with
+        {
+            Column = 1, Slot = 1,
+            Cards = [row.Cards[0], card with
+            {
+                Item = card.Item with { Picture = "poster?new" },
+                Hero = card.Hero with { Logo = "logo?new", Backdrop = "backdrop?new" },
+            }],
+        };
+        using var json = JsonDocument.Parse(RustLandingItems.Json([restored], null, CardOverlayPreset.Classic,
+            pictureKey: url => url.Split('?')[0]));
+        var rail = json.RootElement.GetProperty("rows")[0];
+        Assert.Equal(1, rail.GetProperty("column").GetInt32());
+        Assert.Equal(1, rail.GetProperty("slot").GetInt32());
+        var shown = rail.GetProperty("cards")[1];
+        Assert.Equal("poster", shown.GetProperty("picture").GetString());
+        Assert.Equal("logo", shown.GetProperty("hero").GetProperty("logo").GetString());
+        Assert.Equal("backdrop", shown.GetProperty("hero").GetProperty("backdrop").GetString());
+    }
+
+    [Fact]
     public void TheJsonHasTheShapeTheDllReads()
     {
         var row = Row("r", CardShape.Poster, Card("a")) with { ExploreSource = new("r", "Row r") };

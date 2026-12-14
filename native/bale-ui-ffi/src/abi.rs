@@ -93,7 +93,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 33;
+const ABI_VERSION: u32 = 34;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -154,6 +154,8 @@ struct Open {
     /// The page's parent visual, inside the host's container: it turns the page's physical pixels into the host's units.
     root: ContainerVisual,
     container: ContainerVisual,
+    /// The XAML slot owns the last frame through its outgoing animation.
+    leave_visual: bool,
     gate: HoldGate,
     presses: Presses,
     /// When the page was asked for, in milliseconds since the process started, and how long the call took.
@@ -165,6 +167,9 @@ struct Open {
 
 impl Drop for Open {
     fn drop(&mut self) {
+        if self.leave_visual {
+            return;
+        }
         if let Err(error) = self
             .container
             .Children()
@@ -234,7 +239,12 @@ fn close() {
         state.closed += u64::from(open.is_some());
         open
     });
-    drop(open);
+    if let Some(open) = open {
+        log::write(&format!(
+            "page closed: {:?} outgoing visual {}",
+            open.kind, open.leave_visual
+        ));
+    }
 }
 
 /// The size in physical pixels, if the host's numbers make one.
@@ -496,6 +506,7 @@ fn open_in(
             kind,
             root,
             container,
+            leave_visual: false,
             gate: HoldGate::default(),
             presses: Presses::default(),
             asked,
@@ -790,8 +801,39 @@ fn on_grid(handle: u64, what: &str, work: impl FnOnce(&mut GridView) -> Result<(
     })
 }
 
+/// Which visible slot (landing) or resting line (grid) holds the focused card.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_return_slot(handle: u64) -> i32 {
+    page(handle, "return slot", |open| {
+        let slot = match open.kind {
+            Kind::Landing => landing::with("return slot", |v| Ok(v.return_slot())),
+            Kind::Grid => grid::with("return slot", |v| Ok(v.return_slot())),
+            _ => None,
+        };
+        slot.unwrap_or_default() as i32
+    })
+}
+
+/// S_FALSE while disk hits in the returning viewport are still being decoded or uploaded.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_artwork_pending(handle: u64) -> i32 {
+    page(handle, "return artwork", |open| {
+        let pending = match open.kind {
+            Kind::Landing => landing::with("return artwork", |v| Ok(v.artwork_pending())),
+            Kind::Grid => grid::with("return artwork", |v| Ok(v.artwork_pending())),
+            _ => None,
+        };
+        if pending == Some(true) {
+            S_FALSE
+        } else {
+            log::write(&format!("{:?} restore artwork ready", open.kind));
+            OK
+        }
+    })
+}
+
 /// Sets the grid's items from UTF-8 JSON (the crate's documentation has its shape); `append` (non-zero) adds a next
-/// page's to them, else they replace them and focus goes to the first.
+/// page's to them, else they replace them. Restore focus on the given resting line when supplied.
 ///
 /// # Safety
 /// `json` points to `json_length` bytes.
@@ -801,6 +843,8 @@ pub unsafe extern "C" fn bale_ui_grid_set_items(
     json: *const u8,
     json_length: usize,
     append: i32,
+    focus: i32,
+    line: i32,
 ) -> i32 {
     // SAFETY: the caller's promise.
     let Some(json) = (unsafe { text(json, json_length) }) else {
@@ -810,7 +854,13 @@ pub unsafe extern "C" fn bale_ui_grid_set_items(
         return E_INVALIDARG;
     };
     on_grid(handle, "items", |view| {
-        view.set_items(items, style, sections, append != 0)
+        view.set_items(
+            items,
+            style,
+            sections,
+            append != 0,
+            usize::try_from(focus).ok().zip(usize::try_from(line).ok()),
+        )
     })
 }
 
@@ -867,6 +917,7 @@ pub unsafe extern "C" fn bale_ui_grid_picture(
     key_length: usize,
     path: *const u8,
     path_length: usize,
+    cached: i32,
 ) -> i32 {
     // SAFETY: the caller's promise.
     let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
@@ -874,7 +925,9 @@ pub unsafe extern "C" fn bale_ui_grid_picture(
         return E_POINTER;
     };
     let path = path.map(std::path::PathBuf::from);
-    on_grid(handle, "picture", |view| view.picture(key, path))
+    on_grid(handle, "picture", |view| {
+        view.picture(key, path, cached != 0)
+    })
 }
 
 /// Sets the header around the title (UTF-8 JSON): `{"count": text | null, "caption": text | null, "controls":
@@ -1228,6 +1281,7 @@ pub unsafe extern "C" fn bale_ui_landing_picture(
     key_length: usize,
     path: *const u8,
     path_length: usize,
+    cached: i32,
 ) -> i32 {
     // SAFETY: the caller's promise.
     let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
@@ -1235,7 +1289,9 @@ pub unsafe extern "C" fn bale_ui_landing_picture(
         return E_POINTER;
     };
     let path = path.map(std::path::PathBuf::from);
-    on_landing(handle, "picture", |view| view.picture(key, path))
+    on_landing(handle, "picture", |view| {
+        view.picture(key, path, cached != 0)
+    })
 }
 
 /// Puts focus on card (`row`, `column`) without a slide, as a return to the page does.
@@ -1449,6 +1505,7 @@ pub unsafe extern "C" fn bale_ui_detail_picture(
     key_length: usize,
     path: *const u8,
     path_length: usize,
+    cached: i32,
 ) -> i32 {
     // SAFETY: the caller's promise.
     let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
@@ -1456,7 +1513,9 @@ pub unsafe extern "C" fn bale_ui_detail_picture(
         return E_POINTER;
     };
     let path = path.map(std::path::PathBuf::from);
-    on_detail(handle, "picture", |view| view.picture(key, path))
+    on_detail(handle, "picture", |view| {
+        view.picture(key, path, cached != 0)
+    })
 }
 
 /// Puts focus on action `index` without a slide (a return from the player or a menu).
@@ -1644,6 +1703,8 @@ fn parse_landing_rows(json: &str) -> Option<(Vec<LandingRow>, Option<BadgeStyle>
                 .map(parse_landing_card)
                 .collect::<Option<Vec<_>>>()?;
             Some(LandingRow {
+                column: row.get("column").and_then(Value::as_u64).unwrap_or(0) as usize,
+                slot: row.get("slot").and_then(Value::as_u64).unwrap_or(0) as usize,
                 title: row.get("title")?.as_str()?.to_owned(),
                 shape: match row.get("shape").and_then(Value::as_str) {
                     Some("wide") => LandingShape::Wide,
@@ -2011,11 +2072,19 @@ pub unsafe extern "C" fn bale_ui_free(text: *mut u8, length: usize) {
 
 /// Closes the page. A second call, or a stale handle, does nothing.
 #[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_close(handle: u64) -> i32 {
+pub extern "C" fn bale_ui_close(handle: u64, transition: i32) -> i32 {
     guard("close", || {
-        if STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle)) {
+        if STATE.with_borrow_mut(|state| {
+            let Some(open) = state.open.as_mut().filter(|o| o.handle == handle) else {
+                return false;
+            };
+            // Closing the only live controller must not erase the outgoing slot while the
+            // incoming one is hidden for artwork preparation. XAML drops its container on Unloaded.
+            open.leave_visual =
+                transition != 0 && matches!(open.kind, Kind::Grid | Kind::Landing | Kind::Detail);
+            true
+        }) {
             close();
-            log::write("page closed");
         }
         OK
     })
@@ -2031,7 +2100,7 @@ fn stats(handle: u64) -> Value {
             // Two while a page is open.
             "picture_workers": picture_workers(),
             "page": open.and_then(page_stats),
-            "log": lines[lines.len().saturating_sub(20)..],
+            "log": lines[lines.len().saturating_sub(128)..],
         })
     })
 }

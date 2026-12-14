@@ -650,13 +650,32 @@ internal static class Artwork
 #if DEBUG_SERVER
         , DebugArtworkLoads? stats = null
 #endif
+        ) => FileAsync(uri, priority, out _
+#if DEBUG_SERVER
+            , stats
+#endif
+        );
+
+#if DEBUG_SERVER
+    internal static Task<string?> CachedFileAsync(Uri uri, out bool cached)
+    {
+        cached = false;
+        return IsRemote(uri) ? FileAsync(uri, true, out cached) : Task.FromResult<string?>(null);
+    }
+#endif
+
+    private static Task<string?> FileAsync(Uri uri, bool priority, out bool cached
+#if DEBUG_SERVER
+        , DebugArtworkLoads? stats = null
+#endif
         )
     {
 #if DEBUG_SERVER
         stats ??= DebugArtworkLoads.Current;
 #endif
         var path = Path.Combine(Folder, Key(uri));
-        if (File.Exists(path))
+        cached = File.Exists(path);
+        if (cached)
         {
 #if DEBUG_SERVER
             stats?.Count(DebugArtworkLoads.Counter.DiskHit);

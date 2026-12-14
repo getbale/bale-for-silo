@@ -213,7 +213,7 @@ public static class RustDetailItems
 
     /// <summary>`{"badge_style", "hero", "actions", "sections"}`, as `bale_ui_detail_set` reads it.</summary>
     public static string Json(RustLandingHero hero, IReadOnlyList<RustDetailAction> actions, IReadOnlyList<RustDetailSection> sections,
-        CardOverlayMetrics? metrics, CardOverlayPreset preset)
+        CardOverlayMetrics? metrics, CardOverlayPreset preset, Func<string, string>? pictureKey = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -221,7 +221,7 @@ public static class RustDetailItems
             json.WriteStartObject();
             RustGridItems.WriteStyle(json, metrics, preset);
             json.WritePropertyName("hero");
-            RustLandingItems.WriteHero(json, hero);
+            RustLandingItems.WriteHero(json, hero, pictureKey);
             json.WriteStartArray("actions");
             foreach (var action in actions)
             {
@@ -248,14 +248,14 @@ public static class RustDetailItems
                 for (var i = 0; i < section.Cards.Count; i++)
                 {
                     json.WriteStartObject();
-                    RustGridItems.WriteItem(json, section.Cards[i]);
+                    RustGridItems.WriteItem(json, section.Cards[i], pictureKey);
                     if (i < section.Roles.Count) json.WriteString("role", section.Roles[i]);
                     if (i < section.Seasons.Count) json.WriteNumber("season", section.Seasons[i]);
                     if (i < section.TitleArt.Count && section.TitleArt[i] is { } art)
                     {
                         json.WriteStartObject("title_art");
-                        json.WriteString("logo", art.Logo);
-                        if (art.Background is { } background) json.WriteString("background", background);
+                        json.WriteString("logo", art.Logo.Length == 0 ? string.Empty : pictureKey?.Invoke(art.Logo) ?? art.Logo);
+                        if (art.Background is { } background) json.WriteString("background", pictureKey?.Invoke(background) ?? background);
                         json.WriteEndObject();
                     }
                     json.WriteEndObject();

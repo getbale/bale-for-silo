@@ -185,17 +185,35 @@ impl CardView {
         })
     }
 
+    /// Move the sprite during a single row update. No off-page cache or second surface.
+    pub fn take_picture(&mut self) -> Result<Option<Drawn>> {
+        if let Some(drawn) = self.picture.take() {
+            self.art.Children()?.Remove(&drawn.visual)?;
+            return Ok(Some(drawn));
+        }
+        Ok(None)
+    }
+
     pub fn has_picture(&self) -> bool {
         self.picture.is_some()
     }
 
     /// Fades the picture in over the panel fill, under everything drawn on it.
     pub fn show_picture(&mut self, motion: &Motion, drawn: Drawn) -> Result<()> {
+        self.attach_picture(Some(motion), drawn)
+    }
+
+    /// Disk hits and artwork moved from another card are already part of the page on entry.
+    pub fn attach_picture(&mut self, fade: Option<&Motion>, drawn: Drawn) -> Result<()> {
         let children = self.art.Children()?;
         let fill = children.First()?.Current()?;
-        drawn.visual.SetOpacity(0.0)?;
         children.InsertAbove(&drawn.visual, &fill)?;
-        motion.fade(&drawn.visual.cast()?, 1.0, timing::FOCUS)?;
+        if let Some(motion) = fade {
+            drawn.visual.SetOpacity(0.0)?;
+            motion.fade(&drawn.visual.cast()?, 1.0, timing::FOCUS)?;
+        } else {
+            drawn.visual.SetOpacity(1.0)?;
+        }
         self.picture = Some(drawn);
         Ok(())
     }
