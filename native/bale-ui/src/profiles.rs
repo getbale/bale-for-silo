@@ -144,9 +144,50 @@ impl Picker {
     }
 }
 
+/// One file can supply several picture sizes and repeated slots. Read it lazily once per
+/// batch and remember missing or undecodable pictures as well as successful results.
+#[cfg(any(windows, test))]
+pub(crate) fn prepare_sizes<T>(
+    cache: &mut std::collections::HashMap<u32, Option<T>>,
+    sizes: impl Iterator<Item = u32>,
+    read: impl FnOnce() -> Option<Vec<u8>>,
+    decode: impl Fn(&[u8], u32) -> Option<T>,
+) {
+    let bytes = std::cell::LazyCell::new(read);
+    for side in sizes {
+        cache
+            .entry(side)
+            .or_insert_with(|| decode(bytes.as_deref()?, side));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_read_and_one_decode_per_size_including_failures() {
+        let mut cache = std::collections::HashMap::new();
+        let reads = std::cell::Cell::new(0);
+        let decodes = std::cell::Cell::new(0);
+        for _ in 0..2 {
+            prepare_sizes(
+                &mut cache,
+                [64, 128, 64].into_iter(),
+                || {
+                    reads.set(reads.get() + 1);
+                    Some(vec![1])
+                },
+                |_, side| {
+                    decodes.set(decodes.get() + 1);
+                    (side == 64).then_some(side)
+                },
+            );
+        }
+        assert_eq!((reads.get(), decodes.get()), (1, 2));
+        assert_eq!(cache[&64], Some(64));
+        assert_eq!(cache[&128], None);
+    }
 
     #[test]
     fn rows_move_by_centre_and_reach_the_buttons() {

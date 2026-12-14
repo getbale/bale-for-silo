@@ -109,9 +109,25 @@ impl Chooser {
     }
 }
 
+/// Reveal a style pill without moving the strip unnecessarily. Shuffle is outside the strip.
+pub fn reveal(scroll: f32, viewport: f32, total: f32, target: Option<(f32, f32)>) -> f32 {
+    let offset = target.map_or(scroll, |(left, width)| {
+        scroll.max(left + width - viewport).min(left)
+    });
+    offset.clamp(0.0, (total - viewport).max(0.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reveal_only_scrolls_to_hidden_styles_and_clamps_after_layout() {
+        assert_eq!(reveal(0., 100., 300., Some((90., 40.))), 30.);
+        assert_eq!(reveal(30., 100., 300., Some((40., 40.))), 30.);
+        assert_eq!(reveal(30., 100., 300., Some((10., 40.))), 10.);
+        assert_eq!(reveal(30., 100., 90., None), 0.);
+    }
 
     #[test]
     fn pills_and_pictures_move_as_the_xaml_page() {

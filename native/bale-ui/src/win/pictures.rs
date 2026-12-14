@@ -220,12 +220,12 @@ fn work(shared: &Shared) {
 }
 
 /// A small picture read and decoded now, on the calling thread (COM already initialised there), covering `size`.
-pub fn load_now(path: &Path, size: (u32, u32)) -> Result<Pixels, String> {
+pub fn decode_now(bytes: &[u8], size: (u32, u32)) -> Result<Pixels, String> {
     // SAFETY: the caller's thread has COM.
     let factory: windows_core::Result<IWICImagingFactory> =
         unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) };
     let factory = factory.map_err(|error| error.to_string())?;
-    load(&factory, path, size, Fit::Centre)
+    decode(&factory, bytes, size, Fit::Centre).map_err(|error| error.to_string())
 }
 
 fn load(

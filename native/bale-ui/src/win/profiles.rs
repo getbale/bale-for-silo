@@ -3,7 +3,7 @@
 //! an inline error, and the buttons on the safe bottom. The host sends the page as JSON; pictures come as files by
 //! key (a PNG/JPEG through WIC, an SVG through Direct2D). Events: a tile or button chosen, the pictures wanted, focus.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ use windows_core::Result;
 use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
-use super::pictures::load_now;
+use super::round::{self, Pictures};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::icon::Icon;
@@ -109,12 +109,15 @@ pub struct ProfilesView {
     rebuilding: bool,
     /// The files of the pictures by key (None: none to be had).
     files: HashMap<String, Option<PathBuf>>,
-    asked: Vec<String>,
+    asked: HashSet<String>,
+    pictures: Pictures,
+    layers: Vec<(At, bool, ContainerVisual)>,
     _drawn: Vec<Drawn>,
     /// Trueline: what was drawn where, in pixels.
     marks: Vec<Mark>,
     /// How far the block is scrolled, in epx.
     scroll: f32,
+    block: Option<(ContainerVisual, f32)>,
 }
 
 impl ProfilesView {
@@ -137,10 +140,13 @@ impl ProfilesView {
             active: true,
             rebuilding: false,
             files: HashMap::new(),
-            asked: Vec::new(),
+            asked: HashSet::new(),
+            pictures: Pictures::default(),
+            layers: Vec::new(),
             _drawn: Vec::new(),
             marks: Vec::new(),
             scroll: 0.0,
+            block: None,
         })
     }
 
@@ -163,10 +169,9 @@ impl ProfilesView {
             .iter()
             .flat_map(|t| [t.fill.clone(), t.picture.clone()])
             .flatten()
-            .filter(|key| !self.files.contains_key(key) && !self.asked.contains(key))
+            .filter(|key| !self.files.contains_key(key) && self.asked.insert(key.clone()))
             .collect();
         if !wanted.is_empty() {
-            self.asked.extend(wanted.iter().cloned());
             self.send(Event::Want(json_keys(&wanted)));
         }
         self.draw()?;
@@ -176,14 +181,15 @@ impl ProfilesView {
 
     /// The file of a wanted picture (None: it can't be had).
     pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
-        self.asked.retain(|k| k != key);
+        self.asked.remove(key);
+        self.pictures.delivered(&self.gfx, key, path.as_deref())?;
         self.files.insert(key.to_owned(), path);
-        self.draw()
+        Ok(())
     }
 
     pub fn focus(&mut self, at: At) -> Result<()> {
         if self.model.focus(at) {
-            self.draw()?;
+            self.show_focus()?;
             self.tell();
         }
         Ok(())
@@ -193,7 +199,7 @@ impl ProfilesView {
         let moved = self.model.apply(action);
         match moved {
             Move::Moved => {
-                self.draw()?;
+                self.show_focus()?;
                 self.tell();
             }
             Move::Chosen(at) => self.send(Event::Chosen(at)),
@@ -222,7 +228,7 @@ impl ProfilesView {
     pub fn set_active(&mut self, active: bool) -> Result<()> {
         if active != self.active {
             self.active = active;
-            self.draw()?;
+            self.show_focus()?;
         }
         Ok(())
     }
@@ -283,6 +289,7 @@ impl ProfilesView {
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
         self.root.Children()?.RemoveAll()?;
+        self.pictures = Pictures::default();
         self.gfx.recreate_device()?;
         self.draw()
     }
@@ -297,38 +304,46 @@ impl ProfilesView {
         }
     }
 
-    /// A picture's visual `side` pixels square, cut round, if its file is in and reads.
-    fn picture_of(&self, key: &Option<String>, side: f32) -> Option<Drawn> {
-        let path = self.files.get(key.as_ref()?)?.as_ref()?;
-        let bytes = std::fs::read(path).ok()?;
-        let svg = bytes
-            .iter()
-            .find(|b| !b.is_ascii_whitespace())
-            .is_some_and(|&b| b == b'<');
-        let drawn = if svg {
-            self.gfx.svg(&bytes, side as u32)
-        } else {
-            load_now(path, (side as u32, side as u32))
-                .map_err(|e| windows_core::Error::new(windows_core::HRESULT(-1), e))
-                .and_then(|pixels| self.gfx.picture(&pixels))
+    fn show_focus(&mut self) -> Result<()> {
+        round::show(&self.layers, self.active.then(|| self.model.at()))?;
+        let Some((block, room)) = &self.block else {
+            return Ok(());
         };
-        match drawn {
-            Ok(drawn) => {
-                let clip = self.gfx.rounded_clip(side, side, side / 2.0).ok()?;
-                drawn.visual.SetClip(&clip).ok()?;
-                drawn.visual.SetSize(Vector2 { X: side, Y: side }).ok()?;
-                Some(drawn)
-            }
-            Err(error) => {
-                log::write(&format!("profile picture: {error}"));
-                None
+        let layout = Layout::new(XBOX);
+        let scale = scale_for(self.window, &XBOX);
+        let viewport = layout.safe_bottom
+            - layout.button_height
+            - layout.gap_m
+            - layout.bar_top
+            - layout.bar_height;
+        let picture = 56.0 * layout.platform.height / 270.0;
+        let tiles_top =
+            layout.page_title.line + layout.gap_s + layout.body.line + 2.0 * layout.gap_l;
+        let tile_h = picture + layout.gap_m + layout.body.line;
+        if let Some(At::Tile(i)) = self.active.then(|| self.model.at()) {
+            let row = (i / COLUMNS) as f32;
+            if row == 0.0 {
+                self.scroll = 0.0;
+            } else {
+                let reach = layout.focus_reach;
+                let y0 = tiles_top + row * (tile_h + layout.gap_l) - reach;
+                let y1 = y0 + picture + 2.0 * reach + layout.gap_m + layout.body.line;
+                if y1 - self.scroll > viewport {
+                    self.scroll = y1 - viewport;
+                }
+                if y0 < self.scroll {
+                    self.scroll = y0;
+                }
             }
         }
+        self.scroll = self.scroll.clamp(0.0, *room);
+        block.SetOffset(point(0.0, -(self.scroll * scale).round()))
     }
 
-    /// Draws the whole page again: it is small, and changes only on a key or a picture.
     fn draw(&mut self) -> Result<()> {
         self.root.Children()?.RemoveAll()?;
+        self.pictures.begin();
+        self.layers.clear();
         self.marks.clear();
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
@@ -364,23 +379,6 @@ impl ProfilesView {
         // the first row shows the heading too; a lower row is brought just into view).
         let viewport = picker_bottom - top_bar_bottom;
         let room = (block_h - viewport).max(0.0);
-        if let Some(At::Tile(i)) = self.active.then(|| self.model.at()) {
-            let row = (i / COLUMNS) as f32;
-            if row == 0.0 {
-                self.scroll = 0.0;
-            } else {
-                let reach = layout.focus_reach;
-                let y0 = tiles_top + row * (tile_h + layout.gap_l) - reach;
-                let y1 = y0 + picture + 2.0 * reach + layout.gap_m + layout.body.line;
-                if y1 - self.scroll > viewport {
-                    self.scroll = y1 - viewport;
-                }
-                if y0 < self.scroll {
-                    self.scroll = y0;
-                }
-            }
-        }
-        self.scroll = self.scroll.clamp(0.0, room);
         let pane = self.gfx.compositor.CreateContainerVisual()?;
         pane.SetSize(Vector2 {
             X: width,
@@ -391,7 +389,7 @@ impl ProfilesView {
         clip.SetBottomInset((self.window.1 - px(picker_bottom)).max(0.0))?;
         pane.SetClip(&clip)?;
         let block = self.gfx.compositor.CreateContainerVisual()?;
-        block.SetOffset(point(0.0, -px(self.scroll)))?;
+        self.block = Some((block.clone(), room));
         pane.Children()?.InsertAtTop(&block)?;
         root.InsertAtTop(&pane)?;
         let in_block = block.Children()?;
@@ -460,11 +458,6 @@ impl ProfilesView {
             drawn.push(sub);
         }
 
-        let focus = if self.active {
-            Some(self.model.at())
-        } else {
-            None
-        };
         let side = px(picture);
         let reach = px(layout.focus_reach);
         for (k, tile) in self.content.tiles.iter().enumerate() {
@@ -474,7 +467,6 @@ impl ProfilesView {
             let row_x = (width - px(tile_w) * length as f32) / 2.0;
             let x = (row_x + px(tile_w) * (k - start) as f32 + (px(tile_w) - side) / 2.0).round();
             let y = px(top + tiles_top + row as f32 * (tile_h + layout.gap_l));
-            let focused = focus == Some(At::Tile(k));
             let cell = self.gfx.compositor.CreateContainerVisual()?;
             cell.SetOffset(point(x, y))?;
             let children = cell.Children()?;
@@ -493,124 +485,124 @@ impl ProfilesView {
                 children.InsertAtTop(&plus.visual)?;
                 drawn.push(plus);
             } else {
-                match self.picture_of(&tile.fill, side) {
-                    Some(fill) => {
-                        children.InsertAtTop(&fill.visual)?;
-                        drawn.push(fill);
-                    }
-                    None => {
-                        let fill = self.gfx.fill(color::PANEL, side, side)?;
-                        fill.SetClip(&self.gfx.rounded_clip(side, side, side / 2.0)?)?;
-                        children.InsertAtTop(&fill)?;
-                    }
+                let fill = self.gfx.fill(color::PANEL, side, side)?;
+                fill.SetClip(&self.gfx.rounded_clip(side, side, side / 2.0)?)?;
+                children.InsertAtTop(&fill)?;
+                self.pictures
+                    .add(&self.gfx, &cell, tile.fill.as_deref(), side, Some(fill))?;
+                // ProfilePicture: the initial, bold, a third of the picture, until the avatar is in.
+                let letter = self.gfx.text(&Text {
+                    text: &tile.initial,
+                    font: Font::Bold,
+                    size: side / 3.0,
+                    line: (side / 3.0 * 1.25).round(),
+                    color: color::PRIMARY,
+                    max_width: side,
+                    max_lines: 1,
+                    spacing: 0.0,
+                })?;
+                let r = letter.rect()?;
+                letter.place(((side - r[2]) / 2.0).round(), ((side - r[3]) / 2.0).round())?;
+                children.InsertAtTop(&letter.visual)?;
+                self.pictures.add(
+                    &self.gfx,
+                    &cell,
+                    tile.picture.as_deref(),
+                    side,
+                    Some(letter.visual.clone()),
+                )?;
+                drawn.push(letter);
+            }
+            for focused in [false, true] {
+                let layer = self.gfx.compositor.CreateContainerVisual()?;
+                children.InsertAtTop(&layer)?;
+                let children = layer.Children()?;
+                self.layers.push((At::Tile(k), focused, layer));
+                if tile.badge {
+                    // The pencil badge on the picture's lower right: panel surface, white with a dark pencil on focus.
+                    let badge = px(15.0 * u);
+                    let fill = if focused {
+                        color::PRIMARY
+                    } else {
+                        color::PANEL
+                    };
+                    let circle = self.gfx.fill(fill, badge, badge)?;
+                    circle.SetClip(&self.gfx.rounded_clip(badge, badge, badge / 2.0)?)?;
+                    circle.SetOffset(point(side - badge, side - badge))?;
+                    children.InsertAtTop(&circle)?;
+                    let icon = px(7.0 * u);
+                    let ink = if focused {
+                        color::FILL_FOCUSED_TEXT
+                    } else {
+                        color::PRIMARY
+                    };
+                    let pencil = self.gfx.icon(Icon::Pencil, icon, ink)?;
+                    pencil.place(
+                        side - badge + ((badge - icon) / 2.0).round(),
+                        side - badge + ((badge - icon) / 2.0).round(),
+                    )?;
+                    children.InsertAtTop(&pencil.visual)?;
+                    drawn.push(pencil);
                 }
-                match self.picture_of(&tile.picture, side) {
-                    Some(avatar) => {
-                        children.InsertAtTop(&avatar.visual)?;
-                        drawn.push(avatar);
-                    }
-                    None => {
-                        // ProfilePicture: the initial, bold, a third of the picture, until the avatar is in.
-                        let letter = self.gfx.text(&Text {
-                            text: &tile.initial,
-                            font: Font::Bold,
-                            size: side / 3.0,
-                            line: (side / 3.0 * 1.25).round(),
-                            color: color::PRIMARY,
-                            max_width: side,
-                            max_lines: 1,
-                            spacing: 0.0,
-                        })?;
-                        let r = letter.rect()?;
-                        letter
-                            .place(((side - r[2]) / 2.0).round(), ((side - r[3]) / 2.0).round())?;
-                        children.InsertAtTop(&letter.visual)?;
-                        drawn.push(letter);
-                    }
+                if focused {
+                    let outline = self.gfx.outline(
+                        side + 2.0 * reach,
+                        side + 2.0 * reach,
+                        side / 2.0 + reach,
+                        px(layout.focus_line),
+                    )?;
+                    outline.SetOffset(point(-reach, -reach))?;
+                    children.InsertAtTop(&outline)?;
                 }
-            }
-            if tile.badge {
-                // The pencil badge on the picture's lower right: panel surface, white with a dark pencil on focus.
-                let badge = px(15.0 * u);
-                let fill = if focused {
-                    color::PRIMARY
+                // The name M under the picture, one line, at most the tile wide; the lock S-ish before it.
+                let lock = px(5.5 * u);
+                let lock_gap = px(2.5 * u);
+                let mut max = px(tile_w);
+                if tile.locked {
+                    max -= lock + lock_gap;
+                }
+                let (font, ink) = if focused {
+                    (Font::Semibold, color::PRIMARY)
                 } else {
-                    color::PANEL
+                    (Font::Regular, TERTIARY)
                 };
-                let circle = self.gfx.fill(fill, badge, badge)?;
-                circle.SetClip(&self.gfx.rounded_clip(badge, badge, badge / 2.0)?)?;
-                circle.SetOffset(point(side - badge, side - badge))?;
-                children.InsertAtTop(&circle)?;
-                let icon = px(7.0 * u);
-                let ink = if focused {
-                    color::FILL_FOCUSED_TEXT
-                } else {
-                    color::PRIMARY
-                };
-                let pencil = self.gfx.icon(Icon::Pencil, icon, ink)?;
-                pencil.place(
-                    side - badge + ((badge - icon) / 2.0).round(),
-                    side - badge + ((badge - icon) / 2.0).round(),
-                )?;
-                children.InsertAtTop(&pencil.visual)?;
-                drawn.push(pencil);
+                let name = line(&self.gfx, &tile.name, font, layout.body, ink, max)?;
+                let name_w = name.rect()?[2];
+                let total = name_w + if tile.locked { lock + lock_gap } else { 0.0 };
+                let mut name_x = ((side - total) / 2.0).round();
+                let name_y = side + px(layout.gap_m);
+                if tile.locked {
+                    // ProfilesLayout.LockStroke.
+                    let icon = self.gfx.icon_stroked(Icon::Lock, lock, ink, 2.4)?;
+                    icon.place(
+                        name_x,
+                        name_y + ((px(layout.body.line) - lock) / 2.0).round(),
+                    )?;
+                    children.InsertAtTop(&icon.visual)?;
+                    drawn.push(icon);
+                    name_x += lock + lock_gap;
+                }
+                name.place(name_x, name_y)?;
+                children.InsertAtTop(&name.visual)?;
+                if !focused {
+                    self.marks.push((
+                        format!("tile{k}"),
+                        "button",
+                        tile.name.clone(),
+                        [x, y, side, side],
+                        None,
+                    ));
+                    let r = name.rect()?;
+                    self.marks.push((
+                        format!("tile{k}-name"),
+                        "text",
+                        "profile name".into(),
+                        [x + r[0], y + r[1], r[2], r[3]],
+                        Some(format!("tile{k}")),
+                    ));
+                }
+                drawn.push(name);
             }
-            if focused {
-                let outline = self.gfx.outline(
-                    side + 2.0 * reach,
-                    side + 2.0 * reach,
-                    side / 2.0 + reach,
-                    px(layout.focus_line),
-                )?;
-                outline.SetOffset(point(-reach, -reach))?;
-                children.InsertAtTop(&outline)?;
-            }
-            // The name M under the picture, one line, at most the tile wide; the lock S-ish before it.
-            let lock = px(5.5 * u);
-            let lock_gap = px(2.5 * u);
-            let mut max = px(tile_w);
-            if tile.locked {
-                max -= lock + lock_gap;
-            }
-            let (font, ink) = if focused {
-                (Font::Semibold, color::PRIMARY)
-            } else {
-                (Font::Regular, TERTIARY)
-            };
-            let name = line(&self.gfx, &tile.name, font, layout.body, ink, max)?;
-            let name_w = name.rect()?[2];
-            let total = name_w + if tile.locked { lock + lock_gap } else { 0.0 };
-            let mut name_x = ((side - total) / 2.0).round();
-            let name_y = side + px(layout.gap_m);
-            if tile.locked {
-                // ProfilesLayout.LockStroke.
-                let icon = self.gfx.icon_stroked(Icon::Lock, lock, ink, 2.4)?;
-                icon.place(
-                    name_x,
-                    name_y + ((px(layout.body.line) - lock) / 2.0).round(),
-                )?;
-                children.InsertAtTop(&icon.visual)?;
-                drawn.push(icon);
-                name_x += lock + lock_gap;
-            }
-            name.place(name_x, name_y)?;
-            children.InsertAtTop(&name.visual)?;
-            self.marks.push((
-                format!("tile{k}"),
-                "button",
-                tile.name.clone(),
-                [x, y, side, side],
-                None,
-            ));
-            let r = name.rect()?;
-            self.marks.push((
-                format!("tile{k}-name"),
-                "text",
-                "profile name".into(),
-                [x + r[0], y + r[1], r[2], r[3]],
-                Some(format!("tile{k}")),
-            ));
-            drawn.push(name);
             in_block.InsertAtTop(&cell)?;
         }
         if !self.content.error.is_empty() {
@@ -642,57 +634,65 @@ impl ProfilesView {
         let icon_side = px(layout.field_icon);
         let mut pills = Vec::new();
         for (j, button) in self.content.buttons.iter().enumerate() {
-            let focused = focus == Some(At::Button(j));
-            let ink = if focused {
-                color::FILL_FOCUSED_TEXT
-            } else {
-                color::PRIMARY
-            };
-            let label = line(
-                &self.gfx,
-                &button.label,
-                Font::Semibold,
-                layout.body,
-                ink,
-                wide,
-            )?;
-            let label_w = label.rect()?[2];
-            let icon_w = if button.icon.is_some() {
-                icon_side + px(layout.gap_s)
-            } else {
-                0.0
-            };
-            let w = pad + icon_w + label_w + pad;
-            let visual = self.gfx.compositor.CreateContainerVisual()?;
-            visual.SetSize(Vector2 { X: w, Y: height })?;
-            let fill = if focused {
-                color::FILL_FOCUSED
-            } else {
-                color::with_alpha(color::PRIMARY, BUTTON_FILL)
-            };
-            let plate = self.gfx.fill(fill, w, height)?;
-            plate.SetClip(&self.gfx.rounded_clip(w, height, height / 2.0)?)?;
-            visual.Children()?.InsertAtTop(&plate)?;
-            if focused {
-                let outline = self.gfx.outline(
-                    w + 2.0 * reach,
-                    height + 2.0 * reach,
-                    height / 2.0 + reach,
-                    px(layout.focus_line),
+            let button_layer = self.gfx.compositor.CreateContainerVisual()?;
+            for focused in [false, true] {
+                let ink = if focused {
+                    color::FILL_FOCUSED_TEXT
+                } else {
+                    color::PRIMARY
+                };
+                let label = line(
+                    &self.gfx,
+                    &button.label,
+                    Font::Semibold,
+                    layout.body,
+                    ink,
+                    wide,
                 )?;
-                outline.SetOffset(point(-reach, -reach))?;
-                visual.Children()?.InsertAtTop(&outline)?;
+                let label_w = label.rect()?[2];
+                let icon_w = if button.icon.is_some() {
+                    icon_side + px(layout.gap_s)
+                } else {
+                    0.0
+                };
+                let w = pad + icon_w + label_w + pad;
+                let visual = self.gfx.compositor.CreateContainerVisual()?;
+                visual.SetSize(Vector2 { X: w, Y: height })?;
+                let fill = if focused {
+                    color::FILL_FOCUSED
+                } else {
+                    color::with_alpha(color::PRIMARY, BUTTON_FILL)
+                };
+                let plate = self.gfx.fill(fill, w, height)?;
+                plate.SetClip(&self.gfx.rounded_clip(w, height, height / 2.0)?)?;
+                visual.Children()?.InsertAtTop(&plate)?;
+                if focused {
+                    let outline = self.gfx.outline(
+                        w + 2.0 * reach,
+                        height + 2.0 * reach,
+                        height / 2.0 + reach,
+                        px(layout.focus_line),
+                    )?;
+                    outline.SetOffset(point(-reach, -reach))?;
+                    visual.Children()?.InsertAtTop(&outline)?;
+                }
+                if let Some(icon) = button.icon {
+                    let glyph = self.gfx.icon(icon, icon_side, ink)?;
+                    glyph.place(pad, ((height - icon_side) / 2.0).round())?;
+                    visual.Children()?.InsertAtTop(&glyph.visual)?;
+                    drawn.push(glyph);
+                }
+                let y = ((height - px(layout.body.line)) / 2.0).round() - px(layout.label_lift);
+                label.place(pad + icon_w, y)?;
+                visual.Children()?.InsertAtTop(&label.visual)?;
+                button_layer.Children()?.InsertAtTop(&visual)?;
+                self.layers.push((At::Button(j), focused, visual));
+                if focused {
+                    drawn.push(label);
+                } else {
+                    pills.push((button_layer.clone(), w, label));
+                }
             }
-            if let Some(icon) = button.icon {
-                let glyph = self.gfx.icon(icon, icon_side, ink)?;
-                glyph.place(pad, ((height - icon_side) / 2.0).round())?;
-                visual.Children()?.InsertAtTop(&glyph.visual)?;
-                drawn.push(glyph);
-            }
-            let y = ((height - px(layout.body.line)) / 2.0).round() - px(layout.label_lift);
-            label.place(pad + icon_w, y)?;
-            visual.Children()?.InsertAtTop(&label.visual)?;
-            pills.push((visual, w, label));
         }
         let gap = px(layout.gap_m);
         let total: f32 =
@@ -722,7 +722,8 @@ impl ProfilesView {
             x += w + gap;
         }
         self._drawn = drawn;
-        Ok(())
+        self.pictures.finish(&self.gfx, &self.files)?;
+        self.show_focus()
     }
 
     /// The page at rest as a Trueline screen, in epx.

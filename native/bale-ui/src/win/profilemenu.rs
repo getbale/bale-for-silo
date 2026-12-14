@@ -117,7 +117,7 @@ impl MenuView {
         let reuse = matches!(&self.picture, Some((p, s, _)) if *p == path && *s == side as u32);
         if !reuse {
             self.picture =
-                super::avatars::round_picture(&self.gfx, std::path::Path::new(&path), side)
+                super::round::round_picture(&self.gfx, std::path::Path::new(&path), side)
                     .map(|drawn| (path, side as u32, drawn));
         }
         if let Some((_, _, drawn)) = &self.picture {

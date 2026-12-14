@@ -245,12 +245,9 @@ impl BarView {
         if !a.picture.is_empty() {
             let reuse = matches!(&self.picture, Some((path, s, _)) if *path == a.picture && *s == side as u32);
             if !reuse {
-                self.picture = super::avatars::round_picture(
-                    &self.gfx,
-                    std::path::Path::new(&a.picture),
-                    side,
-                )
-                .map(|drawn| (a.picture.clone(), side as u32, drawn));
+                self.picture =
+                    super::round::round_picture(&self.gfx, std::path::Path::new(&a.picture), side)
+                        .map(|drawn| (a.picture.clone(), side as u32, drawn));
             }
             if let Some((_, _, drawn)) = &self.picture {
                 drawn.visual.SetOffset(point(left, top))?;

@@ -23,6 +23,7 @@ pub mod player;
 pub mod profilemenu;
 pub mod profiles;
 pub mod requests;
+mod round;
 mod rows;
 pub mod sample;
 mod search;

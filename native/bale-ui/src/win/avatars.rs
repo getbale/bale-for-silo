@@ -3,7 +3,7 @@
 //! and the big picture with the profile's name beside them. The host sends the page and its places (epx) as JSON;
 //! pictures come as files by key. Events: a pill or picture chosen, the pictures wanted, focus.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +12,7 @@ use windows_core::Result;
 use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
-use super::pictures::load_now;
+use super::round::{self, Pictures};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::avatars::{At, COLUMNS, Chooser, Move};
@@ -112,6 +112,15 @@ fn json_keys(keys: &[String]) -> String {
 
 type Mark = (String, &'static str, String, [f32; 4]);
 
+struct Strip {
+    track: ContainerVisual,
+    viewport: f32,
+    total: f32,
+    // Left, width and Trueline mark for each style.
+    pills: Vec<(f32, f32, usize)>,
+    left: f32,
+}
+
 pub struct AvatarsView {
     gfx: Graphics,
     ui: UiThread,
@@ -123,11 +132,15 @@ pub struct AvatarsView {
     active: bool,
     rebuilding: bool,
     files: HashMap<String, Option<PathBuf>>,
-    asked: Vec<String>,
+    asked: HashSet<String>,
+    pictures: Pictures,
+    layers: Vec<(At, bool, ContainerVisual)>,
     /// The picture last focused, shown big (ProfilePicturePage: the slot's GotFocus).
     previewed: Option<String>,
     /// How far the pills are scrolled, in epx.
     scroll: f32,
+    strip: Option<Strip>,
+    previews: HashMap<String, ContainerVisual>,
     _drawn: Vec<Drawn>,
     marks: Vec<Mark>,
 }
@@ -152,9 +165,13 @@ impl AvatarsView {
             active: true,
             rebuilding: false,
             files: HashMap::new(),
-            asked: Vec::new(),
+            asked: HashSet::new(),
+            pictures: Pictures::default(),
+            layers: Vec::new(),
             previewed: None,
             scroll: 0.0,
+            strip: None,
+            previews: HashMap::new(),
             _drawn: Vec::new(),
             marks: Vec::new(),
         })
@@ -189,10 +206,9 @@ impl AvatarsView {
             .map(|p| Some(p.key.clone()))
             .chain([self.content.preview.clone()])
             .flatten()
-            .filter(|key| !self.files.contains_key(key) && !self.asked.contains(key))
+            .filter(|key| !self.files.contains_key(key) && self.asked.insert(key.clone()))
             .collect();
         if !wanted.is_empty() {
-            self.asked.extend(wanted.iter().cloned());
             self.send(Event::Want(json_keys(&wanted)));
         }
         self.draw()?;
@@ -201,9 +217,10 @@ impl AvatarsView {
     }
 
     pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
-        self.asked.retain(|k| k != key);
+        self.asked.remove(key);
+        self.pictures.delivered(&self.gfx, key, path.as_deref())?;
         self.files.insert(key.to_owned(), path);
-        self.draw()
+        Ok(())
     }
 
     /// Focus on `at`; `remember` is the picture Down from the pills lands on.
@@ -213,7 +230,7 @@ impl AvatarsView {
         }
         if self.model.focus(at) {
             self.moved();
-            self.draw()?;
+            self.show_focus()?;
             self.tell();
         }
         Ok(())
@@ -232,7 +249,7 @@ impl AvatarsView {
         match moved {
             Move::Moved => {
                 self.moved();
-                self.draw()?;
+                self.show_focus()?;
                 self.tell();
             }
             Move::Chosen(at) => self.send(Event::Chosen(at)),
@@ -276,7 +293,7 @@ impl AvatarsView {
     pub fn set_active(&mut self, active: bool) -> Result<()> {
         if active != self.active {
             self.active = active;
-            self.draw()?;
+            self.show_focus()?;
         }
         Ok(())
     }
@@ -328,23 +345,43 @@ impl AvatarsView {
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
         self.root.Children()?.RemoveAll()?;
+        self.pictures = Pictures::default();
         self.gfx.recreate_device()?;
         self.draw()
     }
 
-    /// A picture `side` pixels square, cut round, if its file is in and reads (as ProfilesView).
-    fn picture_of(&self, key: Option<&str>, side: f32) -> Option<Drawn> {
-        let path = self.files.get(key?)?.as_ref()?;
-        round_picture(&self.gfx, path, side)
+    fn show_focus(&mut self) -> Result<()> {
+        let focus = self.active.then(|| self.model.at());
+        round::show(&self.layers, focus)?;
+        let preview = self.previewed.as_ref().or(self.content.preview.as_ref());
+        for (key, layer) in &self.previews {
+            let visible = Some(key) == preview;
+            if layer.IsVisible()? != visible {
+                layer.SetIsVisible(visible)?;
+            }
+        }
+        if let Some(strip) = &self.strip {
+            let scale = scale_for(self.window, &XBOX);
+            let target = match focus {
+                Some(At::Pill(i)) => strip.pills.get(i).map(|&(left, width, _)| (left, width)),
+                _ => None,
+            };
+            let offset = crate::avatars::reveal(
+                (self.scroll * scale).round(),
+                strip.viewport,
+                strip.total,
+                target,
+            );
+            self.scroll = offset / scale;
+            strip.track.SetOffset(point(-offset, 0.0))?;
+            for &(left, _, mark) in &strip.pills {
+                self.marks[mark].3[0] = strip.left + left - offset;
+            }
+        }
+        Ok(())
     }
 
-    /// A round picture over the empty fill, in a container at (x, y).
-    fn round(
-        &self,
-        key: Option<&str>,
-        side: f32,
-        drawn: &mut Vec<Drawn>,
-    ) -> Result<ContainerVisual> {
+    fn round(&self, side: f32) -> Result<ContainerVisual> {
         let cell = self.gfx.compositor.CreateContainerVisual()?;
         let children = cell.Children()?;
         let empty = self
@@ -352,15 +389,13 @@ impl AvatarsView {
             .fill(color::with_alpha(color::PRIMARY, EMPTY_FILL), side, side)?;
         empty.SetClip(&self.gfx.rounded_clip(side, side, side / 2.0)?)?;
         children.InsertAtTop(&empty)?;
-        if let Some(picture) = self.picture_of(key, side) {
-            children.InsertAtTop(&picture.visual)?;
-            drawn.push(picture);
-        }
         Ok(cell)
     }
 
     fn draw(&mut self) -> Result<()> {
         self.root.Children()?.RemoveAll()?;
+        self.pictures.begin();
+        self.layers.clear();
         self.marks.clear();
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
@@ -369,7 +404,6 @@ impl AvatarsView {
         let root = self.root.Children()?;
         let mut drawn = Vec::new();
         let places = self.content.places.clone();
-        let focus = self.active.then(|| self.model.at());
         let reach = px(layout.focus_reach);
 
         let text = |gfx: &Graphics,
@@ -417,10 +451,10 @@ impl AvatarsView {
         let row_x = px(places.pills.0);
         let row_y = px(places.pills.1);
         let row_w = px(places.pills.2);
-        let mut pill = |label: &str,
-                        active: bool,
-                        focused: bool,
-                        icon: bool|
+        let mut state = |label: &str,
+                         active: bool,
+                         focused: bool,
+                         icon: bool|
          -> Result<(ContainerVisual, f32)> {
             let bright = active || focused;
             let ink = if bright {
@@ -482,10 +516,24 @@ impl AvatarsView {
             drawn.extend(parts);
             Ok((visual, width))
         };
+        let mut pill = |label: &str,
+                        active: bool,
+                        index: usize,
+                        icon: bool|
+         -> Result<(ContainerVisual, f32)> {
+            let group = self.gfx.compositor.CreateContainerVisual()?;
+            let (rest, width) = state(label, active, false, icon)?;
+            let (selected, _) = state(label, active, true, icon)?;
+            for (on, layer) in [(false, rest), (true, selected)] {
+                group.Children()?.InsertAtTop(&layer)?;
+                self.layers.push((At::Pill(index), on, layer));
+            }
+            Ok((group, width))
+        };
         let styles = self.content.pills.len();
         let mut right = row_x + row_w;
         if let Some(label) = self.content.shuffle.clone() {
-            let (visual, w) = pill(&label, false, focus == Some(At::Pill(styles)), true)?;
+            let (visual, w) = pill(&label, false, styles, true)?;
             right -= w;
             visual.SetOffset(point(right, row_y))?;
             root.InsertAtTop(&visual)?;
@@ -499,7 +547,7 @@ impl AvatarsView {
         }
         let mut built = Vec::new();
         for (i, p) in self.content.pills.clone().iter().enumerate() {
-            let (visual, w) = pill(&p.label, p.active, focus == Some(At::Pill(i)), false)?;
+            let (visual, w) = pill(&p.label, p.active, i, false)?;
             built.push((visual, w, p.label.clone()));
         }
         let viewport = (right - row_x).max(1.0);
@@ -511,21 +559,9 @@ impl AvatarsView {
                 Some(left)
             })
             .collect();
-        if let Some(At::Pill(i)) = focus
-            && i < built.len()
-        {
-            let (l, r) = (lefts[i], lefts[i] + built[i].1);
-            let mut scroll = px(self.scroll);
-            if r - scroll > viewport {
-                scroll = r - viewport;
-            }
-            if l < scroll {
-                scroll = l;
-            }
-            self.scroll = scroll / scale;
-        }
         let total = lefts.last().zip(built.last()).map_or(0.0, |(l, b)| l + b.1);
-        let scroll = px(self.scroll).clamp(0.0, (total - viewport).max(0.0));
+        let track = self.gfx.compositor.CreateContainerVisual()?;
+        let mut pills = Vec::new();
         let strip = self.gfx.compositor.CreateContainerVisual()?;
         strip.SetOffset(point(row_x, row_y - reach))?;
         strip.SetSize(Vector2 {
@@ -534,15 +570,24 @@ impl AvatarsView {
         })?;
         strip.SetClip(&self.gfx.compositor.CreateInsetClip()?)?;
         for (i, ((visual, w, label), left)) in built.into_iter().zip(lefts).enumerate() {
-            visual.SetOffset(point(left - scroll, reach))?;
-            strip.Children()?.InsertAtTop(&visual)?;
+            visual.SetOffset(point(left, reach))?;
+            track.Children()?.InsertAtTop(&visual)?;
+            pills.push((left, w, self.marks.len()));
             self.marks.push((
                 format!("pill{i}"),
                 "button",
                 label,
-                [row_x + left - scroll, row_y, w, height],
+                [row_x + left, row_y, w, height],
             ));
         }
+        strip.Children()?.InsertAtTop(&track)?;
+        self.strip = Some(Strip {
+            track,
+            viewport,
+            total,
+            pills,
+            left: row_x,
+        });
         root.InsertAtTop(&strip)?;
 
         // The pictures: six by three, the check on the current one, the focus ring around.
@@ -553,10 +598,13 @@ impl AvatarsView {
             };
             let x = px(left);
             let y = px(places.top + (k / COLUMNS) as f32 * places.pitch);
-            let cell = self.round(Some(&picture.key), side, &mut drawn)?;
+            let cell = self.round(side)?;
+            self.pictures
+                .add(&self.gfx, &cell, Some(&picture.key), side, None)?;
             cell.SetOffset(point(x, y))?;
             let children = cell.Children()?;
-            if focus == Some(At::Picture(k)) {
+            {
+                let ring = self.gfx.compositor.CreateContainerVisual()?;
                 let outline = self.gfx.outline(
                     side + 2.0 * reach,
                     side + 2.0 * reach,
@@ -564,7 +612,9 @@ impl AvatarsView {
                     px(layout.focus_line),
                 )?;
                 outline.SetOffset(point(-reach, -reach))?;
-                children.InsertAtTop(&outline)?;
+                ring.Children()?.InsertAtTop(&outline)?;
+                children.InsertAtTop(&ring)?;
+                self.layers.push((At::Picture(k), true, ring));
             }
             if picture.current {
                 let check = px(places.check);
@@ -604,11 +654,24 @@ impl AvatarsView {
         let top = ((px(places.top) + px(places.bottom) - block) / 2.0).round();
         let column_x = px(left);
         let column_w = px(width);
-        let key = self
-            .previewed
-            .clone()
-            .or_else(|| self.content.preview.clone());
-        let cell = self.round(key.as_deref(), big, &mut drawn)?;
+        let cell = self.round(big)?;
+        // Prepare each preview alongside its thumbnail so focus never decodes a file.
+        self.previews.clear();
+        for key in self
+            .content
+            .pictures
+            .iter()
+            .map(|p| &p.key)
+            .chain(self.content.preview.iter())
+            .chain(self.previewed.iter())
+        {
+            if !self.previews.contains_key(key) {
+                let layer = self.gfx.compositor.CreateContainerVisual()?;
+                self.pictures.add(&self.gfx, &layer, Some(key), big, None)?;
+                cell.Children()?.InsertAtTop(&layer)?;
+                self.previews.insert(key.clone(), layer);
+            }
+        }
         let big_x = column_x + ((column_w - big) / 2.0).round();
         cell.SetOffset(point(big_x, top))?;
         root.InsertAtTop(&cell)?;
@@ -642,7 +705,8 @@ impl AvatarsView {
             .push(("name".into(), "text", "profile name".into(), name.rect()?));
         drawn.push(name);
         self._drawn = drawn;
-        Ok(())
+        self.pictures.finish(&self.gfx, &self.files)?;
+        self.show_focus()
     }
 
     pub fn trueline(&self) -> Option<String> {
@@ -663,34 +727,5 @@ impl AvatarsView {
             screen.push(part);
         }
         Some(screen.to_json())
-    }
-}
-
-/// The picture in the file at `path` (SVG or raster), `side` pixels square and cut round; none (logged) when it doesn't
-/// read. Shared with the shell's bar and profile menu.
-pub(super) fn round_picture(gfx: &Graphics, path: &std::path::Path, side: f32) -> Option<Drawn> {
-    let bytes = std::fs::read(path).ok()?;
-    let svg = bytes
-        .iter()
-        .find(|b| !b.is_ascii_whitespace())
-        .is_some_and(|&b| b == b'<');
-    let drawn = if svg {
-        gfx.svg(&bytes, side as u32)
-    } else {
-        load_now(path, (side as u32, side as u32))
-            .map_err(|e| windows_core::Error::new(windows_core::HRESULT(-1), e))
-            .and_then(|pixels| gfx.picture(&pixels))
-    };
-    match drawn {
-        Ok(drawn) => {
-            let clip = gfx.rounded_clip(side, side, side / 2.0).ok()?;
-            drawn.visual.SetClip(&clip).ok()?;
-            drawn.visual.SetSize(Vector2 { X: side, Y: side }).ok()?;
-            Some(drawn)
-        }
-        Err(error) => {
-            log::write(&format!("profile picture: {error}"));
-            None
-        }
     }
 }
