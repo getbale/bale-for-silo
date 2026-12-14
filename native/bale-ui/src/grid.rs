@@ -985,6 +985,15 @@ mod tests {
     }
 
     #[test]
+    fn programmatic_focus_wants_art_for_the_new_window() {
+        let mut grid = Grid::new(6, 300);
+        assert!(!grid.wanted(1).contains(&240));
+        assert!(grid.focus_card(240));
+        assert!(grid.wanted(1).contains(&240));
+        assert!(!grid.wanted(1).contains(&0));
+    }
+
+    #[test]
     fn return_keeps_the_resting_line_and_clamps_at_the_end() {
         let mut grid = Grid::new(8, 80);
         grid.restore_card(26, 0);

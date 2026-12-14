@@ -217,12 +217,13 @@ impl CalendarView {
     pub fn focus(&mut self, at: At, index: usize) -> Result<()> {
         let layout = Layout::new(XBOX);
         if at == At::Grid {
-            if !self
+            let Some(wanted) = self
                 .day
                 .focus_card(&self.gfx, &self.motion, &layout, index)?
-            {
+            else {
                 return Ok(());
-            }
+            };
+            self.want(wanted);
         } else if self.model.at() == At::Grid {
             self.day
                 .set_focused(&self.gfx, &self.motion, &layout, false)?;

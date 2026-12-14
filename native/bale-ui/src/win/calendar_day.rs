@@ -685,16 +685,16 @@ impl DayGrid {
         }
     }
 
-    /// Focus on card `index` (Retry on an error day). False when the day has nothing to focus.
+    /// Focus on card `index` (Retry on an error day). Return newly wanted art, or None if nothing can take focus.
     pub fn focus_card(
         &mut self,
         gfx: &Graphics,
         motion: &Motion,
         layout: &Layout,
         index: usize,
-    ) -> Result<bool> {
+    ) -> Result<Option<Vec<String>>> {
         if !self.focusable() {
-            return Ok(false);
+            return Ok(None);
         }
         if !self.model.focus_card(index) {
             self.model.focus_body();
@@ -703,7 +703,7 @@ impl DayGrid {
         self.scroll_to(motion, layout)?;
         self.realise(gfx, motion, layout)?;
         self.redraw_retry(gfx, layout)?;
-        Ok(true)
+        Ok(Some(self.wanted()))
     }
 
     pub fn input(
