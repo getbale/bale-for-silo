@@ -8,7 +8,7 @@
 //! The sizes are RequestsPage's XAML (Themes/Skyline.xaml, SkylineRequest*), in epx; the rows' places come from the
 //! host's layout of its invisible rows.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -205,7 +205,7 @@ struct Placed {
 struct PlacedRow {
     visual: ContainerVisual,
     track: ContainerVisual,
-    cards: Vec<Placed>,
+    cards: BTreeMap<usize, Placed>,
     _parts: Vec<Drawn>,
 }
 
@@ -222,10 +222,11 @@ pub struct RequestsView {
     window: (f32, f32),
     content: Content,
     model: Requests,
-    rows: Vec<PlacedRow>,
+    rows: BTreeMap<usize, PlacedRow>,
     loader: Loader,
     files: HashMap<String, Option<PathBuf>>,
-    asked: Vec<String>,
+    asked: HashSet<String>,
+    posters: HashMap<String, Vec<(usize, usize)>>,
     requests: HashMap<u64, (usize, usize)>,
     active: bool,
     rebuilding: bool,
@@ -279,10 +280,11 @@ impl RequestsView {
             window,
             content: Content::default(),
             model: Requests::default(),
-            rows: Vec::new(),
+            rows: BTreeMap::new(),
             loader,
             files: HashMap::new(),
-            asked: Vec::new(),
+            asked: HashSet::new(),
+            posters: HashMap::new(),
             requests: HashMap::new(),
             active: true,
             rebuilding: false,
@@ -561,13 +563,10 @@ impl RequestsView {
     }
 
     fn draw_rows(&mut self) -> Result<()> {
-        for row in std::mem::take(&mut self.rows) {
-            for card in row.cards {
-                if let Some(id) = card.request {
-                    self.loader.cancel(id);
-                }
-            }
+        for &id in self.requests.keys() {
+            self.loader.cancel(id);
         }
+        self.rows.clear();
         self.requests.clear();
         self.scroll.Children()?.RemoveAll()?;
         let (w, h) = self.window;
@@ -577,18 +576,69 @@ impl RequestsView {
             Y: (h - self.px(ROWS_TOP)).max(1.0),
         })?;
         self.scroll.SetOffset(point(0.0, self.scroll_y()))?;
-        if self.content.state != State::Rows {
-            return Ok(());
+        self.realise()?;
+        self.show_focus()
+    }
+
+    fn discard(&mut self, card: Placed) {
+        if let Some(id) = card.request {
+            self.loader.cancel(id);
+            self.requests.remove(&id);
         }
-        let rows = self.content.rows.clone();
-        for (r, row) in rows.iter().enumerate() {
-            let placed = self.draw_row(r, row)?;
-            self.scroll.Children()?.InsertAtTop(&placed.visual)?;
-            self.rows.push(placed);
+    }
+
+    fn realise(&mut self) -> Result<()> {
+        let height = self.window.1 / self.scale() - ROWS_TOP;
+        let range = self
+            .model
+            .realised_rows(height, |r| self.content.rows[r].top);
+        let mut old = std::mem::take(&mut self.rows);
+        self.posters.clear();
+        let mut wanted = Vec::new();
+        for r in range {
+            let mut row = if let Some(row) = old.remove(&r) {
+                row
+            } else {
+                let row = self.draw_row(r, &self.content.rows[r])?;
+                self.scroll.Children()?.InsertAtTop(&row.visual)?;
+                row
+            };
+            let mut cards = std::mem::take(&mut row.cards);
+            for i in self.model.rail(r).map_or(0..0, |rail| rail.realised()) {
+                let card = &self.content.rows[r].cards[i];
+                let placed = if let Some(placed) = cards.remove(&i) {
+                    placed
+                } else {
+                    let placed = self.draw_card(card)?;
+                    placed.visual.SetOffset(point(self.card_x(i), 0.0))?;
+                    row.track.Children()?.InsertAtTop(&placed.visual)?;
+                    placed
+                };
+                row.cards.insert(i, placed);
+                if let Some(key) = &card.poster {
+                    self.posters.entry(key.clone()).or_default().push((r, i));
+                    if !self.files.contains_key(key) && self.asked.insert(key.clone()) {
+                        wanted.push(key.clone());
+                    }
+                }
+            }
+            for card in cards.into_values() {
+                row.track.Children()?.Remove(&card.visual)?;
+                self.discard(card);
+            }
+            self.rows.insert(r, row);
         }
-        self.show_focus()?;
-        self.request_pictures();
-        let wanted = self.wanted();
+        for row in old.into_values() {
+            self.scroll.Children()?.Remove(&row.visual)?;
+            for card in row.cards.into_values() {
+                self.discard(card);
+            }
+        }
+        self.files.retain(|key, _| self.posters.contains_key(key));
+        self.asked.retain(|key| self.posters.contains_key(key));
+        for key in self.files.keys().cloned().collect::<Vec<_>>() {
+            self.request_picture(&key);
+        }
         if !wanted.is_empty() {
             self.send(Event::Want(super::calendar::json_keys(&wanted)));
         }
@@ -633,13 +683,7 @@ impl RequestsView {
         let track = self.gfx.compositor.CreateContainerVisual()?;
         track.SetOffset(point(self.track_x(r), self.px(row.art)))?;
         visual.Children()?.InsertAtTop(&track)?;
-        let mut cards = Vec::new();
-        for (i, card) in row.cards.iter().enumerate() {
-            let placed = self.draw_card(card)?;
-            placed.visual.SetOffset(point(self.card_x(i), 0.0))?;
-            track.Children()?.InsertAtTop(&placed.visual)?;
-            cards.push(placed);
-        }
+        let cards = BTreeMap::new();
         Ok(PlacedRow {
             visual,
             track,
@@ -753,8 +797,8 @@ impl RequestsView {
     /// The focused card lifted with its ring and bright caption; the others at rest.
     fn show_focus(&self) -> Result<()> {
         let focused = self.active.then(|| self.model.focused()).flatten();
-        for (r, row) in self.rows.iter().enumerate() {
-            for (i, card) in row.cards.iter().enumerate() {
+        for (&r, row) in &self.rows {
+            for (&i, card) in &row.cards {
                 let on = focused == Some((r, i));
                 let pick = |pair: (f32, f32)| if on { pair.1 } else { pair.0 };
                 self.motion.fade(
@@ -895,57 +939,32 @@ impl RequestsView {
         Ok(())
     }
 
-    fn wanted(&mut self) -> Vec<String> {
-        let mut keys = Vec::new();
-        for row in &self.content.rows {
-            for card in &row.cards {
-                if let Some(key) = &card.poster
-                    && !self.files.contains_key(key)
-                    && !self.asked.contains(key)
-                    && !keys.contains(key)
-                {
-                    keys.push(key.clone());
-                }
-            }
-        }
-        self.asked.extend(keys.iter().cloned());
-        keys
-    }
-
-    /// The file of the picture `key`; none: it can't be had.
+    /// Ignore late files for cards already scrolled out of the window.
     pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
-        self.asked.retain(|k| k != key);
-        self.files.insert(key.to_owned(), path);
-        self.request_pictures();
+        if self.asked.remove(key) {
+            self.files.insert(key.to_owned(), path);
+            self.request_picture(key);
+        }
         Ok(())
     }
 
-    fn request_pictures(&mut self) {
+    fn request_picture(&mut self, key: &str) {
+        let (Some(Some(path)), Some(cards)) = (self.files.get(key), self.posters.get(key)) else {
+            return;
+        };
         let size = (self.px(CARD.0) as u32, self.px(CARD.1) as u32);
-        let focus_row = self.model.row();
-        for (r, row) in self.rows.iter_mut().enumerate() {
-            let first = self.model.rail(r).map_or(0, |rail| rail.first());
-            for (i, placed) in row.cards.iter_mut().enumerate() {
-                if placed.picture.is_some() || placed.request.is_some() {
-                    continue;
-                }
-                let Some(key) = self
-                    .content
-                    .rows
-                    .get(r)
-                    .and_then(|row| row.cards.get(i))
-                    .and_then(|c| c.poster.as_ref())
-                else {
-                    continue;
-                };
-                let Some(Some(path)) = self.files.get(key) else {
-                    continue;
-                };
-                let priority = (r.abs_diff(focus_row) * 16 + i.abs_diff(first)) as u32;
-                let id = self.loader.request(path, size, Fit::Centre, priority);
-                placed.request = Some(id);
-                self.requests.insert(id, (r, i));
+        for &(r, i) in cards {
+            let Some(placed) = self.rows.get_mut(&r).and_then(|row| row.cards.get_mut(&i)) else {
+                continue;
+            };
+            if placed.picture.is_some() || placed.request.is_some() {
+                continue;
             }
+            let first = self.model.rail(r).map_or(0, |rail| rail.first());
+            let priority = (r.abs_diff(self.model.row()) * 16 + i.abs_diff(first)) as u32;
+            let id = self.loader.request(path, size, Fit::Centre, priority);
+            placed.request = Some(id);
+            self.requests.insert(id, (r, i));
         }
     }
 
@@ -955,8 +974,8 @@ impl RequestsView {
         };
         let Some(placed) = self
             .rows
-            .get_mut(r)
-            .and_then(|row| row.cards.get_mut(i))
+            .get_mut(&r)
+            .and_then(|row| row.cards.get_mut(&i))
             .filter(|p| p.request == Some(id))
         else {
             return Ok(());
@@ -982,7 +1001,7 @@ impl RequestsView {
                 Err(error) => {
                     if let Some((r, i)) = self.requests.remove(&id) {
                         if let Some(placed) =
-                            self.rows.get_mut(r).and_then(|row| row.cards.get_mut(i))
+                            self.rows.get_mut(&r).and_then(|row| row.cards.get_mut(&i))
                         {
                             placed.request = None;
                         }
@@ -1014,14 +1033,14 @@ impl RequestsView {
     }
 
     fn after_move(&mut self, before: usize) -> Result<()> {
+        self.realise()?;
         if self.model.row() != before {
             self.motion
                 .slide_y(&self.scroll.cast()?, self.scroll_y(), timing::SCROLL)?;
         }
-        for r in 0..self.rows.len() {
+        for (&r, row) in &self.rows {
             let x = self.track_x(r);
-            self.motion
-                .slide_x(&self.rows[r].track.cast()?, x, timing::SCROLL)?;
+            self.motion.slide_x(&row.track.cast()?, x, timing::SCROLL)?;
         }
         self.show_focus()
     }
@@ -1069,11 +1088,11 @@ impl RequestsView {
             State::Error => "error",
             State::Rows => "rows",
         };
-        let cards = self.rows.iter().map(|r| r.cards.len()).sum();
+        let cards = self.rows.values().map(|r| r.cards.len()).sum();
         let shown = self
             .rows
-            .iter()
-            .flat_map(|r| &r.cards)
+            .values()
+            .flat_map(|r| r.cards.values())
             .filter(|c| c.picture.is_some())
             .count();
         (state, self.rows.len(), cards, shown)
@@ -1140,8 +1159,8 @@ impl RequestsView {
         self.gfx.recreate_device()?;
         self.loader = new_loader(&self.ui)?;
         self.requests.clear();
-        for row in &mut self.rows {
-            for card in &mut row.cards {
+        for row in self.rows.values_mut() {
+            for card in row.cards.values_mut() {
                 card.request = None;
             }
         }
@@ -1156,10 +1175,8 @@ impl RequestsView {
         let mut screen = Screen::new("Rust requests", &layout, size, false);
         let band = self.px(ROWS_TOP);
         let scroll = self.scroll_y();
-        for (r, row) in self.content.rows.iter().enumerate() {
-            if self.content.state != State::Rows {
-                break;
-            }
+        for &r in self.rows.keys() {
+            let row = &self.content.rows[r];
             let y = band + scroll + self.px(row.top) + self.px(row.art);
             if y < band || y > self.window.1 {
                 continue;

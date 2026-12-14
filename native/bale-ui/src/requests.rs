@@ -67,6 +67,19 @@ impl Requests {
         self.body
     }
 
+    /// Keep one rail past each edge so the next vertical scroll has art ready.
+    pub fn realised_rows(&self, height: f32, top: impl Fn(usize) -> f32) -> std::ops::Range<usize> {
+        if self.body != Body::Rows || self.rows.is_empty() {
+            return 0..0;
+        }
+        let bottom = top(self.row) + height;
+        let mut end = self.row + 1;
+        while end < self.rows.len() && top(end) < bottom {
+            end += 1;
+        }
+        self.row.saturating_sub(1)..(end + 1).min(self.rows.len())
+    }
+
     pub fn row(&self) -> usize {
         self.row
     }
@@ -150,6 +163,20 @@ impl Requests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_lists_keep_only_the_viewport_and_neighbours() {
+        let mut page = Requests::new(Body::Rows, &[500; 1000], 8);
+        let top = |r| r as f32 * 100.0;
+        assert_eq!(page.realised_rows(200.0, top), 0..3);
+        assert!(page.focus(600, 250));
+        assert_eq!(page.realised_rows(201.0, top), 599..604);
+        let cards = page.rail(600).unwrap().realised();
+        assert!(cards.contains(&250) && cards.len() <= 12);
+        assert!(page.focus(999, 499));
+        assert_eq!(page.realised_rows(200.0, top), 998..1000);
+        assert!(Requests::default().realised_rows(200.0, top).is_empty());
+    }
 
     #[test]
     fn rows_remember_their_card() {
