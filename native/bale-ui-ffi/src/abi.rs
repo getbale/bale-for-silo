@@ -469,6 +469,8 @@ unsafe fn open_page(
                 OK
             }
             Err(error) => {
+                // make can install the renderer before attachment fails. No handle will reach the host.
+                close();
                 log::write(&format!("no page: {error}"));
                 error.code().0
             }
