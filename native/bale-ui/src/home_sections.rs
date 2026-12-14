@@ -7,6 +7,23 @@
 
 use crate::input::Action;
 
+/// Host file deliveries are keyed by artwork. Worker completions have a unique
+/// request ID and may still arrive after their old thumbnail size was discarded.
+#[cfg(any(windows, test))]
+#[derive(Default)]
+pub(crate) struct ThumbnailRequests {
+    pub asked: std::collections::HashSet<String>,
+    pub decoding: std::collections::HashMap<u64, String>,
+}
+
+#[cfg(any(windows, test))]
+impl ThumbnailRequests {
+    pub fn reset(&mut self) -> impl Iterator<Item = u64> {
+        self.asked.clear();
+        std::mem::take(&mut self.decoding).into_keys()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum At {
     Pill(usize),
@@ -136,6 +153,18 @@ impl Sections {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resize_reasks_for_files_and_ignores_old_decode_completions() {
+        let mut requests = ThumbnailRequests::default();
+        requests.asked.insert("pending".into());
+        requests.decoding.insert(1, "ready".into());
+        assert_eq!(requests.reset().collect::<Vec<_>>(), [1]);
+        assert!(requests.asked.insert("pending".into()));
+        requests.decoding.insert(2, "ready".into());
+        assert!(requests.decoding.remove(&1).is_none());
+        assert_eq!(requests.decoding.remove(&2).as_deref(), Some("ready"));
+    }
 
     #[test]
     fn rows_and_pills() {

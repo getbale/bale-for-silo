@@ -19,7 +19,7 @@ use super::motion::Motion;
 use super::pictures::{Fit, Loader, UploadBudget};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
-use crate::home_sections::{At, Move, Sections};
+use crate::home_sections::{At, Move, Sections, ThumbnailRequests};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for, timing};
@@ -124,8 +124,7 @@ pub struct HomeSectionsView {
     offset: f32,
     loader: Loader,
     files: HashMap<String, Option<PathBuf>>,
-    asked: Vec<String>,
-    requests: HashMap<u64, String>,
+    requests: ThumbnailRequests,
     thumbs: HashMap<String, Drawn>,
     active: bool,
     rebuilding: bool,
@@ -180,8 +179,7 @@ impl HomeSectionsView {
             model: Sections::default(),
             offset: 0.0,
             files: HashMap::new(),
-            asked: Vec::new(),
-            requests: HashMap::new(),
+            requests: ThumbnailRequests::default(),
             thumbs: HashMap::new(),
             active: true,
             rebuilding: false,
@@ -760,8 +758,7 @@ impl HomeSectionsView {
         let mut keys = Vec::new();
         for row in &self.content.rows {
             for key in &row.thumbs {
-                if !self.files.contains_key(key) && !self.asked.contains(key) && !keys.contains(key)
-                {
+                if !self.files.contains_key(key) && self.requests.asked.insert(key.clone()) {
                     keys.push(key.clone());
                 }
             }
@@ -769,19 +766,21 @@ impl HomeSectionsView {
         if keys.is_empty() {
             return;
         }
-        self.asked.extend(keys.iter().cloned());
         self.send(Event::Want(super::calendar::json_keys(&keys)));
     }
 
     /// The file of the picture `key`; none: it can't be had.
     pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
-        self.asked.retain(|k| k != key);
+        // A file requested again after resize may be delivered twice.
+        if !self.requests.asked.remove(key) {
+            return Ok(());
+        }
         self.files.insert(key.to_owned(), path.clone());
         if let Some(path) = path {
             let p = &self.content.places;
             let size = (self.px(p.thumb.0) as u32, self.px(p.thumb.1) as u32);
             let id = self.loader.request(&path, size, Fit::Centre, 0);
-            self.requests.insert(id, key.to_owned());
+            self.requests.decoding.insert(id, key.to_owned());
         }
         Ok(())
     }
@@ -790,7 +789,7 @@ impl HomeSectionsView {
         let budget = UploadBudget::start();
         let mut any = false;
         while let Some((id, picture)) = self.loader.take_finished() {
-            let Some(key) = self.requests.remove(&id) else {
+            let Some(key) = self.requests.decoding.remove(&id) else {
                 continue;
             };
             match picture {
@@ -822,12 +821,19 @@ impl HomeSectionsView {
         Ok(())
     }
 
+    fn reset_thumbnails(&mut self) {
+        for id in self.requests.reset() {
+            self.loader.cancel(id);
+        }
+        self.thumbs.clear();
+        self.files.clear();
+    }
+
     pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
         if window != self.window {
             self.window = window;
             self.drop_fades()?;
-            self.thumbs.clear();
-            self.files.clear();
+            self.reset_thumbnails();
             self.draw(false)?;
             self.want();
         }
@@ -856,11 +862,8 @@ impl HomeSectionsView {
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
         self.gfx.recreate_device()?;
+        self.reset_thumbnails();
         self.loader = new_loader(&self.ui)?;
-        self.requests.clear();
-        self.thumbs.clear();
-        self.files.clear();
-        self.asked.clear();
         self.fades = None;
         self.clip.Children()?.RemoveAll()?;
         self.clip.Children()?.InsertAtTop(&self.host)?;
