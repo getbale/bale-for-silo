@@ -15,12 +15,16 @@ namespace Bale.Xbox;
 /// Bale's Home page drawn by native/bale-ui inside a XAML page, with invented content: the debug command `rust-home`
 /// (docs/debug-tools.md). One focusable element fills the page; Rust gets its keys and draws in its child visual.
 /// </summary>
-public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus
+public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
 
     private ContainerVisual? _container;
+
+    UIElement IRustSurface.RustHost => Host;
+
+    Visual? IRustSurface.RustVisual => _container;
     private DebugRustUi? _rust;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;

@@ -24,7 +24,7 @@ namespace Bale.Xbox;
 /// this page loads and pages them and fetches artwork, Rust draws the info box, the filter pills and the cards and moves
 /// focus; the bio opens in PersonPage's reader.
 /// </summary>
-public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
@@ -35,6 +35,10 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus
     private readonly Dictionary<string, Uri> _pictures = new(StringComparer.Ordinal);
     private PersonPageEntry? _entry;
     private ContainerVisual? _container;
+
+    UIElement IRustSurface.RustHost => Host;
+
+    Visual? IRustSurface.RustVisual => _container;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private int _sent;
@@ -382,10 +386,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus
     /// <summary>PersonPage.OpenWork: Detail for the title (the Rust Detail where rust-detail draws it).</summary>
     private void OpenWork(MediaCard card)
     {
-        if (card.Type is "movie" or "series" && DebugRustDetail.Enabled)
-            Frame.Navigate(typeof(RustDetailPage), new RustDetailEntry(card.ContentId));
-        else
-            Frame.Navigate(typeof(DetailPage), new DetailLoadingEntry(card.ContentId, card.Type));
+        DetailRoute.Navigate(Frame, card.ContentId, card.Type, new DetailLoadingEntry(card.ContentId, card.Type));
     }
 
     private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)

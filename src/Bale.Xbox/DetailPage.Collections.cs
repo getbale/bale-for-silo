@@ -167,7 +167,8 @@ public sealed partial class DetailPage
                 break;
             case CardView { Card: var card }:
                 RecordReturnRail(CollectionsZone, _collectionsRail, item);
-                NavigateWithReturn(typeof(DetailPage), card.ContentId);
+                var (page, parameter) = DetailRoute.Target(card.ContentId, card.Type, card.ContentId);
+                NavigateWithReturn(page, parameter);
                 break;
         }
     }

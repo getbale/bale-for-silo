@@ -316,6 +316,7 @@ public sealed partial class PageFrame : Frame
         {
             if (generation == _generation) FinishTransition();
         };
+        BeginGroupFade(_current.Child, _spare.Child);
         incoming.StartAnimation(nameof(Visual.Opacity), enter);
         outgoing.StartAnimation(nameof(Visual.Opacity), exit);
         _batch.End();
@@ -330,6 +331,7 @@ public sealed partial class PageFrame : Frame
         _batch?.Dispose();
         _batch = null;
         _compactFade = false;
+        EndGroupFade();
         if (_releaseHeroAfterFade) ReleaseCompactHero();
         if (_current is not null) SetOpacity(_current, 1);
         if (_spare is not null)

@@ -96,7 +96,8 @@ public sealed partial class DetailPage
         if (!_openedFromRelated)
         {
             RecordReturnRail(SimilarZone, _similarRail, item);
-            NavigateWithReturn(typeof(DetailPage), new RelatedDetailEntry(card.ContentId, card.Type));
+            var (page, parameter) = DetailRoute.Target(card.ContentId, card.Type, new RelatedDetailEntry(card.ContentId, card.Type));
+            NavigateWithReturn(page, parameter);
             return;
         }
 
@@ -109,7 +110,8 @@ public sealed partial class DetailPage
         }
 
         // Replace this page: navigate, then drop the entry the navigation pushed for it.
-        if (frame.Navigate(typeof(DetailPage), new RelatedDetailEntry(card.ContentId, card.Type)) && frame.BackStack.Count > 0)
+        if (DetailRoute.Navigate(frame, card.ContentId, card.Type, new RelatedDetailEntry(card.ContentId, card.Type))
+            && frame.BackStack.Count > 0)
             frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
     }
 

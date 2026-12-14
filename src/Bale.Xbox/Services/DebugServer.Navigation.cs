@@ -210,6 +210,36 @@ internal sealed partial class DebugServer
         }
 
         var wasPlayer = frame.Content is PlayerPage;
+        // rust-detail: open (without a file) shows a movie's or a series' Detail as the app would, on RustDetailPage.
+        if (!play && request.FileId is null && DebugRustDetail.Enabled)
+        {
+            string type;
+            try
+            {
+                type = (await client.Detail.GetAsync(request.ContentId).WaitAsync(cancellation)).Type;
+            }
+            catch (Microsoft.Kiota.Abstractions.ApiException ex) when (ex.ResponseStatusCode == 404)
+            {
+                return ("404 Not Found", "unknown content id\n");
+            }
+            cancellation.ThrowIfCancellationRequested();
+            if (!SameProfile()) return ("409 Conflict", "profile changed during navigation\n");
+            if (DetailRoute.IsRust(type))
+            {
+                var (page, parameter) = DetailRoute.Target(request.ContentId, type, request.ContentId);
+                if (!frame.Navigate(page, parameter) || frame.Content is not RustDetailPage rust)
+                    return ("500 Internal Server Error", "Detail navigation failed\n");
+                if (wasPlayer && frame.BackStack.Count > 0) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
+                while (SameProfile() && ReferenceEquals(frame.Content, rust))
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if (rust.IsLoaded && !PageFrame.IsTransitioning)
+                        return ("200 OK", NavigationSummary() + "Status: rust-detail (" + type + ")\n");
+                    await Task.Delay(50, cancellation);
+                }
+                return ("409 Conflict", "navigation or profile changed\n");
+            }
+        }
         // Same full-screen root Frame and content-id parameter as ShellPage.OpenDetail(card.ContentId).
         if (!frame.Navigate(typeof(DetailPage), request.ContentId) || frame.Content is not DetailPage detail)
             return ("500 Internal Server Error", "Detail navigation failed\n");

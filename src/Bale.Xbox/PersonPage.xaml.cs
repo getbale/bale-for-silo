@@ -311,7 +311,8 @@ public sealed partial class PersonPage : Page, IRestoresFocus
         _entry.ReturnItemId = view.Card.ContentId;
         _entry.ReturnItemIndex = _cards.IndexOf(view);
         var frame = Frame;
-        if (frame.Navigate(typeof(DetailPage), new DetailLoadingEntry(view.Card.ContentId, view.Card.Type)) && frame.BackStack.Count > 0)
+        if (DetailRoute.Navigate(frame, view.Card.ContentId, view.Card.Type, new DetailLoadingEntry(view.Card.ContentId, view.Card.Type))
+            && frame.BackStack.Count > 0)
         {
             frame.BackStack[frame.BackStack.Count - 1] = new PageStackEntry(typeof(PersonPage), _entry, null);
         }

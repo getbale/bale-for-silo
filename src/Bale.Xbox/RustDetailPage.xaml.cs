@@ -30,7 +30,7 @@ namespace Bale.Xbox;
 /// selectors, the person page, and Explore all on a collection preview. A series adds its season tabs and the
 /// episode rail (DetailPage.Episodes and SeasonTabs: PM-Series-1 to 7) over the same sections.
 /// </summary>
-public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
@@ -49,6 +49,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
     private string? _preferredAudioLanguage;
     private SubtitleAutoContext? _subtitleAutoContext;
     private ContainerVisual? _container;
+
+    UIElement IRustSurface.RustHost => Host;
+
+    Visual? IRustSurface.RustVisual => _container;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private long _usedBackAt = -SamePressMs;
@@ -800,8 +804,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus
     private void OpenTitle(MediaCard card)
     {
         if (card.ContentId == _entry.ContentId) return;
-        if (card.Type is "movie" or "series") Frame.Navigate(typeof(RustDetailPage), new RustDetailEntry(card.ContentId));
-        else Frame.Navigate(typeof(DetailPage), card.Type is null ? card.ContentId : new DetailLoadingEntry(card.ContentId, card.Type));
+        DetailRoute.Navigate(Frame, card.ContentId, card.Type,
+            card.Type is null ? card.ContentId : new DetailLoadingEntry(card.ContentId, card.Type));
     }
 
     private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)

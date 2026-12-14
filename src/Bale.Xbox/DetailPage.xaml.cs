@@ -758,13 +758,14 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
             case Controls.DetailMoreAction.GoToSeason:
                 if (_detail is { SeriesId: { } seasonSeriesId, SeasonNumber: { } season })
                 {
-                    Frame.Navigate(typeof(DetailPage), new SeriesDetailEntry(seasonSeriesId, season, null));
+                    var (page, parameter) = DetailRoute.Target(new SeriesDetailEntry(seasonSeriesId, season, null));
+                    Frame.Navigate(page, parameter);
                 }
                 break;
             case Controls.DetailMoreAction.GoToSeries:
                 if (_detail?.SeriesId is { } seriesId)
                 {
-                    Frame.Navigate(typeof(DetailPage), seriesId);
+                    DetailRoute.Navigate(Frame, seriesId, "series", seriesId);
                 }
                 break;
         }

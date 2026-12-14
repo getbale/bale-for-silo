@@ -391,6 +391,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 
     internal bool HasLandingPage(Page page) => ReferenceEquals(ContentFrame.Content, page);
 
+    /// <summary>The page in the shell's frame (a root crossfade layers it when it is a Rust page).</summary>
+    internal Page? FadeContentPage => ContentFrame.Content as Page;
+
     internal SkylineModalDialog? GetLandingReader(Page page) =>
         HasLandingPage(page) ? LandingSynopsisReader : null;
 
@@ -707,31 +710,22 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     internal void OpenDetail(string contentId, string? type = null)
     {
         ClosePanels();
-#if DEBUG_SERVER
-        if (RustDetailFor(type)) { Frame.Navigate(typeof(RustDetailPage), new RustDetailEntry(contentId)); return; }
-#endif
-        Frame.Navigate(typeof(DetailPage), type is null ? contentId : new DetailLoadingEntry(contentId, type));
+        DetailRoute.Navigate(Frame, contentId, type, type is null ? contentId : new DetailLoadingEntry(contentId, type));
     }
 
     internal void OpenLandingDetail(string contentId, string? type = null)
     {
         ClosePanels();
-#if DEBUG_SERVER
-        if (RustDetailFor(type)) { Frame.Navigate(typeof(RustDetailPage), new RustDetailEntry(contentId)); return; }
-#endif
-        Frame.Navigate(typeof(DetailPage), new LandingDetailEntry(contentId, type));
+        DetailRoute.Navigate(Frame, contentId, type, new LandingDetailEntry(contentId, type));
     }
 
-#if DEBUG_SERVER
-    /// <summary>The debug switch rust-detail: a movie's or a series' Detail drawn by native/bale-ui; the rest stays on DetailPage.</summary>
-    private static bool RustDetailFor(string? type) => type is "movie" or "series" && DebugRustDetail.Enabled;
-#endif
 
     /// <summary>TvCalendarScreen carries an exact episode selection into the combined Series page.</summary>
     internal void OpenDetail(SeriesDetailEntry entry)
     {
         ClosePanels();
-        Frame.Navigate(typeof(DetailPage), entry);
+        var (page, parameter) = DetailRoute.Target(entry);
+        Frame.Navigate(page, parameter);
     }
 
     /// <summary>Pushes a player over the shell as OpenDetail pushes Detail, so Back from it returns to the cached shell.</summary>

@@ -323,7 +323,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         if (card.Item.LibraryItemToOpen is { } library)
         {
             _leaving = true;
-            ShellPage.Current?.OpenDetail(library);
+            ShellPage.Current?.OpenDetail(library, card.Item.MediaType);
         }
         else if (RequestPresentation.CanRequest(card.Item.MediaType))
         {

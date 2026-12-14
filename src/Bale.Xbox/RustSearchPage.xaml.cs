@@ -22,7 +22,7 @@ namespace Bale.Xbox;
 /// page searches and pages and fetches artwork, Rust draws the filters, the count, the People rail and the results and
 /// moves focus among them. The text field and its Clear button stay XAML, over the slot Rust leaves for them.
 /// </summary>
-public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
@@ -40,6 +40,10 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus
     private SearchMediaFilter _filter = SearchMediaFilter.All;
     private IReadOnlyList<SearchPerson> _people = [];
     private ContainerVisual? _container;
+
+    UIElement IRustSurface.RustHost => Host;
+
+    Visual? IRustSurface.RustVisual => _container;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private CancellationTokenSource? _search;

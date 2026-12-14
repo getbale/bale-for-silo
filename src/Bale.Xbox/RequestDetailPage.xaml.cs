@@ -253,7 +253,7 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         if (_submitting || _state is not { } state || _client is not { } client) return;
         if (state.LibraryItemToOpen is { } library)
         {
-            Frame.Navigate(typeof(DetailPage), library);
+            DetailRoute.Navigate(Frame, library, state.Detail.MediaType, library);
             return;
         }
         if (state.PrimaryAction != RequestPrimaryAction.Request || !client.Requests.Capability.Enabled) return;
@@ -314,7 +314,7 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         if (args.ClickedItem is not RequestCardView card) return;
         _lastRecommendation = card;
         _focusArea = "recommendations";
-        if (card.Item.LibraryItemToOpen is { } library) Frame.Navigate(typeof(DetailPage), library);
+        if (card.Item.LibraryItemToOpen is { } library) DetailRoute.Navigate(Frame, library, card.Item.MediaType, library);
         else Frame.Navigate(typeof(RequestDetailPage), new RequestDetailEntry(card.Item.MediaType, card.Item.TmdbId));
     }
 

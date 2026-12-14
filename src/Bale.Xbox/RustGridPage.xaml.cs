@@ -24,7 +24,7 @@ namespace Bale.Xbox;
 /// fetches artwork, Rust draws the cards and the title line's pills and moves focus; the Sort panel and Filter modal stay
 /// XAML (LibraryBrowseOverlay) over it.
 /// </summary>
-public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
@@ -36,6 +36,10 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
     private readonly Dictionary<string, Uri> _pictures = new(StringComparer.Ordinal);
     private CatalogGridEntry? _entry;
     private ContainerVisual? _container;
+
+    UIElement IRustSurface.RustHost => Host;
+
+    Visual? IRustSurface.RustVisual => _container;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private int _sent;
@@ -407,7 +411,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus
                     }
                     return;
                 }
-                frame.Navigate(typeof(DetailPage), new DetailLoadingEntry(text, items[first].Type));
+                DetailRoute.Navigate(frame, text, items[first].Type, new DetailLoadingEntry(text, items[first].Type));
                 break;
             case DebugRustUi.GridEventKind.Control:
                 if (first >= 0 && first < _controls.Count) _ = UseControlAsync(first, _controls[first]);

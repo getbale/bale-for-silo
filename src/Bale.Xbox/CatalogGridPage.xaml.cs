@@ -344,7 +344,8 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
         }
         // A Library tab hosts this page in the shell's nested frame; details still cover the shell.
         // A pushed section grid has no current shell and uses its own (outer) PageFrame/journal.
-        (ShellPage.Current?.Frame ?? Frame).Navigate(typeof(DetailPage), new DetailLoadingEntry(view.Card.ContentId, view.Card.Type));
+        DetailRoute.Navigate(ShellPage.Current?.Frame ?? Frame, view.Card.ContentId, view.Card.Type,
+            new DetailLoadingEntry(view.Card.ContentId, view.Card.Type));
     }
 
     private void RememberCard(int index)

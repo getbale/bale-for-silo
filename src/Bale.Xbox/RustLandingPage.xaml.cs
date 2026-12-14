@@ -26,7 +26,7 @@ namespace Bale.Xbox;
 /// warning are BrowsePage's XAML over the Rust page (RustLandingPage.Menu.cs); Home keeps HomeFeedState's quiet
 /// refreshes, retries and the events socket's realtime reads as BrowsePage does.
 /// </summary>
-public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
+public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
@@ -46,6 +46,10 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private bool _hasResult;
     private bool _loading;
     private ContainerVisual? _container;
+
+    UIElement IRustSurface.RustHost => Host;
+
+    Visual? IRustSurface.RustVisual => _container;
     private DebugRustUi? _rust;
     private CancellationTokenSource? _life;
     private long _usedBackAt = -SamePressMs;
