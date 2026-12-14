@@ -49,7 +49,8 @@ use super::pictures::Pixels;
 use super::system::{GpuMemory, Memory};
 use super::text::{Text, TextEngine};
 use crate::icon::{self, Glyph, Icon, Segment};
-use crate::layout::{Accent, color};
+use crate::layout::{Accent, Backdrop, color};
+use crate::log;
 
 /// A drawing surface shown by one sprite, in physical pixels. `inset`: how far the content's top left is from the
 /// surface's (text has room for overhanging glyphs).
@@ -680,6 +681,18 @@ impl Graphics {
 
     /// A decoded picture on a surface of its size.
     pub fn picture(&self, pixels: &Pixels) -> Result<Drawn> {
+        self.draw_picture(pixels, None)
+    }
+
+    /// Keep the picture and both scrims in one sprite. During a page fade, applying opacity to
+    /// separate scrim visuals lets the picture through even at the opaque ends of the gradients.
+    pub fn backdrop(&self, pixels: &Pixels, frame: Backdrop) -> Result<Drawn> {
+        let drawn = self.draw_picture(pixels, Some(frame))?;
+        log::write("backdrop horizontal and vertical scrims drawn (EndDraw)");
+        Ok(drawn)
+    }
+
+    fn draw_picture(&self, pixels: &Pixels, backdrop: Option<Backdrop>) -> Result<Drawn> {
         let (width, height) = (pixels.width, pixels.height);
         self.draw(width as i32, height as i32, 0, |context| {
             let properties = D2D1_BITMAP_PROPERTIES {
@@ -717,6 +730,47 @@ impl Graphics {
                     None,
                     None,
                 );
+                if let Some(frame) = backdrop {
+                    let [horizontal, vertical] = frame.scrims();
+                    for (stops, end, created) in [
+                        (
+                            horizontal,
+                            Vector2 {
+                                X: target.right,
+                                Y: 0.0,
+                            },
+                            "backdrop horizontal scrim created",
+                        ),
+                        (
+                            vertical,
+                            Vector2 {
+                                X: 0.0,
+                                Y: target.bottom,
+                            },
+                            "backdrop vertical scrim created",
+                        ),
+                    ] {
+                        let stops = stops.map(|(position, ink)| D2D1_GRADIENT_STOP {
+                            position,
+                            color: rgba(ink),
+                        });
+                        let collection = target_context.CreateGradientStopCollection(
+                            &stops,
+                            D2D1_GAMMA_2_2,
+                            D2D1_EXTEND_MODE_CLAMP,
+                        )?;
+                        let brush = context.CreateLinearGradientBrush(
+                            &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                                startPoint: Vector2::default(),
+                                endPoint: end,
+                            },
+                            None,
+                            &collection,
+                        )?;
+                        log::write(created);
+                        context.FillRectangle(&target, &brush);
+                    }
+                }
             }
             Ok(())
         })

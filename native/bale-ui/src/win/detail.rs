@@ -1528,7 +1528,7 @@ impl DetailView {
                 if scene.backdrop_request.as_ref().is_some_and(|r| r.0 == id) {
                     scene.backdrop_request = None;
                     scene.backdrop_shown = Some(key);
-                    let drawn = self.gfx.picture(pixels)?;
+                    let drawn = self.gfx.backdrop(pixels, scene.layout.backdrop)?;
                     scene.backdrop.show(
                         &self.gfx,
                         &self.motion,
@@ -1542,6 +1542,7 @@ impl DetailView {
                             });
                         },
                     )?;
+                    log::write("detail backdrop shown (horizontal and vertical scrims attached)");
                 }
             }
             Target::Logo(key) => {

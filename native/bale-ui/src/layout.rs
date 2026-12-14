@@ -62,6 +62,26 @@ pub struct Backdrop {
     pub row_y: f32,
 }
 
+impl Backdrop {
+    /// B.1 item 3, in picture coordinates. Clamp the end colours beyond the outer stops.
+    pub fn scrims(self) -> [[(f32, u32); 3]; 2] {
+        let page = |alpha| color::with_alpha(color::PAGE, alpha);
+        let across = |x| (x - self.left) / self.width;
+        [
+            [
+                (0.0, page(1.0)),
+                (across(self.middle_x), page(color::SCRIM_MIDDLE)),
+                (across(self.clear_x), page(0.0)),
+            ],
+            [
+                (self.clear_y / self.height, page(0.0)),
+                (self.row_y / self.height, page(color::SCRIM_ROW)),
+                (1.0, page(1.0)),
+            ],
+        ]
+    }
+}
+
 /// Every size the Home page reads, in epx.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
@@ -437,6 +457,29 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn scrims_meet_the_page_at_both_picture_edges() {
+        let [horizontal, vertical] = Layout::new(XBOX).backdrop.scrims();
+        assert_eq!(horizontal[0], (0.0, color::PAGE));
+        assert_eq!(
+            horizontal[1],
+            (213.0 / 693.0, color::with_alpha(color::PAGE, 0.60))
+        );
+        assert_eq!(
+            horizontal[2],
+            (426.0 / 693.0, color::with_alpha(color::PAGE, 0.0))
+        );
+        assert_eq!(
+            vertical[0],
+            (218.5 / 378.5, color::with_alpha(color::PAGE, 0.0))
+        );
+        assert_eq!(
+            vertical[1],
+            (314.5 / 378.5, color::with_alpha(color::PAGE, 0.85))
+        );
+        assert_eq!(vertical[2], (1.0, color::PAGE));
+    }
 
     #[test]
     fn xbox_matches_the_committed_tokens() {

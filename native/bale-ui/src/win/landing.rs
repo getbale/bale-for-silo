@@ -1549,7 +1549,7 @@ impl LandingView {
                 if scene.backdrop_request.as_ref().is_some_and(|r| r.0 == id) {
                     scene.backdrop_request = None;
                     scene.backdrop_shown = Some(key);
-                    let drawn = self.gfx.picture(pixels)?;
+                    let drawn = self.gfx.backdrop(pixels, scene.layout.backdrop)?;
                     show_fading(
                         &self.gfx,
                         &self.motion,
@@ -1587,7 +1587,7 @@ impl LandingView {
             Target::Ahead(key) => {
                 if scene.ahead_request.as_ref().is_some_and(|r| r.0 == id) {
                     scene.ahead_request = None;
-                    scene.ahead = Some((key, self.gfx.picture(pixels)?));
+                    scene.ahead = Some((key, self.gfx.backdrop(pixels, scene.layout.backdrop)?));
                 }
             }
         }
@@ -1615,6 +1615,7 @@ fn show_fading(
         Slot::Backdrop => timing::BACKDROP,
         Slot::Logo => timing::FOCUS,
     };
+    let showing = matches!(slot, Slot::Backdrop) && !drawn.is_empty();
     fading.show(gfx, motion, drawn, out, ms, move |id| {
         with("fade", |view| match &mut view.scene {
             Some(scene) => match slot {
@@ -1623,10 +1624,14 @@ fn show_fading(
             },
             None => Ok(()),
         });
-    })
+    })?;
+    if showing {
+        log::write("landing backdrop shown (horizontal and vertical scrims attached)");
+    }
+    Ok(())
 }
 
-/// B.1 item 3: the backdrop's crossfade layer, then its horizontal and vertical scrims, on top of `root`.
+/// B.1 item 3: the crossfade layer for pictures drawn with their scrims.
 pub(super) fn backdrop_layers(
     gfx: &Graphics,
     layout: &Layout,
@@ -1638,33 +1643,6 @@ pub(super) fn backdrop_layers(
     let backdrop = Fading::new(&gfx.compositor)?;
     backdrop.parent.SetOffset(point(px(b.left), 0.0))?;
     root.InsertAtTop(&backdrop.parent)?;
-    let page_at = |alpha| color::with_alpha(color::PAGE, alpha);
-    let across = |x: f32| (x - b.left) / b.width;
-    let scrim = gfx.gradient(
-        &[
-            (0.0, page_at(1.0)),
-            (across(b.middle_x), page_at(color::SCRIM_MIDDLE)),
-            (across(b.clear_x), page_at(0.0)),
-        ],
-        false,
-        px(b.width),
-        px(b.height),
-    )?;
-    scrim.SetOffset(point(px(b.left), 0.0))?;
-    root.InsertAtTop(&scrim)?;
-    let fall = b.height - b.clear_y;
-    let scrim = gfx.gradient(
-        &[
-            (0.0, page_at(0.0)),
-            ((b.row_y - b.clear_y) / fall, page_at(color::SCRIM_ROW)),
-            (1.0, page_at(1.0)),
-        ],
-        true,
-        px(b.width),
-        px(fall),
-    )?;
-    scrim.SetOffset(point(px(b.left), px(b.clear_y)))?;
-    root.InsertAtTop(&scrim)?;
     Ok(backdrop)
 }
 
