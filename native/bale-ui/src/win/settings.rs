@@ -559,6 +559,15 @@ impl SettingsView {
             || content.categories.len() != self.content.categories.len()
             || content.single != self.content.single
             || content.accounts != self.content.accounts;
+        // A changed value or description in the list leaves the category column intact.
+        if content
+            .categories
+            .iter()
+            .zip(&self.content.categories)
+            .any(|(new, old)| new.label != old.label || new.plus != old.plus)
+        {
+            self.drawn = None;
+        }
         self.content = content;
         self.model.set_rows(
             self.content
@@ -582,7 +591,6 @@ impl SettingsView {
         if let Some(scene) = &mut self.scene {
             scene.lines_of = usize::MAX;
         }
-        self.drawn = None;
         self.refresh(false)
     }
 
@@ -646,7 +654,6 @@ impl SettingsView {
         };
         view.close(&self.root)?;
         self.show_list(true)?;
-        self.drawn = None;
         self.refresh(false)?;
         self.told = None;
         self.tell_host();
@@ -1006,34 +1013,28 @@ impl SettingsView {
         let new_lines = scene.lines_of != category;
         if self.drawn != Some(now) || new_lines {
             let before = self.drawn.replace(now);
-            draw_categories(&self.gfx, &self.content, scene, (category, row, active))?;
+            let column = |(index, row, active): (usize, Option<usize>, bool)| {
+                (index, active && row.is_none())
+            };
+            if before.map(column) != Some(column(now)) {
+                draw_categories(&self.gfx, &self.content, scene, column(now))?;
+            }
+            let focused = row.filter(|_| active);
             if new_lines {
-                draw_lines(&self.gfx, &self.content, scene, category)?;
+                draw_lines(&self.gfx, &self.content, scene, category, focused)?;
                 self.offset = 0.0;
                 animate_list(&self.motion, scene, 0.0, false)?;
-            }
-            // Repaint the rows whose focus changed.
-            let focused = row.filter(|_| active);
-            let was = before
-                .filter(|b| b.0 == category && !new_lines)
-                .and_then(|b| b.1.filter(|_| b.2));
-            for at in [was, focused].into_iter().flatten() {
-                redraw_row(
-                    &self.gfx,
-                    &self.content,
-                    scene,
-                    category,
-                    at,
-                    focused == Some(at),
-                )?;
-            }
-            if new_lines {
-                for at in 0..scene.lines.len() {
-                    if let Some(r) = scene.lines[at].row
-                        && focused == Some(r)
-                    {
-                        redraw_row(&self.gfx, &self.content, scene, category, r, true)?;
-                    }
+            } else {
+                let was = before.and_then(|b| b.1.filter(|_| b.2));
+                for at in [was, focused].into_iter().flatten() {
+                    redraw_row(
+                        &self.gfx,
+                        &self.content,
+                        scene,
+                        category,
+                        at,
+                        focused == Some(at),
+                    )?;
                 }
             }
             draw_description(&self.gfx, &self.content, scene, category, row)?;
@@ -1458,7 +1459,7 @@ fn draw_categories(
     gfx: &Graphics,
     content: &Content,
     scene: &mut Scene,
-    (category, row, active): (usize, Option<usize>, bool),
+    (category, column_focused): (usize, bool),
 ) -> Result<()> {
     let layout = scene.layout;
     let scale = scene.scale;
@@ -1472,7 +1473,7 @@ fn draw_categories(
         return Ok(());
     }
     for (k, data) in content.categories.iter().enumerate() {
-        let focused = active && row.is_none() && k == category;
+        let focused = column_focused && k == category;
         let selected = k == category;
         let (fill, ink) = if focused {
             (color::FILL_FOCUSED, color::FILL_FOCUSED_TEXT)
@@ -1644,7 +1645,13 @@ fn surface(
 
 /// The category's lines, top to bottom: headers (caption, tertiary, upper case, M in, S above and below), rows (a
 /// button high, S under), results (caption, secondary, wrapping, M in, S under) and the sample panel.
-fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: usize) -> Result<()> {
+fn draw_lines(
+    gfx: &Graphics,
+    content: &Content,
+    scene: &mut Scene,
+    category: usize,
+    focused: Option<usize>,
+) -> Result<()> {
     let layout = scene.layout;
     let scale = scene.scale;
     let px = |epx: f32| (epx * scale).round();
@@ -1755,7 +1762,7 @@ fn draw_lines(gfx: &Graphics, content: &Content, scene: &mut Scene, category: us
     scene.extent = layout.gap_s + y + layout.gap_s;
     for at in 0..scene.lines.len() {
         if let Some(r) = scene.lines[at].row {
-            redraw_row(gfx, content, scene, category, r, false)?;
+            redraw_row(gfx, content, scene, category, r, focused == Some(r))?;
         }
     }
     Ok(())
