@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `aba4e0008c26` | 2026-12-14 |
-| silo-apple | `6e33f40e63a0` | 2026-12-14 |
-| silo-server | `fee449c86015` | 2026-12-14 |
-| silo-roku | `4fa043d8375f` | 2026-12-14 |
+| silo-android | `f57f295cdf48` | 2026-12-15 |
+| silo-apple | `3765f4045b26` | 2026-12-15 |
+| silo-server | `30dfaaaf5d60` | 2026-12-15 |
+| silo-roku | `737770b6d8ef` | 2026-12-15 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -349,7 +349,11 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   offer the farm set in New Profile and drop DiceBear; an unknown `preset:` falls back to initials (Android
   `86ea00922`, `FarmAvatars.kt`; Apple `509b94f3`; Roku `517d9ed`). Bale's editor still saves
   `preset:dicebear:<style>:<seed>` (`ProfileAvatarPresets.cs`), which an updated server silently replaces. Needs the
-  contract bump for the flag; keep DiceBear only without it.
+  contract bump for the flag; keep DiceBear only without it. Since 2026-12-15 the choices come from the server:
+  `GET /api/v2/profiles/avatar-catalog?locale=<BCP 47>` lists categories and presets (`id`, localized `label`,
+  server-relative `url`, 72 presets) in display order; send `preset:<id>`; on a farm server that answers 404, use the
+  bundled 40; a saved preset outside the list stays (server `b05789f7a`; Android `f5223876a`, Apple `ad286a23`, Roku
+  `737770b`).
 
 - **Library "#" jump (2026-12-12):** `name_prefix=#` now selects the titles the letter index files under # (digits,
   symbols, non-Latin initials; server `c988df0e0`). Bale sends `0-9` (`LibraryBrowseFilter.SelectPrefix`,
@@ -375,6 +379,73 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   the profile language where the server and the official apps now play the original.
 
 ## Reviews
+
+### 2026-12-15
+
+One act item: farm avatar choices now come from the server (`GET /api/v2/profiles/avatar-catalog`, localized
+labels, 72 presets), adopted by Android TV, tvOS and Roku; it extends the open farm avatars item. Silo Sync is
+withdrawn from all three TV apps and closed for new enrollment on the server (opt in with `SILO_SYNC_ENABLED`) while
+it is tested on a separate branch. All four repos prepare the next episode in Watch Party (Bale has none). The
+server now ends plays that make no playback progress for 30 minutes with 410 `playback_session_ended` and an
+optional `reason` (`no_progress`); Bale would show the administrator notice, as the TV apps still do. Contract:
+`getAvatarCatalog`, the admin subtitle job routes, `Problem.reason` and a Discover scope header.
+
+#### silo-android (`aba4e0008c26..f57f295cdf48`, 4 commits, 1 act, 2 later, 1 none)
+
+- `f5223876a` act: the profile editor (phone and TV) reads the avatar catalog from the server in the device locale
+  and shows its categories and presets in response order; the bundled 40-preset list stays as the fallback when the
+  catalog is empty or missing (older farm servers), and a saved preset outside the list keeps its category
+  (`FarmAvatars.kt`, `TvProfileForm.kt`, `AvatarCatalog.kt`). See Open items.
+- `98df6383d` later (held): Watch Party prepares the next episode (countdown, prepared player through reconnects,
+  limited guest controls a TV host can revoke). Bale has no Watch Party.
+- `d32c269a2` later (held): Silo Sync setup reverted on Android and Android TV (kept on a dedicated branch while
+  phone, tablet and TV setup are tested); saved servers, profiles and ordinary pairing are preserved. Updates the
+  held Sync line.
+- None for Bale: `f57f295cd` (stop on damaged Dolby Vision Profile 7 video, empty HEVC NAL units, without
+  switching routes or blaming the device, two bounded skip attempts on the original route; this lives in Media3's
+  Profile 7 converter, which Bale doesn't have: Bale passes Dolby Vision through or drops it).
+
+#### silo-apple (`6e33f40e63a0..3765f4045b26`, 4 commits, 1 act, 2 later, 1 none)
+
+- `ad286a23` act: avatar choices from the server catalog on Apple devices, with the bundled list as the fallback for
+  farm servers that predate it (`ProfileAvatarPresets.swift`, `CreateProfileView.swift`). See Open items.
+- `b9c77bec` later (held): Watch Party focuses the next episode and prepares synchronized playback. Same condition.
+- `6f9d1434` later (held): Silo Sync setup reverted on Apple devices (dedicated branch); saved pairing records,
+  viewer and server selection kept. Updates the held Sync line.
+- None for Bale: `3765f404` (session and navigation state kept stable while profile access refreshes; internal to
+  the tvOS app's stores).
+
+#### silo-server (`fee449c86015..30dfaaaf5d60`, 17 commits, 1 act, 4 later, 12 none)
+
+- `b05789f7a` act: `GET /api/v2/profiles/avatar-catalog?locale=` (profile optional) lists categories and presets
+  (`id`, localized `label`, server-relative `url`) in display order; 32 new farm icons (72 in all); `avatar` is sent
+  as `preset:<id>`; a 404 on a farm server means the original 40 presets. Regenerate and check. See Open items.
+- `67ad8a0a5` later (held): a play without playback progress (media bytes reaching the client, or a single-response
+  play's reported position moving forward) gives up its stream slot after 5 minutes and ends after 30; a play whose
+  last report was a pause is left to the paused timeout. Its progress, replan and media requests then answer 410
+  `playback_session_ended`, and progress and replan add an optional `reason` (`admin` or `no_progress`) to the
+  Problem. Bale already leaves on that 410 (`PlaybackServerEnds`) but names an administrator; the web shows its own
+  notice for `no_progress`, the TV apps don't yet.
+- `c92b7a048` later (held): Watch Party queues the next episode and starts prepared players together (new v2
+  request and countdown fields). Bale has no Watch Party.
+- `4969723c0`, `b59b8d57e` later (held): Silo Sync enrollment withdrawn; returning devices, recovery and revocation
+  keep working, and operators reopen new enrollment with `SILO_SYNC_ENABLED`. Updates the held Sync line.
+- None for Bale: 12 commits.
+  - Server-side, Bale benefits as is: complete keyframe-planned playlists for MPEG-TS copy remuxes (Roku's container;
+    Bale gets fMP4) and a planned copy's playlist and timeline kept across node moves (`f88cd1936`, `3c0910790`,
+    `2af214e1c`), admin subtitle defaults for new profiles (`e90d256c0`).
+  - Web or admin only: For You rows kept on a failed refresh (`18219ad96`, adds `X-Silo-Discover-Scope`), AI
+    subtitle job monitor (`8e36c6bc6`), history import profiles (`709317b0d`), artwork picker (`b0524ef65`), plugin
+    asset compression (`3777ae6ed`), AI language hints (`304235a89`), Plex webhooks (`d06af29c2`), CI (`30dfaaaf5`).
+
+#### silo-roku (`4fa043d8375f..737770b6d8ef`, 5 commits, 1 act, 2 later, 2 none)
+
+- `737770b` act: farm avatars loaded from the server catalog in Create Profile and first run. With server
+  `b05789f7a`.
+- `cce00c8` later (held): Watch Party prepares the next episode and shares playback controls. Same condition.
+- `25a10db` later (held): Silo Sync setup reverted on Roku; saved viewers preserved. Updates the held Sync line.
+- None for Bale: `ea7bf51` (Roku seeks within complete MPEG-TS copy playlists), `2dce2d8` (Opus direct play limited to
+  stereo on Roku because a 7.1 track can play silently there; a Roku device limit).
 
 ### 2026-12-14
 
