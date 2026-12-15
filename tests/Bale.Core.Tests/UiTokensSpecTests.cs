@@ -265,10 +265,9 @@ public sealed class UiTokensSpecTests
         Token(nameof(t.InfoBox), "pages.info.synopsis_width", t.InfoBox.SynopsisWidth);
         Token(nameof(t.Backdrop), "pages.backdrop.left", t.Backdrop.OpaqueThroughX);
         Token(nameof(t.Backdrop), "pages.backdrop.height", t.Backdrop.Height);
-        Token(nameof(t.Backdrop), "pages.backdrop.middle_scrim_x", t.Backdrop.MiddleScrimX);
-        Token(nameof(t.Backdrop), "pages.backdrop.clear_from_x", t.Backdrop.ClearFromX);
-        Token(nameof(t.Backdrop), "pages.backdrop.clear_through_y", t.Backdrop.ClearThroughY);
-        Token(nameof(t.Backdrop), "pages.backdrop.row_scrim_y", t.Backdrop.RowScrimY);
+        Assert.Equal("ellipse", Read(spec, "colors.backdrop.fade").GetString());
+        Match(spec, "colors.backdrop.clear_radius", 0.30);
+        Assert.Equal("smoothstep", Read(spec, "colors.backdrop.curve").GetString());
         Band(nameof(t.GridTitleLine), "pages.grid.title", t.GridTitleLine);
         Band(nameof(t.GridTopFade), "pages.grid.top_fade", t.GridTopFade);
         Band(nameof(t.AzColumnBand), "pages.az_column.band", t.AzColumnBand);
@@ -324,8 +323,10 @@ public sealed class UiTokensSpecTests
         Color(nameof(LayoutColors.FloatingSurfaceShadowOpacity), "colors.shadow.alpha", LayoutColors.FloatingSurfaceShadowOpacity);
         Color(nameof(LayoutColors.EdgeFadeOpaqueOpacity), "colors.edge_fade.opaque_alpha", LayoutColors.EdgeFadeOpaqueOpacity);
         Color(nameof(LayoutColors.EdgeFadeClearOpacity), "colors.edge_fade.clear_alpha", LayoutColors.EdgeFadeClearOpacity);
-        Color(nameof(LayoutColors.BackdropMiddleScrimOpacity), "colors.backdrop.middle_alpha", LayoutColors.BackdropMiddleScrimOpacity);
-        Color(nameof(LayoutColors.BackdropFirstRowScrimOpacity), "colors.backdrop.row_alpha", LayoutColors.BackdropFirstRowScrimOpacity);
+        // Only the retiring XAML MaskedArt still needs these two linear scrims.
+        Assert.Equal(0.60, LayoutColors.BackdropMiddleScrimOpacity);
+        Assert.Equal(0.85, LayoutColors.BackdropFirstRowScrimOpacity);
+        colors.UnionWith([nameof(LayoutColors.BackdropMiddleScrimOpacity), nameof(LayoutColors.BackdropFirstRowScrimOpacity)]);
         Color(nameof(LayoutColors.ArtworkTextShadow), "colors.artwork_text_shadow.color", LayoutColors.ArtworkTextShadow);
         Color(nameof(LayoutColors.ArtworkTextShadowOpacity), "colors.artwork_text_shadow.alpha", LayoutColors.ArtworkTextShadowOpacity);
         // colors.rating: every source the spec names, and only those, has its own colours; ink_to and outline_alpha

@@ -24,7 +24,7 @@ use super::entry;
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::narrator;
-use super::pictures::{Fit, Loader, UploadBudget};
+use super::pictures::{Fit, Loader, Pixels, UploadBudget};
 use super::rows::{Fading, RowView};
 use super::search::SearchView;
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
@@ -662,39 +662,7 @@ impl HomeView {
         root.InsertAtTop(&stage)?;
         let children = stage.Children()?;
 
-        // B.1 item 3: the backdrop, then its horizontal and vertical scrims.
-        let b = layout.backdrop;
-        let backdrop = Fading::new(&compositor)?;
-        backdrop.parent.SetOffset(point(px(b.left), 0.0))?;
-        children.InsertAtTop(&backdrop.parent)?;
-        let page_at = |alpha| color::with_alpha(color::PAGE, alpha);
-        let across = |x: f32| (x - b.left) / b.width;
-        let scrim = self.gfx.gradient(
-            &[
-                (0.0, page_at(1.0)),
-                (across(b.middle_x), page_at(color::SCRIM_MIDDLE)),
-                (across(b.clear_x), page_at(0.0)),
-            ],
-            false,
-            px(b.width),
-            px(b.height),
-        )?;
-        scrim.SetOffset(point(px(b.left), 0.0))?;
-        children.InsertAtTop(&scrim)?;
-        let fall = b.height - b.clear_y;
-        let scrim = self.gfx.gradient(
-            &[
-                (0.0, page_at(0.0)),
-                ((b.row_y - b.clear_y) / fall, page_at(color::SCRIM_ROW)),
-                (1.0, page_at(1.0)),
-            ],
-            true,
-            px(b.width),
-            px(fall),
-        )?;
-        scrim.SetOffset(point(px(b.left), px(b.clear_y)))?;
-        children.InsertAtTop(&scrim)?;
-
+        let backdrop = super::landing::backdrop_layers(&self.gfx, &layout, scale, &children)?;
         let hero = Fading::new(&compositor)?;
         children.InsertAtTop(&hero.parent)?;
 
@@ -1093,8 +1061,7 @@ impl HomeView {
                     log::write(&format!("picture of {target:?}: {error}"));
                 }
                 (Some(target), Ok(pixels)) => {
-                    let drawn = self.gfx.picture(&pixels)?;
-                    self.show_picture(target, id, drawn)?;
+                    self.show_picture(target, id, &pixels)?;
                 }
             }
             if budget.spent() {
@@ -1112,7 +1079,7 @@ impl HomeView {
         Ok(())
     }
 
-    fn show_picture(&mut self, target: Target, id: u64, drawn: Drawn) -> Result<()> {
+    fn show_picture(&mut self, target: Target, id: u64, pixels: &Pixels) -> Result<()> {
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
@@ -1125,11 +1092,12 @@ impl HomeView {
                     .filter(|card| card.request == Some(id));
                 if let Some(card) = card {
                     card.request = None;
-                    card.show_picture(&self.motion, drawn)?;
+                    card.show_picture(&self.motion, self.gfx.picture(pixels)?)?;
                 }
             }
             Target::Backdrop(row, column) => {
                 if scene.backdrop_request == Some(id) {
+                    let drawn = self.gfx.backdrop(pixels, scene.layout.backdrop)?;
                     scene.backdrop_request = None;
                     scene.backdrop_for = Some((row, column));
                     scene.backdrop.show(

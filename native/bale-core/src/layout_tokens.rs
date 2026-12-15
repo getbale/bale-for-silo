@@ -109,6 +109,8 @@ impl FirstRowHeights {
 pub struct BackdropLayout {
     pub height: f64,
     pub opaque_through_x: f64,
+    // The remaining four fields preserve the legacy C# MaskedArt layout and ABI.
+    // Rust renders the oval from the frame alone.
     pub middle_scrim_x: f64,
     pub clear_from_x: f64,
     pub clear_through_y: f64,
