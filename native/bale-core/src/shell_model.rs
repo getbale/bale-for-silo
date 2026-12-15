@@ -553,6 +553,26 @@ mod tests {
     }
 
     #[test]
+    fn immediate_right_uses_the_new_library_sections() {
+        let mut m = shell();
+        m.enter_at(Anchor::Tab(1), 0);
+        m.tick(DWELL_MS);
+        m.set_rows([2, 1]);
+        m.key(Key::Down, 200);
+        m.key(Key::Down, 210);
+        // The host synchronizes the new library before Right, ahead of the follow timer.
+        m.set_rows([2, 3]);
+        assert_eq!(
+            m.key(Key::Right, 220),
+            vec![Action::Focused(Focus::Row { column: 1, row: 0 })]
+        );
+        m.key(Key::Down, 230);
+        assert_eq!(m.focus(), Some(Focus::Row { column: 1, row: 1 }));
+        m.key(Key::Left, 240);
+        assert_eq!(m.focus(), Some(Focus::Row { column: 0, row: 1 }));
+    }
+
+    #[test]
     fn library_rows_move_cross_columns_and_leave_at_the_ends() {
         let mut m = shell();
         m.enter_at(Anchor::Tab(1), 0);

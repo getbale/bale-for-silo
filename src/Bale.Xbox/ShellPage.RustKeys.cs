@@ -127,6 +127,14 @@ public sealed partial class ShellPage
     {
         if (_shellModel is null || ShellKey(e.Key) is not { } key) return;
         e.Handled = true;
+        // Right can beat the follow timer. Refresh the section count while the library still has focus.
+        if (key == RustShellModel.Key.Right && _libraryMenu.IsOpen && ShellLibraryRow() is { } library &&
+            (_cascadeFollow.IsEnabled || !ReferenceEquals(library, _cascadeAnchor)))
+        {
+            _cascadeFollow.Stop();
+            AnchorLibraryFlyout(library);
+            SyncShellRows();
+        }
         var actions = _shellModel.Press(key);
         if (!e.KeyStatus.WasKeyDown || key != RustShellModel.Key.Select)
             DebugNavigationHistory.Shared.Add("key", $"shell {key} -> {(actions.Length == 0 ? "nothing" : string.Join(", ", actions))}");
