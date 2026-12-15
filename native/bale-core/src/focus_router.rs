@@ -271,7 +271,7 @@ impl FocusMap {
             let item = current.map(|(_, i)| i).unwrap_or(0);
             let mv = in_zone(&overlay.zone, -1, item, input);
             if mv.kind == FocusRouteKind::Stop
-                && let Some((dir, edge)) = edge_of(&overlay.zone, input, 0)
+                && let Some((dir, edge)) = edge_of(&overlay.zone, input, item)
                 && edge.kind == FocusEdgeKind::Named
             {
                 return RouteOutcome {
@@ -732,6 +732,58 @@ mod tests {
         assert_eq!(
             map.route(Some((&cards_id, 5)), FocusInput::Down),
             RouteOutcome::move_to(1, 0)
+        );
+    }
+
+    #[test]
+    fn capturing_grid_overlay_uses_the_current_row_for_named_edges() {
+        let mut grid = zone("menu", 6);
+        grid.layout = FocusZoneLayout::Grid;
+        grid.use_grid_page_edges = true;
+        grid.columns = 3;
+        let named = |name| FocusEdge {
+            kind: FocusEdgeKind::Named,
+            zone_id: Some(id(name)),
+            item: None,
+        };
+        grid.up = named("above");
+        grid.down = named("below");
+        let mut map = FocusMap {
+            zones: vec![],
+            back: FocusBackDestination::Pop,
+            default_content_zone: None,
+            remembered_content: None,
+            overlay: Some(FocusOverlay {
+                zone: grid,
+                captures_directions: true,
+                return_to: None,
+            }),
+            menu_anchor_item: None,
+            back_zone: None,
+        };
+        let menu = id("menu");
+        let edge = |direction| RouteOutcome {
+            kind: FocusRouteKind::NamedEdge,
+            target: None,
+            overlay_edge: Some(direction),
+        };
+        assert_eq!(
+            map.route(Some((&menu, 4)), FocusInput::Down),
+            edge(EdgeDirection::Down)
+        );
+        assert_eq!(
+            map.route(Some((&menu, 4)), FocusInput::Up),
+            RouteOutcome::move_to(-1, 1)
+        );
+        assert_eq!(
+            map.route(Some((&menu, 1)), FocusInput::Up),
+            edge(EdgeDirection::Up)
+        );
+        // No corresponding card in the short first row: stay within the overlay.
+        map.overlay.as_mut().unwrap().zone.grid_row_starts = vec![0, 2];
+        assert_eq!(
+            map.route(Some((&menu, 4)), FocusInput::Up),
+            RouteOutcome::stop()
         );
     }
 
