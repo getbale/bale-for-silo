@@ -320,6 +320,8 @@ impl BarView {
         if self.gfx.is_lost() {
             log::write("graphics device lost: rebuilding the top bar");
             if self.gfx.recreate_device().is_ok() {
+                // A matching file and size cannot reuse a surface from the lost device.
+                self.picture = None;
                 let _ = self.draw();
             }
         }
