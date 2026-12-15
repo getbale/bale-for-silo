@@ -187,6 +187,12 @@
 #[cfg(windows)]
 mod abi;
 
+/// The wire format declares shades per hue. Each hue must fill a complete
+/// column, and the wheel needs at least one column to receive focus.
+fn valid_custom_grid(wheel: bool, colors: usize, shades: usize) -> bool {
+    !wheel || (shades > 0 && colors >= shades && colors.is_multiple_of(shades))
+}
+
 /// What became of a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
@@ -213,6 +219,16 @@ fn reply(up: bool, back: bool, changed: bool) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_needs_a_nonempty_rectangular_grid() {
+        assert!(!valid_custom_grid(true, 0, 3));
+        assert!(!valid_custom_grid(true, 2, 3));
+        assert!(!valid_custom_grid(true, 5, 3));
+        assert!(!valid_custom_grid(true, 6, 0));
+        assert!(valid_custom_grid(true, 6, 3));
+        assert!(valid_custom_grid(false, 0, 3));
+    }
 
     #[test]
     fn only_a_press_the_page_had_no_use_for_leaves_it() {

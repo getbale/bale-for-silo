@@ -2672,6 +2672,14 @@ fn parse_accent(json: &str) -> Option<AccentData> {
         v.and_then(Value::as_u64)
             .and_then(|n| usize::try_from(n).ok())
     };
+    let wheel = swatches.iter().any(|(paint, _)| *paint == Paint::Wheel);
+    let shades = match custom.get("shades") {
+        Some(value) if wheel => index(Some(value))?,
+        value => index(value).unwrap_or(1).max(1),
+    };
+    if !crate::valid_custom_grid(wheel, colors.len(), shades) {
+        return None;
+    }
     Some(AccentData {
         title: text(&value, "title"),
         selected: index(value.get("selected"))
@@ -2684,7 +2692,7 @@ fn parse_accent(json: &str) -> Option<AccentData> {
         custom_focus: index(custom.get("focus"))
             .unwrap_or(0)
             .min(colors.len().saturating_sub(1)),
-        shades: index(custom.get("shades")).unwrap_or(1).max(1),
+        shades,
         custom: colors,
         samples: samples(value.get("swatches")),
         custom_samples: samples(custom.get("colors")),
@@ -2860,6 +2868,23 @@ mod settings_tests {
     }
 
     #[test]
+    fn accent_parser_rejects_missing_wheel_cells() {
+        for colors in [
+            "[]",
+            r#"[{"argb":1}]"#,
+            r#"[{"argb":1},{"argb":2},{"argb":3}]"#,
+        ] {
+            let json = format!(
+                r#"{{"swatches":[{{"paint":"wheel"}}],"custom":{{"shades":2,"colors":{colors}}}}}"#
+            );
+            assert!(parse_accent(&json).is_none());
+        }
+        assert!(
+            parse_accent(r#"{"swatches":[{"paint":"server"}],"custom":{"colors":[]}}"#).is_some()
+        );
+    }
+
+    #[test]
     fn settings_json_reads_every_line_and_skips_unknown_ones() {
         let content = parse_settings(
             r#"{"title":"Settings","categories":[{"label":"Playback","lines":[
@@ -2906,7 +2931,7 @@ mod settings_tests {
         assert!(matches!(&page.categories[0].lines[0], Line::Sample(_, Some(l)) if l.size > 15.0));
         let accent = parse_accent(
             r##"{"title":"Accent colour","swatches":[{"paint":"server","name":"Server"},{"paint":4283383525,"name":"#4F46E5"},{"paint":"wheel","name":"Custom"}],"selected":1,
-                "custom":{"title":"Custom accent","hint":"h","colors":[{"argb":4294407538,"name":"#F87171"}],"selected":null,"focus":0,"shades":3}}"##,
+                "custom":{"title":"Custom accent","hint":"h","colors":[{"argb":4294407538,"name":"#F87171"},{"argb":1},{"argb":2}],"selected":null,"focus":0,"shades":3}}"##,
         )
         .unwrap();
         assert_eq!(accent.swatches[0].0, Paint::Server);
