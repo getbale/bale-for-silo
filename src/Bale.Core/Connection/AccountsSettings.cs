@@ -34,6 +34,9 @@ public static class AccountsSettings
             ? string.Format(CultureInfo.CurrentCulture, count == 1 ? "{0:N0} profile" : "{0:N0} profiles", count)
             : string.Empty;
 
+    public static string AccountInitial(string displayName) => displayName.Trim() is { Length: > 0 } name
+        ? StringInfo.GetNextTextElement(name).ToUpperInvariant() : "?";
+
     public static string AddAccountLabel(SavedServer server) => $"Add an account on {server.DisplayName}";
     public static string ExpiredTitle(SavedAccount account) => $"Sign in again as {account.DisplayName}?";
     public static string SignOutTitle(SavedAccount account) => $"Sign out of {account.DisplayName}?";

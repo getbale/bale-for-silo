@@ -1,4 +1,5 @@
 #if DEBUG_SERVER
+using Bale.Core.Connection;
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -117,7 +118,7 @@ public sealed partial class ChangeAccountPage
             var lines = new List<RustSettingsRows.Line>();
             foreach (var account in group.Accounts)
                 lines.Add(RustSettingsRows.Line.AccountRow(account.DisplayName, DetailLine(account) ?? string.Empty,
-                    account.DisplayName.Trim()[..1].ToUpperInvariant(), account.Id == openId));
+                    AccountsSettings.AccountInitial(account.DisplayName), account.Id == openId));
             lines.Add(RustSettingsRows.Line.AccountRow("Add an account", string.Empty, null, current: false));
             categories.Add(new(group.Server.DisplayName, lines));
         }

@@ -8,6 +8,14 @@ public class AccountsSettingsTests
     private static readonly SavedServer Second = new("second", "https://second.example", "Other server");
     private static readonly SavedAccount Account = new("one", Second.Id, "key-one", Username: "viewer");
 
+    [Theory]
+    [InlineData("", "?")]
+    [InlineData("   ", "?")]
+    [InlineData("  viewer  ", "V")]
+    [InlineData("🌙 sky", "🌙")]
+    public void InitialUsesTheFirstTextElementOrFallback(string name, string expected) =>
+        Assert.Equal(expected, AccountsSettings.AccountInitial(name));
+
     [Fact]
     public void EntryPrefersAnAccountEvenIfTheFirstServerHasNone()
     {

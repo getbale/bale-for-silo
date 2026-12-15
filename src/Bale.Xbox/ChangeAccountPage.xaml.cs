@@ -170,7 +170,7 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         {
             var current = account.Id == openId;
             var status = current && !account.NeedsSignIn ? "Current" : null;
-            var row = AccountRow(account.DisplayName, DetailLine(account), account.DisplayName.Trim()[..1].ToUpperInvariant(),
+            var row = AccountRow(account.DisplayName, DetailLine(account), AccountsSettings.AccountInitial(account.DisplayName),
                 current, () => OnAccountChosen(account), out var detail);
             AutomationProperties.SetName(row, AccessibleName(account, status));
             _cards[account.Id] = (row, detail, status);
