@@ -9,6 +9,7 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Input;
+using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox.Controls;
 
@@ -23,6 +24,7 @@ public sealed partial class SkylineModalDialog
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
+    private Brush? _rustBackground;
     private DebugRustDialog? _rust;
     private Button[] _rustButtons = [];
     private readonly Dictionary<Button, string> _rustLabels = [];
@@ -99,6 +101,7 @@ public sealed partial class SkylineModalDialog
         _rustHost.Visibility = Visibility.Visible;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
         // The scrim and the card are Rust's; the XAML card stays laid out for the router, unseen and untouchable.
+        _rustBackground = ModalLayer.Background;
         ModalLayer.Background = null;
         DialogCard.Opacity = 0;
         DialogCard.IsHitTestVisible = false;
@@ -124,6 +127,8 @@ public sealed partial class SkylineModalDialog
         _rustHost.Clear();
         _rustHost.Visibility = Visibility.Collapsed;
         _rustButtons = [];
+        if (_rustBackground is not null) ModalLayer.Background = _rustBackground;
+        _rustBackground = null;
         DialogCard.Opacity = 1;
         DialogCard.IsHitTestVisible = true;
     }
