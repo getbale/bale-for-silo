@@ -198,8 +198,7 @@ pub struct SettingsView {
     /// The open choice panel: what it shows, its focus, and its visuals.
     choice: Option<(ChoiceData, Choice)>,
     choice_scene: Option<ChoiceScene>,
-    /// The open accent chooser, and what it was opened with (drawn again after a rebuild).
-    accent: Option<(AccentView, AccentData)>,
+    accent: Option<AccentView>,
 }
 
 /// What a choice panel shows (ui-pages.md B.2 item 8, PM-Settings-2).
@@ -502,7 +501,7 @@ impl SettingsView {
     }
 
     pub fn input(&mut self, action: Action) -> Result<Move> {
-        if let Some((view, _)) = &mut self.accent {
+        if let Some(view) = &mut self.accent {
             match view.input(&self.gfx, &self.root, action)? {
                 Outcome::Nothing => {}
                 Outcome::Focus(name) => self.send(Event::AccentFocus { name }),
@@ -619,9 +618,9 @@ impl SettingsView {
             (frame.list_x * scale).round(),
             (frame.content_top * scale).round(),
         );
-        let view = AccentView::new(&self.gfx, &self.root, self.window, at, data.clone())?;
+        let view = AccentView::new(&self.gfx, &self.root, self.window, at, data)?;
         let name = view.focused_name();
-        self.accent = Some((view, data));
+        self.accent = Some(view);
         self.show_list(false)?;
         self.refresh(false)?;
         self.send(Event::AccentFocus { name });
@@ -630,7 +629,7 @@ impl SettingsView {
 
     /// The host's Back: the custom panel closes if it is open, else the chooser; false when neither was open.
     pub fn accent_back(&mut self) -> Result<bool> {
-        let Some((view, _)) = &mut self.accent else {
+        let Some(view) = &mut self.accent else {
             return Ok(false);
         };
         if view.back(&self.gfx, &self.root)? {
@@ -642,7 +641,7 @@ impl SettingsView {
     }
 
     fn close_accent(&mut self) -> Result<bool> {
-        let Some((mut view, _)) = self.accent.take() else {
+        let Some(mut view) = self.accent.take() else {
             return Ok(false);
         };
         view.close(&self.root)?;
@@ -978,9 +977,10 @@ impl SettingsView {
         self.drawn = None;
         self.refresh(false)?;
         self.draw_choice()?;
-        // The chooser again on the new scene, from the start.
-        if let Some((_, data)) = self.accent.take() {
-            self.open_accent(data)?;
+        if let Some(view) = &mut self.accent {
+            let at = (px(frame.list_x), px(frame.content_top));
+            view.attach(&self.gfx, &self.root, self.window, at)?;
+            self.show_list(false)?;
         }
         Ok(())
     }
@@ -1205,7 +1205,7 @@ impl SettingsView {
                     .with("ink", true),
             );
         }
-        if let Some((accent, _)) = &self.accent {
+        if let Some(accent) = &self.accent {
             accent.trueline(&mut screen, scale);
         }
         if let Some(choice) = &self.choice_scene {

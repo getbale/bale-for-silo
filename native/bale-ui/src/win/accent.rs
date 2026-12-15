@@ -95,8 +95,6 @@ impl AccentView {
         data: AccentData,
     ) -> Result<Self> {
         let area = gfx.compositor.CreateContainerVisual()?;
-        area.SetOffset(point(at.0, at.1))?;
-        root.Children()?.InsertAtTop(&area)?;
         let strip = Swatches::new(data.swatches.len(), 1, data.selected);
         let mut view = Self {
             data,
@@ -111,8 +109,25 @@ impl AccentView {
             panel_rects: Vec::new(),
             panel_rect: None,
         };
-        view.draw_strip(gfx, at)?;
+        view.attach(gfx, root, window, at)?;
         Ok(view)
+    }
+
+    /// Attach to a fresh scene after the old root children have been detached.
+    /// Only the drawings depend on the device and size. Both swatch models stay live.
+    pub(super) fn attach(
+        &mut self,
+        gfx: &Graphics,
+        root: &ContainerVisual,
+        window: (f32, f32),
+        at: (f32, f32),
+    ) -> Result<()> {
+        self.window = window;
+        self.panel = None;
+        self.area.SetOffset(point(at.0, at.1))?;
+        root.Children()?.InsertAtTop(&self.area)?;
+        self.draw_strip(gfx, at)?;
+        self.draw_panel(gfx, root)
     }
 
     /// The focused swatch's name.
