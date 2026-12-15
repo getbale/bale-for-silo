@@ -24,10 +24,10 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
     D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2,
     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_LINE_JOIN_ROUND,
-    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES,
-    D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
-    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
-    ID2D1Brush, ID2D1DeviceContext, ID2D1Factory1, ID2D1RenderTarget,
+    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
+    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Brush, ID2D1DeviceContext,
+    ID2D1Factory1, ID2D1RenderTarget,
 };
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0};
 use windows::Win32::Graphics::Direct3D11::{
@@ -684,11 +684,11 @@ impl Graphics {
         self.draw_picture(pixels, None)
     }
 
-    /// Keep the oval fade and art in one sprite so the page crossfade cannot
-    /// reveal the rectangular picture through a partially faded overlay.
+    /// Keep the picture and both scrims in one sprite. During a page fade, applying opacity to
+    /// separate scrim visuals lets the picture through even at the opaque ends of the gradients.
     pub fn backdrop(&self, pixels: &Pixels, frame: Backdrop) -> Result<Drawn> {
         let drawn = self.draw_picture(pixels, Some(frame))?;
-        log::write("backdrop oval fade drawn (EndDraw)");
+        log::write("backdrop horizontal and vertical scrims drawn (EndDraw)");
         Ok(drawn)
     }
 
@@ -731,33 +731,45 @@ impl Graphics {
                     None,
                 );
                 if let Some(frame) = backdrop {
-                    let stops = frame.fade_stops().map(|(position, a)| D2D1_GRADIENT_STOP {
-                        position,
-                        color: D2D1_COLOR_F {
-                            a,
-                            ..rgba(color::PAGE)
-                        },
-                    });
-                    let collection = target_context.CreateGradientStopCollection(
-                        &stops,
-                        D2D1_GAMMA_2_2,
-                        D2D1_EXTEND_MODE_CLAMP,
-                    )?;
-                    // The surface already has the rounded physical size of the frame.
-                    let brush = context.CreateRadialGradientBrush(
-                        &D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
-                            center: Vector2 {
+                    let [horizontal, vertical] = frame.scrims();
+                    for (stops, end, created) in [
+                        (
+                            horizontal,
+                            Vector2 {
                                 X: target.right,
                                 Y: 0.0,
                             },
-                            gradientOriginOffset: Vector2::default(),
-                            radiusX: target.right,
-                            radiusY: target.bottom,
-                        },
-                        None,
-                        &collection,
-                    )?;
-                    context.FillRectangle(&target, &brush);
+                            "backdrop horizontal scrim created",
+                        ),
+                        (
+                            vertical,
+                            Vector2 {
+                                X: 0.0,
+                                Y: target.bottom,
+                            },
+                            "backdrop vertical scrim created",
+                        ),
+                    ] {
+                        let stops = stops.map(|(position, ink)| D2D1_GRADIENT_STOP {
+                            position,
+                            color: rgba(ink),
+                        });
+                        let collection = target_context.CreateGradientStopCollection(
+                            &stops,
+                            D2D1_GAMMA_2_2,
+                            D2D1_EXTEND_MODE_CLAMP,
+                        )?;
+                        let brush = context.CreateLinearGradientBrush(
+                            &D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                                startPoint: Vector2::default(),
+                                endPoint: end,
+                            },
+                            None,
+                            &collection,
+                        )?;
+                        log::write(created);
+                        context.FillRectangle(&target, &brush);
+                    }
                 }
             }
             Ok(())

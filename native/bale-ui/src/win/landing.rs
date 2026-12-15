@@ -1789,12 +1789,12 @@ fn show_fading(
         });
     })?;
     if showing {
-        log::write("landing backdrop shown (oval fade attached)");
+        log::write("landing backdrop shown (horizontal and vertical scrims attached)");
     }
     Ok(())
 }
 
-/// B.1 item 3: the crossfade layer for pictures drawn with their oval fade.
+/// B.1 item 3: the crossfade layer for pictures drawn with their scrims.
 pub(super) fn backdrop_layers(
     gfx: &Graphics,
     layout: &Layout,

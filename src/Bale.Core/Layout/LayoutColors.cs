@@ -59,7 +59,6 @@ public static class LayoutColors
     // Edge fade (ui-spec §2.3 rule 4): opaque on the safe line, linear to 0 at the screen edge it faces (EdgeFadeMask).
     public const double EdgeFadeOpaqueOpacity = 1;
     public const double EdgeFadeClearOpacity = 0;
-    // Legacy XAML MaskedArt only. Rust backdrops use the oval fade.
     public const double BackdropMiddleScrimOpacity = 0.60;
     public const double BackdropFirstRowScrimOpacity = 0.85;
 

@@ -1673,7 +1673,7 @@ impl DetailView {
                             });
                         },
                     )?;
-                    log::write("detail backdrop shown (oval fade attached)");
+                    log::write("detail backdrop shown (horizontal and vertical scrims attached)");
                 }
             }
             Target::Logo(key) => {

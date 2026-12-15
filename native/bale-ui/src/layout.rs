@@ -50,29 +50,35 @@ impl Band {
     }
 }
 
-/// The backdrop frame in epx and its oval fade (B.1 item 3).
+/// The backdrop's frame and scrim stops (B.1 item 3).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Backdrop {
     pub left: f32,
     pub width: f32,
     pub height: f32,
-    pub clear_radius: f32,
+    pub middle_x: f32,
+    pub clear_x: f32,
+    pub clear_y: f32,
+    pub row_y: f32,
 }
 
 impl Backdrop {
-    /// Page opacity at a distance from the top right, normalised by the two radii.
-    pub fn fade_alpha(self, distance: f32) -> f32 {
-        let t = ((distance - self.clear_radius) / (1.0 - self.clear_radius)).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
-    }
-
-    /// Clamp before the clear radius and beyond the oval. Twice the reference
-    /// generator's sampling rate keeps interpolation error below one alpha level.
-    pub fn fade_stops(self) -> [(f32, f32); 33] {
-        std::array::from_fn(|i| {
-            let distance = self.clear_radius + (1.0 - self.clear_radius) * (i as f32 / 32.0);
-            (distance, self.fade_alpha(distance))
-        })
+    /// B.1 item 3, in picture coordinates. Clamp the end colours beyond the outer stops.
+    pub fn scrims(self) -> [[(f32, u32); 3]; 2] {
+        let page = |alpha| color::with_alpha(color::PAGE, alpha);
+        let across = |x| (x - self.left) / self.width;
+        [
+            [
+                (0.0, page(1.0)),
+                (across(self.middle_x), page(color::SCRIM_MIDDLE)),
+                (across(self.clear_x), page(0.0)),
+            ],
+            [
+                (self.clear_y / self.height, page(0.0)),
+                (self.row_y / self.height, page(color::SCRIM_ROW)),
+                (1.0, page(1.0)),
+            ],
+        ]
     }
 }
 
@@ -258,7 +264,10 @@ impl Layout {
                 left: backdrop_left,
                 width: p.width - backdrop_left,
                 height: first_row_line + 4.0 * gap_m,
-                clear_radius: color::BACKDROP_CLEAR_RADIUS,
+                middle_x: content_left + snap(content / 2.0),
+                clear_x: content_left + snap(3.0 * content / 4.0),
+                clear_y: details.top,
+                row_y: first_row_line,
             },
             progress_height: u(1.5),
             top_bar_cursor: u(1.0),
@@ -354,7 +363,8 @@ pub mod color {
     /// Resume's time left on the white button: the approved render's ink (ui-layout-gen.py `info`).
     pub const TIME_LEFT: u32 = 0xFF55_5555;
     pub const FOCUS_RING: u32 = 0xFFFF_FFFF;
-    pub const BACKDROP_CLEAR_RADIUS: f32 = 0.30;
+    pub const SCRIM_MIDDLE: f32 = 0.60;
+    pub const SCRIM_ROW: f32 = 0.85;
 
     /// `color` at `alpha` (0 to 1).
     pub fn with_alpha(color: u32, alpha: f32) -> u32 {
@@ -449,31 +459,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn backdrop_fades_from_the_clear_radius_to_the_oval() {
-        let frame = Layout::new(XBOX).backdrop;
-        assert_eq!(frame.clear_radius, 0.30);
-        for (distance, alpha) in [(0.0, 0.0), (0.30, 0.0), (0.65, 0.5), (1.0, 1.0), (1.2, 1.0)] {
-            assert!((frame.fade_alpha(distance) - alpha).abs() < 1e-6);
-        }
-    }
-
-    #[test]
-    fn backdrop_gradient_tracks_smoothstep_within_one_alpha_level() {
-        let frame = Layout::new(XBOX).backdrop;
-        let stops = frame.fade_stops();
-        assert_eq!(stops[0], (0.30, 0.0));
-        assert_eq!(stops.last(), Some(&(1.0, 1.0)));
-        for pair in stops.windows(2) {
-            let [(x, a), (y, b)] = [pair[0], pair[1]];
-            assert!(x < y && a <= b);
-            for i in 0..=16 {
-                let t = i as f32 / 16.0;
-                let distance = x + t * (y - x);
-                let u = (distance - 0.30) / 0.70;
-                let expected = 3.0 * u * u - 2.0 * u * u * u;
-                assert!((a + t * (b - a) - expected).abs() < 1.0 / 255.0);
-            }
-        }
+    fn scrims_meet_the_page_at_both_picture_edges() {
+        let [horizontal, vertical] = Layout::new(XBOX).backdrop.scrims();
+        assert_eq!(horizontal[0], (0.0, color::PAGE));
+        assert_eq!(
+            horizontal[1],
+            (213.0 / 693.0, color::with_alpha(color::PAGE, 0.60))
+        );
+        assert_eq!(
+            horizontal[2],
+            (426.0 / 693.0, color::with_alpha(color::PAGE, 0.0))
+        );
+        assert_eq!(
+            vertical[0],
+            (218.5 / 378.5, color::with_alpha(color::PAGE, 0.0))
+        );
+        assert_eq!(
+            vertical[1],
+            (314.5 / 378.5, color::with_alpha(color::PAGE, 0.85))
+        );
+        assert_eq!(vertical[2], (1.0, color::PAGE));
     }
 
     #[test]
@@ -494,7 +499,8 @@ mod tests {
         assert_eq!((l.details.top, l.details.bottom), (218.5, 234.5));
         assert_eq!((l.synopsis_width, l.logo_width), (426.0, 340.5));
         assert_eq!((l.backdrop.left, l.backdrop.width), (267.0, 693.0));
-        assert_eq!(l.backdrop.height, 378.5);
+        assert_eq!((l.backdrop.height, l.backdrop.clear_y), (378.5, 218.5));
+        assert_eq!((l.backdrop.middle_x, l.backdrop.clear_x), (480.0, 693.0));
         assert_eq!(l.row_height(&l.poster), 198.5);
         assert_eq!(l.row_height(&l.wide), 173.0);
         assert_eq!(l.progress_height, 3.0);
