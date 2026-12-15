@@ -384,10 +384,15 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         SendPeople();
     }
 
-    private void SendPeople()
+    private void IndexPeople()
     {
         foreach (var person in _people)
             if (person.PhotoUrl is { } photo) _pictures[photo.ToString()] = photo;
+    }
+
+    private void SendPeople()
+    {
+        IndexPeople();
         _rust?.SetPeople(RustSearchItems.PeopleJson(_people));
     }
 
@@ -422,7 +427,13 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         if (_rust is not { } rust) return;
         rust.SetHeader(RustSearchItems.HeaderJson(_filters, _filter, _state.Status, FieldWidth(QueryBox.Text.Length > 0)));
         var items = _state.Items;
-        if (reset || _sent > items.Count) _sent = 0;
+        if (reset || _sent > items.Count)
+        {
+            // People can arrive before the first title page. Keep their keys when replacing the cards.
+            _pictures.Clear();
+            IndexPeople();
+            _sent = 0;
+        }
         if (_sent == 0 || items.Count > _sent)
         {
             var fresh = items.Skip(_sent).ToList();
