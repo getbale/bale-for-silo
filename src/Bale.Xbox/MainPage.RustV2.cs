@@ -95,8 +95,6 @@ public sealed partial class MainPage
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
                 // Under the text boxes' layout root (AuthLayout comes after it), the top bar and the dialogs.
                 PageRoot.Children.Insert(PageRoot.Children.IndexOf(AuthLayout), _rustHost);
-                ServerCopy.LayoutUpdated += (_, _) => PlaceRustFields();
-                CodeCopy.LayoutUpdated += (_, _) => PlaceRustFields();
             }
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
@@ -112,16 +110,22 @@ public sealed partial class MainPage
             ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
             ShowXaml(false);
             _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            ServerCopy.LayoutUpdated += OnRustLayoutUpdated;
+            CodeCopy.LayoutUpdated += OnRustLayoutUpdated;
             Application.Current.Suspending += OnRustSuspending;
             Application.Current.Resuming += OnRustResuming;
         }
         SendRust();
     }
 
+    private void OnRustLayoutUpdated(object? sender, object e) => PlaceRustFields();
+
     private void CloseRust()
     {
         if (_rustHost is null) return;
         var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
+        ServerCopy.LayoutUpdated -= OnRustLayoutUpdated;
+        CodeCopy.LayoutUpdated -= OnRustLayoutUpdated;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);

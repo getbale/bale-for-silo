@@ -73,7 +73,6 @@ public sealed partial class ProfileEditorPage
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
                 // Under the name box and picture's layout root (EditorLayout comes after it), the panels and dialogs.
                 Root.Children.Insert(Root.Children.IndexOf(EditorLayout), _rustHost);
-                EditorLayout.LayoutUpdated += (_, _) => PlaceRust();
             }
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
@@ -88,16 +87,20 @@ public sealed partial class ProfileEditorPage
             ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
             ShowXaml(false);
             _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            EditorLayout.LayoutUpdated += OnRustLayoutUpdated;
             Application.Current.Suspending += OnRustSuspending;
             Application.Current.Resuming += OnRustResuming;
         }
         SendRust();
     }
 
+    private void OnRustLayoutUpdated(object? sender, object e) => PlaceRust();
+
     private void CloseRust()
     {
         if (_rustHost is null || _rust is null) return;
         var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
+        EditorLayout.LayoutUpdated -= OnRustLayoutUpdated;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
