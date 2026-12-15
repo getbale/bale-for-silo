@@ -52,7 +52,6 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private bool _ready;
     private bool _focusedOnce;
     private bool _filtersLoaded;
-    private bool _loadingFilters;
     // RT-3/RT-5: a return from Detail or a person's page waits for Rust to be open again.
     private bool _restorePending;
 
@@ -228,6 +227,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
         _life = new CancellationTokenSource();
+        var life = _life.Token;
         _sent = 0;
         Show(reset: true);
         SendPeople();
@@ -238,14 +238,18 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             FocusField();
         }
         else ApplyRestore();
-        await LoadFiltersAsync();
+        await LoadFiltersAsync(life);
     }
 
     private void Close()
     {
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
+        _typing.Stop();
         _life?.Cancel();
+        CancelSearch();
+        _state.CancelPending();
+        _pictures.Clear();
         _life?.Dispose();
         _life = null;
         _layer?.Detach();
@@ -259,14 +263,14 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     }
 
     /// <summary>SearchPage.LoadFiltersAsync: the library-derived filters, Audiobooks only when Settings shows them.</summary>
-    private async Task LoadFiltersAsync()
+    private async Task LoadFiltersAsync(CancellationToken life)
     {
-        if (_filtersLoaded || _loadingFilters || Session.Client is not { } client) return;
-        _loadingFilters = true;
+        if (life.IsCancellationRequested || _filtersLoaded || Session.Client is not { } client) return;
         try
         {
-            var filters = SearchMediaFilter.FromTabs(LibraryTabs.Visible(await client.Browse.LoadLibraryTabsAsync(),
-                TopMenuSettings.ShowAudiobooks(client)));
+            var tabs = await client.Browse.LoadLibraryTabsAsync(life);
+            if (life.IsCancellationRequested) return;
+            var filters = SearchMediaFilter.FromTabs(LibraryTabs.Visible(tabs, TopMenuSettings.ShowAudiobooks(client)));
             _filtersLoaded = true;
             if (_filters.SequenceEqual(filters)) return;
             var showAudiobooks = ShowAudiobooks;
@@ -281,11 +285,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         }
         catch (Exception ex)
         {
-            Log.Error("Rust search libraries", ex);
-        }
-        finally
-        {
-            _loadingFilters = false;
+            if (!life.IsCancellationRequested) Log.Error("Rust search libraries", ex);
         }
     }
 
@@ -300,7 +300,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         _focus.NoteZone(FocusMap.SearchField);
         _state.ChangeQuery(QueryBox.Text, _filter);
         SetPeople([]);
-        if (_state.Query.Length > 0) _typing.Start();
+        if (_life is not null && _state.Query.Length > 0) _typing.Start();
         Show(reset: true);
     }
 
@@ -313,12 +313,19 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         catch (Exception ex) { Log.Error("Rust search clear keyboard", ex); }
     }
 
-    private async Task SearchAsync(string query)
+    private void CancelSearch()
     {
-        _typing.Stop();
         _search?.Cancel();
         _search?.Dispose();
         _search = null;
+    }
+
+    private async Task SearchAsync(string query)
+    {
+        if (_life is null) return;
+        var life = _life.Token;
+        _typing.Stop();
+        CancelSearch();
         var request = _state.BeginSearch(query, _filter);
         SetPeople([]);
         if (request is null || Session.Client is not { } client)
@@ -326,23 +333,26 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             Show(reset: true);
             return;
         }
-        var search = _search = new CancellationTokenSource();
+        _search = new CancellationTokenSource();
+        var cancellation = _search.Token;
         var showAudiobooks = ShowAudiobooks;
         Show(reset: true);
         // TvSearchViewModel.kt runs people independently: they cannot delay or fail the title grid.
-        _ = SearchPeopleAsync(client.Browse, request, showAudiobooks, search.Token);
+        _ = SearchPeopleAsync(client.Browse, request, showAudiobooks, cancellation);
         try
         {
             DebugServer.ThrowIfSearchFaulted();
             var page = await client.Browse.SearchPageAsync(request.Query, SearchArtwork, request.Type,
-                showAudiobooks: showAudiobooks, cancellationToken: search.Token);
-            if (!search.IsCancellationRequested && _state.ApplyPage(request, page)) Show(reset: true);
+                showAudiobooks: showAudiobooks, cancellationToken: cancellation);
+            if (life.IsCancellationRequested || cancellation.IsCancellationRequested) return;
+            if (_state.ApplyPage(request, page)) Show(reset: true);
         }
-        catch (OperationCanceledException) when (search.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
         catch (Exception ex)
         {
+            if (life.IsCancellationRequested || cancellation.IsCancellationRequested) return;
             Log.Error("Rust search", ex);
             if (_state.Fail(request, ex))
             {
@@ -374,7 +384,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         }
         catch (Exception ex)
         {
-            Log.Error("Rust search people", ex);
+            if (!cancellation.IsCancellationRequested) Log.Error("Rust search people", ex);
         }
     }
 
@@ -398,20 +408,25 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
 
     private async Task LoadMoreAsync(bool retry)
     {
-        if (Session.Client is not { } client || _search is not { } search || _state.BeginMore(retry) is not { } request) return;
+        if (_life is null || Session.Client is not { } client || _state.BeginMore(retry) is not { } request) return;
+        // Restore keeps completed results and their continuation, but Close disposed the old search.
+        var life = _life.Token;
+        var cancellation = (_search ??= new CancellationTokenSource()).Token;
         Show(reset: false);
         try
         {
             DebugServer.ThrowIfSearchFaulted();
             var page = await client.Browse.SearchPageAsync(request.Query, SearchArtwork, request.Type,
-                request.Continuation, ShowAudiobooks, cancellationToken: search.Token);
-            if (!search.IsCancellationRequested && _state.ApplyPage(request, page)) Show(reset: false);
+                request.Continuation, ShowAudiobooks, cancellationToken: cancellation);
+            if (life.IsCancellationRequested || cancellation.IsCancellationRequested) return;
+            if (_state.ApplyPage(request, page)) Show(reset: false);
         }
-        catch (OperationCanceledException) when (search.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
         }
         catch (Exception ex)
         {
+            if (life.IsCancellationRequested || cancellation.IsCancellationRequested) return;
             Log.Error("Rust search page", ex);
             if (_state.Fail(request, ex)) Show(reset: false);
         }

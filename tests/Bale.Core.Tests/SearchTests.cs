@@ -223,6 +223,27 @@ public class SearchResultsTests
         new(cards, 9999, false, more ? new SearchContinuation("next", ["next"]) : null);
 
     [Fact]
+    public void LeavingSearchInvalidatesPendingResultsWithoutLosingPagingOnReturn()
+    {
+        var state = new SearchResults();
+        var initial = state.BeginSearch("x", SearchMediaFilter.All)!;
+        state.CancelPending();
+        Assert.False(state.IsSearching);
+        Assert.False(state.ApplyPage(initial, Page(false, Card("late"))));
+        Assert.False(state.ApplyPeople(initial.Generation, []));
+
+        var current = state.BeginSearch("y", SearchMediaFilter.All)!;
+        state.ApplyPage(current, Page(true, Card("kept")));
+        var pending = state.BeginMore()!;
+        state.CancelPending();
+        Assert.False(state.IsLoadingMore);
+        Assert.False(state.ApplyPage(pending, Page(false, Card("late"))));
+        Assert.False(state.Fail(pending, new OperationCanceledException()));
+        Assert.Equal("kept", Assert.Single(state.Items).ContentId);
+        Assert.Same(pending.Continuation, state.BeginMore()!.Continuation);
+    }
+
+    [Fact]
     public void AppendingDeduplicatesWithoutReplacingExistingCardsAndCountsVisibleAllResults()
     {
         var state = new SearchResults();

@@ -144,6 +144,15 @@ public sealed class SearchResults
         return new SearchRequest(Generation, Query, filter.Type, null, false);
     }
 
+    /// <summary>Unloading cancels work without discarding the cards and continuation used on return.</summary>
+    public void CancelPending()
+    {
+        if (_resultsGeneration == Generation) _resultsGeneration = Generation + 1;
+        Generation++;
+        IsSearching = false;
+        IsLoadingMore = false;
+    }
+
     public SearchRequest? BeginMore(bool retry = false)
     {
         if (IsSearching || IsLoadingMore || !HasMore || _resultsGeneration != Generation || (Error is not null && !retry))
