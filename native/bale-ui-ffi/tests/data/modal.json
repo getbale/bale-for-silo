@@ -1,0 +1,23 @@
+{
+  "title": "Leave Bale?",
+  "message": "Sure?",
+  "buttons": [
+    {
+      "label": "Stay",
+      "enabled": true,
+      "destructive": false
+    },
+    {
+      "label": "Leave",
+      "destructive": true,
+      "enabled": false
+    }
+  ],
+  "focus": 0,
+  "places": {
+    "width": 280,
+    "inner": 232,
+    "button_width": 110,
+    "button_radius": 7
+  }
+}

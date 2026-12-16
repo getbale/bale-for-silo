@@ -1,0 +1,172 @@
+//! JSON from SkylineModalDialog and ProfilePinDialog, independent of the Windows visual tree.
+use serde_json::Value;
+use ui::dialog::{Button, Content, Pin, Places, Qr};
+
+fn number(v: &Value) -> Option<f32> {
+    let n = v.as_f64()? as f32;
+    n.is_finite().then_some(n)
+}
+
+fn geometry<const N: usize>(v: &Value) -> Option<[f32; N]> {
+    let values: &[Value; N] = v.as_array()?.as_slice().try_into().ok()?;
+    let mut result = [0.0; N];
+    for (out, value) in result.iter_mut().zip(values) {
+        *out = number(value)?;
+    }
+    Some(result)
+}
+
+pub(crate) fn parse_dialog(json: &str) -> Option<Content> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let buttons = value.get("buttons")?.as_array()?;
+    if let Some(p) = value.get("pin") {
+        if !buttons.is_empty() || value.get("qr").is_some() {
+            return None;
+        }
+        let [size, gap, stroke] = geometry(p.get("dot")?)?;
+        return Some(Content {
+            pin: Some(Pin {
+                name: p.get("name")?.as_str()?.to_owned(),
+                status: p.get("status")?.as_str()?.to_owned(),
+                error: p.get("error").map_or(Some(false), Value::as_bool)?,
+                digits: p.get("digits")?.as_u64()?.min(4) as usize,
+                card: geometry(p.get("card")?)?,
+                name_top: number(p.get("name_top")?)?,
+                status_top: number(p.get("status_top")?)?,
+                dots_top: number(p.get("dots_top")?)?,
+                keypad_top: number(p.get("keypad_top")?)?,
+                dot: (size, gap, stroke),
+                key_gap: number(p.get("key_gap")?)?,
+                radius: number(p.get("radius")?)?,
+                key_fill: p.get("key_fill")?.as_u64()?.try_into().ok()?,
+            }),
+            ..Content::default()
+        });
+    }
+    if !(1..=3).contains(&buttons.len()) {
+        return None;
+    }
+    let buttons = buttons
+        .iter()
+        .map(|b| {
+            Some(Button {
+                label: b.get("label")?.as_str()?.to_owned(),
+                destructive: b.get("destructive").map_or(Some(false), Value::as_bool)?,
+                enabled: b.get("enabled").map_or(Some(true), Value::as_bool)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let qr = if let Some(q) = value.get("qr") {
+        Some(Qr {
+            svg: q.get("svg")?.as_str()?.to_owned(),
+            address: q.get("address")?.as_str()?.to_owned(),
+            frame: number(q.get("frame")?)?,
+            radius: number(q.get("radius")?)?,
+            pad: number(q.get("pad")?)?,
+            address_width: number(q.get("address_width")?)?,
+            gap: number(q.get("gap")?)?,
+        })
+    } else {
+        None
+    };
+    let p = value.get("places")?;
+    Some(Content {
+        qr,
+        pin: None,
+        title: value
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        message: value
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        focus: value.get("focus").and_then(Value::as_u64).unwrap_or(0) as usize,
+        buttons,
+        places: Places {
+            width: number(p.get("width")?)?,
+            inner: number(p.get("inner")?)?,
+            button_width: number(p.get("button_width")?)?,
+            button_radius: number(p.get("button_radius")?)?,
+        },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // RustDialogJsonTests checks these same files against the C# writers.
+    const PIN: &str = include_str!("../tests/data/pin.json");
+
+    const PLACES: &str =
+        r#""places":{"width":280,"inner":232,"button_width":110,"button_radius":7}"#;
+
+    #[test]
+    fn parses_a_dialog() {
+        let json = include_str!("../tests/data/modal.json");
+        let content = parse_dialog(json).expect("parses");
+        assert_eq!(content.buttons.len(), 2);
+        assert!(content.buttons[0].enabled);
+        assert!(content.buttons[1].destructive);
+        assert!(!content.buttons[1].enabled);
+        assert_eq!(content.message.as_deref(), Some("Sure?"));
+        assert_eq!(content.places.button_width, 110.0);
+    }
+
+    #[test]
+    fn parses_a_pin_pad_and_a_qr_body() {
+        let content = parse_dialog(PIN).expect("pin parses");
+        let pad = content.pin.expect("pin");
+        assert_eq!(pad.digits, 2);
+        assert_eq!(pad.card, [1.0, 2.0, 3.0, 4.0]);
+        let qr = include_str!("../tests/data/qr.json");
+        assert_eq!(
+            parse_dialog(qr).and_then(|c| c.qr).map(|q| q.frame),
+            Some(160.0)
+        );
+    }
+
+    #[test]
+    fn buttons_need_a_string_label() {
+        for button in ["null", "{}", r#"{"label":false}"#, "42"] {
+            assert!(parse_dialog(&format!(r#"{{"buttons":[{button}],{PLACES}}}"#)).is_none());
+        }
+    }
+
+    #[test]
+    fn malformed_body_cannot_become_a_plain_dialog() {
+        for body in [
+            r#""pin":false"#,
+            r#""qr":null"#,
+            r#""qr":{"svg":"<svg/>","address":"a","radius":12,"pad":8,"address_width":320,"gap":10}"#,
+        ] {
+            assert!(
+                parse_dialog(&format!(
+                    r#"{{"buttons":[{{"label":"Done"}}],{body},{PLACES}}}"#
+                ))
+                .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn pin_geometry_has_exactly_the_declared_numeric_elements() {
+        for (valid, invalid) in [
+            ("[1,2,3,4]", "[1,2,null,3,4]"),
+            ("[10,8,1]", r#"[10,"x",8,1]"#),
+            ("[1,2,3,4]", "[1,2,3]"),
+            ("[10,8,1]", "[10,8,1,0]"),
+        ] {
+            assert!(parse_dialog(&PIN.replace(valid, invalid)).is_none());
+        }
+    }
+
+    #[test]
+    fn refuses_no_buttons_or_no_places() {
+        assert!(parse_dialog(&format!(r#"{{"title":"x","buttons":[],{PLACES}}}"#)).is_none());
+        assert!(parse_dialog(r#"{"title":"x","buttons":[{"label":"a"}]}"#).is_none());
+        assert!(parse_dialog("not json").is_none());
+    }
+}

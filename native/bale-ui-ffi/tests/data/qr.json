@@ -1,0 +1,27 @@
+{
+  "title": "Privacy",
+  "buttons": [
+    {
+      "label": "Done",
+      "enabled": true,
+      "destructive": false
+    }
+  ],
+  "qr": {
+    "svg": "<svg/>",
+    "address": "a",
+    "frame": 160,
+    "radius": 12,
+    "pad": 8,
+    "address_width": 320,
+    "gap": 10
+  },
+  "places": {
+    "width": 280,
+    "inner": 232,
+    "button_width": 110,
+    "button_radius": 7
+  },
+  "message": null,
+  "focus": 0
+}

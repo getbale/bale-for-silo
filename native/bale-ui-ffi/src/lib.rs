@@ -187,6 +187,8 @@
 #[cfg(windows)]
 mod abi;
 #[cfg(any(windows, test))]
+mod dialog_json;
+#[cfg(any(windows, test))]
 mod look;
 
 /// The wire format declares shades per hue. Each hue must fill a complete

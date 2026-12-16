@@ -1,6 +1,4 @@
 #if DEBUG_SERVER
-using System.Text;
-using System.Text.Json;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
@@ -133,39 +131,10 @@ public sealed partial class ProfilePinDialog
             var corner = Card.TransformToVisual(host).TransformPoint(new Point(0, 0));
             var layout = ProfilesLayout.Xbox;
             var fill = ((uint)Math.Round(LayoutColors.PillFillOpacity * 255) << 24) | (LayoutColors.FillOnDark & 0xFFFFFF);
-            using var stream = new MemoryStream();
-            using (var json = new Utf8JsonWriter(stream))
-            {
-                json.WriteStartObject();
-                json.WriteStartArray("buttons");
-                json.WriteEndArray();
-                json.WriteStartObject("pin");
-                json.WriteString("name", PinName.Visibility == Visibility.Visible ? PinName.Text : string.Empty);
-                json.WriteString("status", PinStatus.Text);
-                json.WriteBoolean("error", _error);
-                json.WriteNumber("digits", _pin.Digits.Length);
-                json.WriteStartArray("card");
-                json.WriteNumberValue(corner.X);
-                json.WriteNumberValue(corner.Y);
-                json.WriteNumberValue(Card.ActualWidth);
-                json.WriteNumberValue(Card.ActualHeight);
-                json.WriteEndArray();
-                json.WriteNumber("name_top", Top(PinName));
-                json.WriteNumber("status_top", Top(PinStatus));
-                json.WriteNumber("dots_top", Top(PinDots));
-                json.WriteNumber("keypad_top", Top(PinKeypad));
-                json.WriteStartArray("dot");
-                json.WriteNumberValue(layout.PinDotSize);
-                json.WriteNumberValue(layout.PinDotGap);
-                json.WriteNumberValue(layout.PinDotStroke);
-                json.WriteEndArray();
-                json.WriteNumber("key_gap", layout.PinKeyGap);
-                json.WriteNumber("radius", LayoutV2.Tokens.PanelRadius);
-                json.WriteNumber("key_fill", fill);
-                json.WriteEndObject();
-                json.WriteEndObject();
-            }
-            rust.Set(Encoding.UTF8.GetString(stream.ToArray()));
+            rust.Set(RustDialogJson.Pin(PinName.Visibility == Visibility.Visible ? PinName.Text : string.Empty,
+                PinStatus.Text, _error, _pin.Digits.Length, (corner.X, corner.Y, Card.ActualWidth, Card.ActualHeight),
+                (Top(PinName), Top(PinStatus), Top(PinDots), Top(PinKeypad)),
+                (layout.PinDotSize, layout.PinDotGap, layout.PinDotStroke), layout.PinKeyGap, LayoutV2.Tokens.PanelRadius, fill));
         }
         catch (Exception ex)
         {

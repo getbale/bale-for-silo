@@ -1,0 +1,93 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Bale.Core.Layout;
+
+/// <summary>Dialog payloads for the Rust renderer. Geometry is in epx.</summary>
+public static class RustDialogJson
+{
+    public static string Modal(string title, string? message, IEnumerable<(string Label, bool Destructive, bool Enabled)> buttons,
+        int focus, (string Svg, string Address, double Width)? link,
+        (double Width, double Inner, double ButtonWidth, double ButtonRadius) places)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteString("title", title);
+            json.WriteString("message", message);
+            json.WriteStartArray("buttons");
+            foreach (var button in buttons)
+            {
+                json.WriteStartObject();
+                json.WriteString("label", button.Label);
+                json.WriteBoolean("destructive", button.Destructive);
+                json.WriteBoolean("enabled", button.Enabled);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            json.WriteNumber("focus", focus);
+            if (link is { } qr)
+            {
+                // SkylineLinkQrFrameStyle (160 square, radius 12, padding 8), the address as wide as XAML's wrapped
+                // lines (320 at most, SkylineLinkQrAddressStyle), the body's 10.
+                json.WriteStartObject("qr");
+                json.WriteString("svg", qr.Svg);
+                json.WriteString("address", qr.Address);
+                json.WriteNumber("frame", 160);
+                json.WriteNumber("radius", 12);
+                json.WriteNumber("pad", 8);
+                json.WriteNumber("address_width", qr.Width > 0 ? Math.Min(320, Math.Ceiling(qr.Width) + 1) : 320);
+                json.WriteNumber("gap", 10);
+                json.WriteEndObject();
+            }
+            json.WriteStartObject("places");
+            json.WriteNumber("width", places.Width);
+            json.WriteNumber("inner", places.Inner);
+            json.WriteNumber("button_width", places.ButtonWidth);
+            json.WriteNumber("button_radius", places.ButtonRadius);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    public static string Pin(string name, string status, bool error, int digits,
+        (double X, double Y, double Width, double Height) card, (double Name, double Status, double Dots, double Keypad) tops,
+        (double Size, double Gap, double Stroke) dot, double keyGap, double radius, uint fill)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteStartArray("buttons");
+            json.WriteEndArray();
+            json.WriteStartObject("pin");
+            json.WriteString("name", name);
+            json.WriteString("status", status);
+            json.WriteBoolean("error", error);
+            json.WriteNumber("digits", digits);
+            json.WriteStartArray("card");
+            json.WriteNumberValue(card.X);
+            json.WriteNumberValue(card.Y);
+            json.WriteNumberValue(card.Width);
+            json.WriteNumberValue(card.Height);
+            json.WriteEndArray();
+            json.WriteNumber("name_top", tops.Name);
+            json.WriteNumber("status_top", tops.Status);
+            json.WriteNumber("dots_top", tops.Dots);
+            json.WriteNumber("keypad_top", tops.Keypad);
+            json.WriteStartArray("dot");
+            json.WriteNumberValue(dot.Size);
+            json.WriteNumberValue(dot.Gap);
+            json.WriteNumberValue(dot.Stroke);
+            json.WriteEndArray();
+            json.WriteNumber("key_gap", keyGap);
+            json.WriteNumber("radius", radius);
+            json.WriteNumber("key_fill", fill);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+}

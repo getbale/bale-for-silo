@@ -1,6 +1,5 @@
 #if DEBUG_SERVER
-using System.Text;
-using System.Text.Json;
+using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
 using Windows.Graphics.Display;
@@ -141,48 +140,13 @@ public sealed partial class SkylineModalDialog
     {
         if (_rust is not { } rust || _rustButtons.Length == 0) return;
         var tokens = LayoutV2.Tokens;
-        using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream))
-        {
-            json.WriteStartObject();
-            json.WriteString("title", TitleText.Text);
-            if (MessageScroller.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(MessageText.Text))
-                json.WriteString("message", MessageText.Text);
-            else json.WriteNull("message");
-            json.WriteStartArray("buttons");
-            foreach (var button in _rustButtons)
-            {
-                json.WriteStartObject();
-                json.WriteString("label", _rustLabels.GetValueOrDefault(button) ?? string.Empty);
-                json.WriteBoolean("destructive", ReferenceEquals(button, DestructiveButton));
-                json.WriteBoolean("enabled", button.IsEnabled);
-                json.WriteEndObject();
-            }
-            json.WriteEndArray();
-            json.WriteNumber("focus", Math.Max(0, Array.IndexOf(_rustButtons, _initialFocusButton)));
-            if (BodyContent is not null && RustQr is { } qr)
-            {
-                // SkylineLinkQrFrameStyle (160 square, radius 12, padding 8), the address as wide as XAML's wrapped
-                // lines (320 at most, SkylineLinkQrAddressStyle), the body's 10.
-                json.WriteStartObject("qr");
-                json.WriteString("svg", qr.Svg);
-                json.WriteString("address", qr.Address);
-                json.WriteNumber("frame", 160);
-                json.WriteNumber("radius", 12);
-                json.WriteNumber("pad", 8);
-                json.WriteNumber("address_width", qr.Width > 0 ? Math.Min(320, Math.Ceiling(qr.Width) + 1) : 320);
-                json.WriteNumber("gap", 10);
-                json.WriteEndObject();
-            }
-            json.WriteStartObject("places");
-            json.WriteNumber("width", tokens.DialogWidth);
-            json.WriteNumber("inner", tokens.DialogInnerWidth);
-            json.WriteNumber("button_width", tokens.DialogButtonWidth(_rustButtons.Length));
-            json.WriteNumber("button_radius", tokens.ButtonRadius);
-            json.WriteEndObject();
-            json.WriteEndObject();
-        }
-        rust.Set(Encoding.UTF8.GetString(stream.ToArray()));
+        var message = MessageScroller.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(MessageText.Text)
+            ? MessageText.Text : null;
+        rust.Set(RustDialogJson.Modal(TitleText.Text, message,
+            _rustButtons.Select(button => (_rustLabels.GetValueOrDefault(button) ?? string.Empty,
+                ReferenceEquals(button, DestructiveButton), button.IsEnabled)),
+            Math.Max(0, Array.IndexOf(_rustButtons, _initialFocusButton)), BodyContent is null ? null : RustQr,
+            (tokens.DialogWidth, tokens.DialogInnerWidth, tokens.DialogButtonWidth(_rustButtons.Length), tokens.ButtonRadius)));
     }
 
     private void OnRustEvent(DebugRustDialog.EventKind kind, int index, string name)

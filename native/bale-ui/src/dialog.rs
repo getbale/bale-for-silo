@@ -5,6 +5,69 @@
 
 use crate::input::Action;
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Button {
+    pub label: String,
+    pub destructive: bool,
+    pub enabled: bool,
+}
+
+/// LayoutTokens, in epx: the dialog's width, its inner width, a button's width (DialogButtonWidth for the count) and
+/// corner radius.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Places {
+    pub width: f32,
+    pub inner: f32,
+    pub button_width: f32,
+    pub button_radius: f32,
+}
+
+/// The link dialog's body (LinkQrDialog): the QR code as an SVG (dark modules on a clear field) in a white frame, the
+/// address under it. SkylineLinkQr*: the frame's side, corner radius and padding, the address's width at most, the gap.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Qr {
+    pub svg: String,
+    pub address: String,
+    pub frame: f32,
+    pub radius: f32,
+    pub pad: f32,
+    pub address_width: f32,
+    pub gap: f32,
+}
+
+/// The PIN pad (ProfilePinDialog) at the places the host's own card measured, in epx from the window's top left: the
+/// card, the name's, the status's, the dots' and the keypad's tops. The profile picture stays the host's, over it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pin {
+    pub name: String,
+    pub status: String,
+    pub error: bool,
+    pub digits: usize,
+    pub card: [f32; 4],
+    pub name_top: f32,
+    pub status_top: f32,
+    pub dots_top: f32,
+    pub keypad_top: f32,
+    /// ProfilesLayout: the dot's size, gap and stroke, the keys' gap; the panel's radius; the keys' rest fill.
+    pub dot: (f32, f32, f32),
+    pub key_gap: f32,
+    pub radius: f32,
+    pub key_fill: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Content {
+    pub title: String,
+    pub message: Option<String>,
+    pub buttons: Vec<Button>,
+    /// The button focus starts on.
+    pub focus: usize,
+    pub places: Places,
+    pub qr: Option<Qr>,
+    /// The PIN pad instead of a dialog: no title, message or buttons.
+    pub pin: Option<Pin>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Move {
     Nothing,

@@ -12,10 +12,7 @@ use ui::dialog::Move as DialogMove;
 use ui::input::{Action, Presses};
 use ui::log;
 use ui::win::UiThread;
-use ui::win::dialog::{
-    self, Button as DialogButton, Content as DialogContent, DialogView, Event as DialogEvent,
-    Pin as DialogPin, Places as DialogPlaces, Qr as DialogQr,
-};
+use ui::win::dialog::{self, DialogView, Event as DialogEvent};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
@@ -23,6 +20,7 @@ use super::{
     E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, Events, OK, pixels, text, to_host_units,
 };
 use crate::Reply;
+use crate::dialog_json::parse_dialog;
 
 /// Dialog handles carry this bit, so that one is never taken for a page's.
 const DIALOG_BIT: u64 = 1 << 62;
@@ -333,156 +331,4 @@ pub extern "C" fn bale_ui_dialog_close(handle: u64) -> i32 {
         }
         OK
     })
-}
-
-/// `{"title", "message": text | null, "buttons": [{"label", "destructive", "enabled"}], "focus", "places": {"width",
-/// "inner", "button_width", "button_radius"}}`.
-fn parse_dialog(json: &str) -> Option<DialogContent> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let number = |v: &Value, key: &str| v.get(key).and_then(Value::as_f64).map(|n| n as f32);
-    let buttons: Vec<DialogButton> = value
-        .get("buttons")?
-        .as_array()?
-        .iter()
-        .map(|b| DialogButton {
-            label: string(b, "label"),
-            destructive: b
-                .get("destructive")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            enabled: b.get("enabled").and_then(Value::as_bool).unwrap_or(true),
-        })
-        .collect();
-    let pin = value
-        .get("pin")
-        .filter(|p| p.is_object())
-        .map(|p| -> Option<DialogPin> {
-            let four = |key: &str| -> Option<[f32; 4]> {
-                let list: Vec<f32> = p
-                    .get(key)?
-                    .as_array()?
-                    .iter()
-                    .filter_map(Value::as_f64)
-                    .map(|v| v as f32)
-                    .collect();
-                <[f32; 4]>::try_from(list).ok()
-            };
-            let three = four_or_three(p, "dot")?;
-            Some(DialogPin {
-                name: string(p, "name"),
-                status: string(p, "status"),
-                error: p.get("error").and_then(Value::as_bool).unwrap_or(false),
-                digits: p.get("digits").and_then(Value::as_u64).unwrap_or(0).min(4) as usize,
-                card: four("card")?,
-                name_top: number(p, "name_top")?,
-                status_top: number(p, "status_top")?,
-                dots_top: number(p, "dots_top")?,
-                keypad_top: number(p, "keypad_top")?,
-                dot: (three[0], three[1], three[2]),
-                key_gap: number(p, "key_gap")?,
-                radius: number(p, "radius")?,
-                key_fill: p
-                    .get("key_fill")
-                    .and_then(Value::as_u64)
-                    .and_then(|n| u32::try_from(n).ok())?,
-            })
-        });
-    let pin = match pin {
-        Some(Some(pin)) => Some(pin),
-        Some(None) => return None,
-        None => None,
-    };
-    if buttons.len() > 3 || (buttons.is_empty() && pin.is_none()) {
-        return None;
-    }
-    let qr = value.get("qr").filter(|q| q.is_object()).and_then(|q| {
-        Some(DialogQr {
-            svg: string(q, "svg"),
-            address: string(q, "address"),
-            frame: number(q, "frame")?,
-            radius: number(q, "radius")?,
-            pad: number(q, "pad")?,
-            address_width: number(q, "address_width")?,
-            gap: number(q, "gap")?,
-        })
-    });
-    if pin.is_some() {
-        return Some(DialogContent {
-            pin,
-            ..DialogContent::default()
-        });
-    }
-    let p = value.get("places")?;
-    Some(DialogContent {
-        qr,
-        pin: None,
-        title: string(&value, "title"),
-        message: value
-            .get("message")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        focus: value.get("focus").and_then(Value::as_u64).unwrap_or(0) as usize,
-        buttons,
-        places: DialogPlaces {
-            width: number(p, "width")?,
-            inner: number(p, "inner")?,
-            button_width: number(p, "button_width")?,
-            button_radius: number(p, "button_radius")?,
-        },
-    })
-}
-
-fn four_or_three(v: &Value, key: &str) -> Option<[f32; 3]> {
-    let list: Vec<f32> = v
-        .get(key)?
-        .as_array()?
-        .iter()
-        .filter_map(Value::as_f64)
-        .map(|v| v as f32)
-        .collect();
-    <[f32; 3]>::try_from(list).ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const PLACES: &str =
-        r#""places":{"width":280,"inner":232,"button_width":110,"button_radius":7}"#;
-
-    #[test]
-    fn parses_a_dialog() {
-        let json = format!(
-            r#"{{"title":"Leave Bale?","message":"Sure?","buttons":[{{"label":"Stay"}},{{"label":"Leave","destructive":false}}],"focus":0,{PLACES}}}"#
-        );
-        let content = parse_dialog(&json).expect("parses");
-        assert_eq!(content.buttons.len(), 2);
-        assert!(content.buttons[0].enabled);
-        assert_eq!(content.message.as_deref(), Some("Sure?"));
-        assert_eq!(content.places.button_width, 110.0);
-    }
-
-    #[test]
-    fn parses_a_pin_pad_and_a_qr_body() {
-        let pin = r#"{"buttons":[],"pin":{"name":"Kid","status":"Enter your PIN","digits":2,"card":[1,2,3,4],"name_top":5,"status_top":6,"dots_top":7,"keypad_top":8,"dot":[10,8,1],"key_gap":6,"radius":12,"key_fill":436207615}}"#;
-        let content = parse_dialog(pin).expect("pin parses");
-        let pad = content.pin.expect("pin");
-        assert_eq!(pad.digits, 2);
-        assert_eq!(pad.card, [1.0, 2.0, 3.0, 4.0]);
-        let qr = format!(
-            r#"{{"title":"Privacy","buttons":[{{"label":"Done"}}],"qr":{{"svg":"<svg/>","address":"a","frame":160,"radius":12,"pad":8,"address_width":320,"gap":10}},{PLACES}}}"#
-        );
-        assert_eq!(
-            parse_dialog(&qr).and_then(|c| c.qr).map(|q| q.frame),
-            Some(160.0)
-        );
-    }
-
-    #[test]
-    fn refuses_no_buttons_or_no_places() {
-        assert!(parse_dialog(&format!(r#"{{"title":"x","buttons":[],{PLACES}}}"#)).is_none());
-        assert!(parse_dialog(r#"{"title":"x","buttons":[{"label":"a"}]}"#).is_none());
-        assert!(parse_dialog("not json").is_none());
-    }
 }
