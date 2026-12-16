@@ -91,6 +91,8 @@ pub struct Metrics {
     pub body_line: f32,
     pub underline: f32,
     pub dot: f32,
+    /// The focus ring's reach outside a card (a thumbnail's ring).
+    pub reach: f32,
     pub left: f32,
     pub right: f32,
 }
@@ -120,8 +122,10 @@ impl Metrics {
             body_line: layout.body.line,
             underline: layout.focus_line,
             dot: layout.focus_reach,
-            left: layout.content_left,
-            right: layout.content_right,
+            reach: layout.focus_reach,
+            // The player controls' side edges (the timeline's), not the page content edges.
+            left: layout.safe_left,
+            right: layout.safe_right,
         }
     }
 
@@ -137,10 +141,16 @@ impl Metrics {
         }
     }
 
-    /// The tab line's top and the content's top, bottom-up from the timeline's top `bar_top`.
-    pub fn place(&self, content_height: f32, bar_top: f32) -> (f32, f32) {
+    /// The tab labels' top and the content's top, bottom-up from the timeline's top `bar_top`: the tab line's
+    /// underline ends one M above the content's top, plus the focus ring's reach when the content's items have one
+    /// (`ring`: the thumbnails).
+    pub fn place(&self, content_height: f32, bar_top: f32, ring: bool) -> (f32, f32) {
         let content_top = bar_top - self.m - content_height;
-        (content_top - self.tab_height, content_top)
+        let underline_bottom = content_top - self.m - if ring { self.reach } else { 0.0 };
+        (
+            underline_bottom - self.underline - self.caption_line,
+            content_top,
+        )
     }
 
     /// Stats cell `index` (row by row): its left, top (from the content's top) and width.
@@ -174,26 +184,35 @@ mod tests {
         // Xbox: 1u = 2 epx.
         assert_eq!((m.m, m.tab_height, m.stats_row), (16.0, 28.0, 24.0));
         assert_eq!((m.tile_width, m.tile_height), (112.0, 63.0));
-        assert_eq!(
-            (m.left, m.right),
-            (layout.content_left, layout.content_right)
-        );
+        assert_eq!((m.left, m.right), (layout.safe_left, layout.safe_right));
     }
 
     #[test]
-    fn content_ends_one_m_above_the_timeline_and_the_tabs_one_tab_height_above_it() {
+    fn content_ends_one_m_above_the_timeline_and_the_underline_one_m_above_the_content() {
         let m = Metrics::new(&Layout::new(XBOX));
         let stats = Content::Stats(Stats::default());
         let height = m.content_height(&stats, 0.0);
         assert_eq!(height, 72.0);
-        let (tabs, content) = m.place(height, 456.0);
+        let (labels, content) = m.place(height, 456.0, false);
         assert_eq!(content, 456.0 - 16.0 - 72.0);
-        assert_eq!(tabs, content - 28.0);
+        // Caption line 16, underline 2 (1u), then M.
+        assert_eq!(labels, content - 16.0 - 2.0 - 16.0);
         let pills = Content::Pills(Pills::default());
         assert_eq!(
-            m.place(m.content_height(&pills, 0.0), 456.0).1,
+            m.place(m.content_height(&pills, 0.0), 456.0, false).1,
             456.0 - 16.0 - 28.0
         );
+        // Thumbnails have a ring: the line clears its reach (3u) too.
+        let tiles = m.content_height(&Content::Chapters(Vec::new()), 0.0);
+        let (labels, content) = m.place(tiles, 456.0, true);
+        assert_eq!(labels, content - 16.0 - 2.0 - 16.0 - 6.0);
+    }
+
+    #[test]
+    fn the_shelf_uses_the_player_side_edges() {
+        let layout = Layout::new(XBOX);
+        let m = Metrics::new(&layout);
+        assert_eq!((m.left, m.right), (48.0, layout.platform.width - 48.0));
     }
 
     #[test]
