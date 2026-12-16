@@ -71,8 +71,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
-        // The card keeps its ring while its menu or reader is open over it (CardFocus.ApplyRingOnly).
-        Host.LostFocus += (_, _) => { if (!MenuIsOpen) _rust?.SetFocused(false); };
+        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
         InitMenu();
     }
 
