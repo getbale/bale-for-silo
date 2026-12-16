@@ -17,9 +17,15 @@ pub struct Row {
     pub enabled: bool,
     /// Dimmed but still focusable and choosable (an action with nothing to do yet, e.g. Reset filters).
     pub muted: bool,
+    pub heading: bool,
+    pub destructive: bool,
 }
 
 impl Row {
+    pub fn focusable(&self) -> bool {
+        self.enabled && !self.heading
+    }
+
     /// Whether this row shows a second details line.
     pub fn has_details(&self) -> bool {
         self.value.as_deref().is_some_and(|v| !v.trim().is_empty())
@@ -67,6 +73,7 @@ pub struct Content {
     pub icon_size: f32,
     pub one_line_h: f32,
     pub two_line_h: f32,
+    pub group_h: f32,
 }
 
 impl Default for Content {
@@ -92,6 +99,7 @@ impl Default for Content {
             icon_size: 16.0,
             one_line_h: 40.0,
             two_line_h: 48.0,
+            group_h: 24.0,
         }
     }
 }
@@ -100,6 +108,7 @@ impl Content {
     /// Height of row `index` in epx.
     pub fn row_height(&self, index: usize) -> f32 {
         match self.rows.get(index) {
+            Some(row) if row.heading => self.group_h,
             Some(row) if row.has_details() => self.two_line_h,
             _ => self.one_line_h,
         }
@@ -142,10 +151,10 @@ impl PanelState {
     /// Initializes focus to `initial` if enabled, else the first enabled row (or 0).
     pub fn set(&mut self, rows: &[Row], initial: usize) {
         self.first_row = 0;
-        self.at = if rows.get(initial).is_some_and(|r| r.enabled) {
+        self.at = if rows.get(initial).is_some_and(Row::focusable) {
             initial
         } else {
-            rows.iter().position(|r| r.enabled).unwrap_or(0)
+            rows.iter().position(Row::focusable).unwrap_or(0)
         };
     }
 
@@ -162,11 +171,11 @@ impl PanelState {
             return;
         }
         let at = self.at.min(rows.len() - 1);
-        self.at = if rows[at].enabled {
+        self.at = if rows[at].focusable() {
             at
         } else {
             (0..rows.len())
-                .filter(|&i| rows[i].enabled)
+                .filter(|&i| rows[i].focusable())
                 .min_by_key(|&i| i.abs_diff(at))
                 .unwrap_or(at)
         };
@@ -182,7 +191,7 @@ impl PanelState {
     pub fn apply(&mut self, action: Action, rows: &[Row]) -> Move {
         match action {
             Action::Up => {
-                if let Some(prev) = (0..self.at).rev().find(|&i| rows[i].enabled) {
+                if let Some(prev) = (0..self.at).rev().find(|&i| rows[i].focusable()) {
                     self.at = prev;
                     Move::Moved
                 } else {
@@ -190,7 +199,7 @@ impl PanelState {
                 }
             }
             Action::Down => {
-                if let Some(next) = ((self.at + 1)..rows.len()).find(|&i| rows[i].enabled) {
+                if let Some(next) = ((self.at + 1)..rows.len()).find(|&i| rows[i].focusable()) {
                     self.at = next;
                     Move::Moved
                 } else {
@@ -198,7 +207,7 @@ impl PanelState {
                 }
             }
             Action::Select => {
-                if rows.get(self.at).is_some_and(|r| r.enabled) {
+                if rows.get(self.at).is_some_and(Row::focusable) {
                     Move::Choose(self.at)
                 } else {
                     Move::Nothing
@@ -302,7 +311,7 @@ mod tests {
             drill_in: false,
             selected: false,
             enabled,
-            muted: false,
+            ..Row::default()
         }
     }
 
@@ -372,6 +381,33 @@ mod tests {
     }
 
     #[test]
+    fn headings_take_space_without_taking_focus() {
+        let content = Content {
+            rows: vec![
+                Row {
+                    heading: true,
+                    ..row("Recipes", None, true)
+                },
+                row("Recent", None, true),
+                Row {
+                    heading: true,
+                    ..row("Collections", None, true)
+                },
+                row("Favourites", None, true),
+            ],
+            ..Content::default()
+        };
+        let mut state = PanelState::default();
+        state.set(&content.rows, 0);
+        assert_eq!(state.at(), 1);
+        assert_eq!(content.row_height(0), content.group_h);
+        assert_eq!(state.apply(Action::Down, &content.rows), Move::Moved);
+        assert_eq!(state.apply(Action::Select, &content.rows), Move::Choose(3));
+        assert_eq!(state.apply(Action::Up, &content.rows), Move::Moved);
+        assert_eq!(state.at(), 1);
+    }
+
+    #[test]
     fn initial_focus_falls_back_when_disabled() {
         let rows = vec![row("A", None, false), row("B", None, true)];
         let mut state = PanelState::default();
@@ -419,7 +455,7 @@ mod tests {
             drill_in: false,
             selected: true,
             enabled: true,
-            muted: false,
+            ..Row::default()
         };
         assert_eq!(r.accessible_name(), "English, Dolby Atmos · 7.1, Selected");
     }

@@ -96,7 +96,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 37;
+const ABI_VERSION: u32 = 38;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -4681,7 +4681,7 @@ fn deliver_sections(handle: u64, events: Events, event: SectionsEvent) {
         SectionsEvent::Focus(kind, index, name) => (1, kind, index, name),
         SectionsEvent::Pill(p) => (2, int(p), -1, String::new()),
         SectionsEvent::Select(i) => (3, int(i), -1, String::new()),
-        SectionsEvent::Options(i) => (4, int(i), -1, String::new()),
+        SectionsEvent::Options(i, top) => (4, int(i), -1, top.to_string()),
         SectionsEvent::Step(step) => (5, step, -1, String::new()),
         SectionsEvent::Want(keys) => (6, -1, -1, keys),
     };

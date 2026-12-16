@@ -57,6 +57,14 @@ pub fn parse_panel(json: &str) -> Option<Content> {
                 .unwrap_or(false),
             enabled: item.get("enabled").and_then(Value::as_bool).unwrap_or(true),
             muted: item.get("muted").and_then(Value::as_bool).unwrap_or(false),
+            heading: item
+                .get("heading")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            destructive: item
+                .get("destructive")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         });
     }
     let defaults = Content::default();
@@ -101,6 +109,7 @@ pub fn parse_panel(json: &str) -> Option<Content> {
         icon_size: f32_field(&value, "icon_size", defaults.icon_size),
         one_line_h: f32_field(&value, "one_line_h", defaults.one_line_h),
         two_line_h: f32_field(&value, "two_line_h", defaults.two_line_h),
+        group_h: f32_field(&value, "group_h", defaults.group_h),
     })
 }
 

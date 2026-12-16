@@ -102,7 +102,7 @@ pub enum Event {
     Focus(i32, i32, String),
     Pill(usize),
     Select(usize),
-    Options(usize),
+    Options(usize, f32),
     Step(i32),
     Want(String),
 }
@@ -248,7 +248,11 @@ impl HomeSectionsView {
             }
             Move::Pill(p) => self.send(Event::Pill(p)),
             Move::Select(i) => self.send(Event::Select(i)),
-            Move::Options(i) => self.send(Event::Options(i)),
+            Move::Options(i) => {
+                if let Some(top) = self.rows_layout().0.get(i) {
+                    self.send(Event::Options(i, self.viewport().0 + top - self.offset));
+                }
+            }
             Move::Step(s) => self.send(Event::Step(s)),
             _ => {}
         }

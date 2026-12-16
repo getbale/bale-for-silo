@@ -97,6 +97,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _active = false;
         _work?.Cancel();
 #if DEBUG_SERVER
+        _rustPanel?.Hide();
         CloseRust();
 #endif
         base.OnNavigatedFrom(e);
@@ -395,34 +396,34 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
     // ---------- Options panels ----------
 
-    private void OpenRowOptions(RowCard card)
+    private void OpenRowOptions(RowCard card, double? rowTop = null)
     {
         if (_editor is null || _mode != Mode.Rest) return;
         var row = card.Row;
         var visible = _editor.VisibleRows;
-        var items = new List<(string Label, bool Destructive, Action Act)>
+        var items = new List<PanelEntry>
         {
-            (row.Hidden ? "Show row" : "Hide row", false, () => Edit(row.Id, editor => editor.SetHidden(row.Id, !row.Hidden))),
+            new(row.Hidden ? "Show row" : "Hide row", () => Edit(row.Id, editor => editor.SetHidden(row.Id, !row.Hidden))),
         };
         if (row.Hidden || visible.FirstOrDefault()?.Id != row.Id)
-            items.Add(("Move to top", false, () => Edit(row.Id, editor => editor.MoveToTop(row.Id))));
+            items.Add(new("Move to top", () => Edit(row.Id, editor => editor.MoveToTop(row.Id))));
         if (!row.Hidden && visible.LastOrDefault()?.Id != row.Id)
-            items.Add(("Move to bottom", false, () => Edit(row.Id, editor => editor.MoveToBottom(row.Id))));
+            items.Add(new("Move to bottom", () => Edit(row.Id, editor => editor.MoveToBottom(row.Id))));
         if (row.IsCustom)
-            items.Add(("Delete row", true, () => Edit(null, editor => editor.RemoveCustom(row.Id))));
-        ShowPanel(card.Button, items.Select(item => PanelItem(item.Label, item.Destructive, null, item.Act)).ToList(), Mode.Options);
+            items.Add(new("Delete row", () => Edit(null, editor => editor.RemoveCustom(row.Id)), Destructive: true));
+        ShowPanel(card.Button, items, Mode.Options, rowTop: rowTop);
     }
 
     private void OpenPageOptions()
     {
         if (_mode != Mode.Rest || _client is null) return;
-        ShowPanel(_optionsPill, (UIElement[])[PanelItem("Reset to server default", true, null, () =>
+        ShowPanel(_optionsPill, new PanelEntry[] { new("Reset to server default", () =>
         {
             ClosePanel(focusReturn: false);
             // TVHomeCustomizeOverlay: the reset confirms first (home.customize.resetConfirm*).
             ResetPrompt.Show("Reset to Server Default?",
                 "This restores the server’s default rows and order for your profile.", "Reset Layout");
-        })], Mode.Options);
+        }, Destructive: true) }, Mode.Options);
     }
 
     private async Task OpenPickerAsync()
@@ -441,14 +442,14 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         SetMode(Mode.Rest);
 
         // TVHomeCustomizeOverlay's sources: the recipe gallery by category, then Your Collections, Server Collections.
-        var items = new List<UIElement>();
+        var items = new List<PanelEntry>();
         string? group = null;
         foreach (var recipe in catalog.Recipes)
         {
-            if (recipe.Group != group) items.Add(PanelHeading(group = recipe.Group));
+            if (recipe.Group != group) items.Add(new(group = recipe.Group, Heading: true));
             var added = editor.IsRecipePresent(recipe.SectionType, recipe.Config);
-            items.Add(PanelItem(recipe.Title, false, added ? "Added" : recipe.Description,
-                added ? null : () => Add(editor => editor.AddRecipe(recipe.SectionType, recipe.Title, recipe.Config))));
+            items.Add(new(recipe.Title, added ? null : () => Add(editor => editor.AddRecipe(recipe.SectionType, recipe.Title, recipe.Config)),
+                added ? "Added" : recipe.Description));
         }
         AddCollections("Your Collections", catalog.Personal);
         AddCollections("Server Collections", catalog.Server);
@@ -457,20 +458,30 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         void AddCollections(string heading, IReadOnlyList<CollectionChoice> collections)
         {
             if (collections.Count == 0) return;
-            items.Add(PanelHeading(heading));
+            items.Add(new(heading, Heading: true));
             foreach (var collection in collections)
             {
                 var added = editor.IsCollectionPresent(collection.CollectionId, collection.IsUserCollection);
-                items.Add(PanelItem(collection.Title, false, added ? "Added" : collection.Detail, added ? null : () =>
-                    Add(e => e.AddCollection(collection.CollectionId, collection.Title, collection.IsUserCollection))));
+                items.Add(new(collection.Title, added ? null : () =>
+                    Add(e => e.AddCollection(collection.CollectionId, collection.Title, collection.IsUserCollection)),
+                    added ? "Added" : collection.Detail));
             }
         }
     }
 
-    private void ShowPanel(FrameworkElement anchor, IReadOnlyList<UIElement> items, Mode mode, bool wide = false)
+    private sealed record PanelEntry(string Label, Action? Act = null, string? Detail = null,
+        bool Destructive = false, bool Heading = false);
+
+    private void ShowPanel(FrameworkElement anchor, IReadOnlyList<PanelEntry> items, Mode mode,
+        bool wide = false, double? rowTop = null)
     {
+#if DEBUG_SERVER
+        if (ShowRustPanel(anchor, items, mode, wide, rowTop)) return;
+#endif
         _panelItems.Children.Clear();
-        foreach (var item in items) _panelItems.Children.Add(item);
+        foreach (var item in items)
+            _panelItems.Children.Add(item.Heading ? PanelHeading(item.Label)
+                : PanelItem(item.Label, item.Destructive, item.Detail, item.Act));
         if (_panelItems.Children.OfType<Button>().FirstOrDefault() is not { } first) return;
         _panelReturn = anchor as Button;
         // Row options sit at the row's right end; the Add row list is the list's width, from the first art line.
@@ -494,6 +505,10 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
     private void ClosePanel(bool focusReturn = true)
     {
+#if DEBUG_SERVER
+        if (_rustPanel is { IsOpen: true } panel)
+            panel.Hide(_rustHost);
+#endif
         _panelFrame.Visibility = Visibility.Collapsed;
         _panelItems.Children.Clear();
         SetMode(Mode.Rest);
@@ -665,6 +680,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (!Owns || ResetPrompt.IsOpen) return;
+#if DEBUG_SERVER
+        if (_rustPanel is { IsOpen: true }) return;
+#endif
         if (SettingsInput.IsBack(e.Key))
         {
             _backPressed = true;
@@ -734,6 +752,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
     private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
     {
+#if DEBUG_SERVER
+        if (_rustPanel is { IsOpen: true }) return;
+#endif
         if (!SettingsInput.IsBack(e.Key) || ResetPrompt.IsOpen) return;
         e.Handled = true;
         if (!_backPressed) return;

@@ -1,9 +1,11 @@
 #if DEBUG_SERVER
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
+using Windows.Foundation;
 using Windows.Graphics.Display;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
@@ -19,11 +21,12 @@ namespace Bale.Xbox;
 /// pills, row cards, hidden heading, message and hint) in a host over the page and moves the focus in Rest and
 /// Grabbed. The XAML page stays laid out, invisible, and keeps the editor, the modes and the saving: Select, Right
 /// (row options), Up/Down while grabbed and the pills come back as events and run the XAML handlers; the option
-/// panels and the reset prompt stay XAML over the host.
+/// panels use the shared menu over the host.
 /// </summary>
 public sealed partial class HomeSectionsPage
 {
     private RustGridHost? _rustHost;
+    private OverlayMenuPanel? _rustPanel;
     private ContainerVisual? _rustContainer;
     private DebugRustUi? _rust;
     private bool _rustWaitingForSize;
@@ -113,6 +116,44 @@ public sealed partial class HomeSectionsPage
             Application.Current.Resuming += OnRustResuming;
         }
         SendRust();
+    }
+
+    private bool ShowRustPanel(FrameworkElement anchor, IReadOnlyList<PanelEntry> entries, Mode mode,
+        bool wide, double? rowTop)
+    {
+        if (_rust is not { IsOpen: true } || entries.All(entry => entry.Heading)) return false;
+        if (_rustPanel is null)
+        {
+            _rustPanel = new OverlayMenuPanel { UseRust = true, HomeLayout = Layout };
+            _rustPanel.Dismissed += () => ClosePanel();
+            Root.Children.Insert(Root.Children.IndexOf(ResetPrompt), _rustPanel);
+        }
+
+        var panel = _rustPanel;
+        var rows = entries.Select(entry => new OverlayMenuRow(entry.Label,
+            () => { if (Owns) entry.Act?.Invoke(); }, entry.Detail,
+            Muted: entry.Act is null && !entry.Heading, Heading: entry.Heading,
+            Destructive: entry.Destructive)).ToArray();
+        var width = wide ? Tokens.ContentWidth : Layout.OptionsWidth;
+        var top = rowTop ?? Layout.ListTop;
+        if (mode == Mode.Options && rowTop is null && !ReferenceEquals(anchor, _optionsPill))
+            top = anchor.TransformToVisual(Root).TransformPoint(new Point()).Y;
+        panel.RustKeyDown = (key, repeat) =>
+        {
+            if (mode != Mode.Options || SettingsInput.HorizontalStep(key) >= 0) return false;
+            if (!repeat) ClosePanel();
+            return true;
+        };
+        panel.Show(null, rows, () => new Rect(Tokens.ContentRight - width, top, width, 0));
+        if (!panel.RustShown)
+        {
+            panel.Hide(_rustHost);
+            return false;
+        }
+
+        _panelReturn = anchor as Button;
+        SetMode(mode);
+        return true;
     }
 
     private void SetXamlShown(bool shown)
@@ -328,11 +369,8 @@ public sealed partial class HomeSectionsPage
                 break;
             case DebugRustUi.SectionsEventKind.Options when RustRow(first) is { } card:
                 _focusedId = card.Id;
-                // The panel anchors to the XAML card: scroll the invisible list to it first.
-                _list.UpdateLayout();
-                SettingsScroll.Reveal(_scroller, _list, card.Button, animate: false, pivot: false);
-                _scroller.UpdateLayout();
-                OpenRowOptions(card);
+                if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var top))
+                    OpenRowOptions(card, top);
                 break;
             case DebugRustUi.SectionsEventKind.Step:
                 MoveGrabbed(first);

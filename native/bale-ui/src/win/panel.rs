@@ -275,7 +275,13 @@ impl PanelView {
             drawn.push(title_drawn);
 
             if self.content.capped {
-                let count_str = self.content.rows.len().to_string();
+                let count_str = self
+                    .content
+                    .rows
+                    .iter()
+                    .filter(|row| !row.heading)
+                    .count()
+                    .to_string();
                 let count_text = Text {
                     text: &count_str,
                     ..self.style(Font::Regular, layout.body, COUNT_TEXT, inner_w, 1)
@@ -329,7 +335,29 @@ impl PanelView {
 
             let row_h_epx = self.content.row_height(index);
             let row_h = self.px(row_h_epx);
-            let focused = self.active && index == focused_index && row.enabled;
+            if row.heading {
+                let heading = row.label.to_uppercase();
+                let text = self.gfx.text(&Text {
+                    text: &heading,
+                    spacing: layout.caption.size * scale * 0.06,
+                    ..self.style(
+                        Font::Regular,
+                        layout.caption,
+                        REST_DETAILS,
+                        inner_w - 2.0 * gap_m,
+                        1,
+                    )
+                })?;
+                text.place(
+                    gap_m,
+                    row_y + ((row_h - self.px(layout.caption.line)) * 0.5).round(),
+                )?;
+                rows_container.Children()?.InsertAtTop(&text.visual)?;
+                drawn.push(text);
+                row_y += row_h;
+                continue;
+            }
+            let focused = self.active && index == focused_index && row.focusable();
 
             let row_visual = compositor.CreateContainerVisual()?;
             row_visual.SetOffset(point(0.0, row_y))?;
@@ -348,10 +376,11 @@ impl PanelView {
             let has_mark = row.selected || row.drill_in;
             let text_w =
                 (inner_w - 2.0 * gap_m - if has_mark { icon_w + gap_s } else { 0.0 }).max(1.0);
-            let label_ink = if focused {
-                FOCUSED_TEXT
-            } else {
-                color::PRIMARY
+            let label_ink = match (row.destructive, focused) {
+                (true, true) => 0xFFD2_2F3F,
+                (true, false) => 0xFFFF_6B78,
+                (false, true) => FOCUSED_TEXT,
+                (false, false) => color::PRIMARY,
             };
             let label_font = if focused {
                 Font::Semibold

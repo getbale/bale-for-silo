@@ -5,12 +5,12 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll's menu panel slot (ABI 37): a floating menu panel drawn in Rust beside whatever page is open, Rust or XAML.
+/// bale_ui.dll's menu panel slot (ABI 38): a floating menu panel drawn in Rust beside whatever page is open, Rust or XAML.
 /// One per thread; a newer one ends the older. UI thread only.
 /// </summary>
 internal sealed unsafe partial class DebugRustPanel : IDisposable
 {
-    private const uint ExpectedAbi = 37;
+    private const uint ExpectedAbi = 38;
     private const string Library = "bale_ui.dll";
 
     internal enum EventKind { Focus = 1, Choose = 2, Back = 3 }

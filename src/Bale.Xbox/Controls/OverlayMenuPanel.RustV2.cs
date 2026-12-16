@@ -29,6 +29,7 @@ public sealed partial class OverlayMenuPanel
     private DebugRustPanel? _rust;
     private IReadOnlyList<OverlayMenuRow> _rustRows = Array.Empty<OverlayMenuRow>();
     private bool _rustDrillIn;
+    private bool _rustSent;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -53,7 +54,7 @@ public sealed partial class OverlayMenuPanel
         return true;
     }
 
-    private bool RustShown => _rust is { IsOpen: true };
+    internal bool RustShown => _rust is { IsOpen: true };
 
     private bool OpenRust(IReadOnlyList<OverlayMenuRow> rows, bool drillIn)
     {
@@ -123,6 +124,7 @@ public sealed partial class OverlayMenuPanel
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
         _rust?.Dispose();
         _rust = null;
+        _rustSent = false;
         if (ReferenceEquals(DebugRustPanel.Host, _rustHost)) DebugRustPanel.Host = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
@@ -152,7 +154,7 @@ public sealed partial class OverlayMenuPanel
             writer.WriteNumber("focus", _focusedRow);
             writer.WriteNumber("divider_before", _dividerBefore);
             writer.WriteNumber("accent", ProfileAccent.Mark);
-            writer.WriteNumber("scrim", LayoutTokens.MenuScrimOpacity);
+            writer.WriteNumber("scrim", HomeLayout is null ? LayoutTokens.MenuScrimOpacity : 0);
             writer.WriteStartArray("panel");
             writer.WriteNumberValue(_layout.Left);
             writer.WriteNumberValue(_layout.Top);
@@ -162,14 +164,15 @@ public sealed partial class OverlayMenuPanel
             writer.WriteNumber("rows_height", _layout.RowsHeight);
             writer.WriteBoolean("capped", _layout.IsCapped);
             writer.WriteBoolean("show_header", _title is not null || _layout.IsCapped);
-            writer.WriteNumber("pad", tokens.MenuPanelPadding);
+            writer.WriteNumber("pad", HomeLayout?.OptionsPadding ?? tokens.MenuPanelPadding);
             writer.WriteNumber("gap_s", tokens.GapSmall);
             writer.WriteNumber("gap_m", tokens.GapMedium);
             writer.WriteNumber("radius", tokens.PanelRadius);
             writer.WriteNumber("header_h", tokens.MenuHeaderHeight);
             writer.WriteNumber("header_top", tokens.MenuHeaderTopInset);
             writer.WriteNumber("icon_size", tokens.ButtonIconSize);
-            writer.WriteNumber("one_line_h", tokens.MenuRowHeightFor(false));
+            writer.WriteNumber("one_line_h", HomeLayout is null ? tokens.MenuRowHeightFor(false) : tokens.ButtonHeight);
+            writer.WriteNumber("group_h", tokens.Caption.LineHeight + 2 * tokens.GapSmall);
             writer.WriteNumber("two_line_h", tokens.MenuRowHeightFor(true));
             writer.WriteStartArray("rows");
             foreach (var row in _rustRows)
@@ -181,14 +184,20 @@ public sealed partial class OverlayMenuPanel
                 writer.WriteBoolean("selected", row.Selected);
                 writer.WriteBoolean("enabled", row.Enabled);
                 writer.WriteBoolean("muted", row.Muted);
+                writer.WriteBoolean("heading", row.Heading);
+                writer.WriteBoolean("destructive", row.Destructive);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
             writer.WriteEndObject();
         }
         var json = Encoding.UTF8.GetString(stream.ToArray());
-        if (update) rust.Update(json);
-        else rust.Set(json);
+        if (update || _rustSent) rust.Update(json);
+        else
+        {
+            _rustSent = true;
+            rust.Set(json);
+        }
     }
 
     private void OnRustEvent(DebugRustPanel.EventKind kind, int index, string name)
@@ -200,7 +209,7 @@ public sealed partial class OverlayMenuPanel
                 _focusedRow = index;
                 _rustHost?.FocusChanged(index, name);
                 break;
-            case DebugRustPanel.EventKind.Choose when index >= 0 && index < _rustRows.Count && _rustRows[index].Enabled:
+            case DebugRustPanel.EventKind.Choose when index >= 0 && index < _rustRows.Count && _rustRows[index] is { Enabled: true, Heading: false }:
                 _rustRows[index].Choose();
                 break;
             case DebugRustPanel.EventKind.Back:

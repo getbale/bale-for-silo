@@ -15,7 +15,8 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox.Controls;
 
 internal sealed record OverlayMenuRow(string Label, Action Choose, string? Value = null,
-    bool DrillIn = false, bool Selected = false, bool Enabled = true, bool Muted = false);
+    bool DrillIn = false, bool Selected = false, bool Enabled = true, bool Muted = false,
+    bool Heading = false, bool Destructive = false);
 
 /// <summary>The shared layout v2 surface. The callers own the actions and restoring the opener.</summary>
 public sealed partial class OverlayMenuPanel : UserControl
@@ -46,6 +47,9 @@ public sealed partial class OverlayMenuPanel : UserControl
     private int _dividerBefore;
     private int _generation;
     private OverlayMenuLayout _layout;
+#if DEBUG_SERVER
+    internal HomeSectionsLayout? HomeLayout { get; set; }
+#endif
 
     public OverlayMenuPanel()
     {
@@ -86,7 +90,7 @@ public sealed partial class OverlayMenuPanel : UserControl
         Title.FontFamily = Count.FontFamily = LayoutV2.Inter;
         Title.Foreground = LayoutV2.White;
         Count.Foreground = CountText;
-        Count.Text = rows.Count.ToString(CultureInfo.CurrentCulture);
+        Count.Text = rows.Count(row => !row.Heading).ToString(CultureInfo.CurrentCulture);
         AutomationProperties.SetName(Panel, title ?? "Card actions");
 
         TopFade.Fill = Fade(top: true);
@@ -160,6 +164,10 @@ public sealed partial class OverlayMenuPanel : UserControl
                 : _belowAnchor ? OverlayMenuLayout.ForCalendarFilter(tokens, anchor.Bottom, _rowHeights, hasHeader: _title is not null)
                 : OverlayMenuLayout.ForDetail(tokens, anchor.Bottom, _rowHeights, hasHeader: true,
                     dividerHeight: _dividerBefore > 0 ? tokens.GapSmall : 0);
+#if DEBUG_SERVER
+            if (HomeLayout is { } home)
+                _layout = home.Panel(anchor.Top, anchor.Width, _rowHeights);
+#endif
             Header.Visibility = _title is not null || _layout.IsCapped ? Visibility.Visible : Visibility.Collapsed;
             Count.Visibility = _layout.IsCapped ? Visibility.Visible : Visibility.Collapsed;
             if (_dividerBefore > 0)
@@ -233,8 +241,13 @@ public sealed partial class OverlayMenuPanel : UserControl
         // (caption) in a 24u row, each line cut with an ellipsis only when longer than the row; a row without stays one 20u line.
         var details = string.IsNullOrWhiteSpace(row.Value) ? null : row.Value;
         var height = tokens.MenuRowHeightFor(details is not null);
+#if DEBUG_SERVER
+        if (HomeLayout is not null)
+            height = row.Heading ? tokens.Caption.LineHeight + 2 * tokens.GapSmall
+                : details is null ? tokens.ButtonHeight : height;
+#endif
         _rowHeights.Add(height);
-        var button = new Button { Height = height, Width = width, IsEnabled = row.Enabled };
+        var button = new Button { Height = height, Width = width, IsEnabled = row.Enabled && !row.Heading };
         var mark = RowText(row.Selected ? "✓" : row.DrillIn ? "›" : string.Empty, row.Selected ? AccentBrush() : LayoutV2.White);
         mark.TextAlignment = TextAlignment.Center;
         mark.FontWeight = row.Selected ? FontWeights.Bold : FontWeights.Normal;
