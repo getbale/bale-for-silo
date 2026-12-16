@@ -90,6 +90,19 @@ internal sealed class CardMenuHost
 
     internal bool IsEnabled { get; set; } = true;
 
+#if DEBUG_SERVER
+    private bool UseRustPanel() => _page switch
+    {
+        CalendarPage => DebugRustCalendar.Enabled,
+        CatalogGridPage => DebugRustGrid.Enabled,
+        SearchPage => DebugRustSearch.Enabled,
+        PersonPage => DebugRustPerson.Enabled,
+        DetailPage => DebugRustDetail.Enabled,
+        BrowsePage => DebugRustLanding.Enabled,
+        _ => false,
+    };
+#endif
+
     public event Action<object>? Changed;
     public event Action<MediaCard>? DismissedFromHome;
     /// <summary>Continue Watching's Play/Resume card action, with the card item; its owner starts the playback.</summary>
@@ -234,7 +247,11 @@ internal sealed class CardMenuHost
                 shellPanel.PreviewKeyDown += OnKeyDown;
                 shellPanel.PreviewKeyUp += OnKeyUp;
             }
+#if DEBUG_SERVER
+            _menu.Show(target.Entries, origin, _shellPanel, useRust: UseRustPanel());
+#else
             _menu.Show(target.Entries, origin, _shellPanel);
+#endif
         }
         catch (OperationCanceledException) when (opening.IsCancellationRequested)
         {

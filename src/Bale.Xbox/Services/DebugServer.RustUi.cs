@@ -172,7 +172,13 @@ internal sealed partial class DebugServer
         string memory;
         try { memory = (MemoryManager.AppMemoryUsage / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MiB"; }
         catch (Exception) { memory = "unavailable"; }
-        return ("200 OK", stats + "\nApp memory: " + memory
+        var panelLine = await OnUiAsync(() =>
+        {
+            var failure = DebugRustPanel.LastOpenFailure is { } why ? "\nPanel last open failure: " + why : string.Empty;
+            var open = DebugRustPanel.Current is { IsOpen: true } ? "\nPanel: " + DebugRustPanel.Stats() : string.Empty;
+            return failure + open;
+        });
+        return ("200 OK", stats + panelLine + "\nApp memory: " + memory
             + "\nHandles: " + (DebugProcessCpu.HandleCount()?.ToString(CultureInfo.InvariantCulture) ?? "unavailable") + "\n");
     }
 

@@ -45,6 +45,9 @@ public sealed partial class CalendarPage
     {
         var rows = Filters.Select(filter => new OverlayMenuRow(CalendarLocale.Filter(filter, UiCulture),
             () => ChooseFilter(filter), Selected: filter == _filter)).ToArray();
+#if DEBUG_SERVER
+        FilterMenu.UseRust = DebugRustCalendar.Enabled;
+#endif
         FilterMenu.Show(null, rows, () =>
         {
             var point = FilterButton.TransformToVisual(FilterMenu).TransformPoint(new Point());
