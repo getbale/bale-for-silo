@@ -127,10 +127,12 @@ public static class OverlayMenuLayoutReference
     }
 
     public static OverlayMenuLayout ForCalendarFilter(LayoutTokens tokens, double openerBottom,
-        IReadOnlyList<double> rowHeights)
+        IReadOnlyList<double> rowHeights, bool hasHeader = false)
     {
         var top = tokens.Snap(openerBottom + tokens.GapSmall);
-        var size = Fit(tokens, tokens.SafeBottom - top, rowHeights, hasHeader: false, dividerHeight: 0);
+        var size = Fit(tokens, tokens.SafeBottom - top, rowHeights, hasHeader, dividerHeight: 0);
+        // A capped list shows its count: the header's height counts in the one fit.
+        if (size.IsCapped && !hasHeader) size = Fit(tokens, tokens.SafeBottom - top, rowHeights, hasHeader: true, dividerHeight: 0);
         return size with { Left = tokens.MenuPanelLeft, Top = top };
     }
 

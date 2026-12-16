@@ -341,6 +341,7 @@ pub unsafe extern "C" fn bale_core_layout_overlay_for_calendar_filter(
     opener_bottom: f64,
     row_heights: *const f64,
     row_count: i32,
+    has_header: u8,
 ) -> NativeOverlayMenuLayout {
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return NativeOverlayMenuLayout::default();
@@ -348,7 +349,7 @@ pub unsafe extern "C" fn bale_core_layout_overlay_for_calendar_filter(
     catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: caller guarantees `row_heights`/`row_count` validity.
         let rows = unsafe { f64_slice(row_heights, row_count) };
-        layout_helpers::overlay_for_calendar_filter(tokens, opener_bottom, rows)
+        layout_helpers::overlay_for_calendar_filter(tokens, opener_bottom, rows, has_header != 0)
     }))
     .unwrap_or_default()
 }

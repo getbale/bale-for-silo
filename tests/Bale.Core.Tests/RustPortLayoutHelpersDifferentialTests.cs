@@ -122,8 +122,8 @@ public sealed class RustPortLayoutHelpersDifferentialTests
                 var rustDetail = OverlayMenuLayout.ForDetail(tokens, openerBottom, listRows, hasHeader, divider);
                 AssertOverlayEqual(refDetail, rustDetail, tokens, listRows, rng);
 
-                var refCal = OverlayMenuLayoutReference.ForCalendarFilter(tokens, openerBottom, listRows);
-                var rustCal = OverlayMenuLayout.ForCalendarFilter(tokens, openerBottom, listRows);
+                var refCal = OverlayMenuLayoutReference.ForCalendarFilter(tokens, openerBottom, listRows, hasHeader);
+                var rustCal = OverlayMenuLayout.ForCalendarFilter(tokens, openerBottom, listRows, hasHeader);
                 AssertOverlayEqual(refCal, rustCal, tokens, listRows, rng);
 
                 double cardLeft = rng.NextDouble() * tokens.Platform.Width;

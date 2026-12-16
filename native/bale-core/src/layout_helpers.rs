@@ -395,9 +395,15 @@ pub fn overlay_for_calendar_filter(
     tokens: &LayoutTokensTable,
     opener_bottom: f64,
     row_heights: &[f64],
+    has_header: bool,
 ) -> NativeOverlayMenuLayout {
     let top = snap(opener_bottom + tokens.gap_small, tokens.platform.step);
-    let mut size = overlay_fit(tokens, tokens.safe_bottom - top, row_heights, false, 0.0);
+    let available = tokens.safe_bottom - top;
+    // One fit decides the panel's height and its rows' window. A capped list shows the count, so its header counts.
+    let mut size = overlay_fit(tokens, available, row_heights, has_header, 0.0);
+    if size.is_capped != 0 && !has_header {
+        size = overlay_fit(tokens, available, row_heights, true, 0.0);
+    }
     size.left = tokens.menu_panel_left;
     size.top = top;
     size
@@ -748,6 +754,26 @@ mod tests {
             accent_from_server_color(Some(&utf16("#XYZ"))),
             ACCENT_DEFAULT
         );
+    }
+
+    #[test]
+    fn below_pill_menu_fits_panel_and_rows_in_one_band() {
+        let tokens = compute(XBOX).unwrap();
+        let rows = vec![tokens.menu_detail_row_height; 16];
+        let bottom = 138.5;
+        for has_header in [false, true] {
+            let fit = overlay_for_calendar_filter(&tokens, bottom, &rows, has_header);
+            assert_eq!(fit.is_capped, 1);
+            // The capped list's header (its count) is inside the panel's height, and the panel ends by the safe bottom.
+            let chrome = tokens.menu_header_height + 2.0 * tokens.menu_panel_padding;
+            assert!((fit.height - (chrome + fit.rows_height)).abs() < 1e-9);
+            assert!(fit.top + fit.height <= tokens.safe_bottom + 1e-9);
+        }
+        // Uncapped with a title: the header counts too; without one it doesn't.
+        let short = vec![tokens.menu_row_height; 2];
+        let titled = overlay_for_calendar_filter(&tokens, bottom, &short, true);
+        let plain = overlay_for_calendar_filter(&tokens, bottom, &short, false);
+        assert_eq!(titled.height - plain.height, tokens.menu_header_height);
     }
 
     #[test]

@@ -23,9 +23,14 @@ public readonly record struct OverlayMenuLayout(
         bool hasHeader, double dividerHeight = 0) =>
         BaleCoreLayout.OverlayForDetail(tokens, openerBottom, rowHeights, hasHeader, dividerHeight);
 
+    /// <summary>
+    /// A menu hanging below a header pill (§B.3 item 3): one fit over the band from one S under the pill to the safe
+    /// bottom decides both the panel's height and its rows' window. The header counts when there is a title or the list
+    /// is capped (its count).
+    /// </summary>
     public static OverlayMenuLayout ForCalendarFilter(LayoutTokens tokens, double openerBottom,
-        IReadOnlyList<double> rowHeights) =>
-        BaleCoreLayout.OverlayForCalendarFilter(tokens, openerBottom, rowHeights);
+        IReadOnlyList<double> rowHeights, bool hasHeader = false) =>
+        BaleCoreLayout.OverlayForCalendarFilter(tokens, openerBottom, rowHeights, hasHeader);
 
     public static OverlayMenuLayout ForCard(LayoutTokens tokens, double cardLeft, double cardTop, double cardWidth,
         IReadOnlyList<double> rowHeights) =>

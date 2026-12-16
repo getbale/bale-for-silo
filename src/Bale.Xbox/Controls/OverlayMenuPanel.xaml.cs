@@ -142,7 +142,7 @@ public sealed partial class OverlayMenuPanel : UserControl
             var anchor = _anchor();
             _layout = _cardAnchor
                 ? OverlayMenuLayout.ForCard(tokens, anchor.Left, anchor.Top, anchor.Width, _rowHeights)
-                : _belowAnchor ? OverlayMenuLayout.ForCalendarFilter(tokens, anchor.Bottom, _rowHeights)
+                : _belowAnchor ? OverlayMenuLayout.ForCalendarFilter(tokens, anchor.Bottom, _rowHeights, hasHeader: _title is not null)
                 : OverlayMenuLayout.ForDetail(tokens, anchor.Bottom, _rowHeights, hasHeader: true,
                     dividerHeight: _dividerBefore > 0 ? tokens.GapSmall : 0);
             Header.Visibility = _title is not null || _layout.IsCapped ? Visibility.Visible : Visibility.Collapsed;

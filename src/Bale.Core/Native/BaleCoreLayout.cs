@@ -525,19 +525,19 @@ internal static unsafe class BaleCoreLayout
     }
 
     internal static OverlayMenuLayout OverlayForCalendarFilter(
-        LayoutTokens tokens, double openerBottom, IReadOnlyList<double> rowHeights)
+        LayoutTokens tokens, double openerBottom, IReadOnlyList<double> rowHeights, bool hasHeader)
     {
         var native = tokens.Native;
         var count = rowHeights.Count;
         if (rowHeights is double[] array)
         {
             fixed (double* ptr = array)
-                return bale_core_layout_overlay_for_calendar_filter(&native, openerBottom, ptr, count).ToManaged();
+                return bale_core_layout_overlay_for_calendar_filter(&native, openerBottom, ptr, count, Convert.ToByte(hasHeader)).ToManaged();
         }
         Span<double> buffer = count <= 64 ? stackalloc double[count] : new double[count];
         for (int i = 0; i < count; i++) buffer[i] = rowHeights[i];
         fixed (double* ptr = buffer)
-            return bale_core_layout_overlay_for_calendar_filter(&native, openerBottom, ptr, count).ToManaged();
+            return bale_core_layout_overlay_for_calendar_filter(&native, openerBottom, ptr, count, Convert.ToByte(hasHeader)).ToManaged();
     }
 
     internal static OverlayMenuLayout OverlayForCard(
@@ -678,7 +678,7 @@ internal static unsafe class BaleCoreLayout
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern NativeOverlayMenuLayout bale_core_layout_overlay_for_calendar_filter(
-        NativeLayoutTokensTable* tokens, double openerBottom, double* rowHeights, int rowCount);
+        NativeLayoutTokensTable* tokens, double openerBottom, double* rowHeights, int rowCount, byte hasHeader);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern NativeOverlayMenuLayout bale_core_layout_overlay_for_card(

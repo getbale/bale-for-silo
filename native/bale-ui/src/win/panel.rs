@@ -292,7 +292,8 @@ impl PanelView {
 
         let vp = self.state.viewport(&self.content);
         let rows_h_px = self.px(self.content.rows_height);
-        let vp_h_px = self.px(vp.height);
+        // Never past the panel's bottom padding: the list stays inside the panel's rounded rect.
+        let vp_h_px = self.px(vp.height).min((panel_h - pad - content_y).max(1.0));
         let inset_y = ((rows_h_px - vp_h_px) * 0.5).round().max(0.0);
 
         let viewport = compositor.CreateContainerVisual()?;
