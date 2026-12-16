@@ -123,7 +123,7 @@ public sealed partial class OverlayMenuPanel
         using (var writer = new Utf8JsonWriter(stream))
         {
             writer.WriteStartObject();
-            writer.WriteString("title", _title ?? "Card actions");
+            writer.WriteString("title", _title ?? string.Empty);
             writer.WriteBoolean("drill_in", _rustDrillIn);
             writer.WriteNumber("focus", _focusedRow);
             writer.WriteNumber("divider_before", _dividerBefore);
