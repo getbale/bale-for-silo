@@ -222,6 +222,7 @@ pub struct Where {
     pub control: Option<usize>,
     /// The person of Search's People rail with focus, if focus is there.
     pub person: Option<usize>,
+    pub alphabet: Option<(usize, &'static str)>,
     pub top_row: usize,
     pub count: usize,
     /// The scroll target, in epx.
@@ -667,6 +668,10 @@ impl GridView {
             on_footer: self.grid.on_footer(),
             control: self.grid.in_header().then(|| self.grid.control()),
             person: self.grid.on_people().then(|| self.grid.people().focus()),
+            alphabet: self
+                .grid
+                .alphabet()
+                .map(|index| (index, LETTER_NAMES[index])),
             top_row: self.grid.top(),
             count: self.items.len(),
             offset: self.grid.offset(pitch),

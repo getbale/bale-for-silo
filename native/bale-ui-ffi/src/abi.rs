@@ -2431,6 +2431,7 @@ fn page_stats(open: &Open) -> Option<Value> {
             "on_footer": at.on_footer,
             "control": at.control,
             "person": at.person,
+            "alphabet": at.alphabet.map(|(index, name)| json!({"focus": index, "name": name})),
             "top_row": at.top_row,
             "count": at.count,
             "offset_epx": at.offset,
