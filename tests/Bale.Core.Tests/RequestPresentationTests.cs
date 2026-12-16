@@ -167,6 +167,72 @@ public class RequestPresentationTests
         Assert.Null(state.EndedRequest);
     }
 
+    [Fact]
+    public void RequestDetailRowHasOnePrimaryPlaceAndOneLabelledSecondAction()
+    {
+        static string Row(RequestDetailState state) => string.Join(" | ", state.Actions.Select(action =>
+            $"{action.Kind}:{action.Label}{(action.Icon is { } icon ? $":{icon}" : "")}{(action.On ? ":on" : "")}"));
+        var detail = Detail();
+        var state = new RequestDetailState(detail, null, true);
+        Assert.Equal("Request:Request", Row(state));
+        Assert.Equal("Requesting:Requesting…", Row(state with { IsSubmitting = true }));
+        Assert.Equal("Status:Not confirmed yet:clock", Row(state with { SubmissionUnconfirmed = true }));
+        Assert.False(state.Actions[0] with { Kind = RequestActionKind.Status } is { Focusable: true });
+
+        // Someone else's request: the pill, then Notify (or Stop notifying) when following is supported.
+        detail.Request = new() { State = "pending", Status = "pending", Reason = "already_requested" };
+        Assert.Equal("Status:Requested · Pending:clock | Follow:Notify me when available", Row(state));
+        detail.Request.Following = true;
+        Assert.Equal("Status:Requested · Pending:clock | Follow:Stop notifying me:on", Row(state));
+        Assert.Equal("Status:Requested · Pending:clock", Row(state with { FollowSupported = false }));
+        detail.Request.State = "processing";
+        Assert.Equal("Status:On the way:download | Follow:Stop notifying me:on", Row(state));
+
+        // Your own pending request: the pill and Cancel request, which stays while it cancels (PM-Req-3).
+        detail.Request = new() { State = "pending", Status = "pending", RequestedByViewer = true, RequestId = "own" };
+        var own = state with { Record = Record("own", "pending", "2026-11-02") };
+        Assert.Equal("Status:Requested · Pending:clock | Cancel:Cancel request", Row(own));
+        Assert.Equal(Row(own), Row(own with { IsCancelling = true }));
+        Assert.Equal("Status:Requested · Pending:clock", Row(own with { CancelUnconfirmed = true }));
+
+        // Ended: Request Again; in the library: Open in Library.
+        detail.Request = new() { Requestable = true };
+        own.Record!.State = own.Record.Outcome = "declined";
+        Assert.Equal("RequestAgain:Request Again", Row(own));
+        detail.Request = new() { State = "available" };
+        detail.LibraryContentId = "library";
+        Assert.Equal("OpenInLibrary:Open in Library", Row(state));
+    }
+
+    [Fact]
+    public void RequestDetailDetailsLineIsTheCreditThenTheRequestFacts()
+    {
+        var detail = Detail();
+        detail.Director = "A director";
+        var state = new RequestDetailState(detail, null, true);
+        Assert.Equal("Directed by A director", state.DetailsLine);
+        Assert.Empty(state.RequestFacts);
+
+        detail.Request = new() { State = "pending", Status = "pending", Reason = "already_requested" };
+        Assert.Equal("Directed by A director · Requested by another member", state.DetailsLine);
+
+        detail.Request = new() { State = "pending", Status = "pending", RequestedByViewer = true, RequestId = "own" };
+        var own = state with { Record = Record("own", "pending", "2026-11-02") };
+        own.Record!.Targets = [new RequestTarget { Quality = "1080p" }];
+        var facts = own.RequestFacts;
+        Assert.StartsWith("Requested ", facts[0]);
+        Assert.Equal(own.RequestedDay, facts[0]["Requested ".Length..]);
+        Assert.Equal(own.Quality, facts.Count > 1 ? facts[1] : null);
+
+        detail.Request = new() { Requestable = true };
+        own.Record.State = own.Record.Outcome = "declined";
+        own.Record.OutcomeReason = "quota_exceeded";
+        Assert.Equal("Directed by A director · Declined · Request limit reached", own.DetailsLine);
+        own.Record.State = own.Record.Outcome = "failed";
+        own.Record.OutcomeReason = null;
+        Assert.Equal(["Request failed"], own.RequestFacts);
+    }
+
     internal static RequestMediaDetail Detail() => new()
     {
         MediaType = "movie", TmdbId = 1, Title = "A title", Request = new() { Requestable = true }, Availability = "missing",
