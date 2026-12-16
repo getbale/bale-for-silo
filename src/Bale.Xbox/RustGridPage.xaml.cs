@@ -206,6 +206,15 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 var took = Host.Focus(FocusState.Programmatic);
                 _rust?.SetFocused(true);
                 DebugNavigationHistory.Shared.Add("focus", $"grid menu closed: host focus {(took ? "taken" : "refused")}");
+                // Temporary trace: who moves focus in the second after the menu closes.
+                var until = Environment.TickCount64 + 1000;
+                void Trace(object? _, GettingFocusEventArgs a)
+                {
+                    if (Environment.TickCount64 > until) { FocusManager.GettingFocus -= Trace; return; }
+                    static string Name(DependencyObject? o) => o is FrameworkElement f ? $"{f.GetType().Name}#{f.Name}" : o?.GetType().Name ?? "null";
+                    DebugNavigationHistory.Shared.Add("focus", $"trace {Name(a.OldFocusedElement)} -> {Name(a.NewFocusedElement)} state={a.FocusState} dir={a.Direction} input={a.InputDevice}");
+                }
+                FocusManager.GettingFocus += Trace;
                 // XAML moves focus off the hidden menu after this call returns; take it back once that has happened.
                 _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () =>
                 {
