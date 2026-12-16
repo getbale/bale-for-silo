@@ -204,7 +204,6 @@ public sealed partial class OverlayMenuPanel
                 _rustRows[index].Choose();
                 break;
             case DebugRustPanel.EventKind.Back:
-                Hide();
                 Dismissed?.Invoke();
                 break;
         }

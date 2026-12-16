@@ -114,15 +114,30 @@ public sealed partial class OverlayMenuPanel : UserControl
             (_focusTarget is null || FocusRow(_focusTarget, FocusState.Programmatic))));
     }
 
-    internal void Hide()
+    internal void Hide(Control? returnFocus = null)
     {
         _generation++;
+        if (_root is not null) _root.GettingFocus -= OnRootGettingFocus;
+        _root = null;
+        // Hand off focus while the menu host is still eligible. Collapsing it while focused lets XAML pick a successor.
+        if (returnFocus is not null)
+        {
+#if DEBUG_SERVER
+            var menuHadFocus = SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, this);
+            var took = returnFocus.Focus(FocusState.Programmatic);
+            DebugNavigationHistory.Shared.Add("focus", $"grid menu handoff: menu focused={menuHadFocus} focus accepted={took} grid focused={ReferenceEquals(FocusManager.GetFocusedElement(), returnFocus)}");
+#else
+            returnFocus.Focus(FocusState.Programmatic);
+#endif
+        }
 #if DEBUG_SERVER
         CloseRust();
 #endif
-        if (_root is not null) _root.GettingFocus -= OnRootGettingFocus;
-        _root = null;
         Visibility = Visibility.Collapsed;
+#if DEBUG_SERVER
+        if (returnFocus is not null)
+            DebugNavigationHistory.Shared.Add("focus", $"grid menu collapsed: grid focused={ReferenceEquals(FocusManager.GetFocusedElement(), returnFocus)}");
+#endif
         UiShadow.Detach(ShadowHost);
         Rows.Children.Clear();
         _buttons.Clear();

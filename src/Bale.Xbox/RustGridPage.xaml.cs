@@ -75,6 +75,11 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+        Host.LosingFocus += (_, e) =>
+        {
+            if (e.NewFocusedElement is FrameworkElement { Name: "RustShellFocus" })
+                DebugNavigationHistory.Shared.Add("focus", $"grid host losing focus to RustShellFocus state={e.FocusState} dir={e.Direction} input={e.InputDevice}");
+        };
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
     }
 
@@ -201,28 +206,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         var overlay = new LibraryBrowseOverlay
         {
             UseRust = DebugRustGrid.Enabled,
-            FocusHost = () =>
-            {
-                var took = Host.Focus(FocusState.Programmatic);
-                _rust?.SetFocused(true);
-                DebugNavigationHistory.Shared.Add("focus", $"grid menu closed: host focus {(took ? "taken" : "refused")}");
-                // Right after the menu closes, a programmatic move sends focus from the host to the shell's top bar
-                // (seen in the trace on 0.2.9032.157; the caller is not found yet). Keep the pill: cancel that one move
-                // within a short window, before any new key, and log it.
-                var until = Environment.TickCount64 + 250;
-                void Guard(object? _, GettingFocusEventArgs a)
-                {
-                    if (Environment.TickCount64 > until) { FocusManager.GettingFocus -= Guard; return; }
-                    if (!ReferenceEquals(a.OldFocusedElement, Host) || a.FocusState != FocusState.Programmatic
-                        || a.NewFocusedElement is not FrameworkElement { Name: "RustShellFocus" }) return;
-                    FocusManager.GettingFocus -= Guard;
-                    var cancelled = a.TryCancel();
-                    DebugNavigationHistory.Shared.Add("focus", $"grid menu closed: stray move to the top bar {(cancelled ? "cancelled" : "not cancellable")}");
-                }
-                FocusManager.GettingFocus += Guard;
-                Host.KeyDown += StopGuard;
-                void StopGuard(object? _, KeyRoutedEventArgs __) { until = 0; Host.KeyDown -= StopGuard; }
-            },
+            RustReturnFocus = Host,
         };
         _overlay = overlay;
         OverlaySlot.Child = overlay;
@@ -238,7 +222,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         {
             // Back to the pill that opened it.
             if (IndexOf(filter ? RustGridControlKind.Filter : RustGridControlKind.Sort) is { } index) _rust?.FocusControl(index);
-            RestoreFocus();
+            if (!ReferenceEquals(FocusManager.GetFocusedElement(), Host)) RestoreFocus();
+            _rust?.SetFocused(ReferenceEquals(FocusManager.GetFocusedElement(), Host));
         };
     }
 

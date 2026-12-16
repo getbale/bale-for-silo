@@ -25,11 +25,8 @@ public sealed partial class LibraryBrowseOverlay
     /// <summary>When true, Sort and Filter open as Rust-drawn §B.3 menus instead of the XAML Modal.</summary>
     internal bool UseRust { get; set; }
 
-    /// <summary>
-    /// Puts focus back on the page's Rust host (RustGridPage: Host.Focus and SetFocused(true)), so that closing the menu
-    /// leaves focus on the pill that opened it rather than XAML's fallback (the shell's top bar).
-    /// </summary>
-    internal Action? FocusHost { get; set; }
+    /// <summary>The page host that takes focus before the Rust menu collapses.</summary>
+    internal Control? RustReturnFocus { get; set; }
 
     private bool RustOpen => _menu?.IsOpen == true;
 
@@ -103,11 +100,7 @@ public sealed partial class LibraryBrowseOverlay
 
     private void CloseRust(bool restore)
     {
-        // As RustCardMenuHost.Close: hide the menu (its focus trap goes with it), then the page's Rust host takes focus
-        // at once, so Rust keeps it on the pill that opened the menu instead of XAML's fallback (the shell's top bar).
-        // Not gated on RustOpen: on Back the menu hides itself before raising Dismissed, so it is already closed here.
-        _menu?.Hide();
-        if (restore && UseRust) FocusHost?.Invoke();
+        _menu?.Hide(restore && UseRust ? RustReturnFocus : null);
         if (ReferenceEquals(s_rustShown, this)) s_rustShown = null;
     }
 
