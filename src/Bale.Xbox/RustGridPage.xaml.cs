@@ -463,6 +463,13 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                     }
                     return;
                 }
+                if (items[first].Collection is { } target)
+                {
+                    var source = LibraryCatalogSource.Collection(target.LibraryId ?? string.Empty, null,
+                        target.ToLibraryCollection(items[first].Title, items[first].ImageUrl), entry.Client.LibraryBrowse);
+                    frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, entry.Client));
+                    return;
+                }
                 DetailRoute.Navigate(frame, text, items[first].Type, new DetailLoadingEntry(text, items[first].Type));
                 break;
             case DebugRustUi.GridEventKind.Control:

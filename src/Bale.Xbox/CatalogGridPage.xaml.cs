@@ -342,6 +342,13 @@ public sealed partial class CatalogGridPage : Page, IRestoresFocus
             (ShellPage.Current?.Frame ?? Frame).Navigate(GridPages.For(source), new CatalogGridEntry(source, _entry.Client));
             return;
         }
+        if (view.Card.Collection is { } target)
+        {
+            var source = LibraryCatalogSource.Collection(target.LibraryId ?? string.Empty, null,
+                target.ToLibraryCollection(view.Card.Title, view.Card.ImageUrl), _entry.Client.LibraryBrowse);
+            (ShellPage.Current?.Frame ?? Frame).Navigate(GridPages.For(source), new CatalogGridEntry(source, _entry.Client));
+            return;
+        }
         // A Library tab hosts this page in the shell's nested frame; details still cover the shell.
         // A pushed section grid has no current shell and uses its own (outer) PageFrame/journal.
         DetailRoute.Navigate(ShellPage.Current?.Frame ?? Frame, view.Card.ContentId, view.Card.Type,
