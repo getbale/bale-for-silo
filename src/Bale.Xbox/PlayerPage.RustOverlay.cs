@@ -259,7 +259,7 @@ public sealed partial class PlayerPage
     {
         var family = font?.Source;
         if (family?.Contains("InterVariable.ttf", StringComparison.OrdinalIgnoreCase) == true) return null;
-        return string.IsNullOrEmpty(family) || family == "XamlAutoFontFamily" ? "Segoe UI" : family;
+        return family;
     }
 
     private static BoxP BoxPiece(Rect rect, double radius, Brush? fill, Brush? border, double borderWidth, double opacity) =>

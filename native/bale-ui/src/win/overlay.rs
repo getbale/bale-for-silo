@@ -182,6 +182,9 @@ impl Part {
                         continue;
                     }
                     let font = match system_font {
+                        Some(family) if family == "XamlAutoFontFamily" => {
+                            Font::System("Segoe UI", *weight)
+                        }
                         Some(family) => Font::System(family.as_str(), *weight),
                         None => match weight {
                             0..=450 => Font::Regular,
