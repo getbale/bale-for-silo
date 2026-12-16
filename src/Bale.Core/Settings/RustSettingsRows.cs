@@ -39,7 +39,7 @@ public static class RustSettingsRows
 
     /// <summary>The choice panel: `{"title", "hint", "options": [label, ...], "selected": index | null}`.</summary>
     public static string ChoiceJson(SettingsPickerModel model, string hint, string? sample = null,
-        Func<string, SubtitleAppearance>? preview = null)
+        Func<string, SubtitleAppearance>? preview = null, Func<string, bool>? isChecked = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -53,6 +53,13 @@ public static class RustSettingsRows
             var selected = model.Options.ToList().FindIndex(option => option.Id == model.SelectedId);
             if (selected < 0) json.WriteNull("selected");
             else json.WriteNumber("selected", selected);
+            if (isChecked is not null)
+            {
+                json.WriteStartArray("checks");
+                for (var index = 0; index < model.Options.Count; index++)
+                    if (isChecked(model.Options[index].Id)) json.WriteNumberValue(index);
+                json.WriteEndArray();
+            }
             if (preview is not null)
             {
                 // A subtitle look picker: the preview for each option (OptionPanel's preview on focus).

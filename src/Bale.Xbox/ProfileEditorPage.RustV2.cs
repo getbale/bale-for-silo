@@ -2,10 +2,12 @@
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Layout;
+using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
 using Windows.Graphics.Display;
+using Windows.System;
 using Windows.UI.Composition;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
@@ -94,12 +96,93 @@ public sealed partial class ProfileEditorPage
         SendRust();
     }
 
+    private sealed record RustChoice(SettingsPickerModel Model, string Hint, Action<string> Select,
+        Func<string, bool>? IsChecked);
+
+    private RustChoice? _rustChoice;
+    private Border? _rustChoiceLayer;
+    private ContainerVisual? _rustChoiceVisual;
+    private UIElement? _rustChoiceFocusRoot;
+    private bool _rustChoiceBackPressed;
+
+    private bool OpenRustChoice(Control origin, SettingsPickerModel model, string hint, Action<string> select,
+        Func<string, bool>? isChecked)
+    {
+        if (_rust is not { IsOpen: true } rust || _rustHost is not { } host || model.Options.Count == 0
+            || RustPlace(origin) is not { } place) return false;
+        if (_rustChoiceLayer is null)
+        {
+            _rustChoiceLayer = new Border { IsHitTestVisible = false };
+            Root.Children.Insert(Root.Children.IndexOf(PinPrompt), _rustChoiceLayer);
+        }
+        var visual = Window.Current.Compositor.CreateContainerVisual();
+        if (!rust.SetSignInChoice(RustSettingsRows.ChoiceJson(model, hint, isChecked: isChecked), visual))
+        {
+            visual.Dispose();
+            return false;
+        }
+        _lastFocus = origin;
+        var choice = new RustChoice(model, hint, select, isChecked);
+        _rustChoice = choice;
+        _rustChoiceVisual = visual;
+        ElementCompositionPreview.SetElementChildVisual(_rustChoiceLayer, visual);
+        _rustChoiceFocusRoot = Window.Current.Content;
+        if (_rustChoiceFocusRoot is not null) _rustChoiceFocusRoot.GettingFocus += HoldRustChoiceFocus;
+        Root.PreviewKeyUp += OnRustChoiceKeyUp;
+        rust.FocusSignIn(place.Item, place.Index);
+        FocusRetry.Until(this, () => !ReferenceEquals(_rustChoice, choice)
+            || host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused);
+        return true;
+    }
+
+    private void HoldRustChoiceFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (_rustHost is { } host && !SettingsInput.IsWithin(args.NewFocusedElement, host) &&
+            !args.TrySetNewFocusedElement(host)) args.Cancel = true;
+    }
+
+    private bool OnRustChoiceKeyDown(KeyRoutedEventArgs args)
+    {
+        if (_rustChoice is null) return false;
+        if (SettingsInput.IsBack(args.Key))
+        {
+            if (!args.KeyStatus.WasKeyDown) _rustChoiceBackPressed = true;
+            args.Handled = true;
+        }
+        else if (args.Key == VirtualKey.Tab) args.Handled = true;
+        return true;
+    }
+
+    private void OnRustChoiceKeyUp(object sender, KeyRoutedEventArgs args)
+    {
+        if (!SettingsInput.IsBack(args.Key)) return;
+        args.Handled = true;
+        if (_rustChoiceBackPressed) CloseRustChoice();
+    }
+
+    private bool CloseRustChoice(bool refresh = true)
+    {
+        if (_rustChoice is null) return false;
+        _rustChoice = null;
+        _rustChoiceBackPressed = false;
+        Root.PreviewKeyUp -= OnRustChoiceKeyUp;
+        if (_rustChoiceFocusRoot is not null) _rustChoiceFocusRoot.GettingFocus -= HoldRustChoiceFocus;
+        _rustChoiceFocusRoot = null;
+        _rust?.CloseSignInChoice();
+        ElementCompositionPreview.SetElementChildVisual(_rustChoiceLayer!, null);
+        _rustChoiceVisual?.Dispose();
+        _rustChoiceVisual = null;
+        if (refresh) SendRust();
+        return true;
+    }
+
     private void OnRustLayoutUpdated(object? sender, object e) => PlaceRust();
 
     private void CloseRust()
     {
         if (_rustHost is null || _rust is null) return;
         var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
+        CloseRustChoice(refresh: false);
         EditorLayout.LayoutUpdated -= OnRustLayoutUpdated;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
@@ -314,6 +397,17 @@ public sealed partial class ProfileEditorPage
         if (!_active || _rust is null) return;
         switch (kind)
         {
+            case DebugRustUi.SignInEventKind.ChoiceFocus when _rustChoice is not null:
+                _rustHost?.FocusChanged(-1, text);
+                break;
+            case DebugRustUi.SignInEventKind.ChoiceChosen when _rustChoice is { } choice
+                && first >= 0 && first < choice.Model.Options.Count:
+                if (choice.IsChecked is null) CloseRustChoice(refresh: false);
+                choice.Select(choice.Model.Options[first].Id);
+                if (ReferenceEquals(_rustChoice, choice))
+                    _rust.SetSignInChoice(RustSettingsRows.ChoiceJson(choice.Model, choice.Hint, isChecked: choice.IsChecked));
+                else SyncRust();
+                break;
             case DebugRustUi.SignInEventKind.Field:
             case DebugRustUi.SignInEventKind.Picture:
                 using (var place = JsonDocument.Parse(text))
@@ -326,6 +420,7 @@ public sealed partial class ProfileEditorPage
                 PlaceRust();
                 break;
             case DebugRustUi.SignInEventKind.Focus:
+                if (_rustChoice is not null) return;
                 if (RustControl(first, second) is not { } control) return;
                 // As OnFormGotFocus: the description follows focus, and Left from the card returns here.
                 _lastFocus = control;
@@ -341,7 +436,7 @@ public sealed partial class ProfileEditorPage
                 }
                 break;
             case DebugRustUi.SignInEventKind.Chosen:
-                if (PinPrompt.IsOpen || DeletePrompt.IsOpen || _options.IsOpen || RustControl(first, second) is not { } chosen) return;
+                if (_rustChoice is not null || PinPrompt.IsOpen || DeletePrompt.IsOpen || _options.IsOpen || RustControl(first, second) is not { } chosen) return;
                 if (ReferenceEquals(chosen, NameBox))
                 {
                     NameBox.Focus(FocusState.Programmatic);

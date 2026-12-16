@@ -11,12 +11,15 @@ use windows_core::Result;
 use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
+use super::motion::Motion;
+use super::settings::choice::{ChoiceData, ChoiceRows, ChoiceScene, draw_choice};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::icon::Icon;
 use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for};
 use crate::log;
+use crate::settings::{Choice, ChoiceMove};
 use crate::signin::{Column, Move};
 use crate::trueline::{Item as Part, Rect, Screen};
 
@@ -151,10 +154,19 @@ pub enum Event {
     Field(usize, [f32; 4]),
     /// Where the side card's picture goes, in epx.
     Picture([f32; 4]),
+    ChoiceFocus(usize, String),
+    ChoiceChosen(usize),
 }
 
 /// A drawn part for Trueline: id, kind, name, pixels.
 type Mark = (String, &'static str, String, [f32; 4]);
+
+struct OpenChoice {
+    data: ChoiceData,
+    focus: Choice,
+    overlay: ContainerVisual,
+    scene: Option<ChoiceScene>,
+}
 
 pub struct SignInView {
     gfx: Graphics,
@@ -164,6 +176,8 @@ pub struct SignInView {
     window: (f32, f32),
     content: Content,
     model: Column,
+    choice: Option<OpenChoice>,
+    motion: Motion,
     /// Each focus row's item.
     row_items: Vec<usize>,
     active: bool,
@@ -193,6 +207,8 @@ impl SignInView {
             window,
             content: Content::default(),
             model: Column::default(),
+            choice: None,
+            motion: Motion::new(compositor)?,
             row_items: Vec::new(),
             active: true,
             rebuilding: false,
@@ -274,7 +290,82 @@ impl SignInView {
         Ok(())
     }
 
+    pub fn open_choice(&mut self, data: ChoiceData, overlay: ContainerVisual) -> Result<()> {
+        if data.options.is_empty() {
+            return Ok(());
+        }
+        let focus = Choice::new(data.options.len(), data.selected);
+        self.close_choice()?;
+        self.choice = Some(OpenChoice {
+            data,
+            focus,
+            overlay,
+            scene: None,
+        });
+        if let Err(error) = self.draw() {
+            let _ = self.close_choice();
+            return Err(error);
+        }
+        self.tell();
+        Ok(())
+    }
+
+    pub fn update_choice(&mut self, checks: Option<Vec<usize>>) -> Result<()> {
+        if let Some(choice) = &mut self.choice {
+            let before = choice.data.checks.clone();
+            choice.data.checks = checks;
+            let previous = before.as_deref().unwrap_or_default();
+            let current = choice.data.checks.as_deref().unwrap_or_default();
+            let changed: Vec<_> = (0..choice.data.options.len())
+                .filter(|index| previous.contains(index) != current.contains(index))
+                .collect();
+            if let Some(scene) = &mut choice.scene {
+                scene.redraw(
+                    &self.gfx,
+                    &self.motion,
+                    self.window,
+                    &choice.data,
+                    choice.focus,
+                    ChoiceRows::Updated(&changed),
+                )?;
+            }
+            self.tell();
+        }
+        Ok(())
+    }
+
+    pub fn close_choice(&mut self) -> Result<()> {
+        if let Some(choice) = self.choice.take() {
+            choice.overlay.Children()?.RemoveAll()?;
+            self.draw()?;
+            self.tell();
+        }
+        Ok(())
+    }
+
     pub fn input(&mut self, action: Action) -> Result<Move> {
+        if let Some(choice) = &mut self.choice {
+            let before = choice.focus.index;
+            match choice.focus.apply(action) {
+                ChoiceMove::Moved => {
+                    if let Some(scene) = &mut choice.scene {
+                        scene.redraw(
+                            &self.gfx,
+                            &self.motion,
+                            self.window,
+                            &choice.data,
+                            choice.focus,
+                            ChoiceRows::Moved(&[before, choice.focus.index]),
+                        )?;
+                    }
+                    self.tell();
+                }
+                ChoiceMove::Chosen(index) => self.send(Event::ChoiceChosen(index)),
+                ChoiceMove::Closed => return Ok(Move::Back),
+                ChoiceMove::Nothing => {}
+            }
+            return Ok(Move::Nothing);
+        }
         let moved = self.model.apply(action);
         match moved {
             Move::Moved => {
@@ -300,6 +391,17 @@ impl SignInView {
     }
 
     fn tell(&self) {
+        if let Some(choice) = &self.choice {
+            let index = choice.focus.index;
+            let label = &choice.data.options[index];
+            let name = if choice.data.checked(index) {
+                format!("{label}, Selected")
+            } else {
+                label.clone()
+            };
+            self.send(Event::ChoiceFocus(index, name));
+            return;
+        }
         let Some((item, index)) = self.focused() else {
             return;
         };
@@ -455,7 +557,11 @@ impl SignInView {
             Gap::M => layout.gap_m,
             Gap::L => layout.gap_l,
         };
-        let focus = if self.active { self.focused() } else { None };
+        let focus = if self.active && self.choice.is_none() {
+            self.focused()
+        } else {
+            None
+        };
         let reach = px(layout.focus_reach);
         let height = px(layout.button_height);
 
@@ -1055,6 +1161,22 @@ impl SignInView {
             drawn.push(description);
         }
         self._drawn = drawn;
+        if let Some(choice) = &mut self.choice {
+            let mut scene = draw_choice(&self.gfx, self.window, &choice.data)?;
+            scene.redraw(
+                &self.gfx,
+                &self.motion,
+                self.window,
+                &choice.data,
+                choice.focus,
+                ChoiceRows::All,
+            )?;
+            let children = choice.overlay.Children()?;
+            children.RemoveAll()?;
+            scene.layer.SetScale(self.root.Scale()?)?;
+            children.InsertAtTop(&scene.layer)?;
+            choice.scene = Some(scene);
+        }
         Ok(())
     }
 

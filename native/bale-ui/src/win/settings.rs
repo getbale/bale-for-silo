@@ -13,6 +13,10 @@ use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
+pub(in crate::win) mod choice;
+pub use choice::ChoiceData;
+use choice::{ChoiceRows, ChoiceScene, draw_choice};
+
 use super::accent::{AccentData, AccentView, Outcome};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
@@ -203,21 +207,6 @@ pub struct SettingsView {
     accent: Option<AccentView>,
 }
 
-/// What a choice panel shows (ui-pages.md B.2 item 8, PM-Settings-2).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ChoiceData {
-    pub title: String,
-    pub hint: String,
-    pub options: Vec<String>,
-    /// The current value's option, if any: it has the check, and focus starts on it.
-    pub selected: Option<usize>,
-    /// A subtitle look picker's preview for each option (empty: no preview), shown above the options for the focused
-    /// one.
-    pub previews: Vec<Look>,
-    /// The preview's text.
-    pub sample: String,
-}
-
 pub use crate::settings::{Look, Position};
 
 /// The XAML preview's gradient, its corner to corner (Skyline.xaml SkylineSettingsSubtitlePreviewStyle).
@@ -355,27 +344,6 @@ fn draw_sample(
     Ok((visual, drawn))
 }
 
-struct ChoiceScene {
-    layer: ContainerVisual,
-    _texts: Vec<Drawn>,
-    /// The look picker's preview, drawn for the focused option.
-    sample: ContainerVisual,
-    _sample: Vec<Drawn>,
-    list: ContainerVisual,
-    clip: ContainerVisual,
-    fades: [EdgeFade; 2],
-    rows: Vec<(ContainerVisual, Vec<Piece>)>,
-    /// Pixels: the panel's top left and size, the list's top in the panel, the visible list height.
-    panel: [f32; 4],
-    title: [f32; 4],
-    hint: [f32; 4],
-    list_top: f32,
-    list_height: f32,
-    /// epx: the list's scroll and its content's height.
-    offset: f32,
-    extent: f32,
-}
-
 impl Drop for SettingsView {
     fn drop(&mut self) {
         if let Err(error) = self.root.Children().and_then(|c| c.RemoveAll()) {
@@ -497,7 +465,16 @@ impl SettingsView {
             match choice.apply(action) {
                 ChoiceMove::Moved => {
                     let (index, name) = (choice.index, data.options[choice.index].clone());
-                    self.redraw_choice_rows(&[before, index], true)?;
+                    if let Some(scene) = &mut self.choice_scene {
+                        scene.redraw(
+                            &self.gfx,
+                            &self.motion,
+                            self.window,
+                            data,
+                            *choice,
+                            ChoiceRows::Moved(&[before, index]),
+                        )?;
+                    }
                     self.send(Event::ChoiceFocus { index, name });
                 }
                 ChoiceMove::Chosen(index) => {
@@ -672,127 +649,17 @@ impl SettingsView {
         let Some((data, choice)) = &self.choice else {
             return Ok(());
         };
-        let scene = draw_choice(&self.gfx, self.window, data, *choice)?;
+        let mut scene = draw_choice(&self.gfx, self.window, data)?;
+        scene.redraw(
+            &self.gfx,
+            &self.motion,
+            self.window,
+            data,
+            *choice,
+            ChoiceRows::All,
+        )?;
         self.root.Children()?.InsertAtTop(&scene.layer)?;
         self.choice_scene = Some(scene);
-        self.redraw_choice_rows(&(0..data.options.len()).collect::<Vec<_>>(), false)
-    }
-
-    /// Draws options `which` again (focused or not) and keeps the focused one in view.
-    fn redraw_choice_rows(&mut self, which: &[usize], animate: bool) -> Result<()> {
-        let (Some((data, choice)), Some(scene)) = (&self.choice, &mut self.choice_scene) else {
-            return Ok(());
-        };
-        let layout = Layout::new(XBOX);
-        let scale = scale_for(self.window, &XBOX);
-        let px = |epx: f32| (epx * scale).round();
-        let width = px(layout.settings_choice_panel_width)
-            - 2.0 * px(layout.dialog_padding)
-            - 2.0 * px(layout.focus_reach);
-        let accent = self.gfx.accent.get();
-        for &index in which {
-            let Some((visual, drawn)) = scene.rows.get_mut(index) else {
-                continue;
-            };
-            let focused = index == choice.index;
-            let (fill, ink) = if focused {
-                (color::FILL_FOCUSED, color::FILL_FOCUSED_TEXT)
-            } else {
-                (0, color::PRIMARY)
-            };
-            let font = if focused {
-                Font::Semibold
-            } else {
-                Font::Regular
-            };
-            let (row, mut texts) = surface(
-                &self.gfx,
-                &layout,
-                scale,
-                width,
-                fill,
-                focused,
-                // The check's column (OptionPanel: an auto column S after the label) while it shows.
-                if data.selected == Some(index) {
-                    px(layout.top_bar_icon) + px(layout.gap_s)
-                } else {
-                    0.0
-                },
-                &[(data.options[index].as_str(), font, ink, false)],
-            )?;
-            if data.selected == Some(index) {
-                let side = px(layout.top_bar_icon);
-                let check = self
-                    .gfx
-                    .icon(Icon::Check, side, if focused { ink } else { accent })?;
-                check.place(
-                    width - px(layout.gap_m) - side,
-                    ((px(layout.button_height) - side) / 2.0).round(),
-                )?;
-                row.Children()?.InsertAtTop(&check.visual)?;
-                texts.push(Piece {
-                    drawn: check,
-                    letters: None,
-                });
-            }
-            let children = visual.Children()?;
-            children.RemoveAll()?;
-            children.InsertAtTop(&row)?;
-            *drawn = texts;
-        }
-        if let Some(look) = data.previews.get(choice.index) {
-            let inner = px(layout.settings_choice_panel_width) - 2.0 * px(layout.dialog_padding);
-            let (panel, drawn) =
-                draw_sample(&self.gfx, &layout, scale, inner, &data.sample, Some(look))?;
-            let children = scene.sample.Children()?;
-            children.RemoveAll()?;
-            children.InsertAtTop(&panel)?;
-            scene._sample = drawn;
-        }
-        let pitch = layout.button_height + layout.gap_s;
-        let target = scroll_to(
-            (
-                layout.gap_s + choice.index as f32 * pitch,
-                layout.button_height,
-            ),
-            layout.focus_reach,
-            (scene.list_height / scale, scene.extent),
-            pitch,
-            scene.offset,
-        );
-        if target != scene.offset || !animate {
-            scene.offset = target;
-            let pad = px(layout.dialog_padding);
-            let y = scene.list_top - px(target);
-            if animate {
-                self.motion
-                    .slide_y(&scene.list.cast::<Visual>()?, y, timing::SCROLL)?;
-            } else {
-                scene.list.SetOffset(point(pad, y))?;
-            }
-        }
-        // Faded where there is more beyond an edge, clipped a fade's depth further there (the rows list's rule).
-        let max = (scene.extent - scene.list_height / scale).max(0.0);
-        let (top, bottom) = (max > 0.0 && scene.offset > 0.0, scene.offset < max - 0.01);
-        let depth = scene.fades[0].visual.Size()?.Y;
-        let height = scene.panel[3];
-        let inset_top = scene.list_top + if top { depth } else { 0.0 };
-        let inset_bottom =
-            height - scene.list_top - scene.list_height + if bottom { depth } else { 0.0 };
-        scene
-            .clip
-            .SetClip(&self.gfx.compositor.CreateInsetClipWithInsets(
-                0.0,
-                inset_top,
-                0.0,
-                inset_bottom.max(0.0),
-            )?)?;
-        scene.fades[0]
-            .visual
-            .SetOpacity(if top { 1.0 } else { 0.0 })?;
-        scene.fades[1]
-            .visual
-            .SetOpacity(if bottom { 1.0 } else { 0.0 })?;
         Ok(())
     }
 
@@ -1235,154 +1102,6 @@ impl SettingsView {
         }
         Some(screen.to_json())
     }
-}
-
-/// The choice panel (OptionPanel's look): the dialog scrim over the page, the dialog surface centred, its bold title, the
-/// hint under it, and the options a button high, S apart, in a list at most as high as a dialog's inner height allows.
-fn draw_choice(
-    gfx: &Graphics,
-    window: (f32, f32),
-    data: &ChoiceData,
-    choice: Choice,
-) -> Result<ChoiceScene> {
-    let layout = Layout::new(XBOX);
-    let scale = scale_for(window, &XBOX);
-    let px = |epx: f32| (epx * scale).round();
-    let compositor = &gfx.compositor;
-    let layer = compositor.CreateContainerVisual()?;
-    layer.SetSize(Vector2 {
-        X: window.0,
-        Y: window.1,
-    })?;
-    layer.Children()?.InsertAtTop(&gfx.fill(
-        color::with_alpha(0xFF00_0000, DIALOG_SCRIM),
-        window.0,
-        window.1,
-    )?)?;
-    let (pad, width) = (
-        px(layout.dialog_padding),
-        px(layout.settings_choice_panel_width),
-    );
-    let inner = width - 2.0 * pad;
-    let count = data.options.len() as f32;
-    let extent = layout.gap_s
-        + count * layout.button_height
-        + (count - 1.0).max(0.0) * layout.gap_s
-        + layout.gap_s;
-    let most = layout.dialog_inner_max_height
-        - layout.dialog_title.line
-        - layout.caption.line
-        - layout.gap_m
-        // OptionPanel: the preview and its M under it come out of the list's room.
-        - if data.previews.is_empty() { 0.0 } else { 2.0 * layout.button_height + layout.gap_m };
-    let list_height = px(extent.min(most));
-    let hint_top = pad + px(layout.dialog_title.line) + px(layout.gap_s);
-    let sample_top = hint_top + px(layout.caption.line) + px(layout.gap_m);
-    let list_top = if data.previews.is_empty() {
-        sample_top
-    } else {
-        sample_top + px(2.0 * layout.button_height) + px(layout.gap_m)
-    };
-    let height = list_top + list_height + pad;
-    let (x, y) = (
-        ((window.0 - width) / 2.0).round(),
-        ((window.1 - height) / 2.0).round(),
-    );
-    let panel = compositor.CreateContainerVisual()?;
-    panel.SetOffset(point(x, y))?;
-    panel.SetSize(Vector2 {
-        X: width,
-        Y: height,
-    })?;
-    let surface = gfx.fill(DIALOG_SURFACE, width, height)?;
-    surface.SetClip(&gfx.rounded_clip(width, height, px(layout.dialog_radius))?)?;
-    panel.Children()?.InsertAtTop(&surface)?;
-    let title = gfx.text(&Text {
-        text: &data.title,
-        font: Font::Bold,
-        size: layout.dialog_title.size * scale,
-        line: px(layout.dialog_title.line),
-        color: color::PRIMARY,
-        max_width: inner,
-        max_lines: 1,
-        spacing: 0.0,
-    })?;
-    title.place(pad, pad)?;
-    let hint = gfx.text(&Text {
-        text: &data.hint,
-        font: Font::Regular,
-        size: layout.caption.size * scale,
-        line: px(layout.caption.line),
-        color: TERTIARY,
-        max_width: inner,
-        max_lines: 1,
-        spacing: 0.0,
-    })?;
-    hint.place(pad, hint_top)?;
-    panel.Children()?.InsertAtTop(&title.visual)?;
-    panel.Children()?.InsertAtTop(&hint.visual)?;
-    let sample = compositor.CreateContainerVisual()?;
-    sample.SetOffset(point(pad, sample_top))?;
-    panel.Children()?.InsertAtTop(&sample)?;
-    let clip = compositor.CreateContainerVisual()?;
-    // As the page's list: the clip spans the panel, its insets the list's band (and a fade's depth more where one
-    // shows); the fades draw the host's picture at the band's edges. The rings reach past the options, inside the band.
-    clip.SetSize(Vector2 {
-        X: width,
-        Y: height,
-    })?;
-    let host = compositor.CreateContainerVisual()?;
-    let list = compositor.CreateContainerVisual()?;
-    list.SetOffset(point(pad, list_top))?;
-    host.Children()?.InsertAtTop(&list)?;
-    clip.Children()?.InsertAtTop(&host)?;
-    panel.Children()?.InsertAtTop(&clip)?;
-    let pitch = layout.button_height + layout.gap_s;
-    let band = Vector2 {
-        X: inner,
-        Y: px((0.75 * pitch).min(extent.min(most) / 2.0)),
-    };
-    let top = gfx.edge_fade(&host.cast()?, point(pad, list_top), band, Fade::Down)?;
-    let bottom = gfx.edge_fade(
-        &host.cast()?,
-        point(pad, list_top + list_height - band.Y),
-        band,
-        Fade::Up,
-    )?;
-    for fade in [&top, &bottom] {
-        fade.visual.SetOpacity(0.0)?;
-        panel.Children()?.InsertAtTop(&fade.visual)?;
-    }
-    let mut rows = Vec::new();
-    for k in 0..data.options.len() {
-        let row = compositor.CreateContainerVisual()?;
-        row.SetOffset(point(
-            px(layout.focus_reach),
-            px(layout.gap_s) + k as f32 * px(layout.button_height + layout.gap_s),
-        ))?;
-        list.Children()?.InsertAtTop(&row)?;
-        rows.push((row, Vec::new()));
-    }
-    layer.Children()?.InsertAtTop(&panel)?;
-    let (title_rect, hint_rect) = (title.rect()?, hint.rect()?);
-    let _ = choice;
-    Ok(ChoiceScene {
-        layer,
-        _texts: vec![title, hint],
-        sample,
-        _sample: Vec::new(),
-        list,
-        clip,
-        fades: [top, bottom],
-        rows,
-        panel: [x, y, width, height],
-        title: title_rect,
-        hint: hint_rect,
-        list_top,
-        list_height,
-        offset: 0.0,
-        extent,
-    })
 }
 
 fn rows(category: &Category) -> impl Iterator<Item = &Row> {

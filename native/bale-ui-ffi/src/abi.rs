@@ -2743,6 +2743,12 @@ fn parse_choice(json: &str) -> Option<ChoiceData> {
             .map(|looks| looks.iter().filter_map(parse_look).collect())
             .unwrap_or_default(),
         sample: string("sample"),
+        checks: value.get("checks").and_then(Value::as_array).map(|checks| {
+            checks
+                .iter()
+                .filter_map(|index| usize::try_from(index.as_u64()?).ok())
+                .collect()
+        }),
         selected: value
             .get("selected")
             .and_then(Value::as_u64)
@@ -3215,9 +3221,42 @@ fn deliver_signin(handle: u64, events: Events, event: SignInEvent) {
             0,
             format!("[{},{},{},{}]", r[0], r[1], r[2], r[3]),
         ),
+        SignInEvent::ChoiceChosen(index) => (6, int(index), 0, String::new()),
+        SignInEvent::ChoiceFocus(index, name) => (7, int(index), 0, name),
         SignInEvent::Picture(r) => (5, -1, 0, format!("[{},{},{},{}]", r[0], r[1], r[2], r[3])),
     };
     events(kind, first, second, text.as_ptr(), text.len());
+}
+
+/// Opens or updates the profile editor's choice panel. A null overlay updates the checklist's marks.
+/// # Safety
+/// The overlay, when non-null, is a live Composition ContainerVisual. JSON points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_signin_choice(
+    handle: u64,
+    overlay: *mut c_void,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(data) = parse_choice(json) else {
+        return E_INVALIDARG;
+    };
+    // SAFETY: a non-null overlay is an inspectable borrowed for the call.
+    let overlay = unsafe { IInspectable::from_raw_borrowed(&overlay) };
+    on_signin(handle, "choice", |view| match overlay {
+        Some(overlay) => view.open_choice(data, overlay.cast()?),
+        None => view.update_choice(data.checks),
+    })
+}
+
+/// Closes the profile editor's choice panel.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_signin_choice_close(handle: u64) -> i32 {
+    on_signin(handle, "choice close", SignInView::close_choice)
 }
 
 fn on_signin(handle: u64, what: &str, work: impl FnOnce(&mut SignInView) -> Result<()>) -> i32 {

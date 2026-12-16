@@ -96,6 +96,11 @@
 //! ABI 37: the library-panel look of ABI 36 is gone (no `eyebrow`, `header_divider`, `mark`, `trail`, `row_radius`,
 //! `row_gap`, `mark_w`, `row_pad`, `focus_bold`, `chrome` or text sizes): the grid pages' Sort and Filter are plain menus.
 //!
+//! ABI 38: menu rows can be nonfocusable `heading` rows or use `destructive` ink. Customize Home's row options
+//! event supplies the Rust row's top in epx as text. The profile editor uses the Settings choice renderer through
+//! `bale_ui_signin_choice` and `bale_ui_signin_choice_close`. Its choice events are 6 (chosen) and 7 (focus),
+//! with the option index in the first argument. Choice JSON may supply a `checks` array of checked indices.
+//!
 //! ## The landing pages (ABI 5)
 //!
 //! Home, a library's Recommended and For You (ui-pages.md B.1): the hero over rows of rails, under the host's top bar.

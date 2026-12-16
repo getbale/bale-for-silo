@@ -88,6 +88,8 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_choice(ulong handle, nint overlay, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_choice_close(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_choice_close(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_accent(ulong handle, byte* json, nuint jsonLength);
@@ -124,7 +126,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
 
     /// <summary>The sign-in pages' events (ABI 17): a control chosen, focus, a field's place.</summary>
-    internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4, Picture = 5 }
+    internal enum SignInEventKind { Chosen = 1, Focus = 3, Field = 4, Picture = 5, ChoiceChosen = 6, ChoiceFocus = 7 }
 
     /// <summary>Choose a picture's events (ABI 18): a pill (Shuffle last) or picture chosen, the pictures wanted, focus.</summary>
     internal enum PicturesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -885,6 +887,27 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     /// <summary>Closes Settings' choice panel with nothing chosen; false when none was open.</summary>
     internal bool CloseChoice() => bale_ui_settings_choice_close(_handle) == 0;
+
+    /// <summary>Opens the shared choice panel over the profile editor, or updates its checks when no overlay is supplied.</summary>
+    internal bool SetSignInChoice(string json, Windows.UI.Composition.ContainerVisual? overlay = null)
+    {
+        nint nativeOverlay = 0;
+        try
+        {
+            if (overlay is not null) nativeOverlay = WinRT.MarshalInspectable<object>.FromManaged(overlay);
+            var bytes = Encoding.UTF8.GetBytes(json);
+            int hr;
+            fixed (byte* text = bytes) hr = bale_ui_signin_choice(_handle, nativeOverlay, text, (nuint)bytes.Length);
+            Check("profile choice", hr);
+            return hr == 0;
+        }
+        finally
+        {
+            if (nativeOverlay != 0) Marshal.Release(nativeOverlay);
+        }
+    }
+
+    internal void CloseSignInChoice() => Check("profile choice close", bale_ui_signin_choice_close(_handle));
 
     /// <summary>Opens Settings' accent chooser from <see cref="Bale.Core.Settings.RustSettingsRows.AccentJson"/>.</summary>
     internal void OpenAccent(string json)

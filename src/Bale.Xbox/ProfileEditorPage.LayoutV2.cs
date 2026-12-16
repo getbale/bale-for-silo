@@ -161,6 +161,9 @@ public sealed partial class ProfileEditorPage
     /// <summary>The option panel is over the page: the directions stay in it.</summary>
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
+#if DEBUG_SERVER
+        if (OnRustChoiceKeyDown(args)) return;
+#endif
         if (!_options.IsOpen) return;
         var vertical = SettingsInput.VerticalStep(args.Key);
         if (vertical != 0) _options.Move(vertical);

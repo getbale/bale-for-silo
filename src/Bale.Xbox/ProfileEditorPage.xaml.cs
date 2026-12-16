@@ -280,7 +280,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         if (IsBusy) return;
         var current = _form.Access.MaxContentRating;
         var options = ProfileAccessLimits.RatingOptions(current).Select(rating => new SettingsChoice(rating ?? AnyRating, rating ?? "Any")).ToArray();
-        _options.ShowChoices(RatingRow, new("Maximum rating", options, current ?? AnyRating), SettingsTextV2.ChoiceHint, choice =>
+        ShowProfileChoices(RatingRow, new("Maximum rating", options, current ?? AnyRating), SettingsTextV2.ChoiceHint, choice =>
         {
             _form.Access = _form.Access.WithRating(choice == AnyRating ? null : choice);
             SetError(null);
@@ -299,7 +299,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         var options = _libraries.Select(library => new SettingsChoice(library.Id!, library.Name ?? string.Empty))
             .Prepend(new(AllLibraries, "All libraries")).ToArray();
         var first = options.FirstOrDefault(option => IsChecked(option.Id));
-        _options.ShowChecks(LibrariesRow, new("Libraries", options, first?.Id), "Press Back when you're done", IsChecked, id =>
+        ShowProfileChoices(LibrariesRow, new("Libraries", options, first?.Id), "Press Back when you're done", id =>
         {
             var access = _form.Access;
             _form.Access = id == AllLibraries ? access.WithRestrictions(false)
@@ -307,10 +307,20 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
                 : access.WithRestrictions(true).WithLibrary(id, true);
             SetError(null);
             ShowAccess();
-        });
+        }, IsChecked);
 
         bool IsChecked(string id) => id == AllLibraries ? !_form.Access.LibraryRestrictionsEnabled
             : _form.Access.LibraryRestrictionsEnabled && _form.Access.AllowedLibraryIds.Contains(id);
+    }
+
+    private void ShowProfileChoices(Control origin, SettingsPickerModel model, string hint, Action<string> select,
+        Func<string, bool>? isChecked = null)
+    {
+#if DEBUG_SERVER
+        if (OpenRustChoice(origin, model, hint, select, isChecked)) return;
+#endif
+        if (isChecked is null) _options.ShowChoices(origin, model, hint, select);
+        else _options.ShowChecks(origin, model, hint, isChecked, select);
     }
 
     private async Task LoadLibrariesAsync()
@@ -442,6 +452,9 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     public bool OnBack()
     {
         if (_keyboard.IsVisible) { _keyboard.Hide(); return true; }
+#if DEBUG_SERVER
+        if (CloseRustChoice()) return true;
+#endif
         if (_options.Close() || DeletePrompt.Dismiss()) return true;
         if (_choosingPin) return PinPrompt.Dismiss();
         if (_reverify.Dismiss() || _deleting) return true;
