@@ -1,5 +1,6 @@
 using System.Globalization;
 using Bale.Core.Api.Models;
+using Bale.Core.Browse;
 using Bale.Core.Requests;
 
 namespace Bale.Core.Tests;
@@ -231,6 +232,44 @@ public class RequestPresentationTests
         own.Record.State = own.Record.Outcome = "failed";
         own.Record.OutcomeReason = null;
         Assert.Equal(["Request failed"], own.RequestFacts);
+    }
+
+    [Fact]
+    public void RustRequestDetailJsonCarriesTheRowTheAlertAndTheRail()
+    {
+        var detail = Detail();
+        detail.Overview = "Overview";
+        detail.Year = 2024;
+        detail.Recommendations =
+        [
+            Result("movie", 2),
+            new() { MediaType = "movie", TmdbId = 3, Title = "Kept", Availability = "available", LibraryContentId = "lib" },
+            Result("person", 4),
+        ];
+        detail.Request = new() { State = "pending", Status = "pending", RequestedByViewer = true, RequestId = "own" };
+        var state = new RequestDetailState(detail, Record("own", "pending", "2026-11-02"), true);
+        var hero = RustRequestDetailItems.Hero(state, "Couldn't cancel");
+        var rail = RustRequestDetailItems.Rail(state.Recommendations);
+        using var json = System.Text.Json.JsonDocument.Parse(RustDetailItems.Json(hero, RustRequestDetailItems.Actions(state),
+            [rail], null, CardOverlayPreset.Classic));
+        var root = json.RootElement;
+        Assert.Equal("A TITLE", root.GetProperty("hero").GetProperty("title").GetString());
+        Assert.Equal("Couldn't cancel", root.GetProperty("hero").GetProperty("alert").GetString());
+        Assert.StartsWith("Requested ", root.GetProperty("hero").GetProperty("details").GetString());
+        var actions = root.GetProperty("actions");
+        Assert.Equal(["status", "cancel"], actions.EnumerateArray().Select(a => a.GetProperty("kind").GetString()));
+        Assert.Equal("clock", actions[0].GetProperty("icon").GetString());
+        Assert.False(actions[1].TryGetProperty("icon", out _));
+        var section = root.GetProperty("sections")[0];
+        Assert.Equal("More like this", section.GetProperty("title").GetString());
+        var cards = section.GetProperty("cards");
+        Assert.Equal(2, cards.GetArrayLength());
+        Assert.False(cards[0].GetProperty("watched").GetBoolean());
+        Assert.True(cards[1].GetProperty("watched").GetBoolean());
+        Assert.Empty(cards[1].GetProperty("badges").EnumerateArray());
+        // No recommendations: no section, so no heading.
+        Assert.False(RustRequestDetailItems.Rail([]).Shown);
+        Assert.False(RustRequestDetailItems.Hero(state).Alert.Length > 0);
     }
 
     internal static RequestMediaDetail Detail() => new()
