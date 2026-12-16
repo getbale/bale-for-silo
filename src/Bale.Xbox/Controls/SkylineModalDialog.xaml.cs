@@ -265,15 +265,18 @@ public sealed partial class SkylineModalDialog : UserControl
     {
         if (!IsOpen) return false;
         // Let the caller move focus while the focused dialog button is still in the tree.
-        var returning = Dismissing;
-#if DEBUG_SERVER
-        if (RustShown) returning += _rustReaderReturnFocus;
-#endif
-        if (returning is { } restoreFocus)
+        if (Dismissing is { } restoreFocus)
         {
             DetachFocusBoundary();
             restoreFocus();
         }
+#if DEBUG_SERVER
+        else if (RustShown && _rustReaderReturnFocus is { } returnToReaderOpener)
+        {
+            DetachFocusBoundary();
+            returnToReaderOpener();
+        }
+#endif
         Hide();
         Dismissed?.Invoke();
         return true;
