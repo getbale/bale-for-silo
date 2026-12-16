@@ -278,7 +278,7 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         if (!IsOpen) return;
         Modal.Visibility = Visibility.Collapsed;
 #if DEBUG_SERVER
-        CloseRust();
+        CloseRust(restore);
 #endif
         OpenChanged?.Invoke(false);
         if (restore) PanelClosed?.Invoke(_filterPanel);

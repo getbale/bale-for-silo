@@ -198,7 +198,15 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     {
         if (_overlay is not null || entry.Source is not LibraryCatalogSource library) return;
         _library = library;
-        var overlay = new LibraryBrowseOverlay { UseRust = DebugRustGrid.Enabled };
+        var overlay = new LibraryBrowseOverlay
+        {
+            UseRust = DebugRustGrid.Enabled,
+            FocusHost = () =>
+            {
+                Host.Focus(FocusState.Programmatic);
+                _rust?.SetFocused(true);
+            },
+        };
         _overlay = overlay;
         OverlaySlot.Child = overlay;
         OverlaySlot.Visibility = Visibility.Visible;
