@@ -5,6 +5,7 @@ using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
 using Windows.Graphics.Display;
+using Windows.System;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -34,6 +35,24 @@ public sealed partial class OverlayMenuPanel
     /// <summary>When true, <see cref="Show"/> renders the panel with <see cref="DebugRustPanel"/> instead of XAML.</summary>
     internal bool UseRust { get; set; }
 
+    /// <summary>A key the caller takes before the Rust panel sees it (true: handled), e.g. Left back out of a drill-in.</summary>
+    internal Func<VirtualKey, bool, bool>? RustKeyDown { get; set; }
+
+    /// <summary>The focused row of the open Rust panel.</summary>
+    internal int RustFocusedRow => RustShown ? _focusedRow : -1;
+
+    /// <summary>
+    /// New state for the same rows of the open Rust panel (a toggle chosen): focus and scroll stay. False when no Rust
+    /// panel is open or the row count changed; the caller then shows the panel again.
+    /// </summary>
+    internal bool UpdateRust(IReadOnlyList<OverlayMenuRow> rows)
+    {
+        if (!RustShown || rows.Count != _rustRows.Count) return false;
+        _rustRows = rows;
+        SendRust(update: true);
+        return true;
+    }
+
     private bool RustShown => _rust is { IsOpen: true };
 
     private bool OpenRust(IReadOnlyList<OverlayMenuRow> rows, bool drillIn)
@@ -54,6 +73,11 @@ public sealed partial class OverlayMenuPanel
             _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
             _rustHost.KeyDown += (_, e) =>
             {
+                if (RustKeyDown?.Invoke(e.OriginalKey, e.KeyStatus.WasKeyDown) == true)
+                {
+                    e.Handled = true;
+                    return;
+                }
                 if (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown) == DebugRustUi.KeyReply.Handled) e.Handled = true;
             };
             _rustHost.KeyUp += (_, e) =>
@@ -115,7 +139,7 @@ public sealed partial class OverlayMenuPanel
 
     private void OnRustResuming(object? sender, object e) => _rust?.Resume();
 
-    private void SendRust()
+    private void SendRust(bool update = false)
     {
         if (_rust is not { } rust || _rustRows.Count == 0 || _layout.Width <= 0) return;
         var tokens = LayoutV2.Tokens;
@@ -156,12 +180,15 @@ public sealed partial class OverlayMenuPanel
                 writer.WriteBoolean("drill_in", row.DrillIn);
                 writer.WriteBoolean("selected", row.Selected);
                 writer.WriteBoolean("enabled", row.Enabled);
+                writer.WriteBoolean("muted", row.Muted);
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
             writer.WriteEndObject();
         }
-        rust.Set(Encoding.UTF8.GetString(stream.ToArray()));
+        var json = Encoding.UTF8.GetString(stream.ToArray());
+        if (update) rust.Update(json);
+        else rust.Set(json);
     }
 
     private void OnRustEvent(DebugRustPanel.EventKind kind, int index, string name)

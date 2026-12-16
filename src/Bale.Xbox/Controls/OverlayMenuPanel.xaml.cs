@@ -15,7 +15,7 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox.Controls;
 
 internal sealed record OverlayMenuRow(string Label, Action Choose, string? Value = null,
-    bool DrillIn = false, bool Selected = false, bool Enabled = true);
+    bool DrillIn = false, bool Selected = false, bool Enabled = true, bool Muted = false);
 
 /// <summary>The shared layout v2 surface. The callers own the actions and restoring the opener.</summary>
 public sealed partial class OverlayMenuPanel : UserControl
@@ -237,7 +237,8 @@ public sealed partial class OverlayMenuPanel : UserControl
             textColumn = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { label, detail } };
         }
         if (row.Selected || row.DrillIn) textColumn.Margin = new Thickness(0, 0, tokens.GapSmall, 0);
-        var rowBody = new Grid { Opacity = row.Enabled ? 1 : 0.4 };
+        // A muted row (nothing to do yet, e.g. Reset filters) stays focusable and choosable, dimmed as LibraryPanelRow's.
+        var rowBody = new Grid { Opacity = !row.Enabled ? 0.4 : row.Muted ? 0.45 : 1 };
         rowBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         rowBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(tokens.ButtonIconSize) });
         Grid.SetColumn(mark, 1);
