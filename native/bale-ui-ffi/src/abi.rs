@@ -54,7 +54,8 @@ use ui::win::landing::{
 use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
     self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent,
-    Menu as PlayerMenu, MenuRow as PlayerMenuRow, PlayerView, Progress as PlayerProgress,
+    Menu as PlayerMenu, MenuRow as PlayerMenuRow, OptionsCard, PlayerView,
+    Progress as PlayerProgress,
 };
 use ui::win::profiles::{
     self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
@@ -96,7 +97,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 38;
+const ABI_VERSION: u32 = 39;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -2191,9 +2192,14 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Player {
-        let (menu, at, name, visible, memory, gpu) = player::with("stats", |view| {
+        let (menu, options, at, name, visible, memory, gpu) = player::with("stats", |view| {
             Ok((
                 view.menu_open(),
+                view.options_stats().map(|(tab, row, scroll)| {
+                    json!({
+                        "tab": tab, "focused_row": row, "scroll_epx": scroll,
+                    })
+                }),
                 view.at(),
                 view.focus_name(),
                 view.is_visible(),
@@ -2205,6 +2211,8 @@ fn page_stats(open: &Open) -> Option<Value> {
             "kind": "player",
             "visible": visible,
             "menu_open": menu,
+            "options_open": options.is_some(),
+            "options": options,
             "focus_button": match at { PlayerAt::Bar => None, PlayerAt::Button(i) => Some(i) },
             "focus_name": name,
             "surfaces": memory.surfaces,
@@ -3933,6 +3941,74 @@ pub unsafe extern "C" fn bale_ui_player_overlay(
     on_player(handle, "overlay", |view| view.set_overlay(parts))
 }
 
+/// ABI 39: draws the Options card in a sibling XAML host, using the player renderer. The host sends the measured
+/// chrome and viewport-relative list pieces, plus tab, focused row and scroll offset for drawing and stats.
+/// Pass a container on the first update, and null JSON to close the card.
+///
+/// # Safety
+/// Non-null `container` is a borrowed WinRT ContainerVisual. Non-null `json` points to `json_length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_options(
+    handle: u64,
+    container: *mut c_void,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    if json.is_null() && json_length == 0 {
+        return on_player(handle, "options close", |view| view.set_options(None, None));
+    }
+    // SAFETY: the caller's promises.
+    let Some(json) = (unsafe { text(json, json_length) }) else {
+        return E_POINTER;
+    };
+    let Some(card) = parse_player_options(json) else {
+        return E_INVALIDARG;
+    };
+    let container = unsafe { IInspectable::from_raw_borrowed(&container) };
+    on_player(handle, "options", |view| {
+        let container = container.map(Interface::cast).transpose()?;
+        view.set_options(container, Some(card))
+    })
+}
+
+fn parse_player_options(json: &str) -> Option<OptionsCard> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let scale = value.get("scale")?.as_f64()? as f32;
+    if !(0.1..=16.0).contains(&scale) {
+        return None;
+    }
+    Some(OptionsCard {
+        scale,
+        tab: value.get("tab")?.as_str()?.to_owned(),
+        focused_row: value["focused_row"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok()),
+        scroll: value["scroll"].as_f64().unwrap_or(0.0) as f32,
+        viewport: match value.get("rect") {
+            Some(rect) => Some(parse_overlay_rect(rect)?),
+            None => None,
+        },
+        chrome: value
+            .get("chrome")?
+            .as_array()?
+            .iter()
+            .map(parse_piece)
+            .collect::<Option<_>>()?,
+        rows: value
+            .get("rows")?
+            .as_array()?
+            .iter()
+            .map(parse_piece)
+            .collect::<Option<_>>()?,
+    })
+}
+
+fn parse_overlay_rect(value: &Value) -> Option<[f32; 4]> {
+    let rect = value.as_array()?;
+    let at = |i: usize| rect.get(i).and_then(Value::as_f64).map(|n| n as f32);
+    Some([at(0)?, at(1)?, at(2)?, at(3)?])
+}
+
 fn parse_overlay(json: &str) -> Option<Vec<Vec<OverlayPiece>>> {
     let value: Value = serde_json::from_str(json).ok()?;
     value
@@ -3951,11 +4027,7 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(0)
     };
-    let rect = {
-        let r = v.get("rect")?.as_array()?;
-        let at = |i: usize| r.get(i).and_then(Value::as_f64).map(|n| n as f32);
-        [at(0)?, at(1)?, at(2)?, at(3)?]
-    };
+    let rect = parse_overlay_rect(v.get("rect")?)?;
     Some(match v.get("kind")?.as_str()? {
         "box" => OverlayPiece::Box {
             rect,
@@ -3977,6 +4049,12 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
             color: color("color"),
             lines: u32::try_from(v.get("lines").and_then(Value::as_u64).unwrap_or(1)).ok()?,
             centered: v.get("centered").and_then(Value::as_bool).unwrap_or(false),
+            right: v.get("right").and_then(Value::as_bool).unwrap_or(false),
+            system_font: v
+                .get("system_font")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            spacing: num("spacing"),
         },
         "fill" => OverlayPiece::Fill(OverlayFill {
             rect,
@@ -4035,6 +4113,28 @@ fn parse_player(json: &str) -> Option<PlayerContent> {
 #[cfg(test)]
 mod player_tests {
     use super::*;
+
+    #[test]
+    fn player_options_reads_scroll_viewport_and_row_ink() {
+        let card = parse_player_options(
+            r#"{"tab":"Subtitles","focused_row":9,"scale":2,"scroll":108,"rect":[133,95,694,250],
+                "chrome":[], "rows":[{"kind":"text","rect":[16,348,80,18],"text":"SDH",
+                    "right":true,"system_font":"Segoe UI","spacing":0.3}]}"#,
+        )
+        .expect("options");
+        assert_eq!(card.tab, "Subtitles");
+        assert_eq!(card.focused_row, Some(9));
+        assert_eq!(card.viewport, Some([133.0, 95.0, 694.0, 250.0]));
+        assert_eq!(card.scroll, 108.0);
+        assert!(matches!(
+            &card.rows[0],
+            OverlayPiece::Text { right: true, system_font: Some(family), spacing, .. }
+                if family == "Segoe UI" && *spacing == 0.3
+        ));
+        assert!(
+            parse_player_options(r#"{"tab":"Info","scale":0,"chrome":[],"rows":[]}"#).is_none()
+        );
+    }
 
     #[test]
     fn player_json_reads_buttons_and_chapters() {

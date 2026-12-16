@@ -38,6 +38,9 @@ pub enum Piece {
         color: u32,
         lines: u32,
         centered: bool,
+        right: bool,
+        system_font: Option<String>,
+        spacing: f32,
     },
     Fill(Fill),
 }
@@ -171,15 +174,21 @@ impl Part {
                     color,
                     lines,
                     centered,
+                    right,
+                    system_font,
+                    spacing,
                 } => {
                     if text.is_empty() {
                         continue;
                     }
-                    let font = match weight {
-                        0..=450 => Font::Regular,
-                        451..=550 => Font::Medium,
-                        551..=650 => Font::Semibold,
-                        _ => Font::Bold,
+                    let font = match system_font {
+                        Some(family) => Font::System(family.as_str(), *weight),
+                        None => match weight {
+                            0..=450 => Font::Regular,
+                            451..=550 => Font::Medium,
+                            551..=650 => Font::Semibold,
+                            _ => Font::Bold,
+                        },
                     };
                     let style = Text {
                         text,
@@ -190,7 +199,7 @@ impl Part {
                         // A pixel of slack: XAML's box is its own text's width, rounded.
                         max_width: px(rect[2]) + 2.0,
                         max_lines: (*lines).max(1),
-                        spacing: 0.0,
+                        spacing: spacing * scale,
                     };
                     let drawn = if *centered {
                         gfx.text_centered(&style)?
@@ -200,6 +209,8 @@ impl Part {
                     let width = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
                     let x = if *centered {
                         px(rect[0]) + (px(rect[2]) - width) / 2.0
+                    } else if *right {
+                        px(rect[0] + rect[2]) - width
                     } else {
                         px(rect[0])
                     };

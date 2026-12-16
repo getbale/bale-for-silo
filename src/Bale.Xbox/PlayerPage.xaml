@@ -334,13 +334,13 @@
         <!-- TVPlayerInfoHUD.swift AudioPane / SubtitlesPane: every track as a row, the playing one checked; Select switches. -->
         <StackPanel x:Name="AudioPane" Visibility="Collapsed" Spacing="6">
           <TextBlock x:Name="AudioTracksHeader" Text="TRACKS" Style="{StaticResource SkylinePlayerEyebrowStyle}" />
-          <ScrollViewer MaxHeight="250" VerticalScrollBarVisibility="Hidden" IsTabStop="False">
+          <ScrollViewer x:Name="AudioOptionsScroll" MaxHeight="250" VerticalScrollBarVisibility="Hidden" IsTabStop="False">
             <StackPanel x:Name="AudioRows" Spacing="2" />
           </ScrollViewer>
         </StackPanel>
         <StackPanel x:Name="SubtitlesPane" Visibility="Collapsed" Spacing="6">
           <TextBlock x:Name="SubtitleTracksHeader" Text="TRACKS" Style="{StaticResource SkylinePlayerEyebrowStyle}" />
-          <ScrollViewer MaxHeight="250" VerticalScrollBarVisibility="Hidden" IsTabStop="False">
+          <ScrollViewer x:Name="SubtitleOptionsScroll" MaxHeight="250" VerticalScrollBarVisibility="Hidden" IsTabStop="False">
             <StackPanel x:Name="SubtitleRows" Spacing="2" />
           </ScrollViewer>
         </StackPanel>

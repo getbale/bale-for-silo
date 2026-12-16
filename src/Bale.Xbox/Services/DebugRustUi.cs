@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 38;
+    private const uint ExpectedAbi = 39;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -67,6 +67,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_focus(ulong handle, int button);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_menu(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_overlay(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_options(ulong handle, nint container, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_pictures_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
@@ -307,6 +308,27 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     {
         var bytes = Encoding.UTF8.GetBytes(json);
         fixed (byte* text = bytes) Check("player overlay", bale_ui_player_overlay(_handle, text, (nuint)bytes.Length));
+    }
+
+    /// <summary>Draws a measured Options card in its composition host. Null JSON closes it.</summary>
+    internal bool PlayerOptions(string? json, Windows.UI.Composition.ContainerVisual? container = null)
+    {
+        nint nativeContainer = 0;
+        try
+        {
+            if (container is not null) nativeContainer = WinRT.MarshalInspectable<object>.FromManaged(container);
+            byte[] bytes = json is null ? [] : Encoding.UTF8.GetBytes(json);
+            fixed (byte* text = bytes)
+            {
+                var hr = bale_ui_player_options(_handle, nativeContainer, text, (nuint)bytes.Length);
+                Check("player options", hr);
+                return hr == 0;
+            }
+        }
+        finally
+        {
+            if (nativeContainer != 0) Marshal.Release(nativeContainer);
+        }
     }
 
     internal void FocusPlayer(int button) => Check("player focus", bale_ui_player_focus(_handle, button));

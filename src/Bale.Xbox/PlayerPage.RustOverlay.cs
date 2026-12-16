@@ -171,7 +171,8 @@ public sealed partial class PlayerPage
 
     private abstract record Piece;
     private sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
-    private sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered) : Piece;
+    private sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered,
+        bool Right = false, string? SystemFont = null, double Spacing = 0) : Piece;
     private sealed record FillP(Rect Rect, double Radius, uint Color, Fill Fill) : Piece;
 
     /// <summary>
@@ -180,9 +181,9 @@ public sealed partial class PlayerPage
     /// Rust hid (its own opacity counts as 1).
     /// </summary>
     private static void Snapshot(FrameworkElement element, UIElement host, List<Piece> into, UIElement hidden,
-        Dictionary<FrameworkElement, Fill>? fills, double opacity = 1)
+        Dictionary<FrameworkElement, Fill>? fills, double opacity = 1, bool options = false, UIElement? excluded = null)
     {
-        if (element.Visibility != Visibility.Visible) return;
+        if (element.Visibility != Visibility.Visible || ReferenceEquals(element, excluded)) return;
         opacity *= ReferenceEquals(element, hidden) ? 1 : element.Opacity;
         if (opacity <= 0) return;
         // Before the size check: a fill XAML has at 0 wide still has its place.
@@ -211,6 +212,14 @@ public sealed partial class PlayerPage
                 // Inter's own line (ascent and descent) where the style sets none.
                 var line = (text.LineHeight > 0 ? text.LineHeight : text.FontSize * 1.21) * scale;
                 var bounds = Bounds(text, host);
+                if (options)
+                {
+                    var lines = text.TextWrapping == TextWrapping.NoWrap ? 1 : Math.Max(1, text.MaxLines);
+                    into.Add(new TextP(bounds, text.Text, text.FontWeight.Weight, size, line, Argb(text.Foreground, opacity),
+                        lines, text.TextAlignment == TextAlignment.Center, text.TextAlignment == TextAlignment.Right,
+                        SystemFont(text.FontFamily), text.CharacterSpacing * size / 1000));
+                    return;
+                }
                 // Its box is from the last layout, which may be older than its text (a countdown that changed this
                 // tick): left-aligned text may run to its parent's right edge.
                 if (text.TextAlignment != TextAlignment.Center && VisualTreeHelper.GetParent(text) is FrameworkElement parent
@@ -222,11 +231,35 @@ public sealed partial class PlayerPage
                 into.Add(new TextP(bounds, text.Text, text.FontWeight.Weight, size, line, Argb(text.Foreground, opacity),
                     Math.Max(1, (int)Math.Round(bounds.Height / line)), text.TextAlignment == TextAlignment.Center));
                 return;
+            case ContentPresenter { Content: string label } presenter
+                when options && VisualTreeHelper.GetChildrenCount(presenter) == 0:
+                var labelRect = Bounds(presenter, host);
+                var labelScale = DrawnScale(presenter, host);
+                var labelSize = presenter.FontSize * labelScale;
+                var labelLine = labelSize * 1.21;
+                labelRect.Y += (labelRect.Height - labelLine) / 2;
+                labelRect.X += presenter.Padding.Left * labelScale;
+                labelRect.Width -= (presenter.Padding.Left + presenter.Padding.Right) * labelScale;
+                into.Add(new TextP(labelRect, label, presenter.FontWeight.Weight, labelSize, labelLine,
+                    Argb(presenter.Foreground, opacity), 1, false, SystemFont: SystemFont(presenter.FontFamily)));
+                return;
+            case FontIcon icon when options:
+                var iconRect = Bounds(icon, host);
+                into.Add(new TextP(iconRect, icon.Glyph, icon.FontWeight.Weight, icon.FontSize * DrawnScale(icon, host),
+                    iconRect.Height, Argb(icon.Foreground, opacity), 1, true, SystemFont: SystemFont(icon.FontFamily)));
+                return;
         }
         var count = VisualTreeHelper.GetChildrenCount(element);
         for (var i = 0; i < count; i++)
             if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-                Snapshot(child, host, into, hidden, fills, opacity);
+                Snapshot(child, host, into, hidden, fills, opacity, options, excluded);
+    }
+
+    private static string? SystemFont(FontFamily? font)
+    {
+        var family = font?.Source;
+        if (family?.Contains("InterVariable.ttf", StringComparison.OrdinalIgnoreCase) == true) return null;
+        return string.IsNullOrEmpty(family) || family == "XamlAutoFontFamily" ? "Segoe UI" : family;
     }
 
     private static BoxP BoxPiece(Rect rect, double radius, Brush? fill, Brush? border, double borderWidth, double opacity) =>
@@ -255,51 +288,58 @@ public sealed partial class PlayerPage
             json.WriteStartObject();
             json.WriteStartArray("parts");
             foreach (var part in parts)
-            {
-                json.WriteStartArray();
-                foreach (var piece in part ?? [])
-                {
-                    json.WriteStartObject();
-                    switch (piece)
-                    {
-                        case BoxP box:
-                            json.WriteString("kind", "box");
-                            WriteRect(json, box.Rect);
-                            json.WriteNumber("radius", Math.Round(box.Radius, 2));
-                            json.WriteNumber("fill", box.Fill);
-                            json.WriteNumber("border", box.Border);
-                            json.WriteNumber("border_width", Math.Round(box.BorderWidth, 2));
-                            break;
-                        case TextP text:
-                            json.WriteString("kind", "text");
-                            WriteRect(json, text.Rect);
-                            json.WriteString("text", text.Text);
-                            json.WriteNumber("weight", text.Weight);
-                            json.WriteNumber("size", Math.Round(text.Size, 2));
-                            json.WriteNumber("line", Math.Round(text.Line, 2));
-                            json.WriteNumber("color", text.Color);
-                            json.WriteNumber("lines", text.Lines);
-                            json.WriteBoolean("centered", text.Centered);
-                            break;
-                        case FillP fill:
-                            json.WriteString("kind", "fill");
-                            WriteRect(json, fill.Rect);
-                            json.WriteNumber("radius", Math.Round(fill.Radius, 2));
-                            json.WriteNumber("color", fill.Color);
-                            json.WriteBoolean("grow", fill.Fill.Grow);
-                            json.WriteNumber("from", Math.Round(fill.Fill.From, 4));
-                            json.WriteNumber("to", fill.Fill.To);
-                            json.WriteNumber("ms", Math.Round(fill.Fill.Ms));
-                            break;
-                    }
-                    json.WriteEndObject();
-                }
-                json.WriteEndArray();
-            }
+                WritePieces(json, part);
             json.WriteEndArray();
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void WritePieces(Utf8JsonWriter json, List<Piece>? pieces, string? name = null)
+    {
+        if (name is null) json.WriteStartArray();
+        else json.WriteStartArray(name);
+        foreach (var piece in pieces ?? [])
+        {
+            json.WriteStartObject();
+            switch (piece)
+            {
+                case BoxP box:
+                    json.WriteString("kind", "box");
+                    WriteRect(json, box.Rect);
+                    json.WriteNumber("radius", Math.Round(box.Radius, 2));
+                    json.WriteNumber("fill", box.Fill);
+                    json.WriteNumber("border", box.Border);
+                    json.WriteNumber("border_width", Math.Round(box.BorderWidth, 2));
+                    break;
+                case TextP text:
+                    json.WriteString("kind", "text");
+                    WriteRect(json, text.Rect);
+                    json.WriteString("text", text.Text);
+                    json.WriteNumber("weight", text.Weight);
+                    json.WriteNumber("size", Math.Round(text.Size, 2));
+                    json.WriteNumber("line", Math.Round(text.Line, 2));
+                    json.WriteNumber("color", text.Color);
+                    json.WriteNumber("lines", text.Lines);
+                    json.WriteBoolean("centered", text.Centered);
+                    if (text.Right) json.WriteBoolean("right", true);
+                    if (text.SystemFont is not null) json.WriteString("system_font", text.SystemFont);
+                    if (text.Spacing != 0) json.WriteNumber("spacing", Math.Round(text.Spacing, 2));
+                    break;
+                case FillP fill:
+                    json.WriteString("kind", "fill");
+                    WriteRect(json, fill.Rect);
+                    json.WriteNumber("radius", Math.Round(fill.Radius, 2));
+                    json.WriteNumber("color", fill.Color);
+                    json.WriteBoolean("grow", fill.Fill.Grow);
+                    json.WriteNumber("from", Math.Round(fill.Fill.From, 4));
+                    json.WriteNumber("to", fill.Fill.To);
+                    json.WriteNumber("ms", Math.Round(fill.Fill.Ms));
+                    break;
+            }
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
     }
 
     private static void WriteRect(Utf8JsonWriter json, Rect rect)

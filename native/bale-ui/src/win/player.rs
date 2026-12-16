@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use windows::UI::Composition::{Compositor, ContainerVisual, SpriteVisual};
 use windows_core::Result;
-use windows_numerics::Vector2;
+use windows_numerics::{Vector2, Vector3};
 
 use super::gfx::{Drawn, Graphics, point};
 use super::overlay::{Part as OverlayPart, Piece};
@@ -204,6 +204,78 @@ fn glyph_svg(glyph: &str, color: u32) -> String {
     )
 }
 
+/// XAML owns the active tab, row focus and ScrollViewer. These are its measured drawing bounds.
+pub struct OptionsCard {
+    pub tab: String,
+    pub focused_row: Option<usize>,
+    pub viewport: Option<[f32; 4]>,
+    pub scroll: f32,
+    pub scale: f32,
+    pub chrome: Vec<Piece>,
+    pub rows: Vec<Piece>,
+}
+
+struct OptionsView {
+    root: ContainerVisual,
+    chrome: OverlayPart,
+    viewport: ContainerVisual,
+    scroll_content: ContainerVisual,
+    rows: OverlayPart,
+    tab: String,
+    focused_row: Option<usize>,
+    scroll: f32,
+    bounds: Option<[f32; 4]>,
+    scale: f32,
+}
+
+impl OptionsView {
+    fn new(gfx: &Graphics, root: &ContainerVisual) -> Result<Self> {
+        let chrome = OverlayPart::new(gfx, root)?;
+        let viewport = gfx.compositor.CreateContainerVisual()?;
+        viewport.SetClip(&gfx.compositor.CreateInsetClip()?)?;
+        root.Children()?.InsertAtTop(&viewport)?;
+        let scroll_content = gfx.compositor.CreateContainerVisual()?;
+        viewport.Children()?.InsertAtTop(&scroll_content)?;
+        let rows = OverlayPart::new(gfx, &scroll_content)?;
+        Ok(Self {
+            root: root.clone(),
+            chrome,
+            viewport,
+            scroll_content,
+            rows,
+            tab: String::new(),
+            focused_row: None,
+            scroll: 0.0,
+            bounds: None,
+            scale: 1.0,
+        })
+    }
+
+    fn position(&self) -> Result<()> {
+        let scale = self.scale;
+        self.viewport.SetIsVisible(self.bounds.is_some())?;
+        if let Some([x, y, w, h]) = self.bounds {
+            self.viewport
+                .SetOffset(point((x * scale).round(), (y * scale).round()))?;
+            self.viewport.SetSize(Vector2 {
+                X: (w * scale).round(),
+                Y: (h * scale).round(),
+            })?;
+            self.scroll_content
+                .SetOffset(point(0.0, -(self.scroll * scale).round()))?;
+        }
+        Ok(())
+    }
+
+    fn redraw(&mut self, gfx: &Graphics) -> Result<()> {
+        for part in [&mut self.chrome, &mut self.rows] {
+            let pieces = part.reset()?;
+            part.set(gfx, pieces, self.scale)?;
+        }
+        self.position()
+    }
+}
+
 pub struct PlayerView {
     gfx: Graphics,
     ui: UiThread,
@@ -225,6 +297,7 @@ pub struct PlayerView {
     button_rects: Vec<[f32; 4]>,
     /// Over the controls, shown whether or not they are: the skip pill, the buffering pill and the Up Next card.
     overlay: Vec<OverlayPart>,
+    options: Option<OptionsView>,
 }
 
 impl PlayerView {
@@ -264,6 +337,7 @@ impl PlayerView {
             menu: None,
             button_rects: Vec::new(),
             overlay,
+            options: None,
         })
     }
 
@@ -279,6 +353,47 @@ impl PlayerView {
 
     pub fn overlay_shown(&self) -> bool {
         self.overlay.iter().any(|part| !part.is_empty())
+    }
+
+    pub fn set_options(
+        &mut self,
+        root: Option<ContainerVisual>,
+        card: Option<OptionsCard>,
+    ) -> Result<()> {
+        let Some(card) = card else {
+            self.options = None;
+            return Ok(());
+        };
+        if let Some(root) = root {
+            root.Children()?.RemoveAll()?;
+            self.options = Some(OptionsView::new(&self.gfx, &root)?);
+        }
+        let options = self
+            .options
+            .as_mut()
+            .ok_or_else(windows_core::Error::empty)?;
+        if card.scale != options.scale {
+            options.root.SetScale(Vector3 {
+                X: 1.0 / card.scale,
+                Y: 1.0 / card.scale,
+                Z: 1.0,
+            })?;
+            options.chrome.reset()?;
+            options.rows.reset()?;
+            options.scale = card.scale;
+        }
+        options.chrome.set(&self.gfx, card.chrome, card.scale)?;
+        options.rows.set(&self.gfx, card.rows, card.scale)?;
+        options.tab = card.tab;
+        options.focused_row = card.focused_row;
+        options.bounds = card.viewport;
+        options.scroll = card.scroll;
+        options.position()
+    }
+
+    pub fn options_stats(&self) -> Option<(&str, Option<usize>, f32)> {
+        let options = self.options.as_ref()?;
+        Some((&options.tab, options.focused_row, options.scroll))
     }
 
     fn send(&self, event: Event) {
@@ -537,6 +652,9 @@ impl PlayerView {
         for part in &mut self.overlay {
             let pieces = part.reset()?;
             part.set(&self.gfx, pieces, scale)?;
+        }
+        if let Some(options) = &mut self.options {
+            options.redraw(&self.gfx)?;
         }
         self.redraw()
     }

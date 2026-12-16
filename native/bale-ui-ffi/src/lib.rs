@@ -101,6 +101,9 @@
 //! `bale_ui_signin_choice` and `bale_ui_signin_choice_close`. Its choice events are 6 (chosen) and 7 (focus),
 //! with the option index in the first argument. Choice JSON may supply a `checks` array of checked indices.
 //!
+//! ABI 39: `bale_ui_player_options` draws the Options card from XAML's measured boxes, text and scroll viewport.
+//! The player's stats include `options_open` and, when open, `options` with its `tab`, `focused_row` and `scroll_epx`.
+//!
 //! ## The landing pages (ABI 5)
 //!
 //! Home, a library's Recommended and For You (ui-pages.md B.1): the hero over rows of rails, under the host's top bar.

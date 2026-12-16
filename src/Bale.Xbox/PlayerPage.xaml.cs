@@ -426,6 +426,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
 #if DEBUG_SERVER
         // The pills and Up Next as XAML has them now, drawn by Rust under rust-player.
         UpdateRustOverlay();
+        UpdateRustOptionsMode();
 #endif
         if (_recording || _seeking) return;
         _recording = true;

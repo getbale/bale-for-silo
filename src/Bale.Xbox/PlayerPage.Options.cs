@@ -50,13 +50,17 @@ public sealed partial class PlayerPage
         try
         {
             if (!_active || _leaving || _attempt is not { Plan: { } plan } attempt) return;
+#if DEBUG_SERVER
+            // Keep the Rust controls host eligible until Info takes focus from it.
+            var handOffFromRust = _controls.Visible && _rustControlsHost is { FocusState: not FocusState.Unfocused };
+#endif
             if (_controls.Visible)
             {
                 _scrub.Cancel();
                 _controls.Hide();
                 TransportControls.Visibility = Visibility.Collapsed;
 #if DEBUG_SERVER
-                RustControlsHidden();
+                if (!handOffFromRust) RustControlsHidden();
 #endif
                 UpdateBufferingLook();
             }
@@ -74,21 +78,44 @@ public sealed partial class PlayerPage
             UpdateAutoPlayRow();
             ShowOptionsTab(PlaybackOptionsTab.Info);
             OptionsPanel.Visibility = Visibility.Visible;
-            FocusRetry.Until(InfoTab, () => !OptionsOpen || InfoTab.Focus(FocusState.Keyboard));
+            FocusRetry.Until(InfoTab, () =>
+            {
+                if (!OptionsOpen) return true;
+                if (!InfoTab.Focus(FocusState.Keyboard)) return false;
+#if DEBUG_SERVER
+                if (handOffFromRust) RustControlsHidden();
+#endif
+                return true;
+            });
+#if DEBUG_SERVER
+            UpdateRustOptionsMode();
+#endif
         }
         catch (Exception ex) { LogFailure("options", ex); }
     }
 
     private void CloseOptions()
     {
-        OptionsPanel.Visibility = Visibility.Collapsed;
-        if (_optionsFromButton && _active && !_leaving)
+        var returnToButton = _optionsFromButton && _active && !_leaving;
+        _optionsFromButton = false;
+#if DEBUG_SERVER
+        if (_rustOptionsContainer is not null || DebugRustPlayer.Enabled)
         {
-            _optionsFromButton = false;
+            // The invisible XAML panel still owns focus. Move focus off it before collapsing it.
+            if (returnToButton) ShowControls(OptionsButton);
+            if (!returnToButton || SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, OptionsPanel))
+                Focus(FocusState.Programmatic);
+            OptionsPanel.Visibility = Visibility.Collapsed;
+            UpdateRustOptionsMode();
+            return;
+        }
+#endif
+        OptionsPanel.Visibility = Visibility.Collapsed;
+        if (returnToButton)
+        {
             ShowControls(OptionsButton);
             if (_controls.Visible) return;
         }
-        _optionsFromButton = false;
         Focus(FocusState.Programmatic);
     }
 
@@ -419,6 +446,9 @@ public sealed partial class PlayerPage
         _subtitleRows = subtitles;
         Mark(AudioRows, audio);
         Mark(SubtitleRows, subtitles);
+#if DEBUG_SERVER
+        QueueRustOptions();
+#endif
 
         static bool SameTracks(IReadOnlyList<PlaybackTrackRow> a, IReadOnlyList<PlaybackTrackRow> b) =>
             a.Select(row => row.TrackIndex).SequenceEqual(b.Select(row => row.TrackIndex));
@@ -429,7 +459,13 @@ public sealed partial class PlayerPage
         }
     }
 
-    private void UpdateAutoPlayRow() => AutoPlayRowValue.Text = _upNext.AutoPlay ? "On" : "Off";
+    private void UpdateAutoPlayRow()
+    {
+        AutoPlayRowValue.Text = _upNext.AutoPlay ? "On" : "Off";
+#if DEBUG_SERVER
+        QueueRustOptions();
+#endif
+    }
 
     /// <summary>TvPlayerHud.kt "Auto-play next": flips the setting for this device and the card on screen.</summary>
     private async void OnAutoPlayRowClick(object sender, RoutedEventArgs e)
