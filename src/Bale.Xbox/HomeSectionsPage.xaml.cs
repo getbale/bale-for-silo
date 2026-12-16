@@ -79,7 +79,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 #if DEBUG_SERVER
         ResetPrompt.Dismissing += () =>
         {
-            if (ResetPrompt.RustShown) FocusPill(_optionsPill);
+            if (!ResetPrompt.RustShown) return;
+            Control target = _rust is { IsOpen: true } && _rustHost is { } host ? host : _optionsPill;
+            target.Focus(FocusState.Programmatic);
         };
 #endif
         ResetPrompt.Dismissed += () => FocusPill(_optionsPill);
