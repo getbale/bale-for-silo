@@ -31,6 +31,9 @@
 //! ABI 42 adds the synopsis reader payload to `bale_ui_dialog_set`.
 //! ABI 43 adds `bale_ui_calendar_picker`: a drawing-only picker in a separate container over the shell.
 //! Calendar stats report its level, zone and focused entry while it is open.
+//! ABI 44 adds Request Detail to the Detail page's JSON: the action kinds `request`, `requesting`, `request-again`,
+//! `open`, `status` (unfocusable, with `icon` `clock`, `download` or `info`), `cancel` and `follow` (`on`), and the hero's
+//! `alert`.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!

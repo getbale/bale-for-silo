@@ -45,6 +45,24 @@ pub enum ActionKind {
         on: bool,
     },
     More,
+    /// Request Detail (ui-pages B.2 item 11): Request, white and labelled.
+    Request,
+    /// Request while it sends: the same white button, "Requesting…"; it takes no input.
+    Requesting,
+    /// Request after an ended request.
+    RequestAgain,
+    /// Open in Library: the title's Detail page.
+    OpenInLibrary,
+    /// A request in progress: the status pill, icon and long label in the rest fill. Information: it takes no focus.
+    Status {
+        icon: Icon,
+    },
+    /// Cancel request: rest fill, always labelled.
+    Cancel,
+    /// Notify me when available / Stop notifying me (`on`): rest fill, always labelled.
+    Follow {
+        on: bool,
+    },
 }
 
 impl ActionKind {
@@ -55,19 +73,62 @@ impl ActionKind {
             Self::Trailer => "trailer",
             Self::Watchlist { .. } => "watchlist",
             Self::More => "more",
+            Self::Request => "request",
+            Self::Requesting => "requesting",
+            Self::RequestAgain => "request-again",
+            Self::OpenInLibrary => "open",
+            Self::Status { .. } => "status",
+            Self::Cancel => "cancel",
+            Self::Follow { .. } => "follow",
         }
     }
 
     fn icon(self) -> Icon {
         match self {
             Self::Play => Icon::Play,
-            Self::Restart => Icon::RotateCcw,
+            Self::Restart | Self::RequestAgain => Icon::RotateCcw,
             Self::Trailer => Icon::SquarePlay,
-            Self::Watchlist { on: false } => Icon::Plus,
+            Self::Watchlist { on: false } | Self::Request | Self::Requesting => Icon::Plus,
             Self::Watchlist { on: true } => Icon::Check,
             Self::More => Icon::Ellipsis,
+            Self::OpenInLibrary => Icon::Film,
+            Self::Status { icon } => icon,
+            Self::Cancel => Icon::X,
+            Self::Follow { on: false } => Icon::Bell,
+            Self::Follow { on: true } => Icon::BellOff,
         }
     }
+
+    /// The white, labelled first place (Play, and Request Detail's actions).
+    pub fn white(self) -> bool {
+        matches!(
+            self,
+            Self::Play
+                | Self::Request
+                | Self::Requesting
+                | Self::RequestAgain
+                | Self::OpenInLibrary
+        )
+    }
+
+    /// Labelled at rest, not a circle (ui-pages B.2 item 11: Request Detail's actions always read).
+    pub fn labelled(self) -> bool {
+        self.white()
+            || matches!(
+                self,
+                Self::Status { .. } | Self::Cancel | Self::Follow { .. }
+            )
+    }
+
+    /// Takes focus (the status pill does not).
+    pub fn focusable(self) -> bool {
+        !matches!(self, Self::Status { .. })
+    }
+}
+
+/// How many actions at the row's start take no focus (the status pill): the model's action `i` is the row's `i + lead`.
+pub fn lead(actions: &[ActionItem]) -> usize {
+    actions.iter().take_while(|a| !a.kind.focusable()).count()
 }
 
 /// One button of the action row (B.1 "Action row").
@@ -114,8 +175,8 @@ pub enum Event {
     Synopsis,
     /// The pictures wanted now, nearest first.
     WantPictures(Vec<String>),
-    /// Focus moved: `first` -2 the synopsis, -1 action `second`, -3 the state's button, -4 season tab `second`, else
-    /// card (first, second).
+    /// Focus moved: `first` -2 the synopsis, -1 action `second`, -3 the state's button, -4 season tab `second`, -5
+    /// nothing on the page takes focus (the host's back bar does), else card (first, second).
     Focus {
         first: i32,
         second: i32,
@@ -448,7 +509,13 @@ impl DetailView {
             Move::Moved => self.refresh(true)?,
             Move::Synopsis => self.send(Event::Synopsis),
             Move::Action(index) => {
-                if let Some(item) = self.page.actions.get(index) {
+                let index = index + lead(&self.page.actions);
+                if let Some(item) = self
+                    .page
+                    .actions
+                    .get(index)
+                    .filter(|item| item.kind != ActionKind::Requesting)
+                {
                     self.send(Event::Action {
                         index,
                         kind: item.kind.name(),
@@ -482,7 +549,8 @@ impl DetailView {
     pub fn set_page(&mut self, page: Page, focus: Option<(usize, usize)>) -> Result<()> {
         let layout = Layout::new(XBOX);
         self.model.set_synopsis(!page.hero.synopsis.is_empty());
-        self.model.set_actions(page.actions.len());
+        self.model
+            .set_actions(page.actions.len() - lead(&page.actions));
         let sections: Vec<ModelSection> = page
             .sections
             .iter()
@@ -514,6 +582,7 @@ impl DetailView {
         if let Some((section, column)) = focus {
             self.model.focus_card(section, column);
         }
+        self.model.settle();
         let first = self.state != State::Content;
         let hero_changed = first || self.page.hero != page.hero;
         self.retain_sections(&page)?;
@@ -537,7 +606,8 @@ impl DetailView {
             return Ok(());
         }
         self.model.set_synopsis(!hero.synopsis.is_empty());
-        self.model.set_actions(actions.len());
+        self.model.set_actions(actions.len() - lead(&actions));
+        self.model.settle();
         let text_changed = hero != self.page.hero;
         self.page.hero = hero;
         self.page.actions = actions;
@@ -578,7 +648,11 @@ impl DetailView {
         self.request_pictures()
     }
 
+    /// Focus on action `index` of the row (the status pill takes none).
     pub fn focus_action(&mut self, index: usize) -> Result<()> {
+        let Some(index) = index.checked_sub(lead(&self.page.actions)) else {
+            return Ok(());
+        };
         if self.model.focus_action(index) {
             self.refresh(false)?;
         }
@@ -654,7 +728,7 @@ impl DetailView {
             }
             .to_owned(),
             zone: format!("{:?}", self.model.zone()).to_lowercase(),
-            action: self.model.action(),
+            action: self.model.action() + lead(&self.page.actions),
             section: self.model.row(),
             column: self.model.card().map_or(0, |c| c.1),
             sections: self.page.sections.len(),
@@ -1046,7 +1120,8 @@ impl DetailView {
         children.RemoveAll()?;
         scene.action_views.clear();
         scene.action_ring = None;
-        let expanded = self.model.expanded();
+        let first = lead(&self.page.actions);
+        let expanded = self.model.expanded().map(|index| index + first);
         let focused = expanded.filter(|_| self.active);
         let (h, icon_side, pad, gap) = (
             px(layout.button_height),
@@ -1059,7 +1134,8 @@ impl DetailView {
         let mut x = px(layout.content_left);
         for (index, item) in self.page.actions.iter().enumerate() {
             let play = item.kind == ActionKind::Play;
-            let ink = if play {
+            let (white, labelled) = (item.kind.white(), item.kind.labelled());
+            let ink = if white {
                 color::FILL_FOCUSED_TEXT
             } else {
                 color::PRIMARY
@@ -1068,7 +1144,7 @@ impl DetailView {
             let label_text = |text, color, font| {
                 one_line(text, font, layout.body.size * scale, h, color, max_width)
             };
-            let show_label = play || (expanded == Some(index) && item.kind != ActionKind::More);
+            let show_label = labelled || (expanded == Some(index) && item.kind != ActionKind::More);
             let label = show_label
                 .then(|| gfx.text(&label_text(&item.label, ink, Font::Semibold)))
                 .transpose()?;
@@ -1084,7 +1160,7 @@ impl DetailView {
             let ink_width =
                 |d: &Drawn| -> Result<f32> { Ok(d.visual.Size()?.X - 2.0 * d.inset as f32) };
             // Play: its padding, icon, label (and time left); an expanded action: the icon at the circle's own inset.
-            let inset = if play {
+            let inset = if labelled {
                 pad
             } else {
                 ((h - icon_side) / 2.0).round()
@@ -1104,7 +1180,7 @@ impl DetailView {
             let button = gfx.compositor.CreateContainerVisual()?;
             button.SetOffset(point(x, top))?;
             button.SetClip(&gfx.rounded_clip(width, h, h / 2.0)?)?;
-            let fill = if play {
+            let fill = if white {
                 color::FILL_FOCUSED
             } else {
                 color::FILL_REST
@@ -1403,8 +1479,8 @@ impl DetailView {
             (State::Error { button, .. }, _) => ((-3, 0), button.clone()),
             (State::Loading, _) => return,
             (State::Content, Zone::Synopsis) => ((-2, 0), self.page.hero.synopsis.clone()),
-            (State::Content, Zone::Actions) => {
-                let index = self.model.action();
+            (State::Content, Zone::Actions) if self.model.actions() > 0 => {
+                let index = self.model.action() + lead(&self.page.actions);
                 let name = self
                     .page
                     .actions
@@ -1427,6 +1503,8 @@ impl DetailView {
                 }
                 None => return,
             },
+            // Nothing on the page takes focus (a status pill alone, no synopsis, no rail): the host's back bar.
+            (State::Content, Zone::Actions) => ((-5, 0), String::new()),
         };
         if self.told != Some(focus) {
             self.told = Some(focus);

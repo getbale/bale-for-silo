@@ -338,6 +338,8 @@ pub mod color {
     pub const PRIMARY: u32 = 0xFFFF_FFFF;
     pub const SECONDARY: u32 = 0xFFD6_D6D6;
     pub const QUATERNARY: u32 = 0xFF8A_8E96;
+    /// §2.2 Destructive on a dark surface (a failed action's message).
+    pub const DESTRUCTIVE: u32 = 0xFFFF_6B78;
     pub const PANEL: u32 = 0xFF1C_1E23;
     pub const BAR_PILL: u32 = 0xFF2A_2C31;
     /// The accent until the host gives the viewer's (Settings › Appearance › Accent colour, or high contrast's

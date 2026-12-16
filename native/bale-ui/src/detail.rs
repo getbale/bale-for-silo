@@ -188,6 +188,19 @@ impl Detail {
         self.zone
     }
 
+    /// Focus on the actions with none of them left (PM-Req-1, PM-Req-3: a status pill alone) goes to the first section
+    /// with cards, else the synopsis; it stays when there is neither (the host's back bar takes it).
+    pub fn settle(&mut self) {
+        if self.zone != Zone::Actions || self.actions > 0 {
+            return;
+        }
+        if let Some(row) = self.next_with_cards(0, 1) {
+            self.enter(row, true);
+        } else if self.synopsis {
+            self.zone = Zone::Synopsis;
+        }
+    }
+
     /// The focused action, or the one focus comes back to.
     pub fn action(&self) -> usize {
         self.action
@@ -327,6 +340,11 @@ impl Detail {
             (Zone::Synopsis, Select) => Move::Synopsis,
             (Zone::Synopsis, Up) => Move::LeaveUp,
             (Zone::Synopsis, Down) if self.actions > 0 => self.go(Zone::Actions),
+            // No focusable action (Request Detail's status pill alone, PM-Req-2): the rail.
+            (Zone::Synopsis, Down) => match self.next_with_cards(0, 1) {
+                Some(row) => self.enter(row, true),
+                None => Move::Nothing,
+            },
             (Zone::Actions, Left) if self.action > 0 => {
                 self.action -= 1;
                 Move::Moved
@@ -672,5 +690,37 @@ mod tests {
         assert_eq!(page.card(), Some((0, 2)));
         assert!(page.focus_action(3));
         assert_eq!(page.expanded(), Some(3));
+    }
+
+    /// PM-Req-1/3: a status pill alone (no focusable action) puts focus on the rail, else the synopsis; Up from the
+    /// rail goes to the synopsis and Down from it back to the rail. An action that comes back takes focus again only
+    /// when the host puts it there.
+    #[test]
+    fn request_detail_without_actions_enters_on_the_rail() {
+        let mut page = Detail::new(198.5, 242.0);
+        page.set_synopsis(true);
+        page.set_actions(1);
+        page.set_sections(&[section(12, 168.0)]);
+        page.settle();
+        assert_eq!(page.expanded(), Some(0));
+        // Request answered: the pill alone.
+        page.set_actions(0);
+        page.settle();
+        assert_eq!(page.card(), Some((0, 0)));
+        assert_eq!(page.apply(Up), Move::Moved);
+        assert_eq!(page.zone(), Zone::Synopsis);
+        assert_eq!(page.apply(Down), Move::Moved);
+        assert_eq!(page.card(), Some((0, 0)));
+
+        let mut bare = Detail::new(198.5, 242.0);
+        bare.set_synopsis(true);
+        bare.set_sections(&[]);
+        bare.settle();
+        assert_eq!(bare.zone(), Zone::Synopsis);
+        assert_eq!(bare.apply(Down), Move::Nothing);
+
+        let mut nothing = Detail::new(198.5, 242.0);
+        nothing.settle();
+        assert_eq!((nothing.zone(), nothing.expanded()), (Zone::Actions, None));
     }
 }
