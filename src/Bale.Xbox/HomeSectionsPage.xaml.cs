@@ -76,6 +76,12 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         InitializeComponent();
         Loaded += (_, _) => RestoreFocus();
         ResetPrompt.Confirmed += () => _ = ResetAsync();
+#if DEBUG_SERVER
+        ResetPrompt.Dismissing += () =>
+        {
+            if (ResetPrompt.RustShown) FocusPill(_optionsPill);
+        };
+#endif
         ResetPrompt.Dismissed += () => FocusPill(_optionsPill);
     }
 
@@ -423,6 +429,9 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             // TVHomeCustomizeOverlay: the reset confirms first (home.customize.resetConfirm*).
             ResetPrompt.Show("Reset to Server Default?",
                 "This restores the server’s default rows and order for your profile.", "Reset Layout");
+#if DEBUG_SERVER
+            SendRust();
+#endif
         }, Destructive: true) }, Mode.Options);
     }
 
@@ -631,8 +640,8 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     private async Task ResetAsync()
     {
         if (_client is not { } client || _mode != Mode.Rest) return;
-        SetMode(Mode.Busy);
         _hint.Text = "Resetting…";
+        SetMode(Mode.Busy);
         try
         {
             await client.HomeSections.ResetAsync();

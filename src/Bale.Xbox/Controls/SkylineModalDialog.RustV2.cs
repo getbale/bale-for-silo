@@ -31,7 +31,7 @@ public sealed partial class SkylineModalDialog
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    private bool RustShown => _rust is { IsOpen: true };
+    internal bool RustShown => _rust is { IsOpen: true };
 
     /// <summary>A link dialog's body for the Rust dialog (LinkQrDialog sets it before showing): the QR code as SVG and
     /// the address, and the address's width as XAML wraps it (its widest line). A dialog with another body stays XAML.</summary>
