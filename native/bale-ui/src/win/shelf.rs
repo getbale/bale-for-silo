@@ -105,6 +105,9 @@ fn ink_width(drawn: &Drawn) -> Result<f32> {
     Ok(drawn.rect()?[2])
 }
 
+/// A Stats page dot that is not the current page: white 35 % (the approved render), so the white one stands out.
+const DOT_REST: u32 = 0x59FF_FFFF;
+
 fn tertiary() -> u32 {
     color::with_alpha(color::PRIMARY, color::TERTIARY_OPACITY)
 }
@@ -207,7 +210,8 @@ impl ShelfView {
             _ => 0.0,
         };
         let height = m.content_height(&shelf.content, title_block);
-        let (tab_top, content_top) = m.place(height, bar_top / scale);
+        let ring = matches!(shelf.content, Content::Chapters(_));
+        let (labels_top, content_top) = m.place(height, bar_top / scale, ring);
         let (left, right) = (px(m.left), px(m.right));
         self.fixed.Children()?.RemoveAll()?;
         let fixed = self.fixed.Children()?;
@@ -216,7 +220,7 @@ impl ShelfView {
         // The tab line: caption, capitals, tracked; the open tab white with a 1u underline, the others tertiary.
         let (caption, caption_line) = (m.caption_size * scale, px(m.caption_line));
         let tracking = title.tracking * caption;
-        let label_y = px(tab_top) + ((px(m.tab_height) - caption_line) / 2.0).round();
+        let label_y = px(labels_top);
         let mut x = left;
         for (i, name) in shelf.tabs.iter().enumerate() {
             let open = i == shelf.tab;
@@ -348,12 +352,12 @@ impl ShelfView {
                 let gap = px(m.s);
                 let dots_w = stats.pages as f32 * dot + stats.pages.saturating_sub(1) as f32 * gap;
                 let mut dx = right - dots_w;
-                let dot_y = px(tab_top) + ((px(m.tab_height) - dot) / 2.0).round();
+                let dot_y = label_y + ((caption_line - dot) / 2.0).round();
                 for page in 0..stats.pages {
                     let ink = if page == stats.page {
                         color::PRIMARY
                     } else {
-                        tertiary()
+                        DOT_REST
                     };
                     let disc = gfx.fill(ink, dot, dot)?;
                     disc.SetClip(&gfx.rounded_clip(dot, dot, dot / 2.0)?)?;
