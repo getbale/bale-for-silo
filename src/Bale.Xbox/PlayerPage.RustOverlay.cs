@@ -172,7 +172,7 @@ public sealed partial class PlayerPage
     private abstract record Piece;
     private sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
     private sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered,
-        bool Right = false, string? SystemFont = null, double Spacing = 0) : Piece;
+        bool Right = false, string? SystemFont = null, double Spacing = 0, bool FitsInXaml = false) : Piece;
     private sealed record FillP(Rect Rect, double Radius, uint Color, Fill Fill) : Piece;
 
     /// <summary>
@@ -217,7 +217,8 @@ public sealed partial class PlayerPage
                     var lines = text.TextWrapping == TextWrapping.NoWrap ? 1 : Math.Max(1, text.MaxLines);
                     into.Add(new TextP(bounds, text.Text, text.FontWeight.Weight, size, line, Argb(text.Foreground, opacity),
                         lines, text.TextAlignment == TextAlignment.Center, text.TextAlignment == TextAlignment.Right,
-                        SystemFont(text.FontFamily), text.CharacterSpacing * size / 1000));
+                        SystemFont(text.FontFamily), text.CharacterSpacing * size / 1000,
+                        FitsInXaml: lines == 1 && text.CharacterSpacing != 0 && !text.IsTextTrimmed));
                     return;
                 }
                 // Its box is from the last layout, which may be older than its text (a countdown that changed this
@@ -325,6 +326,7 @@ public sealed partial class PlayerPage
                     if (text.Right) json.WriteBoolean("right", true);
                     if (text.SystemFont is not null) json.WriteString("system_font", text.SystemFont);
                     if (text.Spacing != 0) json.WriteNumber("spacing", Math.Round(text.Spacing, 2));
+                    if (text.FitsInXaml) json.WriteBoolean("fits_in_xaml", true);
                     break;
                 case FillP fill:
                     json.WriteString("kind", "fill");

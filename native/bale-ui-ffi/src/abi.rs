@@ -97,7 +97,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 39;
+const ABI_VERSION: u32 = 40;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -4055,6 +4055,10 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             spacing: num("spacing"),
+            fits_in_xaml: v
+                .get("fits_in_xaml")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         },
         "fill" => OverlayPiece::Fill(OverlayFill {
             rect,
@@ -4119,7 +4123,7 @@ mod player_tests {
         let card = parse_player_options(
             r#"{"tab":"Subtitles","focused_row":9,"scale":2,"scroll":108,"rect":[133,95,694,250],
                 "chrome":[], "rows":[{"kind":"text","rect":[16,348,80,18],"text":"SDH",
-                    "right":true,"system_font":"Segoe UI","spacing":0.3}]}"#,
+                    "right":true,"system_font":"Segoe UI","spacing":0.3,"fits_in_xaml":true}]}"#,
         )
         .expect("options");
         assert_eq!(card.tab, "Subtitles");
@@ -4128,7 +4132,7 @@ mod player_tests {
         assert_eq!(card.scroll, 108.0);
         assert!(matches!(
             &card.rows[0],
-            OverlayPiece::Text { right: true, system_font: Some(family), spacing, .. }
+            OverlayPiece::Text { right: true, system_font: Some(family), spacing, fits_in_xaml: true, .. }
                 if family == "Segoe UI" && *spacing == 0.3
         ));
         assert!(

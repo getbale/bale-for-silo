@@ -119,18 +119,7 @@ impl TextEngine {
             let layout =
                 self.factory
                     .CreateTextLayout(&units, &format, text.max_width, max_height)?;
-            if text.spacing != 0.0 {
-                let all = DWRITE_TEXT_RANGE {
-                    startPosition: 0,
-                    length: units.len() as u32,
-                };
-                layout.cast::<IDWriteTextLayout1>()?.SetCharacterSpacing(
-                    0.0,
-                    text.spacing,
-                    0.0,
-                    all,
-                )?;
-            }
+            apply_spacing(&layout, units.len(), text.spacing)?;
             // Measured untrimmed (trimmed metrics report the cut width, so a cut line looked as if it fit): text
             // that fits gets no ellipsis, not even one a rounding of its last line's box would add to text ending in
             // its own "..."; text that is cut, by its lines or sideways, keeps the format's ellipsis.
@@ -175,6 +164,7 @@ impl TextEngine {
             let layout = self
                 .factory
                 .CreateTextLayout(&units, &format, WIDEST, text.line)?;
+            apply_spacing(&layout, units.len(), text.spacing)?;
             layout.GetMetrics(&mut metrics)?;
         }
         Ok(metrics.widthIncludingTrailingWhitespace)
@@ -309,6 +299,22 @@ impl TextEngine {
     }
 }
 
+fn apply_spacing(layout: &IDWriteTextLayout, length: usize, spacing: f32) -> Result<()> {
+    if spacing != 0.0 {
+        let range = DWRITE_TEXT_RANGE {
+            startPosition: 0,
+            length: length as u32,
+        };
+        // SAFETY: the range is the complete UTF-16 text of this layout.
+        unsafe {
+            layout
+                .cast::<IDWriteTextLayout1>()?
+                .SetCharacterSpacing(0.0, spacing, 0.0, range)?
+        };
+    }
+    Ok(())
+}
+
 fn load(factory: &IDWriteFactory5, path: &Path) -> Result<Family> {
     // SAFETY: the path string lives through the call; the rest are calls on live interfaces.
     unsafe {
@@ -375,5 +381,42 @@ fn load(factory: &IDWriteFactory5, path: &Path) -> Result<Family> {
             name,
             axes,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::Graphics::DirectWrite::DWRITE_TRIMMING_GRANULARITY_NONE;
+
+    #[test]
+    fn tracked_eyebrow_advance_leaves_room_for_the_whole_line() -> Result<()> {
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/Bale.Xbox/Assets/Fonts");
+        let engine = TextEngine::new(&fonts)?;
+        let size = 9.46 * 2.0;
+        let mut eyebrow = Text {
+            text: "TRACKS",
+            font: Font::Semibold,
+            size,
+            line: (size * 1.21_f32).round(),
+            color: u32::MAX,
+            max_width: WIDEST,
+            max_lines: 1,
+            spacing: 0.0,
+        };
+        let untracked = engine.advance(&eyebrow)?;
+        eyebrow.spacing = 0.14 * size;
+        let tracked = engine.advance(&eyebrow)?;
+        assert!(tracked > untracked + 4.0 * eyebrow.spacing);
+
+        eyebrow.max_width = tracked.ceil();
+        let (layout, width, _) = engine.layout(&eyebrow)?;
+        let mut trimming = DWRITE_TRIMMING::default();
+        let mut sign = None;
+        // SAFETY: the layout is live and both outputs are writable.
+        unsafe { layout.GetTrimming(&mut trimming, &mut sign)? };
+        assert_eq!(width, tracked.ceil() as i32);
+        assert!(trimming.granularity == DWRITE_TRIMMING_GRANULARITY_NONE);
+        Ok(())
     }
 }

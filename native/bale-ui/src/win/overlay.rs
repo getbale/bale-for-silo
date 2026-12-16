@@ -41,6 +41,8 @@ pub enum Piece {
         right: bool,
         system_font: Option<String>,
         spacing: f32,
+        /// XAML laid out this tracked line without ellipsizing.
+        fits_in_xaml: bool,
     },
     Fill(Fill),
 }
@@ -177,6 +179,7 @@ impl Part {
                     right,
                     system_font,
                     spacing,
+                    fits_in_xaml,
                 } => {
                     if text.is_empty() {
                         continue;
@@ -193,17 +196,22 @@ impl Part {
                             _ => Font::Bold,
                         },
                     };
-                    let style = Text {
+                    let mut style = Text {
                         text,
                         font,
                         size: size * scale,
                         line: px(*line),
                         color: *color,
-                        // A pixel of slack: XAML's box is its own text's width, rounded.
+                        // A little slack for the rounded box from XAML.
                         max_width: px(rect[2]) + 2.0,
                         max_lines: (*lines).max(1),
                         spacing: spacing * scale,
                     };
+                    if *fits_in_xaml {
+                        // XAML's measured box and DirectWrite's tracked advance can differ.
+                        // Keep a line XAML showed in full at least as wide as its Rust layout.
+                        style.max_width = style.max_width.max(gfx.advance(&style)?.ceil());
+                    }
                     let drawn = if *centered {
                         gfx.text_centered(&style)?
                     } else {

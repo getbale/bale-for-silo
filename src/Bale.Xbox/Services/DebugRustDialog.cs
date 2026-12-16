@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustDialog : IDisposable
 {
-    private const uint ExpectedAbi = 39;
+    private const uint ExpectedAbi = 40;
     private const string Library = "bale_ui.dll";
 
     internal enum EventKind { Focus = 1, Choose = 2 }
