@@ -6,11 +6,16 @@ using Bale.Core.Settings;
 namespace Bale.Core.Browse;
 
 /// <summary>One button of the Rust Detail page's action row (ui-pages.md B.1 "Action row").</summary>
-/// <param name="Kind">play, restart, trailer, watchlist or more.</param>
+/// <param name="Kind">play, restart, trailer, watchlist or more; Request Detail: request, requesting, request-again, open,
+/// status, cancel or follow.</param>
 /// <param name="Detail">Resume's time left, after the label.</param>
 /// <param name="Progress">Resume's watched share (0 to 1), the tint in the white button.</param>
-/// <param name="On">Watchlist: the title is on the list (the check icon).</param>
-public sealed record RustDetailAction(string Kind, string Label, string? Detail = null, double? Progress = null, bool On = false);
+/// <param name="On">Watchlist: the title is on the list (the check icon); follow: the viewer follows it (bell-off).</param>
+public sealed record RustDetailAction(string Kind, string Label, string? Detail = null, double? Progress = null, bool On = false)
+{
+    /// <summary>The status pill's icon (Request Detail: clock, download or info); null for the other actions.</summary>
+    public string? Icon { get; init; }
+}
 
 /// <summary>A section of the Rust Detail page: cast circles, poster or wide cards, or the Details facts.</summary>
 /// <param name="Shape">cast, poster, wide or facts.</param>
@@ -233,6 +238,7 @@ public static class RustDetailItems
                 if (action.Progress is { } progress) json.WriteNumber("progress", progress);
                 else json.WriteNull("progress");
                 json.WriteBoolean("on", action.On);
+                if (action.Icon is { } icon) json.WriteString("icon", icon);
                 json.WriteEndObject();
             }
             json.WriteEndArray();

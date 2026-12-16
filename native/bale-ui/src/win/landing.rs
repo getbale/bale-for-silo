@@ -97,6 +97,9 @@ pub struct Hero {
     pub details: String,
     /// The details line's credit ("Starring …"), its first part when not empty: it gives way to the playback parts.
     pub credit: String,
+    /// A failed action's message, the details line's last part in Destructive (Request Detail, ui-pages B.2 item 11);
+    /// empty if none.
+    pub alert: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1850,6 +1853,10 @@ pub(super) fn hero_text(
         .split(" · ")
         .filter(|part| !part.is_empty())
         .collect();
+    let alert = !hero.alert.is_empty();
+    if alert {
+        parts.push(&hero.alert);
+    }
     let style = body("", color::QUATERNARY, 1);
     let mut first = None;
     if !hero.credit.is_empty() && parts.first() == Some(&hero.credit.as_str()) {
@@ -1878,7 +1885,7 @@ pub(super) fn hero_text(
         gfx,
         &parts,
         style,
-        first,
+        (first, alert),
         (left, px(layout.details.top)),
         &art_shades(layout, scale),
         (Part::DetailText, Part::DetailDot, marks),
@@ -1952,7 +1959,7 @@ fn joined_text(
     gfx: &Graphics,
     parts: &[&str],
     style: Text,
-    first: Option<f32>,
+    (first, alert): (Option<f32>, bool),
     (left, top): (f32, f32),
     shades: &Shade,
     (text_part, dot_part, marks): (Part, Part, &mut Vec<Mark>),
@@ -2003,9 +2010,15 @@ fn joined_text(
             marks.push((dot_part, separator.rect()?));
             drawn.push(separator);
         }
+        let color = if alert && i + 1 == parts.len() {
+            color::DESTRUCTIVE
+        } else {
+            style.color
+        };
         let line = gfx.text(&Text {
             text: part,
             max_width: room,
+            color,
             ..style
         })?;
         line.place(at, top)?;
@@ -2151,7 +2164,7 @@ pub(super) fn metadata_line(
             gfx,
             &pieces,
             text("", room),
-            None,
+            (None, false),
             (parts.next().unwrap_or(left), top),
             &art_shades(layout, scale),
             (Part::MetaText, Part::MetaDot, &mut *marks),

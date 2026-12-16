@@ -12,7 +12,11 @@ public sealed record RustLandingRating(string Text, string? Sample, uint Fill, u
 /// <param name="Metadata">The metadata line's text, then with one genre fewer each, down to the first.</param>
 /// <param name="Subtitle">The title's second part (DetailTitle.Split), on its own smaller line under it; empty if none.</param>
 public sealed record RustLandingHero(string Title, string? Logo, string? Backdrop, IReadOnlyList<string> Metadata,
-    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details, string Subtitle = "", string Credit = "");
+    IReadOnlyList<RustLandingRating> Ratings, string Synopsis, string Details, string Subtitle = "", string Credit = "")
+{
+    /// <summary>A failed action's message, last on the details line in Destructive (Request Detail); empty if none.</summary>
+    public string Alert { get; init; } = string.Empty;
+}
 
 /// <summary>One card of a Rust landing row: a title card, or the row's Explore all end card.</summary>
 public sealed record RustLandingCard(RustGridItem Item, bool Explore, RustLandingHero Hero);
@@ -186,6 +190,7 @@ public static class RustLandingItems
         json.WriteString("synopsis", hero.Synopsis);
         json.WriteString("details", hero.Details);
         json.WriteString("credit", hero.Credit);
+        if (hero.Alert.Length > 0) json.WriteString("alert", hero.Alert);
         json.WriteEndObject();
     }
 

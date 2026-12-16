@@ -8,11 +8,15 @@ pub const STROKE: f32 = 2.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     ArrowLeftRight,
+    Bell,
+    BellOff,
     BookHeadphones,
     Calendar,
     CalendarDays,
     CalendarX,
     Check,
+    Clock,
+    Download,
     ChevronsUpDown,
     Ellipsis,
     Eye,
@@ -41,6 +45,7 @@ pub enum Icon {
     User,
     UserPlus,
     Users,
+    X,
 }
 
 impl Icon {
@@ -85,6 +90,11 @@ impl Icon {
             Self::History => lucide!("history"),
             Self::Inbox => lucide!("inbox"),
             Self::Settings => lucide!("settings"),
+            Self::Bell => lucide!("bell"),
+            Self::BellOff => lucide!("bell-off"),
+            Self::Clock => lucide!("clock"),
+            Self::Download => lucide!("download"),
+            Self::X => lucide!("x"),
         }
     }
 
@@ -465,6 +475,11 @@ mod tests {
             (Icon::Settings, 2, 14),
             (Icon::Users, 4, 10),
             (Icon::UserPlus, 4, 9),
+            (Icon::Bell, 2, 7),
+            (Icon::BellOff, 4, 8),
+            (Icon::Clock, 2, 4),
+            (Icon::Download, 3, 8),
+            (Icon::X, 2, 2),
         ] {
             let read = icon.figures();
             let count: usize = read.iter().map(|f| f.segments.len()).sum();

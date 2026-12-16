@@ -99,7 +99,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 43;
+const ABI_VERSION: u32 = 44;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -1576,6 +1576,20 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                     "trailer" => ActionKind::Trailer,
                     "watchlist" => ActionKind::Watchlist { on },
                     "more" => ActionKind::More,
+                    // Request Detail (ABI 44; ui-pages B.2 item 11).
+                    "request" => ActionKind::Request,
+                    "requesting" => ActionKind::Requesting,
+                    "request-again" => ActionKind::RequestAgain,
+                    "open" => ActionKind::OpenInLibrary,
+                    "status" => ActionKind::Status {
+                        icon: match action.get("icon").and_then(Value::as_str) {
+                            Some("download") => Icon::Download,
+                            Some("info") => Icon::Info,
+                            _ => Icon::Clock,
+                        },
+                    },
+                    "cancel" => ActionKind::Cancel,
+                    "follow" => ActionKind::Follow { on },
                     _ => return None,
                 },
                 label: action.get("label")?.as_str()?.to_owned(),
@@ -1763,7 +1777,8 @@ fn parse_landing_card(card: &Value) -> Option<LandingCard> {
     })
 }
 
-/// A hero: `{"title", "subtitle", "logo", "backdrop", "metadata", "ratings", "synopsis", "details", "credit"}`.
+/// A hero: `{"title", "subtitle", "logo", "backdrop", "metadata", "ratings", "synopsis", "details", "credit", "alert"}`
+/// (`alert` since ABI 44).
 fn parse_hero(hero: &Value) -> Option<Hero> {
     let string = |key: &str| hero.get(key).and_then(Value::as_str).map(str::to_owned);
     Some(Hero {
@@ -1776,6 +1791,7 @@ fn parse_hero(hero: &Value) -> Option<Hero> {
         synopsis: string("synopsis").unwrap_or_default(),
         details: string("details").unwrap_or_default(),
         credit: string("credit").unwrap_or_default(),
+        alert: string("alert").unwrap_or_default(),
     })
 }
 
