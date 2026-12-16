@@ -1,6 +1,7 @@
 #if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
+using Bale.Core.Browse;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
 using Windows.Graphics.Display;
