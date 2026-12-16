@@ -25,6 +25,7 @@ pub mod landing;
 pub mod layout;
 pub mod line;
 pub mod log;
+pub mod panel;
 pub mod player;
 pub mod profile_menu;
 pub mod profiles;

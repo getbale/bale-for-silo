@@ -190,6 +190,8 @@ mod abi;
 mod dialog_json;
 #[cfg(any(windows, test))]
 mod look;
+#[cfg(any(windows, test))]
+mod panel_json;
 
 /// The wire format declares shades per hue. Each hue must fill a complete
 /// column, and the wheel needs at least one column to receive focus.

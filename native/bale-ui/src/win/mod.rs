@@ -16,6 +16,7 @@ pub mod landing;
 mod motion;
 pub mod narrator;
 pub mod overlay;
+pub mod panel;
 mod people;
 mod pictures;
 pub mod pieces;

@@ -86,6 +86,8 @@ use crate::{Reply, reply};
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
 #[path = "dialog_abi.rs"]
 mod dialog_abi;
+#[path = "panel_abi.rs"]
+mod panel_abi;
 
 #[path = "bar_abi.rs"]
 mod bar_abi;
@@ -94,7 +96,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 34;
+const ABI_VERSION: u32 = 35;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
