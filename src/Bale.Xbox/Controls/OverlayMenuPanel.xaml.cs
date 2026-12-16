@@ -101,6 +101,15 @@ public sealed partial class OverlayMenuPanel : UserControl
         _root = Window.Current.Content;
         if (_root is not null) _root.GettingFocus += OnRootGettingFocus;
         var generation = _generation;
+#if DEBUG_SERVER
+        if (OpenRust(rows, drillIn))
+        {
+            var host = _rustHost!;
+            FocusRetry.Until(this, () => generation != _generation || (Position() &&
+                host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
+            return;
+        }
+#endif
         FocusRetry.Until(this, () => generation != _generation || (Position() &&
             (_focusTarget is null || FocusRow(_focusTarget, FocusState.Programmatic))));
     }
@@ -108,6 +117,9 @@ public sealed partial class OverlayMenuPanel : UserControl
     internal void Hide()
     {
         _generation++;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         if (_root is not null) _root.GettingFocus -= OnRootGettingFocus;
         _root = null;
         Visibility = Visibility.Collapsed;
@@ -144,6 +156,13 @@ public sealed partial class OverlayMenuPanel : UserControl
             Panel.Height = _layout.Height;
             ViewportFrame.Height = _layout.RowsHeight;
             UpdateViewport(tokens);
+#if DEBUG_SERVER
+            if (RustShown)
+            {
+                SendRust();
+                return true;
+            }
+#endif
             return Panel.ActualWidth > 0 && Panel.ActualHeight > 0;
         }
         catch (Exception error)
@@ -300,6 +319,9 @@ public sealed partial class OverlayMenuPanel : UserControl
 
     internal void HandleNavigation(KeyRoutedEventArgs args)
     {
+#if DEBUG_SERVER
+        if (RustShown) return;
+#endif
         var step = SettingsInput.VerticalStep(args.Key);
         if (args.Key == VirtualKey.Tab)
             step = (Window.Current.CoreWindow.GetKeyState(VirtualKey.Shift) & CoreVirtualKeyStates.Down) != 0 ? -1 : 1;
@@ -321,8 +343,13 @@ public sealed partial class OverlayMenuPanel : UserControl
     {
         try
         {
+#if DEBUG_SERVER
+            var target = RustShown ? (Control?)_rustHost : _focusTarget;
+#else
+            var target = _focusTarget;
+#endif
             if (!SettingsInput.IsWithin(args.NewFocusedElement, this) &&
-                (_focusTarget is null || !args.TrySetNewFocusedElement(_focusTarget))) args.Cancel = true;
+                (target is null || !args.TrySetNewFocusedElement(target))) args.Cancel = true;
         }
         catch (Exception error)
         {
@@ -334,6 +361,9 @@ public sealed partial class OverlayMenuPanel : UserControl
     {
         if (!SettingsInput.IsBack(args.Key))
         {
+#if DEBUG_SERVER
+            if (RustShown) return;
+#endif
             HandleNavigation(args);
             return;
         }

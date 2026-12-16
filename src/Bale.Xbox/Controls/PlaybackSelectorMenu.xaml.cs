@@ -58,6 +58,9 @@ public sealed partial class PlaybackSelectorMenu : UserControl
         var rows = options.Select(option => new OverlayMenuRow(option.Title, () => Chosen?.Invoke(option), option.Detail,
             Selected: option.IsSelected, Enabled: option.IsEnabled)).ToArray();
         IsHitTestVisible = true;
+#if DEBUG_SERVER
+        V2Menu.UseRust = DebugRustDetail.Enabled;
+#endif
         V2Menu.Show(label, rows,
             () => origin.TransformToVisual(V2Menu).TransformBounds(new Rect(0, 0, origin.ActualWidth, origin.ActualHeight)),
             PlaybackSelectorNavigation.InitialIndex(options), drillIn: drillIn);

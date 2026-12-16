@@ -198,8 +198,9 @@ public sealed partial class App : Application
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
 #if DEBUG_SERVER
-        // The Rust dialog (rust-dialogs) takes its own directions; the routers would move focus to its unseen buttons.
+        // The Rust dialog (rust-dialogs) and Rust menu panel take their own directions; the routers would move focus to unseen buttons.
         else if (DebugRustDialog.OwnsKeys(e.OriginalSource)) { }
+        else if (DebugRustPanel.OwnsKeys(e.OriginalSource)) { }
         // The Rust bar's model (rust-shell) takes the bar's keys on its host.
         else if (ShellPage.Current?.RustShellOwnsKeys(e.OriginalSource) == true) { }
 #endif

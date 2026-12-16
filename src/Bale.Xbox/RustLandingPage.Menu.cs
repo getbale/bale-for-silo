@@ -115,6 +115,7 @@ public sealed partial class RustLandingPage
         _shellPanel = shell.GetCardMenuOverlay(this);
         if (_shellPanel is { } panel)
         {
+            panel.UseRust = DebugRustLanding.Enabled;
             panel.PreviewKeyDown += OnMenuKeyDown;
             panel.PreviewKeyUp += OnMenuKeyUp;
         }
@@ -295,6 +296,7 @@ public sealed partial class RustLandingPage
     {
         if (_shellPanel is { } panel)
         {
+            panel.UseRust = false;
             panel.PreviewKeyDown -= OnMenuKeyDown;
             panel.PreviewKeyUp -= OnMenuKeyUp;
             _shellPanel = null;
