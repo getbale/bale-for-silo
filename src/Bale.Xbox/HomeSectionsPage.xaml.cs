@@ -487,7 +487,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         bool wide = false, double? rowTop = null)
     {
 #if DEBUG_SERVER
-        if (ShowRustPanel(anchor, items, mode, wide, rowTop)) return;
+        if (ShowRustPanel(anchor, items, mode, rowTop)) return;
 #endif
         _panelItems.Children.Clear();
         foreach (var item in items)

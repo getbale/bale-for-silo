@@ -119,7 +119,7 @@ public sealed partial class HomeSectionsPage
     }
 
     private bool ShowRustPanel(FrameworkElement anchor, IReadOnlyList<PanelEntry> entries, Mode mode,
-        bool wide, double? rowTop)
+        double? rowTop)
     {
         if (_rust is not { IsOpen: true } || entries.All(entry => entry.Heading)) return false;
         if (_rustPanel is null)
@@ -134,7 +134,10 @@ public sealed partial class HomeSectionsPage
             () => { if (Owns) entry.Act?.Invoke(); }, entry.Detail,
             Muted: entry.Act is null && !entry.Heading, Heading: entry.Heading,
             Destructive: entry.Destructive)).ToArray();
-        var width = wide ? Tokens.ContentWidth : Layout.OptionsWidth;
+        // B.3: every menu is the standard width; the Add row picker hangs below its pill like Options
+        // (decision 31) and names itself, so a capped list's count has a title beside it.
+        var width = Layout.OptionsWidth;
+        var title = mode == Mode.Picker ? "Add row" : null;
         var top = rowTop ?? Layout.ListTop;
         if (mode == Mode.Options && rowTop is null && !ReferenceEquals(anchor, _optionsPill))
             top = anchor.TransformToVisual(Root).TransformPoint(new Point()).Y;
@@ -144,7 +147,7 @@ public sealed partial class HomeSectionsPage
             if (!repeat) ClosePanel();
             return true;
         };
-        panel.Show(null, rows, () => new Rect(Tokens.ContentRight - width, top, width, 0));
+        panel.Show(title, rows, () => new Rect(Tokens.ContentRight - width, top, width, 0));
         if (!panel.RustShown)
         {
             panel.Hide(_rustHost);
