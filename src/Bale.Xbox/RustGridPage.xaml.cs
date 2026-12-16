@@ -206,24 +206,22 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 var took = Host.Focus(FocusState.Programmatic);
                 _rust?.SetFocused(true);
                 DebugNavigationHistory.Shared.Add("focus", $"grid menu closed: host focus {(took ? "taken" : "refused")}");
-                // Temporary trace: who moves focus in the second after the menu closes.
-                var until = Environment.TickCount64 + 1000;
-                void Trace(object? _, GettingFocusEventArgs a)
+                // Right after the menu closes, a programmatic move sends focus from the host to the shell's top bar
+                // (seen in the trace on 0.2.9032.157; the caller is not found yet). Keep the pill: cancel that one move
+                // within a short window, before any new key, and log it.
+                var until = Environment.TickCount64 + 250;
+                void Guard(object? _, GettingFocusEventArgs a)
                 {
-                    if (Environment.TickCount64 > until) { FocusManager.GettingFocus -= Trace; return; }
-                    static string Name(DependencyObject? o) => o is FrameworkElement f ? $"{f.GetType().Name}#{f.Name}" : o?.GetType().Name ?? "null";
-                    DebugNavigationHistory.Shared.Add("focus", $"trace {Name(a.OldFocusedElement)} -> {Name(a.NewFocusedElement)} state={a.FocusState} dir={a.Direction} input={a.InputDevice}");
+                    if (Environment.TickCount64 > until) { FocusManager.GettingFocus -= Guard; return; }
+                    if (!ReferenceEquals(a.OldFocusedElement, Host) || a.FocusState != FocusState.Programmatic
+                        || a.NewFocusedElement is not FrameworkElement { Name: "RustShellFocus" }) return;
+                    FocusManager.GettingFocus -= Guard;
+                    var cancelled = a.TryCancel();
+                    DebugNavigationHistory.Shared.Add("focus", $"grid menu closed: stray move to the top bar {(cancelled ? "cancelled" : "not cancellable")}");
                 }
-                FocusManager.GettingFocus += Trace;
-                // XAML moves focus off the hidden menu after this call returns; take it back once that has happened.
-                _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () =>
-                {
-                    if (_rust is null || _overlay?.IsOpen == true) return;
-                    if (ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), Host)) return;
-                    var again = Host.Focus(FocusState.Programmatic);
-                    _rust?.SetFocused(true);
-                    DebugNavigationHistory.Shared.Add("focus", $"grid menu closed: focus taken back from fallback {(again ? "ok" : "refused")}");
-                });
+                FocusManager.GettingFocus += Guard;
+                Host.KeyDown += StopGuard;
+                void StopGuard(object? _, KeyRoutedEventArgs __) { until = 0; Host.KeyDown -= StopGuard; }
             },
         };
         _overlay = overlay;
