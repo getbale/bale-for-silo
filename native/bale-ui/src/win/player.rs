@@ -60,8 +60,10 @@ const EYEBROW_LINE: f32 = 12.0;
 /// XAML CharacterSpacing 140: thousandths of an em.
 const EYEBROW_TRACKING: f32 = 0.14;
 const SCRIM: f32 = 270.0;
-/// The shelf's shade (ui-components.md §B.3 item 5): clear half-way up the picture to 82 % black at the bottom.
+/// The shelf's shade (ui-components.md §B.3 item 5): clear half-way up the picture, 82 % black from 55 % of the way
+/// down to the bottom (the approved render's gradient), so the shelf's text is on dark ground.
 const SHELF_SHADE: u32 = 0xD100_0000;
+const SHELF_SHADE_FULL: f32 = 0.55;
 /// The title block as drawn here, for the shelf's Info tab.
 const TITLE: TitleStyle = TitleStyle {
     eyebrow_size: EYEBROW_SIZE,
@@ -830,7 +832,11 @@ impl PlayerView {
         let scrim = if shelf_open {
             let shade = (height / 2.0).round();
             let scrim = self.gfx.gradient(
-                &[(0.0, 0x0000_0000), (1.0, SHELF_SHADE)],
+                &[
+                    (0.0, 0x0000_0000),
+                    (SHELF_SHADE_FULL, SHELF_SHADE),
+                    (1.0, SHELF_SHADE),
+                ],
                 true,
                 width,
                 height - shade,
