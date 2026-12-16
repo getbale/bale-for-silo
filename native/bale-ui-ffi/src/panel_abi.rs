@@ -149,7 +149,14 @@ pub unsafe extern "C" fn bale_ui_panel_open(
                 events(3, 0, 0, std::ptr::null(), 0);
             }
         });
-        let view = match PanelView::new(&compositor, &root, size, Path::new(assets), ui, callback) {
+        let view = match PanelView::new(
+            &compositor,
+            &root,
+            size,
+            &Path::new(assets).join("Fonts"),
+            ui,
+            callback,
+        ) {
             Ok(view) => view,
             Err(err) => {
                 log::write(&format!("panel open failed: {err}"));
