@@ -11,7 +11,7 @@ use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
-use super::gfx::{Drawn, Graphics, point};
+use super::gfx::{Drawn, Graphics, Shade, point};
 use super::motion::Motion;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
@@ -36,6 +36,13 @@ const TERTIARY: u32 = 0xFFC8_CCD2;
 const DISABLED: f32 = 0.4;
 /// The message's lines at most: the dialog's inner height bounds them further.
 const MESSAGE_LINES: u32 = 12;
+/// Floating-surface shadow from ui-tokens, in Xbox epx.
+const READER_SHADE: Shade = Shade {
+    color: 0xFF00_0000,
+    opacity: 0.50,
+    blur: 40.0,
+    y: 12.0,
+};
 
 pub use crate::dialog::{Button, Content, Pin, Places, Qr};
 
@@ -380,6 +387,17 @@ impl DialogView {
         );
         let card = compositor.CreateContainerVisual()?;
         card.SetOffset(point(x0, y0))?;
+        if reader.is_some() {
+            let scale = self.scale();
+            let (shadow, mask) = self.gfx.panel_shadow(
+                (p.width, card_h / scale),
+                layout.dialog_radius,
+                scale,
+                &[READER_SHADE],
+            )?;
+            card.Children()?.InsertAtTop(&shadow)?;
+            drawn.push(mask);
+        }
         let surface = self.gfx.fill(SURFACE, card_w, card_h)?;
         surface.SetClip(&self.gfx.rounded_clip(
             card_w,
