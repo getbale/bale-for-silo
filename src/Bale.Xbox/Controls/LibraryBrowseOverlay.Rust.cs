@@ -101,9 +101,9 @@ public sealed partial class LibraryBrowseOverlay
     {
         // As RustCardMenuHost.Close: hide the menu (its focus trap goes with it), then the page's Rust host takes focus
         // at once, so Rust keeps it on the pill that opened the menu instead of XAML's fallback (the shell's top bar).
-        var open = RustOpen;
+        // Not gated on RustOpen: on Back the menu hides itself before raising Dismissed, so it is already closed here.
         _menu?.Hide();
-        if (open && restore) FocusHost?.Invoke();
+        if (restore && UseRust) FocusHost?.Invoke();
         if (ReferenceEquals(s_rustShown, this)) s_rustShown = null;
     }
 
