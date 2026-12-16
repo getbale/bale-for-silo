@@ -51,15 +51,19 @@ public sealed partial class CardActionMenu : UserControl
             () => anchor(menu), cardAnchor: true);
     }
 
-    public void Hide()
+    public void Hide() => Hide(null);
+
+    internal void Hide(Control? rustReturnFocus)
     {
         if (_activeV2Menu is { } menu)
         {
             _activeV2Menu = null;
             menu.Dismissed -= OnV2Dismissed;
-            menu.Hide();
 #if DEBUG_SERVER
+            menu.Hide(menu.RustShown ? rustReturnFocus : null);
             menu.UseRust = false;
+#else
+            menu.Hide();
 #endif
         }
         IsHitTestVisible = false;

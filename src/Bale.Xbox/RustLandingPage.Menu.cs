@@ -115,12 +115,11 @@ public sealed partial class RustLandingPage
         _shellPanel = shell.GetCardMenuOverlay(this);
         if (_shellPanel is { } panel)
         {
-            panel.UseRust = DebugRustLanding.Enabled;
             panel.PreviewKeyDown += OnMenuKeyDown;
             panel.PreviewKeyUp += OnMenuKeyUp;
         }
         var art = rust.FocusedArt();
-        _menu.Show(entries, overlay => Anchor(overlay, art), _shellPanel);
+        _menu.Show(entries, overlay => Anchor(overlay, art), _shellPanel, useRust: DebugRustLanding.Enabled);
     }
 
     // The top edge of the card's art, as CardActionMenu anchors on a XAML card's resting art slot.
@@ -296,12 +295,11 @@ public sealed partial class RustLandingPage
     {
         if (_shellPanel is { } panel)
         {
-            panel.UseRust = false;
             panel.PreviewKeyDown -= OnMenuKeyDown;
             panel.PreviewKeyUp -= OnMenuKeyUp;
             _shellPanel = null;
         }
-        _menu.Hide();
+        _menu.Hide(Host);
     }
 
     private void ShowLibraryWarning(string? message)
