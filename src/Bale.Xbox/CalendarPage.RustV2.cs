@@ -422,7 +422,7 @@ public sealed partial class CalendarPage
             },
             RustCardMenuHost.TruelineRect(_rustHost, $"card{index}"),
             async ct => (await client.Detail.GetAsync(before.ContentId).WaitAsync(ct)).Flags with { Played = before.Flags.Played },
-            CardMenu.ForFlags);
+            flags => CardMenu.ForFlags(flags));
     }
 }
 #endif

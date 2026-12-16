@@ -919,7 +919,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                 return new RustCardTarget(
                     rel.ContentId,
                     rel.Flags,
-                    CardMenu.ForCard(rel, isHome: false, sectionType: string.Empty, landing: false),
+                    CardMenu.ForCard(rel, false, string.Empty, landing: false),
                     (updated, action) =>
                     {
                         _similar = _similar.Select((c, i) => i == focused.Column ? (action == CardAction.Watched ? c.WithPlayed(updated.Played) : c) with { Flags = updated } : c).ToList();
@@ -934,7 +934,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                 return new RustCardTarget(
                     col.ContentId,
                     col.Flags,
-                    CardMenu.ForCard(col, isHome: false, sectionType: string.Empty, landing: false),
+                    CardMenu.ForCard(col, false, string.Empty, landing: false),
                     (updated, action) =>
                     {
                         _collections = row with { Cards = row.Cards.Select((c, i) => i == focused.Column ? (action == CardAction.Watched ? c.WithPlayed(updated.Played) : c) with { Flags = updated } : c).ToList() };

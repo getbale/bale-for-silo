@@ -609,19 +609,19 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
 
     private RustCardTarget? FocusedCardTarget()
     {
-        var items = _results.Items;
+        var items = _state.Items;
         if (_focusedCard < 0 || _focusedCard >= items.Count) return null;
         var index = _focusedCard;
         var before = items[index];
         if (before.IsCollection) return null;
-        var columns = Math.Max(1, LayoutV2.Tokens.Grid.Count);
+        var columns = Math.Max(1, LayoutV2.Tokens.Poster.Count);
         var anchor = RustCardMenuHost.TruelineRect(Host, $"row{index / columns}-card{index % columns}");
         return new RustCardTarget(
             before.ContentId,
             before.Flags,
-            CardMenu.ForCard(before, isHome: false, sectionType: string.Empty, landing: false),
-            (updated, action) => _results.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
-            () => _results.Replace(index, before),
+            CardMenu.ForCard(before, false, string.Empty, landing: false),
+            (updated, action) => _state.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
+            () => _state.Replace(index, before),
             anchor);
     }
 

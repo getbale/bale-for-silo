@@ -443,12 +443,12 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         var index = _focusedCard;
         var before = entry.Works.Items[index];
         if (before.IsCollection) return null;
-        var columns = Math.Max(1, LayoutV2.Tokens.Grid.Count);
+        var columns = Math.Max(1, LayoutV2.Tokens.Poster.Count);
         var anchor = RustCardMenuHost.TruelineRect(Host, $"row{index / columns}-card{index % columns}");
         return new RustCardTarget(
             before.ContentId,
             before.Flags,
-            CardMenu.ForCard(before, isHome: false, sectionType: string.Empty, landing: false),
+            CardMenu.ForCard(before, false, string.Empty, landing: false),
             (updated, action) => entry.Works.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
             () => entry.Works.Replace(index, before),
             anchor);
