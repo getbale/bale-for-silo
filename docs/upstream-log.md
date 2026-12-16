@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `f57f295cdf48` | 2026-12-15 |
-| silo-apple | `3765f4045b26` | 2026-12-15 |
-| silo-server | `30dfaaaf5d60` | 2026-12-15 |
-| silo-roku | `737770b6d8ef` | 2026-12-15 |
+| silo-android | `18a329c7edd7` | 2026-12-16 |
+| silo-apple | `51b7e886858e` | 2026-12-16 |
+| silo-server | `5de016e815a1` | 2026-12-16 |
+| silo-roku | `8a67bf8f82cd` | 2026-12-16 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -376,9 +376,75 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   playable default, then the best main mix (Roku `d3633c3`). Bale offers no such row (`SettingsPage.RowsV2.cs`
   `ShowAudioLanguageV2`), and an unset device language falls back to the profile's language
   (`PlaybackAudioSelection.EffectivePreferredAudioLanguage`, used by Detail, `CardPlayback` and Up Next), so Bale picks
-  the profile language where the server and the official apps now play the original.
+  the profile language where the server and the official apps now play the original. Android TV now does the same
+  (2026-12-16 review, Android `badb4c466`): Original language leads its pickers, and with no language (or Original
+  language) the local pick looks for the item's original language (the series' for an episode; TMDB `cn` read as
+  `yue`, `xx`/`und`/`zxx` as none), then the default-flagged track with compatibility deciding only inside it, then
+  file order; the English tier is gone. Bale's `PlaybackAudioSelection.SelectBestCompatibleAudioTrackOrdinal` still
+  ports the old Android order (preferred language, then English, then any compatible track before the default).
+
+- **Profiles, Allow requests (2026-12-16):** with `requests_allowed_supported`, Android's phone and TV profile create
+  and edit forms offer an Allow requests switch (Child Profile turns it off; Edit sends `requests_allowed` only when it
+  changed, so a stale form can't lift a block). A request or discovery call refused with 403 `permission_denied` or
+  `capability_disabled` / `capability_not_configured` / `capability_unsupported` re-reads the requests status, so a
+  profile blocked mid-session loses its Requests entry points (Android `d04479a89`, server `91611b42`). Bale's
+  `ProfileForm` has no such switch, and `RequestsFeed` only words those refusals.
 
 ## Reviews
+
+### 2026-12-16
+
+Two act items. Android TV adopts "Original language" for audio and drops its English fallback: with no language set,
+the local pick is the item's original language, then the default-flagged track, then file order; this extends the open
+Original language item, since Bale still ports Android's old order with English. Android's profile forms gain an Allow
+requests switch (`requests_allowed`, server `91611b42`), the condition the Profiles open item waited on. One check:
+Android reads remote Direct Play files over up to four parallel ranges. Android and Apple move metadata management to
+phones and tablets (not tvOS). No contract change in the server commits.
+
+#### silo-android (`f57f295cdf48..18a329c7edd7`, 13 commits, 2 act, 1 later, 10 none)
+
+- `badb4c466` act: Original language for audio. `x-silo-original` (and aliases) is kept and leads the device pickers;
+  with no language or Original language, Android TV looks for the item's original language (the series' for an
+  episode, from the detail cache; TMDB `cn` as `yue`, `xx`/`und`/`zxx` as none), then the default-flagged track with
+  compatibility deciding only inside it, then file order; no English tier, and the preset always resets the copied
+  Media3 language list (`TrackSelectionPresets.kt`, `TvVideoPlaybackStarter.kt`, `LanguageOptions.kt`). Bale's
+  `PlaybackAudioSelection.SelectBestCompatibleAudioTrackOrdinal` still tries the preferred language, then English, and
+  ranks any compatible track before the default. See Open items.
+- `d04479a89` act: Allow requests on phone and TV profile create and edit when the server reports
+  `requests_allowed_supported` (Child Profile turns it off; Edit sends it only when changed); request and discovery
+  refusals (403 `permission_denied`, `capability_disabled`, `capability_not_configured`, `capability_unsupported`)
+  re-read the requests status so entry points go away mid-session. Bale's `ProfileForm` has no switch. See Open items.
+- `18a329c7e` later (check): remote Direct Play reads the first 4 MiB at once, then later ranges over up to four
+  connections, validating ETags only on 200/206 from the original URL (`ParallelRange.kt`). Bale sends
+  `header_authenticated_media_v1`, so it gets no `parallel_range_url`; console check of `range_stream.rs` throughput.
+- None for Bale: 10 commits.
+  - Bale already does it: Home row order and visibility saved to the profile on the server (`cfbe34c67`; Bale's
+    `HomeSectionsFeed` stores nothing on the device); expiring tokens refreshed before a write (`83883aa83`;
+    `SiloClient` tracks the access token's expiry).
+  - Not in Bale: notification toggles for Favorites, Watchlist and Continue Watching removed and
+    `watchlist.available` shown in the inbox (`9f87e7e59`; Bale has no inbox or notification settings, as the TV
+    shell has no inbox route); TV hands control back when Back leaves a phone-controlled title (`c5da26940`; Bale has
+    no phone remote receiver); push login-session rebind (`a9b7a9732`, phone push).
+  - Accessibility of TV profile form switches (`d595f6cb1`, TalkBack role and state); metadata management on phones
+    and tablets (`852e68318`); dependencies, tests and CI (`a2e9003d4`, `bc030b47b`, `090915d1b`).
+
+#### silo-apple (`3765f4045b26..51b7e886858e`, 2 commits, 0 act, 2 none)
+
+- None for Bale: `51b7e886` (match, artwork and metadata management on iPhone and iPad; the tvOS and macOS surfaces are
+  removed and the curation modules excluded from SiloTV), `05570cee` (dependencies and release tooling).
+
+#### silo-server (`30dfaaaf5d60..5de016e815a1`, 12 commits, 0 act, 12 none)
+
+- None for Bale: 12 commits.
+  - Server-side, Bale benefits as is: Silo FFmpeg 8.1.3-silo7 (`067d7a251`), the series watched count kept fast on
+    pooled connections (`70edd3970`), hidden extrafanart files skipped (`738cc548d`).
+  - Web, admin, compat or CI only: library tab strip beside the A–Z rail (`fcaa6b6a8`), marker saves on the displayed
+    file (`b7ecd1dc4`), Jellyfin person search punctuation (`bbfbb4f4d`), scheduled work deferred in UI sandboxes
+    (`9caa8f954`), dependencies (`3b6452775`), tests and CI (`0f0564754`, `cb9a018e5`, `29caa0a60`, `5de016e81`).
+
+#### silo-roku (`737770b6d8ef..8a67bf8f82cd`, 1 commit, 0 act, 1 none)
+
+- None for Bale: `8a67bf8` (BrighterScript tooling and synced Watch Party labels).
 
 ### 2026-12-15
 
