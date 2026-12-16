@@ -29,6 +29,8 @@ public sealed partial class CalendarPage
 {
     private const int RustMonth = 0, RustFilter = 1, RustStrip = 2;
     private RustGridHost? _rustHost;
+    private RustCardMenuHost? _rustCardMenu;
+    private int _rustCard = -1;
     private ContainerVisual? _rustContainer;
     private DebugRustUi? _rust;
     private bool _rustWaitingForSize;
@@ -85,11 +87,14 @@ public sealed partial class CalendarPage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
+                    if (_rustCardMenu?.KeyUp(e) == true) return;
                     if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
                 Root.Children.Insert(Root.Children.IndexOf(DayContent) + 1, _rustHost);
+                _rustCardMenu = new RustCardMenuHost(this, Root, _rustHost, () => _rust, RustCalendarCardTarget,
+                    () => _rustHost?.Focus(FocusState.Programmatic));
             }
             if (!_rustRedirectsHooked)
             {
@@ -343,6 +348,7 @@ public sealed partial class CalendarPage
 
     private void OnRustKey(object sender, KeyRoutedEventArgs e)
     {
+        if (_rustCardMenu?.KeyDown(e) == true) return;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
             case DebugRustUi.KeyReply.Handled:
@@ -363,6 +369,7 @@ public sealed partial class CalendarPage
         {
             case DebugRustUi.CalendarEventKind.Focus:
                 _rustAt = first;
+                _rustCard = first == RustGrid ? second : -1;
                 _rustHost?.FocusChanged(second, text);
                 if (first == RustGrid && second >= 0 && second < _cards.Count)
                     _memory.RememberRail(CalendarFocus.DayZone(_selectedDay), _cards[second].Key, second,
@@ -390,6 +397,32 @@ public sealed partial class CalendarPage
                 EnterGrid();
                 break;
         }
+    }
+
+    private RustCardTarget? RustCalendarCardTarget()
+    {
+        if (_rustHost is null || _rustAt != RustGrid || _rustCard < 0 || _rustCard >= _cards.Count
+            || Session.Client is not { } client) return null;
+        var index = _rustCard;
+        var view = _cards[index];
+        var before = view.Card;
+        return new RustCardTarget(
+            before.ContentId,
+            before.Flags,
+            CardMenu.ForFlags(before.Flags),
+            (updated, action) =>
+            {
+                view.UpdateCard((action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated });
+                SendRustDay();
+            },
+            () =>
+            {
+                view.UpdateCard(before);
+                SendRustDay();
+            },
+            RustCardMenuHost.TruelineRect(_rustHost, $"card{index}"),
+            async ct => (await client.Detail.GetAsync(before.ContentId).WaitAsync(ct)).Flags with { Played = before.Flags.Played },
+            CardMenu.ForFlags);
     }
 }
 #endif

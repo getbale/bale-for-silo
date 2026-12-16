@@ -102,6 +102,11 @@ public sealed class PersonWorks
 
     public PersonMediaFilter Filter { get; private set; } = PersonMediaFilter.All;
     public IReadOnlyList<MediaCard> Items => _items;
+
+    public void Replace(int index, MediaCard card)
+    {
+        if (index >= 0 && index < _items.Count) _items[index] = card;
+    }
     public SearchContinuation? Continuation { get; private set; }
     public bool HasMore => Continuation is not null;
     public bool IsLoading { get; private set; }

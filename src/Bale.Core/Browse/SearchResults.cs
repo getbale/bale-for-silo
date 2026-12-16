@@ -75,6 +75,11 @@ public sealed class SearchResults
     public string Query { get; private set; } = string.Empty;
     public SearchMediaFilter Filter { get; private set; } = SearchMediaFilter.All;
     public IReadOnlyList<MediaCard> Items => _items;
+
+    public void Replace(int index, MediaCard card)
+    {
+        if (index >= 0 && index < _items.Count) _items[index] = card;
+    }
     public IReadOnlyList<SearchPerson> People { get; private set; } = [];
     public SearchContinuation? Continuation { get; private set; }
     public bool HasMore => Continuation is not null;

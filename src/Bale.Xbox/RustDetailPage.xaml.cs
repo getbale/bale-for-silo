@@ -95,6 +95,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
         _dwellTimer.Tick += OnSeasonDwell;
         InitPanels();
+        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget, RestoreFocus);
     }
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
@@ -852,6 +853,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardMenu.KeyDown(e)) return;
         _leaving = false;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
@@ -872,7 +874,77 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardMenu.KeyUp(e)) return;
         if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+    }
+
+    private readonly RustCardMenuHost _cardMenu;
+
+    private RustCardTarget? FocusedCardTarget()
+    {
+        if (_entry.Card is not { } focused || Session.Client is not { } client) return null;
+        var section = _kinds.IndexOf(focused.Kind);
+        if (section < 0 || focused.Column < 0) return null;
+        var anchor = RustCardMenuHost.TruelineRect(Host, $"row{section}-card{focused.Column}");
+        switch (focused.Kind)
+        {
+            case "episodes":
+                var run = EpisodeRun();
+                if (focused.Column >= run.Count) return null;
+                var ep = run[focused.Column].Episode;
+                return new RustCardTarget(
+                    ep.ContentId,
+                    new ItemFlags(false, false, ep.Played),
+                    CardMenu.ForEpisode(ep.Played, favorite: false),
+                    (updated, action) =>
+                    {
+                        if (action == CardAction.Watched && _rust is { } rust)
+                        {
+                            var seasonIdx = run[focused.Column].Season;
+                            if (_episodes.TryGetValue(seasonIdx, out var list))
+                            {
+                                _episodes[seasonIdx] = list.Select(item => item.ContentId == ep.ContentId ? item.WithPlayed(updated.Played) : item).ToList();
+                                Show(rust);
+                            }
+                        }
+                    },
+                    () => { if (_rust is { } rust) Show(rust); },
+                    anchor,
+                    async ct => new ItemFlags(false, await client.Detail.IsFavoriteAsync(ep.ContentId, ct), ep.Played),
+                    flags => CardMenu.ForEpisode(flags.Played, flags.IsFavorite));
+            case "related":
+                if (focused.Column >= _similar.Count) return null;
+                var rel = _similar[focused.Column];
+                if (rel.IsCollection) return null;
+                return new RustCardTarget(
+                    rel.ContentId,
+                    rel.Flags,
+                    CardMenu.ForCard(rel, isHome: false, sectionType: string.Empty, landing: false),
+                    (updated, action) =>
+                    {
+                        _similar = _similar.Select((c, i) => i == focused.Column ? (action == CardAction.Watched ? c.WithPlayed(updated.Played) : c) with { Flags = updated } : c).ToList();
+                        if (_rust is { } rust) Show(rust);
+                    },
+                    () => { if (_rust is { } rust) Show(rust); },
+                    anchor);
+            case "collections":
+                if (_collections is not { } row || focused.Column >= row.Cards.Count) return null;
+                var col = row.Cards[focused.Column];
+                if (col.IsCollection) return null;
+                return new RustCardTarget(
+                    col.ContentId,
+                    col.Flags,
+                    CardMenu.ForCard(col, isHome: false, sectionType: string.Empty, landing: false),
+                    (updated, action) =>
+                    {
+                        _collections = row with { Cards = row.Cards.Select((c, i) => i == focused.Column ? (action == CardAction.Watched ? c.WithPlayed(updated.Played) : c) with { Flags = updated } : c).ToList() };
+                        if (_rust is { } rust) Show(rust);
+                    },
+                    () => { if (_rust is { } rust) Show(rust); },
+                    anchor);
+            default:
+                return null;
+        }
     }
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();

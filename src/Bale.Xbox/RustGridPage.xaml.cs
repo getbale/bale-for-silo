@@ -61,6 +61,8 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     private int? _control;
     // A Collections list's collections, in card order.
     private IReadOnlyList<LibraryCollection> _collections = [];
+    private readonly RustCardMenuHost _cardMenu;
+    private int _focusedCard = -1;
 
     public RustGridPage()
     {
@@ -73,6 +75,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget, RestoreFocus);
     }
 
     internal bool DebugIsOpen => _rust is not null;
@@ -485,6 +488,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 // While the page reloads, Rust holds focus on the first pill only because nothing else can take it:
                 // not the user's choice, so not the pill to come back to (an A–Z pick from a card, PM-Grid-3).
                 if (!_restoring) _control = first;
+                _focusedCard = -1;
                 Host.FocusChanged(-1, text);
                 break;
             case DebugRustUi.GridEventKind.WantPictures:
@@ -497,6 +501,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                 break;
             case DebugRustUi.GridEventKind.Focus:
                 _control = null;
+                _focusedCard = first;
                 if (!_restoring && first >= 0 && first < entry.Results.Items.Count)
                 {
                     entry.ReturnItemIndex = first;
@@ -539,6 +544,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardMenu.KeyDown(e)) return;
         _leaving = false;
         // The key itself: XAML reads a controller's A as Space and its D-pad as arrows.
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
@@ -564,8 +570,27 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
 
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardMenu.KeyUp(e)) return;
         // A press that leaves belongs to Bale to its end.
         if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+    }
+
+    private RustCardTarget? FocusedCardTarget()
+    {
+        if (_entry is not { } entry || entry.Source is LibraryCollectionsSource || _control is not null
+            || _focusedCard < 0 || _focusedCard >= entry.Results.Items.Count) return null;
+        var index = _focusedCard;
+        var before = entry.Results.Items[index];
+        if (before.IsCollection) return null;
+        var columns = Math.Max(1, LayoutV2.Tokens.Grid.Count);
+        var anchor = RustCardMenuHost.TruelineRect(Host, $"row{index / columns}-card{index % columns}");
+        return new RustCardTarget(
+            before.ContentId,
+            before.Flags,
+            CardMenu.ForCard(before, isHome: false, sectionType: string.Empty, landing: false),
+            (updated, action) => entry.Results.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
+            () => entry.Results.Replace(index, before),
+            anchor);
     }
 
     /// <summary>The count, caption and pills as CatalogGridPage shows them (its toolbar, media kinds and caption).</summary>

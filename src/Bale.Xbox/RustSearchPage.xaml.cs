@@ -69,6 +69,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget, RestoreFocus);
         QueryBox.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
         ClearButton.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
         _typing.Tick += async (_, _) =>
@@ -526,6 +527,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 }
                 break;
             case DebugRustUi.GridEventKind.Focus:
+                _focusedCard = first;
                 if (first >= 0 && first < items.Count) _focus.RememberResult(items[first].ContentId, first);
                 else _focus.NoteZone(FocusMap.SearchRetry);
                 Host.FocusChanged(first, text);
@@ -575,6 +577,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardMenu.KeyDown(e)) return;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
             case DebugRustUi.KeyReply.Handled:
@@ -597,7 +600,29 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardMenu.KeyUp(e)) return;
         if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+    }
+
+    private readonly RustCardMenuHost _cardMenu;
+    private int _focusedCard = -1;
+
+    private RustCardTarget? FocusedCardTarget()
+    {
+        var items = _results.Items;
+        if (_focusedCard < 0 || _focusedCard >= items.Count) return null;
+        var index = _focusedCard;
+        var before = items[index];
+        if (before.IsCollection) return null;
+        var columns = Math.Max(1, LayoutV2.Tokens.Grid.Count);
+        var anchor = RustCardMenuHost.TruelineRect(Host, $"row{index / columns}-card{index % columns}");
+        return new RustCardTarget(
+            before.ContentId,
+            before.Flags,
+            CardMenu.ForCard(before, isHome: false, sectionType: string.Empty, landing: false),
+            (updated, action) => _results.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
+            () => _results.Replace(index, before),
+            anchor);
     }
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();

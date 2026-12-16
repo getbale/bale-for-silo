@@ -58,6 +58,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget, RestoreFocus);
         BiographyReader.Dismissed += RestoreFocus;
     }
 
@@ -364,6 +365,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
                 }
                 break;
             case DebugRustUi.GridEventKind.Focus:
+                _focusedCard = first;
                 if (!_restoring && first >= 0 && first < entry.Works.Items.Count)
                 {
                     entry.ReturnItemIndex = first;
@@ -407,6 +409,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardMenu.KeyDown(e)) return;
         _leaving = false;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
@@ -427,7 +430,28 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardMenu.KeyUp(e)) return;
         if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+    }
+
+    private readonly RustCardMenuHost _cardMenu;
+    private int _focusedCard = -1;
+
+    private RustCardTarget? FocusedCardTarget()
+    {
+        if (_entry is not { } entry || _focusedCard < 0 || _focusedCard >= entry.Works.Items.Count) return null;
+        var index = _focusedCard;
+        var before = entry.Works.Items[index];
+        if (before.IsCollection) return null;
+        var columns = Math.Max(1, LayoutV2.Tokens.Grid.Count);
+        var anchor = RustCardMenuHost.TruelineRect(Host, $"row{index / columns}-card{index % columns}");
+        return new RustCardTarget(
+            before.ContentId,
+            before.Flags,
+            CardMenu.ForCard(before, isHome: false, sectionType: string.Empty, landing: false),
+            (updated, action) => entry.Works.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
+            () => entry.Works.Replace(index, before),
+            anchor);
     }
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
