@@ -36,6 +36,8 @@ internal sealed class RustCardMenuHost
     private readonly Control _host;
     private readonly Func<DebugRustUi?> _rust;
     private readonly Func<RustCardTarget?> _focused;
+    // The key-up after the menu closed (Back, Menu or the row's Select) belongs to the menu, not the page.
+    private long _closedAt; // 0: none
     private readonly CardActionMenu _menu = new();
     private readonly DispatcherTimer _hold = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
@@ -106,6 +108,7 @@ internal sealed class RustCardMenuHost
     /// <summary>Call before forwarding a key up to Rust: a short Select replays down+up to Rust; a hold stays swallowed.</summary>
     internal bool KeyUp(KeyRoutedEventArgs e)
     {
+        if (SwallowClosingKeyUp(e)) return true;
         if (_heldKey != e.OriginalKey) return false;
         e.Handled = true;
         _hold.Stop();
@@ -113,6 +116,16 @@ internal sealed class RustCardMenuHost
         if (_longPress || _rust() is not { } rust) return true;
         rust.Key(e.OriginalKey, down: true, repeat: false);
         rust.Key(e.OriginalKey, down: false, repeat: false);
+        return true;
+    }
+
+    private bool SwallowClosingKeyUp(KeyRoutedEventArgs e)
+    {
+        if (_closedAt == 0 || Environment.TickCount64 - _closedAt > 1000) return false;
+        if (e.OriginalKey is not (VirtualKey.Escape or VirtualKey.Back or VirtualKey.GamepadB or VirtualKey.GamepadMenu
+            or VirtualKey.Application or VirtualKey.GamepadA or VirtualKey.Enter or VirtualKey.Space)) return false;
+        _closedAt = 0;
+        e.Handled = true;
         return true;
     }
 
@@ -204,7 +217,9 @@ internal sealed class RustCardMenuHost
 
     private void OnMenuKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (_heldKey != e.OriginalKey) return;
+        if (SwallowClosingKeyUp(e)) return;
+        // A short Select's key-up belongs to KeyUp, which replays the press to Rust; only a hold's is the menu's.
+        if (_heldKey != e.OriginalKey || !(IsOpen || _longPress)) return;
         e.Handled = true;
         _heldKey = null;
     }
@@ -237,6 +252,7 @@ internal sealed class RustCardMenuHost
     internal bool Close(bool restore = true)
     {
         var wasOpen = IsOpen;
+        if (wasOpen) _closedAt = Environment.TickCount64;
         _generation++;
         _opening?.Cancel();
         _opening = null;
@@ -246,6 +262,7 @@ internal sealed class RustCardMenuHost
             panel.PreviewKeyUp -= OnMenuKeyUp;
             _shellPanel = null;
         }
+        // Hide first: while the menu shows, it keeps focus on itself and the host can't take it.
         _menu.Hide();
         _target = null;
         if (ReferenceEquals(_active, this)) _active = null;

@@ -108,7 +108,11 @@ public sealed partial class CalendarPage
                 DayStrip.GotFocus += (_, _) => FocusRust(RustStrip);
                 Releases.GotFocus += (_, e) =>
                 {
-                    if (_rust is not null) FocusRust(RustGrid, _grid.IndexAtSource(e.OriginalSource as DependencyObject) ?? 0);
+                    // XAML falls back onto the hidden list's first card (a closing card menu); while Rust is
+                    // already on the grid, it keeps its own card.
+                    if (_rust is null) return;
+                    if (_rustAt == RustGrid && _rustCard >= 0) FocusRust(RustGrid, _rustCard);
+                    else FocusRust(RustGrid, _grid.IndexAtSource(e.OriginalSource as DependencyObject) ?? 0);
                 };
                 RetryButton.GotFocus += (_, _) => FocusRust(RustGrid);
             }
