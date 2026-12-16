@@ -15,7 +15,9 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustGridStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-grid: " + (DebugRustGrid.Enabled ? "on" : "off") + "\n" + body);
+        // The library Sort/Filter panel (LibraryBrowseOverlay on RustGridPage), drawn by the Rust menu panel ("Panel:").
+        var library = await OnUiAsync(() => Bale.Xbox.Controls.LibraryBrowseOverlay.RustStats() is { } line ? "Library panel: " + line + "\n" : string.Empty);
+        return (status, "rust-grid: " + (DebugRustGrid.Enabled ? "on" : "off") + "\n" + library + body);
     }
 
     private const string RustLandingUsage = "usage: GET /rust-landing or POST /rust-landing?mode={on|off}\n";
