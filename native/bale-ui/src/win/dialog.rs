@@ -227,6 +227,18 @@ impl DialogView {
         )
     }
 
+    pub fn kind(&self) -> &'static str {
+        if self.content.reader.is_some() {
+            "reader"
+        } else if self.content.qr.is_some() {
+            "link-qr"
+        } else if self.content.pin.is_some() {
+            "pin"
+        } else {
+            "confirmation"
+        }
+    }
+
     pub fn reader_stats(&self) -> Option<(f32, f32)> {
         self.content.reader.as_ref().map(|_| {
             (

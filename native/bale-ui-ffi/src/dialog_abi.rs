@@ -309,6 +309,7 @@ fn stats(handle: u64) -> Value {
         let memory = view.memory();
         Ok(json!({
             "open": true,
+            "kind": view.kind(),
             "buttons": buttons,
             "focus_index": view.at(),
             "focus_name": view.focus_name(),
