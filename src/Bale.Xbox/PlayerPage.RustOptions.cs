@@ -226,12 +226,16 @@ public sealed partial class PlayerPage
             case PlaybackOptionsTab.Audio or PlaybackOptionsTab.Subtitles:
                 json.WriteStartObject("pills");
                 json.WriteStartArray("items");
-                foreach (var track in _optionsTab == PlaybackOptionsTab.Audio ? _audioRows : _subtitleRows)
+                // The pill is enabled as its XAML row is: focus and the D-pad follow the rows, so the two never disagree.
+                var buttons = OptionsPaneRows(_optionsTab);
+                var tracks = _optionsTab == PlaybackOptionsTab.Audio ? _audioRows : _subtitleRows;
+                for (var i = 0; i < tracks.Count; i++)
                 {
+                    var track = tracks[i];
                     json.WriteStartObject();
-                    json.WriteString("label", track.Name);
+                    json.WriteString("label", track.Attributes is { Length: > 0 } attributes ? $"{track.Name} \u00B7 {attributes}" : track.Name);
                     json.WriteBoolean("selected", track.IsSelected);
-                    json.WriteBoolean("enabled", track.IsEnabled);
+                    json.WriteBoolean("enabled", i < buttons.Count ? buttons[i].IsEnabled : track.IsEnabled);
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();

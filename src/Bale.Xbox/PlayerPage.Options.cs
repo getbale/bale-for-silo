@@ -470,7 +470,12 @@ public sealed partial class PlayerPage
 
         static void Mark(Panel panel, IReadOnlyList<PlaybackTrackRow> rows)
         {
-            foreach (var (row, track) in panel.Children.OfType<Button>().Zip(rows)) MarkTrackRow(row, track.IsSelected);
+            foreach (var (row, track) in panel.Children.OfType<Button>().Zip(rows))
+            {
+                MarkTrackRow(row, track.IsSelected);
+                // A switch can change which tracks the route can show: the row follows, out of focus and Select.
+                row.IsEnabled = track.IsEnabled;
+            }
         }
     }
 
