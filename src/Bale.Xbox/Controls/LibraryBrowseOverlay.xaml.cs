@@ -49,7 +49,11 @@ public sealed partial class LibraryBrowseOverlay : UserControl
     public event Action<bool>? PreserveChanged;
     public event Action<bool>? PanelClosed;
     public event Action<bool>? OpenChanged;
+#if DEBUG_SERVER
+    public bool IsOpen => IsAlphabetOpen || Modal.Visibility == Visibility.Visible || RustOpen;
+#else
     public bool IsOpen => IsAlphabetOpen || Modal.Visibility == Visibility.Visible;
+#endif
     public void Configure(LibraryCatalogSource source, bool preserve)
     {
         _source = source;
@@ -65,6 +69,10 @@ public sealed partial class LibraryBrowseOverlay : UserControl
 
     internal XamlFocusRouter.Binding? RouterPanel() => IsAlphabetOpen ? RouterAzColumn()
         : !IsOpen ? null
+#if DEBUG_SERVER
+        // The Rust panel's host takes its own keys (DebugRustPanel.OwnsKeys); no XAML row to route to.
+        : RustOpen ? null
+#endif
         : new(new FocusZone("library-panel", _rows.Count, FocusEntryRule.Named, FocusZoneLayout.Vertical)
             {
                 NamedItem = _panelIndex,
@@ -182,10 +190,16 @@ public sealed partial class LibraryBrowseOverlay : UserControl
     private void RefreshRows()
     {
         foreach (var row in _rows) _updates[row.Key](row);
+#if DEBUG_SERVER
+        if (RustOpen) SendRust(update: true);
+#endif
     }
 
     private void Show(int index)
     {
+#if DEBUG_SERVER
+        if (ShowRust(index)) return;
+#endif
         Modal.Visibility = Visibility.Visible;
         OpenChanged?.Invoke(true);
         FocusPanel(index);
@@ -193,6 +207,13 @@ public sealed partial class LibraryBrowseOverlay : UserControl
 
     private void FocusPanel(int index, Func<bool>? wanted = null)
     {
+#if DEBUG_SERVER
+        if (RustOpen)
+        {
+            FocusRust(index);
+            return;
+        }
+#endif
         if (_rows.Count == 0) return;
         _panelIndex = Math.Clamp(index, 0, _rows.Count - 1);
         var row = _rows[_panelIndex];
@@ -254,6 +275,9 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         if (!restore) ResetAzMotion();
         if (!IsOpen) return;
         Modal.Visibility = Visibility.Collapsed;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
         OpenChanged?.Invoke(false);
         if (restore) PanelClosed?.Invoke(_filterPanel);
     }

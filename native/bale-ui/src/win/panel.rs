@@ -386,7 +386,12 @@ impl PanelView {
         let vp = self.state.viewport(&self.content);
         let rows_h_px = self.px(self.content.rows_height);
         let vp_h_px = self.px(vp.height);
-        let inset_y = ((rows_h_px - vp_h_px) * 0.5).round().max(0.0);
+        // The menu panel centres a short list in its rows' height; the library panel's list starts under its header.
+        let inset_y = if self.content.library_header() {
+            0.0
+        } else {
+            ((rows_h_px - vp_h_px) * 0.5).round().max(0.0)
+        };
 
         let viewport = compositor.CreateContainerVisual()?;
         viewport.SetOffset(point(pad, content_y + inset_y))?;
