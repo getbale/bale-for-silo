@@ -63,7 +63,9 @@ internal sealed partial class DebugServer
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = DebugRustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-requests: " + (DebugRustRequests.Enabled ? "on" : "off") + "\n" + failure + body);
+        // Request Detail (RequestDetailPage.RustV2): its state, action row, focus and what is in flight.
+        var detail = await OnUiAsync(() => RequestDetailPage.RustStats() is { } line ? "Request detail: " + line + "\n" : string.Empty);
+        return (status, "rust-requests: " + (DebugRustRequests.Enabled ? "on" : "off") + "\n" + failure + detail + body);
     }
 
     private const string RustDialogsUsage = "usage: GET /rust-dialogs or POST /rust-dialogs?mode={on|off}\n";

@@ -59,6 +59,9 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         PreviewKeyDown += OnPreviewKeyDown;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+#if DEBUG_SERVER
+        PrepareRust();
+#endif
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs args)
@@ -77,6 +80,9 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
             // title can occur more than once in a nested recommendation chain (TvAppNavigation.kt).
             entry.FocusArea = _focusArea;
             entry.RecommendationKey = _lastRecommendation?.Item.Key;
+#if DEBUG_SERVER
+            if (_rustHost is not null) entry.RecommendationKey = _rustCard;
+#endif
             entry.ScrollOffset = PageScroller.VerticalOffset;
             entry.RailOffset = Rail.FindChild<ScrollViewer>(Recommendations)?.HorizontalOffset ?? 0;
         }
@@ -89,6 +95,13 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
         _active = true;
+#if DEBUG_SERVER
+        if (OpenRust())
+        {
+            await LoadAsync();
+            return;
+        }
+#endif
         try
         {
             _art = new MaskedArt(ArtBox, detail: true);
@@ -110,6 +123,9 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         _load = null;
         _art?.Dispose();
         _art = null;
+#if DEBUG_SERVER
+        CloseRust();
+#endif
     }
 
     private async Task LoadAsync()
@@ -124,8 +140,13 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         var version = ++_version;
         if (_state is null)
         {
-            LoadingOwner.Visibility = Visibility.Visible;
-            ErrorPanel.Visibility = PageScroller.Visibility = Visibility.Collapsed;
+#if DEBUG_SERVER
+            if (_rust is null)
+#endif
+            {
+                LoadingOwner.Visibility = Visibility.Visible;
+                ErrorPanel.Visibility = PageScroller.Visibility = Visibility.Collapsed;
+            }
             FocusTarget();
         }
         try
@@ -146,6 +167,13 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
             Log.Error("Request detail load", ex);
             if (_state is null)
             {
+#if DEBUG_SERVER
+                if (_rust is not null)
+                {
+                    ShowRustError(RequestsFeed.ErrorMessage(ex));
+                    return;
+                }
+#endif
                 LoadingOwner.Visibility = PageScroller.Visibility = Visibility.Collapsed;
                 ErrorText.Text = RequestsFeed.ErrorMessage(ex);
                 ErrorPanel.Visibility = Visibility.Visible;
@@ -160,6 +188,13 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
     private void Render()
     {
         if (_state is not { } state) return;
+#if DEBUG_SERVER
+        if (_rust is not null)
+        {
+            ShowRust();
+            return;
+        }
+#endif
         var detail = state.Detail;
         var (title, subtitle) = DetailTitle.Split(detail.Title ?? string.Empty);
         TitleText.Text = title;
@@ -200,6 +235,13 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
     private void RenderActions()
     {
         if (_state is not { } state) return;
+#if DEBUG_SERVER
+        if (_rust is not null)
+        {
+            ShowRust();
+            return;
+        }
+#endif
         state = state with { IsSubmitting = _submitting, IsCancelling = _cancelling };
         var reclaim = CancelButton.FocusState != FocusState.Unfocused && !state.CanCancel
             || FollowButton.FocusState != FocusState.Unfocused && !state.CanFollow;
@@ -305,6 +347,9 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
     private bool IsCurrent(SiloClient client, string? profile) => _active && ReferenceEquals(Session.Client, client) && client.ProfileId == profile;
     private void ShowNotice(string? message)
     {
+#if DEBUG_SERVER
+        if (ShowRustNotice(message)) return;
+#endif
         ActionNotice.Text = message ?? string.Empty;
         ActionNotice.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -358,6 +403,10 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
+#if DEBUG_SERVER
+        // The Rust page moves its own focus (PM-Req); the back bar keeps its own keys.
+        if (_rust is not null) return;
+#endif
         try
         {
             var step = args.Key switch
@@ -398,12 +447,21 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         catch (Exception ex) { args.Handled = true; Log.Error("Request detail keys", ex); }
     }
 
-    public bool OnBack() => false;
+    public bool OnBack()
+    {
+#if DEBUG_SERVER
+        if (RustBack()) return true;
+#endif
+        return false;
+    }
     private async void OnRetryClick(object sender, RoutedEventArgs args) { _needFocus = true; await LoadAsync(); }
     public void RestoreFocus() { _needFocus = true; FocusTarget(); }
 
     private void FocusTarget()
     {
+#if DEBUG_SERVER
+        if (FocusRust()) return;
+#endif
         var version = ++_focusVersion;
         FocusRetry.Until(this, () =>
         {
