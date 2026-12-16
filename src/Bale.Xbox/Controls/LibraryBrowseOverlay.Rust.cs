@@ -51,7 +51,11 @@ public sealed partial class LibraryBrowseOverlay
         if (_menu is not null) return _menu;
         var menu = new OverlayMenuPanel { UseRust = true, Visibility = Visibility.Collapsed };
         // The menu's own Back (key up) and outside tap: the panel's Back (facet → facet list, Filter → commit, Sort → close).
-        menu.Dismissed += () => OnBack();
+        menu.Dismissed += () =>
+        {
+            DebugNavigationHistory.Shared.Add("back", $"grid menu dismissed open={IsOpen} filter={_filterPanel}");
+            OnBack();
+        };
         // As the XAML panel's Left edge in a facet (RouterPanel's FacetBack): back to the facet list.
         menu.RustKeyDown = (key, repeat) =>
         {

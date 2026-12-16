@@ -203,8 +203,18 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
             UseRust = DebugRustGrid.Enabled,
             FocusHost = () =>
             {
-                Host.Focus(FocusState.Programmatic);
+                var took = Host.Focus(FocusState.Programmatic);
                 _rust?.SetFocused(true);
+                DebugNavigationHistory.Shared.Add("focus", $"grid menu closed: host focus {(took ? "taken" : "refused")}");
+                // XAML moves focus off the hidden menu after this call returns; take it back once that has happened.
+                _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () =>
+                {
+                    if (_rust is null || _overlay?.IsOpen == true) return;
+                    if (ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), Host)) return;
+                    var again = Host.Focus(FocusState.Programmatic);
+                    _rust?.SetFocused(true);
+                    DebugNavigationHistory.Shared.Add("focus", $"grid menu closed: focus taken back from fallback {(again ? "ok" : "refused")}");
+                });
             },
         };
         _overlay = overlay;
