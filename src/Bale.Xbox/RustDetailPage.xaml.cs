@@ -181,10 +181,39 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         {
             var detail = await client.Detail.GetAsync(_entry.ContentId).WaitAsync(token);
             if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
+            if (detail.SeriesEntry is { } redirect)
+            {
+                try
+                {
+                    // DetailPage / TvItemDetailScreen.kt: re-target episode and season routes to their parent series in
+                    // place so Back returns to the card that opened them instead of an intermediate state (PM-Series-1).
+                    var parent = await client.Detail.GetAsync(redirect.SeriesId).WaitAsync(token);
+                    if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
+                    if (parent.IsSeries)
+                    {
+                        if (detail.Type == "episode")
+                        {
+                            _playDetail = detail;
+                            _playDetailFor = detail.ContentId;
+                            _playDetailLoading = false;
+                        }
+                        detail = parent;
+                        _entry.Retarget(redirect);
+                        _episodeId = redirect.EpisodeId;
+                        _seriesOverview = redirect.EpisodeId is null;
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+                catch (Exception ex)
+                {
+                    // Like tvSeriesDetailRedirect's defensive parent check, retain a usable standalone leaf.
+                    Log.Error("Rust detail series redirect", ex);
+                }
+            }
             _detail = detail;
             Show(rust);
             if (detail.IsSeries) _ = LoadSeasonsAsync(rust, client, detail, token);
-            if (!detail.ShowsSupportingSections || detail.Type == "episode") return;
+            if (!DetailRouting.ShowsDetailSupportingSections(detail)) return;
             _ = LoadCollectionsAsync(rust, client, detail, token);
             var similar = await client.Detail.SimilarAsync(detail.ContentId, token);
             if (!Owns(rust, detail, token)) return;
@@ -443,7 +472,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                 }));
             if (at >= 0) _placeSlot = null;
         }
-        if (detail.ShowsSupportingSections)
+        if (DetailRouting.ShowsDetailSupportingSections(detail))
         {
             sections.Add(("cast", RustDetailItems.Cast(detail)));
             sections.Add(("trailers", RustDetailItems.Trailers(detail)));
@@ -854,7 +883,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
 /// <summary>A Rust Detail page's navigation parameter: the title, and where focus was when the page was left.</summary>
 internal sealed class RustDetailEntry(string contentId)
 {
-    public string ContentId { get; } = contentId;
+    public string ContentId { get; private set; } = contentId;
 
     /// <summary>The focused card: its section's kind (cast, trailers, collections, related) and column.</summary>
     public (string Kind, int Column)? Card { get; set; }
@@ -867,5 +896,13 @@ internal sealed class RustDetailEntry(string contentId)
 
     /// <summary>Its season's number.</summary>
     public long? EpisodeSeason { get; set; }
+
+    /// <summary>Re-targets an episode or season entry to its parent series in place.</summary>
+    public void Retarget(SeriesDetailEntry redirect)
+    {
+        ContentId = redirect.SeriesId;
+        EpisodeId = redirect.EpisodeId;
+        EpisodeSeason = redirect.SeasonNumber;
+    }
 }
 #endif

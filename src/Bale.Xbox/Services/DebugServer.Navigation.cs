@@ -210,13 +210,13 @@ internal sealed partial class DebugServer
         }
 
         var wasPlayer = frame.Content is PlayerPage;
-        // rust-detail: open (without a file) shows a movie's or a series' Detail as the app would, on RustDetailPage.
+        // rust-detail: open (without a file) shows Detail as the app would, on RustDetailPage when DetailRoute routes it there.
         if (!play && request.FileId is null && DebugRustDetail.Enabled)
         {
-            string type;
+            ItemDetail item;
             try
             {
-                type = (await client.Detail.GetAsync(request.ContentId).WaitAsync(cancellation)).Type;
+                item = await client.Detail.GetAsync(request.ContentId).WaitAsync(cancellation);
             }
             catch (Microsoft.Kiota.Abstractions.ApiException ex) when (ex.ResponseStatusCode == 404)
             {
@@ -224,9 +224,11 @@ internal sealed partial class DebugServer
             }
             cancellation.ThrowIfCancellationRequested();
             if (!SameProfile()) return ("409 Conflict", "profile changed during navigation\n");
-            if (DetailRoute.IsRust(type))
+            if (DetailRoute.IsRust(item.Type))
             {
-                var (page, parameter) = DetailRoute.Target(request.ContentId, type, request.ContentId);
+                var (page, parameter) = item.SeriesEntry is { } series
+                    ? DetailRoute.Target(series)
+                    : DetailRoute.Target(request.ContentId, item.Type, request.ContentId);
                 if (!frame.Navigate(page, parameter) || frame.Content is not RustDetailPage rust)
                     return ("500 Internal Server Error", "Detail navigation failed\n");
                 if (wasPlayer && frame.BackStack.Count > 0) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
@@ -234,7 +236,10 @@ internal sealed partial class DebugServer
                 {
                     cancellation.ThrowIfCancellationRequested();
                     if (rust.IsLoaded && !PageFrame.IsTransitioning)
-                        return ("200 OK", NavigationSummary() + "Status: rust-detail (" + type + ")\n");
+                    {
+                        var route = item.SeriesEntry is not null ? item.Type + " -> series" : item.Type;
+                        return ("200 OK", NavigationSummary() + "Status: rust-detail (" + route + ")\n");
+                    }
                     await Task.Delay(50, cancellation);
                 }
                 return ("409 Conflict", "navigation or profile changed\n");

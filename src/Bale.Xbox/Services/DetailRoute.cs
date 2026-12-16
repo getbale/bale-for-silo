@@ -4,8 +4,10 @@ using Windows.UI.Xaml.Controls;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Where a title's Detail opens: with the debug switch rust-detail, a movie's or a series' Detail is RustDetailPage; every
-/// other type (episodes, collections, unknown) and every build without the debug server stays on DetailPage.
+/// Where a title's Detail opens: with the debug switch rust-detail, movies, series, episodes and seasons open on
+/// RustDetailPage (episodes and seasons resolve their parent series in place, and standalone episodes render on the
+/// movie path without supporting sections). Audiobooks (<c>audiobook</c>/<c>audiobooks</c>), unknown/null types, and
+/// every build without the debug server stay on DetailPage. Collections open a Collection grid via <see cref="GridPages"/>.
 /// </summary>
 internal static class DetailRoute
 {
@@ -13,7 +15,7 @@ internal static class DetailRoute
     internal static bool IsRust(string? type)
     {
 #if DEBUG_SERVER
-        return type is "movie" or "series" && DebugRustDetail.Enabled;
+        return DetailRouting.UsesRustDetail(type, DebugRustDetail.Enabled);
 #else
         return false;
 #endif
