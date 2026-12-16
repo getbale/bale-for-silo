@@ -686,6 +686,10 @@ impl DayGrid {
     }
 
     /// Focus on card `index` (Retry on an error day). Return newly wanted art, or None if nothing can take focus.
+    pub fn focused_card(&self) -> Option<usize> {
+        self.model.focused_card()
+    }
+
     pub fn focus_card(
         &mut self,
         gfx: &Graphics,

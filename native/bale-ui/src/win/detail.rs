@@ -1706,6 +1706,29 @@ impl DetailView {
 
     /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the hero, the action row and the
     /// sections inside the clip (the safe edges and the safe bottom). Read it after the slide has ended.
+    /// The focused card's art rect at rest, in view epx from the page's top left; `None` when no card has focus.
+    pub fn focused_art(&self) -> Option<[f32; 4]> {
+        let scene = self.scene.as_ref()?;
+        let layout = &scene.layout;
+        let scroll = self.model.offset();
+        for (&index, view) in &scene.views {
+            let Some(column) = view.focused else {
+                continue;
+            };
+            let section = self.page.sections.get(index)?;
+            let rest = self.model.rest(index);
+            if rest.opacity == 0.0 {
+                continue;
+            }
+            let slots = slots(layout, section.shape);
+            let first = self.model.rail(index).first() as f32 * slots.pitch;
+            let x = slots.left + column as f32 * slots.pitch - first;
+            let y = layout.first_row_line + rest.y - scroll + art_top(layout, section);
+            return Some([x, y, slots.width, slots.height]);
+        }
+        None
+    }
+
     pub fn trueline(&self) -> Option<String> {
         let scene = self.scene.as_ref()?;
         let (layout, scale) = (&scene.layout, scene.scale);

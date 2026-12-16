@@ -682,6 +682,24 @@ impl GridView {
     /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the title line, the shelf
     /// name, and the cards between the first row's art top and the bottom safe line, where they are drawn directly.
     /// A row the bottom fade runs over (§2.3 rule 4) is marked `bleed`. Read it after the slide has ended.
+    /// The focused card's art rect at rest, in view epx from the page's top left; `None` when no card has focus.
+    pub fn focused_art(&self) -> Option<[f32; 4]> {
+        let scene = self.scene.as_ref()?;
+        let index = self.grid.focused_card()?;
+        let (layout, lines) = (&scene.layout, &scene.lines);
+        let slots = &layout.poster;
+        let columns = self.grid.columns().max(1);
+        let slot = self.grid.slot(index);
+        let (row, column) = (slot / columns, slot % columns);
+        let scroll = self.grid.offset(lines.pitch);
+        Some([
+            slots.left + column as f32 * slots.pitch,
+            lines.first_art + row as f32 * lines.pitch - scroll,
+            slots.width,
+            slots.height,
+        ])
+    }
+
     pub fn trueline(&self) -> Option<String> {
         let scene = self.scene.as_ref()?;
         let (layout, lines, scale) = (&scene.layout, &scene.lines, scene.scale);

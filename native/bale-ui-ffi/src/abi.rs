@@ -1318,20 +1318,37 @@ pub unsafe extern "C" fn bale_ui_landing_focused_art(handle: u64, rect: *mut f32
     if rect.is_null() {
         return E_POINTER;
     }
-    let mut found = None;
-    let hr = on_landing(handle, "focused art", |view| {
-        found = view.focused_art();
-        Ok(())
-    });
-    if hr < 0 {
-        return hr;
-    }
-    let Some(art) = found else {
-        return S_FALSE;
-    };
-    // SAFETY: the caller gives four writable floats.
-    unsafe { std::ptr::copy_nonoverlapping(art.as_ptr(), rect, 4) };
-    OK
+    page(handle, "focused art", |open| {
+        let mut found = None;
+        let result = match open.kind {
+            Kind::Landing => landing::with("focused art", |view| {
+                found = view.focused_art();
+                Ok(())
+            }),
+            Kind::Grid => grid::with("focused art", |view| {
+                found = view.focused_art();
+                Ok(())
+            }),
+            Kind::Detail => detail::with("focused art", |view| {
+                found = view.focused_art();
+                Ok(())
+            }),
+            Kind::Calendar => calendar::with("focused art", |view| {
+                found = view.focused_art();
+                Ok(())
+            }),
+            _ => return S_FALSE,
+        };
+        if result.is_none() {
+            return E_UNEXPECTED;
+        }
+        let Some(art) = found else {
+            return S_FALSE;
+        };
+        // SAFETY: the caller gives four writable floats.
+        unsafe { std::ptr::copy_nonoverlapping(art.as_ptr(), rect, 4) };
+        OK
+    })
 }
 
 /// Opens the Detail page in `container`, which fills the host's page (Detail has no top bar). Events as the

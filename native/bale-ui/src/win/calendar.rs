@@ -651,6 +651,20 @@ impl CalendarView {
         Ok(())
     }
 
+    /// The focused release card's art rect at rest, in view epx from the page's top left; `None` when no card has focus.
+    pub fn focused_art(&self) -> Option<[f32; 4]> {
+        let index = self.day.focused_card()?;
+        let id = format!("card{index}");
+        let scale = scale_for(self.window, &XBOX);
+        let (_, _, px) = self
+            .day
+            .marks()
+            .ok()?
+            .into_iter()
+            .find(|(mark_id, _, _)| mark_id == &id)?;
+        Some([px[0] / scale, px[1] / scale, px[2] / scale, px[3] / scale])
+    }
+
     pub fn trueline(&self) -> Option<String> {
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
