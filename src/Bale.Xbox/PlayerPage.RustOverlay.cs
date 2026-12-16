@@ -171,8 +171,7 @@ public sealed partial class PlayerPage
 
     private abstract record Piece;
     private sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
-    private sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered,
-        bool Right = false, string? SystemFont = null, double Spacing = 0, bool FitsInXaml = false) : Piece;
+    private sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered) : Piece;
     private sealed record FillP(Rect Rect, double Radius, uint Color, Fill Fill) : Piece;
 
     /// <summary>
@@ -181,9 +180,9 @@ public sealed partial class PlayerPage
     /// Rust hid (its own opacity counts as 1).
     /// </summary>
     private static void Snapshot(FrameworkElement element, UIElement host, List<Piece> into, UIElement hidden,
-        Dictionary<FrameworkElement, Fill>? fills, double opacity = 1, bool options = false, UIElement? excluded = null)
+        Dictionary<FrameworkElement, Fill>? fills, double opacity = 1)
     {
-        if (element.Visibility != Visibility.Visible || ReferenceEquals(element, excluded)) return;
+        if (element.Visibility != Visibility.Visible) return;
         opacity *= ReferenceEquals(element, hidden) ? 1 : element.Opacity;
         if (opacity <= 0) return;
         // Before the size check: a fill XAML has at 0 wide still has its place.
@@ -212,15 +211,6 @@ public sealed partial class PlayerPage
                 // Inter's own line (ascent and descent) where the style sets none.
                 var line = (text.LineHeight > 0 ? text.LineHeight : text.FontSize * 1.21) * scale;
                 var bounds = Bounds(text, host);
-                if (options)
-                {
-                    var lines = text.TextWrapping == TextWrapping.NoWrap ? 1 : Math.Max(1, text.MaxLines);
-                    into.Add(new TextP(bounds, text.Text, text.FontWeight.Weight, size, line, Argb(text.Foreground, opacity),
-                        lines, text.TextAlignment == TextAlignment.Center, text.TextAlignment == TextAlignment.Right,
-                        SystemFont(text.FontFamily), text.CharacterSpacing * size / 1000,
-                        FitsInXaml: lines == 1 && text.CharacterSpacing != 0 && !text.IsTextTrimmed));
-                    return;
-                }
                 // Its box is from the last layout, which may be older than its text (a countdown that changed this
                 // tick): left-aligned text may run to its parent's right edge.
                 if (text.TextAlignment != TextAlignment.Center && VisualTreeHelper.GetParent(text) is FrameworkElement parent
@@ -232,28 +222,11 @@ public sealed partial class PlayerPage
                 into.Add(new TextP(bounds, text.Text, text.FontWeight.Weight, size, line, Argb(text.Foreground, opacity),
                     Math.Max(1, (int)Math.Round(bounds.Height / line)), text.TextAlignment == TextAlignment.Center));
                 return;
-            case ContentPresenter { Content: string label } presenter
-                when options && VisualTreeHelper.GetChildrenCount(presenter) == 0:
-                var labelRect = Bounds(presenter, host);
-                var labelScale = DrawnScale(presenter, host);
-                var labelSize = presenter.FontSize * labelScale;
-                var labelLine = labelSize * 1.21;
-                labelRect.Y += (labelRect.Height - labelLine) / 2;
-                labelRect.X += presenter.Padding.Left * labelScale;
-                labelRect.Width -= (presenter.Padding.Left + presenter.Padding.Right) * labelScale;
-                into.Add(new TextP(labelRect, label, presenter.FontWeight.Weight, labelSize, labelLine,
-                    Argb(presenter.Foreground, opacity), 1, false, SystemFont: SystemFont(presenter.FontFamily)));
-                return;
-            case FontIcon icon when options:
-                var iconRect = Bounds(icon, host);
-                into.Add(new TextP(iconRect, icon.Glyph, icon.FontWeight.Weight, icon.FontSize * DrawnScale(icon, host),
-                    iconRect.Height, Argb(icon.Foreground, opacity), 1, true, SystemFont: SystemFont(icon.FontFamily)));
-                return;
         }
         var count = VisualTreeHelper.GetChildrenCount(element);
         for (var i = 0; i < count; i++)
             if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-                Snapshot(child, host, into, hidden, fills, opacity, options, excluded);
+                Snapshot(child, host, into, hidden, fills, opacity);
     }
 
     private static string? SystemFont(FontFamily? font)
@@ -323,10 +296,6 @@ public sealed partial class PlayerPage
                     json.WriteNumber("color", text.Color);
                     json.WriteNumber("lines", text.Lines);
                     json.WriteBoolean("centered", text.Centered);
-                    if (text.Right) json.WriteBoolean("right", true);
-                    if (text.SystemFont is not null) json.WriteString("system_font", text.SystemFont);
-                    if (text.Spacing != 0) json.WriteNumber("spacing", Math.Round(text.Spacing, 2));
-                    if (text.FitsInXaml) json.WriteBoolean("fits_in_xaml", true);
                     break;
                 case FillP fill:
                     json.WriteString("kind", "fill");
