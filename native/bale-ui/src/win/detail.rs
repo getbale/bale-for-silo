@@ -1704,8 +1704,6 @@ impl DetailView {
         Ok(())
     }
 
-    /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the hero, the action row and the
-    /// sections inside the clip (the safe edges and the safe bottom). Read it after the slide has ended.
     /// The focused card's art rect at rest, in view epx from the page's top left; `None` when no card has focus.
     pub fn focused_art(&self) -> Option<[f32; 4]> {
         let scene = self.scene.as_ref()?;
@@ -1729,6 +1727,8 @@ impl DetailView {
         None
     }
 
+    /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the hero, the action row and the
+    /// sections inside the clip (the safe edges and the safe bottom). Read it after the slide has ended.
     pub fn trueline(&self) -> Option<String> {
         let scene = self.scene.as_ref()?;
         let (layout, scale) = (&scene.layout, scene.scale);

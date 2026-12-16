@@ -679,9 +679,6 @@ impl GridView {
         }
     }
 
-    /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the title line, the shelf
-    /// name, and the cards between the first row's art top and the bottom safe line, where they are drawn directly.
-    /// A row the bottom fade runs over (§2.3 rule 4) is marked `bleed`. Read it after the slide has ended.
     /// The focused card's art rect at rest, in view epx from the page's top left; `None` when no card has focus.
     pub fn focused_art(&self) -> Option<[f32; 4]> {
         let scene = self.scene.as_ref()?;
@@ -700,6 +697,9 @@ impl GridView {
         ])
     }
 
+    /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the title line, the shelf
+    /// name, and the cards between the first row's art top and the bottom safe line, where they are drawn directly.
+    /// A row the bottom fade runs over (§2.3 rule 4) is marked `bleed`. Read it after the slide has ended.
     pub fn trueline(&self) -> Option<String> {
         let scene = self.scene.as_ref()?;
         let (layout, lines, scale) = (&scene.layout, &scene.lines, scene.scale);
