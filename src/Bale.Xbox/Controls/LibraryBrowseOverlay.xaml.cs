@@ -83,9 +83,11 @@ public sealed partial class LibraryBrowseOverlay : UserControl
 
     internal void ReturnToFacets()
     {
+        // Focus lands on the facet left, not the first row.
+        var left = _facet?.ToString();
         _facet = null;
         BuildFilters();
-        FocusPanel(0);
+        FocusPanel(Math.Max(0, _rows.ToList().FindIndex(row => row.Key == left)));
     }
 
     public void OpenSort()
@@ -142,7 +144,7 @@ public sealed partial class LibraryBrowseOverlay : UserControl
         ResetRows();
         if (_facet is { } facet)
         {
-            Add("back", "All filters", () => { _facet = null; BuildFilters(); FocusPanel(0); }, row => row.Update(mark: "‹"));
+            Add("back", "All filters", ReturnToFacets, row => row.Update(mark: "‹"));
             Add("clear", $"Clear {facet.Title()}", () => { _draft = _draft.Clear(facet); RefreshRows(); }, row => row.Update(mark: "×", muted: _draft.Selected(facet).Count == 0));
             foreach (var option in facet.Options(_options))
             {
