@@ -40,6 +40,32 @@ public class PlaybackStatsSectionsTests
         Assert.Single(sections, section => section.Id == id).Rows;
 
     [Fact]
+    public void ShelfPagesFollowSpecGroupAndFieldOrder()
+    {
+        var pages = (Full() with { PlaybackRate = 1 }).ShelfPages(new("2160p", "HDR10", "HDR to SDR", "FFmpeg", 0));
+
+        Assert.Collection(pages,
+            stream => Assert.Equal(new[] { "Route", "Container", "Video codec", "Size", "Frame rate", "Dynamic range", "Audio", "Subtitles" },
+                stream.Select(row => row.Label)),
+            health => Assert.Equal(new[] { "Status", "Rate", "Throughput", "Media bitrate", "Buffering", "Dropped frames", "Missed frames", "Stalls" },
+                health.Select(row => row.Label)),
+            display => Assert.Equal(new[] { "Display mode", "HDR output", "Tone map", "Backend", "Engine", "Decoder", "Late frames", "Playback time" },
+                display.Select(row => row.Label)));
+        Assert.Equal(("Rate", "1×"), pages[1][1]);
+        Assert.Equal(("Late frames", "0"), pages[2][6]);
+    }
+
+    [Fact]
+    public void ShelfPagesSkipMissingFieldsAndDoNotMixGroups()
+    {
+        var stats = new PlaybackStats { FrameRate = 24, Subtitles = "Off", DroppedFrames = 0 };
+        Assert.Collection(stats.ShelfPages(),
+            stream => Assert.Equal(new[] { ("Frame rate", "24 fps"), ("Subtitles", "Off") }, stream),
+            health => Assert.Equal(("Dropped frames", "0"), Assert.Single(health)));
+        Assert.Empty(new PlaybackStats().ShelfPages(new(null, null, null, null, null)));
+    }
+
+    [Fact]
     public void SectionsFollowAppleOrderAndTitles()
     {
         var sections = Full().OfficialSections();

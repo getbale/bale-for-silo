@@ -19,6 +19,9 @@ public enum PlaybackStatsPhase
 /// <summary>One section of the Stats tab: Apple's id (playback, stream or engine), its title and its label/value rows.</summary>
 public sealed record PlaybackStatsSection(string Id, string Title, IReadOnlyList<(string Label, string Value)> Rows);
 
+/// <summary>Display and engine readings supplied by the player to the Options shelf.</summary>
+public sealed record PlaybackStatsDisplay(string? Mode, string? HdrOutput, string? ToneMap, string? Engine, long? LateFrames);
+
 /// <summary>
 /// An engine-independent, immutable readout for the Options panel's Stats tab and the debug overlay.
 /// The Stats tab is Apple's tvOS panel (PlaybackStatsPanel.swift, PlaybackStats.swift): Playback, Stream and Engine, with
@@ -81,6 +84,57 @@ public sealed record PlaybackStats
         AddSection(sections, "stream", "Stream", StreamRows());
         AddSection(sections, "engine", "Engine", EngineRows());
         return sections;
+    }
+
+    /// <summary>The Options shelf's unnamed pages, kept within their stream, health and display groups.</summary>
+    public IReadOnlyList<(string Label, string Value)[]> ShelfPages(PlaybackStatsDisplay? display = null)
+    {
+        const int pageSize = 9;
+        var pages = new List<(string Label, string Value)[]>();
+        var rows = new List<(string Label, string Value)>();
+
+        Add(rows, "Route", PlayMethod ?? BackendRoute ?? Delivery);
+        Add(rows, "Container", Container);
+        Add(rows, "Video codec", VideoCodecLabel(VideoCodec));
+        Add(rows, "Size", Resolution);
+        Add(rows, "Frame rate", FrameRateLabel(FrameRate));
+        Add(rows, "Dynamic range", HdrMode);
+        Add(rows, "Audio", Join(" ", AudioCodecLabel(AudioCodec), ChannelLayoutLabel(AudioChannelCount)));
+        Add(rows, "Subtitles", Subtitles);
+        FinishGroup();
+
+        Add(rows, "Status", PhaseLabel(Phase));
+        if (PlaybackRate is > 0 and { } rate && double.IsFinite(rate)) Add(rows, "Rate", RateLabel(rate));
+        if (EstimatedBandwidthBps is >= 0 and { } throughput) Add(rows, "Throughput", FormatBitrate(throughput));
+        if (MediaBitrateBps is > 0 and { } bitrate) Add(rows, "Media bitrate", FormatBitrate(bitrate));
+        if (BufferingCount > 0)
+            Add(rows, "Buffering", string.Create(CultureInfo.InvariantCulture, $"{BufferingCount} times, {BufferingSeconds:F1} s"));
+        AddCount("Dropped frames", DroppedFrames);
+        if (Smoothness is { MissedFrames: not null } smoothness) Add(rows, "Missed frames", smoothness.MissedText);
+        AddCount("Stalls", Smoothness?.Stalls);
+        FinishGroup();
+
+        Add(rows, "Display mode", display?.Mode);
+        Add(rows, "HDR output", display?.HdrOutput);
+        Add(rows, "Tone map", display?.ToneMap);
+        Add(rows, "Backend", BackendDisplayName);
+        Add(rows, "Engine", display?.Engine);
+        Add(rows, "Decoder", Join(" · ", VideoDecoderName, AudioDecoderName));
+        AddCount("Late frames", display?.LateFrames);
+        Add(rows, "Playback time", Smoothness?.PlaybackTimeText);
+        FinishGroup();
+        return pages;
+
+        void FinishGroup()
+        {
+            pages.AddRange(rows.Chunk(pageSize));
+            rows.Clear();
+        }
+
+        void AddCount(string label, long? count)
+        {
+            if (count is >= 0) Add(rows, label, count.Value.ToString("N0", CultureInfo.InvariantCulture));
+        }
     }
 
     /// <summary>The debug overlay's flat rows: the official rows, then Bale's own diagnostics (the overlay adds its extras).</summary>
