@@ -90,6 +90,10 @@
 //! (-1 for no restore) and resting line to grid_set_items. bale_ui_return_slot reads the focused
 //! landing slot or grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
 //!
+//! ABI 36: `bale_ui_panel_update(handle, json)` gives the open menu panel new row state and keeps its focus and scroll;
+//! the panel JSON adds the library panel's header (`eyebrow`, `header_divider`), rows' leading `mark`, right-aligned
+//! `trail` and `muted`, and its look (`row_radius`, `row_gap`, `mark_w`, `row_pad`, `focus_bold`, `chrome`, text sizes).
+//!
 //! ## The landing pages (ABI 5)
 //!
 //! Home, a library's Recommended and For You (ui-pages.md B.1): the hero over rows of rails, under the host's top bar.

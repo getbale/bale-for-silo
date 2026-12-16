@@ -209,6 +209,31 @@ pub unsafe extern "C" fn bale_ui_panel_set(handle: u64, json: *const u8, length:
     })
 }
 
+/// ABI 36: new row state for the open panel (same JSON as `bale_ui_panel_set`) that keeps its focus and scroll:
+/// a toggle row was chosen and the panel stays open (LibraryBrowseOverlay's Filter rows).
+///
+/// # Safety
+/// `json` points to `length` readable bytes for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_panel_update(handle: u64, json: *const u8, length: usize) -> i32 {
+    if json.is_null() {
+        return E_POINTER;
+    }
+    guard("update", || {
+        // SAFETY: caller's promise.
+        let Some(raw) = (unsafe { text(json, length) }) else {
+            return E_INVALIDARG;
+        };
+        let Some(content) = parse_panel(raw) else {
+            return E_INVALIDARG;
+        };
+        done(
+            handle,
+            on_view(handle, "update", |view| view.update(content)),
+        )
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_panel_key(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
     guard("key", || {
@@ -298,9 +323,23 @@ pub unsafe extern "C" fn bale_ui_panel_stats(
         return E_POINTER;
     }
     guard("stats", || {
-        let Some((rows, title, rect, at, (mem, gpu))) = on_view(handle, "stats", |view| {
+        let Some((rows, title, rect, at, (mem, gpu), extra)) = on_view(handle, "stats", |view| {
             let (rows, title, rect) = view.stats();
-            Ok((rows, title, rect, view.at(), view.memory()))
+            let content = view.content();
+            let extra = json!({
+                "eyebrow": content.eyebrow,
+                "first_row": view.first_row(),
+                "focused": view.focus_name(),
+                "capped": content.capped,
+                "items": content.rows.iter().map(|row| json!({
+                    "label": row.label,
+                    "mark": row.mark,
+                    "trail": row.trail,
+                    "muted": row.muted,
+                    "selected": row.selected,
+                })).collect::<Vec<_>>(),
+            });
+            Ok((rows, title, rect, view.at(), view.memory(), extra))
         }) else {
             return if !is_open(handle) {
                 E_HANDLE
@@ -316,6 +355,11 @@ pub unsafe extern "C" fn bale_ui_panel_stats(
             "panel": rect,
             "surfaces": mem.surfaces,
             "gpu_bytes": gpu.usage,
+            "eyebrow": extra["eyebrow"],
+            "first_row": extra["first_row"],
+            "focused": extra["focused"],
+            "capped": extra["capped"],
+            "items": extra["items"],
         })
         .to_string()
         .into_bytes()

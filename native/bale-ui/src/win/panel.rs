@@ -15,20 +15,35 @@ use super::text::{Font, Text};
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, color, scale_for};
 use crate::log;
-use crate::panel::{Content, Move, PanelState};
+use crate::panel::{Content, MarkShape, Move, PanelState, mark_shape};
 use windows_numerics::Vector3;
 
 super::slot::page_slot!(PanelView);
 
 /// Colors matching `OverlayMenuPanel.xaml.cs` and `ui-spec.md §2.2`.
 const SURFACE: u32 = 0xFF1C_1E23;
-const SURFACE_CLEAR: u32 = 0x001C_1E23;
 const FOCUSED_TEXT: u32 = 0xFF11_1111;
 const COUNT_TEXT: u32 = 0xFF8A_8E96;
 const REST_DETAILS: u32 = 0xFFC8_CCD2;
 const FOCUS_DETAILS: u32 = 0xFF55_5555;
 const DIVIDER: u32 = 0x1AFF_FFFF;
 const DISABLED: f32 = 0.4;
+/// LibraryBrowseOverlay (LibraryPanelRow.RowOpacity, SkylinePanelChromeFill/Border, SkylineLibraryBrowse* styles).
+const MUTED: f32 = 0.45;
+const CHROME_TOP: u32 = 0xFF1D_1F24;
+const CHROME_BOTTOM: u32 = 0xFF17_181B;
+const CHROME_LINE: u32 = 0x38FF_FFFF;
+const LIBRARY_DIVIDER: u32 = 0x1FFF_FFFF;
+const EYEBROW_INK: u32 = 0xFF8A_8E96;
+const EYEBROW_TRACKING: f32 = 0.26;
+/// The eyebrow's margin (10, 4, 0, 6), the header's 3 spacing and the divider's 8 margins, in epx.
+const EYEBROW_LEFT: f32 = 10.0;
+const EYEBROW_TOP: f32 = 4.0;
+const EYEBROW_BOTTOM: f32 = 6.0;
+const HEADER_SPACING: f32 = 3.0;
+const DIVIDER_MARGIN: f32 = 8.0;
+const TRAIL_MAX: f32 = 140.0;
+const TRAIL_OPACITY: f32 = 0.68;
 const OPEN_MS: u64 = 120;
 const PANEL_SHADES: [Shade; 2] = [
     Shade {
@@ -117,6 +132,19 @@ impl PanelView {
         Ok(())
     }
 
+    /// New row state for the open panel (a toggle chosen): focus and scroll stay where they are.
+    pub fn update(&mut self, content: Content) -> Result<()> {
+        let name = self.focus_name();
+        let at = self.state.at();
+        self.state.keep(&content.rows);
+        self.content = content;
+        self.draw()?;
+        if self.state.at() != at || self.focus_name() != name {
+            self.tell();
+        }
+        Ok(())
+    }
+
     pub fn input(&mut self, action: Action) -> Result<Move> {
         let moved = self.state.apply(action, &self.content.rows);
         match moved {
@@ -153,6 +181,28 @@ impl PanelView {
             self.content.title.clone(),
             self.content.panel,
         )
+    }
+
+    /// The open content, for the stats readout (eyebrow, first row, rows' marks and values).
+    pub fn content(&self) -> &Content {
+        &self.content
+    }
+
+    pub fn first_row(&self) -> usize {
+        self.state.first_row()
+    }
+
+    fn sized(
+        &self,
+        size: Option<[f32; 2]>,
+        fallback: crate::layout::TextSize,
+    ) -> crate::layout::TextSize {
+        match size {
+            Some([size, line]) if size > 0.0 && line > 0.0 => {
+                crate::layout::TextSize { size, line }
+            }
+            _ => fallback,
+        }
     }
 
     fn style(
@@ -221,12 +271,79 @@ impl PanelView {
         card.Children()?.InsertAtTop(&shadow)?;
         drawn.push(shadow_mask);
 
-        let surface = self.gfx.fill(SURFACE, panel_w, panel_h)?;
+        let (surface_top, surface_bottom) = if self.content.chrome {
+            (CHROME_TOP, CHROME_BOTTOM)
+        } else {
+            (SURFACE, SURFACE)
+        };
+        let surface = if self.content.chrome {
+            self.gfx.gradient(
+                &[(0.0, CHROME_TOP), (1.0, CHROME_BOTTOM)],
+                true,
+                panel_w,
+                panel_h,
+            )?
+        } else {
+            self.gfx.fill(SURFACE, panel_w, panel_h)?
+        };
         surface.SetClip(&self.gfx.rounded_clip(panel_w, panel_h, radius)?)?;
         card.Children()?.InsertAtTop(&surface)?;
+        if self.content.chrome {
+            let hairline = self.gfx.outline_in(
+                CHROME_LINE,
+                panel_w,
+                panel_h,
+                radius,
+                (0.5 * scale).max(1.0),
+            )?;
+            card.Children()?.InsertAtTop(&hairline)?;
+        }
+        let row_size = self.sized(self.content.row_text, layout.body);
 
         let mut content_y = pad;
-        if self.content.show_header {
+        if self.content.library_header() {
+            let eyebrow_size = self.sized(self.content.eyebrow_text, layout.body);
+            let eyebrow_text = Text {
+                text: &self.content.eyebrow,
+                spacing: EYEBROW_TRACKING * eyebrow_size.size * scale,
+                ..self.style(
+                    Font::Regular,
+                    eyebrow_size,
+                    EYEBROW_INK,
+                    (inner_w - self.px(EYEBROW_LEFT)).max(1.0),
+                    1,
+                )
+            };
+            let eyebrow_d = self.gfx.text(&eyebrow_text)?;
+            eyebrow_d.place(
+                pad + self.px(EYEBROW_LEFT),
+                content_y + self.px(EYEBROW_TOP),
+            )?;
+            card.Children()?.InsertAtTop(&eyebrow_d.visual)?;
+            drawn.push(eyebrow_d);
+            if self.content.header_divider {
+                let title_size = self.sized(self.content.title_text, layout.heading);
+                let title_y = content_y
+                    + self.px(EYEBROW_TOP + eyebrow_size.line + EYEBROW_BOTTOM + HEADER_SPACING);
+                let title_text = Text {
+                    text: &self.content.title,
+                    ..self.style(Font::Semibold, title_size, color::PRIMARY, inner_w, 1)
+                };
+                let title_d = self.gfx.text(&title_text)?;
+                title_d.place(pad, title_y)?;
+                card.Children()?.InsertAtTop(&title_d.visual)?;
+                drawn.push(title_d);
+                let line = self
+                    .gfx
+                    .fill(LIBRARY_DIVIDER, inner_w, self.px(1.0).max(1.0))?;
+                line.SetOffset(point(
+                    pad,
+                    title_y + self.px(title_size.line + HEADER_SPACING + DIVIDER_MARGIN),
+                ))?;
+                card.Children()?.InsertAtTop(&line)?;
+            }
+            content_y += self.px(self.content.header_h);
+        } else if self.content.show_header {
             let header_top = self.px(self.content.header_top);
             let title_str = if self.content.drill_in {
                 format!("‹  {}", self.content.title)
@@ -304,38 +421,89 @@ impl PanelView {
 
             let row_h_epx = self.content.row_height(index);
             let row_h = self.px(row_h_epx);
+            let slot_h = self.px(self.content.slot_height(index));
             let focused = self.active && index == focused_index && row.enabled;
 
             let row_visual = compositor.CreateContainerVisual()?;
             row_visual.SetOffset(point(0.0, row_y))?;
             if !row.enabled {
                 row_visual.SetOpacity(DISABLED)?;
+            } else if row.muted {
+                row_visual.SetOpacity(MUTED)?;
             }
 
             if focused {
+                let fill_radius = if self.content.row_radius > 0.0 {
+                    self.px(self.content.row_radius).min(row_h * 0.5)
+                } else {
+                    row_h * 0.5
+                };
                 let pill = self.gfx.fill(color::PRIMARY, inner_w, row_h)?;
-                pill.SetClip(&self.gfx.rounded_clip(inner_w, row_h, row_h * 0.5)?)?;
+                pill.SetClip(&self.gfx.rounded_clip(inner_w, row_h, fill_radius)?)?;
                 row_visual.Children()?.InsertAtTop(&pill)?;
             }
 
             let has_mark = row.selected || row.drill_in;
-            let text_w =
-                (inner_w - 2.0 * gap_m - if has_mark { icon_w + gap_s } else { 0.0 }).max(1.0);
             let label_ink = if focused {
                 FOCUSED_TEXT
             } else {
                 color::PRIMARY
             };
-            let label_font = if focused {
+            let label_font = if focused && self.content.focus_bold {
                 Font::Semibold
             } else {
                 Font::Regular
             };
+            let row_pad = self.px(self.content.row_pad);
+            let mark_col = if self.content.mark_w > 0.0 {
+                self.px(self.content.mark_w) + gap_s
+            } else {
+                0.0
+            };
+            let label_x = row_pad + mark_col;
+            let trail_right = inner_w - row_pad - if has_mark { icon_w + gap_s } else { 0.0 };
+            let mut text_right = trail_right;
+            if self.content.mark_w > 0.0
+                && let Some(mark) = row.lead_mark()
+            {
+                self.lead_mark(
+                    &row_visual,
+                    &mut drawn,
+                    mark,
+                    label_ink,
+                    row_pad,
+                    row_h,
+                    row_size,
+                )?;
+            }
+            if let Some(trail) = row.trail_text() {
+                let trail_text = Text {
+                    text: trail,
+                    ..self.style(
+                        Font::Regular,
+                        row_size,
+                        color::with_alpha(label_ink, TRAIL_OPACITY),
+                        self.px(TRAIL_MAX),
+                        1,
+                    )
+                };
+                let trail_d = self.gfx.text(&trail_text)?;
+                let trail_w = trail_d.visual.Size()?.X - 2.0 * trail_d.inset as f32;
+                let trail_h = self.px(row_size.line);
+                trail_d.place(
+                    trail_right - trail_w,
+                    ((row_h - trail_h) * 0.5).round().max(0.0),
+                )?;
+                row_visual.Children()?.InsertAtTop(&trail_d.visual)?;
+                drawn.push(trail_d);
+                text_right = trail_right - trail_w - gap_s;
+            }
+            let text_w = (text_right - label_x).max(1.0);
 
             if let Some(details) = row.value.as_deref().filter(|v| !v.trim().is_empty()) {
                 let label_text = Text {
                     text: &row.label,
-                    ..self.style(label_font, layout.body, label_ink, text_w, 1)
+                    ..self.style(label_font, row_size, label_ink, text_w, 1)
                 };
                 let details_ink = if focused { FOCUS_DETAILS } else { REST_DETAILS };
                 let details_text = Text {
@@ -344,11 +512,11 @@ impl PanelView {
                 };
                 let label_d = self.gfx.text(&label_text)?;
                 let details_d = self.gfx.text(&details_text)?;
-                let label_h = self.px(layout.body.line);
+                let label_h = self.px(row_size.line);
                 let details_h = self.px(layout.caption.line);
                 let block_top = ((row_h - (label_h + details_h)) * 0.5).round().max(0.0);
-                label_d.place(gap_m, block_top)?;
-                details_d.place(gap_m, block_top + label_h)?;
+                label_d.place(label_x, block_top)?;
+                details_d.place(label_x, block_top + label_h)?;
                 row_visual.Children()?.InsertAtTop(&label_d.visual)?;
                 row_visual.Children()?.InsertAtTop(&details_d.visual)?;
                 drawn.push(label_d);
@@ -356,12 +524,12 @@ impl PanelView {
             } else {
                 let label_text = Text {
                     text: &row.label,
-                    ..self.style(label_font, layout.body, label_ink, text_w, 1)
+                    ..self.style(label_font, row_size, label_ink, text_w, 1)
                 };
                 let label_d = self.gfx.text(&label_text)?;
-                let label_h = self.px(layout.body.line);
+                let label_h = self.px(row_size.line);
                 let label_top = ((row_h - label_h) * 0.5).round().max(0.0);
-                label_d.place(gap_m, label_top)?;
+                label_d.place(label_x, label_top)?;
                 row_visual.Children()?.InsertAtTop(&label_d.visual)?;
                 drawn.push(label_d);
             }
@@ -385,13 +553,13 @@ impl PanelView {
                 let mark_d = self.gfx.text_centered(&mark_text)?;
                 let mark_h = self.px(layout.body.line);
                 let mark_top = ((row_h - mark_h) * 0.5).round().max(0.0);
-                mark_d.place(inner_w - gap_m - icon_w, mark_top)?;
+                mark_d.place(inner_w - row_pad - icon_w, mark_top)?;
                 row_visual.Children()?.InsertAtTop(&mark_d.visual)?;
                 drawn.push(mark_d);
             }
 
             rows_container.Children()?.InsertAtTop(&row_visual)?;
-            row_y += row_h;
+            row_y += slot_h;
         }
 
         viewport.Children()?.InsertAtTop(&rows_container)?;
@@ -400,7 +568,7 @@ impl PanelView {
         if vp.show_above && vp.hint_above > 0.0 {
             let fade_h = self.px(vp.hint_above).max(1.0);
             let top_fade = self.gfx.gradient(
-                &[(0.0, SURFACE), (1.0, SURFACE_CLEAR)],
+                &[(0.0, surface_top), (1.0, surface_top & 0x00FF_FFFF)],
                 true,
                 inner_w,
                 fade_h,
@@ -411,7 +579,7 @@ impl PanelView {
         if vp.show_below && vp.hint_below > 0.0 {
             let fade_h = self.px(vp.hint_below).max(1.0);
             let bottom_fade = self.gfx.gradient(
-                &[(0.0, SURFACE_CLEAR), (1.0, SURFACE)],
+                &[(0.0, surface_bottom & 0x00FF_FFFF), (1.0, surface_bottom)],
                 true,
                 inner_w,
                 fade_h,
@@ -437,6 +605,59 @@ impl PanelView {
 
         layer.InsertAtTop(&card)?;
         self._drawn = drawn;
+        Ok(())
+    }
+
+    /// A row's leading mark in its column: text, or a drawn box for `☐`/`☑` (the fonts lack U+2610/U+2611).
+    #[allow(clippy::too_many_arguments)]
+    fn lead_mark(
+        &self,
+        row: &ContainerVisual,
+        drawn: &mut Vec<Drawn>,
+        mark: &str,
+        ink: u32,
+        x: f32,
+        row_h: f32,
+        size: crate::layout::TextSize,
+    ) -> Result<()> {
+        let line_h = self.px(size.line);
+        let top = ((row_h - line_h) * 0.5).round().max(0.0);
+        match mark_shape(mark) {
+            MarkShape::Text => {
+                let text = Text {
+                    text: mark,
+                    ..self.style(Font::Regular, size, ink, self.px(self.content.mark_w), 1)
+                };
+                let d = self.gfx.text(&text)?;
+                d.place(x, top)?;
+                row.Children()?.InsertAtTop(&d.visual)?;
+                drawn.push(d);
+            }
+            shape => {
+                let side = (size.size * self.scale() * 0.85).round().max(4.0);
+                let box_y = ((row_h - side) * 0.5).round();
+                let outline = self.gfx.outline_in(
+                    ink,
+                    side,
+                    side,
+                    (side * 0.2).round(),
+                    self.px(1.0).max(1.0),
+                )?;
+                outline.SetOffset(point(x, box_y))?;
+                row.Children()?.InsertAtTop(&outline)?;
+                if shape == MarkShape::CheckedBox {
+                    let check = Text {
+                        text: "✓",
+                        ..self.style(Font::Bold, size, ink, side, 1)
+                    };
+                    let d = self.gfx.text_centered(&check)?;
+                    let w = d.visual.Size()?.X - 2.0 * d.inset as f32;
+                    d.place(x + ((side - w) * 0.5).round(), top)?;
+                    row.Children()?.InsertAtTop(&d.visual)?;
+                    drawn.push(d);
+                }
+            }
+        }
         Ok(())
     }
 

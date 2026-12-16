@@ -5,12 +5,12 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll's menu panel slot (ABI 35): a floating menu panel drawn in Rust beside whatever page is open, Rust or XAML.
+/// bale_ui.dll's menu panel slot (ABI 36): a floating menu panel drawn in Rust beside whatever page is open, Rust or XAML.
 /// One per thread; a newer one ends the older. UI thread only.
 /// </summary>
 internal sealed unsafe partial class DebugRustPanel : IDisposable
 {
-    private const uint ExpectedAbi = 35;
+    private const uint ExpectedAbi = 36;
     private const string Library = "bale_ui.dll";
 
     internal enum EventKind { Focus = 1, Choose = 2, Back = 3 }
@@ -18,6 +18,7 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_set(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_update(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_key(ulong handle, int key, int isDown, int isRepeat);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_focus(ulong handle, int focused);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_resize(ulong handle, float width, float height, float scale);
@@ -95,6 +96,14 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
         var bytes = Encoding.UTF8.GetBytes(json);
         fixed (byte* text = bytes)
             Check("set", bale_ui_panel_set(_handle, text, (nuint)bytes.Length));
+    }
+
+    /// <summary>New row state for the open panel (same JSON as <see cref="Set"/>): focus and scroll stay where they are.</summary>
+    internal void Update(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        fixed (byte* text = bytes)
+            Check("update", bale_ui_panel_update(_handle, text, (nuint)bytes.Length));
     }
 
     internal DebugRustUi.KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)

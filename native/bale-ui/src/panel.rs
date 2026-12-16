@@ -15,9 +15,44 @@ pub struct Row {
     pub drill_in: bool,
     pub selected: bool,
     pub enabled: bool,
+    /// A leading mark glyph in the mark column (LibraryBrowseOverlay: `●`, `○`, `☑`, `☐`, `↻`, `×`, `‹`, `✓`).
+    pub mark: Option<String>,
+    /// Right-aligned text on the row's line, before any trailing mark (the Sort direction, a facet's summary).
+    pub trail: Option<String>,
+    /// Dimmed but still focusable and choosable (LibraryBrowseOverlay's muted rows: opacity 0.45).
+    pub muted: bool,
+}
+
+/// How a mark is drawn: as text, or as a drawn box for the checkbox glyphs the shipped fonts lack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkShape {
+    Text,
+    /// `☐` (U+2610): an empty box.
+    Box,
+    /// `☑` (U+2611): a box with `✓` in it.
+    CheckedBox,
+}
+
+/// The shape for a mark glyph: Inter (the panel's font) has no U+2610/U+2611, so those are drawn.
+pub fn mark_shape(mark: &str) -> MarkShape {
+    match mark {
+        "\u{2610}" => MarkShape::Box,
+        "\u{2611}" => MarkShape::CheckedBox,
+        _ => MarkShape::Text,
+    }
 }
 
 impl Row {
+    /// The leading mark, when it has visible text.
+    pub fn lead_mark(&self) -> Option<&str> {
+        self.mark.as_deref().filter(|m| !m.trim().is_empty())
+    }
+
+    /// The right-aligned text, when it has visible text.
+    pub fn trail_text(&self) -> Option<&str> {
+        self.trail.as_deref().filter(|t| !t.trim().is_empty())
+    }
+
     /// Whether this row shows a second details line.
     pub fn has_details(&self) -> bool {
         self.value.as_deref().is_some_and(|v| !v.trim().is_empty())
@@ -34,7 +69,10 @@ impl Row {
         {
             parts.push(v);
         }
-        if self.selected {
+        if let Some(t) = self.trail_text() {
+            parts.push(t.trim_end_matches(['›', ' ']));
+        }
+        if self.selected || matches!(self.lead_mark(), Some("●" | "\u{2611}")) {
             parts.push("Selected");
         }
         parts.join(", ")
@@ -65,6 +103,25 @@ pub struct Content {
     pub icon_size: f32,
     pub one_line_h: f32,
     pub two_line_h: f32,
+    /// The library header (LibraryBrowseOverlay): an eyebrow, then `title` and a divider when `header_divider`.
+    /// Empty: the menu header (title, drill-in prefix, count).
+    pub eyebrow: String,
+    pub header_divider: bool,
+    /// Focus fill radius; 0 = a pill (height / 2).
+    pub row_radius: f32,
+    /// Space between rows.
+    pub row_gap: f32,
+    /// Leading mark column width (0: no column) and the label's inset from the row's edge.
+    pub mark_w: f32,
+    pub row_pad: f32,
+    /// Whether the focused row's label turns semibold (the menu panel) or keeps its weight (the library panel).
+    pub focus_bold: bool,
+    /// The library panel's chrome: a top-to-bottom gradient fill with a hairline, instead of the flat menu surface.
+    pub chrome: bool,
+    /// Text sizes `[size, line]` in epx for rows, the eyebrow and the title; `None`: the layout's body/heading.
+    pub row_text: Option<[f32; 2]>,
+    pub eyebrow_text: Option<[f32; 2]>,
+    pub title_text: Option<[f32; 2]>,
 }
 
 impl Default for Content {
@@ -90,6 +147,17 @@ impl Default for Content {
             icon_size: 16.0,
             one_line_h: 40.0,
             two_line_h: 48.0,
+            eyebrow: String::new(),
+            header_divider: false,
+            row_radius: 0.0,
+            row_gap: 0.0,
+            mark_w: 0.0,
+            row_pad: 12.0,
+            focus_bold: true,
+            chrome: false,
+            row_text: None,
+            eyebrow_text: None,
+            title_text: None,
         }
     }
 }
@@ -101,6 +169,16 @@ impl Content {
             Some(row) if row.has_details() => self.two_line_h,
             _ => self.one_line_h,
         }
+    }
+
+    /// Height of row `index` plus the gap after it: the row's share of the scrolling list.
+    pub fn slot_height(&self, index: usize) -> f32 {
+        self.row_height(index) + self.row_gap.max(0.0)
+    }
+
+    /// Whether the header is the library panel's eyebrow header.
+    pub fn library_header(&self) -> bool {
+        !self.eyebrow.trim().is_empty()
     }
 
     /// Whether a divider line is drawn before `divider_before` (only when uncapped).
@@ -151,6 +229,26 @@ impl PanelState {
         self.at
     }
 
+    /// Keeps focus and scroll over new rows (rows updated in place): focus stays on its index, clamped to the rows,
+    /// and moves to the nearest enabled row only when its own row can no longer be focused.
+    pub fn keep(&mut self, rows: &[Row]) {
+        if rows.is_empty() {
+            self.at = 0;
+            self.first_row = 0;
+            return;
+        }
+        let at = self.at.min(rows.len() - 1);
+        self.at = if rows[at].enabled {
+            at
+        } else {
+            (0..rows.len())
+                .filter(|&i| rows[i].enabled)
+                .min_by_key(|&i| i.abs_diff(at))
+                .unwrap_or(at)
+        };
+        self.first_row = self.first_row.min(self.at);
+    }
+
     pub fn first_row(&self) -> usize {
         self.first_row
     }
@@ -194,7 +292,7 @@ impl PanelState {
         if count == 0 {
             return Viewport::default();
         }
-        let heights: Vec<f32> = (0..count).map(|i| content.row_height(i)).collect();
+        let heights: Vec<f32> = (0..count).map(|i| content.slot_height(i)).collect();
         let divider = if content.shows_divider() {
             content.gap_s
         } else {
@@ -280,7 +378,99 @@ mod tests {
             drill_in: false,
             selected: false,
             enabled,
+            ..Row::default()
         }
+    }
+
+    #[test]
+    fn keep_holds_focus_and_scroll_over_updated_rows() {
+        let rows: Vec<Row> = (0..6).map(|i| row(&format!("R{i}"), None, true)).collect();
+        let content = Content {
+            rows: rows.clone(),
+            capped: true,
+            rows_height: 140.0,
+            ..Content::default()
+        };
+        let mut state = PanelState::default();
+        state.set(&rows, 0);
+        for _ in 0..4 {
+            state.apply(Action::Down, &rows);
+        }
+        let before = state.viewport(&content);
+        let mut updated = rows.clone();
+        updated[4].mark = Some("●".into());
+        updated[2].muted = true;
+        state.keep(&updated);
+        assert_eq!(state.at(), 4);
+        let after = state.viewport(&Content {
+            rows: updated,
+            ..content.clone()
+        });
+        assert_eq!(before, after);
+
+        // Fewer rows: clamps; a disabled row moves to the nearest enabled one.
+        let mut short: Vec<Row> = rows[..3].to_vec();
+        short[2].enabled = false;
+        state.keep(&short);
+        assert_eq!(state.at(), 1);
+    }
+
+    #[test]
+    fn muted_rows_stay_focusable_and_choosable() {
+        let mut rows = vec![row("Clear", None, true), row("Reset", None, true)];
+        rows[1].muted = true;
+        let mut state = PanelState::default();
+        state.set(&rows, 0);
+        assert_eq!(state.apply(Action::Down, &rows), Move::Moved);
+        assert_eq!(state.apply(Action::Select, &rows), Move::Choose(1));
+    }
+
+    #[test]
+    fn row_gap_adds_to_slots_and_scrolling() {
+        let rows: Vec<Row> = (0..10).map(|i| row(&format!("R{i}"), None, true)).collect();
+        let content = Content {
+            rows: rows.clone(),
+            one_line_h: 34.0,
+            row_gap: 2.0,
+            capped: true,
+            rows_height: 126.0, // 3 slots (108) + a half-slot hint (18)
+            ..Content::default()
+        };
+        assert_eq!(content.slot_height(0), 36.0);
+        let mut state = PanelState::default();
+        state.set(&rows, 0);
+        let vp = state.viewport(&content);
+        assert_eq!(vp.hint_below, 18.0);
+        assert_eq!(vp.height, 126.0);
+    }
+
+    #[test]
+    fn marks_trail_and_names() {
+        let r = Row {
+            label: "Genre".into(),
+            trail: Some("2 selected  ›".into()),
+            enabled: true,
+            ..Row::default()
+        };
+        assert_eq!(r.trail_text(), Some("2 selected  ›"));
+        assert_eq!(r.lead_mark(), None);
+        assert_eq!(r.accessible_name(), "Genre, 2 selected");
+        let on = Row {
+            label: "Drama".into(),
+            mark: Some("●".into()),
+            enabled: true,
+            ..Row::default()
+        };
+        assert_eq!(on.accessible_name(), "Drama, Selected");
+        assert_eq!(mark_shape("\u{2610}"), MarkShape::Box);
+        assert_eq!(mark_shape("☑"), MarkShape::CheckedBox);
+        assert_eq!(mark_shape("↻"), MarkShape::Text);
+        let header = Content {
+            eyebrow: "FILTER BY".into(),
+            ..Content::default()
+        };
+        assert!(header.library_header());
+        assert!(!Content::default().library_header());
     }
 
     #[test]
@@ -353,6 +543,7 @@ mod tests {
             drill_in: false,
             selected: true,
             enabled: true,
+            ..Row::default()
         };
         assert_eq!(r.accessible_name(), "English, Dolby Atmos · 7.1, Selected");
     }
