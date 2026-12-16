@@ -216,27 +216,7 @@ pub struct ChoiceData {
     pub sample: String,
 }
 
-/// Where the sample's cue sits (subtitle-appearance.json position).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Position {
-    #[default]
-    Bottom,
-    LowerThird,
-    Top,
-}
-
-/// The caption sample's look, as SettingsPage.PaintSubtitlePreview draws it: epx size, ARGB colours.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Look {
-    pub font: String,
-    pub size: f32,
-    pub color: u32,
-    /// The outline (four copies a pixel off each diagonal), when it shows.
-    pub outline: Option<u32>,
-    /// The box behind the text, when the background style is Box.
-    pub fill: Option<u32>,
-    pub position: Position,
-}
+pub use crate::settings::{Look, Position};
 
 /// The XAML preview's gradient, its corner to corner (Skyline.xaml SkylineSettingsSubtitlePreviewStyle).
 const SAMPLE_TOP: u32 = 0xFF55_575A;
@@ -368,8 +348,13 @@ fn draw_sample(
         width - (left + box_w - pad_x),
         0.0,
     )?)?;
-    if let Some(outline) = look.outline {
-        let one = px(1.0).max(1.0);
+    let one = px(look.effect_size).max(1.0);
+    if let Some(shadow) = look.shadow {
+        let copy = gfx.text(&shown(shadow))?;
+        copy.place(left + pad_x + one, top + pad_y + one)?;
+        cue.Children()?.InsertAtTop(&copy.visual)?;
+        drawn.push(copy);
+    } else if let Some(outline) = look.outline {
         for (dx, dy) in [(-one, -one), (-one, one), (one, -one), (one, one)] {
             let copy = gfx.text(&shown(outline))?;
             copy.place(left + pad_x + dx, top + pad_y + dy)?;

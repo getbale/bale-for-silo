@@ -186,6 +186,8 @@
 
 #[cfg(windows)]
 mod abi;
+#[cfg(any(windows, test))]
+mod look;
 
 /// The wire format declares shades per hue. Each hue must fill a complete
 /// column, and the wheel needs at least one column to receive focus.

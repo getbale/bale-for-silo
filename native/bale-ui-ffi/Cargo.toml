@@ -21,6 +21,10 @@ windows-numerics = "0.3.1"
 version = "0.62.2"
 features = ["UI_Composition"]
 
+[dev-dependencies]
+ui = { package = "bale-ui", path = "../bale-ui" }
+serde_json = "1.0"
+
 [profile.release]
 codegen-units = 1
 # As native/bale-gpu: every export catches panics, so they must unwind. Aborting would end Bale.

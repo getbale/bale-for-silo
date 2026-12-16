@@ -64,10 +64,28 @@ public sealed class RustSettingsRowsTests
         Assert.Equal("Arial", look.GetProperty("font").GetString());
         Assert.Equal(SubtitleAppearanceOptions.PreviewFontSize(SubtitleAppearance.Default.FontSize), look.GetProperty("size").GetDouble());
         Assert.Equal(0xFFFFFFFFu, look.GetProperty("color").GetUInt32());
+        Assert.Equal(JsonValueKind.Null, look.GetProperty("shadow").ValueKind);
         // The default: a 75 % black box, no outline, at the bottom.
         Assert.Equal(0xBF000000u, look.GetProperty("fill").GetUInt32());
         Assert.Equal(JsonValueKind.Null, look.GetProperty("outline").ValueKind);
         Assert.Equal("bottom", look.GetProperty("position").GetString());
+    }
+
+    [Fact]
+    public void DropShadowReplacesTheOutlineAndUsesItsColour()
+    {
+        var appearance = SubtitleAppearance.Default with
+        {
+            BackgroundStyle = SubtitleBackgroundStyle.Shadow, TextOutline = true, TextOutlineColor = "#123456",
+        };
+        using var json = JsonDocument.Parse(RustSettingsRows.Json("Settings",
+            [new("Subtitles", [RustSettingsRows.Line.Sample("Sample", appearance)])]));
+        var look = json.RootElement.GetProperty("categories")[0].GetProperty("lines")[0].GetProperty("look");
+        Assert.Equal(JsonValueKind.Null, look.GetProperty("outline").ValueKind);
+        Assert.Equal(JsonValueKind.Null, look.GetProperty("fill").ValueKind);
+        Assert.Equal(0xFF123456u, look.GetProperty("shadow").GetUInt32());
+        Assert.Equal(SubtitleTextStyle.ShadowDepth * look.GetProperty("size").GetDouble() /
+            SubtitleTextStyle.FontSizeOf(appearance.FontSize), look.GetProperty("effect_size").GetDouble(), 6);
     }
 
     [Fact]

@@ -67,7 +67,7 @@ use ui::win::requests::{
 };
 use ui::win::settings::{
     self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
-    Look, Position, Row as SettingsRow, SettingsView,
+    Row as SettingsRow, SettingsView,
 };
 use ui::win::signin::{
     self, Button as SignInButton, Card as SignInCard, Content as SignInContent,
@@ -80,6 +80,7 @@ use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
+use crate::look::parse_look;
 use crate::{Reply, reply};
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
@@ -2730,29 +2731,6 @@ fn parse_choice(json: &str) -> Option<ChoiceData> {
     })
 }
 
-/// A caption sample's look: `{"font", "size" (epx), "color" (ARGB), "outline": ARGB | null, "fill": ARGB | null,
-/// "position": "bottom" | "lower_third" | "top"}`.
-fn parse_look(value: &Value) -> Option<Look> {
-    let argb = |key: &str| {
-        value
-            .get(key)
-            .and_then(Value::as_u64)
-            .and_then(|v| u32::try_from(v).ok())
-    };
-    Some(Look {
-        font: value.get("font")?.as_str()?.to_owned(),
-        size: value.get("size")?.as_f64()? as f32,
-        color: argb("color")?,
-        outline: argb("outline"),
-        fill: argb("fill"),
-        position: match value.get("position").and_then(Value::as_str) {
-            Some("top") => Position::Top,
-            Some("lower_third") => Position::LowerThird,
-            _ => Position::Bottom,
-        },
-    })
-}
-
 fn parse_settings(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
     let string = |v: &Value, key: &str| {
@@ -2926,7 +2904,10 @@ mod settings_tests {
         assert_eq!(choice.previews[0].font, "Arial");
         assert_eq!(choice.previews[0].outline, Some(0xFF00_0000));
         assert_eq!(choice.previews[0].fill, None);
-        assert_eq!(choice.previews[0].position, Position::LowerThird);
+        assert_eq!(
+            choice.previews[0].position,
+            ui::settings::Position::LowerThird
+        );
         let page = parse_settings(&format!(r#"{{"categories":[{{"label":"S","lines":[{{"kind":"sample","text":"Sample","look":{look}}}]}}]}}"#)).unwrap();
         assert!(matches!(&page.categories[0].lines[0], Line::Sample(_, Some(l)) if l.size > 15.0));
         let accent = parse_accent(

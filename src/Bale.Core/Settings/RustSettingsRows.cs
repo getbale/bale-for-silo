@@ -67,20 +67,26 @@ public static class RustSettingsRows
     }
 
     /// <summary>
-    /// The caption sample's look as SettingsPage.PaintSubtitlePreview draws it: `{"font", "size" (epx), "color" (ARGB),
-    /// "outline": ARGB | null, "fill": ARGB | null, "position"}`.
+    /// The caption sample's look using the text subtitle renderer's effects: `{"font", "size" (epx), "color" (ARGB),
+    /// "outline", "shadow", "fill" (ARGB or null), "effect_size" (epx), "position"}`.
     /// </summary>
     public static void WriteLook(Utf8JsonWriter json, SubtitleAppearance appearance)
     {
         var safe = appearance.Sanitized();
+        var style = SubtitleTextStyle.For(safe);
+        var size = SubtitleAppearanceOptions.PreviewFontSize(safe.FontSize);
+        var shadow = style.BorderStyle == 1 && style.Shadow > 0;
         json.WriteStartObject();
-        json.WriteString("font", SubtitleTextStyle.FontNameOf(safe.FontFamily));
-        json.WriteNumber("size", SubtitleAppearanceOptions.PreviewFontSize(safe.FontSize));
+        json.WriteString("font", style.FontName);
+        json.WriteNumber("size", size);
+        json.WriteNumber("effect_size", (shadow ? style.Shadow : style.Outline) * size / style.FontSize);
         json.WriteNumber("color", Argb(safe.FontColor, safe.TextOpacity));
-        if (safe.TextOutline || safe.BackgroundStyle == SubtitleBackgroundStyle.Outline)
+        if (style.Outline > 0)
             json.WriteNumber("outline", Argb(safe.TextOutlineColor, 100));
         else json.WriteNull("outline");
-        if (safe.BackgroundStyle == SubtitleBackgroundStyle.Box)
+        if (shadow) json.WriteNumber("shadow", Argb(safe.TextOutlineColor, 100));
+        else json.WriteNull("shadow");
+        if (style.BorderStyle == 4)
             json.WriteNumber("fill", Argb(safe.BackgroundColor, safe.BackgroundOpacity));
         else json.WriteNull("fill");
         json.WriteString("position", safe.Position switch

@@ -7,6 +7,31 @@
 
 use crate::input::Action;
 
+/// Where the sample's cue sits (subtitle-appearance.json position).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Position {
+    #[default]
+    Bottom,
+    LowerThird,
+    Top,
+}
+
+/// The caption sample's look: epx size, ARGB colours.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Look {
+    pub font: String,
+    pub size: f32,
+    pub color: u32,
+    /// The outline (four diagonal copies), when it shows.
+    pub outline: Option<u32>,
+    pub shadow: Option<u32>,
+    /// Outline width or shadow depth, in preview epx.
+    pub effect_size: f32,
+    /// The box behind the text, when the background style is Box.
+    pub fill: Option<u32>,
+    pub position: Position,
+}
+
 /// What an input did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Move {
