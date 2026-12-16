@@ -93,8 +93,7 @@ public sealed partial class CalendarPage
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
                 Root.Children.Insert(Root.Children.IndexOf(DayContent) + 1, _rustHost);
-                _rustCardMenu = new RustCardMenuHost(this, Root, _rustHost, () => _rust, RustCalendarCardTarget,
-                    () => _rustHost?.Focus(FocusState.Programmatic));
+                _rustCardMenu = new RustCardMenuHost(this, Root, _rustHost, () => _rust, RustCalendarCardTarget);
             }
             if (!_rustRedirectsHooked)
             {
@@ -420,7 +419,7 @@ public sealed partial class CalendarPage
                 view.UpdateCard(before);
                 SendRustDay();
             },
-            RustCardMenuHost.TruelineRect(_rustHost, $"card{index}"),
+            _rust?.FocusedArt(),
             async ct => (await client.Detail.GetAsync(before.ContentId).WaitAsync(ct)).Flags with { Played = before.Flags.Played },
             flags => CardMenu.ForFlags(flags));
     }

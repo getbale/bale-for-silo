@@ -58,7 +58,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
-        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget, RestoreFocus);
+        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
         BiographyReader.Dismissed += RestoreFocus;
     }
 
@@ -443,15 +443,13 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         var index = _focusedCard;
         var before = entry.Works.Items[index];
         if (before.IsCollection) return null;
-        var columns = Math.Max(1, LayoutV2.Tokens.Poster.Count);
-        var anchor = RustCardMenuHost.TruelineRect(Host, $"row{index / columns}-card{index % columns}");
         return new RustCardTarget(
             before.ContentId,
             before.Flags,
             CardMenu.ForCard(before, false, string.Empty, landing: false),
             (updated, action) => entry.Works.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
             () => entry.Works.Replace(index, before),
-            anchor);
+            _rust?.FocusedArt());
     }
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();

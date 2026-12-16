@@ -95,7 +95,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
         _dwellTimer.Tick += OnSeasonDwell;
         InitPanels();
-        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget, RestoreFocus);
+        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
     }
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
@@ -885,7 +885,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         if (_entry.Card is not { } focused || Session.Client is not { } client) return null;
         var section = _kinds.IndexOf(focused.Kind);
         if (section < 0 || focused.Column < 0) return null;
-        var anchor = RustCardMenuHost.TruelineRect(Host, $"row{section}-card{focused.Column}");
+        var anchor = _rust?.FocusedArt();
         switch (focused.Kind)
         {
             case "episodes":

@@ -75,7 +75,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         Host.KeyUp += OnHostKeyUp;
         Host.GotFocus += (_, _) => _rust?.SetFocused(true);
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
-        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget, RestoreFocus);
+        _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
     }
 
     internal bool DebugIsOpen => _rust is not null;
@@ -582,15 +582,13 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         var index = _focusedCard;
         var before = entry.Results.Items[index];
         if (before.IsCollection) return null;
-        var columns = Math.Max(1, LayoutV2.Tokens.Poster.Count);
-        var anchor = RustCardMenuHost.TruelineRect(Host, $"row{index / columns}-card{index % columns}");
         return new RustCardTarget(
             before.ContentId,
             before.Flags,
             CardMenu.ForCard(before, false, string.Empty, landing: false),
             (updated, action) => entry.Results.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
             () => entry.Results.Replace(index, before),
-            anchor);
+            _rust?.FocusedArt());
     }
 
     /// <summary>The count, caption and pills as CatalogGridPage shows them (its toolbar, media kinds and caption).</summary>

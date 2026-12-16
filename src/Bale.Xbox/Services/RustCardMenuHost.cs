@@ -1,5 +1,4 @@
 #if DEBUG_SERVER
-using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
@@ -34,10 +33,9 @@ internal sealed class RustCardMenuHost
     private static RustCardMenuHost? _active;
 
     private readonly Page _page;
-    private readonly FrameworkElement _host;
+    private readonly Control _host;
     private readonly Func<DebugRustUi?> _rust;
     private readonly Func<RustCardTarget?> _focused;
-    private readonly Action _restoreFocus;
     private readonly CardActionMenu _menu = new();
     private readonly DispatcherTimer _hold = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly HashSet<string> _pending = new(StringComparer.Ordinal);
@@ -48,14 +46,13 @@ internal sealed class RustCardMenuHost
     private bool _longPress;
     private int _generation;
 
-    internal RustCardMenuHost(Page page, Grid root, FrameworkElement host, Func<DebugRustUi?> rust,
-        Func<RustCardTarget?> focused, Action restoreFocus)
+    internal RustCardMenuHost(Page page, Grid root, Control host, Func<DebugRustUi?> rust,
+        Func<RustCardTarget?> focused)
     {
         _page = page;
         _host = host;
         _rust = rust;
         _focused = focused;
-        _restoreFocus = restoreFocus;
         root.Children.Add(_menu);
         page.PreviewKeyDown += OnMenuKeyDown;
         page.PreviewKeyUp += OnMenuKeyUp;
@@ -79,34 +76,6 @@ internal sealed class RustCardMenuHost
     internal bool IsOpen => _menu.IsOpen || _opening is not null;
 
     internal static bool CloseActive() => _active?.Close() == true;
-
-    /// <summary>Reads an item's bounding box from <see cref="DebugRustUi.Trueline"/> in <paramref name="host"/> epx.</summary>
-    internal static Rect? TruelineRect(FrameworkElement host, string itemId)
-    {
-        if (host.ActualWidth < 1 || DebugRustUi.Trueline() is not { Json: { } json }) return null;
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            var screenW = root.GetProperty("screen").GetProperty("width").GetDouble();
-            if (screenW <= 0) return null;
-            var scale = host.ActualWidth / screenW;
-            foreach (var item in root.GetProperty("items").EnumerateArray())
-            {
-                if (item.GetProperty("id").GetString() != itemId) continue;
-                return new Rect(
-                    item.GetProperty("x").GetDouble() * scale,
-                    item.GetProperty("y").GetDouble() * scale,
-                    item.GetProperty("w").GetDouble() * scale,
-                    item.GetProperty("h").GetDouble() * scale);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust card menu anchor", ex);
-        }
-        return null;
-    }
 
     /// <summary>Call before forwarding a key down to Rust: Menu opens the card menu; Select waits 500 ms for a hold.</summary>
     internal bool KeyDown(KeyRoutedEventArgs e)
@@ -184,7 +153,8 @@ internal sealed class RustCardMenuHost
                 panel.PreviewKeyDown += OnMenuKeyDown;
                 panel.PreviewKeyUp += OnMenuKeyUp;
             }
-            _menu.Show(entries, overlay => Anchor(overlay, target.Anchor), _shellPanel, useRust: true);
+            var anchor = target.Anchor ?? _rust()?.FocusedArt();
+            _menu.Show(entries, overlay => Anchor(overlay, anchor), _shellPanel, useRust: true);
         }
         catch (OperationCanceledException) when (opening.IsCancellationRequested)
         {
@@ -279,7 +249,11 @@ internal sealed class RustCardMenuHost
         _menu.Hide();
         _target = null;
         if (ReferenceEquals(_active, this)) _active = null;
-        if (wasOpen && restore) _restoreFocus();
+        if (wasOpen && restore)
+        {
+            _host.Focus(FocusState.Programmatic);
+            _rust()?.SetFocused(true);
+        }
         return wasOpen;
     }
 }
