@@ -55,6 +55,49 @@ pub struct Pin {
     pub key_fill: u32,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reader {
+    pub facts: Option<String>,
+    pub tagline: Option<String>,
+    pub synopsis: Option<String>,
+}
+
+#[derive(Default)]
+pub struct ReaderScroll {
+    target: f32,
+    limit: f32,
+}
+
+impl ReaderScroll {
+    pub fn resize(&mut self, text_height: f32, viewport: f32) {
+        self.limit = (text_height - viewport).max(0.0);
+        self.target = self.target.min(self.limit);
+    }
+
+    pub fn target(&self) -> f32 {
+        self.target
+    }
+
+    pub fn limit(&self) -> f32 {
+        self.limit
+    }
+
+    /// A vertical key moves three body lines from the last destination.
+    pub fn step(&mut self, action: Action, line: f32) -> Option<f32> {
+        let delta = match action {
+            Action::Up => -3.0 * line,
+            Action::Down => 3.0 * line,
+            _ => return None,
+        };
+        let target = (self.target + delta).clamp(0.0, self.limit);
+        if target == self.target {
+            return None;
+        }
+        self.target = target;
+        Some(target)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
     pub title: String,
@@ -64,6 +107,7 @@ pub struct Content {
     pub focus: usize,
     pub places: Places,
     pub qr: Option<Qr>,
+    pub reader: Option<Reader>,
     /// The PIN pad instead of a dialog: no title, message or buttons.
     pub pin: Option<Pin>,
 }
@@ -219,5 +263,26 @@ mod tests {
         assert_eq!(b.at(), 0);
         b.set(0, 0);
         assert_eq!(b.apply(Action::Select), Move::Nothing);
+    }
+}
+
+#[cfg(test)]
+mod reader_tests {
+    use super::*;
+
+    #[test]
+    fn reader_moves_from_the_previous_target_and_stops_at_both_ends() {
+        let mut scroll = ReaderScroll::default();
+        scroll.resize(300.0, 200.0);
+        assert_eq!(scroll.step(Action::Up, 14.0), None);
+        assert_eq!(scroll.step(Action::Down, 14.0), Some(42.0));
+        assert_eq!(scroll.step(Action::Down, 14.0), Some(84.0));
+        assert_eq!(scroll.step(Action::Down, 14.0), Some(100.0));
+        assert_eq!(scroll.step(Action::Down, 14.0), None);
+        assert_eq!(scroll.step(Action::Up, 14.0), Some(58.0));
+        scroll.resize(215.0, 200.0);
+        assert_eq!(scroll.target(), 15.0);
+        scroll.resize(100.0, 200.0);
+        assert_eq!(scroll.target(), 0.0);
     }
 }

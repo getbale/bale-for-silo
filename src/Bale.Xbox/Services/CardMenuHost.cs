@@ -356,6 +356,7 @@ internal sealed class CardMenuHost
         var generation = _generation;
         var profile = client.ProfileId;
         var content = SynopsisReaderContent.FromCard(card);
+        void ReturnFocus() => origin.Focus(FocusState.Programmatic);
         bool StillReading() => generation == _generation && _loaded && ReferenceEquals(client, Session.Client)
             && client.ProfileId == profile && ReferenceEquals(_reader, reader);
 
@@ -364,13 +365,13 @@ internal sealed class CardMenuHost
             // Reuse the landing hero's in-flight or cached Detail request for missing reader facts and tagline.
             var load = client.Detail.GetAsync(card.ContentId);
             if (!load.IsCompleted)
-                reader.ShowReader(content with { Synopsis = "Loading details…" });
+                reader.ShowReader(content with { Synopsis = "Loading details…" }, ReturnFocus);
 
             var detail = await load;
             if (!StillReading()) return;
             content = SynopsisReaderContent.FromCard(card, detail, fillPartialFacts: true);
             if (reader.IsOpen) reader.SetReaderContent(content);
-            else reader.ShowReader(content);
+            else reader.ShowReader(content, ReturnFocus);
         }
         catch (Exception error)
         {
@@ -378,7 +379,7 @@ internal sealed class CardMenuHost
             if (!StillReading()) return;
             content = content with { Synopsis = content.Synopsis ?? "Couldn't load details. Try again." };
             if (reader.IsOpen) reader.SetReaderContent(content);
-            else reader.ShowReader(content);
+            else reader.ShowReader(content, ReturnFocus);
         }
     }
 

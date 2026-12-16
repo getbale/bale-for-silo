@@ -43,6 +43,10 @@ public sealed partial class SkylineModalDialog : UserControl
     // The caller closes the dialog itself (Dismiss) once its action succeeds, so a failure can keep it open.
     private bool _secondaryStaysOpen;
     private Control? _initialFocusButton;
+#if DEBUG_SERVER
+    private SynopsisReaderContent? _rustReader;
+    private Action? _rustReaderReturnFocus;
+#endif
 
     public SkylineModalDialog()
     {
@@ -97,24 +101,23 @@ public sealed partial class SkylineModalDialog : UserControl
             initialFocus: SkylineModalDialogAction.Primary,
             primaryDismisses: true);
 
-    internal void ShowReader(SynopsisReaderContent content)
-    {
-        Show(content.Title, content.Synopsis, cancelLabel: "Close");
-        _scrollMessageWithDirections = true;
-        MessageText.TextAlignment = TextAlignment.Left;
-        SetReaderContent(content);
-        // Lay out the newly shown text before resetting a reader that was previously scrolled.
-        MessageScroller.UpdateLayout();
-        MessageScroller.ChangeView(null, 0, null, disableAnimation: true);
-    }
+    internal void ShowReader(SynopsisReaderContent content, Action? returnFocus = null) =>
+        ShowModalCore(content.Title, content.Synopsis, "Close", null, null, SkylineModalDialogAction.Primary,
+            true, false, null, false, true, false, content, returnFocus);
 
     internal void SetReaderContent(SynopsisReaderContent content)
     {
+#if DEBUG_SERVER
+        if (_rustReaderReturnFocus is not null) _rustReader = content;
+#endif
         TitleText.Text = content.Title;
         AutomationProperties.SetName(DialogCard, content.Title);
         if (_layoutV2 is not null)
         {
             SetV2ReaderContent(content);
+#if DEBUG_SERVER
+            SendRust();
+#endif
             return;
         }
 
@@ -151,7 +154,14 @@ public sealed partial class SkylineModalDialog : UserControl
         string? automationName = null,
         bool cancelLast = false,
         bool scrollMessageWithDirections = false,
-        bool secondaryStaysOpen = false)
+        bool secondaryStaysOpen = false) =>
+        ShowModalCore(title, message, primaryLabel, secondaryLabel, destructiveLabel, initialFocus, primaryDismisses,
+            secondaryDismisses, automationName, cancelLast, scrollMessageWithDirections, secondaryStaysOpen, null, null);
+
+    private void ShowModalCore(string title, string? message, string primaryLabel, string? secondaryLabel,
+        string? destructiveLabel, SkylineModalDialogAction initialFocus, bool primaryDismisses, bool secondaryDismisses,
+        string? automationName, bool cancelLast, bool scrollMessageWithDirections, bool secondaryStaysOpen,
+        SynopsisReaderContent? reader, Action? returnFocus)
     {
         Hide();
         TitleText.Text = title;
@@ -206,6 +216,15 @@ public sealed partial class SkylineModalDialog : UserControl
         ModalLayer.Visibility = Visibility.Visible;
         SurfaceShadow.Attach(ShadowHost, ShadowMask, LayoutV2.FloatingSurfaceShadow);
         IsHitTestVisible = true;
+#if DEBUG_SERVER
+        _rustReaderReturnFocus = returnFocus;
+#endif
+        if (reader is { } content)
+        {
+            SetReaderContent(content);
+            MessageScroller.UpdateLayout();
+            MessageScroller.ChangeView(null, 0, null, disableAnimation: true);
+        }
 
 #if DEBUG_SERVER
         if (OpenRust()) return;
@@ -218,6 +237,8 @@ public sealed partial class SkylineModalDialog : UserControl
     {
 #if DEBUG_SERVER
         CloseRust();
+        _rustReader = null;
+        _rustReaderReturnFocus = null;
 #endif
         ModalLayer.Visibility = Visibility.Collapsed;
         UiShadow.Detach(ShadowHost);
@@ -244,7 +265,11 @@ public sealed partial class SkylineModalDialog : UserControl
     {
         if (!IsOpen) return false;
         // Let the caller move focus while the focused dialog button is still in the tree.
-        if (Dismissing is { } restoreFocus)
+        var returning = Dismissing;
+#if DEBUG_SERVER
+        if (RustShown) returning += _rustReaderReturnFocus;
+#endif
+        if (returning is { } restoreFocus)
         {
             DetachFocusBoundary();
             restoreFocus();
@@ -323,6 +348,9 @@ public sealed partial class SkylineModalDialog : UserControl
         }
         else if (SettingsInput.VerticalStep(args.Key) is var step && step != 0)
         {
+#if DEBUG_SERVER
+            if (RustShown && _rustReader is not null) return;
+#endif
             args.Handled = true;
             if (_scrollMessageWithDirections)
             {

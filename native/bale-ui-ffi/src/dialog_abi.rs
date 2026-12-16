@@ -315,6 +315,8 @@ fn stats(handle: u64) -> Value {
             "title": title,
             "message": message,
             "card_epx": card,
+            "reader": view.reader_stats().map(|(target, limit)|
+                json!({"scroll_epx": target, "scroll_max_epx": limit})) ,
             "surfaces": memory.surfaces,
         }))
     });

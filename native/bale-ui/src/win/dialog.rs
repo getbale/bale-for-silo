@@ -1,4 +1,4 @@
-//! The modal dialog (ui-components.md B.4; SkylineModalDialog in its LayoutV2 look), drawn for a host that keeps
+//! The modal dialog (ui-components.md B.3; SkylineModalDialog in its LayoutV2 look), drawn for a host that keeps
 //! what the buttons do: the dialog scrim over the window, the dialog surface centred, the title (semibold, centred),
 //! the message (tertiary ink, left-aligned, its block centred), and one row of buttons a button high, M apart, centred:
 //! the rest fill, white with dark text when focused (a destructive label red on both) and the focus ring around it.
@@ -7,14 +7,17 @@
 
 use std::sync::Arc;
 
-use windows::UI::Composition::{Compositor, ContainerVisual};
+use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{Interface, Result};
+use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
+use super::motion::Motion;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
-use crate::dialog::{BACKSPACE, Buttons, Keypad, Move};
+use crate::dialog::{BACKSPACE, Buttons, Keypad, Move, Reader, ReaderScroll};
 use crate::input::Action;
+use crate::layout::timing;
 use crate::layout::{Layout, XBOX, color, scale_for};
 use crate::log;
 use crate::trueline::{Item as Part, Rect, Screen};
@@ -44,6 +47,9 @@ pub enum Event {
 
 pub struct DialogView {
     gfx: Graphics,
+    motion: Motion,
+    reader_scroll: ReaderScroll,
+    reader_lines: Option<ContainerVisual>,
     ui: UiThread,
     events: Arc<dyn Fn(Event) + Send + Sync>,
     layer: ContainerVisual,
@@ -71,6 +77,9 @@ impl DialogView {
         root.Children()?.InsertAtTop(&layer)?;
         Ok(Self {
             gfx,
+            motion: Motion::new(compositor)?,
+            reader_scroll: ReaderScroll::default(),
+            reader_lines: None,
             ui,
             events,
             layer,
@@ -106,6 +115,18 @@ impl DialogView {
         if content.pin.is_some() != self.content.pin.is_some() {
             self.keypad.reset();
         }
+        if content
+            .reader
+            .as_ref()
+            .and_then(|body| body.synopsis.as_ref())
+            != self
+                .content
+                .reader
+                .as_ref()
+                .and_then(|body| body.synopsis.as_ref())
+        {
+            self.reader_scroll = ReaderScroll::default();
+        }
         let restart = content.buttons != self.content.buttons
             || content.focus != self.content.focus
             || content.title != self.content.title;
@@ -133,6 +154,14 @@ impl DialogView {
                 _ => {}
             }
             return Ok(moved);
+        }
+        if let Some(lines) = &self.reader_lines {
+            let line = self.px(Layout::new(XBOX).body.line);
+            if let Some(target) = self.reader_scroll.step(action, line) {
+                self.motion
+                    .slide_y(&lines.cast::<Visual>()?, -target, timing::SCROLL)?;
+                return Ok(Move::Moved);
+            }
         }
         let moved = self.model.apply(action);
         match moved {
@@ -198,6 +227,15 @@ impl DialogView {
         )
     }
 
+    pub fn reader_stats(&self) -> Option<(f32, f32)> {
+        self.content.reader.as_ref().map(|_| {
+            (
+                self.reader_scroll.target() / self.scale(),
+                self.reader_scroll.limit() / self.scale(),
+            )
+        })
+    }
+
     /// A text style; the caller puts its text in.
     fn style(
         &self,
@@ -222,6 +260,7 @@ impl DialogView {
     fn draw(&mut self) -> Result<()> {
         self.layer.Children()?.RemoveAll()?;
         self.marks.clear();
+        self.reader_lines = None;
         if let Some(pin) = self.content.pin.clone() {
             return self.draw_pin(&pin);
         }
@@ -256,7 +295,11 @@ impl DialogView {
             )
         };
         let title_h = self.gfx.text_height(&title_text)?;
-        let title = self.gfx.text(&title_text)?;
+        let title = if self.content.reader.is_some() {
+            self.gfx.text_centered(&title_text)?
+        } else {
+            self.gfx.text(&title_text)?
+        };
         let title_w = title.visual.Size()?.X - 2.0 * title.inset as f32;
         let mut y = pad + title_h;
         // The message, under S.
@@ -266,7 +309,7 @@ impl DialogView {
             - self.px(layout.gap_l)
             - self.px(layout.button_height);
         let message = match &self.content.message {
-            Some(message) if !message.trim().is_empty() => {
+            Some(message) if self.content.reader.is_none() && !message.trim().is_empty() => {
                 let line = self.px(layout.body.line).max(1.0);
                 let lines = ((most / line).floor() as u32).clamp(1, MESSAGE_LINES);
                 let text = Text {
@@ -308,6 +351,12 @@ impl DialogView {
             }
             None => None,
         };
+        let reader = self
+            .content
+            .reader
+            .clone()
+            .map(|body| self.draw_reader(&body, &mut y, inner, &layout, &mut drawn))
+            .transpose()?;
         // The buttons, L under the text.
         y += self.px(layout.gap_l);
         let buttons_top = y;
@@ -339,6 +388,9 @@ impl DialogView {
             ],
         ));
         drawn.push(title);
+        if let Some(body) = reader {
+            card.Children()?.InsertAtTop(&body)?;
+        }
         if let Some((text, w, top)) = message {
             text.place(((card_w - w) / 2.0).round(), top)?;
             card.Children()?.InsertAtTop(&text.visual)?;
@@ -437,6 +489,76 @@ impl DialogView {
         ));
         self._drawn = drawn;
         Ok(())
+    }
+
+    /// Keep metadata and Close outside the synopsis viewport. Only the text layer translates.
+    fn draw_reader(
+        &mut self,
+        body: &Reader,
+        y: &mut f32,
+        inner: f32,
+        layout: &Layout,
+        drawn: &mut Vec<Drawn>,
+    ) -> Result<ContainerVisual> {
+        let details = self.gfx.compositor.CreateContainerVisual()?;
+        let pad = self.px(layout.dialog_padding);
+        details.SetOffset(point(pad, 0.0))?;
+        let line = self.px(layout.body.line).max(1.0);
+        for (paragraph, font, ink, gap) in [
+            (&body.facts, Font::Regular, color::QUATERNARY, layout.gap_s),
+            (&body.tagline, Font::Italic, color::SECONDARY, layout.gap_m),
+        ] {
+            if let Some(text) = paragraph {
+                let text = Text {
+                    text,
+                    ..self.style(font, layout.body, ink, inner, whole_text_lines(text))
+                };
+                let part = self.gfx.text_centered(&text)?;
+                *y += self.px(gap);
+                super::grid::centre(&part, inner, *y)?;
+                *y += self.gfx.text_height(&text)?;
+                details.Children()?.InsertAtTop(&part.visual)?;
+                drawn.push(part);
+            }
+        }
+        if let Some(synopsis) = &body.synopsis {
+            let text = Text {
+                text: synopsis,
+                ..self.style(
+                    Font::Regular,
+                    layout.body,
+                    color::PRIMARY,
+                    inner,
+                    whole_text_lines(synopsis),
+                )
+            };
+            let (tiles, height) = self.gfx.text_tiles(&text)?;
+            *y += self.px(layout.gap_s);
+            let inner_bottom = self.px(layout.dialog_inner_max_height) + pad;
+            let reserved = self.px(layout.gap_l) + self.px(layout.button_height);
+            let visible = height.min((inner_bottom - reserved - *y).max(line));
+            self.reader_scroll.resize(height, visible);
+            let clip = self.gfx.compositor.CreateContainerVisual()?;
+            clip.SetOffset(point(0.0, *y))?;
+            clip.SetSize(Vector2 {
+                X: inner,
+                Y: visible,
+            })?;
+            clip.SetClip(&self.gfx.compositor.CreateInsetClip()?)?;
+            let lines = self.gfx.compositor.CreateContainerVisual()?;
+            lines.SetOffset(point(0.0, -self.reader_scroll.target()))?;
+            for tile in &tiles {
+                lines.Children()?.InsertAtTop(&tile.visual)?;
+            }
+            clip.Children()?.InsertAtTop(&lines)?;
+            details.Children()?.InsertAtTop(&clip)?;
+            self.reader_lines = Some(lines);
+            drawn.extend(tiles);
+            *y += visible;
+        } else {
+            self.reader_scroll.resize(0.0, 0.0);
+        }
+        Ok(details)
     }
 
     /// The PIN pad: the scrim, the card's surface, the name, the status (the destructive ink on an error), four dots
@@ -673,4 +795,12 @@ impl DialogView {
         }
         Some(screen.to_json())
     }
+}
+
+// Even with one code point per line, the layout can keep every character and a trailing empty line.
+fn whole_text_lines(text: &str) -> u32 {
+    u32::try_from(text.chars().count())
+        .unwrap_or(u32::MAX - 1)
+        .saturating_add(1)
+        .max(2)
 }

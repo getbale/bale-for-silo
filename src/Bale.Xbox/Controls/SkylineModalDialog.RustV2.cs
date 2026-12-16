@@ -13,8 +13,8 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox.Controls;
 
 /// <summary>
-/// Under the debug switch `rust-dialogs` (DebugRustDialogs), native/bale-ui draws a plain dialog (title, message and
-/// up to three buttons, no body control, not the synopsis reader) in its own slot over whatever page is open: the
+/// Under the debug switch `rust-dialogs`, native/bale-ui draws confirmations, the synopsis reader and link dialogs
+/// in their own slot over whatever page is open: the
 /// scrim, the card and the buttons. The XAML dialog stays open and invisible and keeps the rest: Back on release,
 /// the outside-tap dismiss, the focus boundary and what each button does (a chosen button runs its click handler).
 /// Focus starts on the button the dialog asks for: the safe one (Cancel, Stay) on a dialog that destroys something.
@@ -45,11 +45,11 @@ public sealed partial class SkylineModalDialog
     }
 
     /// <summary>Opens the Rust dialog for what <see cref="ShowModal"/> just set up and gives it focus; false when the
-    /// switch is off, the dialog has a body or a reader, or the DLL can't.</summary>
+    /// switch is off, the dialog has a custom body, or the DLL can't.</summary>
     private bool OpenRust()
     {
         CloseRust();
-        if (!DebugRustDialogs.Enabled || BodyContent is not null && RustQr is null || CustomInitialFocus is not null || _scrollMessageWithDirections)
+        if (!DebugRustDialogs.Enabled || BodyContent is not null && RustQr is null || CustomInitialFocus is not null || _scrollMessageWithDirections && _rustReader is null)
             return false;
         var buttons = VisibleButtons();
         if (buttons.Length is 0 or > 3) return false;
@@ -97,13 +97,14 @@ public sealed partial class SkylineModalDialog
         _rustButtons = buttons;
         DebugRustDialog.Host = _rustHost;
         _rustHost.Title = TitleText.Text;
+        _rustHost.IsHitTestVisible = _rustReader is null;
         _rustHost.Visibility = Visibility.Visible;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
         // The scrim and the card are Rust's; the XAML card stays laid out for the router, unseen and untouchable.
         _rustBackground = ModalLayer.Background;
-        ModalLayer.Background = null;
+        ModalLayer.Background = _rustReader is null ? null : new SolidColorBrush(Windows.UI.Colors.Transparent);
         DialogCard.Opacity = 0;
-        DialogCard.IsHitTestVisible = false;
+        DialogCard.IsHitTestVisible = _rustReader is not null;
         Application.Current.Suspending += OnRustSuspending;
         Application.Current.Resuming += OnRustResuming;
         SendRust();
@@ -140,13 +141,13 @@ public sealed partial class SkylineModalDialog
     {
         if (_rust is not { } rust || _rustButtons.Length == 0) return;
         var tokens = LayoutV2.Tokens;
-        var message = MessageScroller.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(MessageText.Text)
+        var message = _rustReader is null && MessageScroller.Visibility == Visibility.Visible && !string.IsNullOrWhiteSpace(MessageText.Text)
             ? MessageText.Text : null;
         rust.Set(RustDialogJson.Modal(TitleText.Text, message,
             _rustButtons.Select(button => (_rustLabels.GetValueOrDefault(button) ?? string.Empty,
                 ReferenceEquals(button, DestructiveButton), button.IsEnabled)),
             Math.Max(0, Array.IndexOf(_rustButtons, _initialFocusButton)), BodyContent is null ? null : RustQr,
-            (tokens.DialogWidth, tokens.DialogInnerWidth, tokens.DialogButtonWidth(_rustButtons.Length), tokens.ButtonRadius)));
+            (tokens.DialogWidth, tokens.DialogInnerWidth, tokens.DialogButtonWidth(_rustButtons.Length), tokens.ButtonRadius), _rustReader));
     }
 
     private void OnRustEvent(DebugRustDialog.EventKind kind, int index, string name)

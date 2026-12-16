@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Bale.Core.Detail;
 
 namespace Bale.Core.Layout;
 
@@ -8,7 +9,7 @@ public static class RustDialogJson
 {
     public static string Modal(string title, string? message, IEnumerable<(string Label, bool Destructive, bool Enabled)> buttons,
         int focus, (string Svg, string Address, double Width)? link,
-        (double Width, double Inner, double ButtonWidth, double ButtonRadius) places)
+        (double Width, double Inner, double ButtonWidth, double ButtonRadius) places, SynopsisReaderContent? reader = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -39,6 +40,14 @@ public static class RustDialogJson
                 json.WriteNumber("pad", 8);
                 json.WriteNumber("address_width", qr.Width > 0 ? Math.Min(320, Math.Ceiling(qr.Width) + 1) : 320);
                 json.WriteNumber("gap", 10);
+                json.WriteEndObject();
+            }
+            if (reader is { } synopsis)
+            {
+                json.WriteStartObject("reader");
+                json.WriteString("facts", synopsis.Facts);
+                json.WriteString("tagline", synopsis.Tagline);
+                json.WriteString("synopsis", synopsis.Synopsis);
                 json.WriteEndObject();
             }
             json.WriteStartObject("places");

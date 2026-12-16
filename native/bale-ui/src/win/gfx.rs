@@ -274,6 +274,41 @@ impl Graphics {
         self.text_ink(text, text.color)
     }
 
+    /// Untruncated wrapped text in adjoining surfaces, so a long reader never needs a tall texture.
+    pub fn text_tiles(&self, text: &Text) -> Result<(Vec<Drawn>, f32)> {
+        let (layout, width, height) = self.text.layout(text)?;
+        let ink = rgba(text.color);
+        let mut tiles = Vec::new();
+        // Start each surface on a line boundary to keep glyph antialiasing away from the seams.
+        let line = (text.line as i32).max(1);
+        let tile_height = (1024 / line).max(1) * line;
+        let mut top = 0;
+        while top < height {
+            let span = tile_height.min(height - top);
+            let tile = self.draw(width, span, 0, |context| {
+                // SAFETY: the context is drawing and all the layout arguments live through the call.
+                unsafe {
+                    context.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+                    let brush = context.CreateSolidColorBrush(&ink, None)?;
+                    context.DrawTextLayout(
+                        Vector2 {
+                            X: 0.0,
+                            Y: -(top as f32),
+                        },
+                        &layout,
+                        &brush,
+                        D2D1_DRAW_TEXT_OPTIONS_NONE,
+                    );
+                }
+                Ok(())
+            })?;
+            tile.place(0.0, top as f32)?;
+            tiles.push(tile);
+            top += span;
+        }
+        Ok((tiles, height as f32))
+    }
+
     /// Text whose lines are each centred on its widest one (the link dialog's address, SkylineLinkQrAddress).
     pub fn text_centered(&self, text: &Text) -> Result<Drawn> {
         const INSET: i32 = 2;

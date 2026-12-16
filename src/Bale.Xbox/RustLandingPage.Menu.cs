@@ -256,12 +256,12 @@ public sealed partial class RustLandingPage
         try
         {
             var load = client.Detail.GetAsync(card.ContentId);
-            if (!load.IsCompleted) reader.ShowReader(content with { Synopsis = "Loading details…" });
+            if (!load.IsCompleted) reader.ShowReader(content with { Synopsis = "Loading details…" }, RestoreFocus);
             var detail = await load;
             if (!StillReading()) return;
             content = SynopsisReaderContent.FromCard(card, detail, fillPartialFacts: true);
             if (reader.IsOpen) reader.SetReaderContent(content);
-            else reader.ShowReader(content);
+            else reader.ShowReader(content, RestoreFocus);
         }
         catch (Exception error)
         {
@@ -269,7 +269,7 @@ public sealed partial class RustLandingPage
             if (!StillReading()) return;
             content = content with { Synopsis = content.Synopsis ?? "Couldn't load details. Try again." };
             if (reader.IsOpen) reader.SetReaderContent(content);
-            else reader.ShowReader(content);
+            else reader.ShowReader(content, RestoreFocus);
         }
     }
 

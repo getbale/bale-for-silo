@@ -1,6 +1,6 @@
 //! JSON from SkylineModalDialog and ProfilePinDialog, independent of the Windows visual tree.
 use serde_json::Value;
-use ui::dialog::{Button, Content, Pin, Places, Qr};
+use ui::dialog::{Button, Content, Pin, Places, Qr, Reader};
 
 fn number(v: &Value) -> Option<f32> {
     let n = v.as_f64()? as f32;
@@ -20,7 +20,7 @@ pub(crate) fn parse_dialog(json: &str) -> Option<Content> {
     let value: Value = serde_json::from_str(json).ok()?;
     let buttons = value.get("buttons")?.as_array()?;
     if let Some(p) = value.get("pin") {
-        if !buttons.is_empty() || value.get("qr").is_some() {
+        if !buttons.is_empty() || value.get("qr").is_some() || value.get("reader").is_some() {
             return None;
         }
         let [size, gap, stroke] = geometry(p.get("dot")?)?;
@@ -69,9 +69,29 @@ pub(crate) fn parse_dialog(json: &str) -> Option<Content> {
     } else {
         None
     };
+    let reader = if let Some(reader) = value.get("reader") {
+        if !reader.is_object() || qr.is_some() || buttons.len() != 1 {
+            return None;
+        }
+        let part = |name| {
+            reader
+                .get(name)
+                .and_then(Value::as_str)
+                .filter(|text| !text.trim().is_empty())
+                .map(str::to_owned)
+        };
+        Some(Reader {
+            facts: part("facts"),
+            tagline: part("tagline"),
+            synopsis: part("synopsis"),
+        })
+    } else {
+        None
+    };
     let p = value.get("places")?;
     Some(Content {
         qr,
+        reader,
         pin: None,
         title: value
             .get("title")
@@ -96,6 +116,17 @@ pub(crate) fn parse_dialog(json: &str) -> Option<Content> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reader_keeps_all_text_and_omits_blank_fields() {
+        let content = parse_dialog(&format!(
+            r#"{{"title":"Reader","buttons":[{{"label":"Close"}}],"reader":{{"facts":"2024","tagline":" ","synopsis":"First\nSecond"}},{PLACES}}}"#
+        )).expect("reader");
+        let reader = content.reader.expect("reader body");
+        assert_eq!(reader.facts.as_deref(), Some("2024"));
+        assert_eq!(reader.tagline, None);
+        assert_eq!(reader.synopsis.as_deref(), Some("First\nSecond"));
+    }
 
     // RustDialogJsonTests checks these same files against the C# writers.
     const PIN: &str = include_str!("../tests/data/pin.json");

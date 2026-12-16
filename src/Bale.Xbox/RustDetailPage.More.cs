@@ -67,7 +67,7 @@ public sealed partial class RustDetailPage
         var episode = detail.IsSeries && !_seriesOverview ? PlayEpisode : null;
         var content = SynopsisReaderContent.FromDetail(detail, episode);
         if (content.Synopsis is null) return;
-        SynopsisReader.ShowReader(content);
+        SynopsisReader.ShowReader(content, () => Host.Focus(FocusState.Programmatic));
     }
 
     /// <summary>DetailPage.ShowMoreMenu.</summary>

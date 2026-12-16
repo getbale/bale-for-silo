@@ -74,7 +74,7 @@ public sealed partial class DetailPage
     private void OnSynopsisClick(object sender, RoutedEventArgs args)
     {
         if (!_active || FocusableSynopsis is null || SynopsisReader.IsOpen || _synopsis is not { } content) return;
-        SynopsisReader.ShowReader(content);
+        SynopsisReader.ShowReader(content, RestoreSynopsisFocus);
     }
 
     private void RestoreSynopsisFocus()

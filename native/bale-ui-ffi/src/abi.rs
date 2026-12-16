@@ -97,7 +97,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 41;
+const ABI_VERSION: u32 = 42;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;

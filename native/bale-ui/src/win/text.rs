@@ -7,14 +7,14 @@ use std::path::Path;
 
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_AXIS_TAG, DWRITE_FONT_AXIS_VALUE,
-    DWRITE_FONT_FAMILY_MODEL_TYPOGRAPHIC, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-    DWRITE_FONT_WEIGHT, DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_NEAR,
-    DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_LEADING,
-    DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE, DWRITE_TRIMMING,
-    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
-    DWriteCreateFactory, IDWriteFactory5, IDWriteFactory6, IDWriteFontCollection,
-    IDWriteFontCollection1, IDWriteFontFace5, IDWriteTextFormat, IDWriteTextFormat3,
-    IDWriteTextLayout, IDWriteTextLayout1,
+    DWRITE_FONT_FAMILY_MODEL_TYPOGRAPHIC, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_ITALIC,
+    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_LINE_SPACING_METHOD_UNIFORM,
+    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
+    DWRITE_TEXT_RANGE, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+    DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP, DWriteCreateFactory, IDWriteFactory5,
+    IDWriteFactory6, IDWriteFontCollection, IDWriteFontCollection1, IDWriteFontFace5,
+    IDWriteTextFormat, IDWriteTextFormat3, IDWriteTextLayout, IDWriteTextLayout1,
 };
 use windows_core::{HSTRING, Interface, Result, h};
 
@@ -24,6 +24,7 @@ use crate::log;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Font<F = &'static str> {
     Regular,
+    Italic,
     /// Inter at 500 (InterVariable's Medium instance): a settings row's label at rest.
     Medium,
     Semibold,
@@ -198,6 +199,7 @@ impl TextEngine {
             // Text borrows the family, but the cached format can outlive the page content.
             font: match text.font {
                 Font::Regular => Font::Regular,
+                Font::Italic => Font::Italic,
                 Font::Medium => Font::Medium,
                 Font::Semibold => Font::Semibold,
                 Font::Bold => Font::Bold,
@@ -210,7 +212,7 @@ impl TextEngine {
             wraps: text.max_lines > 1,
             right_to_left: right_to_left(text.text),
             opsz: match text.font {
-                Font::Regular | Font::Medium | Font::Semibold | Font::Bold => {
+                Font::Regular | Font::Italic | Font::Medium | Font::Semibold | Font::Bold => {
                     (crate::layout::optical_size(text.size / crate::layout::last_scale()) * 100.0)
                         .round() as u32
                 }
@@ -221,7 +223,7 @@ impl TextEngine {
             return Ok(format.clone());
         }
         let (family, weight) = match text.font {
-            Font::Regular => (&self.inter, 400),
+            Font::Regular | Font::Italic => (&self.inter, 400),
             Font::Medium => (&self.inter, 500),
             Font::Semibold => (&self.inter, 600),
             Font::Bold => (&self.inter, 700),
@@ -248,7 +250,11 @@ impl TextEngine {
                 &name,
                 collection,
                 DWRITE_FONT_WEIGHT(i32::from(weight)),
-                DWRITE_FONT_STYLE_NORMAL,
+                if text.font == Font::Italic {
+                    DWRITE_FONT_STYLE_ITALIC
+                } else {
+                    DWRITE_FONT_STYLE_NORMAL
+                },
                 DWRITE_FONT_STRETCH_NORMAL,
                 text.size,
                 h!("en-US"),
