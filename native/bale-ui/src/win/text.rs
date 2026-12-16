@@ -22,7 +22,7 @@ use crate::edit::right_to_left;
 use crate::log;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Font {
+pub enum Font<F = &'static str> {
     Regular,
     /// Inter at 500 (InterVariable's Medium instance): a settings row's label at rest.
     Medium,
@@ -31,7 +31,7 @@ pub enum Font {
     /// Inter Tight Black: a hero title without logo art.
     Title,
     /// A system font family at a weight: the caption sample in Settings (Arial, Times New Roman, Courier New).
-    System(&'static str, u16),
+    System(F, u16),
     /// Plus Jakarta Sans at a weight: card badges (ui-tokens §2.3 rule 5). Inter where the package lacks the font.
     Badge(u16),
 }
@@ -40,7 +40,7 @@ pub enum Font {
 #[derive(Clone, Copy, Debug)]
 pub struct Text<'a> {
     pub text: &'a str,
-    pub font: Font,
+    pub font: Font<&'a str>,
     pub size: f32,
     pub line: f32,
     pub color: u32,
@@ -60,7 +60,7 @@ struct Family {
 
 #[derive(PartialEq, Eq, Hash)]
 struct FormatKey {
-    font: Font,
+    font: Font<String>,
     size: u32,
     line: u32,
     wraps: bool,
@@ -205,7 +205,16 @@ impl TextEngine {
 
     fn format(&self, text: &Text) -> Result<IDWriteTextFormat> {
         let key = FormatKey {
-            font: text.font,
+            // Text borrows the family, but the cached format can outlive the page content.
+            font: match text.font {
+                Font::Regular => Font::Regular,
+                Font::Medium => Font::Medium,
+                Font::Semibold => Font::Semibold,
+                Font::Bold => Font::Bold,
+                Font::Title => Font::Title,
+                Font::Badge(weight) => Font::Badge(weight),
+                Font::System(name, weight) => Font::System(name.to_owned(), weight),
+            },
             size: text.size.to_bits(),
             line: text.line.to_bits(),
             wraps: text.max_lines > 1,

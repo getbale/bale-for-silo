@@ -224,21 +224,6 @@ pub use crate::settings::{Look, Position};
 const SAMPLE_TOP: u32 = 0xFF55_575A;
 const SAMPLE_BOTTOM: u32 = 0xFF10_1113;
 
-/// The family names the sample has used: DirectWrite formats key on a `&'static str`, and there are a handful.
-fn family(name: &str) -> &'static str {
-    thread_local! {
-        static NAMES: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-    NAMES.with_borrow_mut(|names| {
-        if let Some(&found) = names.iter().find(|n| **n == name) {
-            return found;
-        }
-        let leaked: &'static str = Box::leak(name.to_owned().into_boxed_str());
-        names.push(leaked);
-        leaked
-    })
-}
-
 /// The sample panel `width` × 2 buttons (the preview's gradient, button radius) with `text` in `look`, or in plain
 /// semibold body text without one: centred across, at the look's position.
 fn draw_sample(
@@ -306,7 +291,7 @@ fn draw_sample(
     let line = (look.size * 1.33 * scale).ceil();
     let shown = |color| Text {
         text,
-        font: Font::System(family(&look.font), 600),
+        font: Font::System(&look.font, 600),
         size: look.size * scale,
         line,
         color,
