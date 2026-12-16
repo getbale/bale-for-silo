@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use ui::avatars::{At as PicturesAt, Move as PicturesMove};
 use ui::calendar::{At as CalendarAt, Move as CalendarMove};
+use ui::calendar::{PickerFocus, PickerLevel, PickerMetrics};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::detail::Move as DetailMove;
 use ui::grid::Move;
@@ -34,6 +35,7 @@ use ui::win::calendar::{
 use ui::win::calendar_day::{
     Art as ReleaseArt, Body as DayBody, Day as CalendarDayContent, Places as DayPlaces, Release,
 };
+use ui::win::calendar_picker::{Picker, PickerCell, Shade};
 use ui::win::detail::{
     self, ActionItem, ActionKind, DetailView, Event as DetailEvent, Page as DetailPage, SeasonTab,
     Section as DetailSection, SectionCard, SectionShape, State as DetailState, TitleArtKeys,
@@ -97,7 +99,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 42;
+const ABI_VERSION: u32 = 43;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -2228,12 +2230,21 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Calendar {
-        let (at, card, name, day, memory, gpu) = calendar::with("stats", |view| {
+        let (at, card, name, day, picker, memory, gpu) = calendar::with("stats", |view| {
             Ok((
                 view.at(),
                 view.focused_card(),
                 view.focus_name(),
                 view.day_stats(),
+                view.picker().map(|picker| {
+                    let (zone, index) = match picker.focus {
+                        PickerFocus::Title(index) => ("title", Some(index)),
+                        PickerFocus::Cell(index) => ("cell", Some(index)),
+                        PickerFocus::Today => ("today", None),
+                    };
+                    json!({"level": picker.level.name(), "zone": zone, "focus": index,
+                        "name": picker.focused_name(), "scroll_epx": 0})
+                }),
                 view.memory(),
                 view.gpu_memory()?,
             ))
@@ -2244,6 +2255,7 @@ fn page_stats(open: &Open) -> Option<Value> {
             "focus_card": card,
             "focus_name": name,
             "day_state": day.0,
+            "picker": picker,
             "day_cards": day.1,
             "cards_made": day.2,
             "pictures_shown": day.3,
@@ -4427,6 +4439,131 @@ pub unsafe extern "C" fn bale_ui_calendar_day(
         return E_INVALIDARG;
     };
     on_calendar(handle, "calendar day", |view| view.set_day(day))
+}
+
+/// Draws the Calendar picker over the shell. A null container closes it.
+///
+/// # Safety
+/// The non-null container points to a live Composition ContainerVisual, and json has json_length readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_calendar_picker(
+    handle: u64,
+    container: *mut c_void,
+    width: f32,
+    height: f32,
+    scale: f32,
+    json: *const u8,
+    json_length: usize,
+) -> i32 {
+    if container.is_null() {
+        return on_calendar(handle, "close calendar picker", |view| {
+            view.set_picker(None)
+        });
+    }
+    // SAFETY: the caller supplies valid borrowed arguments for the duration of the call.
+    let (container, json) = unsafe {
+        (
+            IInspectable::from_raw_borrowed(&container),
+            text(json, json_length),
+        )
+    };
+    let (Some(container), Some(content), Some(size)) = (
+        container,
+        json.and_then(parse_calendar_picker),
+        pixels(width, height, scale),
+    ) else {
+        return E_INVALIDARG;
+    };
+    on_calendar(handle, "calendar picker", |view| {
+        let root = container.cast::<ContainerVisual>()?;
+        to_host_units(&root, scale)?;
+        view.set_picker(Some((root, size, content)))
+    })
+}
+
+fn parse_calendar_picker(json: &str) -> Option<Picker> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let number = |key: &str| {
+        let n = value.get(key)?.as_f64()? as f32;
+        (n.is_finite() && n >= 0.0).then_some(n)
+    };
+    let labels = |key: &str| -> Option<Vec<String>> {
+        value
+            .get(key)?
+            .as_array()?
+            .iter()
+            .map(|s| Some(s.as_str()?.to_owned()))
+            .collect()
+    };
+    let level = match value.get("level")?.as_str()? {
+        "days" => PickerLevel::Days,
+        "months" => PickerLevel::Months,
+        "years" => PickerLevel::Years,
+        _ => return None,
+    };
+    let titles = labels("titles")?;
+    let weekdays = labels("weekdays")?;
+    let cells = value.get("cells")?.as_array()?;
+    let (columns, rows) = level.shape();
+    if titles.len() != level.titles()
+        || cells.len() != columns * rows
+        || weekdays.len()
+            != if level == PickerLevel::Days {
+                columns
+            } else {
+                0
+            }
+    {
+        return None;
+    }
+    let at = value.get("index")?.as_u64()? as usize;
+    let focus = match value.get("zone")?.as_str()? {
+        "title" if at < titles.len() => PickerFocus::Title(at),
+        "cell" if at < cells.len() => PickerFocus::Cell(at),
+        "today" => PickerFocus::Today,
+        _ => return None,
+    };
+    let cells = cells
+        .iter()
+        .map(|cell| {
+            Some(PickerCell {
+                label: cell.get("label")?.as_str()?.to_owned(),
+                opacity: (cell.get("opacity")?.as_f64()? as f32).clamp(0.0, 1.0),
+                today: cell.get("today")?.as_bool()?,
+                origin: cell.get("origin")?.as_bool()?,
+                release: cell.get("release")?.as_bool()?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Picker {
+        level,
+        focus,
+        titles,
+        weekdays,
+        cells,
+        decade: value.get("decade")?.as_str()?.to_owned(),
+        today: value.get("today")?.as_str()?.to_owned(),
+        release_ink: value.get("release_ink")?.as_u64()?.try_into().ok()?,
+        metrics: PickerMetrics {
+            pad: number("pad")?,
+            tab: number("tab")?,
+            weekday_line: number("weekday_line")?,
+            day_width: number("day_width")?,
+            day_gap: number("day_gap")?,
+        },
+        left: number("left")?,
+        top: number("top")?,
+        radius: number("radius")?,
+        divider: number("divider")?,
+        shadow: Shade {
+            color: 0xFF00_0000,
+            opacity: number("shadow_opacity")?,
+            blur: number("shadow_blur")?,
+            y: number("shadow_y")?,
+        },
+        scrim: number("scrim")?,
+        origin_opacity: number("origin_opacity")?,
+    })
 }
 
 /// The picture of `key` is the file at `path`; a null `path` says it could not be had.

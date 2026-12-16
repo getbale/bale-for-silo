@@ -31,6 +31,10 @@ public sealed partial class CalendarPage
 
     private void ConfigurePicker()
     {
+#if DEBUG_SERVER
+        PickerOverlay.SizeChanged += (_, _) => SendRustPicker();
+        PickerToday.GotFocus += (_, _) => RustPickerFocusChanged(PickerToday);
+#endif
         PickerScrim.Background = new SolidColorBrush(Colors.Black) { Opacity = LayoutTokens.MenuScrimOpacity };
         PickerSurface.Background = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.PanelSurface));
         PickerSurface.CornerRadius = new CornerRadius(Tokens.PanelRadius);
@@ -50,6 +54,9 @@ public sealed partial class CalendarPage
             {
                 look.SetActive(true);
                 RefreshPickerDivider();
+#if DEBUG_SERVER
+                RustPickerFocusChanged(button);
+#endif
             };
             button.LostFocus += (_, _) =>
             {
@@ -151,12 +158,7 @@ public sealed partial class CalendarPage
             if (cell.Today) look.SetActive(true);
             else
             {
-                bool origin = _pickerLevel switch
-                {
-                    CalendarPickerLevel.Months => cell.Date.Year == _pickerOrigin.Year && cell.Date.Month == _pickerOrigin.Month,
-                    CalendarPickerLevel.Years => cell.Date.Year == _pickerOrigin.Year,
-                    _ => false,
-                };
+                bool origin = CalendarDayViewState.IsPickerOrigin(cell.Date, _pickerOrigin, _pickerLevel);
                 button.Background = origin ? new SolidColorBrush(Colors.White) { Opacity = LayoutTokens.CalendarPickerOriginOpacity } : null;
             }
             button.Foreground = cell.Release ? accent : LayoutV2.White;
@@ -166,6 +168,9 @@ public sealed partial class CalendarPage
             {
                 _pickerFocus = button;
                 RefreshInk();
+#if DEBUG_SERVER
+                SendRustPicker();
+#endif
             };
             button.LostFocus += (_, _) => RefreshInk();
             button.Click += (_, _) => ChoosePickerCell(cell.Date);
@@ -229,28 +234,11 @@ public sealed partial class CalendarPage
         }
     }
 
-    private int InitialPickerIndex(IReadOnlyList<CalendarPickerCell> cells)
-    {
-        for (int index = 0; index < cells.Count; index++)
-        {
-            var date = cells[index].Date;
-            if (_pickerLevel switch
-                {
-                    CalendarPickerLevel.Days => date == _pickerShown,
-                    CalendarPickerLevel.Months => date.Month == _pickerShown.Month,
-                    _ => date.Year == _pickerShown.Year,
-                }) return index;
-        }
-        return 0;
-    }
+    private int InitialPickerIndex(IReadOnlyList<CalendarPickerCell> cells) =>
+        CalendarDayViewState.PickerEntry(cells, _pickerShown, _pickerLevel);
 
-    private int NearestPickerIndex(int index, int columns)
-    {
-        int column = index % columns;
-        return Enumerable.Range(0, _pickerButtons.Count).Where(i => _pickerButtons[i].IsEnabled)
-            .OrderBy(i => i % columns == column ? 0 : 1)
-            .ThenBy(i => Math.Abs(i - index)).First();
-    }
+    private int NearestPickerIndex(int index, int columns) =>
+        CalendarDayViewState.ClosestPickerCell(_pickerCells, index, columns);
 
     /// <summary>The focused cell, -1 when a button has focus.</summary>
     private int PickerCellIndex() => _pickerFocus is Button button ? _pickerButtons.IndexOf(button) : -1;
@@ -260,6 +248,9 @@ public sealed partial class CalendarPage
     private void FocusPicker(Control target)
     {
         _pickerFocus = target;
+#if DEBUG_SERVER
+        SendRustPicker();
+#endif
         int generation = ++_pickerGeneration;
         FocusRetry.Until(PickerOverlay, () => generation != _pickerGeneration || !IsPickerOpen ||
             target.Focus(FocusState.Programmatic));
@@ -293,6 +284,9 @@ public sealed partial class CalendarPage
                 var cell = _pickerCells[index];
                 if (!cell.Dim && PickerHasRelease(cell.Date)) _pickerButtons[index].Foreground = accent;
             }
+#if DEBUG_SERVER
+            SendRustPicker();
+#endif
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -346,11 +340,11 @@ public sealed partial class CalendarPage
     {
         if (_pickerRequest == CalendarDayViewState.Month(date).Start && _pickerLoad is { IsFaulted: false, IsCanceled: false })
             _months.TryAdd(_pickerRequest.Value, _pickerLoad);
-        ClosePicker(restore: false);
+        ClosePicker(restore: false, selecting: true);
         SelectDay(date, dwell: false);
     }
 
-    private void ClosePicker(bool restore)
+    private void ClosePicker(bool restore, bool selecting = false)
     {
         if (!IsPickerOpen) return;
         _pickerGeneration++;
@@ -364,7 +358,19 @@ public sealed partial class CalendarPage
         PickerOverlay.PreviewKeyUp -= OnPickerPreviewKeyUp;
         _pickerBackPressed = false;
         UiShadow.Detach(PickerShadow);
+#if DEBUG_SERVER
+        bool rustHadPicker = _rustPickerContainer is not null;
+        if (rustHadPicker)
+        {
+            if (selecting) FocusRust(RustStrip);
+            else if (restore) FocusRust(RustMonth);
+            CloseRustPicker();
+        }
+#endif
         PickerOverlay.Visibility = Visibility.Collapsed;
+#if DEBUG_SERVER
+        if (rustHadPicker) return;
+#endif
         if (restore) MonthButton.Focus(FocusState.Programmatic);
     }
 

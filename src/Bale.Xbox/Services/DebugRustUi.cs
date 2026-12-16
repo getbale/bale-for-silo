@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 42;
+    private const uint ExpectedAbi = 43;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -77,6 +77,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_set(ulong handle, byte* json, nuint jsonLength, int slide, uint slideMs);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_focus(ulong handle, int at, int card);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_day(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_picker(ulong handle, nint container, float width, float height, float scale, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_calendar_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_set(ulong handle, byte* json, nuint jsonLength);
@@ -368,6 +369,26 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     {
         var bytes = Encoding.UTF8.GetBytes(json);
         fixed (byte* text = bytes) Check("calendar day", bale_ui_calendar_day(_handle, text, (nuint)bytes.Length));
+    }
+
+    internal bool SetCalendarPicker(Windows.UI.Composition.ContainerVisual? container,
+        float width, float height, float scale, byte[] json)
+    {
+        nint native = 0;
+        try
+        {
+            if (container is not null) native = WinRT.MarshalInspectable<object>.FromManaged(container);
+            fixed (byte* text = json)
+            {
+                var hr = bale_ui_calendar_picker(_handle, native, width, height, scale, text, (nuint)json.Length);
+                Check("calendar picker", hr);
+                return hr >= 0;
+            }
+        }
+        finally
+        {
+            if (native != 0) Marshal.Release(native);
+        }
     }
 
     internal void CalendarPicture(string key, string? path)

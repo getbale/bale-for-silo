@@ -1007,6 +1007,44 @@ impl Graphics {
         Ok(visual)
     }
 
+    /// A selector pill with an inside cursor. The two halves of a joined pill have one square edge.
+    pub fn selector_pill(
+        &self,
+        size: Vector2,
+        radius: f32,
+        fill: u32,
+        line: f32,
+        focused: bool,
+        half: Option<bool>,
+    ) -> Result<ContainerVisual> {
+        let pill = self.compositor.CreateContainerVisual()?;
+        let (width, height) = (size.X, size.Y);
+        let extended = width + half.map_or(0.0, |_| radius);
+        let left = if half == Some(false) { -radius } else { 0.0 };
+        if half.is_some() {
+            pill.SetSize(size)?;
+            pill.SetClip(&self.compositor.CreateInsetClip()?)?;
+        }
+        let children = pill.Children()?;
+        if fill >> 24 != 0 {
+            let body = self.fill(fill, extended, height)?;
+            body.SetClip(&self.rounded_clip(extended, height, radius)?)?;
+            body.SetOffset(point(left, 0.0))?;
+            children.InsertAtTop(&body)?;
+        }
+        if focused {
+            let ring = self.outline(extended, height, radius, line)?;
+            ring.SetOffset(point(left, 0.0))?;
+            children.InsertAtTop(&ring)?;
+            if let Some(start) = half {
+                let edge = self.fill(u32::MAX, line, height)?;
+                edge.SetOffset(point(if start { width - line } else { 0.0 }, 0.0))?;
+                children.InsertAtTop(&edge)?;
+            }
+        }
+        Ok(pill)
+    }
+
     /// A white rounded outline `line` thick whose outer edge is a `width` x `height` box with `radius` corners.
     pub fn outline(&self, width: f32, height: f32, radius: f32, line: f32) -> Result<ShapeVisual> {
         self.outline_in(u32::MAX, width, height, radius, line)

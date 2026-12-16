@@ -23,7 +23,7 @@ namespace Bale.Xbox;
 /// chose, the loading tiles, the empty day, the error with Retry) in a host over the page. The XAML page stays laid
 /// out, invisible, and keeps every action and the data: the month button and the filter are pressed through their XAML
 /// buttons (the picker and the menu still open from them), a day step or Down on the strip goes through SelectDay and
-/// EnterGrid, a card opens through OpenRelease and Retry through OnRetry. The picker and the filter menu stay XAML.
+/// EnterGrid, a card opens through OpenRelease and Retry through OnRetry. The picker keeps its XAML buttons for input.
 /// </summary>
 public sealed partial class CalendarPage
 {
@@ -137,6 +137,7 @@ public sealed partial class CalendarPage
         }
         SendRust();
         SendRustDay();
+        SendRustPicker();
     }
 
     private void KeepOutsideFocus(UIElement sender, GettingFocusEventArgs args)
@@ -163,6 +164,7 @@ public sealed partial class CalendarPage
             Root.SizeChanged -= OnRustFirstSize;
             _rustWaitingForSize = false;
         }
+        CloseRustPicker();
         if (_rustHost is null) return;
         var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
         Application.Current.Suspending -= OnRustSuspending;

@@ -1,6 +1,6 @@
 //! The Calendar's header (ui-pages.md B.2 item 6; CalendarPage), drawn for a host that keeps every decision: the
 //! month button and the filter on the button line, and the seven-day strip under it with the selected day in the
-//! middle slot. The host keeps the day grid, the picker and the filter menu, sends the strip's days and their places
+//! middle slot. The host keeps the picker keys and actions, sends the strip's days and their places
 //! (epx) as JSON, and says how many days the selection moved so the strip slides. Under the strip, the selected day
 //! (calendar_day): its releases, or the loading tiles, the empty day or the error. Events: a button chosen, a day step,
 //! the grid entered, focus, a release opened, Retry, the pictures wanted.
@@ -13,6 +13,7 @@ use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 use super::calendar_day::{Day as DayContent, DayGrid, DayMove};
+use super::calendar_picker::{Picker, PickerScene};
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
 use super::pictures::{Loader, UploadBudget};
@@ -28,8 +29,8 @@ use crate::trueline::{Item as Part, Rect, Screen};
 super::slot::page_slot!(CalendarView);
 
 /// LayoutColors: the pill fills and the quiet pill label; LayoutTokens.CalendarWeekdayOpacity.
-const PILL_REST: f32 = 0.10;
-const PILL_SELECTED: f32 = 0.20;
+pub(super) const PILL_REST: f32 = 0.10;
+pub(super) const PILL_SELECTED: f32 = 0.20;
 const PILL_LABEL_REST: f32 = 0.60;
 const WEEKDAY_OPACITY: f32 = 0.75;
 /// The strip's middle slot (CalendarDayViewState.StripCenter).
@@ -99,6 +100,7 @@ pub struct CalendarView {
     /// The header's visuals, redrawn whole; the day's live under them.
     head: ContainerVisual,
     day: DayGrid,
+    picker: Option<PickerScene>,
     window: (f32, f32),
     content: Content,
     model: Header,
@@ -138,6 +140,7 @@ impl CalendarView {
             events,
             head,
             day,
+            picker: None,
             window,
             content: Content::default(),
             model: Header::default(),
@@ -164,6 +167,29 @@ impl CalendarView {
     }
 
     /// The day under the strip as it is now.
+    pub fn set_picker(
+        &mut self,
+        next: Option<(ContainerVisual, (f32, f32), Picker)>,
+    ) -> Result<()> {
+        if let Some((root, size, content)) = next {
+            if self.picker.as_ref().is_some_and(|current| {
+                current.root == root && current.size == size && current.content == content
+            }) {
+                return Ok(());
+            }
+            let mut next = PickerScene::new(root, size, content);
+            next.draw(&self.gfx)?;
+            self.picker = Some(next);
+        } else if let Some(picker) = self.picker.take() {
+            picker.root.Children()?.RemoveAll()?;
+        }
+        Ok(())
+    }
+
+    pub fn picker(&self) -> Option<&Picker> {
+        self.picker.as_ref().map(|scene| &scene.content)
+    }
+
     pub fn set_day(&mut self, day: DayContent) -> Result<()> {
         let layout = Layout::new(XBOX);
         let scale = scale_for(self.window, &XBOX);
@@ -386,6 +412,9 @@ impl CalendarView {
         self.head.Children()?.RemoveAll()?;
         self.gfx.recreate_device()?;
         self.draw(0, 0)?;
+        if let Some(picker) = &mut self.picker {
+            picker.draw(&self.gfx)?;
+        }
         let wanted = self
             .day
             .rebuild(&self.gfx, &self.motion, &Layout::new(XBOX))?;
@@ -394,7 +423,7 @@ impl CalendarView {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn label(
+    pub(super) fn label(
         gfx: &Graphics,
         text: &str,
         font: Font,

@@ -28,6 +28,10 @@
 //!   JSON (Trueline's README, "A screen"; epx from the screen's top left), freed with `bale_ui_free`. E_NOTIMPL for
 //!   Home; S_FALSE before the page is built. ABI 8 adds the Detail page to it.
 //!
+//! ABI 42 adds the synopsis reader payload to `bale_ui_dialog_set`.
+//! ABI 43 adds `bale_ui_calendar_picker`: a drawing-only picker in a separate container over the shell.
+//! Calendar stats report its level, zone and focused entry while it is open.
+
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
 //! History, Watchlist, Favorites, Explore all, a Collection and a library's Collections list (ui-pages.md B.2 item

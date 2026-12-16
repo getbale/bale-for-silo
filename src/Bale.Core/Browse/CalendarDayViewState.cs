@@ -48,6 +48,36 @@ public static class CalendarDayViewState
 
     public static int Columns(CalendarPickerLevel level) => level == CalendarPickerLevel.Days ? StripCount : 3;
 
+    public static bool IsPickerOrigin(DateOnly date, DateOnly origin, CalendarPickerLevel level) => level switch
+    {
+        CalendarPickerLevel.Months => date.Year == origin.Year && date.Month == origin.Month,
+        CalendarPickerLevel.Years => date.Year == origin.Year,
+        _ => false,
+    };
+
+    public static int PickerEntry(IReadOnlyList<CalendarPickerCell> cells, DateOnly shown, CalendarPickerLevel level)
+    {
+        for (int index = 0; index < cells.Count; index++)
+        {
+            var date = cells[index].Date;
+            if (level switch
+                {
+                    CalendarPickerLevel.Days => date == shown,
+                    CalendarPickerLevel.Months => date.Month == shown.Month,
+                    _ => date.Year == shown.Year,
+                }) return index;
+        }
+        return 0;
+    }
+
+    public static int ClosestPickerCell(IReadOnlyList<CalendarPickerCell> cells, int index, int columns)
+    {
+        int column = index % columns;
+        return Enumerable.Range(0, cells.Count).Where(i => Contains(cells[i].Date))
+            .OrderBy(i => i % columns == column ? 0 : 1)
+            .ThenBy(i => Math.Abs(i - index)).First();
+    }
+
     public static DateOnly Page(DateOnly shown, CalendarPickerLevel level, int direction)
     {
         var step = Math.Sign(direction);

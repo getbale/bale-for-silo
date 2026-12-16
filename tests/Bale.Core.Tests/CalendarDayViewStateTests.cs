@@ -51,6 +51,23 @@ public class CalendarDayViewStateTests
     }
 
     [Fact]
+    public void PickerEntersOnSelectionAndKeepsTheColumnAtTheDateBoundaries()
+    {
+        var shown = new DateOnly(2100, 12, 20);
+        var days = CalendarDayViewState.Picker(shown, CalendarPickerLevel.Days, shown, _ => false);
+        Assert.Equal(shown, days[CalendarDayViewState.PickerEntry(days, shown, CalendarPickerLevel.Days)].Date);
+        var overflow = days.Count - 1;
+        var valid = CalendarDayViewState.ClosestPickerCell(days, overflow, CalendarDayViewState.StripCount);
+        Assert.Equal(overflow % CalendarDayViewState.StripCount, valid % CalendarDayViewState.StripCount);
+        Assert.True(CalendarDayViewState.Contains(days[valid].Date));
+
+        var months = CalendarDayViewState.Picker(shown, CalendarPickerLevel.Months, shown, _ => false);
+        Assert.Equal(11, CalendarDayViewState.PickerEntry(months, shown, CalendarPickerLevel.Months));
+        Assert.True(CalendarDayViewState.IsPickerOrigin(months[11].Date, shown, CalendarPickerLevel.Months));
+        Assert.False(CalendarDayViewState.IsPickerOrigin(new DateOnly(2099, 12, 1), shown, CalendarPickerLevel.Months));
+    }
+
+    [Fact]
     public void XboxGeometryMatchesTheApprovedMock()
     {
         var layout = new LayoutTokens(LayoutPlatform.Xbox);
