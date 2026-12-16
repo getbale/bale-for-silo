@@ -671,6 +671,10 @@ impl DetailView {
             return Ok(());
         }
         self.active = active;
+        if matches!(self.state, State::Error { .. }) {
+            // The error's button is drawn with the focus look only while the page has focus (ST-2).
+            self.show_overlay()?;
+        }
         self.refresh(false)
     }
 
