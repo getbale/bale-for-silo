@@ -25,7 +25,11 @@ public sealed partial class LibraryBrowseOverlay
     // The XAML panel's geometry (OpenSort/OpenFilter, SkylineLibraryBrowse* styles, LibraryBrowseOverlay.xaml), in epx.
     private const double SortWidth = 260, SortPadding = 10, SortMargin = 48;
     private const double FilterWidth = 360, FilterHeight = 400, FilterPadding = 16;
-    private const double RowHeight = PanelRowPitch - PanelRowSpacing;
+    // Measured on the console (1080p): XAML rows sit 69.3 px apart: a 32.65 epx row
+    // (9 + 9 padding around Inter 12.04's 14.65 line) plus the 2 spacing. PanelRowPitch (36) is the XAML fade's estimate.
+    private const double RowHeight = 9 + 14.65 + 9, RustRowPitch = RowHeight + PanelRowSpacing;
+    // Sort's first row sits 5.5 epx lower in XAML than the eyebrow block alone puts it (console: 212 px vs 201 px).
+    private const double SortHeaderExtra = 5.5;
     private const double EyebrowBlock = 4 + 15.48 + 6, HeaderSpacing = 3, TitleLine = 19.78, DividerBlock = 8 + 1 + 8;
     private const double ScrimOpacity = 0x8C / 255.0;
 
@@ -172,8 +176,8 @@ public sealed partial class LibraryBrowseOverlay
         var hostWidth = _rustHost.ActualWidth >= 1 ? _rustHost.ActualWidth : ActualWidth >= 1 ? ActualWidth : Window.Current.Bounds.Width;
         var hostHeight = _rustHost.ActualHeight >= 1 ? _rustHost.ActualHeight : ActualHeight >= 1 ? ActualHeight : Window.Current.Bounds.Height;
         var titled = PanelTitle.Visibility == Visibility.Visible;
-        var header = titled ? EyebrowBlock + HeaderSpacing + TitleLine + HeaderSpacing + DividerBlock : EyebrowBlock;
-        var listHeight = _rows.Count * PanelRowPitch - PanelRowSpacing;
+        var header = titled ? EyebrowBlock + HeaderSpacing + TitleLine + HeaderSpacing + DividerBlock : EyebrowBlock + SortHeaderExtra;
+        var listHeight = _rows.Count * RustRowPitch - PanelRowSpacing;
         double panelWidth, panelHeight, padding;
         if (_filterPanel)
         {

@@ -385,7 +385,13 @@ impl PanelView {
 
         let vp = self.state.viewport(&self.content);
         let rows_h_px = self.px(self.content.rows_height);
-        let vp_h_px = self.px(vp.height);
+        // The library panel's capped list fills its area down to the bottom padding (as the XAML ScrollViewer does);
+        // rows past the last whole one show under the bottom fade.
+        let vp_h_px = if self.content.library_header() && self.content.capped {
+            rows_h_px
+        } else {
+            self.px(vp.height)
+        };
         // The menu panel centres a short list in its rows' height; the library panel's list starts under its header.
         let inset_y = if self.content.library_header() {
             0.0
