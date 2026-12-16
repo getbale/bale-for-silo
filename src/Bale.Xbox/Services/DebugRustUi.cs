@@ -691,9 +691,19 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
 
     private void SendAccent() => Check("accent", bale_ui_set_accent(_handle, AccentArgb()));
 
+    private readonly HashSet<Windows.System.VirtualKey> _pressed = new();
+
     /// <summary>A failure (the page is gone) reads as <see cref="KeyReply.NotHandled"/>, so that Back still leaves.</summary>
     internal KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
     {
+        // A release whose press this page never got (the press closed a menu or panel above it, or moved focus
+        // here) is not the page's: Back's release would leave the page a second time.
+        if (down) _pressed.Add(key);
+        else if (!_pressed.Remove(key))
+        {
+            DebugNavigationHistory.Shared.Add("key", $"rust page {key} up dropped (press went elsewhere)");
+            return KeyReply.NotHandled;
+        }
         var reply = bale_ui_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
         // navlog "key": what reached the Rust page and what it did (a release from the page before shows here).
         if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust page {key} {(down ? "down" : "up")} reply={reply}");
