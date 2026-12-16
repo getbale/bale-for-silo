@@ -680,12 +680,6 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         if (_library is not { } library || entry < 0 || entry >= RustGridPages.Letters.Count) return;
         _control = fromCard ? null : IndexOf(RustGridControlKind.Jump);
         var filter = library.Query.Filter.SelectPrefix(RustGridPages.Letters[entry]);
-        if (filter.NamePrefix == library.Query.Filter.NamePrefix)
-        {
-            // The same letter: nothing reloads; focus already went back.
-            if (fromCard) _control = null;
-            return;
-        }
         await ChangeFilterAsync(filter, prefixChanged: true);
     }
 
