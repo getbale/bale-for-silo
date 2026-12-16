@@ -28,7 +28,7 @@ const COUNT_TEXT: u32 = 0xFF8A_8E96;
 const REST_DETAILS: u32 = 0xFFC8_CCD2;
 const FOCUS_DETAILS: u32 = 0xFF55_5555;
 const DIVIDER: u32 = 0x1AFF_FFFF;
-const DISABLED: f32 = 0.4;
+pub(super) const DISABLED: f32 = 0.4;
 /// A muted row (still focusable): LibraryPanelRow.RowOpacity's 0.45.
 const MUTED: f32 = 0.45;
 const OPEN_MS: u64 = 120;

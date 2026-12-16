@@ -29,6 +29,7 @@ mod rows;
 pub mod sample;
 mod search;
 pub mod settings;
+mod shelf;
 pub mod signin;
 mod slot;
 mod system;

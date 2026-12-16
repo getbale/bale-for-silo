@@ -7,20 +7,28 @@
 //! are up) moves the played bar and the puck, and redraws a time only when its text changed. While the controls are
 //! hidden the page's visuals are hidden and `progress` only keeps the numbers.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use windows::UI::Composition::{Compositor, ContainerVisual, SpriteVisual};
 use windows_core::Result;
-use windows_numerics::{Vector2, Vector3};
+use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
 use super::overlay::{Part as OverlayPart, Piece};
+use super::pictures::Loader;
+use super::shelf::{ShelfView, TitleStyle};
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::input::Action;
 use crate::layout::{Layout, XBOX, scale_for};
 use crate::log;
 use crate::player::{At, Controls, Move, menu_initial, menu_next, menu_scroll};
+use crate::shelf::Metrics as ShelfMetrics;
+pub use crate::shelf::{
+    Content as ShelfContent, Info as ShelfInfo, Pill as ShelfPill, Pills as ShelfPills, Shelf,
+    Stats as ShelfStats, Tile as ShelfTile,
+};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(PlayerView);
@@ -52,6 +60,18 @@ const EYEBROW_LINE: f32 = 12.0;
 /// XAML CharacterSpacing 140: thousandths of an em.
 const EYEBROW_TRACKING: f32 = 0.14;
 const SCRIM: f32 = 270.0;
+/// The shelf's shade (ui-components.md §B.3 item 5): clear half-way up the picture to 82 % black at the bottom.
+const SHELF_SHADE: u32 = 0xD100_0000;
+/// The title block as drawn here, for the shelf's Info tab.
+const TITLE: TitleStyle = TitleStyle {
+    eyebrow_size: EYEBROW_SIZE,
+    eyebrow_line: EYEBROW_LINE,
+    eyebrow_gap: EYEBROW_GAP,
+    tracking: EYEBROW_TRACKING,
+    title_size: TITLE_SIZE,
+    title_line: TITLE_LINE,
+    eyebrow_ink: QUIET,
+};
 const BUTTON_GAP: f32 = 10.0;
 const GLYPH: f32 = 20.0;
 const PLAY_GLYPH: f32 = 22.0;
@@ -204,76 +224,15 @@ fn glyph_svg(glyph: &str, color: u32) -> String {
     )
 }
 
-/// XAML owns the active tab, row focus and ScrollViewer. These are its measured drawing bounds.
-pub struct OptionsCard {
+/// The open shelf as the page's stats report it.
+pub struct ShelfReadout {
     pub tab: String,
-    pub focused_row: Option<usize>,
-    pub viewport: Option<[f32; 4]>,
+    pub on_tab: bool,
+    pub item: Option<usize>,
+    /// The Stats page and the page count.
+    pub page: Option<(usize, usize)>,
+    /// The row's scroll target, epx.
     pub scroll: f32,
-    pub scale: f32,
-    pub chrome: Vec<Piece>,
-    pub rows: Vec<Piece>,
-}
-
-struct OptionsView {
-    root: ContainerVisual,
-    chrome: OverlayPart,
-    viewport: ContainerVisual,
-    scroll_content: ContainerVisual,
-    rows: OverlayPart,
-    tab: String,
-    focused_row: Option<usize>,
-    scroll: f32,
-    bounds: Option<[f32; 4]>,
-    scale: f32,
-}
-
-impl OptionsView {
-    fn new(gfx: &Graphics, root: &ContainerVisual) -> Result<Self> {
-        let chrome = OverlayPart::new(gfx, root)?;
-        let viewport = gfx.compositor.CreateContainerVisual()?;
-        viewport.SetClip(&gfx.compositor.CreateInsetClip()?)?;
-        root.Children()?.InsertAtTop(&viewport)?;
-        let scroll_content = gfx.compositor.CreateContainerVisual()?;
-        viewport.Children()?.InsertAtTop(&scroll_content)?;
-        let rows = OverlayPart::new(gfx, &scroll_content)?;
-        Ok(Self {
-            root: root.clone(),
-            chrome,
-            viewport,
-            scroll_content,
-            rows,
-            tab: String::new(),
-            focused_row: None,
-            scroll: 0.0,
-            bounds: None,
-            scale: 1.0,
-        })
-    }
-
-    fn position(&self) -> Result<()> {
-        let scale = self.scale;
-        self.viewport.SetIsVisible(self.bounds.is_some())?;
-        if let Some([x, y, w, h]) = self.bounds {
-            self.viewport
-                .SetOffset(point((x * scale).round(), (y * scale).round()))?;
-            self.viewport.SetSize(Vector2 {
-                X: (w * scale).round(),
-                Y: (h * scale).round(),
-            })?;
-            self.scroll_content
-                .SetOffset(point(0.0, -(self.scroll * scale).round()))?;
-        }
-        Ok(())
-    }
-
-    fn redraw(&mut self, gfx: &Graphics) -> Result<()> {
-        for part in [&mut self.chrome, &mut self.rows] {
-            let pieces = part.reset()?;
-            part.set(gfx, pieces, self.scale)?;
-        }
-        self.position()
-    }
 }
 
 pub struct PlayerView {
@@ -297,7 +256,11 @@ pub struct PlayerView {
     button_rects: Vec<[f32; 4]>,
     /// Over the controls, shown whether or not they are: the skip pill, the buffering pill and the Up Next card.
     overlay: Vec<OverlayPart>,
-    options: Option<OptionsView>,
+    /// The Options shelf, while open (it takes the title block's place over the controls).
+    shelf: Option<ShelfView>,
+    shelf_loader: Option<Loader>,
+    /// The timeline's top in pixels, as last drawn: the shelf sits above it.
+    bar_top: f32,
 }
 
 impl PlayerView {
@@ -337,7 +300,9 @@ impl PlayerView {
             menu: None,
             button_rects: Vec::new(),
             overlay,
-            options: None,
+            shelf: None,
+            shelf_loader: None,
+            bar_top: 0.0,
         })
     }
 
@@ -355,45 +320,110 @@ impl PlayerView {
         self.overlay.iter().any(|part| !part.is_empty())
     }
 
-    pub fn set_options(
-        &mut self,
-        root: Option<ContainerVisual>,
-        card: Option<OptionsCard>,
-    ) -> Result<()> {
-        let Some(card) = card else {
-            self.options = None;
+    /// Opens, changes or (with none) closes the Options shelf. Opening and closing draw the controls again (the title
+    /// block gives way, the shade deepens, the Options disc shows focus); a change draws only the shelf.
+    pub fn set_shelf(&mut self, shelf: Option<Shelf>) -> Result<()> {
+        let Some(shelf) = shelf else {
+            if let Some(mut view) = self.shelf.take() {
+                view.remove()?;
+                self.shelf_loader = None;
+                self.redraw()?;
+            }
             return Ok(());
         };
-        if let Some(root) = root {
-            root.Children()?.RemoveAll()?;
-            self.options = Some(OptionsView::new(&self.gfx, &root)?);
+        if self.shelf.is_none() {
+            self.shelf = Some(ShelfView::new(&self.gfx, &self.root)?);
+            self.shelf_model(shelf);
+            return self.redraw();
         }
-        let options = self
-            .options
-            .as_mut()
-            .ok_or_else(windows_core::Error::empty)?;
-        if card.scale != options.scale {
-            options.root.SetScale(Vector3 {
-                X: 1.0 / card.scale,
-                Y: 1.0 / card.scale,
-                Z: 1.0,
-            })?;
-            options.chrome.reset()?;
-            options.rows.reset()?;
-            options.scale = card.scale;
-        }
-        options.chrome.set(&self.gfx, card.chrome, card.scale)?;
-        options.rows.set(&self.gfx, card.rows, card.scale)?;
-        options.tab = card.tab;
-        options.focused_row = card.focused_row;
-        options.bounds = card.viewport;
-        options.scroll = card.scroll;
-        options.position()
+        self.shelf_model(shelf);
+        self.draw_shelf()
     }
 
-    pub fn options_stats(&self) -> Option<(&str, Option<usize>, f32)> {
-        let options = self.options.as_ref()?;
-        Some((&options.tab, options.focused_row, options.scroll))
+    fn shelf_model(&mut self, shelf: Shelf) {
+        if let Some(view) = &mut self.shelf {
+            view.stage(shelf);
+        }
+    }
+
+    fn draw_shelf(&mut self) -> Result<()> {
+        if !self.visible {
+            return Ok(());
+        }
+        let scale = self.scale();
+        let (window, bar_top) = (self.window, self.bar_top);
+        let Some(view) = &mut self.shelf else {
+            return Ok(());
+        };
+        view.attach(&self.root)?;
+        view.draw(
+            &self.gfx,
+            &Layout::new(XBOX),
+            scale,
+            window,
+            bar_top,
+            &TITLE,
+        )
+    }
+
+    /// The file of chapter picture `key` (none: it can't be had); decoded at its thumbnail's size.
+    pub fn shelf_picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
+        if self.shelf.is_none() {
+            return Ok(());
+        }
+        if self.shelf_loader.is_none() {
+            let notify = self.ui.clone();
+            self.shelf_loader = Some(
+                Loader::new(move || {
+                    notify.post_idle(|| {
+                        with("shelf pictures", PlayerView::show_shelf_pictures);
+                    });
+                })
+                .map_err(|error| {
+                    windows_core::Error::new(windows::Win32::Foundation::E_FAIL, error.to_string())
+                })?,
+            );
+        }
+        let m = ShelfMetrics::new(&Layout::new(XBOX));
+        let scale = self.scale();
+        let size = (
+            (m.tile_width * scale).round() as u32,
+            (m.tile_height * scale).round() as u32,
+        );
+        if let (Some(view), Some(loader)) = (&mut self.shelf, &mut self.shelf_loader) {
+            view.want(loader, key, path.as_deref(), size);
+        }
+        Ok(())
+    }
+
+    fn show_shelf_pictures(&mut self) -> Result<()> {
+        let mut shown = false;
+        while let Some((id, pixels)) = self.shelf_loader.as_ref().and_then(Loader::take_finished) {
+            if let Some(view) = &mut self.shelf {
+                shown |= view.picture(&self.gfx, id, pixels)?;
+            }
+        }
+        if shown {
+            self.draw_shelf()?;
+        }
+        Ok(())
+    }
+
+    /// The open shelf for the page's stats: tab, focus on the tab line, focused item, Stats page and pages, row scroll.
+    pub fn shelf_stats(&self) -> Option<ShelfReadout> {
+        let view = self.shelf.as_ref()?;
+        let shelf = view.shelf();
+        let page = match &shelf.content {
+            ShelfContent::Stats(stats) => Some((stats.page, stats.pages)),
+            _ => None,
+        };
+        Some(ShelfReadout {
+            tab: shelf.tabs.get(shelf.tab).cloned().unwrap_or_default(),
+            on_tab: shelf.on_tab,
+            item: shelf.item,
+            page,
+            scroll: view.scroll(),
+        })
     }
 
     fn send(&self, event: Event) {
@@ -653,8 +683,14 @@ impl PlayerView {
             let pieces = part.reset()?;
             part.set(&self.gfx, pieces, scale)?;
         }
-        if let Some(options) = &mut self.options {
-            options.redraw(&self.gfx)?;
+        // The shelf's pictures were on the old device: it starts again with plain tiles.
+        if let Some(mut view) = self.shelf.take() {
+            let shelf = view.shelf().clone();
+            view.remove()?;
+            self.shelf_loader = None;
+            let mut fresh = ShelfView::new(&self.gfx, &self.root)?;
+            fresh.stage(shelf);
+            self.shelf = Some(fresh);
         }
         self.redraw()
     }
@@ -776,21 +812,45 @@ impl PlayerView {
         let bar_top = clock_top - CLOCK_GAP - BAR;
         let title_top = bar_top - TITLE_GAP - TITLE_LINE;
         let eyebrow_top = title_top - EYEBROW_GAP - EYEBROW_LINE;
-        // While a menu is open focus is in it; no button looks focused.
-        let focus = (self.active && self.menu.is_none()).then(|| self.model.at());
+        // While a menu is open focus is in it; no button looks focused. While the shelf is open the Options disc does.
+        let shelf_open = self.shelf.is_some();
+        let options = self
+            .content
+            .buttons
+            .iter()
+            .position(|b| b.glyph == "options");
+        let focus = if shelf_open {
+            options.map(At::Button)
+        } else {
+            (self.active && self.menu.is_none()).then(|| self.model.at())
+        };
+        self.bar_top = px(bar_top);
 
         // The scrim: black from clear to 86 %, under everything.
-        let scrim = self.gfx.gradient(
-            &[(0.0, 0x0000_0000), (0.56, 0x8C00_0000), (1.0, 0xDB00_0000)],
-            true,
-            width,
-            px(SCRIM),
-        )?;
-        scrim.SetOffset(point(0.0, height - px(SCRIM)))?;
+        let scrim = if shelf_open {
+            let shade = (height / 2.0).round();
+            let scrim = self.gfx.gradient(
+                &[(0.0, 0x0000_0000), (1.0, SHELF_SHADE)],
+                true,
+                width,
+                height - shade,
+            )?;
+            scrim.SetOffset(point(0.0, shade))?;
+            scrim
+        } else {
+            let scrim = self.gfx.gradient(
+                &[(0.0, 0x0000_0000), (0.56, 0x8C00_0000), (1.0, 0xDB00_0000)],
+                true,
+                width,
+                px(SCRIM),
+            )?;
+            scrim.SetOffset(point(0.0, height - px(SCRIM)))?;
+            scrim
+        };
         root.InsertAtTop(&scrim)?;
 
-        // The eyebrow and the title.
-        if !self.content.eyebrow.is_empty() {
+        // The eyebrow and the title (the shelf takes their place while open).
+        if !shelf_open && !self.content.eyebrow.is_empty() {
             let eyebrow = self.gfx.text(&Text {
                 text: &self.content.eyebrow,
                 font: Font::Semibold,
@@ -807,18 +867,20 @@ impl PlayerView {
                 .push(("eyebrow".into(), "text", "eyebrow".into(), eyebrow.rect()?));
             drawn.push(eyebrow);
         }
-        let title = self.line(
-            &self.content.title,
-            Font::Bold,
-            TITLE_SIZE,
-            TITLE_LINE,
-            PAPER,
-        )?;
-        title.place(left, px(title_top))?;
-        root.InsertAtTop(&title.visual)?;
-        self.marks
-            .push(("title".into(), "text", "title".into(), title.rect()?));
-        drawn.push(title);
+        if !shelf_open {
+            let title = self.line(
+                &self.content.title,
+                Font::Bold,
+                TITLE_SIZE,
+                TITLE_LINE,
+                PAPER,
+            )?;
+            title.place(left, px(title_top))?;
+            root.InsertAtTop(&title.visual)?;
+            self.marks
+                .push(("title".into(), "text", "title".into(), title.rect()?));
+            drawn.push(title);
+        }
 
         // The bar: 4 high, 5 focused, 7 while scrubbing; chapter starts are 2 px gaps; the puck 15, 21 focused.
         let on_bar = focus == Some(At::Bar);
@@ -1031,7 +1093,7 @@ impl PlayerView {
         });
         self.draw_menu(&mut drawn)?;
         self._drawn = drawn;
-        Ok(())
+        self.draw_shelf()
     }
 
     /// The open track menu: a panel above (or below) its button, the header, and the rows in a list that scrolls past

@@ -54,8 +54,8 @@ use ui::win::landing::{
 use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
     self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent,
-    Menu as PlayerMenu, MenuRow as PlayerMenuRow, OptionsCard, PlayerView,
-    Progress as PlayerProgress,
+    Menu as PlayerMenu, MenuRow as PlayerMenuRow, PlayerView, Progress as PlayerProgress, Shelf,
+    ShelfContent, ShelfInfo, ShelfPill, ShelfPills, ShelfStats, ShelfTile,
 };
 use ui::win::profiles::{
     self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
@@ -97,7 +97,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 40;
+const ABI_VERSION: u32 = 41;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -2195,9 +2195,13 @@ fn page_stats(open: &Open) -> Option<Value> {
         let (menu, options, at, name, visible, memory, gpu) = player::with("stats", |view| {
             Ok((
                 view.menu_open(),
-                view.options_stats().map(|(tab, row, scroll)| {
+                view.shelf_stats().map(|shelf| {
                     json!({
-                        "tab": tab, "focused_row": row, "scroll_epx": scroll,
+                        "tab": shelf.tab,
+                        "on_tab": shelf.on_tab,
+                        "focused_item": if shelf.on_tab { None } else { shelf.item },
+                        "stats_page": shelf.page.map(|(n, count)| format!("{}/{}", n + 1, count)),
+                        "scroll_epx": shelf.scroll,
                     })
                 }),
                 view.at(),
@@ -3941,65 +3945,142 @@ pub unsafe extern "C" fn bale_ui_player_overlay(
     on_player(handle, "overlay", |view| view.set_overlay(parts))
 }
 
-/// ABI 39: draws the Options card in a sibling XAML host, using the player renderer. The host sends the measured
-/// chrome and viewport-relative list pieces, plus tab, focused row and scroll offset for drawing and stats.
-/// Pass a container on the first update, and null JSON to close the card.
+/// ABI 41: the Options shelf (ui-components.md §B.3 item 5) over the player's controls. The host keeps focus, keys and
+/// actions and sends the model on every change; null JSON closes the shelf. See [`parse_player_shelf`].
 ///
 /// # Safety
-/// Non-null `container` is a borrowed WinRT ContainerVisual. Non-null `json` points to `json_length` bytes.
+/// Non-null `json` points to `json_length` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_player_options(
+pub unsafe extern "C" fn bale_ui_player_shelf(
     handle: u64,
-    container: *mut c_void,
     json: *const u8,
     json_length: usize,
 ) -> i32 {
     if json.is_null() && json_length == 0 {
-        return on_player(handle, "options close", |view| view.set_options(None, None));
+        return on_player(handle, "shelf close", |view| view.set_shelf(None));
     }
-    // SAFETY: the caller's promises.
+    // SAFETY: the caller's promise.
     let Some(json) = (unsafe { text(json, json_length) }) else {
         return E_POINTER;
     };
-    let Some(card) = parse_player_options(json) else {
+    let Some(shelf) = parse_player_shelf(json) else {
         return E_INVALIDARG;
     };
-    let container = unsafe { IInspectable::from_raw_borrowed(&container) };
-    on_player(handle, "options", |view| {
-        let container = container.map(Interface::cast).transpose()?;
-        view.set_options(container, Some(card))
+    on_player(handle, "shelf", |view| view.set_shelf(Some(shelf)))
+}
+
+/// ABI 41: the file of a chapter thumbnail `key` from the host's artwork cache; no path: none can be had (the tile stays
+/// plain).
+///
+/// # Safety
+/// Non-null pointers point to their lengths' bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_shelf_picture(
+    handle: u64,
+    key: *const u8,
+    key_length: usize,
+    path: *const u8,
+    path_length: usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
+    let Some(key) = key else {
+        return E_POINTER;
+    };
+    let path = path.map(std::path::PathBuf::from);
+    on_player(handle, "shelf picture", |view| {
+        view.shelf_picture(key, path)
     })
 }
 
-fn parse_player_options(json: &str) -> Option<OptionsCard> {
+/// `{"tabs": [names], "tab": open index, "on_tab": bool, "item": focused index or null, and one of
+/// "info": {"eyebrow", "title", "facts", "ends"}, "stats": {"rows": [[label, value]], "page", "pages", "label"},
+/// "pills": {"items": [{"label", "selected", "enabled"}], "hint"}, "chapters": [{"caption", "key"}]}`.
+fn parse_player_shelf(json: &str) -> Option<Shelf> {
     let value: Value = serde_json::from_str(json).ok()?;
-    let scale = value.get("scale")?.as_f64()? as f32;
-    if !(0.1..=16.0).contains(&scale) {
+    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let index = |v: &Value, key: &str| {
+        v.get(key)
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+    };
+    let tabs = value
+        .get("tabs")?
+        .as_array()?
+        .iter()
+        .map(|tab| tab.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    let tab = index(&value, "tab")?;
+    if tab >= tabs.len() {
         return None;
     }
-    Some(OptionsCard {
-        scale,
-        tab: value.get("tab")?.as_str()?.to_owned(),
-        focused_row: value["focused_row"]
-            .as_u64()
-            .and_then(|n| usize::try_from(n).ok()),
-        scroll: value["scroll"].as_f64().unwrap_or(0.0) as f32,
-        viewport: match value.get("rect") {
-            Some(rect) => Some(parse_overlay_rect(rect)?),
-            None => None,
-        },
-        chrome: value
-            .get("chrome")?
-            .as_array()?
-            .iter()
-            .map(parse_piece)
-            .collect::<Option<_>>()?,
-        rows: value
+    let content = if let Some(info) = value.get("info") {
+        ShelfContent::Info(ShelfInfo {
+            eyebrow: string(info, "eyebrow"),
+            title: string(info, "title"),
+            facts: string(info, "facts"),
+            ends: string(info, "ends"),
+        })
+    } else if let Some(stats) = value.get("stats") {
+        let rows = stats
             .get("rows")?
             .as_array()?
             .iter()
-            .map(parse_piece)
-            .collect::<Option<_>>()?,
+            .map(|row| {
+                Some((
+                    row.get(0)?.as_str()?.to_owned(),
+                    row.get(1)?.as_str()?.to_owned(),
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let (page, pages) = (index(stats, "page")?, index(stats, "pages")?);
+        if page >= pages.max(1) {
+            return None;
+        }
+        ShelfContent::Stats(ShelfStats {
+            rows,
+            page,
+            pages,
+            label: string(stats, "label"),
+        })
+    } else if let Some(pills) = value.get("pills") {
+        let items = pills
+            .get("items")?
+            .as_array()?
+            .iter()
+            .map(|pill| ShelfPill {
+                label: string(pill, "label"),
+                selected: pill
+                    .get("selected")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                enabled: pill.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+            })
+            .collect();
+        ShelfContent::Pills(ShelfPills {
+            items,
+            hint: string(pills, "hint"),
+        })
+    } else if let Some(chapters) = value.get("chapters") {
+        ShelfContent::Chapters(
+            chapters
+                .as_array()?
+                .iter()
+                .map(|tile| ShelfTile {
+                    caption: string(tile, "caption"),
+                    key: string(tile, "key"),
+                })
+                .collect(),
+        )
+    } else {
+        ShelfContent::Empty
+    };
+    Some(Shelf {
+        tabs,
+        tab,
+        on_tab: value.get("on_tab").and_then(Value::as_bool).unwrap_or(true),
+        item: index(&value, "item"),
+        content,
     })
 }
 
@@ -4119,24 +4200,37 @@ mod player_tests {
     use super::*;
 
     #[test]
-    fn player_options_reads_scroll_viewport_and_row_ink() {
-        let card = parse_player_options(
-            r#"{"tab":"Subtitles","focused_row":9,"scale":2,"scroll":108,"rect":[133,95,694,250],
-                "chrome":[], "rows":[{"kind":"text","rect":[16,348,80,18],"text":"SDH",
-                    "right":true,"system_font":"Segoe UI","spacing":0.3,"fits_in_xaml":true}]}"#,
+    fn player_shelf_reads_each_tab_kind() {
+        let shelf = parse_player_shelf(
+            r#"{"tabs":["INFO","STATS"],"tab":1,"on_tab":false,"item":0,
+                "stats":{"rows":[["Status","Playing"]],"page":1,"pages":3,"label":"x"}}"#,
         )
-        .expect("options");
-        assert_eq!(card.tab, "Subtitles");
-        assert_eq!(card.focused_row, Some(9));
-        assert_eq!(card.viewport, Some([133.0, 95.0, 694.0, 250.0]));
-        assert_eq!(card.scroll, 108.0);
-        assert!(matches!(
-            &card.rows[0],
-            OverlayPiece::Text { right: true, system_font: Some(family), spacing, fits_in_xaml: true, .. }
-                if family == "Segoe UI" && *spacing == 0.3
-        ));
+        .expect("stats");
+        assert_eq!((shelf.tab, shelf.on_tab, shelf.item), (1, false, Some(0)));
         assert!(
-            parse_player_options(r#"{"tab":"Info","scale":0,"chrome":[],"rows":[]}"#).is_none()
+            matches!(&shelf.content, ShelfContent::Stats(s) if s.page == 1 && s.rows[0].1 == "Playing")
+        );
+        let pills = parse_player_shelf(
+            r#"{"tabs":["AUDIO"],"tab":0,"pills":{"items":[{"label":"English","selected":true},
+                {"label":"French","enabled":false}],"hint":""}}"#,
+        )
+        .expect("pills");
+        assert!(
+            matches!(&pills.content, ShelfContent::Pills(p) if p.items[0].selected && !p.items[1].enabled)
+        );
+        assert!(pills.on_tab && pills.item.is_none());
+        let chapters = parse_player_shelf(
+            r#"{"tabs":["CHAPTERS"],"tab":0,"chapters":[{"caption":"01 · 0:00","key":"0"}]}"#,
+        )
+        .expect("chapters");
+        assert!(matches!(&chapters.content, ShelfContent::Chapters(t) if t[0].key == "0"));
+        // The open tab must exist; a page past the last is refused.
+        assert!(parse_player_shelf(r#"{"tabs":["INFO"],"tab":1}"#).is_none());
+        assert!(
+            parse_player_shelf(
+                r#"{"tabs":["STATS"],"tab":0,"stats":{"rows":[],"page":3,"pages":3}}"#
+            )
+            .is_none()
         );
     }
 

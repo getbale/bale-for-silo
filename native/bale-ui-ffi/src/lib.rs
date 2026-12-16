@@ -104,6 +104,9 @@
 //! ABI 39: `bale_ui_player_options` draws the Options card from XAML's measured boxes, text and scroll viewport.
 //! The player's stats include `options_open` and, when open, `options` with its `tab`, `focused_row` and `scroll_epx`.
 //! ABI 40: an Options text piece can mark a tracked line as `fits_in_xaml` so the Rust layout keeps it whole.
+//! ABI 41: `bale_ui_player_options` is gone; `bale_ui_player_shelf` draws the Options shelf over the controls from the
+//! host's model (null JSON closes it) and `bale_ui_player_shelf_picture` gives a chapter thumbnail's file. The player's
+//! stats `options` has `tab`, `on_tab`, `focused_item`, `stats_page` ("n/N") and `scroll_epx`.
 //!
 //! ## The landing pages (ABI 5)
 //!

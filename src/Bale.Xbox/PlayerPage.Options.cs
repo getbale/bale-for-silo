@@ -51,7 +51,9 @@ public sealed partial class PlayerPage
         {
             if (!_active || _leaving || _attempt is not { Plan: { } plan } attempt) return;
 #if DEBUG_SERVER
-            // Keep the Rust controls host eligible until Info takes focus from it.
+            // Keep the Rust controls host eligible until Info takes focus from it. Under rust-player the controls stay
+            // drawn below the Options shelf (ui-components.md §B.3 item 5), so the host is never hidden here.
+            var shelf = DebugRustPlayer.Enabled;
             var handOffFromRust = _controls.Visible && _rustControlsHost is { FocusState: not FocusState.Unfocused };
 #endif
             if (_controls.Visible)
@@ -60,7 +62,7 @@ public sealed partial class PlayerPage
                 _controls.Hide();
                 TransportControls.Visibility = Visibility.Collapsed;
 #if DEBUG_SERVER
-                if (!handOffFromRust) RustControlsHidden();
+                if (!handOffFromRust && !shelf) RustControlsHidden();
 #endif
                 UpdateBufferingLook();
             }
@@ -83,7 +85,7 @@ public sealed partial class PlayerPage
                 if (!OptionsOpen) return true;
                 if (!InfoTab.Focus(FocusState.Keyboard)) return false;
 #if DEBUG_SERVER
-                if (handOffFromRust) RustControlsHidden();
+                if (handOffFromRust && !shelf) RustControlsHidden();
 #endif
                 return true;
             });
@@ -99,11 +101,13 @@ public sealed partial class PlayerPage
         var returnToButton = _optionsFromButton && _active && !_leaving;
         _optionsFromButton = false;
 #if DEBUG_SERVER
-        if (_rustOptionsContainer is not null || DebugRustPlayer.Enabled)
+        if (_rustShelfOpen || DebugRustPlayer.Enabled)
         {
-            // The invisible XAML panel still owns focus. Move focus off it before collapsing it.
-            if (returnToButton) ShowControls(OptionsButton);
-            if (!returnToButton || SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, OptionsPanel))
+            // The shelf kept the controls up: Back returns to the Options disc (PL-6) whichever way it opened. The
+            // invisible XAML panel still owns focus: give it to the disc before collapsing the panel.
+            var toDisc = _active && !_leaving;
+            if (toDisc) ShowControls(OptionsButton);
+            if (!toDisc || SettingsInput.IsWithin(FocusManager.GetFocusedElement() as DependencyObject, OptionsPanel))
                 Focus(FocusState.Programmatic);
             OptionsPanel.Visibility = Visibility.Collapsed;
             UpdateRustOptionsMode();
@@ -268,6 +272,14 @@ public sealed partial class PlayerPage
             var left = e.Key is VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft;
             var right = e.Key is VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight;
             if (!up && !down && !left && !right) return;
+#if DEBUG_SERVER
+            if (_rustShelfOpen)
+            {
+                e.Handled = true;
+                OnRustShelfKey(up ? ShelfKey.Up : down ? ShelfKey.Down : left ? ShelfKey.Left : ShelfKey.Right);
+                return;
+            }
+#endif
             var focused = FocusManager.GetFocusedElement();
             if (AllOptionsTabs.Where(tab => ReferenceEquals(focused, OptionsTabButton(tab))).Select(tab => (PlaybackOptionsTab?)tab).FirstOrDefault() is { } focusedTab
                 && focusedTab != _optionsTab) ShowOptionsTab(focusedTab);
@@ -347,6 +359,9 @@ public sealed partial class PlayerPage
     private void UpdateOptionsStats()
     {
         if (OptionsOpen && _optionsTab == PlaybackOptionsTab.Stats) FillOptionsStats(_hudStats.OfficialSections());
+#if DEBUG_SERVER
+        TickRustShelf();
+#endif
     }
 
     private IReadOnlyList<PlaybackTrackRow> PlayingTrackRows(PlaybackSelectorKind kind) =>

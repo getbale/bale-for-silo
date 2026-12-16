@@ -2116,7 +2116,7 @@ fn show_tabs(
 /// A season tab: a B.4 pill at tab height (white 10 %, selected 20 %; label white 60 %, bright when selected or
 /// focused; focus the cursor line inside it), "<season> · <count>" while focused with the count in tertiary ink, and a
 /// started season's unwatched share shaded black 45 % inside its outline.
-fn season_pill(
+pub(super) fn season_pill(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
@@ -2200,7 +2200,7 @@ fn season_pill(
 }
 
 /// B.4 pills: white 10 % at rest, 20 % selected; the label white 60 % at rest.
-const TAB_REST: f32 = 0.10;
+pub(super) const TAB_REST: f32 = 0.10;
 const TAB_SELECTED: f32 = 0.20;
 const TAB_LABEL_REST: f32 = 0.60;
 /// B.4 Season tabs: a started season's unwatched share, black 45 %.
