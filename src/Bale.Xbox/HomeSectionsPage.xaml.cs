@@ -690,7 +690,11 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     {
         if (!Owns || ResetPrompt.IsOpen) return;
 #if DEBUG_SERVER
-        if (_rustPanel is { IsOpen: true }) return;
+        if (_rustPanel is { IsOpen: true })
+        {
+            e.Handled = e.Key == VirtualKey.Tab;
+            return;
+        }
 #endif
         if (SettingsInput.IsBack(e.Key))
         {
