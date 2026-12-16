@@ -15,6 +15,8 @@ pub struct Row {
     pub drill_in: bool,
     pub selected: bool,
     pub enabled: bool,
+    /// Dimmed but still focusable and choosable (an action with nothing to do yet, e.g. Reset filters).
+    pub muted: bool,
 }
 
 impl Row {
@@ -151,6 +153,26 @@ impl PanelState {
         self.at
     }
 
+    /// Keeps focus and scroll over new rows (rows updated in place): focus stays on its index, clamped to the rows,
+    /// and moves to the nearest enabled row only when its own row can no longer be focused.
+    pub fn keep(&mut self, rows: &[Row]) {
+        if rows.is_empty() {
+            self.at = 0;
+            self.first_row = 0;
+            return;
+        }
+        let at = self.at.min(rows.len() - 1);
+        self.at = if rows[at].enabled {
+            at
+        } else {
+            (0..rows.len())
+                .filter(|&i| rows[i].enabled)
+                .min_by_key(|&i| i.abs_diff(at))
+                .unwrap_or(at)
+        };
+        self.first_row = self.first_row.min(self.at);
+    }
+
     pub fn first_row(&self) -> usize {
         self.first_row
     }
@@ -280,7 +302,51 @@ mod tests {
             drill_in: false,
             selected: false,
             enabled,
+            muted: false,
         }
+    }
+
+    #[test]
+    fn keep_holds_focus_and_scroll_over_updated_rows() {
+        let rows: Vec<Row> = (0..6).map(|i| row(&format!("R{i}"), None, true)).collect();
+        let content = Content {
+            rows: rows.clone(),
+            capped: true,
+            rows_height: 140.0,
+            ..Content::default()
+        };
+        let mut state = PanelState::default();
+        state.set(&rows, 0);
+        for _ in 0..4 {
+            state.apply(Action::Down, &rows);
+        }
+        let before = state.viewport(&content);
+        let mut updated = rows.clone();
+        updated[4].selected = true;
+        updated[2].muted = true;
+        state.keep(&updated);
+        assert_eq!(state.at(), 4);
+        let after = state.viewport(&Content {
+            rows: updated,
+            ..content.clone()
+        });
+        assert_eq!(before, after);
+
+        // Fewer rows: clamps; a disabled row moves to the nearest enabled one.
+        let mut short: Vec<Row> = rows[..3].to_vec();
+        short[2].enabled = false;
+        state.keep(&short);
+        assert_eq!(state.at(), 1);
+    }
+
+    #[test]
+    fn muted_rows_stay_focusable_and_choosable() {
+        let mut rows = vec![row("Clear", None, true), row("Reset", None, true)];
+        rows[1].muted = true;
+        let mut state = PanelState::default();
+        state.set(&rows, 0);
+        assert_eq!(state.apply(Action::Down, &rows), Move::Moved);
+        assert_eq!(state.apply(Action::Select, &rows), Move::Choose(1));
     }
 
     #[test]
@@ -353,6 +419,7 @@ mod tests {
             drill_in: false,
             selected: true,
             enabled: true,
+            muted: false,
         };
         assert_eq!(r.accessible_name(), "English, Dolby Atmos · 7.1, Selected");
     }

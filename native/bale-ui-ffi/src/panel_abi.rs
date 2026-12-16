@@ -327,14 +327,13 @@ pub unsafe extern "C" fn bale_ui_panel_stats(
             let (rows, title, rect) = view.stats();
             let content = view.content();
             let extra = json!({
-                "eyebrow": content.eyebrow,
                 "first_row": view.first_row(),
                 "focused": view.focus_name(),
                 "capped": content.capped,
                 "items": content.rows.iter().map(|row| json!({
                     "label": row.label,
-                    "mark": row.mark,
-                    "trail": row.trail,
+                    "value": row.value,
+                    "drill_in": row.drill_in,
                     "muted": row.muted,
                     "selected": row.selected,
                 })).collect::<Vec<_>>(),
@@ -355,7 +354,6 @@ pub unsafe extern "C" fn bale_ui_panel_stats(
             "panel": rect,
             "surfaces": mem.surfaces,
             "gpu_bytes": gpu.usage,
-            "eyebrow": extra["eyebrow"],
             "first_row": extra["first_row"],
             "focused": extra["focused"],
             "capped": extra["capped"],

@@ -56,6 +56,7 @@ pub fn parse_panel(json: &str) -> Option<Content> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             enabled: item.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+            muted: item.get("muted").and_then(Value::as_bool).unwrap_or(false),
         });
     }
     let defaults = Content::default();
@@ -122,7 +123,7 @@ mod tests {
             "show_header": true,
             "rows": [
                 {"label": "Auto", "value": "English · 5.1", "selected": true, "enabled": true},
-                {"label": "Japanese", "drill_in": false, "selected": false, "enabled": true}
+                {"label": "Japanese", "drill_in": false, "selected": false, "enabled": true, "muted": true}
             ]
         }"#;
         let content = parse_panel(json).expect("valid panel json");
@@ -134,6 +135,7 @@ mod tests {
         assert!(content.rows[0].selected);
         assert_eq!(content.rows[0].value.as_deref(), Some("English · 5.1"));
         assert_eq!(content.rows[1].value, None);
+        assert!(content.rows[1].muted && !content.rows[0].muted);
     }
 
     #[test]

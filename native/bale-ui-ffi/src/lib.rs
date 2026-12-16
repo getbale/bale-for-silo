@@ -91,8 +91,10 @@
 //! landing slot or grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
 //!
 //! ABI 36: `bale_ui_panel_update(handle, json)` gives the open menu panel new row state and keeps its focus and scroll;
-//! the panel JSON adds the library panel's header (`eyebrow`, `header_divider`), rows' leading `mark`, right-aligned
-//! `trail` and `muted`, and its look (`row_radius`, `row_gap`, `mark_w`, `row_pad`, `focus_bold`, `chrome`, text sizes).
+//! the panel JSON adds rows' `muted` (dimmed, still focusable).
+//!
+//! ABI 37: the library-panel look of ABI 36 is gone (no `eyebrow`, `header_divider`, `mark`, `trail`, `row_radius`,
+//! `row_gap`, `mark_w`, `row_pad`, `focus_bold`, `chrome` or text sizes): the grid pages' Sort and Filter are plain menus.
 //!
 //! ## The landing pages (ABI 5)
 //!

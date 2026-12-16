@@ -29,6 +29,8 @@ const REST_DETAILS: u32 = 0xFFC8_CCD2;
 const FOCUS_DETAILS: u32 = 0xFF55_5555;
 const DIVIDER: u32 = 0x1AFF_FFFF;
 const DISABLED: f32 = 0.4;
+/// A muted row (still focusable): LibraryPanelRow.RowOpacity's 0.45.
+const MUTED: f32 = 0.45;
 const OPEN_MS: u64 = 120;
 const PANEL_SHADES: [Shade; 2] = [
     Shade {
@@ -115,6 +117,28 @@ impl PanelView {
         self.draw()?;
         self.tell();
         Ok(())
+    }
+
+    /// New row state for the open panel (a toggle chosen): focus and scroll stay where they are.
+    pub fn update(&mut self, content: Content) -> Result<()> {
+        let name = self.focus_name();
+        let at = self.state.at();
+        self.state.keep(&content.rows);
+        self.content = content;
+        self.draw()?;
+        if self.state.at() != at || self.focus_name() != name {
+            self.tell();
+        }
+        Ok(())
+    }
+
+    /// The open content, for the stats readout.
+    pub fn content(&self) -> &Content {
+        &self.content
+    }
+
+    pub fn first_row(&self) -> usize {
+        self.state.first_row()
     }
 
     pub fn input(&mut self, action: Action) -> Result<Move> {
@@ -310,6 +334,8 @@ impl PanelView {
             row_visual.SetOffset(point(0.0, row_y))?;
             if !row.enabled {
                 row_visual.SetOpacity(DISABLED)?;
+            } else if row.muted {
+                row_visual.SetOpacity(MUTED)?;
             }
 
             if focused {
