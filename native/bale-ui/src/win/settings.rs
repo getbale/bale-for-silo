@@ -172,6 +172,8 @@ struct Scene {
     lines: Vec<LineView>,
     /// The category the lines are drawn for.
     lines_of: usize,
+    /// Widest account pill in this list, measured once in physical pixels.
+    account_width: f32,
     extent: f32,
     fades: [EdgeFade; 2],
     description: ContainerVisual,
@@ -960,6 +962,7 @@ impl SettingsView {
             list,
             lines: Vec::new(),
             lines_of: usize::MAX,
+            account_width: 0.0,
             extent: 0.0,
             fades: [top, bottom],
             description,
@@ -1653,6 +1656,7 @@ fn draw_lines(
     let mut row = 0;
     let x = px(frame.list_x);
     let width = px(frame.list_w);
+    scene.account_width = account_width(gfx, &layout, scale, data, width)?;
     for line in &data.lines {
         let visual = gfx.compositor.CreateContainerVisual()?;
         let (drawn, height, gap, marks, number) = match line {
@@ -1793,12 +1797,7 @@ fn redraw_row(
     let scale = scene.scale;
     let width = (Frame::new(&layout, scene.single).list_w * scale).round();
     if let Some(account) = &data.account {
-        let all = content
-            .categories
-            .get(category)
-            .map(|c| rows(c).collect::<Vec<_>>())
-            .unwrap_or_default();
-        let width = account_width(gfx, &layout, scale, &all, width)?;
+        let width = scene.account_width;
         let x = (Frame::new(&layout, scene.single).list_x * scale).round();
         let Some(line) = scene.lines.iter_mut().find(|l| l.row == Some(row)) else {
             return Ok(());
@@ -1922,13 +1921,13 @@ fn account_width(
     gfx: &Graphics,
     layout: &Layout,
     scale: f32,
-    rows: &[&Row],
+    category: &Category,
     max: f32,
 ) -> Result<f32> {
     let px = |epx: f32| (epx * scale).round();
     let mut widest: f32 = 0.0;
-    for row in rows {
-        let name = gfx.text(&account_text(
+    for row in rows(category).filter(|row| row.account.is_some()) {
+        let name = gfx.text_width(&account_text(
             layout,
             scale,
             &row.label,
@@ -1940,12 +1939,12 @@ fn account_width(
         let mut w = px(layout.account_row_pad_left)
             + px(layout.bar_height)
             + px(layout.account_row_gap)
-            + name.rect()?[2]
+            + name
             + px(layout.account_row_gap)
             + px(layout.field_icon)
             + px(layout.account_row_pad_right);
         if !row.value.is_empty() {
-            let caption = gfx.text(&account_text(
+            let caption = gfx.text_width(&account_text(
                 layout,
                 scale,
                 &row.value,
@@ -1954,7 +1953,7 @@ fn account_width(
                 true,
                 max,
             ))?;
-            w += px(layout.gap_l) + caption.rect()?[2];
+            w += px(layout.gap_l) + caption;
         }
         widest = widest.max(w.ceil());
     }
