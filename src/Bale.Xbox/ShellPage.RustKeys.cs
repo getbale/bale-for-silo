@@ -92,6 +92,19 @@ public sealed partial class ShellPage
         return true;
     }
 
+    internal Action? CaptureRustBarFocus()
+    {
+        if (!RustShellOwnsKeys(FocusManager.GetFocusedElement()) || _shellModel is not { } model) return null;
+        var (focus, _) = model.State;
+        // The XAML host is shared by every tab and the avatar. Remember the model's anchor before it loses focus.
+        return focus.X switch
+        {
+            1 => () => EnterShell(focus.Y, quiet: true, "leave dialog return"),
+            2 => () => EnterShell(-1, quiet: true, "leave dialog return"),
+            _ => null,
+        };
+    }
+
     private void OnShellHostFocus(object sender, RoutedEventArgs e)
     {
         if (_shellMoving || _shellModel is null) return;

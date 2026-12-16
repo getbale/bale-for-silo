@@ -45,7 +45,7 @@ public sealed partial class SkylineModalDialog : UserControl
     private Control? _initialFocusButton;
 #if DEBUG_SERVER
     private SynopsisReaderContent? _rustReader;
-    private Action? _rustReaderReturnFocus;
+    private Action? _rustReturnFocus;
 #endif
 
     public SkylineModalDialog()
@@ -108,7 +108,7 @@ public sealed partial class SkylineModalDialog : UserControl
     internal void SetReaderContent(SynopsisReaderContent content)
     {
 #if DEBUG_SERVER
-        if (_rustReaderReturnFocus is not null) _rustReader = content;
+        if (_rustReader is not null) _rustReader = content;
 #endif
         TitleText.Text = content.Title;
         AutomationProperties.SetName(DialogCard, content.Title);
@@ -217,7 +217,8 @@ public sealed partial class SkylineModalDialog : UserControl
         SurfaceShadow.Attach(ShadowHost, ShadowMask, LayoutV2.FloatingSurfaceShadow);
         IsHitTestVisible = true;
 #if DEBUG_SERVER
-        _rustReaderReturnFocus = returnFocus;
+        _rustReader = returnFocus is not null ? reader : null;
+        _rustReturnFocus = returnFocus;
 #endif
         if (reader is { } content)
         {
@@ -238,7 +239,7 @@ public sealed partial class SkylineModalDialog : UserControl
 #if DEBUG_SERVER
         CloseRust();
         _rustReader = null;
-        _rustReaderReturnFocus = null;
+        _rustReturnFocus = null;
 #endif
         ModalLayer.Visibility = Visibility.Collapsed;
         UiShadow.Detach(ShadowHost);
@@ -271,10 +272,10 @@ public sealed partial class SkylineModalDialog : UserControl
             restoreFocus();
         }
 #if DEBUG_SERVER
-        else if (RustShown && _rustReaderReturnFocus is { } returnToReaderOpener)
+        else if (RustShown && _rustReturnFocus is { } returnToOpener)
         {
             DetachFocusBoundary();
-            returnToReaderOpener();
+            returnToOpener();
         }
 #endif
         Hide();

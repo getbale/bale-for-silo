@@ -33,6 +33,12 @@ public sealed partial class SkylineModalDialog
 
     internal bool RustShown => _rust is { IsOpen: true };
 
+    /// <summary>Returns to the opener before the Rust host is collapsed on dismissal.</summary>
+    internal void SetRustReturnFocus(Action? returnFocus)
+    {
+        if (RustShown) _rustReturnFocus = returnFocus;
+    }
+
     /// <summary>A link dialog's body for the Rust dialog (LinkQrDialog sets it before showing): the QR code as SVG and
     /// the address, and the address's width as XAML wraps it (its widest line). A dialog with another body stays XAML.</summary>
     internal (string Svg, string Address, double Width)? RustQr { get; set; }

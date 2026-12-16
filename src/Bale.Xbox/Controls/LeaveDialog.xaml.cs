@@ -35,9 +35,15 @@ public sealed partial class LeaveDialog : UserControl
     public bool IsOpen => Dialog.IsOpen;
 
     /// <summary>Opens the dialog; a Back arriving while it is already open does nothing (BK-2).</summary>
-    public void Show()
+    public void Show() => Show(returnFocus: null);
+
+    private void Show(Action? returnFocus)
     {
         if (IsOpen) return;
+#if DEBUG_SERVER
+        if (returnFocus is null && FocusManager.GetFocusedElement() is Control opener)
+            returnFocus = () => opener.Focus(FocusState.Programmatic);
+#endif
         Log.Info("back: leave prompt");
         IsHitTestVisible = true;
         Dialog.ShowModal(
@@ -48,6 +54,9 @@ public sealed partial class LeaveDialog : UserControl
             initialFocus: SkylineModalDialogAction.Primary,
             primaryDismisses: true,
             secondaryDismisses: false);
+#if DEBUG_SERVER
+        Dialog.SetRustReturnFocus(returnFocus);
+#endif
     }
 
     public void Hide()
@@ -62,6 +71,13 @@ public sealed partial class LeaveDialog : UserControl
     internal static bool Request(Frame frame)
     {
         if (frame.Content is not ILeaveHost host) return false;
+#if DEBUG_SERVER
+        if (frame.Content is ShellPage shell)
+        {
+            host.LeavePrompt.Show(shell.CaptureRustBarFocus());
+            return true;
+        }
+#endif
         host.LeavePrompt.Show();
         return true;
     }
