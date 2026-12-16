@@ -112,6 +112,11 @@ rather than leaving them transparent so they cost nothing while hidden.
    until Back. Info: eyebrow, title, length, HDR/resolution badges, and Stream rows (Playback, Video,
    Audio, Subtitles, Chapter) in names people know. Chapters (only with chapters): a list with start
    times; a pick seeks and closes.
+   Options shelf under `rust-player`, code done 2026-12-16 (ui-components.md §B.3 item 5, decision 33;
+   `PlayerPage.RustOptions.cs`, `PlaybackOptionsShelf` in Core, native/bale-ui `shelf.rs` and `win/shelf.rs`): the card
+   becomes a bottom shelf above the timeline; the controls stay up with the Options disc focused. Rows scroll sideways,
+   Stats shows nine values a page (stream, health, display) and flips with Left/Right, Back returns to the Options disc.
+   The XAML panel stays invisible and keeps focus and every action; with the switch off nothing changes.
    Stats, Audio and Subtitles tabs, code done 2026-11-17 (`PlaybackOptionsTabs` in Core, `PlayerPage.Options.cs`,
    `PlayerPage.HudStats.cs`): tabs in the TV order Info · Stats · Video · Audio · Subtitles · Chapters, hidden when
    empty (Stats while it has rows, Audio with any audio track, Subtitles with any subtitle track as on tvOS,
