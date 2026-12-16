@@ -33,6 +33,7 @@ pub mod queue;
 pub mod rail;
 pub mod requests;
 pub mod settings;
+pub mod shelf;
 pub mod signin;
 pub mod stack;
 pub mod trueline;
