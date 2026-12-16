@@ -37,6 +37,25 @@ public static class PlaybackOptionsInfo
     }
 
     /// <summary>
+    /// The Options shelf's Info facts line (ui-components.md §B.3 item 5): length · resolution · route · codecs · audio ·
+    /// subtitles, each left out when unknown; subtitles as "English subtitles", none when off.
+    /// </summary>
+    public static string Facts(PlaybackPlan plan, double? durationSeconds, string? subtitles, AudioTrack? playingAudio = null)
+    {
+        var parts = new List<string?>
+        {
+            durationSeconds is > 0 and { } duration && double.IsFinite(duration)
+                ? PlaybackTransportFeedback.Clock(duration, forceHours: duration >= 3600) : null,
+            ResolutionName(plan.EffectiveRecipe?.Height ?? plan.Source?.Height),
+            PlaybackStats.FromPlan(plan).Decision,
+            VideoCodecName(plan.EffectiveRecipe?.VideoCodec ?? plan.Source?.VideoCodec),
+            AudioValue(plan, playingAudio),
+            string.IsNullOrWhiteSpace(subtitles) || subtitles.Trim() == "Off" ? null : subtitles.Trim() + " subtitles",
+        };
+        return string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+    }
+
+    /// <summary>
     /// What the audio is: "Dolby Digital · 5.1"; when the server converts it, "Dolby TrueHD · 7.1 → AAC · Stereo",
     /// so a remux that re-encodes only the audio still shows.
     /// </summary>
