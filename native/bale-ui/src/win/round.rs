@@ -25,6 +25,12 @@ pub(super) struct Pictures {
 }
 
 impl Pictures {
+    pub fn loaded(&self, key: &str) -> bool {
+        self.surfaces
+            .get(key)
+            .is_some_and(|sizes| sizes.values().any(Option::is_some))
+    }
+
     pub fn begin(&mut self) {
         self.slots.clear();
     }

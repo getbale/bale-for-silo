@@ -310,6 +310,7 @@ fn stats(handle: u64) -> Value {
         Ok(json!({
             "open": true,
             "kind": view.kind(),
+            "avatar": view.avatar_status().map(|loaded| json!({"renderer": "rust", "loaded": loaded})),
             "buttons": buttons,
             "focus_index": view.at(),
             "focus_name": view.focus_name(),

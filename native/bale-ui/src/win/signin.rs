@@ -482,6 +482,13 @@ impl SignInView {
         self.tops
     }
 
+    pub fn avatar_status(&self) -> Option<bool> {
+        self.content
+            .side
+            .as_ref()
+            .map(|side| self.pictures.loaded(&side.avatar.path))
+    }
+
     pub fn items(&self) -> usize {
         self.content.items.len()
     }

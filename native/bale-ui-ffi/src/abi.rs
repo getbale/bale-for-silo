@@ -2379,19 +2379,22 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::SignIn {
-        let (probe, focused, name, items, tops, memory, gpu) = signin::with("stats", |view| {
-            Ok((
-                view.text_probe()?,
-                view.focused(),
-                view.focused_name(),
-                view.items(),
-                view.tops(),
-                view.memory(),
-                view.gpu_memory()?,
-            ))
-        })?;
+        let (probe, focused, name, items, tops, avatar, memory, gpu) =
+            signin::with("stats", |view| {
+                Ok((
+                    view.text_probe()?,
+                    view.focused(),
+                    view.focused_name(),
+                    view.items(),
+                    view.tops(),
+                    view.avatar_status(),
+                    view.memory(),
+                    view.gpu_memory()?,
+                ))
+            })?;
         return Some(json!({
             "kind": "signin",
+            "avatar": avatar.map(|loaded| json!({"renderer": "rust", "loaded": loaded})),
             "inter": inter_json(&probe),
             "items": items,
             "focus_item": focused.map(|f| f.0),

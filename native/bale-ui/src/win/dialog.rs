@@ -236,6 +236,11 @@ impl DialogView {
         )
     }
 
+    pub fn avatar_status(&self) -> Option<bool> {
+        let pin = self.content.pin.as_ref()?;
+        pin.picture.map(|_| self.pictures.loaded(&pin.avatar.path))
+    }
+
     pub fn kind(&self) -> &'static str {
         if self.content.reader.is_some() {
             "reader"
