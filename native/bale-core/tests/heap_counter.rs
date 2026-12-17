@@ -11,6 +11,7 @@ unsafe extern "C" {
 #[test]
 fn export_counts_global_allocations_even_before_the_first_read() {
     let mut bytes = black_box(vec![0x5a_u8; 4096]);
+    // SAFETY: the export takes no arguments and only reads an atomic counter.
     let read = || unsafe { bale_core_debug_heap_bytes() };
     let initial = read();
     assert!(initial >= bytes.capacity() as u64);

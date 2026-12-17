@@ -158,20 +158,28 @@ pub unsafe extern "C" fn bale_core_focus_map_create(
     row_starts_len: usize,
 ) -> *mut FocusMap {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `map` null or pointing to a readable value for the length of this call (# Safety);
+        // as_ref() turns null into None.
         let Some(arg) = (unsafe { map.as_ref() }) else {
             return std::ptr::null_mut();
         };
         let char_slice = if chars_len > 0 && !chars.is_null() {
+            // SAFETY: `chars` is non-null and `chars_len` is non-zero (checked above); the caller guarantees
+            // `chars_len` elements at `chars` for this call (# Safety).
             unsafe { std::slice::from_raw_parts(chars, chars_len) }
         } else {
             &[]
         };
         let row_slice = if row_starts_len > 0 && !row_starts.is_null() {
+            // SAFETY: `row_starts` is non-null and `row_starts_len` is non-zero (checked above); the caller guarantees
+            // `row_starts_len` elements at `row_starts` for this call (# Safety).
             unsafe { std::slice::from_raw_parts(row_starts, row_starts_len) }
         } else {
             &[]
         };
         let zone_slice = if zones_len > 0 && !zones.is_null() {
+            // SAFETY: `zones` is non-null and `zones_len` is non-zero (checked above); the caller guarantees
+            // `zones_len` elements at `zones` for this call (# Safety).
             unsafe { std::slice::from_raw_parts(zones, zones_len) }
         } else {
             &[]
@@ -216,6 +224,8 @@ pub unsafe extern "C" fn bale_core_focus_map_create(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_focus_map_destroy(handle: *mut FocusMap) {
     if !handle.is_null() {
+        // SAFETY: non-null (checked above) and the caller passes a handle from the matching create call, released
+        // exactly once, so the Box is still owned here.
         let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
             drop(Box::from_raw(handle));
         }));
@@ -239,11 +249,15 @@ pub unsafe extern "C" fn bale_core_focus_map_route(
     out: *mut FocusRouteResult,
 ) {
     let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `handle` null or pointing to a readable value for the length of this call (#
+        // Safety); as_ref() turns null into None.
         let Some(map) = (unsafe { handle.as_ref() }) else {
             return FocusRouteResult::default();
         };
         let current = if has_current != 0 {
             let slice = match usize::try_from(current_zone_len) {
+                // SAFETY: `current_zone_chars` is non-null and `len` is non-zero (match guard); the caller guarantees
+                // `len` readable elements at `current_zone_chars`.
                 Ok(len) if len > 0 && !current_zone_chars.is_null() => unsafe {
                     std::slice::from_raw_parts(current_zone_chars, len)
                 },
@@ -266,6 +280,7 @@ pub unsafe extern "C" fn bale_core_focus_map_route(
     .unwrap_or_default();
 
     if !out.is_null() {
+        // SAFETY: `out` was checked non-null just above; the caller guarantees it is writable (# Safety).
         unsafe { *out = result };
     }
 }
@@ -357,6 +372,8 @@ mod tests {
             ..Default::default()
         };
 
+        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
+        // pointer arguments point to locals that outlive each call.
         unsafe {
             let handle = bale_core_focus_map_create(
                 &map_arg,

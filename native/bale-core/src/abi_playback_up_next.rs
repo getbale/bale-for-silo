@@ -19,6 +19,8 @@ pub unsafe extern "C" fn bale_core_up_next_next_in_season(
         if len == 0 || episode_numbers.is_null() {
             return -1;
         }
+        // SAFETY: `episode_numbers` is non-null and `len` is non-zero (checked above); the caller guarantees `len`
+        // elements at `episode_numbers` for this call (# Safety).
         let slice = unsafe { std::slice::from_raw_parts(episode_numbers, len) };
         next_in_season(slice, episode_number)
             .and_then(|i| i32::try_from(i).ok())
@@ -38,6 +40,8 @@ pub unsafe extern "C" fn bale_core_up_next_first_in_season(
         if len == 0 || episode_numbers.is_null() {
             return -1;
         }
+        // SAFETY: `episode_numbers` is non-null and `len` is non-zero (checked above); the caller guarantees `len`
+        // elements at `episode_numbers` for this call (# Safety).
         let slice = unsafe { std::slice::from_raw_parts(episode_numbers, len) };
         first_in_season(slice)
             .and_then(|i| i32::try_from(i).ok())
@@ -59,10 +63,14 @@ pub unsafe extern "C" fn bale_core_up_next_next_season(
         let slice = if len == 0 || seasons.is_null() {
             &[]
         } else {
+            // SAFETY: `seasons` is non-null and `len` is non-zero (checked above); the caller guarantees `len` elements
+            // at `seasons` for this call (# Safety).
             unsafe { std::slice::from_raw_parts(seasons, len) }
         };
         match next_season(slice, season) {
             Some(next) => {
+                // SAFETY: the caller passes `out_next` null or pointing to a writable value no one else touches during
+                // this call (# Safety); as_mut() turns null into None.
                 if let Some(out) = unsafe { out_next.as_mut() } {
                     *out = next;
                 }
@@ -103,6 +111,8 @@ pub extern "C" fn bale_core_up_next_crosses_prompt_point(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_up_next_state_init(state: *mut UpNextState, auto_play: u8) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             *s = UpNextState::new(auto_play != 0);
         }
@@ -121,6 +131,8 @@ pub unsafe extern "C" fn bale_core_up_next_state_set_auto_play(
     duration: f64,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.set_auto_play(
                 value != 0,
@@ -137,6 +149,8 @@ pub unsafe extern "C" fn bale_core_up_next_state_set_auto_play(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_up_next_state_show_now(state: *mut UpNextState) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0;
         };
@@ -161,6 +175,8 @@ pub unsafe extern "C" fn bale_core_up_next_state_on_position(
     seeking: u8,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0;
         };
@@ -186,6 +202,8 @@ pub unsafe extern "C" fn bale_core_up_next_state_note_credits(
     credits_start: f64,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.note_credits(position, (has_credits != 0).then_some(credits_start));
         }
@@ -197,6 +215,8 @@ pub unsafe extern "C" fn bale_core_up_next_state_note_credits(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_up_next_state_note_ended(state: *mut UpNextState) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.note_ended();
         }
@@ -211,6 +231,8 @@ pub unsafe extern "C" fn bale_core_up_next_state_on_ended(
     now_ms: i64,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return UpNextEnd::Leave as i32;
         };
@@ -230,6 +252,8 @@ pub unsafe extern "C" fn bale_core_up_next_state_tick(
     duration: f64,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0;
         };
@@ -243,6 +267,8 @@ pub unsafe extern "C" fn bale_core_up_next_state_tick(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_up_next_state_dismiss(state: *mut UpNextState) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.dismiss();
         }

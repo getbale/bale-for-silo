@@ -17,6 +17,8 @@ pub extern "C" fn bale_core_seek_watchdog_create() -> *mut Mutex<SeekWatchdog> {
 /// A handle from `bale_core_seek_watchdog_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_seek_watchdog_destroy(handle: *mut Mutex<SeekWatchdog>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -33,6 +35,8 @@ pub unsafe extern "C" fn bale_core_seek_watchdog_begin(
     from_s: f64,
     target_s: f64,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, (), |dog| {
             dog.begin(now, budget_ms, from_s, target_s)
@@ -52,6 +56,8 @@ pub unsafe extern "C" fn bale_core_seek_watchdog_update(
     bits: u32,
     clock_s: f64,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, 0, |dog| {
             dog.update(now, Facts::from_bits(bits), clock_s) as u8
@@ -69,6 +75,8 @@ pub unsafe extern "C" fn bale_core_seek_watchdog_remaining(
     handle: *mut Mutex<SeekWatchdog>,
     now: i64,
 ) -> i64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, NONE, |dog| dog.remaining_ms(now).unwrap_or(NONE)) }
 }
 
@@ -80,6 +88,8 @@ pub unsafe extern "C" fn bale_core_seek_watchdog_remaining(
 pub unsafe extern "C" fn bale_core_seek_watchdog_remount_spent(
     handle: *mut Mutex<SeekWatchdog>,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, 0, |dog| u8::from(dog.remount_spent())) }
 }
 
@@ -90,6 +100,8 @@ mod tests {
     #[test]
     fn the_handle_remounts_then_fails() {
         let handle = bale_core_seek_watchdog_create();
+        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
+        // pointer arguments point to locals that outlive each call.
         unsafe {
             assert_eq!(bale_core_seek_watchdog_remaining(handle, 0), NONE);
             bale_core_seek_watchdog_begin(handle, 0, 1_000, 10.0, 40.0);

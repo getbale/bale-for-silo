@@ -21,6 +21,8 @@ pub unsafe extern "C" fn bale_core_controls_state_init(
     hide_after_ms: i64,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             *s = ControlsState::new(hide_after_ms);
         }
@@ -32,6 +34,8 @@ pub unsafe extern "C" fn bale_core_controls_state_init(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_controls_state_show(state: *mut ControlsState, now_ms: i64) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.show(now_ms);
         }
@@ -43,6 +47,8 @@ pub unsafe extern "C" fn bale_core_controls_state_show(state: *mut ControlsState
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_controls_state_input(state: *mut ControlsState, now_ms: i64) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.input(now_ms);
         }
@@ -54,6 +60,8 @@ pub unsafe extern "C" fn bale_core_controls_state_input(state: *mut ControlsStat
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_controls_state_hide(state: *mut ControlsState) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.hide();
         }
@@ -69,6 +77,8 @@ pub unsafe extern "C" fn bale_core_controls_state_should_hide(
     scrubbing: u8,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a readable value for the length of this call (#
+        // Safety); as_ref() turns null into None.
         let Some(s) = (unsafe { state.as_ref() }) else {
             return 0;
         };
@@ -84,6 +94,8 @@ pub unsafe extern "C" fn bale_core_controls_state_should_hide(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_scrub_init(state: *mut ScrubState) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             *s = ScrubState::new();
         }
@@ -101,6 +113,8 @@ pub unsafe extern "C" fn bale_core_scrub_nudge(
     forward: u8,
 ) -> f64 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0.0;
         };
@@ -121,12 +135,16 @@ pub unsafe extern "C" fn bale_core_scrub_commit(
     out_target: *mut f64,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0;
         };
         match s.commit() {
             Some(target) => {
                 if !out_target.is_null() {
+                    // SAFETY: `out_target` was checked non-null just above; the caller guarantees it is writable (#
+                    // Safety).
                     unsafe { *out_target = target };
                 }
                 1
@@ -142,6 +160,8 @@ pub unsafe extern "C" fn bale_core_scrub_commit(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_scrub_cancel(state: *mut ScrubState) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.cancel();
         }
@@ -159,6 +179,8 @@ pub unsafe extern "C" fn bale_core_hold_scan_init(
     rate: f64,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             *s = HoldScanState::new(delay_ms, rate);
         }
@@ -174,6 +196,8 @@ pub unsafe extern "C" fn bale_core_hold_scan_press(
     now_ms: i64,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             s.press(forward != 0, now_ms);
         }
@@ -192,12 +216,16 @@ pub unsafe extern "C" fn bale_core_hold_scan_tick(
     out_target: *mut f64,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0;
         };
         match s.tick(now_ms, origin, (has_duration != 0).then_some(duration)) {
             Some(target) => {
                 if !out_target.is_null() {
+                    // SAFETY: `out_target` was checked non-null just above; the caller guarantees it is writable (#
+                    // Safety).
                     unsafe { *out_target = target };
                 }
                 1
@@ -216,12 +244,16 @@ pub unsafe extern "C" fn bale_core_hold_scan_release(
     out_target: *mut f64,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0;
         };
         match s.release() {
             Some(target) => {
                 if !out_target.is_null() {
+                    // SAFETY: `out_target` was checked non-null just above; the caller guarantees it is writable (#
+                    // Safety).
                     unsafe { *out_target = target };
                 }
                 1
@@ -271,11 +303,15 @@ pub unsafe extern "C" fn bale_core_chapters_target(
         let slice = if starts_len == 0 || starts.is_null() {
             &[]
         } else {
+            // SAFETY: `starts` is non-null and `starts_len` is non-zero (checked above); the caller guarantees
+            // `starts_len` elements at `starts` for this call (# Safety).
             unsafe { std::slice::from_raw_parts(starts, starts_len) }
         };
         match chapter_target(slice, position, forward != 0) {
             Some(target) => {
                 if !out_target.is_null() {
+                    // SAFETY: `out_target` was checked non-null just above; the caller guarantees it is writable (#
+                    // Safety).
                     unsafe { *out_target = target };
                 }
                 1
@@ -296,6 +332,8 @@ pub unsafe extern "C" fn bale_core_transport_dedup_init(
     window_ms: i64,
 ) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         if let Some(s) = unsafe { state.as_mut() } {
             *s = TransportDedupState::new(window_ms);
         }
@@ -310,6 +348,8 @@ pub unsafe extern "C" fn bale_core_transport_dedup_accept_key(
     now_ms: i64,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0;
         };
@@ -326,6 +366,8 @@ pub unsafe extern "C" fn bale_core_transport_dedup_accept_system(
     now_ms: i64,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `state` null or pointing to a writable value no one else touches during this call
+        // (# Safety); as_mut() turns null into None.
         let Some(s) = (unsafe { state.as_mut() }) else {
             return 0;
         };
@@ -353,6 +395,8 @@ mod tests {
 
     #[test]
     fn abi_roundtrip_and_null_safety() {
+        // SAFETY: test: every state pointer is a reference to a local that outlives the call, and the null cases are
+        // passed on purpose, which the functions allow.
         unsafe {
             let mut controls = ControlsState::new(0);
             bale_core_controls_state_init(&mut controls, 5_000);

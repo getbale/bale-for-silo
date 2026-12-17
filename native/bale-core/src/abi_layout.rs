@@ -229,6 +229,8 @@ pub unsafe extern "C" fn bale_core_layout_edge_fade_opacity(
     mask: *const NativeEdgeFadeMask,
     position: f64,
 ) -> f64 {
+    // SAFETY: the caller passes `mask` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(mask) = (unsafe { mask.as_ref() }) else {
         return 1.0;
     };
@@ -248,6 +250,8 @@ pub unsafe extern "C" fn bale_core_layout_edge_fade_for_row(
     left: f64,
     width: f64,
 ) -> NativeEdgeFadeMask {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return NativeEdgeFadeMask::default();
     };
@@ -268,6 +272,8 @@ pub unsafe extern "C" fn bale_core_layout_edge_fade_for_grid(
     height: f64,
     aligned_grid: u8,
 ) -> NativeEdgeFadeMask {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return NativeEdgeFadeMask::default();
     };
@@ -288,6 +294,8 @@ pub unsafe extern "C" fn bale_core_layout_edge_fade_for_grid_band(
     height: f64,
     top_fade: LayoutBand,
 ) -> NativeEdgeFadeMask {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return NativeEdgeFadeMask::default();
     };
@@ -313,6 +321,8 @@ pub unsafe extern "C" fn bale_core_layout_overlay_for_detail(
     has_header: u8,
     divider_height: f64,
 ) -> NativeOverlayMenuLayout {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return NativeOverlayMenuLayout::default();
     };
@@ -343,6 +353,8 @@ pub unsafe extern "C" fn bale_core_layout_overlay_for_calendar_filter(
     row_count: i32,
     has_header: u8,
 ) -> NativeOverlayMenuLayout {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return NativeOverlayMenuLayout::default();
     };
@@ -368,6 +380,8 @@ pub unsafe extern "C" fn bale_core_layout_overlay_for_card(
     row_heights: *const f64,
     row_count: i32,
 ) -> NativeOverlayMenuLayout {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return NativeOverlayMenuLayout::default();
     };
@@ -421,6 +435,8 @@ pub unsafe extern "C" fn bale_core_layout_az_column_rows(
     highlight: i32,
     out_rows: *mut NativeAzColumnRow,
 ) -> i32 {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return -1;
     };
@@ -486,6 +502,8 @@ pub unsafe extern "C" fn bale_core_layout_top_bar_destination(
 pub unsafe extern "C" fn bale_core_layout_top_bar_icon_inset(
     tokens: *const LayoutTokensTable,
 ) -> f64 {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return f64::NAN;
     };
@@ -503,6 +521,8 @@ pub unsafe extern "C" fn bale_core_layout_top_bar_icon_inset(
 pub unsafe extern "C" fn bale_core_layout_top_bar_label_left(
     tokens: *const LayoutTokensTable,
 ) -> f64 {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return f64::NAN;
     };
@@ -522,6 +542,8 @@ pub unsafe extern "C" fn bale_core_layout_top_bar_width(
     expanded: u8,
     label_width: f64,
 ) -> f64 {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return f64::NAN;
     };
@@ -541,6 +563,8 @@ pub unsafe extern "C" fn bale_core_layout_top_bar_mark(
     expanded: u8,
     label_width: f64,
 ) -> NativeTopBarMark {
+    // SAFETY: the caller passes `tokens` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(tokens) = (unsafe { tokens.as_ref() }) else {
         return NativeTopBarMark::default();
     };

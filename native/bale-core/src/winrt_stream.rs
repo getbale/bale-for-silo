@@ -122,6 +122,8 @@ mod imp {
         let target: &mut [u8] = if length == 0 {
             &mut []
         } else {
+            // SAFETY: `memory` is non-null here (checked above for length != 0) and backs at least `length` bytes,
+            // the buffer's capacity bound; `buffer` is held for the whole fill, and nothing else writes it meanwhile.
             unsafe { std::slice::from_raw_parts_mut(memory, length) }
         };
         let mut total = 0;
@@ -278,6 +280,8 @@ mod imp {
         if memory.is_null() || length == 0 {
             return Ok(0);
         }
+        // SAFETY: `memory` is non-null and `length` non-zero (checked above), within the buffer's capacity; `buffer`
+        // is held for the whole read, and nothing else writes it meanwhile.
         let target = unsafe { std::slice::from_raw_parts_mut(memory, length) };
         let mut total = 0;
         while total < length && !closed.load(Ordering::Acquire) {

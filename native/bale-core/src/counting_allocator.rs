@@ -27,6 +27,8 @@ impl<A> CountingAllocator<A> {
 // allocates, locks or unwinds; failed allocation/reallocation must leave the old total untouched.
 unsafe impl<A: GlobalAlloc> GlobalAlloc for CountingAllocator<A> {
     unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        // SAFETY: forwards the GlobalAlloc::alloc call unchanged; our own caller upholds its contract for the same
+        // arguments.
         let ptr = unsafe { self.inner.alloc(layout) };
         if !ptr.is_null() {
             self.bytes.fetch_add(layout.size(), Ordering::Relaxed);
@@ -35,6 +37,8 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for CountingAllocator<A> {
     }
 
     unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
+        // SAFETY: forwards the GlobalAlloc::alloc_zeroed call unchanged; our own caller upholds its contract for the
+        // same arguments.
         let ptr = unsafe { self.inner.alloc_zeroed(layout) };
         if !ptr.is_null() {
             self.bytes.fetch_add(layout.size(), Ordering::Relaxed);
@@ -43,11 +47,15 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for CountingAllocator<A> {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        // SAFETY: forwards the GlobalAlloc::dealloc call unchanged; our own caller upholds its contract for the same
+        // arguments.
         unsafe { self.inner.dealloc(ptr, layout) };
         self.bytes.fetch_sub(layout.size(), Ordering::Relaxed);
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: std::alloc::Layout, new_size: usize) -> *mut u8 {
+        // SAFETY: forwards the GlobalAlloc::realloc call unchanged; our own caller upholds its contract for the same
+        // arguments.
         let resized = unsafe { self.inner.realloc(ptr, layout, new_size) };
         if !resized.is_null() {
             if new_size >= layout.size() {
@@ -83,6 +91,8 @@ mod tests {
         let counter = CountingAllocator::new(System);
         let ordinary = Layout::from_size_align(37, 64).unwrap();
         let zeroed = Layout::from_size_align(128, 16).unwrap();
+        // SAFETY: test: each pointer is used only after a null check, within the size of the Layout it was allocated
+        // with, and freed once with that Layout.
         unsafe {
             let a = counter.alloc(ordinary);
             let b = counter.alloc_zeroed(zeroed);
@@ -104,6 +114,8 @@ mod tests {
     #[test]
     fn reallocation_counts_the_live_size_and_preserves_data() {
         let counter = CountingAllocator::new(System);
+        // SAFETY: test: each pointer is used only after a null check, within the size of the Layout it was allocated
+        // with, and freed once with that Layout.
         unsafe {
             let small = Layout::from_size_align(32, 16).unwrap();
             let ptr = counter.alloc(small);
@@ -130,6 +142,8 @@ mod tests {
             if self.0.load(Ordering::Relaxed) {
                 std::ptr::null_mut()
             } else {
+                // SAFETY: test allocator: forwards alloc unchanged to System; the caller of this GlobalAlloc method
+                // upholds its contract.
                 unsafe { System.alloc(layout) }
             }
         }
@@ -137,10 +151,14 @@ mod tests {
             if self.0.load(Ordering::Relaxed) {
                 std::ptr::null_mut()
             } else {
+                // SAFETY: test allocator: forwards alloc_zeroed unchanged to System; the caller of this GlobalAlloc
+                // method upholds its contract.
                 unsafe { System.alloc_zeroed(layout) }
             }
         }
         unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            // SAFETY: test allocator: forwards dealloc unchanged to System; the caller of this GlobalAlloc method
+            // upholds its contract.
             unsafe { System.dealloc(ptr, layout) };
         }
         unsafe fn realloc(&self, _ptr: *mut u8, _layout: Layout, _new_size: usize) -> *mut u8 {
@@ -152,6 +170,8 @@ mod tests {
     fn failures_do_not_count_and_failed_realloc_keeps_the_original_allocation() {
         let counter = CountingAllocator::new(RefusingAllocator(AtomicBool::new(false)));
         let layout = Layout::from_size_align(64, 16).unwrap();
+        // SAFETY: test: each pointer is used only after a null check, within the size of the Layout it was allocated
+        // with, and freed once with that Layout.
         unsafe {
             let ptr = counter.alloc(layout);
             assert!(!ptr.is_null());
@@ -176,6 +196,7 @@ mod tests {
             let counter = &counter;
             let mut threads = Vec::new();
             for _ in 0..4 {
+                // SAFETY: test: the pointer is checked non-null and freed once with the Layout it was allocated with.
                 threads.push(scope.spawn(move || unsafe {
                     let layout = Layout::from_size_align(256, 16).unwrap();
                     let ptr = counter.alloc(layout);

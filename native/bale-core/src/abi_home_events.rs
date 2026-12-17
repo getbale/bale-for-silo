@@ -134,6 +134,8 @@ pub extern "C" fn bale_core_home_events_create() -> *mut Mutex<HomeEvents> {
 /// A handle from `bale_core_home_events_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_home_events_destroy(handle: *mut Mutex<HomeEvents>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -159,6 +161,8 @@ pub unsafe extern "C" fn bale_core_home_events_call(
     let Some(input) = (unsafe { bytes(input, input_len) }) else {
         return CALL_INVALID_ARGUMENT;
     };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let result = unsafe {
         with(
             handle,
@@ -190,6 +194,8 @@ mod tests {
         let input = serde_json::to_vec(input).unwrap();
         let mut output = std::ptr::null_mut();
         let mut output_len = 0;
+        // SAFETY: test helper: `handle` is live for the whole test, `input` outlives the call, and the out-pointers are
+        // locals; the output buffer is freed once with bale_core_free.
         unsafe {
             let status = bale_core_home_events_call(
                 handle,
@@ -267,6 +273,7 @@ mod tests {
                 "retry_after_ms": null}}),
         );
         assert_eq!(outcome["actions"], json!([]));
+        // SAFETY: test: the handle came from bale_core_home_events_create in this test and is destroyed once.
         unsafe { bale_core_home_events_destroy(handle) };
     }
 
@@ -306,6 +313,7 @@ mod tests {
             outcome["notes"],
             json!(["socket refused (401)", "retrying in 20 ms"])
         );
+        // SAFETY: test: the handle came from bale_core_home_events_create in this test and is destroyed once.
         unsafe { bale_core_home_events_destroy(handle) };
     }
 
@@ -323,6 +331,7 @@ mod tests {
             assert!(message.starts_with("home events: event is not valid JSON"));
             assert!(!message.contains("secret"));
         }
+        // SAFETY: test: the handle came from bale_core_home_events_create in this test and is destroyed once.
         unsafe {
             bale_core_home_events_destroy(handle);
             let mut output = std::ptr::null_mut();

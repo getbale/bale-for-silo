@@ -128,6 +128,7 @@ pub unsafe extern "C" fn bale_core_range_stats(
     // SAFETY: the caller guarantees a live handle and a writable `out`.
     match (unsafe { handle.as_ref() }, out.is_null()) {
         (Some(stream), false) => {
+            // SAFETY: `out` was checked non-null in the match above; the caller guarantees it is writable (# Safety).
             unsafe { out.write(stream.stats()) };
             0
         }
@@ -242,6 +243,8 @@ pub unsafe extern "C" fn bale_core_range_destroy(handle: *mut RangeStream) {
     if !handle.is_null() {
         // SAFETY: the handle's own reference, released once, after every other call has returned.
         let _ = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: the handle is the reference handed out by the open call (Arc::into_raw), released exactly once
+            // after every other call returned (# Safety).
             drop(unsafe { Arc::from_raw(handle.cast_const()) })
         }));
     }

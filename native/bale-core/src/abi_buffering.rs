@@ -171,6 +171,8 @@ pub extern "C" fn bale_core_buffering_create() -> *mut Mutex<Controller> {
 /// A handle from `bale_core_buffering_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_buffering_destroy(handle: *mut Mutex<Controller>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -196,6 +198,8 @@ pub unsafe extern "C" fn bale_core_buffering_call(
     let Some(input) = (unsafe { bytes(input, input_len) }) else {
         return CALL_INVALID_ARGUMENT;
     };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let result = unsafe {
         with(
             handle,
@@ -228,6 +232,8 @@ pub extern "C" fn bale_core_signals_create() -> *mut Mutex<Signals> {
 /// A handle from `bale_core_signals_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_destroy(handle: *mut Mutex<Signals>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -238,6 +244,8 @@ pub unsafe extern "C" fn bale_core_signals_destroy(handle: *mut Mutex<Signals>) 
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_update(handle: *mut Mutex<Signals>, bits: u32) -> u32 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, 0, |signals| {
             let (calls, count) = signals.update(Snapshot::from_bits(bits));
@@ -256,6 +264,8 @@ pub unsafe extern "C" fn bale_core_signals_update(handle: *mut Mutex<Signals>, b
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_plan_adopted(handle: *mut Mutex<Signals>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), Signals::plan_adopted) }
 }
 
@@ -263,6 +273,8 @@ pub unsafe extern "C" fn bale_core_signals_plan_adopted(handle: *mut Mutex<Signa
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_note_track_switch(handle: *mut Mutex<Signals>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), Signals::note_local_track_switch) }
 }
 
@@ -270,6 +282,8 @@ pub unsafe extern "C" fn bale_core_signals_note_track_switch(handle: *mut Mutex<
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_end_track_switch(handle: *mut Mutex<Signals>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), Signals::end_local_track_switch) }
 }
 
@@ -277,6 +291,8 @@ pub unsafe extern "C" fn bale_core_signals_end_track_switch(handle: *mut Mutex<S
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_invalidate(handle: *mut Mutex<Signals>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), Signals::invalidate) }
 }
 
@@ -284,6 +300,8 @@ pub unsafe extern "C" fn bale_core_signals_invalidate(handle: *mut Mutex<Signals
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_note_request_failed(handle: *mut Mutex<Signals>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), Signals::note_media_request_failed) }
 }
 
@@ -291,6 +309,8 @@ pub unsafe extern "C" fn bale_core_signals_note_request_failed(handle: *mut Mute
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_note_data_arrived(handle: *mut Mutex<Signals>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), Signals::note_media_data_arrived) }
 }
 
@@ -300,6 +320,8 @@ pub unsafe extern "C" fn bale_core_signals_note_data_arrived(handle: *mut Mutex<
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_signals_plan_has_run(handle: *mut Mutex<Signals>) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, 0, |signals| u8::from(signals.plan_has_run())) }
 }
 
@@ -370,6 +392,8 @@ mod tests {
     #[test]
     fn signals_pack_trouble_before_the_media_call() {
         let handle = bale_core_signals_create();
+        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
+        // pointer arguments point to locals that outlive each call.
         unsafe {
             bale_core_signals_plan_adopted(handle);
             assert_eq!(bale_core_signals_plan_has_run(handle), 0);

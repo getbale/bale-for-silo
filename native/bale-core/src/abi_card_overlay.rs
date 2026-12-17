@@ -203,6 +203,7 @@ mod tests {
 
     #[test]
     fn abi_measure_and_color_roundtrip() {
+        // SAFETY: test: a null style pointer is allowed (defaults), and the rest are plain numbers.
         let m = unsafe {
             bale_core_card_overlay_metrics_measure(
                 CardOverlayPreset::Classic as i32,
@@ -218,6 +219,7 @@ mod tests {
 
         let hex: Vec<u16> = "#112233".encode_utf16().collect();
         let mut parsed = NativeCardOverlayColor::default();
+        // SAFETY: test: `hex` outlives the call and its length is passed with it; `parsed` is a writable local.
         let ok = unsafe {
             bale_core_card_overlay_color_parse(hex.as_ptr(), hex.len() as i32, &mut parsed)
         };

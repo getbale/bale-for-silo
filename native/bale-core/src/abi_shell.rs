@@ -134,6 +134,8 @@ pub unsafe extern "C" fn bale_core_shell_create(
     kinds: *const u8,
     count: i32,
 ) -> *mut Mutex<ShellModel> {
+    // SAFETY: the caller guarantees `count` readable bytes at `kinds` (# Safety above); tabs() returns empty for null
+    // or a non-positive count.
     create(ShellModel::new(unsafe { tabs(kinds, count) }))
 }
 
@@ -141,6 +143,8 @@ pub unsafe extern "C" fn bale_core_shell_create(
 /// A live handle, destroyed once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_shell_destroy(handle: *mut Mutex<ShellModel>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -152,7 +156,11 @@ pub unsafe extern "C" fn bale_core_shell_set_tabs(
     kinds: *const u8,
     count: i32,
 ) {
+    // SAFETY: the caller guarantees `count` readable bytes at `kinds` (# Safety above); tabs() returns empty for null
+    // or a non-positive count.
     let tabs = unsafe { tabs(kinds, count) };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |model| model.set_tabs(tabs)) }
 }
 
@@ -168,6 +176,8 @@ pub unsafe extern "C" fn bale_core_shell_set_rows(
     entry: i32,
 ) {
     let count = |n: i32| usize::try_from(n).unwrap_or(0);
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, (), |model| {
             model.set_rows([count(first), count(second)]);
@@ -189,11 +199,15 @@ pub unsafe extern "C" fn bale_core_shell_enter(
     out: *mut ShellAction,
     capacity: i32,
 ) -> i32 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let actions = unsafe {
         with(handle, Vec::new(), |model| {
             model.enter(anchor_of(anchor), now, quiet != 0)
         })
     };
+    // SAFETY: the caller guarantees `capacity` writable ShellAction slots at `out` (# Safety above); write() checks
+    // null and stops at `capacity`.
     unsafe { write(&actions, out, capacity) }
 }
 
@@ -219,7 +233,11 @@ pub unsafe extern "C" fn bale_core_shell_key(
         6 => Key::Menu,
         _ => return 0,
     };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let actions = unsafe { with(handle, Vec::new(), |model| model.key(key, now)) };
+    // SAFETY: the caller guarantees `capacity` writable ShellAction slots at `out` (# Safety above); write() checks
+    // null and stops at `capacity`.
     unsafe { write(&actions, out, capacity) }
 }
 
@@ -232,7 +250,11 @@ pub unsafe extern "C" fn bale_core_shell_tick(
     out: *mut ShellAction,
     capacity: i32,
 ) -> i32 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let actions = unsafe { with(handle, Vec::new(), |model| model.tick(now)) };
+    // SAFETY: the caller guarantees `capacity` writable ShellAction slots at `out` (# Safety above); write() checks
+    // null and stops at `capacity`.
     unsafe { write(&actions, out, capacity) }
 }
 
@@ -242,6 +264,8 @@ pub unsafe extern "C" fn bale_core_shell_tick(
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_shell_deadline(handle: *mut Mutex<ShellModel>) -> i64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, -1, |model| {
             model
@@ -257,6 +281,8 @@ pub unsafe extern "C" fn bale_core_shell_deadline(handle: *mut Mutex<ShellModel>
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_shell_release(handle: *mut Mutex<ShellModel>, leave: u8) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, (), |model| {
             if leave != 0 {
@@ -282,6 +308,8 @@ pub unsafe extern "C" fn bale_core_shell_state(
     if focus.is_null() || open.is_null() {
         return 0;
     }
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let state = unsafe { with(handle, None, |model| Some((model.focus(), model.open()))) };
     let Some((now, menu)) = state else {
         return 0;
@@ -324,6 +352,8 @@ mod tests {
     #[test]
     fn the_handle_runs_the_model_and_encodes_its_actions() {
         let kinds = [0u8, 1, 2];
+        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
+        // pointer arguments point to locals that outlive each call.
         unsafe {
             let shell = bale_core_shell_create(kinds.as_ptr(), 3);
             let mut out = [ShellAction::default(); 8];

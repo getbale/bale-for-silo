@@ -273,7 +273,11 @@ pub unsafe extern "C" fn bale_core_progress_plan_save(
         if count == 0 || entries.is_null() || keep_out.is_null() {
             return 0;
         }
+        // SAFETY: `entries` is non-null and `count` is non-zero (checked above); the caller guarantees `count` elements
+        // at `entries` for this call (# Safety).
         let existing = unsafe { slice::from_raw_parts(entries, count) };
+        // SAFETY: `keep_out` is non-null and `count` is non-zero (checked above); the caller guarantees `count`
+        // elements at `keep_out` for this call (# Safety).
         let out = unsafe { slice::from_raw_parts_mut(keep_out, count) };
         progress::plan_journal_save(
             existing,
@@ -333,6 +337,7 @@ mod tests {
     #[test]
     fn plan_save_abi_handles_null_and_delegates() {
         assert_eq!(
+            // SAFETY: test: null pointers with count 0 are allowed by the function's contract.
             unsafe {
                 bale_core_progress_plan_save(std::ptr::null(), 0, 1, 1, std::ptr::null_mut())
             },
@@ -345,6 +350,7 @@ mod tests {
         }; 10];
         let mut out_abi = [0u8; 10];
         let mut out_core = [0u8; 10];
+        // SAFETY: test: `raw` and `out_abi` are 10-element arrays, matching the count passed, and do not overlap.
         let kept_abi = unsafe {
             bale_core_progress_plan_save(raw.as_ptr(), raw.len(), 1, 1, out_abi.as_mut_ptr())
         };

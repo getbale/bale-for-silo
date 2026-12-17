@@ -21,6 +21,8 @@ pub extern "C" fn bale_core_start_budget_create(
 /// A handle from `bale_core_start_budget_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_start_budget_destroy(handle: *mut Mutex<StartBudget>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -35,6 +37,8 @@ pub unsafe extern "C" fn bale_core_start_budget_update(
     now: i64,
     bits: u32,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, 0, |budget| {
             u8::from(budget.update(now, Facts::from_bits(bits)))
@@ -51,6 +55,8 @@ pub unsafe extern "C" fn bale_core_start_budget_remaining(
     handle: *mut Mutex<StartBudget>,
     now: i64,
 ) -> i64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, NONE, |budget| budget.remaining_ms(now)) }
 }
 
@@ -61,6 +67,8 @@ mod tests {
     #[test]
     fn the_handle_runs_out_once() {
         let handle = bale_core_start_budget_create(1_000, 0);
+        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
+        // pointer arguments point to locals that outlive each call.
         unsafe {
             assert_eq!(bale_core_start_budget_update(handle, 999, 0), 0);
             assert_eq!(bale_core_start_budget_remaining(handle, 999), 1);

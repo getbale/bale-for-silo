@@ -92,12 +92,18 @@ unsafe fn text(value: Utf16) -> Option<Id> {
     if value.len < 0 {
         return None;
     }
+    // SAFETY: the caller's Utf16List keeps the sum of `lengths` code units at `chars` (this fn's contract); slice()
+    // returns empty for null or a non-positive total.
     Some(unsafe { slice(value.chars, value.len) }.to_vec())
 }
 
 unsafe fn list(value: &Utf16List) -> Vec<Id> {
+    // SAFETY: the caller's Utf16List keeps `count` lengths at `lengths` (this fn's contract); slice() returns empty for
+    // null or a non-positive count.
     let lengths = unsafe { slice(value.lengths, value.count) };
     let total: i64 = lengths.iter().map(|&l| i64::from(l.max(0))).sum();
+    // SAFETY: the caller's Utf16List keeps the sum of `lengths` code units at `chars` (this fn's contract); slice()
+    // returns empty for null or a non-positive total.
     let chars = unsafe { slice(value.chars, i32::try_from(total).unwrap_or(0)) };
     let mut at = 0usize;
     lengths
@@ -113,14 +119,26 @@ unsafe fn list(value: &Utf16List) -> Vec<Id> {
 }
 
 unsafe fn rows(value: *const RowsArg) -> Vec<Row> {
+    // SAFETY: the caller passes `value` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(value) = (unsafe { value.as_ref() }) else {
         return Vec::new();
     };
+    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
+    // for this call; list() reads through slice(), which ignores null.
     let ids = unsafe { list(&value.ids) };
     let count = i32::try_from(ids.len()).unwrap_or(0);
+    // SAFETY: RowsArg's per-row arrays hold one entry per row id, `count` of them (the caller's contract); slice()
+    // returns empty for null.
     let card_counts = unsafe { slice(value.card_counts, count) };
+    // SAFETY: RowsArg's per-row arrays hold one entry per row id, `count` of them (the caller's contract); slice()
+    // returns empty for null.
     let explore = unsafe { slice(value.explore_all, count) };
+    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
+    // for this call; list() reads through slice(), which ignores null.
     let mut content_ids = unsafe { list(&value.content_ids) }.into_iter();
+    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
+    // for this call; list() reads through slice(), which ignores null.
     let mut keys = unsafe { list(&value.keys) }.into_iter();
     ids.into_iter()
         .enumerate()
@@ -147,6 +165,8 @@ fn guarded<R>(fallback: R, f: impl FnOnce() -> R) -> R {
 }
 
 unsafe fn layout_at(layout: *const SlotLayout) -> Option<SlotLayout> {
+    // SAFETY: the caller of this unsafe fn passes `layout` null or pointing to a readable SlotLayout; as_ref() turns
+    // null into None.
     unsafe { layout.as_ref() }.copied()
 }
 
@@ -204,8 +224,12 @@ pub unsafe extern "C" fn bale_core_rail_layout_metrics(
     layout: *const SlotLayout,
     out: *mut SlotMetrics,
 ) -> u8 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     match unsafe { layout_at(layout) } {
         Some(layout) if !out.is_null() => {
+            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
+            // writable.
             unsafe { out.write(layout.metrics()) };
             1
         }
@@ -231,6 +255,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_focused_start(
     focus_scale: f64,
     ring_outset: f64,
 ) -> f64 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     unsafe { layout_at(layout) }.map_or(f64::NAN, |l| l.focused_start(focus_scale, ring_outset))
 }
 
@@ -242,6 +268,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_focused_end(
     focus_scale: f64,
     ring_outset: f64,
 ) -> f64 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     unsafe { layout_at(layout) }.map_or(f64::NAN, |l| l.focused_end(focus_scale, ring_outset))
 }
 
@@ -253,6 +281,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_fits(
     focus_scale: f64,
     ring_outset: f64,
 ) -> u8 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     unsafe { layout_at(layout) }
         .is_some_and(|l| l.fits_within_safe_lines(focus_scale, ring_outset))
         .into()
@@ -266,6 +296,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_snap_offset(
     item_count: i32,
     offset: f64,
 ) -> f64 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     unsafe { layout_at(layout) }.map_or(f64::NAN, |l| l.snap_offset(item_count, offset))
 }
 
@@ -276,6 +308,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_max_offset(
     layout: *const SlotLayout,
     item_count: i32,
 ) -> f64 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     unsafe { layout_at(layout) }.map_or(f64::NAN, |l| l.max_offset(item_count))
 }
 
@@ -286,6 +320,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_extent_width(
     layout: *const SlotLayout,
     item_count: i32,
 ) -> f64 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     unsafe { layout_at(layout) }.map_or(f64::NAN, |l| l.extent_width(item_count))
 }
 
@@ -298,6 +334,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_scroll_offset(
     item_count: i32,
     current_offset: f64,
 ) -> f64 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     unsafe { layout_at(layout) }.map_or(f64::NAN, |l| {
         l.scroll_offset(item_index, item_count, current_offset)
     })
@@ -317,6 +355,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_restore_offset(
     force: u8,
     out: *mut f64,
 ) -> u8 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     let target = unsafe { layout_at(layout) }.and_then(|l| {
         l.restore_offset(
             saved_offset,
@@ -328,6 +368,8 @@ pub unsafe extern "C" fn bale_core_rail_layout_restore_offset(
     });
     match target {
         Some(target) if !out.is_null() => {
+            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
+            // writable.
             unsafe { out.write(target) };
             1
         }
@@ -344,6 +386,8 @@ pub unsafe extern "C" fn bale_core_rail_artwork_window(
     offset: f64,
     viewport_width: f64,
 ) -> ArtworkWindow {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     unsafe { layout_at(layout) }.map_or_else(ArtworkWindow::default, |l| {
         ArtworkWindow::for_rail(&l, count, offset, viewport_width)
     })
@@ -385,6 +429,8 @@ pub unsafe extern "C" fn bale_core_rail_artwork_plan(
     prefetch_len: *mut i32,
     capacity: i32,
 ) -> u8 {
+    // SAFETY: the caller guarantees `rows_len` readable elements at `rows` (# Safety above); slice() returns empty for
+    // null or a non-positive length.
     let rows = unsafe { slice(rows, rows_len) };
     let Some(plan) = guarded(None, || {
         Some(ArtworkPlan::for_rows(
@@ -398,6 +444,8 @@ pub unsafe extern "C" fn bale_core_rail_artwork_plan(
     if visible_len.is_null() || prefetch_len.is_null() {
         return 0;
     }
+    // SAFETY: `visible_len` and `prefetch_len` were checked non-null just above; the caller guarantees they are
+    // writable.
     unsafe {
         visible_len.write(i32::try_from(plan.visible.len()).unwrap_or(i32::MAX));
         prefetch_len.write(i32::try_from(plan.prefetch.len()).unwrap_or(i32::MAX));
@@ -410,6 +458,8 @@ pub unsafe extern "C" fn bale_core_rail_artwork_plan(
         // An empty output may come as a null pointer (C#'s `fixed` on an empty array).
         return 0;
     }
+    // SAFETY: each list fits `capacity` (fits() above) and a null buffer only passes with an empty list; the caller
+    // guarantees `capacity` writable slots in both buffers, which cannot overlap the plan's own Vecs.
     unsafe {
         if !plan.visible.is_empty() {
             std::ptr::copy_nonoverlapping(plan.visible.as_ptr(), visible, plan.visible.len());
@@ -433,15 +483,25 @@ pub unsafe extern "C" fn bale_core_rail_browse_resolve(
     target: *const ReturnTargetArg,
     out: *mut ReturnPosition,
 ) -> u8 {
+    // SAFETY: the caller passes `rows_arg` null or a RowsArg whose arrays match its counts (# Safety above); rows()
+    // checks null.
     let rows = unsafe { rows(rows_arg) };
+    // SAFETY: the caller passes `target` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let target = unsafe { target.as_ref() }.map(|t| ReturnTarget {
+        // SAFETY: the caller's Utf16 arguments point to `len` readable code units or carry len -1 for null (# Safety
+        // above); text() checks len first.
         section_id: unsafe { text(t.section_id) }.unwrap_or_default(),
+        // SAFETY: the caller's Utf16 arguments point to `len` readable code units or carry len -1 for null (# Safety
+        // above); text() checks len first.
         item_id: unsafe { text(t.item_id) }.unwrap_or_default(),
         section_index: t.section_index,
         item_index: t.item_index,
     });
     match guarded(None, || focus::resolve_return(&rows, target.as_ref())) {
         Some(position) if !out.is_null() => {
+            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
+            // writable.
             unsafe { out.write(position) };
             1
         }
@@ -456,6 +516,8 @@ pub unsafe extern "C" fn bale_core_rail_browse_resolve(
 /// `rows` as [`RowsArg`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_rail_item_count(rows_arg: *const RowsArg) -> i32 {
+    // SAFETY: the caller passes `rows_arg` null or a RowsArg whose arrays match its counts (# Safety above); rows()
+    // checks null.
     let rows = unsafe { rows(rows_arg) };
     rows.first().map_or(0, |row| {
         i32::try_from(focus::items(row).len()).unwrap_or(i32::MAX)
@@ -473,6 +535,8 @@ pub extern "C" fn bale_core_rail_memory_create() -> *mut Mutex<FocusMemory> {
 /// A handle from `bale_core_rail_memory_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_rail_memory_destroy(handle: *mut Mutex<FocusMemory>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -480,6 +544,8 @@ pub unsafe extern "C" fn bale_core_rail_memory_destroy(handle: *mut Mutex<FocusM
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_rail_memory_note_input(handle: *mut Mutex<FocusMemory>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), FocusMemory::note_input) }
 }
 
@@ -487,6 +553,8 @@ pub unsafe extern "C" fn bale_core_rail_memory_note_input(handle: *mut Mutex<Foc
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_rail_memory_has_input(handle: *mut Mutex<FocusMemory>) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, 0, |m| u8::from(m.has_input())) }
 }
 
@@ -504,9 +572,13 @@ pub unsafe extern "C" fn bale_core_rail_memory_remember(
     slot: i32,
     layout: *const SlotLayout,
 ) -> i32 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     let Some(layout) = (unsafe { layout_at(layout) }) else {
         return -3;
     };
+    // SAFETY: the caller passes `rows_arg` null or a RowsArg whose arrays match its counts (# Safety above); rows()
+    // checks null.
     let rows = unsafe { rows(rows_arg) };
     let Some(row) = usize::try_from(row_index).ok().and_then(|i| rows.get(i)) else {
         return -1;
@@ -518,6 +590,8 @@ pub unsafe extern "C" fn bale_core_rail_memory_remember(
         return -2;
     };
     let order: Vec<Id> = rows.iter().map(|r| r.id.clone()).collect();
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, -3, |m| {
             m.remember(&order, &row.id, item, item_index, slot, &layout);
@@ -540,12 +614,18 @@ pub unsafe extern "C" fn bale_core_rail_memory_remember_card(
     layout: *const SlotLayout,
     focused: u8,
 ) -> u8 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     let Some(layout) = (unsafe { layout_at(layout) }) else {
         return 0;
     };
+    // SAFETY: the caller's Utf16 arguments point to `len` readable code units or carry len -1 for null (# Safety
+    // above); text() checks len first.
     let (Some(zone), Some(item)) = (unsafe { text(zone) }, unsafe { text(item) }) else {
         return 0;
     };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, 0, |memory| {
             memory.remember_card(&zone, (item, None), index, slot, &layout, focused != 0);
@@ -567,17 +647,27 @@ pub unsafe extern "C" fn bale_core_rail_memory_resolve_cards(
     out: *mut FocusPosition,
 ) -> u8 {
     let (Some(zone), Some(ids), Some(layout), false) = (
+        // SAFETY: the caller's Utf16 arguments point to `len` readable code units or carry len -1 for null (# Safety
+        // above); text() checks len first.
         unsafe { text(zone) },
+        // SAFETY: the caller passes `ids` null or pointing to a readable value for the length of this call (# Safety);
+        // as_ref() turns null into None.
         unsafe { ids.as_ref() },
+        // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at()
+        // copies it after a null check.
         unsafe { layout_at(layout) },
         out.is_null(),
     ) else {
         return 0;
     };
+    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
+    // for this call; list() reads through slice(), which ignores null.
     let items: Vec<_> = unsafe { list(ids) }
         .into_iter()
         .map(|id| (id, None))
         .collect();
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, 0, |memory| {
             if memory.zone(&zone).is_none() || items.is_empty() {
@@ -596,10 +686,16 @@ pub unsafe extern "C" fn bale_core_rail_memory_observe_rows(
     handle: *mut Mutex<FocusMemory>,
     ids: *const Utf16List,
 ) {
+    // SAFETY: the caller passes `ids` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(ids) = (unsafe { ids.as_ref() }) else {
         return;
     };
+    // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units readable
+    // for this call; list() reads through slice(), which ignores null.
     let ids = unsafe { list(ids) };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |m| m.observe_rows(&ids)) }
 }
 
@@ -612,9 +708,15 @@ pub unsafe extern "C" fn bale_core_rail_memory_resolve_zone(
     handle: *mut Mutex<FocusMemory>,
     ids: *const Utf16List,
 ) -> i32 {
+    // SAFETY: the caller passes `ids` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let ids = unsafe { ids.as_ref() }
+        // SAFETY: the Utf16List came from the caller's argument, which keeps `count` lengths and their code units
+        // readable for this call; list() reads through slice(), which ignores null.
         .map(|ids| unsafe { list(ids) })
         .unwrap_or_default();
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, -1, |m| m.resolve_zone(&ids).unwrap_or(-1)) }
 }
 
@@ -629,14 +731,20 @@ pub unsafe extern "C" fn bale_core_rail_memory_resolve_item(
     layout: *const SlotLayout,
     out: *mut FocusPosition,
 ) -> u8 {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     let (Some(layout), false) = (unsafe { layout_at(layout) }, out.is_null()) else {
         return 0;
     };
+    // SAFETY: the caller passes `rows_arg` null or a RowsArg whose arrays match its counts (# Safety above); rows()
+    // checks null.
     let rows = unsafe { rows(rows_arg) };
     let Some(row) = rows.first() else {
         return 0;
     };
     let items = focus::items(row);
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let position = unsafe {
         with(handle, None, |m| {
             Some(m.resolve_item(&row.id, &items, &layout))
@@ -644,6 +752,8 @@ pub unsafe extern "C" fn bale_core_rail_memory_resolve_item(
     };
     match position {
         Some(position) => {
+            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
+            // writable.
             unsafe { out.write(position) };
             1
         }
@@ -661,10 +771,14 @@ pub unsafe extern "C" fn bale_core_rail_memory_focused_zone(
     output: *mut *mut u8,
     output_len: *mut usize,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let zone = unsafe { with(handle, None, |m| m.focused_zone().cloned()) };
     match zone {
         Some(zone) if !output.is_null() && !output_len.is_null() => {
             let bytes: Vec<u8> = zone.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+            // SAFETY: both out-pointers were checked non-null in the match guard, and the caller guarantees they are
+            // writable.
             unsafe { give(bytes, output, output_len) };
             1
         }
@@ -692,6 +806,8 @@ pub unsafe extern "C" fn bale_core_rail_memory_zones(
     output: *mut *mut u8,
     output_len: *mut usize,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let zones = unsafe {
         with(handle, None, |m| {
             let zones: Vec<ZoneJson> = m
@@ -710,6 +826,8 @@ pub unsafe extern "C" fn bale_core_rail_memory_zones(
     };
     match zones {
         Some(json) if !output.is_null() && !output_len.is_null() => {
+            // SAFETY: both out-pointers were checked non-null in the match guard, and the caller guarantees they are
+            // writable.
             unsafe { give(json, output, output_len) };
             1
         }
@@ -739,6 +857,8 @@ pub unsafe extern "C" fn bale_core_rail_model_create(
     cards: i32,
     explore_all: u8,
 ) -> *mut Mutex<RailModel> {
+    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
+    // it after a null check.
     match unsafe { layout_at(layout) } {
         Some(layout) => create(RailModel::new(layout, cards, explore_all != 0)),
         None => std::ptr::null_mut(),
@@ -749,6 +869,8 @@ pub unsafe extern "C" fn bale_core_rail_model_create(
 /// A handle from `bale_core_rail_model_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_rail_model_destroy(handle: *mut Mutex<RailModel>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -762,6 +884,8 @@ pub unsafe extern "C" fn bale_core_rail_model_state(
     if out.is_null() {
         return 0;
     }
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let state = unsafe {
         with(handle, None, |rail| {
             Some(RailState {
@@ -781,6 +905,8 @@ pub unsafe extern "C" fn bale_core_rail_model_state(
     };
     match state {
         Some(state) => {
+            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
+            // writable.
             unsafe { out.write(state) };
             1
         }
@@ -796,6 +922,8 @@ pub unsafe extern "C" fn bale_core_rail_model_set_count(
     cards: i32,
     explore_all: u8,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |rail| rail.set_count(cards, explore_all != 0)) }
 }
 
@@ -803,6 +931,8 @@ pub unsafe extern "C" fn bale_core_rail_model_set_count(
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_rail_model_x(handle: *mut Mutex<RailModel>, index: i32) -> f64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, f64::NAN, |rail| rail.x(index)) }
 }
 
@@ -814,6 +944,8 @@ pub unsafe extern "C" fn bale_core_rail_model_offset_for(
     index: i32,
     slot: i32,
 ) -> f64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, f64::NAN, |rail| rail.offset_for(index, slot)) }
 }
 
@@ -825,6 +957,8 @@ pub unsafe extern "C" fn bale_core_rail_model_focus_at(
     index: i32,
     slot: i32,
 ) -> f64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, f64::NAN, |rail| rail.focus_at(index, slot)) }
 }
 
@@ -835,6 +969,8 @@ pub unsafe extern "C" fn bale_core_rail_model_focus_index(
     handle: *mut Mutex<RailModel>,
     index: i32,
 ) -> f64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, f64::NAN, |rail| rail.focus_index(index)) }
 }
 
@@ -852,11 +988,14 @@ pub unsafe extern "C" fn bale_core_rail_model_step(
     if index.is_null() || offset.is_null() {
         return 0;
     }
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     match unsafe { with(handle, Step::Edge, |rail| rail.step(direction)) } {
         Step::Moved {
             index: moved,
             offset: to,
         } => {
+            // SAFETY: `index` and `offset` were checked non-null at the top; the caller guarantees they are writable.
             unsafe {
                 index.write(moved);
                 offset.write(to);
@@ -880,6 +1019,8 @@ pub unsafe extern "C" fn bale_core_rail_model_windows(
     if out.is_null() {
         return 0;
     }
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let windows = unsafe {
         with(handle, None, |rail| {
             Some(if offset.is_nan() {
@@ -891,6 +1032,8 @@ pub unsafe extern "C" fn bale_core_rail_model_windows(
     };
     match windows {
         Some(windows) => {
+            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
+            // writable.
             unsafe { out.write(windows) };
             1
         }
@@ -912,6 +1055,8 @@ pub unsafe extern "C" fn bale_core_rail_season_window(
     bounds: *mut i32,
 ) {
     use crate::rail::seasons;
+    // SAFETY: the caller guarantees `count` readable elements at `counts` (# Safety above); slice() returns empty for
+    // null or a non-positive length.
     let counts = unsafe { slice(counts, count) };
     let shown = shown.clamp(0, count.saturating_sub(1).max(0)) as usize;
     let wanted = seasons::wanted(counts.len(), shown);
@@ -942,6 +1087,8 @@ pub unsafe extern "C" fn bale_core_rail_season_cards(
     season: i32,
     bounds: *mut i32,
 ) -> i32 {
+    // SAFETY: the caller guarantees `count` readable elements at `counts` (# Safety above); slice() returns empty for
+    // null or a non-positive length.
     let Some(range) = crate::rail::seasons::cards(unsafe { slice(counts, count) }, season as usize)
     else {
         return 0;
@@ -961,6 +1108,8 @@ pub unsafe extern "C" fn bale_core_rail_season_at(
     count: i32,
     index: i32,
 ) -> i32 {
+    // SAFETY: the caller guarantees `count` readable elements at `counts` (# Safety above); slice() returns empty for
+    // null or a non-positive length.
     crate::rail::seasons::season_at(unsafe { slice(counts, count) }, index)
         .map_or(-1, |season| season as i32)
 }
@@ -985,6 +1134,8 @@ mod tests {
     #[test]
     fn the_model_handle_walks_to_explore_all_and_stops() {
         let layout = SlotLayout::home_poster();
+        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
+        // pointer arguments point to locals that outlive each call.
         unsafe {
             let rail = bale_core_rail_model_create(&layout, 20, 1);
             let mut state = RailState::default();
@@ -1041,6 +1192,8 @@ mod tests {
             content_ids: card_list,
             keys: card_list,
         };
+        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
+        // pointer arguments point to locals that outlive each call.
         unsafe {
             let memory = bale_core_rail_memory_create();
             bale_core_rail_memory_note_input(memory);

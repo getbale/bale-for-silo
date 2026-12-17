@@ -68,6 +68,8 @@ unsafe fn slice_utf16<'a>(ptr: *const u16, len: usize, present: u8) -> Option<&'
     if len == 0 || ptr.is_null() {
         return Some(&[]);
     }
+    // SAFETY: `ptr` is non-null and `len` is non-zero (checked above); the caller guarantees `len` elements at `ptr`
+    // for this call (# Safety).
     Some(unsafe { std::slice::from_raw_parts(ptr, len) })
 }
 
@@ -79,6 +81,8 @@ unsafe fn timeline_ref<'a>(handle: *const MarkerTimeline) -> &'a MarkerTimeline 
     if handle.is_null() {
         &EMPTY_TIMELINE
     } else {
+        // SAFETY: non-null (checked above), and the caller of this unsafe fn guarantees a live timeline that is not
+        // freed while the reference is used.
         unsafe { &*handle }
     }
 }
@@ -153,6 +157,8 @@ pub unsafe extern "C" fn bale_core_marker_timeline_create(
             let slice = if segments_len == 0 || segments.is_null() {
                 &[]
             } else {
+                // SAFETY: `segments` is non-null and `segments_len` is non-zero (checked above); the caller guarantees
+                // `segments_len` elements at `segments` for this call (# Safety).
                 unsafe { std::slice::from_raw_parts(segments, segments_len) }
             };
             Some(
@@ -181,6 +187,8 @@ pub unsafe extern "C" fn bale_core_marker_timeline_create(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_marker_timeline_destroy(handle: *mut MarkerTimeline) {
     if !handle.is_null() {
+        // SAFETY: non-null (checked above) and the caller passes a handle from the matching create call, released
+        // exactly once, so the Box is still owned here.
         let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
             drop(Box::from_raw(handle));
         }));
@@ -192,6 +200,8 @@ pub unsafe extern "C" fn bale_core_marker_timeline_destroy(handle: *mut MarkerTi
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_marker_timeline_is_empty(handle: *const MarkerTimeline) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `handle` null or a live timeline from bale_core_marker_timeline_create (# Safety);
+        // timeline_ref() maps null to the empty timeline.
         u8::from(unsafe { timeline_ref(handle) }.is_empty())
     }))
     .unwrap_or(1)
@@ -208,6 +218,8 @@ pub unsafe extern "C" fn bale_core_marker_timeline_count(
         let Some(kind) = MarkerKind::from_u8(kind) else {
             return 0;
         };
+        // SAFETY: the caller passes `handle` null or a live timeline from bale_core_marker_timeline_create (# Safety);
+        // timeline_ref() maps null to the empty timeline.
         unsafe { timeline_ref(handle) }.count(kind)
     }))
     .unwrap_or(0)
@@ -231,8 +243,12 @@ pub unsafe extern "C" fn bale_core_marker_timeline_ranges(
         if out.is_null() || capacity == 0 {
             return 0;
         }
+        // SAFETY: the caller passes `handle` null or a live timeline from bale_core_marker_timeline_create (# Safety);
+        // timeline_ref() maps null to the empty timeline.
         let ranges = unsafe { timeline_ref(handle) }.ranges(kind);
         let n = ranges.len().min(capacity);
+        // SAFETY: `out` is non-null (checked above) with room for `capacity` ranges (the caller's contract), and n <=
+        // capacity; the source is the timeline's own Vec, so they cannot overlap.
         unsafe { std::ptr::copy_nonoverlapping(ranges.as_ptr(), out, n) };
         n
     }))
@@ -252,10 +268,13 @@ pub unsafe extern "C" fn bale_core_marker_timeline_active(
         let Some(kind) = MarkerKind::from_u8(kind) else {
             return 0;
         };
+        // SAFETY: the caller passes `handle` null or a live timeline from bale_core_marker_timeline_create (# Safety);
+        // timeline_ref() maps null to the empty timeline.
         let Some(range) = unsafe { timeline_ref(handle) }.active(kind, position) else {
             return 0;
         };
         if !out.is_null() {
+            // SAFETY: `out` was checked non-null just above; the caller guarantees it is writable (# Safety).
             unsafe { *out = range };
         }
         1
@@ -276,10 +295,13 @@ pub unsafe extern "C" fn bale_core_marker_timeline_occurrence_at(
         let Some(kind) = MarkerKind::from_u8(kind) else {
             return 0;
         };
+        // SAFETY: the caller passes `handle` null or a live timeline from bale_core_marker_timeline_create (# Safety);
+        // timeline_ref() maps null to the empty timeline.
         let Some(range) = unsafe { timeline_ref(handle) }.occurrence_at(kind, position) else {
             return 0;
         };
         if !out.is_null() {
+            // SAFETY: `out` was checked non-null just above; the caller guarantees it is writable (# Safety).
             unsafe { *out = range };
         }
         1
@@ -295,10 +317,13 @@ pub unsafe extern "C" fn bale_core_marker_timeline_final_credits_start(
     out: *mut f64,
 ) -> u8 {
     catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller passes `handle` null or a live timeline from bale_core_marker_timeline_create (# Safety);
+        // timeline_ref() maps null to the empty timeline.
         let Some(start) = unsafe { timeline_ref(handle) }.final_credits_start() else {
             return 0;
         };
         if !out.is_null() {
+            // SAFETY: `out` was checked non-null just above; the caller guarantees it is writable (# Safety).
             unsafe { *out = start };
         }
         1
@@ -320,6 +345,8 @@ pub extern "C" fn bale_core_intro_prompt_create(
 /// A handle from `bale_core_intro_prompt_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_intro_prompt_destroy(handle: *mut Mutex<IntroSkipPrompt>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -327,6 +354,8 @@ pub unsafe extern "C" fn bale_core_intro_prompt_destroy(handle: *mut Mutex<Intro
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_intro_prompt_reset(handle: *mut Mutex<IntroSkipPrompt>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), IntroSkipPrompt::reset) }
 }
 
@@ -348,6 +377,8 @@ pub unsafe extern "C" fn bale_core_intro_prompt_update(
     now_ms: i64,
     out: *mut IntroPromptTickResult,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let result = unsafe {
         with(handle, IntroPromptTickResult::default(), |prompt| {
             let intro = opt_range(has_intro, intro_start, intro_end);
@@ -364,6 +395,7 @@ pub unsafe extern "C" fn bale_core_intro_prompt_update(
         })
     };
     if !out.is_null() {
+        // SAFETY: `out` was checked non-null just above; the caller guarantees it is writable (# Safety).
         unsafe { *out = result };
     }
 }
@@ -375,6 +407,8 @@ pub unsafe extern "C" fn bale_core_intro_prompt_select(
     handle: *mut Mutex<IntroSkipPrompt>,
     out_target: *mut f64,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, 0, |prompt| match prompt.select() {
             Some(target) => {
@@ -392,6 +426,8 @@ pub unsafe extern "C" fn bale_core_intro_prompt_select(
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_intro_prompt_dismiss(handle: *mut Mutex<IntroSkipPrompt>) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, 0, |prompt| u8::from(prompt.dismiss())) }
 }
 
@@ -409,6 +445,8 @@ pub extern "C" fn bale_core_skip_markers_create(
 /// A handle from `bale_core_skip_markers_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_skip_markers_destroy(handle: *mut Mutex<PlaybackSkipMarkers>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -416,6 +454,8 @@ pub unsafe extern "C" fn bale_core_skip_markers_destroy(handle: *mut Mutex<Playb
 /// A live handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_skip_markers_reset(handle: *mut Mutex<PlaybackSkipMarkers>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), PlaybackSkipMarkers::reset) }
 }
 
@@ -437,6 +477,8 @@ pub unsafe extern "C" fn bale_core_skip_markers_update(
     now_ms: i64,
     out: *mut SkipMarkersTickResult,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let result = unsafe {
         with(handle, SkipMarkersTickResult::default(), |skips| {
             let markers = timeline_ref(timeline);
@@ -456,6 +498,7 @@ pub unsafe extern "C" fn bale_core_skip_markers_update(
         })
     };
     if !out.is_null() {
+        // SAFETY: `out` was checked non-null just above; the caller guarantees it is writable (# Safety).
         unsafe { *out = result };
     }
 }
@@ -473,6 +516,8 @@ pub unsafe extern "C" fn bale_core_skip_markers_select(
     has_file_key: u8,
     out: *mut SkipMarkersTickResult,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let result = unsafe {
         with(handle, SkipMarkersTickResult::default(), |skips| {
             let markers = timeline_ref(timeline);
@@ -482,6 +527,7 @@ pub unsafe extern "C" fn bale_core_skip_markers_select(
         })
     };
     if !out.is_null() {
+        // SAFETY: `out` was checked non-null just above; the caller guarantees it is writable (# Safety).
         unsafe { *out = result };
     }
 }
@@ -492,6 +538,8 @@ pub unsafe extern "C" fn bale_core_skip_markers_select(
 pub unsafe extern "C" fn bale_core_skip_markers_dismiss(
     handle: *mut Mutex<PlaybackSkipMarkers>,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, 0, |skips| u8::from(skips.dismiss())) }
 }
 
@@ -528,6 +576,8 @@ mod tests {
             },
         ];
         let file: Vec<u16> = "file-1".encode_utf16().collect();
+        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
+        // pointer arguments point to locals that outlive each call.
         unsafe {
             let timeline = bale_core_marker_timeline_create(
                 1,

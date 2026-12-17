@@ -100,6 +100,8 @@ pub extern "C" fn bale_core_frames_create(
 #[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_frames_destroy(handle: *mut Mutex<FrameProcessor>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -111,9 +113,13 @@ pub unsafe extern "C" fn bale_core_frames_add_snapshot(
     handle: *mut Mutex<FrameProcessor>,
     snapshot: *const Environment,
 ) {
+    // SAFETY: the caller passes `snapshot` null or pointing to a readable value for the length of this call (# Safety);
+    // as_ref() turns null into None.
     let Some(&snapshot) = (unsafe { snapshot.as_ref() }) else {
         return;
     };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |p| p.add_snapshot(snapshot)) }
 }
 
@@ -126,6 +132,8 @@ pub unsafe extern "C" fn bale_core_frames_snapshot_for(
     now_ms: f64,
     out: *mut Environment,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let snapshot = unsafe { with(handle, None, |p| Some(p.snapshot_for(now_ms))) };
     write(out, snapshot);
 }
@@ -146,6 +154,8 @@ pub unsafe extern "C" fn bale_core_frames_process(
     }
     // SAFETY: the caller guarantees `count` readable records.
     let records = unsafe { std::slice::from_raw_parts(records, count) };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |p| records.iter().for_each(|r| p.process(r))) }
 }
 
@@ -161,6 +171,8 @@ pub unsafe extern "C" fn bale_core_frames_read(
     now_ms: i64,
     out: *mut DeliverySnapshot,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     write(out, unsafe {
         with(handle, None, |p| p.read(position, now_ms))
     })
@@ -175,7 +187,11 @@ pub unsafe extern "C" fn bale_core_frames_describe(
     output: *mut *mut u8,
     output_len: *mut usize,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let text = unsafe { with(handle, String::new(), |p| p.describe_trace()) };
+    // SAFETY: the caller guarantees `output` and `output_len` are writable when non-null (# Safety); give() checks both
+    // for null.
     unsafe { give(text, output, output_len) }
 }
 
@@ -184,6 +200,8 @@ pub unsafe extern "C" fn bale_core_frames_describe(
 #[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_frames_reset_trace(handle: *mut Mutex<FrameProcessor>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), FrameProcessor::reset_trace) }
 }
 
@@ -200,6 +218,8 @@ pub extern "C" fn bale_core_delivery_create(collect_ahead: u8) -> *mut Mutex<Del
 #[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_delivery_destroy(handle: *mut Mutex<DeliveryMeter>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -211,6 +231,8 @@ pub unsafe extern "C" fn bale_core_delivery_set_seeking(
     handle: *mut Mutex<DeliveryMeter>,
     seeking: u8,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |m| m.set_seeking(seeking != 0)) }
 }
 
@@ -219,6 +241,8 @@ pub unsafe extern "C" fn bale_core_delivery_set_seeking(
 #[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_delivery_invalidate(handle: *mut Mutex<DeliveryMeter>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), DeliveryMeter::invalidate_timeline) }
 }
 
@@ -237,6 +261,8 @@ pub unsafe extern "C" fn bale_core_delivery_observe(
     discontinuous: u8,
     now_ms: i64,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, 0, |m| {
             u8::from(m.observe(
@@ -261,6 +287,8 @@ pub unsafe extern "C" fn bale_core_delivery_read(
     now_ms: i64,
     out: *mut DeliverySnapshot,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     write(out, unsafe {
         with(handle, None, |m| m.read(position, now_ms))
     })
@@ -279,6 +307,8 @@ pub extern "C" fn bale_core_trace_create() -> *mut Mutex<LateFrameTrace> {
 #[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_trace_destroy(handle: *mut Mutex<LateFrameTrace>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -295,9 +325,13 @@ pub unsafe extern "C" fn bale_core_trace_sample(
     late: u8,
     environment: *const Environment,
 ) {
+    // SAFETY: the caller passes `environment` null or pointing to a readable value for the length of this call (#
+    // Safety); as_ref() turns null into None.
     let Some(&environment) = (unsafe { environment.as_ref() }) else {
         return;
     };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe {
         with(handle, (), |t| {
             t.sample(
@@ -317,6 +351,8 @@ pub unsafe extern "C" fn bale_core_trace_sample(
 #[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_trace_reset(handle: *mut Mutex<LateFrameTrace>) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), LateFrameTrace::reset) }
 }
 
@@ -329,7 +365,11 @@ pub unsafe extern "C" fn bale_core_trace_describe(
     output: *mut *mut u8,
     output_len: *mut usize,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let text = unsafe { with(handle, String::new(), |t| t.describe()) };
+    // SAFETY: the caller guarantees `output` and `output_len` are writable when non-null (# Safety); give() checks both
+    // for null.
     unsafe { give(text, output, output_len) }
 }
 
@@ -344,6 +384,8 @@ pub extern "C" fn bale_core_throughput_create() -> *mut Mutex<ThroughputMeter> {
 /// A handle from `bale_core_throughput_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_throughput_destroy(handle: *mut Mutex<ThroughputMeter>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -357,6 +399,8 @@ pub unsafe extern "C" fn bale_core_throughput_sample(
     bytes: i64,
     ticks: i64,
 ) -> i64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, NONE, |m| m.sample(bytes, ticks).unwrap_or(NONE)) }
 }
 
@@ -379,6 +423,8 @@ pub extern "C" fn bale_core_speed_create(
 /// A handle from `bale_core_speed_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_speed_destroy(handle: *mut Mutex<SpeedMeter>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -390,6 +436,8 @@ pub unsafe extern "C" fn bale_core_speed_add(
     elapsed_ms: i64,
     bytes: i64,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |m| m.add(elapsed_ms, bytes)) }
 }
 
@@ -402,6 +450,8 @@ pub unsafe extern "C" fn bale_core_speed_stop_at(
     handle: *mut Mutex<SpeedMeter>,
     now_ms: i64,
 ) -> i64 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, NONE, |m| m.stop_at(now_ms).unwrap_or(NONE)) }
 }
 
@@ -419,6 +469,8 @@ pub unsafe extern "C" fn bale_core_speed_result(
     out: *mut SpeedResult,
 ) -> u8 {
     let ended = (has_ended != 0).then_some(ended_ms);
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     write(out, unsafe {
         with(handle, None, |m| m.result(stop_ms, ended))
     })
@@ -434,8 +486,12 @@ pub unsafe extern "C" fn bale_core_speed_window_kbps(
     output: *mut *mut u8,
     output_len: *mut usize,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let windows = unsafe { with(handle, Vec::new(), |m| m.window_kbps()) };
     let text = serde_json::to_string(&windows).unwrap_or_else(|_| "[]".to_owned());
+    // SAFETY: the caller guarantees `output` and `output_len` are writable when non-null (# Safety); give() checks both
+    // for null.
     unsafe { give(text, output, output_len) }
 }
 
@@ -450,6 +506,8 @@ pub extern "C" fn bale_core_smoothness_create() -> *mut Mutex<SmoothnessMeter> {
 /// A handle from `bale_core_smoothness_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_smoothness_destroy(handle: *mut Mutex<SmoothnessMeter>) {
+    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
+    // destroy() ignores null.
     unsafe { destroy(handle) }
 }
 
@@ -461,6 +519,8 @@ pub unsafe extern "C" fn bale_core_smoothness_begin_mount(
     seconds: f64,
     out_stall: *mut NativePlaybackStall,
 ) -> u8 {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let closed = unsafe { with(handle, None, |m| m.begin_mount(seconds)) };
     write(out_stall, closed)
 }
@@ -478,6 +538,8 @@ pub unsafe extern "C" fn bale_core_smoothness_observe(
     let Some(event) = SmoothnessEvent::from_i32(kind) else {
         return 0;
     };
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let closed = unsafe { with(handle, None, |m| m.observe(event, seconds, network != 0)) };
     write(out_stall, closed)
 }
@@ -489,6 +551,8 @@ pub unsafe extern "C" fn bale_core_smoothness_observe_dropped(
     handle: *mut Mutex<SmoothnessMeter>,
     dropped: u64,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |m| m.observe_dropped(dropped)) }
 }
 
@@ -499,6 +563,8 @@ pub unsafe extern "C" fn bale_core_smoothness_observe_position(
     handle: *mut Mutex<SmoothnessMeter>,
     position: f64,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |m| m.observe_position(position)) }
 }
 
@@ -509,6 +575,8 @@ pub unsafe extern "C" fn bale_core_smoothness_note_network_wait(
     handle: *mut Mutex<SmoothnessMeter>,
     network: u8,
 ) {
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     unsafe { with(handle, (), |m| m.note_network_wait(network != 0)) }
 }
 
@@ -523,6 +591,8 @@ pub unsafe extern "C" fn bale_core_smoothness_read(
     out: *mut NativeSmoothnessSnapshot,
 ) -> u8 {
     let fps = (has_fps != 0).then_some(frames_per_second);
+    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
+    // with() turns null into the fallback and locks the handle's Mutex.
     let snapshot = unsafe { with(handle, None, |m| Some(m.read(seconds, fps))) };
     write(out, snapshot)
 }
