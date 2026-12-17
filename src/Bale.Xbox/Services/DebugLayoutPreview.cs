@@ -113,10 +113,6 @@ internal static class DebugLayoutPreview
 
                 OverrideInset("SkylineAuthLayoutInset", new Thickness(auth, 30, auth, 30),
                     typeof(Grid), FrameworkElement.MarginProperty, "SkylineAuthLayoutStyle");
-                Override("SkylineSearchResultsPadding", new Thickness(content, 2, content - 20, 40));
-                Override("SkylineSearchPeopleSectionMargin", new Thickness(-content, 12, 20 - content, 0));
-                OverrideInset("SkylineSearchPeopleRailInset", new Thickness(content, 6, content, 6),
-                    typeof(ListView), RailLayout.ContentInsetProperty, "SkylineSearchPeopleRailStyle");
                 OverrideInset("SkylineDetailHeaderInset", new Thickness(detail, 0, detail, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineDetailRailHeaderLayoutStyle");
                 Override("SkylineDetailHeroInset", new Thickness(detail, 58, detail, 0));

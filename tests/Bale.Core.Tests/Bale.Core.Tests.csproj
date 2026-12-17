@@ -287,7 +287,6 @@
     <None Include="../../src/Bale.Xbox/ServerListPage.xaml" Link="ServerListPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ProfilesPage.xaml" Link="ProfilesPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/DetailPage.xaml" Link="DetailPage.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/SearchPage.xaml" Link="SearchPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ProfileEditorPage.xaml" Link="ProfileEditorPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/ConnectionDialog.xaml" Link="ConnectionDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ChangeAccountPage.xaml" Link="ChangeAccountPage.xaml" CopyToOutputDirectory="PreserveNewest" />

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     Background="{StaticResource SkylinePageBackground}">
-  <!-- Debug-server builds only (Bale.Xbox.csproj). As SearchPage, under the shell's top bar: Rust draws the filters,
+  <!-- Under the shell's top bar: Rust draws the filters,
        the count, the People rail and the results in Host and moves its own focus; Host speaks for it. Rust also draws the
        text field (RustTextFields) where QueryBox sits, on the slot it leaves on the search line (RustSearchItems.HeaderJson's
        field); QueryBox stays as its invisible twin. The Clear button stays XAML. -->

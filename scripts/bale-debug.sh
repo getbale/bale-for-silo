@@ -81,7 +81,7 @@
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [on|off|stats] Home, a library's Recommended and For You drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-search [on|off|stats]  the top bar's Search drawn by native/bale-ui around a XAML text field (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (drawn by native/bale-ui around a XAML text field; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [on|off|stats]  the Calendar's header and day grid drawn by native/bale-ui; picker, filter menu, data and every action stay C# (kept across starts, on by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid and landing page open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
 #   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path
@@ -936,15 +936,11 @@ case "${1:-}" in
     fi
     ;;
   rust-search)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-search [on|off|stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-search [stats]' >&2
       exit 2
     fi
-    if [[ "${2-stats}" == stats ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/rust-search"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-search?mode=$2"
-    fi
+    curl --fail-with-body -sS --max-time 5 "$BASE/rust-search"
     ;;
   rust-calendar)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then

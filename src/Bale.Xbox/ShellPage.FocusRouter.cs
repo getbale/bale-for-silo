@@ -17,7 +17,7 @@ public sealed partial class ShellPage
         if (ContentFrame.Content is BrowsePage browse) browse.NoteHomeFocusInput();
     }
 
-    internal bool RoutesLandingFocus => ContentFrame.Content is BrowsePage or CalendarPage or SearchPage;
+    internal bool RoutesLandingFocus => ContentFrame.Content is BrowsePage or CalendarPage;
 
     internal bool RoutesGridFocus => ContentFrame.Content is CatalogGridPage
         or RustGridPage or RustLandingPage or RustSearchPage
@@ -46,7 +46,6 @@ public sealed partial class ShellPage
     {
         var browse = ContentFrame.Content as BrowsePage;
         var calendar = ContentFrame.Content as CalendarPage;
-        var search = ContentFrame.Content as SearchPage;
         // The Rust Calendar header (rust-calendar) takes its own keys; it hands focus back through CalendarPage.
         if (calendar?.RustOwnsFocus(source) == true) return null;
         // The Rust Requests page (rust-requests) likewise.
@@ -58,7 +57,7 @@ public sealed partial class ShellPage
         if (RustShellOwnsKeys(source)) return null;
         var topBar = ShellRouterBar();
 
-        var overlay = browse?.RouterCardOverlay ?? calendar?.RouterCardOverlay ?? search?.RouterCardOverlay;
+        var overlay = browse?.RouterCardOverlay ?? calendar?.RouterCardOverlay;
         var captures = true;
         if (overlay is null) (overlay, captures) = RouterShellOverlay(source);
 
@@ -83,13 +82,6 @@ public sealed partial class ShellPage
             cancelPendingFocus = calendar.RouterCancelPendingFocus;
             if (input.Key == FocusInput.Back) cancelPendingFocus();
         }
-        else if (search is not null)
-        {
-            // The query box's caret owns Left/Right until Right reaches the end of the text.
-            if (overlay is null && search.RouterLeavesToTextBox(source, input)) return null;
-            (map, bindings) = search.RouterMap(topBar, source);
-            cancelPendingFocus = search.RouterCancelPendingFocus;
-        }
         else return null;
 
         // The bar's menus open from the shell model's keys, never from a page's focus map.
@@ -106,9 +98,8 @@ public sealed partial class ShellPage
             Select(HomeTab);
             FocusHomeTab();
         }
-        // Calendar and Search also consume directions while focus is on a non-item inside their content.
-        return result ?? ((calendar is not null && IsWithin(source, calendar)) || (search is not null && IsWithin(source, search))
-            ? new FocusRoute(FocusRouteKind.Stop) : null);
+        // Calendar also consumes directions while focus is on a non-item inside its content.
+        return result ?? (calendar is not null && IsWithin(source, calendar) ? new FocusRoute(FocusRouteKind.Stop) : null);
     }
 
     /// <summary>The shell's own dialogs over a page (its menus take keys through the shell model, not the router).</summary>

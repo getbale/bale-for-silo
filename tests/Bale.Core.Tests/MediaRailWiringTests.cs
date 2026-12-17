@@ -16,7 +16,6 @@ public sealed class MediaRailWiringTests
     [InlineData("DetailPage", "SkylineDetailExtraRailStyle", "ItemTemplate", "TrailerTemplate")]
     [InlineData("DetailPage", "SkylineDetailRelatedRailStyle", "ItemTemplateSelector", "SkylineBrowseTileTemplates")]
     [InlineData("DetailPage", "SkylineDetailRelatedRailStyle", "ItemTemplate", "SkylineMediaCardTemplate")]
-    [InlineData("SearchPage", "SkylineSearchPeopleRailStyle", "ItemTemplate", "PersonTemplate")]
     [InlineData("RequestsPage", "SkylineRequestRailStyle", "ItemTemplate", "SkylineRequestCardTemplate")]
     [InlineData("RequestDetailPage", "SkylineRequestDetailRailStyle", "ItemTemplate", "SkylineRequestCardTemplate")]
     public void CardsUseTheSharedRailWithTheCorrectTemplate(string page, string style, string property, string template)

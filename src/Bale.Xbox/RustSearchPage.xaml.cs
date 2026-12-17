@@ -16,8 +16,8 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// Search drawn by native/bale-ui (ui-pages.md B.2 item 5), for the debug switch `rust-search` (docs/debug-tools.md);
-/// SearchPage otherwise. The same query, filters, people and results as SearchPage (SearchResults, SearchFocus): this
+/// Search drawn by native/bale-ui (ui-pages.md B.2 item 5); a failed open shows the error state (RustPageFailure,
+/// behavior-spec ST-6). The query, filters, people and results come from SearchResults and SearchFocus: this
 /// page searches and pages and fetches artwork, Rust draws the filters, the count, the People rail and the results and
 /// moves focus among them. Rust also draws and edits the text field (RustTextFields; QueryBox stays as its invisible
 /// twin and keeps the query); the Clear button stays XAML, beside it.

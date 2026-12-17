@@ -28,8 +28,6 @@ internal static class RailSlotTokens
                 ["SkylineHomeLandscapeHeight"] = landscape.CardHeight,
                 ["SkylinePersonPagePadding"] = GridPadding(24, 36),
                 ["SkylineCatalogPagePadding"] = GridPadding(30, 40),
-                ["SkylineSearchResultsPadding"] = GridPadding(2, 40),
-                ["SkylineSearchPeopleSectionMargin"] = new Thickness(-grid.SideInset, 12, -grid.TrailingInset, 0),
             };
 
             resources.MergedDictionaries.Add(overlay);

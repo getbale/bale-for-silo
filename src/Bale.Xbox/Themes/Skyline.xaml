@@ -141,10 +141,6 @@
   <Thickness x:Key="SkylineRequestDetailRailInset">48,0,48,0</Thickness>
   <Thickness x:Key="SkylineAuthLayoutInset">48,30,48,30</Thickness>
   <Thickness x:Key="SkylineLibraryRefillWarningInset">48,16,48,16</Thickness>
-  <!-- Search’s final container contributes the 20 epx column gap; the People section cancels both grid paddings. -->
-  <Thickness x:Key="SkylineSearchResultsPadding">58,2,38,40</Thickness>
-  <Thickness x:Key="SkylineSearchPeopleRailInset">48,6,48,6</Thickness>
-  <Thickness x:Key="SkylineSearchPeopleSectionMargin">-58,12,-38,0</Thickness>
   <Thickness x:Key="SkylineDialogInset">24,21,24,21</Thickness>
   <Thickness x:Key="SkylinePickerHeaderInset">18,16,14,12</Thickness>
   <CornerRadius x:Key="SkylineCardRadius">6</CornerRadius>
@@ -576,10 +572,6 @@
       </Style></Setter.Value>
     </Setter>
   </Style>
-  <!-- SearchView.swift:259-263 uses the Cast preset within Search's results column. -->
-  <Style x:Key="SkylineSearchPeopleRailStyle" TargetType="ListView" BasedOn="{StaticResource SkylineDetailCastRailStyle}">
-    <Setter Property="services:RailLayout.ContentInset" Value="{StaticResource SkylineSearchPeopleRailInset}" />
-  </Style>
 
   <Style x:Key="SkylineGridItemStyle" TargetType="GridViewItem">
     <Setter Property="Padding" Value="0" />
@@ -721,51 +713,6 @@
     </Setter>
   </Style>
 
-  <Style x:Key="SkylineSearchStatusStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="13.8" />
-    <Setter Property="LineHeight" Value="18.9" />
-    <Setter Property="MinHeight" Value="18.9" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="Foreground" Value="#9EFFFFFF" />
-  </Style>
-  <!-- TvSearchScreen.kt SearchFeedbackMessage / TvCatalogGrid.kt: 20dp row gap + 16dp
-       empty-item padding (the status already has the header's 8dp bottom gap), 14dp icon gap. -->
-  <Style x:Key="SkylineSearchFeedbackStyle" TargetType="Grid">
-    <Setter Property="Margin" Value="0,36,0,16" />
-    <Setter Property="VerticalAlignment" Value="Top" />
-  </Style>
-  <Style x:Key="SkylineSearchFeedbackContentStyle" TargetType="StackPanel">
-    <Setter Property="Spacing" Value="4" />
-  </Style>
-  <!-- TvSearchScreen.kt: Icons.Filled.Search at 28dp, white 34%, with a 2dp top inset. -->
-  <Style x:Key="SkylineSearchFeedbackIconStyle" TargetType="Viewbox">
-    <Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" />
-    <Setter Property="Margin" Value="0,2,14,0" />
-    <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Top" />
-  </Style>
-  <Style x:Key="SkylineSearchFeedbackIconPathStyle" TargetType="Path">
-    <Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" />
-    <Setter Property="Fill" Value="#57FFFFFF" />
-  </Style>
-  <!-- TvSearchScreen.kt uses Type.kt titleLarge 22/28sp and bodyMedium 18/24sp.
-       These are already mapped by TvUiFontScale (0.86): do not shrink them a second time. -->
-  <Style x:Key="SkylineSearchFeedbackTitleStyle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="FontSize" Value="18.9" />
-    <Setter Property="LineHeight" Value="24.1" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-  </Style>
-  <Style x:Key="SkylineSearchFeedbackBodyStyle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="FontSize" Value="15.5" />
-    <Setter Property="LineHeight" Value="20.6" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="Foreground" Value="#9EFFFFFF" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-  </Style>
   <!-- TvSearchScreen.kt: TV Material Button, 24/10dp padding, Type.kt labelLarge 18/22sp.
        ButtonDefaults.kt: minimum height 40dp, surfaceVariant/onSurface at 80%, no border,
        onSurface/inverseOnSurface on focus and 1.1 scale; not SkylineButtonStyle's glass button. -->
@@ -921,12 +868,6 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
   <Style x:Key="SkylineDetailCastCardNameStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDetailCastNameStyle}" />
-  <!-- TvSearchPeopleRow.kt reuses TvCastCrewSection.kt's two-line name. Share its fixed
-       two-line height so single- and two-line search names keep every card aligned. -->
-  <Style x:Key="SkylineSearchPersonNameStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDetailCastNameStyle}">
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
-    <Setter Property="Opacity" Value="0.88" />
-  </Style>
   <Style x:Key="SkylineDetailCastRoleStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDetailCastNameStyle}">
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="Foreground" Value="#B3FFFFFF" />

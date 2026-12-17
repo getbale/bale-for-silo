@@ -26,7 +26,7 @@ internal sealed partial class DebugServer
 
     private const string RustPersonUsage = "usage: GET /rust-person or POST /rust-person?mode={on|off}\n";
 
-    private const string RustSearchUsage = "usage: GET /rust-search or POST /rust-search?mode={on|off}\n";
+    private const string RustSearchUsage = "usage: GET /rust-search\n";
 
     private const string RustSettingsUsage = "usage: GET /rust-settings or POST /rust-settings?mode={on|off}\n";
 
@@ -175,7 +175,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustSearchStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-search: " + (RustSearchSwitch.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-search: the top bar's Search is RustSearchPage (the only Search page)\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustPersonStatsAsync()

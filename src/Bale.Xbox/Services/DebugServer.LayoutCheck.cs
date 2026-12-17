@@ -71,8 +71,6 @@ internal sealed partial class DebugServer
         {
             case CatalogGridPage catalog:
                 return GridLayoutCheck(requested, forced, catalog.DebugGrid, catalog.DebugGridTitle, catalog.DebugEmptyMessage, tolerance);
-            case SearchPage search:
-                return GridLayoutCheck(requested, forced, search.DebugGrid, null, search.DebugEmptyMessage, tolerance);
             case BrowsePage browse:
                 if (forced is LayoutCheckPage.DetailMovie or LayoutCheckPage.DetailSeries)
                     return ("409 Conflict", $"page={requested}, but the app shows a landing (BrowsePage)\n");
@@ -89,7 +87,7 @@ internal sealed partial class DebugServer
                     return ("409 Conflict", $"page={requested}, but this Detail page is {Check.PageName(parts.Page)}\n");
                 break;
             default:
-                return ("409 Conflict", $"layout-check covers landings, Detail, Catalog grids and Search; the app shows {page?.GetType().Name ?? "none"}\n");
+                return ("409 Conflict", $"layout-check covers landings, Detail and Catalog grids; the app shows {page?.GetType().Name ?? "none"}\n");
         }
 
         if (parts is null) return ("409 Conflict", "the page has no first row yet; run wait loaded and try again\n");

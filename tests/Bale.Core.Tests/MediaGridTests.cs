@@ -29,14 +29,12 @@ public sealed class MediaGridTests
     {
         { "CatalogGridPage", "Cards", "SkylineCatalogPagePadding", "Posters" },
         { "PersonPage", "Works", "SkylinePersonPagePadding", "Posters" },
-        { "SearchPage", "Results", "SkylineSearchResultsPadding", "Search" },
     };
 
     [Theory]
     [InlineData("SkylinePersonPagePadding", "Posters", 6, 144, 124, 186)]
     [InlineData("SkylineCatalogPagePadding", "Posters", 6, 144, 124, 186)]
     [InlineData("SkylineCatalogPagePadding", "Catalog", 8, 108, 88, 132)]
-    [InlineData("SkylineSearchResultsPadding", "Search", 6, 144, 124, 186)]
     public void EveryGridSharesTheRailFrameAndFitsItsFocus(string paddingKey, string preset,
         int columns, double pitch, double width, double height)
     {

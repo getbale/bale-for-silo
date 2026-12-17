@@ -192,15 +192,4 @@ public sealed class SearchFocusMapTests
         Assert.Null(grid.BackZone);
         Assert.Equal(FocusRouteKind.Pop, Key(grid, "cards", 3, FocusInput.Back).Kind);
     }
-
-    // The page has no hand-written direction handlers left: the router owns them (caret pass-through aside).
-    [Fact]
-    public void SearchPageHasNoDirectionKeyHandlers()
-    {
-        static string Source(string path) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", path));
-        Assert.DoesNotContain("PreviewKeyDown", Source("SearchPage.xaml.cs"));
-        Assert.DoesNotContain("PreviewKeyDown", Source("SearchPage.FocusRouter.cs"));
-        Assert.DoesNotContain("UpFromTop", Source("SearchPage.xaml.cs"));
-        Assert.Contains("search.RouterLeavesToTextBox(source, input)", Source("ShellPage.FocusRouter.cs"));
-    }
 }
