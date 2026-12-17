@@ -16,8 +16,8 @@ namespace Bale.Xbox;
 /// <summary>
 /// The debug switch `rust-profiles` (RustProfilesSwitch): native/bale-ui draws Who's watching and Manage profiles (the
 /// title, the account line, the pictures with their names, the inline error and the buttons) in a host over the
-/// picker; the XAML picker stays built, invisible, and keeps every action. Loading, the full-screen error, the PIN pad
-/// and the dialogs stay XAML, over the Rust page.
+/// picker; the XAML picker stays built, invisible, and keeps every action. The full-screen error uses the shared Rust
+/// error state. The loading screen, PIN pad host and dialog hosts live above the picker.
 /// </summary>
 public sealed partial class ProfilesPage
 {

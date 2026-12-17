@@ -204,10 +204,14 @@ internal sealed partial class DebugServer
             var open = RustPanel.Current is { IsOpen: true } ? "\nPanel: " + RustPanel.Stats() : string.Empty;
             return failure + open;
         });
-        var overlays = await OnFfmpegUiAsync(() => ExitNotice.DebugRustToast + (CurrentPage(out _) switch
+        var overlays = await OnFfmpegUiAsync(() => ExitNotice.DebugRustToast
+            + Controls.CardActionMenu.ActiveStatus?.DebugRustStatus + (CurrentPage(out _) switch
         {
             RequestsPage requests => requests.DebugRustToast,
-            PlayerPage player => player.DebugRustNotices,
+            PlayerPage player => player.DebugRustNotices + player.DebugRustError,
+            ProfilesPage profiles => profiles.DebugRustError,
+            ChangeAccountPage account => account.DebugRustError,
+            MainPage main => main.DebugRustPairingStatus,
             _ => string.Empty,
         }));
         return ("200 OK", stats + panelLine + overlays + "\nApp memory: " + memory

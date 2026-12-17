@@ -269,13 +269,9 @@
       </Grid>
       </ScrollViewer>
     </Border>
-    <!-- StatusViews.kt TvErrorScreen: keep the shared 24dp arrangement around its 8dp spacer. -->
-    <Grid x:Name="ErrorPanel" Style="{StaticResource SkylineProfileErrorScreenStyle}" Visibility="Collapsed">
-      <StackPanel Style="{StaticResource SkylineProfileErrorContentStyle}">
-        <TextBlock x:Name="ErrorText" Style="{StaticResource SkylineProfileErrorMessageStyle}" />
-        <Border Height="{StaticResource SkylineProfileErrorSpacer}" />
-        <Button x:Name="RetryButton" Content="Retry" Click="OnRetryClick" Style="{StaticResource SkylineProfileRetryStyle}" />
-      </StackPanel>
+    <Grid x:Name="ErrorPanel" Visibility="Collapsed">
+      <TextBlock x:Name="ErrorText" Style="{StaticResource SkylineHomeStateTitleStyle}" />
+      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeStateActionStyle}" Click="OnRetryClick" />
     </Grid>
     <!-- Options (TvPlayerHud.kt): a top-centre card over the picture, tabs that follow focus. Info shows what is
          playing and how; Stats the playback readout; Video holds the automation rows (auto-play); Audio and Subtitles list the

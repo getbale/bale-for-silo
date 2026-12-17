@@ -123,6 +123,31 @@ impl Surface {
         })
     }
 
+    pub fn set_error(
+        &mut self,
+        window: (f32, f32),
+        message: &str,
+        retry: &str,
+        focused: bool,
+    ) -> Result<()> {
+        let layout = crate::layout::Layout::new(crate::layout::XBOX);
+        let scale = crate::layout::scale_for(window, &crate::layout::XBOX);
+        self.part.reset()?;
+        self.part.drawn = super::grid::draw_error(
+            &self.gfx,
+            &self.part.container.Children()?,
+            (
+                window.0,
+                ((window.1 - (layout.heading.line * scale).round()) / 2.0).round(),
+            ),
+            (&layout, scale),
+            message,
+            focused.then_some(0),
+            [retry],
+        )?;
+        Ok(())
+    }
+
     pub fn set(&mut self, scale: f32, pieces: Vec<Piece>) -> Result<()> {
         if self.scale != scale {
             self.part.reset()?;

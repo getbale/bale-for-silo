@@ -22,7 +22,7 @@ use windows_numerics::Vector2;
 
 use super::card::CardView;
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, Shade, point};
-use super::grid::{Sweep, centre, message_line, pill};
+use super::grid::{Sweep, centre, draw_error, message_line, pill};
 use super::motion::Motion;
 use super::pictures::{Fit, Loader, Pixels, UploadBudget};
 use super::rows::{Fading, RowView};
@@ -1048,19 +1048,15 @@ impl LandingView {
                 }
             }
             State::Error { message, button } => {
-                let heading = message_line(gfx, &layout, scale, message, true)?;
-                let y = ((height - px(layout.heading.line)) / 2.0).round();
-                centre(&heading, width, y)?;
-                children.InsertAtTop(&heading.visual)?;
-                scene._overlay.push(heading);
-                let (pill, label) = pill(gfx, &layout, scale, button, focused)?;
-                let size = pill.Size()?;
-                pill.SetOffset(point(
-                    ((width - size.X) / 2.0).round(),
-                    y + px(layout.heading.line + layout.gap_m),
-                ))?;
-                children.InsertAtTop(&pill)?;
-                scene._overlay.push(label);
+                scene._overlay = draw_error(
+                    gfx,
+                    &children,
+                    (width, ((height - px(layout.heading.line)) / 2.0).round()),
+                    (&layout, scale),
+                    message,
+                    focused.then_some(0),
+                    [button.as_str()],
+                )?;
             }
         }
         Ok(())

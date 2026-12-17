@@ -15,13 +15,27 @@ namespace Bale.Xbox;
 /// <summary>
 /// The debug switch `rust-settings` (RustSettingsSwitch) on Change account (slice 5b): native/bale-ui draws the title, the
 /// server pills and the shown server's account rows as Settings' page in its accounts mode; the XAML columns stay built,
-/// invisible, and keep every action. The error line and the leave dialog stay XAML.
+/// invisible, and keep every action. The error line stays in XAML for its assertive live announcement.
 /// </summary>
 public sealed partial class ChangeAccountPage
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
+    private RustSurface? _rustError;
+
+#if DEBUG_SERVER
+    internal string DebugRustError => RustSurface.DebugLine("error", _rustError, ErrorText.Text);
+
+    internal void DebugShowAccountError() => ShowAccountError();
+#endif
+
+    private void ShowAccountError()
+    {
+        ErrorText.Visibility = Visibility.Visible;
+        if (_rust is { IsOpen: true })
+            (_rustError ??= new RustSurface(ErrorText, before: LeavePromptHost)).Show();
+    }
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -81,10 +95,12 @@ public sealed partial class ChangeAccountPage
             Application.Current.Resuming += OnRustResuming;
         }
         SendRust();
+        if (ErrorText.Visibility == Visibility.Visible) ShowAccountError();
     }
 
     private void CloseRust()
     {
+        _rustError?.Dispose();
         if (_rustHost is null) return;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;

@@ -16,7 +16,7 @@ use windows_numerics::Vector2;
 
 use super::card::{CardView, Rings};
 use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
-use super::grid::{Sweep, centre, message_line, pill};
+use super::grid::{Sweep, draw_error};
 use super::landing::{Hero, Mark, Part, backdrop_layers, hero_items, hero_text, title};
 use super::motion::Motion;
 use super::pictures::{Fit, Loader, Pixels, UploadBudget};
@@ -1022,19 +1022,15 @@ impl DetailView {
                 scene.sweep = Some(sweep.clock);
             }
             State::Error { message, button } => {
-                let heading = message_line(gfx, &layout, scale, message, true)?;
-                let y = ((height - px(layout.heading.line)) / 2.0).round();
-                centre(&heading, width, y)?;
-                children.InsertAtTop(&heading.visual)?;
-                scene._overlay.push(heading);
-                let (pill, label) = pill(gfx, &layout, scale, button, self.active)?;
-                let size = pill.Size()?;
-                pill.SetOffset(point(
-                    ((width - size.X) / 2.0).round(),
-                    y + px(layout.heading.line + layout.gap_m),
-                ))?;
-                children.InsertAtTop(&pill)?;
-                scene._overlay.push(label);
+                scene._overlay = draw_error(
+                    gfx,
+                    &children,
+                    (width, ((height - px(layout.heading.line)) / 2.0).round()),
+                    (&layout, scale),
+                    message,
+                    self.active.then_some(0),
+                    [button.as_str()],
+                )?;
             }
         }
         Ok(())

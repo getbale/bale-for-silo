@@ -1567,23 +1567,16 @@ impl GridView {
                 }
             }
             State::Error { message } => {
-                let heading = message_line(gfx, &layout, scale, message, true)?;
-                let y = centred(px(layout.heading.line));
-                centre(&heading, width, y)?;
-                children.InsertAtTop(&heading.visual)?;
-                scene._overlay.push(heading);
-                // Retry one M under the message; a second action (Clear filters) one S under Retry.
                 let button = (self.active && !self.grid.in_header()).then(|| self.grid.button());
-                let mut top = y + px(layout.heading.line + layout.gap_m);
-                let labels = std::iter::once("Retry").chain(self.action.as_deref());
-                for (index, text) in labels.enumerate() {
-                    let (pill, label) = pill(gfx, &layout, scale, text, button == Some(index))?;
-                    let size = pill.Size()?;
-                    pill.SetOffset(point(((width - size.X) / 2.0).round(), top))?;
-                    top += size.Y + px(layout.gap_s);
-                    children.InsertAtTop(&pill)?;
-                    scene._overlay.push(label);
-                }
+                scene._overlay = draw_error(
+                    gfx,
+                    &children,
+                    (width, centred(px(layout.heading.line))),
+                    (&layout, scale),
+                    message,
+                    button,
+                    std::iter::once("Retry").chain(self.action.as_deref()),
+                )?;
             }
         }
         Ok(())
@@ -2236,6 +2229,33 @@ fn person_header(
         x += size.X + px(layout.gap_s);
     }
     Ok(())
+}
+
+/// The B.2 error state: the heading centred independently of the actions below it.
+pub(super) fn draw_error<'a>(
+    gfx: &Graphics,
+    children: &windows::UI::Composition::VisualCollection,
+    (width, y): (f32, f32),
+    (layout, scale): (&Layout, f32),
+    message: &str,
+    focused: Option<usize>,
+    labels: impl IntoIterator<Item = &'a str>,
+) -> Result<Vec<Drawn>> {
+    let px = |epx: f32| (epx * scale).round();
+    let heading = message_line(gfx, layout, scale, message, true)?;
+    centre(&heading, width, y)?;
+    children.InsertAtTop(&heading.visual)?;
+    let mut drawn = vec![heading];
+    let mut top = y + px(layout.heading.line + layout.gap_m);
+    for (index, text) in labels.into_iter().enumerate() {
+        let (button, label) = pill(gfx, layout, scale, text, focused == Some(index))?;
+        let size = button.Size()?;
+        button.SetOffset(point(((width - size.X) / 2.0).round(), top))?;
+        top += size.Y + px(layout.gap_s);
+        children.InsertAtTop(&button)?;
+        drawn.push(label);
+    }
+    Ok(drawn)
 }
 
 /// A heading (semibold, primary) or hint (caption, quaternary) line of a centred message.

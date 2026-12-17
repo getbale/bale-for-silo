@@ -19,12 +19,19 @@ public sealed partial class CardActionMenu : UserControl
 {
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private OverlayMenuPanel? _activeV2Menu;
+    private RustSurface? _rustStatus;
+
+#if DEBUG_SERVER
+    internal static CardActionMenu? ActiveStatus { get; private set; }
+
+    internal string DebugRustStatus => RustSurface.DebugLine("card_status", _rustStatus, StatusText.Text);
+#endif
 
     public CardActionMenu()
     {
         InitializeComponent();
         _statusTimer.Tick += (_, _) => ClearStatus();
-        Unloaded += (_, _) => _statusTimer.Stop();
+        Unloaded += (_, _) => ClearStatus();
     }
 
     public event Action<CardAction>? Chosen;
@@ -69,6 +76,11 @@ public sealed partial class CardActionMenu : UserControl
     {
         StatusText.Text = message;
         StatusPanel.Visibility = Visibility.Visible;
+        if (RustUi.Current is { IsOpen: true })
+            (_rustStatus ??= new RustSurface(StatusPanel)).Show();
+#if DEBUG_SERVER
+        ActiveStatus = this;
+#endif
         _statusTimer.Stop();
         _statusTimer.Start();
     }
@@ -77,6 +89,10 @@ public sealed partial class CardActionMenu : UserControl
     {
         _statusTimer.Stop();
         StatusPanel.Visibility = Visibility.Collapsed;
+        _rustStatus?.Dispose();
+#if DEBUG_SERVER
+        if (ReferenceEquals(ActiveStatus, this)) ActiveStatus = null;
+#endif
     }
 
     public void HandleNavigation(KeyRoutedEventArgs args)

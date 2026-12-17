@@ -268,7 +268,7 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         {
             _changing = false;
             Log.Info($"Account change failed type={ex.GetType().Name}");
-            ErrorText.Visibility = Visibility.Visible;
+            ShowAccountError();
             return;
         }
         if (account.NeedsSignIn)
@@ -302,7 +302,7 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         {
             _changing = false;
             Log.Info($"Add account failed type={ex.GetType().Name}");
-            ErrorText.Visibility = Visibility.Visible;
+            ShowAccountError();
             return;
         }
         OpenSignIn();

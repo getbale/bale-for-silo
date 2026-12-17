@@ -11,7 +11,7 @@ use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, parse_overlay, text, to_host_units,
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, parse_overlay, pixels, text, to_host_units,
 };
 
 #[derive(Default)]
@@ -71,7 +71,7 @@ pub unsafe extern "C" fn bale_ui_surface_open(
     })
 }
 
-/// Replaces the surface contents. JSON points to a UTF-8 overlay snapshot with one part.
+/// Replaces the surface contents. JSON points to a UTF-8 overlay snapshot or a standard error state.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_surface_set(
     handle: u64,
@@ -84,19 +84,25 @@ pub unsafe extern "C" fn bale_ui_surface_set(
         let Some(json) = (unsafe { text(json, length) }) else {
             return E_POINTER;
         };
-        let Some(mut parts) = parse_overlay(json) else {
-            return E_INVALIDARG;
-        };
-        if parts.len() != 1 || !(0.1..=16.0).contains(&scale) {
+        if !(0.1..=16.0).contains(&scale) {
             return E_INVALIDARG;
         }
         SURFACES.with_borrow_mut(|state| {
             let Some((root, view)) = state.open.get_mut(&handle) else {
                 return E_HANDLE;
             };
-            to_host_units(root, scale)
-                .and_then(|()| view.set(scale, parts.pop().unwrap_or_default()))
-                .map_or_else(|error| error.code().0, |()| OK)
+            let result = to_host_units(root, scale).and_then(|()| {
+                if let Some(mut parts) = parse_overlay(json).filter(|parts| parts.len() == 1) {
+                    return view.set(scale, parts.pop().unwrap_or_default());
+                }
+                if let Some((window, message, retry, focused)) = parse_error(json, scale) {
+                    return view.set_error(window, &message, &retry, focused);
+                }
+                Err(windows_core::Error::from_hresult(windows_core::HRESULT(
+                    E_INVALIDARG,
+                )))
+            });
+            result.map_or_else(|error| error.code().0, |()| OK)
         })
     })
 }
@@ -110,4 +116,15 @@ pub extern "C" fn bale_ui_surface_close(handle: u64) -> i32 {
         }
         OK
     })
+}
+
+fn parse_error(json: &str, scale: f32) -> Option<((f32, f32), String, String, bool)> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let number = |key| value.get(key)?.as_f64().map(|n| n as f32);
+    Some((
+        pixels(number("width")?, number("height")?, scale)?,
+        value.get("error")?.as_str()?.to_owned(),
+        value.get("retry")?.as_str()?.to_owned(),
+        value.get("focused")?.as_bool()?,
+    ))
 }

@@ -27,9 +27,16 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     private bool _verifying;
     private bool _leaving;
 
+    private RustSurface? _rustError;
+
+#if DEBUG_SERVER
+    internal string DebugRustError => RustSurface.DebugLine("error", _rustError, FullScreenErrorText.Text);
+#endif
+
     public ProfilesPage()
     {
         InitializeComponent();
+        LayoutV2.CentreError(FullScreenErrorPanel, FullScreenErrorText, RetryButton);
         BuildLayout();
         AccentGradient.Attach(Root);
         NavigationCacheMode = NavigationCacheMode.Required;
@@ -96,6 +103,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        _rustError?.Dispose();
         _active = false;
         CloseRust();
         _loading?.Cancel();
@@ -218,7 +226,15 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         PickerPanel.Visibility = state.ShowPicker ? Visibility.Visible : Visibility.Collapsed;
         StartScreen.Visibility = state.ShowLoading ? Visibility.Visible : Visibility.Collapsed;
         FullScreenErrorText.Text = _inlineError.Text = error ?? string.Empty;
+        if (!state.ShowFullScreenError)
+        {
+            if (_rustError?.Drawing == true && RetryButton.FocusState != FocusState.Unfocused)
+                BackBar.FocusFor(this);
+            _rustError?.Dispose();
+        }
         FullScreenErrorPanel.Visibility = state.ShowFullScreenError ? Visibility.Visible : Visibility.Collapsed;
+        if (state.ShowFullScreenError && RustProfilesSwitch.Enabled)
+            (_rustError ??= new RustSurface(FullScreenErrorPanel, error: (FullScreenErrorText, RetryButton))).Show();
         _inlineError.Visibility = state.ShowInlineError ? Visibility.Visible : Visibility.Collapsed;
         SyncRust();
     }

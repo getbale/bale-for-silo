@@ -22,6 +22,8 @@ internal sealed unsafe class RustSurface : IDisposable
 
     private readonly FrameworkElement _source;
     private readonly FrameworkElement? _info;
+    private readonly FrameworkElement? _before;
+    private readonly (TextBlock Message, Button Retry)? _error;
     private readonly Grid _host = new() { IsHitTestVisible = false };
     private ContainerVisual? _visual;
     private ulong _handle;
@@ -33,10 +35,13 @@ internal sealed unsafe class RustSurface : IDisposable
     private long? _animated;
     private double _opacity = 1;
 
-    internal RustSurface(FrameworkElement source, FrameworkElement? info = null)
+    internal RustSurface(FrameworkElement source, FrameworkElement? info = null, FrameworkElement? before = null,
+        (TextBlock Message, Button Retry)? error = null)
     {
         _source = source;
         _info = info;
+        _before = before;
+        _error = error;
     }
 
     internal bool Drawing => _sent is not null;
@@ -58,16 +63,22 @@ internal sealed unsafe class RustSurface : IDisposable
         _animationStart = animationStart;
         _animationDuration = duration;
         if (_watching) return;
-        if (_source.Parent is not Panel parent) return;
+        if ((_before?.Parent ?? _source.Parent) is not Panel parent) return;
         _opacity = _source.Opacity;
         Canvas.SetZIndex(_host, Canvas.GetZIndex(_source));
-        parent.Children.Insert(parent.Children.IndexOf(_source) + 1, _host);
+        parent.Children.Insert(_before is null ? parent.Children.IndexOf(_source) + 1 : parent.Children.IndexOf(_before), _host);
         _source.LayoutUpdated += OnLayout;
         _source.Unloaded += OnUnloaded;
+        if (_error is { } error)
+        {
+            error.Retry.GotFocus += OnErrorFocus;
+            error.Retry.LostFocus += OnErrorFocus;
+        }
         _watching = true;
         Draw();
     }
 
+    private void OnErrorFocus(object sender, RoutedEventArgs e) => Draw();
     private void OnLayout(object? sender, object e) => Draw();
     private void OnUnloaded(object sender, RoutedEventArgs e) => Dispose();
 
@@ -81,9 +92,7 @@ internal sealed unsafe class RustSurface : IDisposable
         if (_source.ActualWidth <= 0 || _source.ActualHeight <= 0 || _host.ActualWidth <= 0) return;
         try
         {
-            var pieces = new List<Piece>();
-            Snapshot(_source, _host, pieces, _source, fills: null, info: _info);
-            var json = OverlayJson(new[] { pieces });
+            var json = Model();
             var scale = (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
             if (_handle == 0 && !Open())
             {
@@ -110,6 +119,24 @@ internal sealed unsafe class RustSurface : IDisposable
             Log.Error("Rust overlay surface", ex);
             Dispose();
         }
+    }
+
+    private string Model()
+    {
+        if (_error is { } error)
+        {
+            return new System.Text.Json.Nodes.JsonObject
+            {
+                ["width"] = _host.ActualWidth,
+                ["height"] = _host.ActualHeight,
+                ["error"] = error.Message.Text,
+                ["retry"] = error.Retry.Content as string ?? string.Empty,
+                ["focused"] = error.Retry.FocusState != FocusState.Unfocused,
+            }.ToJsonString();
+        }
+        var pieces = new List<Piece>();
+        Snapshot(_source, _host, pieces, _source, fills: null, info: _info);
+        return OverlayJson(new[] { pieces });
     }
 
     private bool Open()
@@ -166,6 +193,11 @@ internal sealed unsafe class RustSurface : IDisposable
         _watching = false;
         _source.LayoutUpdated -= OnLayout;
         _source.Unloaded -= OnUnloaded;
+        if (_error is { } error)
+        {
+            error.Retry.GotFocus -= OnErrorFocus;
+            error.Retry.LostFocus -= OnErrorFocus;
+        }
         _source.Opacity = _opacity;
         ElementCompositionPreview.SetElementChildVisual(_host, null);
         if (_handle != 0) bale_ui_surface_close(_handle);

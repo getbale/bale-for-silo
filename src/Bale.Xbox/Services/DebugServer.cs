@@ -1199,6 +1199,13 @@ internal sealed partial class DebugServer
                     return ("200 OK", benchReport);
                 }
 
+            case ("POST", "/fault/change-account"):
+                return ("200 OK", await OnUiAsync(() =>
+                {
+                    if (CurrentPage(out _) is not ChangeAccountPage account) return "open Change account first\n";
+                    account.DebugShowAccountError();
+                    return "account error triggered\n";
+                }));
             case ("POST", "/fault/playback"):
                 var injected = false;
                 var playbackBody = await OnUiAsync(() =>

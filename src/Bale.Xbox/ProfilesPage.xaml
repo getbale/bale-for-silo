@@ -21,12 +21,9 @@
 
     <!-- First-load loading/error replace the picker, including its buttons. -->
     <controls:AppStartScreen x:Name="StartScreen" />
-    <Grid x:Name="FullScreenErrorPanel" Style="{StaticResource SkylineProfileErrorScreenStyle}" Visibility="Collapsed">
-      <StackPanel Style="{StaticResource SkylineProfileErrorContentStyle}">
-        <TextBlock x:Name="FullScreenErrorText" Style="{StaticResource SkylineProfileErrorMessageStyle}" />
-        <Border Height="{StaticResource SkylineProfileErrorSpacer}" />
-        <Button x:Name="RetryButton" Content="Retry" Click="OnRetryClick" Style="{StaticResource SkylineProfileRetryStyle}" />
-      </StackPanel>
+    <Grid x:Name="FullScreenErrorPanel" Visibility="Collapsed">
+      <TextBlock x:Name="FullScreenErrorText" Style="{StaticResource SkylineHomeStateTitleStyle}" />
+      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeStateActionStyle}" Click="OnRetryClick" />
     </Grid>
 
     <controls:ProfilePinDialog x:Name="PinPrompt" />

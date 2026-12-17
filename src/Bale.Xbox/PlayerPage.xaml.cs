@@ -147,9 +147,16 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public Task? ReportingTask { get; set; }
     }
 
+    private RustSurface? _rustError;
+
+#if DEBUG_SERVER
+    internal string DebugRustError => RustSurface.DebugLine("error", _rustError, ErrorText.Text);
+#endif
+
     public PlayerPage()
     {
         InitializeComponent();
+        LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
         ConfigureStartScreen();
         ConfigureBufferingLook();
 #if DEBUG_SERVER
@@ -242,6 +249,9 @@ public sealed partial class PlayerPage : Page, IBackHandler
             if (!await PlaybackMemoryRelease.Shared.WaitAsync(PlaybackMemoryRelease.StartWaitLimit))
                 Log.Info("player: previous playback memory release still running");
             if (!_active || _leaving || _suspended) return;
+            if (_rustError?.Drawing == true && RetryButton.FocusState != FocusState.Unfocused)
+                Focus(FocusState.Programmatic);
+            _rustError?.Dispose();
             ErrorPanel.Visibility = Visibility.Collapsed;
             ErrorText.Text = string.Empty;
             _delivery = null;
@@ -743,6 +753,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         }
         if (!_active || _leaving || _suspended) return;
         ErrorPanel.Visibility = Visibility.Visible;
+        if (RustPlayerSwitch.Enabled)
+            (_rustError ??= new RustSurface(ErrorPanel, error: (ErrorText, RetryButton))).Show();
         FocusRetry.Until(ErrorPanel, () => !_active || ErrorPanel.Visibility != Visibility.Visible
             || RetryButton.Focus(FocusState.Programmatic));
     }

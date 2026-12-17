@@ -30,6 +30,11 @@ public sealed partial class MainPage
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
+    private RustSurface? _rustPairingStatus;
+
+#if DEBUG_SERVER
+    internal string DebugRustPairingStatus => RustSurface.DebugLine("pairing_status", _rustPairingStatus, PairingStatus.Text);
+#endif
     private RustPage _rustPage;
     // What each Rust item is: the XAML control (a field, a row) or button row it stands for, null for text.
     private readonly List<object?> _rustItems = [];
@@ -115,12 +120,17 @@ public sealed partial class MainPage
             Application.Current.Resuming += OnRustResuming;
         }
         SendRust();
+        if (CodeCard.Visibility == Visibility.Visible && Card.Visibility == Visibility.Visible)
+            (_rustPairingStatus ??= new RustSurface(PairingStatus, before: TopBar)).Show();
+        else
+            _rustPairingStatus?.Dispose();
     }
 
     private void OnRustLayoutUpdated(object? sender, object e) => PlaceRustFields();
 
     private void CloseRust()
     {
+        _rustPairingStatus?.Dispose();
         if (_rustHost is null) return;
         var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
         ServerCopy.LayoutUpdated -= OnRustLayoutUpdated;
@@ -193,7 +203,7 @@ public sealed partial class MainPage
         foreach (var text in new[] { ServerError, ServerSecurityHint, PasswordError, ProviderHint, SignInTitle, SignInInstructions, SessionNoticeText })
             text.RegisterPropertyChangedCallback(TextBlock.TextProperty, Queue);
         foreach (var element in new UIElement[] { ServerError, ServerSecurityHint, PasswordError, ProviderHint, SessionNotice, SecurityNotice,
-            NearbyPanel, AdvancedPanel, ServerPanel, CodePanel, PasswordPanel, PhoneHint, NewCodeButton, PasswordButton, SignInButton, ChangeServerButton })
+            NearbyPanel, AdvancedPanel, ServerPanel, CodePanel, PasswordPanel, Card, CodeCard, PhoneHint, NewCodeButton, PasswordButton, SignInButton, ChangeServerButton })
             element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, Queue);
         foreach (var button in new[] { RevealButton, SignInButton, NewCodeButton, ConnectButton })
             button.RegisterPropertyChangedCallback(AutomationProperties.NameProperty, Queue);
