@@ -81,3 +81,7 @@ panic = "unwind"
 
 [dev-dependencies]
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+
+[lints.clippy]
+# Every unsafe block states why it holds (// SAFETY: ...); the pre-push hook lints with -D warnings.
+undocumented_unsafe_blocks = "warn"

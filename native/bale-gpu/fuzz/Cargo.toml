@@ -36,3 +36,7 @@ path = "fuzz_targets/demux_abi_ts.rs"
 test = false
 doc = false
 bench = false
+
+[lints.clippy]
+# Every unsafe block states why it holds (// SAFETY: ...); the pre-push hook lints with -D warnings.
+undocumented_unsafe_blocks = "warn"

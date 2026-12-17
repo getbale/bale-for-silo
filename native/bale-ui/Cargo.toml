@@ -51,3 +51,7 @@ features = [
     "Win32_System_WinRT_Composition",
     "Win32_UI_Accessibility",
 ]
+
+[lints.clippy]
+# Every unsafe block states why it holds (// SAFETY: ...); the pre-push hook lints with -D warnings.
+undocumented_unsafe_blocks = "warn"

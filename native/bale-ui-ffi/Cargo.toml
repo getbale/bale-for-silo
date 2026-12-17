@@ -36,3 +36,7 @@ panic = "unwind"
 # bale-ui (~34k lines) as one codegen unit needs more than 7 GB to optimise; eight units peak near 2.3 GB.
 [profile.release.package.bale-ui]
 codegen-units = 8
+
+[lints.clippy]
+# Every unsafe block states why it holds (// SAFETY: ...); the pre-push hook lints with -D warnings.
+undocumented_unsafe_blocks = "warn"

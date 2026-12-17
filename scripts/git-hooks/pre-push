@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bale pre-push check: the Linux checks (GitHub CI runs only on a manual production dispatch since 2026-12-04). Lints every Rust crate exactly as CI does
-# (cargo fmt --check, cargo clippy --all-targets -D warnings, which also lints test code; bale-gpu a
+# (cargo fmt --check, cargo clippy --all-targets -D warnings, which also lints test code; bale-gpu, bale-ui and bale-ui-ffi a
 # second time for the Windows target when that target is installed), rebuilds the Rust core the tests load
 # (a stale libbale_core.so makes tests run old logic), then builds and runs the .NET tests with
 # warnings as errors (Directory.Build.props). The Xbox package itself needs Windows, so CI stays
@@ -96,6 +96,15 @@ if grep -qx x86_64-pc-windows-msvc <<<"$(rustup target list --installed 2>/dev/n
     exit 1
   fi
   (cd native/bale-gpu && cargo clippy --all-targets --locked -q --target x86_64-pc-windows-msvc --features stage-timing,debug-probes -- -D warnings)
+  # Most of bale-ui and bale-ui-ffi is cfg(windows) code that the Linux lint never sees (unsafe blocks included).
+  # bale-core is left out: ring needs a Windows C compiler to build for this target.
+  for crate in native/bale-ui native/bale-ui-ffi; do
+    echo "pre-push: linting $crate for x86_64-pc-windows-msvc..." >&2
+    if ! (cd "$crate" && cargo clippy --all-targets --locked -q --target x86_64-pc-windows-msvc -- -D warnings); then
+      echo "pre-push: Windows-target Rust lint failed in $crate; push stopped." >&2
+      exit 1
+    fi
+  done
 else
   echo "pre-push: x86_64-pc-windows-msvc target not installed; Windows-target lint left to CI." >&2
 fi
