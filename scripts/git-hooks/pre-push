@@ -6,6 +6,7 @@
 # warnings as errors (Directory.Build.props). The Xbox package itself needs Windows, so CI stays
 # the only check for XAML; scripts/check-cswinrt.sh runs when C# inputs changed and catches CsWinRT errors, scripts/check-fxc.sh when shaders
 # changed (real fxc.exe under Wine). Skip once with `git push --no-verify`.
+# cargo deny (deny.toml) checks dependency advisories, licences and sources when cargo-deny is installed.
 # Enable with: scripts/install-git-hooks.sh
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
@@ -102,6 +103,36 @@ fi
 # The Rust core's debug JSON calls (media faults, HTTP probes) are absent from production but linted the same way, and
 # the .NET tests load the debug-probes library: they run debug-server code.
 (cd native/bale-core && cargo clippy --all-targets --locked -q --features debug-probes -- -D warnings)
+# Dependency advisories, licences (permissive only, no GPL/LGPL/AGPL dependencies) and sources, policy in deny.toml.
+# Licences, bans and sources run offline from Cargo.lock; advisories fetch the RustSec database. When that fetch fails
+# (no network) the cached copy is used, and with no cache the advisory check is skipped with a message.
+if cargo deny --version >/dev/null 2>&1; then
+  for crate in native/*/; do
+    [[ -f "$crate/Cargo.toml" ]] || continue
+    echo "pre-push: cargo deny ${crate%/}..." >&2
+    if ! cargo deny --manifest-path "$crate/Cargo.toml" --config deny.toml --frozen -L error check licenses bans sources >&2; then
+      echo "pre-push: cargo deny (licences/bans/sources) failed in ${crate%/}; push stopped (git push --no-verify to override)." >&2
+      exit 1
+    fi
+    set +e; deny_out=$(cargo deny --manifest-path "$crate/Cargo.toml" --config deny.toml --locked -L error check advisories 2>&1); rc=$?; set -e
+    if [[ $rc -ne 0 ]] && ! grep -qE '^error\[(vulnerability|unmaintained|unsound|yanked|notice)\]' <<<"$deny_out"; then
+      echo "pre-push: advisory database fetch failed; checking ${crate%/} against the cached copy." >&2
+      set +e; deny_out=$(cargo deny --manifest-path "$crate/Cargo.toml" --config deny.toml --frozen -L error check advisories 2>&1); rc=$?; set -e
+      if [[ $rc -ne 0 ]] && ! grep -qE '^error\[(vulnerability|unmaintained|unsound|yanked|notice)\]' <<<"$deny_out"; then
+        echo "pre-push: WARNING: no advisory database available; advisory check skipped for ${crate%/}." >&2
+        continue
+      fi
+    fi
+    if [[ $rc -ne 0 ]]; then
+      printf '%s\n' "$deny_out" >&2
+      echo "pre-push: cargo deny advisories failed in ${crate%/}; push stopped (git push --no-verify to override)." >&2
+      exit 1
+    fi
+  done
+else
+  echo "pre-push: cargo-deny not installed; dependency check skipped (cargo install --locked cargo-deny)." >&2
+fi
+
 echo "pre-push: building Rust core..." >&2
 (cd native/bale-core && cargo build --release --locked -q --features debug-probes)
 
