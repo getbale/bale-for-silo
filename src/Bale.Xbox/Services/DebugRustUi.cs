@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class DebugRustUi : IDisposable
 {
-    private const uint ExpectedAbi = 44;
+    private const uint ExpectedAbi = 45;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -83,10 +83,6 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_focus(ulong handle, int row, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_home_sections_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_requests_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_requests_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_requests_focus(ulong handle, int row, int card);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_requests_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
@@ -123,7 +119,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum SettingsEventKind { Select = 1, CategoryFocus = 2, RowFocus = 3, Chosen = 4, ChoiceFocus = 5, ChoiceClosed = 6, AccentFocus = 7, AccentChosen = 8, AccentCustom = 9, AccentClosed = 10 }
     // Select (1) with second = -1: a category with no rows was chosen (Change account's "Add a server").
 
-    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player, Calendar, Requests, HomeSections }
+    private enum PageKind { Home, Grid, Landing, Detail, Settings, Profiles, SignIn, Pictures, Player, Calendar, HomeSections }
 
     /// <summary>Who's watching's events (ABI 16): a tile or button chosen, the pictures wanted, focus.</summary>
     internal enum ProfilesEventKind { Chosen = 1, WantPictures = 2, Focus = 3 }
@@ -138,7 +134,6 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// <summary>The Calendar's events (ABI 22): the month button (0) or filter (1) chosen, a day step (-1 or 1), focus (0 month, 1 filter, 2 strip, 3 the day with its card), the grid entered, a release opened, Retry, the pictures wanted.</summary>
     internal enum CalendarEventKind { Chosen = 1, Step = 2, Focus = 3, Enter = 4, Open = 5, Retry = 6, WantPictures = 7 }
     /// <summary>The Requests page's events (ABI 23): focus (row and card, -1 off the cards), Retry, the pictures wanted.</summary>
-    internal enum RequestsEventKind { Focus = 1, Retry = 2, WantPictures = 3 }
     /// <summary>Customize Home's events (ABI 24): focus (0 a pill, 1 a row; its index), a pill chosen, Select or Right on a row, a grabbed row's step, the thumbnails wanted.</summary>
     internal enum SectionsEventKind { Focus = 1, Pill = 2, Select = 3, Options = 4, Step = 5, WantPictures = 6 }
 
@@ -154,7 +149,6 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     private Action<PicturesEventKind, int, int, string>? _picturesEvents;
     private Action<PlayerEventKind, int, int, string>? _playerEvents;
     private Action<CalendarEventKind, int, int, string>? _calendarEvents;
-    private Action<RequestsEventKind, int, int, string>? _requestsEvents;
     private Action<SectionsEventKind, int, int, string>? _sectionsEvents;
 
     private DebugRustUi(ulong handle) => _handle = handle;
@@ -442,48 +436,6 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         }
     }
 
-    /// <summary>Opens the Requests page (empty until <see cref="SetRequests"/>); null (and logged) when it can't.</summary>
-    internal static DebugRustUi? OpenRequests(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<RequestsEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.Requests, compositor, container, width, height, scale, null);
-        if (page is not null) page._requestsEvents = events;
-        return page;
-    }
-
-    /// <summary>The Requests page as it is now (bale_ui_requests_set's JSON).</summary>
-    internal void SetRequests(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("requests", bale_ui_requests_set(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>Focus on card <paramref name="card"/> of row <paramref name="row"/>; row -1: the first card, every row unscrolled.</summary>
-    internal void FocusRequests(int row, int card) => Check("requests focus", bale_ui_requests_focus(_handle, row, card));
-
-    internal void RequestsPicture(string key, string? path)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("requests picture", bale_ui_requests_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
-    }
-
-    [UnmanagedCallersOnly]
-    private static void OnRequestsEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._requestsEvents?.Invoke((RequestsEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust requests event", ex);
-        }
-    }
-
     [UnmanagedCallersOnly]
     private static void OnCalendarEvent(int kind, int first, int second, byte* text, nuint length)
     {
@@ -649,12 +601,6 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 fixed (byte* path = assets)
                     hr = bale_ui_home_sections_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                         &OnSectionsEvent, &handle);
-            }
-            else if (kind == PageKind.Requests)
-            {
-                fixed (byte* path = assets)
-                    hr = bale_ui_requests_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnRequestsEvent, &handle);
             }
             else if (kind == PageKind.Pictures)
             {

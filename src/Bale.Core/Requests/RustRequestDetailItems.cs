@@ -34,6 +34,12 @@ public static class RustRequestDetailItems
             Title = item.Title, Year = item.Year, MediaType = item.MediaType, Overview = item.Overview,
             VoteAverage = item.VoteAverage,
             Availability = item.Progress?.Display == RequestDisplay.InLibrary ? "available" : null,
+            Request = item.Record is null ? item.Progress?.Display switch
+            {
+                RequestDisplay.Pending => new() { State = "pending", Reason = "already_requested" },
+                RequestDisplay.OnTheWay => new() { State = "processing", Reason = "already_requested" },
+                _ => null,
+            } : null,
         };
         var state = loaded ?? new RequestDetailState(stub, item.Record);
         var metadata = HeroMetadata.FromRequest(stub) with { Trailing = [RequestPresentation.MediaTypeLabel(item.MediaType)] };

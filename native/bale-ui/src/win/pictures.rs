@@ -44,8 +44,6 @@ pub enum Fit {
     Centre,
     /// Covers the box, its top right kept (a backdrop).
     TopRight,
-    /// Covers the box, centred horizontally with a quarter of the vertical excess cropped above.
-    CentreQuarter,
     /// Inside the box, uncropped: the picture is as large as fits (a logo).
     Inside,
 }
@@ -329,11 +327,7 @@ fn decode(
         let top_right = fit == Fit::TopRight;
         let crop = WICRect {
             X: if top_right { spare_x } else { spare_x / 2 } as i32,
-            Y: match fit {
-                Fit::TopRight => 0,
-                Fit::CentreQuarter => spare_y / 4,
-                _ => spare_y / 2,
-            } as i32,
+            Y: if top_right { 0 } else { spare_y / 2 } as i32,
             Width: width as i32,
             Height: height as i32,
         };

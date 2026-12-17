@@ -20,7 +20,6 @@ use ui::landing::Move as LandingMove;
 use ui::log;
 use ui::player::{At as PlayerAt, Move as PlayerMove};
 use ui::profiles::{At as ProfilesAt, Move as ProfilesMove};
-use ui::requests::Move as RequestsMove;
 use ui::settings::Move as SettingsMove;
 use ui::signin::Move as SignInMove;
 use ui::win::accent::{AccentData, Paint};
@@ -63,11 +62,6 @@ use ui::win::profiles::{
     self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
     ProfilesView, Tile as ProfileTile,
 };
-use ui::win::requests::{
-    self, Background as RequestBackground, Badge as RequestBadge, Card as RequestCard,
-    Content as RequestsContent, Event as RequestsEvent, Marquee, RequestsView, Row as RequestRow,
-    State as RequestsState, Status as RequestStatus, Track as RequestTrack,
-};
 use ui::win::settings::{
     self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
     Row as SettingsRow, SettingsView,
@@ -99,7 +93,7 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 44;
+const ABI_VERSION: u32 = 45;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -128,7 +122,6 @@ enum Kind {
     Pictures,
     Player,
     Calendar,
-    Requests,
     HomeSections,
 }
 
@@ -145,7 +138,6 @@ impl Kind {
             Self::Pictures => avatars::installed(),
             Self::Player => player::installed(),
             Self::Calendar => calendar::installed(),
-            Self::Requests => requests::installed(),
             Self::HomeSections => home_sections::installed(),
         }
     }
@@ -237,7 +229,6 @@ fn close() {
     avatars::uninstall();
     player::uninstall();
     calendar::uninstall();
-    requests::uninstall();
     home_sections::uninstall();
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
@@ -632,17 +623,6 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 ),
                 None => return E_UNEXPECTED,
             },
-            Kind::Requests => match requests::with("key", |view| view.input(action)) {
-                Some(moved) => (
-                    moved != RequestsMove::Nothing,
-                    match moved {
-                        RequestsMove::Back => Reply::LeaveBack,
-                        RequestsMove::LeaveUp => Reply::LeaveUp,
-                        _ => Reply::Handled,
-                    },
-                ),
-                None => return E_UNEXPECTED,
-            },
             Kind::Pictures => match avatars::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != PicturesMove::Nothing,
@@ -724,7 +704,6 @@ common!(SignInView);
 common!(AvatarsView);
 common!(PlayerView);
 common!(CalendarView);
-common!(RequestsView);
 common!(HomeSectionsView);
 
 /// Runs `work` on the open page, whichever it is.
@@ -740,7 +719,6 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Pictures => avatars::with(what, |view| work(view)),
         Kind::Player => player::with(what, |view| work(view)),
         Kind::Calendar => calendar::with(what, |view| work(view)),
-        Kind::Requests => requests::with(what, |view| work(view)),
         Kind::HomeSections => home_sections::with(what, |view| work(view)),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
@@ -2085,10 +2063,6 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
-            Kind::Requests => requests::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
         };
         if done.is_some() { OK } else { E_UNEXPECTED }
     });
@@ -2329,36 +2303,6 @@ fn page_stats(open: &Open) -> Option<Value> {
             "visible_rows": stats.2,
             "thumbnails_shown": stats.3,
             "scroll_epx": stats.4,
-            "surfaces": memory.surfaces,
-            "surface_bytes": memory.surface_bytes,
-            "process_gpu_bytes": gpu.usage,
-            "process_gpu_budget_bytes": gpu.budget,
-            "open_call_ms": open.open_ms,
-            "key_ui_thread_ms": keys,
-        }));
-    }
-    if open.kind == Kind::Requests {
-        let (focus, name, stats, background, memory, gpu) = requests::with("stats", |view| {
-            Ok((
-                view.focused(),
-                view.focus_name(),
-                view.stats(),
-                view.background_loaded(),
-                view.memory(),
-                view.gpu_memory()?,
-            ))
-        })?;
-        return Some(json!({
-            "kind": "requests",
-            "background_art_loaded": background.0,
-            "background_tint_loaded": background.1,
-            "focus_row": focus.map(|f| f.0),
-            "focus_card": focus.map(|f| f.1),
-            "focus_name": name,
-            "state": stats.0,
-            "rows": stats.1,
-            "cards_made": stats.2,
-            "pictures_shown": stats.3,
             "surfaces": memory.surfaces,
             "surface_bytes": memory.surface_bytes,
             "process_gpu_bytes": gpu.usage,
@@ -4770,301 +4714,27 @@ fn parse_calendar(json: &str) -> Option<CalendarContent> {
     })
 }
 
-/// Opens the Requests page (RequestsPage; ABI 23) in `container`: the marquee, the rows of request posters and the
-/// loading, empty and error states. It shows nothing until `bale_ui_requests_set`. `events(kind, first, second,
-/// text, length)` on the UI thread: 1 focus (`first` the row, `second` the card, both -1 off the cards; `text` its
-/// name); 2 Retry; 3 the pictures wanted (`text` a JSON array of keys; answer each with `bale_ui_requests_picture`).
-/// Select on a card is the host's: it times the press itself.
-///
-/// # Safety
-/// As `bale_ui_open`; `events` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_requests_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    events: Option<Events>,
-    handle: *mut u64,
-) -> i32 {
-    let Some(events) = events else {
-        return E_POINTER;
-    };
-    // SAFETY: the caller's promises, passed on.
-    unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            |host| {
-                let handle = host.handle;
-                let sink =
-                    Arc::new(move |event: RequestsEvent| deliver_requests(handle, events, event));
-                let view = RequestsView::new(
-                    &host.compositor,
-                    &host.root,
-                    host.size,
-                    &host.assets.join("Fonts"),
-                    UiThread::current()?,
-                    sink,
-                )?;
-                requests::install(view);
-                Ok(Kind::Requests)
-            },
-        )
-    }
-}
-
-fn deliver_requests(handle: u64, events: Events, event: RequestsEvent) {
-    let open = STATE.with_borrow(|state| state.open.as_ref().is_some_and(|o| o.handle == handle));
-    if !open {
-        return;
-    }
-    let (kind, first, second, text) = match event {
-        RequestsEvent::Focus(row, card, name) => (1, row, card, name),
-        RequestsEvent::Retry => (2, -1, -1, String::new()),
-        RequestsEvent::Want(keys) => (3, -1, -1, keys),
-    };
-    events(kind, first, second, text.as_ptr(), text.len());
-}
-
-fn on_requests(handle: u64, what: &str, work: impl FnOnce(&mut RequestsView) -> Result<()>) -> i32 {
-    page(handle, what, |open| {
-        if open.kind != Kind::Requests {
-            return E_HANDLE;
-        }
-        if requests::with(what, work).is_some() {
-            OK
-        } else {
-            E_UNEXPECTED
-        }
-    })
-}
-
-/// The Requests page as it is now (UTF-8 JSON; see `parse_requests`).
-///
-/// # Safety
-/// `json` points to `json_length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_requests_set(
-    handle: u64,
-    json: *const u8,
-    json_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
-        return E_POINTER;
-    };
-    let Some(content) = parse_requests(json) else {
-        return E_INVALIDARG;
-    };
-    on_requests(handle, "requests", |view| view.set(content))
-}
-
-/// Puts focus on card `card` of row `row`; row -1: the first card of the first row, every row unscrolled (the page
-/// entered from the menu).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_requests_focus(handle: u64, row: i32, card: i32) -> i32 {
-    on_requests(handle, "focus", |view| view.focus(row, card))
-}
-
-/// The picture of `key` is the file at `path`; a null `path` says it could not be had.
-///
-/// # Safety
-/// `key` and `path` point to their lengths' bytes; `path` may be null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_requests_picture(
-    handle: u64,
-    key: *const u8,
-    key_length: usize,
-    path: *const u8,
-    path_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (key, path) = unsafe { (text(key, key_length), text(path, path_length)) };
-    let Some(key) = key else {
-        return E_POINTER;
-    };
-    let path = path.map(std::path::PathBuf::from);
-    on_requests(handle, "requests picture", |view| view.picture(key, path))
-}
-
-/// `{"state": "loading"|"empty"|"error"|"rows", "loading", "empty": [title, copy], "error": [message, retry],
-/// "marquee": null | {"title", "facts", "overview", "status": null | {"label", "tint": ARGB}, "track": null |
-/// {"done", "current" (-1 none), "tint"}, "tops": null | [title, facts, overview, status, track]}, "rows": [{"key", "eyebrow", "title", "top", "art", "cards": [{"key",
-/// "title", "year", "status", "badge": "none"|"clock"|"download"|"check"|"attention", "disc": ARGB, "poster": key |
-/// null, "name"}]}]}`, places in epx.
-fn parse_requests(json: &str) -> Option<RequestsContent> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let argb = |v: &Value, key: &str| {
-        v.get(key)
-            .and_then(Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok())
-            .unwrap_or(0)
-    };
-    let pair = |key: &str| -> (String, String) {
-        let list = value.get(key).and_then(Value::as_array);
-        let at = |i: usize| {
-            list.and_then(|l| l.get(i))
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned()
-        };
-        (at(0), at(1))
-    };
-    let status = |v: Option<&Value>| {
-        v.filter(|s| s.is_object()).map(|s| RequestStatus {
-            label: string(s, "label"),
-            tint: argb(s, "tint"),
-        })
-    };
-    let state = match value.get("state")?.as_str()? {
-        "loading" => RequestsState::Loading,
-        "empty" => RequestsState::Empty,
-        "error" => RequestsState::Error,
-        "rows" => RequestsState::Rows,
-        _ => return None,
-    };
-    let marquee = value
-        .get("marquee")
-        .filter(|m| m.is_object())
-        .map(|m| Marquee {
-            title: string(m, "title"),
-            facts: string(m, "facts"),
-            overview: string(m, "overview"),
-            status: status(m.get("status")),
-            track: m
-                .get("track")
-                .filter(|t| t.is_object())
-                .map(|t| RequestTrack {
-                    done: t.get("done").and_then(Value::as_u64).unwrap_or(0) as usize,
-                    current: t
-                        .get("current")
-                        .and_then(Value::as_i64)
-                        .and_then(|c| usize::try_from(c).ok()),
-                    tint: argb(t, "tint"),
-                }),
-            tops: m.get("tops").and_then(Value::as_array).and_then(|tops| {
-                let tops: Vec<f32> = tops
-                    .iter()
-                    .filter_map(Value::as_f64)
-                    .map(|v| v as f32)
-                    .collect();
-                <[f32; 5]>::try_from(tops).ok()
-            }),
-        });
-    let rows = value
-        .get("rows")
-        .and_then(Value::as_array)
-        .map(|rows| {
-            rows.iter()
-                .map(|r| {
-                    Some(RequestRow {
-                        key: string(r, "key"),
-                        eyebrow: string(r, "eyebrow"),
-                        title: string(r, "title"),
-                        top: r.get("top")?.as_f64()? as f32,
-                        art: r.get("art")?.as_f64()? as f32,
-                        cards: r
-                            .get("cards")?
-                            .as_array()?
-                            .iter()
-                            .map(|c| RequestCard {
-                                key: string(c, "key"),
-                                title: string(c, "title"),
-                                year: string(c, "year"),
-                                status: status(c.get("status")),
-                                badge: match c.get("badge").and_then(Value::as_str) {
-                                    Some("clock") => RequestBadge::Clock,
-                                    Some("download") => RequestBadge::Download,
-                                    Some("check") => RequestBadge::Check,
-                                    Some("attention") => RequestBadge::Attention,
-                                    _ => RequestBadge::None,
-                                },
-                                disc: argb(c, "disc"),
-                                poster: c.get("poster").and_then(Value::as_str).map(str::to_owned),
-                                name: string(c, "name"),
-                            })
-                            .collect(),
-                    })
-                })
-                .collect::<Option<Vec<_>>>()
-        })
-        .unwrap_or(Some(Vec::new()))?;
-    let background = value
-        .get("background")
-        .map_or_else(RequestBackground::default, |art| {
-            let integer = |key| argb(art, key);
-            RequestBackground {
-                art_box: art
-                    .get("rect")
-                    .and_then(parse_overlay_rect)
-                    .unwrap_or_default(),
-                mask_size: (integer("mask_w"), integer("mask_h")),
-                wash_size: (integer("wash_w"), integer("wash_h")),
-                tint: art
-                    .get("tint")
-                    .and_then(Value::as_u64)
-                    .and_then(|n| n.try_into().ok()),
-                expects_art: art
-                    .get("expected")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                path: art.get("path").and_then(Value::as_str).map(Into::into),
-            }
-        });
-    Some(RequestsContent {
-        background,
-        state,
-        loading: string(&value, "loading"),
-        empty: pair("empty"),
-        error: pair("error"),
-        marquee,
-        rows,
-    })
-}
-
 #[cfg(test)]
-mod requests_tests {
+mod requests_landing_tests {
     use super::*;
 
     #[test]
-    fn parses_the_requests_page() {
-        let json = r#"{"state":"rows","loading":"Loading Requests","empty":["Nothing here yet","Use Search"],"error":["",""],
-            "marquee":{"title":"T","facts":"2024 · Movie","overview":"O","status":{"label":"Pending","tint":4294285835},"track":{"done":1,"current":1,"tint":4294285835}},
-            "rows":[{"key":"mine","eyebrow":"YOUR","title":"Requests","top":0,"art":48.4,"cards":[
-              {"key":"a","title":"A","year":"","status":{"label":"Pending","tint":4294285835},"badge":"none","disc":0,"poster":"p","name":"A, Pending"},
-              {"key":"b","title":"B","year":"2020","status":null,"badge":"check","disc":4281652121,"poster":null,"name":"B"}]}]}"#;
-        let content = parse_requests(json).expect("parsed");
-        assert_eq!(content.state, RequestsState::Rows);
-        assert_eq!(content.rows.len(), 1);
-        let cards = &content.rows[0].cards;
-        assert_eq!(
-            cards[0].status.as_ref().map(|s| s.label.as_str()),
-            Some("Pending")
-        );
-        assert_eq!(cards[1].badge, RequestBadge::Check);
-        assert_eq!(cards[1].poster, None);
-        let marquee = content.marquee.expect("marquee");
-        assert_eq!(marquee.track.and_then(|t| t.current), Some(1));
-        assert_eq!(content.empty.1, "Use Search");
-    }
-
-    #[test]
-    fn states_need_no_rows() {
-        let error =
-            parse_requests(r#"{"state":"error","error":["Failed","Retry"],"marquee":null}"#)
-                .expect("error");
-        assert_eq!(error.state, RequestsState::Error);
-        assert_eq!(error.error.1, "Retry");
-        assert!(error.rows.is_empty());
-        assert!(parse_requests(r#"{"state":"what"}"#).is_none());
-        assert!(parse_requests(r#"{"state":"rows","rows":[{"key":"a"}]}"#).is_none());
+    fn reads_requests_as_plain_poster_rails_with_a_shared_hero() {
+        let (rows, style) = parse_landing_rows(
+            r#"{"rows":[{"title":"Your requests","shape":"poster","cards":[
+            {"id":"a","title":"A","name":"A","picture":"p","watched":true,
+             "hero":{"title":"A","backdrop":"b","details":"Requested · Pending · 1080p"}}]}]}"#,
+        )
+        .expect("requests landing");
+        assert!(style.is_none());
+        assert_eq!(rows[0].title, "Your requests");
+        assert_eq!(rows[0].shape, LandingShape::Poster);
+        let card = &rows[0].cards[0];
+        assert!(!card.explore);
+        assert!(card.face.watched);
+        assert!(card.face.badges.is_empty());
+        assert_eq!(card.hero.backdrop.as_deref(), Some("b"));
+        assert_eq!(card.hero.details, "Requested · Pending · 1080p");
     }
 }
 

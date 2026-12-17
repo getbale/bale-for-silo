@@ -15,7 +15,7 @@
 //!   ABI 18 adds Choose a picture (`bale_ui_pictures_open`, `_set`, `_picture`, `_focus`); ABI 19 the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   ABI 21 the Calendar's header (`bale_ui_calendar_open`, `_set`, `_focus`), ABI 22 its day (`_day`, `_picture`);
-//!   ABI 23 the Requests page (`bale_ui_requests_open`, `_set`, `_focus`, `_picture`);
+//!   ABI 23 introduced Requests, which uses the landing entry points since ABI 45;
 //!   ABI 24 Customize Home (`bale_ui_home_sections_open`, `_set`, `_focus`, `_picture`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
 //!   `bale_ui_close` take any of them.

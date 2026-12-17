@@ -172,6 +172,11 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
 
     private void UpdateRows(IReadOnlyList<RequestRow> rows)
     {
+#if DEBUG_SERVER
+        _rustHeroes.Clear();
+        _rustRowsJson = null;
+        _rustHeroVersion++;
+#endif
         _updating = true;
         try
         {
@@ -451,34 +456,25 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         var progress = item.Progress is { Display: not RequestDisplay.Unavailable } value ? value : null;
         PreviewStatus.Show(progress, item.StatusText);
         PreviewTrack.Show(progress, track: true, label: false);
+#if DEBUG_SERVER
+        if (_rust is not null) return;
+#endif
         if (item.BackdropUrl is { } backdrop)
         {
-#if DEBUG_SERVER
-            if (_rust is null)
-#endif
-                _art?.Show(backdrop);
+            _art?.Show(backdrop);
             _ = TintAsync(card, backdrop);
         }
         else { _art?.Hide(); _wash?.Show(null); }
-#if DEBUG_SERVER
-        SendRust();
-#endif
     }
 
     private Task TintAsync(RequestCardView card, Uri backdrop)
     {
         AmbientTint.Apply(Wash, backdrop, tint =>
         {
-            if (!_active || !ReferenceEquals(_preview, card)) return;
 #if DEBUG_SERVER
-            if (_rust is not null)
-            {
-                _rustTint = tint;
-                SendRust();
-                return;
-            }
+            if (_rust is not null) return;
 #endif
-            _wash?.Show(tint);
+            if (_active && ReferenceEquals(_preview, card)) _wash?.Show(tint);
         });
         return Task.CompletedTask;
     }

@@ -19,15 +19,10 @@ pub struct Motion {
 impl Motion {
     pub fn new(compositor: &Compositor) -> Result<Self> {
         // Ease-out cubic (TM-2).
-        Self::with_easing(
-            compositor,
+        let ease_out = compositor.CreateCubicBezierEasingFunction(
             Vector2 { X: 0.215, Y: 0.61 },
             Vector2 { X: 0.355, Y: 1.0 },
-        )
-    }
-
-    pub fn with_easing(compositor: &Compositor, first: Vector2, second: Vector2) -> Result<Self> {
-        let ease_out = compositor.CreateCubicBezierEasingFunction(first, second)?;
+        )?;
         Ok(Self {
             compositor: compositor.clone(),
             ease_out: ease_out.cast()?,

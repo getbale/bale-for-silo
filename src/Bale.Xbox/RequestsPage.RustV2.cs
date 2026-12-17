@@ -22,8 +22,6 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class RequestsPage
 {
-    private readonly RustAvatarPicture _rustBackground = new();
-    private Windows.UI.Color? _rustTint;
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private DebugRustUi? _rust;
@@ -83,7 +81,6 @@ public sealed partial class RequestsPage
                 _rustHost.SizeChanged += (_, e) =>
                 {
                     _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
-                    SendRust();
                 };
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
@@ -160,18 +157,18 @@ public sealed partial class RequestsPage
         }
         if (_rustHost is null) return;
         var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
+        var preview = RustCard() ?? _preview;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
         _rust?.Dispose();
         _rust = null;
-        _rustTint = null;
-        _rustBackground.Show(null, SendRust);
         _rustContainer?.Dispose();
         _rustContainer = null;
         _rustHost.Clear();
         _rustHost.Visibility = Visibility.Collapsed;
         _rustLife?.Cancel();
+        _rustLife?.Dispose();
         _rustLife = null;
         _rustPictures.Clear();
         _rustHeroes.Clear();
@@ -180,7 +177,7 @@ public sealed partial class RequestsPage
         _rustFocus = (-1, -1);
         _rustPressed = null;
         SetXamlShown(true);
-        if (_active && _preview is { } preview) ShowPreview(preview);
+        if (_active && preview is not null) ShowPreview(preview);
         if (hadFocus && _active) FocusContent();
     }
 
@@ -222,6 +219,7 @@ public sealed partial class RequestsPage
 
     private async Task EnrichRustHeroAsync(DebugRustUi rust, RequestTitle item, CancellationToken token)
     {
+        if (DebugRequestsSample.Active) return;
         if (Session.Client is not { } client) return;
         var version = ++_rustHeroVersion;
         try
