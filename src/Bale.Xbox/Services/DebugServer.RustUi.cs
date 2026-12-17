@@ -52,6 +52,9 @@ internal sealed partial class DebugServer
             case ("buffering", PlayerPage player):
                 player.DebugShowBufferingNotice();
                 break;
+            case ("card", { } page) when Descendants(page).OfType<Controls.CardActionMenu>().FirstOrDefault() is { } menu:
+                menu.ShowStatus("Couldn't update that. Try again.");
+                break;
             case ("exit", not null):
                 ExitNotice.Show("Playback ended");
                 break;

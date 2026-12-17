@@ -333,6 +333,8 @@ impl Part {
                     }
                     let drawn = if *centered {
                         gfx.text_centered(&style)?
+                    } else if *right {
+                        gfx.text_right(&style)?
                     } else {
                         gfx.text(&style)?
                     };

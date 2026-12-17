@@ -86,7 +86,7 @@
 #   scripts/bale-debug.sh rust-shell [on|off|stats]    the shell's top bar (wordmark, tabs) drawn by native/bale-ui; focus, keys, routes, menus and the avatar stay XAML (kept across starts, on by default, applies when the shell next shows); stats (default): the switch and whether the bar is open
 #   scripts/bale-debug.sh rust-dialogs [on|off|stats]  plain dialogs (Sign out, Leave Bale?, other confirmations) drawn by native/bale-ui over any page; buttons' actions, Back and focus boundary stay C# (kept across starts, on by default, applies to the next dialog); stats (default): the switch and the open dialog's JSON
 #   scripts/bale-debug.sh rust-home-sections [on|off|stats]  Customize Home's title, pills, row cards and hint drawn by native/bale-ui; editor, panels, reset prompt, saving and every action stay C# (kept across starts, on by default); stats (default): as rust-search
-#   scripts/bale-debug.sh toast {requests|exit|version|buffering}  preview a notice on its page
+#   scripts/bale-debug.sh toast {requests|exit|version|buffering|card}  preview a notice on its page
 #   scripts/bale-debug.sh rust-requests [on|off|stats]  the Requests hero and poster rails use the shared Rust landing; toast and page drawn by Rust, request actions handled by C# (kept across starts, on by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-player [on|off|stats]  the player's on-screen controls drawn by native/bale-ui; reports Rust notices, errors and the debug stats pane (kept across starts, on by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-profile-editor [on|off|stats]  New/Edit profile and Choose a picture drawn by native/bale-ui; the page keeps its logic, name box, picture, panels and dialogs (kept across starts, on by default); stats (default): as rust-search
@@ -1644,8 +1644,8 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 900 -X POST "$BASE/tonemap-churn?n=${2:-40}${3:+&control=1}"
     ;;
   toast)
-    if [[ "$#" != 2 || ! "${2:-}" =~ ^(requests|exit|version|buffering)$ ]]; then
-      echo 'usage: scripts/bale-debug.sh toast {requests|exit|version|buffering}' >&2
+    if [[ "$#" != 2 || ! "${2:-}" =~ ^(requests|exit|version|buffering|card)$ ]]; then
+      echo 'usage: scripts/bale-debug.sh toast {requests|exit|version|buffering|card}' >&2
       exit 2
     fi
     curl -fsS -X POST "$BASE/toast?kind=$2"

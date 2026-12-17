@@ -178,8 +178,8 @@ internal sealed unsafe class RustSurface : IDisposable
         }
         finally
         {
-            WinRT.MarshalInspectable<object>.DisposeAbi(nativeRoot);
-            WinRT.MarshalInspectable<object>.DisposeAbi(nativeCompositor);
+            if (nativeRoot != 0) Marshal.Release(nativeRoot);
+            if (nativeCompositor != 0) Marshal.Release(nativeCompositor);
         }
     }
 

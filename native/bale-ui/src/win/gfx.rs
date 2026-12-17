@@ -311,14 +311,31 @@ impl Graphics {
 
     /// Text whose lines are each centred on its widest one (the link dialog's address, SkylineLinkQrAddress).
     pub fn text_centered(&self, text: &Text) -> Result<Drawn> {
+        self.text_aligned(
+            text,
+            windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_ALIGNMENT_CENTER,
+        )
+    }
+
+    /// Text whose lines end at the same edge, as in the player stats value column.
+    pub fn text_right(&self, text: &Text) -> Result<Drawn> {
+        self.text_aligned(
+            text,
+            windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_ALIGNMENT_TRAILING,
+        )
+    }
+
+    fn text_aligned(
+        &self,
+        text: &Text,
+        alignment: windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_ALIGNMENT,
+    ) -> Result<Drawn> {
         const INSET: i32 = 2;
         let (layout, width, height) = self.text.layout(text)?;
         // SAFETY: the layout is ours; the box shrinks to the widest line, so no line wraps again.
         unsafe {
             layout.SetMaxWidth(width as f32)?;
-            layout.SetTextAlignment(
-                windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_ALIGNMENT_CENTER,
-            )?;
+            layout.SetTextAlignment(alignment)?;
         }
         let color = rgba(text.color);
         self.draw(width + 2 * INSET, height + 2 * INSET, INSET, |context| {
