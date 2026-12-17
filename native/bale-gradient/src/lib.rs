@@ -193,6 +193,8 @@ pub unsafe fn render_raw(
         if raw.stops.is_null() || !(1..=16).contains(&raw.count) {
             return None;
         }
+        // SAFETY: `stops` is non-null and `count` is 1..=16 (checked just above); the caller of render_raw guarantees
+        // the stop array is readable for `count` entries (# Safety).
         let stops = unsafe { std::slice::from_raw_parts(raw.stops, raw.count) };
         if radial {
             Ramp::new_radial(raw.start, raw.end, stops)
@@ -200,9 +202,13 @@ pub unsafe fn render_raw(
             Ramp::new(raw.start, raw.end, stops)
         }
     };
+    // SAFETY: the caller guarantees `top` is valid for reads (# Safety on render_raw); as_ref() also turns null into
+    // None.
     let Some(top) = (unsafe { top.as_ref() }).and_then(|raw| read(raw, radial_top)) else {
         return 0;
     };
+    // SAFETY: the caller guarantees a non-null `under` is valid for reads (# Safety on render_raw); null means no
+    // second gradient.
     let under = if let Some(raw) = unsafe { under.as_ref() } {
         let Some(under) = read(raw, false) else {
             return 0;
@@ -211,6 +217,8 @@ pub unsafe fn render_raw(
     } else {
         None
     };
+    // SAFETY: `destination` is non-null and `len` equals width*height*4 (checked at the top); the caller guarantees
+    // `len` writable bytes that do not alias the gradient inputs read above.
     let pixels = unsafe { std::slice::from_raw_parts_mut(destination, len) };
     render(width, height, mode, &top, under.as_ref(), pixels);
     1
@@ -400,6 +408,8 @@ mod tests {
         let width = 320;
         let height = 180;
         let mut pixels = vec![0u8; (width * height * 4) as usize];
+        // SAFETY: test: both gradients and their stop arrays are locals that outlive the call, and `pixels` is a
+        // separate Vec of exactly width*height*4 bytes.
         let ok = unsafe {
             render_raw(
                 width,
