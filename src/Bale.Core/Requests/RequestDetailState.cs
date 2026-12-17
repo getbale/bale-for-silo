@@ -116,10 +116,10 @@ public sealed record RequestDetailState(RequestMediaDetail Detail, MediaRequest?
     /// <summary>The Requests landing details line includes the status that Detail shows on its action pill.</summary>
     public string LandingDetailsLine()
     {
-        IEnumerable<string?> facts = Progress switch
+        IReadOnlyList<string> facts = Progress switch
         {
             { Display: RequestDisplay.InLibrary } available => [available.DetailTitle],
-            _ when CurrentOwnRecord is not null && ActiveRecord is { } active => new string?[] { active.DetailTitle, Quality },
+            _ when CurrentOwnRecord is not null && ActiveRecord is { } active => [active.DetailTitle, Quality ?? string.Empty],
             _ => RequestFacts,
         };
         return string.Join(" · ", facts.Prepend(Credit).Where(part => !string.IsNullOrEmpty(part)));

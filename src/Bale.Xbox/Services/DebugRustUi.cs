@@ -133,7 +133,6 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
     /// <summary>The Calendar's events (ABI 22): the month button (0) or filter (1) chosen, a day step (-1 or 1), focus (0 month, 1 filter, 2 strip, 3 the day with its card), the grid entered, a release opened, Retry, the pictures wanted.</summary>
     internal enum CalendarEventKind { Chosen = 1, Step = 2, Focus = 3, Enter = 4, Open = 5, Retry = 6, WantPictures = 7 }
-    /// <summary>The Requests page's events (ABI 23): focus (row and card, -1 off the cards), Retry, the pictures wanted.</summary>
     /// <summary>Customize Home's events (ABI 24): focus (0 a pill, 1 a row; its index), a pill chosen, Select or Right on a row, a grabbed row's step, the thumbnails wanted.</summary>
     internal enum SectionsEventKind { Focus = 1, Pill = 2, Select = 3, Options = 4, Step = 5, WantPictures = 6 }
 
