@@ -108,6 +108,8 @@ echo "pre-push: building Rust core..." >&2
 # The checks GitHub CI's Linux jobs ran on every push until 2026-12-04 (owner: CI only for production builds).
 echo "pre-push: checking shared card rail layouts..." >&2
 python3 scripts/check-rail-layout.py >&2
+echo "pre-push: checking the bale_ui ABI number on both sides..." >&2
+python3 scripts/check-bale-ui-abi.py >&2
 if [[ $core_tests -eq 1 ]]; then
   echo "pre-push: testing native/bale-core (release, with and without debug-probes)..." >&2
   (cd native/bale-core && cargo test --release --locked -q && cargo test --release --locked -q --features debug-probes) >&2
