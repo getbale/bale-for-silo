@@ -34,7 +34,7 @@ public sealed partial class ShellPage
         ArtworkTextShadow.Attach(AvatarInitial);
         TopBarChrome.ConfigureWordmark(Wordmark, WordmarkShadow);
         Root.LostFocus += (_, _) => UpdateTopBarFocus();
-        // The Rust bar (rust-shell) opens once TopBar and its host are laid out.
+        // The Rust bar opens once TopBar and its host are laid out.
         TopBar.SizeChanged += (_, _) => SyncRustBar();
         Tabs.LayoutUpdated += (_, _) => RepositionTopBarMenu();
     }
@@ -79,17 +79,23 @@ public sealed partial class ShellPage
 
     private void OnTabLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleButton { DataContext: TabView item } tab) return;
+        // The Rust bar draws the tabs: the hidden XAML tabs get their chrome only in the fallback (FailRustBar).
+        if (RustShellOn || sender is not ToggleButton { DataContext: TabView item } tab) return;
+        var chrome = ChromeFor(tab, item);
+        var focused = FocusManager.GetFocusedElement() as DependencyObject;
+        var (state, cursor) = ResolveTopBarTab(item, focused);
+        chrome.Update(state, animate: false, cursor);
+    }
+
+    private TabChrome ChromeFor(ToggleButton tab, TabView item)
+    {
         if (!_tabChrome.TryGetValue(tab, out var chrome) || !ReferenceEquals(chrome.Item, item))
         {
             _tabChrome.Remove(tab);
             chrome = new TabChrome(tab, item, _topBarMark);
             _tabChrome.Add(tab, chrome);
         }
-
-        var focused = FocusManager.GetFocusedElement() as DependencyObject;
-        var (state, cursor) = ResolveTopBarTab(item, focused);
-        chrome.Update(state, animate: false, cursor);
+        return chrome;
     }
 
     /// <summary>The tab's state, and whether it shows the focus outline. TB-8 (owner 12-14): the tab whose menu is open
@@ -115,12 +121,16 @@ public sealed partial class ShellPage
         UpdateTopBarAccent();
         var focused = FocusManager.GetFocusedElement() as DependencyObject;
         bool animate = _topBarSettings.AnimationsEnabled;
-        foreach (var item in _tabs)
+        // The XAML tabs' chrome (TopBarChrome) is made and kept up only in the Rust bar's fallback; step 4b-2 deletes it.
+        if (!RustShellOn)
         {
-            if (ButtonFor(item) is { } tab && _tabChrome.TryGetValue(tab, out var chrome))
+            foreach (var item in _tabs)
             {
-                var (state, cursor) = ResolveTopBarTab(item, focused);
-                chrome.Update(state, animate, cursor);
+                if (ButtonFor(item) is { } tab)
+                {
+                    var (state, cursor) = ResolveTopBarTab(item, focused);
+                    ChromeFor(tab, item).Update(state, animate, cursor);
+                }
             }
         }
         SyncRustBar();
