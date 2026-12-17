@@ -1,5 +1,6 @@
 using Bale.Core.Browse;
 using Bale.Core.Layout;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.System;
@@ -23,7 +24,7 @@ namespace Bale.Xbox;
 public sealed partial class ShellPage
 {
     private RustShellModel? _shellModel;
-    private ContentControl? _shellHost;
+    private ShellFocusHost? _shellHost;
     private readonly DispatcherTimer _shellDwell = new();
     private bool _shellMoving;
     private bool _shellActing;
@@ -47,7 +48,7 @@ public sealed partial class ShellPage
         if (_shellModel is null)
         {
             _shellModel = new RustShellModel(kinds);
-            _shellHost = new ContentControl
+            _shellHost = new ShellFocusHost
             {
                 Name = "RustShellFocus",
                 IsTabStop = true,
@@ -121,6 +122,7 @@ public sealed partial class ShellPage
         DebugNavigationHistory.Shared.Add("focus", $"shell left to {(FocusManager.GetFocusedElement() as FrameworkElement)?.GetType().Name ?? "nothing"}");
 #endif
         _shellModel.Release(leave: true);
+        _shellHost?.Release();
         PaintShellRow(null);
         UpdateTopBarFocus();
     }
@@ -230,16 +232,47 @@ public sealed partial class ShellPage
     /// <summary>The XAML row the model's (column, row) is in the open menu.</summary>
     private Control? ShellRowButton(int column, int row)
     {
-        Control[] rows;
+        var rows = ShellRows(column);
+        return row >= 0 && row < rows.Length ? rows[row] : null;
+    }
+
+    /// <summary>The open menu's XAML rows in the model's column (none when no menu is open).</summary>
+    private Control[] ShellRows(int column)
+    {
         if (_libraryMenu.IsOpen)
         {
             var single = SingleLibrarySections.Visibility == Visibility.Visible;
-            rows = [.. CascadeButtons(column == 1 ? LibrarySectionRows : single ? SingleLibrarySections : LibraryRows)];
+            return [.. CascadeButtons(column == 1 ? LibrarySectionRows : single ? SingleLibrarySections : LibraryRows)];
         }
-        else if (_forYouMenu.IsOpen) rows = ForYouPanel.Rows;
-        else if (ProfilePanel.Visibility == Visibility.Visible) rows = VisibleProfileRows();
-        else return null;
-        return row >= 0 && row < rows.Length ? rows[row] : null;
+        if (_forYouMenu.IsOpen) return ForYouPanel.Rows;
+        if (ProfilePanel.Visibility == Visibility.Visible) return VisibleProfileRows();
+        return [];
+    }
+
+    /// <summary>
+    /// Narrator's view of the bar (ShellFocusHost): the tabs by title (the current one selected), the avatar as the XAML
+    /// avatar was named, and the open menu's rows in the focused column by their labels; then the focused one announced.
+    /// </summary>
+    private void AnnounceShellFocus(int kind, int index, int row)
+    {
+        if (_shellHost is not { } host) return;
+        var items = new List<ShellFocusHost.Item>(_tabs.Count + 8);
+        foreach (var tab in _tabs)
+            items.Add(new(ShellFocusHost.ItemKind.Tab, tab.Title, ReferenceEquals(tab, CurrentTab)));
+        items.Add(new(ShellFocusHost.ItemKind.Avatar, AutomationProperties.GetName(AvatarButton), false));
+        var focused = kind switch
+        {
+            1 when index >= 0 && index < _tabs.Count => index,
+            2 => _tabs.Count,
+            _ => -1,
+        };
+        if (kind == 3)
+        {
+            var rows = ShellRows(index);
+            if (row >= 0 && row < rows.Length) focused = items.Count + row;
+            foreach (var control in rows) items.Add(new(ShellFocusHost.ItemKind.Row, ShellRowText(control), false));
+        }
+        host.Announce(items, focused);
     }
 
     private void FocusShell(int kind, int index, int row, string why)
@@ -249,6 +282,7 @@ public sealed partial class ShellPage
 #endif
         if (kind == 0)
         {
+            _shellHost?.Release();
             PaintShellRow(null);
             _shellMoving = true;
             try
@@ -274,6 +308,7 @@ public sealed partial class ShellPage
             if (!ReferenceEquals(button, _cascadeAnchor)) _cascadeFollow.Start();
         }
         if (button is not null) button.StartBringIntoView();
+        AnnounceShellFocus(kind, index, row);
     }
 
     /// <summary>A page with nothing to restore keeps focus off the bar: Home's content.</summary>
@@ -349,7 +384,6 @@ public sealed partial class ShellPage
     }
 
     /// <summary>A row's label: its automation name, else its first text (library and For You rows have no name).</summary>
-#if DEBUG_SERVER
     private static string ShellRowText(Control row)
     {
         if (AutomationProperties.GetName(row) is { Length: > 0 } name) return name;
@@ -365,6 +399,7 @@ public sealed partial class ShellPage
         return string.Empty;
     }
 
+#if DEBUG_SERVER
     /// <summary>Whether the profile menu is on screen, for the stats (the Rust slot may outlive a close).</summary>
     internal bool ProfileMenuVisible => ProfilePanel.Visibility == Visibility.Visible;
 
