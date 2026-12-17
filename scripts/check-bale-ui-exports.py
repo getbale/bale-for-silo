@@ -147,7 +147,7 @@ def main():
             pattern = r"^\s*\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+(\w+)\b"
         else:
             command = ["objdump", "-p", dll]
-            pattern = r"^\s*\[\s*\d+\]\s+(\w+)\s*$"
+            pattern = r"^[ 	]*\[\s*\d+\]\s+(?:\+base\[\s*\d+\]\s+[0-9A-Fa-f]+\s+)?(\w+)[ 	]*$"
         output = subprocess.check_output(command, text=True)
         actual = set(re.findall(pattern, output, re.MULTILINE))
 
