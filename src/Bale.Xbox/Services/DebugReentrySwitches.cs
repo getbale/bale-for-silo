@@ -2,18 +2,17 @@
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Home re-entry memory ablations (docs/ui-memory.md, "Home re-entry bisect"): each switch turns off or alters one piece
-/// of work the cached shell does when it comes back (Back from Detail, Settings, the player…). Two more replace the cached
-/// tree instead (same doc, "Fresh shell and Home tree"): "shell-cache" off builds a new shell on every return, "home-tree"
-/// off (the default in every build) drops Home's rails while the shell is covered; on restores the old cached tree.
-/// "playback-teardown=off" keeps cached menu trees during video. Memory only: restart/reset restores production defaults
-/// (home-tree off, all others on); nothing is saved to settings or the art cache.
+/// Re-entry memory ablations (docs/ui-memory.md, "Home re-entry bisect"): each switch turns off or alters one piece of
+/// work the cached shell does when it comes back (Back from Detail, Settings, the player…). "shell-cache" off builds a
+/// new shell on every return instead (same doc, "Fresh shell and Home tree"). "playback-teardown=off" keeps cached menu
+/// trees during video. The Home-only switches went with the XAML Browse page. Memory only: restart/reset turns all on;
+/// nothing is saved to settings or the art cache.
 /// </summary>
 internal sealed class DebugReentrySwitches
 {
-    internal const string Names = "read|apply|notify|art-reuse|watch|marquee|shadows|fade|overlap|focus|rail|residency|shell-cache|home-tree|playback-teardown";
+    internal const string Names = "art-reuse|fade|overlap|residency|shell-cache|playback-teardown";
     private static readonly string[] Keys = Names.Split('|');
-    private static readonly int DefaultDisabled = 1 << Array.IndexOf(Keys, "home-tree");
+    private const int DefaultDisabled = 0;
     private int _disabled = DefaultDisabled;
 
     internal bool Enabled(string name) => Array.IndexOf(Keys, name) is var index && index >= 0
@@ -53,11 +52,5 @@ internal sealed class DebugReentrySwitches
 internal static class DebugReentry
 {
     internal static readonly DebugReentrySwitches Switches = new();
-
-    /// <summary>
-    /// The "notify" ablation: set on the UI thread around a returning Home's row update, so row and card models take
-    /// the new data without raising PropertyChanged (x:Bind keeps the old values). Thread-static, never seen elsewhere.
-    /// </summary>
-    [ThreadStatic] internal static bool SilentBindings;
 }
 #endif

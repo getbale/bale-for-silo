@@ -4,8 +4,8 @@ using Bale.Xbox.Services;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The re-entry experiments "shell-cache" and "home-tree" (docs/ui-memory.md, "Fresh shell and Home tree"): the hand-over
-/// rules and the Home state a seeded page starts from run here; the pages compile only on Windows, so their wiring is
+/// The re-entry experiment "shell-cache" (docs/ui-memory.md, "Fresh shell and Home tree"): the hand-over rules and the
+/// Home state a seeded page starts from run here; the pages compile only on Windows, so their wiring is
 /// pinned by source, as the other Xbox wiring tests do. The fresh-shell experiment remains debug-only;
 /// ordinary Home returns and playback share production row rebuild helpers.
 /// </summary>
@@ -19,23 +19,18 @@ public sealed class DebugShellCacheTests
     private static DebugShellHandoff Handoff(object client, string? profile, int selected = 0, bool search = false, bool settings = false) =>
         new(client, profile,
             [new("Home", null, null), new("Movies", new LibraryTab(LibraryTabType.Movies, []), null), new("For You", null, "foryou")],
-            selected, search, settings, PersonalReturnToProfile: false, LibrariesWithCollections: null, Home: null);
-
-    private static BrowseTreeView View() => new(new BrowseReturnTarget("recent", "m1", 0, 0),
-        new Dictionary<string, string> { ["recent"] = "m1" }, new Dictionary<string, double> { ["recent"] = 120 }, 40, "m1");
+            selected, search, settings, PersonalReturnToProfile: false, LibrariesWithCollections: null);
 
     [Fact]
-    public void ShellCacheDefaultsOnButHomeTreeDefaultsOff()
+    public void ShellCacheDefaultsOn()
     {
         var names = DebugReentrySwitches.Names.Split('|');
         Assert.Contains("shell-cache", names);
-        Assert.Contains("home-tree", names);
         var switches = new DebugReentrySwitches();
         Assert.True(switches.Enabled("shell-cache"));
-        Assert.False(switches.Enabled("home-tree"));
-        Assert.EndsWith("shell-cache=on home-tree=off playback-teardown=on", switches.Describe());
+        Assert.EndsWith("shell-cache=on playback-teardown=on", switches.Describe());
         Assert.True(switches.TryApply(new Dictionary<string, string> { ["shell-cache"] = "off" }));
-        Assert.EndsWith("shell-cache=off home-tree=off playback-teardown=on", switches.Describe());
+        Assert.EndsWith("shell-cache=off playback-teardown=on", switches.Describe());
     }
 
     [Fact]
@@ -60,26 +55,14 @@ public sealed class DebugShellCacheTests
             Assert.Same(handoff, DebugShellHandoffs.TakeShell(client, "p1"));
             Assert.Null(DebugShellHandoffs.TakeShell(client, "p1"));
 
-            // Home's part is offered for the fresh shell's own Home navigation, and taken once by the same session.
-            var home = new DebugHomeHandoff(client, "p1", [Row("recent", "m1")], View());
-            DebugShellHandoffs.OfferHome(home);
-            Assert.Null(DebugShellHandoffs.TakeHome(client, "p2"));
-            Assert.Null(DebugShellHandoffs.TakeHome(client, "p1"));
-            DebugShellHandoffs.OfferHome(home);
-            Assert.Same(home, DebugShellHandoffs.TakeHome(client, "p1"));
-            Assert.Null(DebugShellHandoffs.TakeHome(client, "p1"));
-
-            // A newer departure replaces everything; Drop (any shell navigation but Back) clears it.
-            DebugShellHandoffs.OfferHome(home);
+            // A newer departure replaces the old one; Drop (any shell navigation but Back) clears it.
             DebugShellHandoffs.Leave(handoff);
-            Assert.Null(DebugShellHandoffs.TakeHome(client, "p1"));
+            Assert.True(DebugShellHandoffs.Pending);
             DebugShellHandoffs.Leave(null);
             Assert.False(DebugShellHandoffs.Pending);
             DebugShellHandoffs.Leave(handoff);
-            DebugShellHandoffs.OfferHome(home);
             DebugShellHandoffs.Drop();
             Assert.False(DebugShellHandoffs.Pending);
-            Assert.Null(DebugShellHandoffs.TakeHome(client, "p1"));
         }
         finally
         {
@@ -111,7 +94,7 @@ public sealed class DebugShellCacheTests
         Assert.True(cached.Apply(cached.BeginLoad()!, rows));
         Assert.Null(cached.OnShown());
         cached.OnHidden();
-        // BrowsePage.DebugSeedHome: the same rows without a read, then shown and hidden as the dropped page was.
+        // A Home seeded with the same rows without a read, then shown and hidden as the dropped page was.
         var seeded = new HomeFeedState();
         seeded.SetRows(rows);
         Assert.Null(seeded.OnShown());
@@ -135,7 +118,7 @@ public sealed class DebugShellCacheTests
     {
         string[] hooks = ["DebugRestoreFreshShell", "DebugLeave", "DebugSeedHome", "_debugSkipCardFocus",
             "RecordShellReturn", "_debugNavigatingAt", "DebugShellHandoffs", "NavigationCacheMode"];
-        foreach (var file in new[] { "ShellPage.xaml.cs", "BrowsePage.xaml.cs", "BrowsePage.Home.cs", Path.Combine("Services", "PageFrame.xaml.cs") })
+        foreach (var file in new[] { "ShellPage.xaml.cs", Path.Combine("Services", "PageFrame.xaml.cs") })
         {
             var source = Source(file);
             var release = ReleaseView(source);
@@ -176,55 +159,15 @@ public sealed class DebugShellCacheTests
             < restore.IndexOf("DebugShellHandoffs.TakeShell(", Ordinal));
         Assert.Contains("NavigationCacheMode = NavigationCacheMode.Required;", Section(restore, "if (_debugDropped)", "else if (_tabs.Count > 0)"));
         Assert.Contains("ShowProfileHeader();", restore);
-        // Home's rows are offered only while the fresh shell's own navigation runs.
-        Assert.Contains("try { Select(root); }\n            finally { DebugShellHandoffs.OfferHome(null); }", restore);
         var retire = Section(debug, "private void DebugRetireDropped(", "\n}\n#endif");
         Assert.True(retire.IndexOf("if (!_debugDropped || IsLoaded) return;", Ordinal) < retire.IndexOf("UiResidency.RetirePage(this)", Ordinal));
         Assert.Contains("UiResidency.RetirePage(this)", retire);
-        Assert.Contains("browse.DebugRetireRails()", retire);
 
         // navlog times every Back to the shell, cached or fresh.
         var frame = Source(Path.Combine("Services", "PageFrame.xaml.cs"));
         Assert.Contains("DebugServer.RecordShellReturn(fresh: !shell.DebugIsReentry", frame);
         Assert.True(frame.IndexOf("await FocusRetry.WhenSettledAsync(page, cancellation);", Ordinal)
             < frame.IndexOf("DebugServer.RecordShellReturn(", Ordinal));
-    }
-
-    [Fact]
-    public void HomeIsBuiltFromRowsAlreadyReadAndComesBackAsACachedHomeWould()
-    {
-        var browse = Source("BrowsePage.xaml.cs");
-        var navigated = Section(browse, "protected override async void OnNavigatedTo(", "private async Task LoadAsync(");
-        Assert.True(navigated.IndexOf("if (DebugSeedHome()) return;", Ordinal) < navigated.IndexOf("await LoadAsync();", Ordinal));
-        // The rails are back before the marquee art asks for the card it shows; they go after Home has been hidden.
-        var loaded = Section(browse, "private void OnLoaded(", "private void OnUnloaded(");
-        Assert.True(loaded.IndexOf("PlaybackMenus.Restore(ReattachTree);", Ordinal) < loaded.IndexOf("EnsureLandingHero();", Ordinal));
-        var unloaded = Section(browse, "private void OnUnloaded(", "public static string LibraryParameter(");
-        Assert.True(unloaded.IndexOf("ReleaseBrowsePresentation();", Ordinal) < unloaded.IndexOf("DetachHomeTree();", Ordinal));
-        var focus = Section(Source("BrowsePage.Home.cs"), "private async Task RestoreHomeFocusAsync()", "catch (Exception error)");
-        Assert.True(focus.IndexOf("RestoreTreeOffsets();", Ordinal) < focus.IndexOf("FocusContent();", Ordinal));
-
-        var tree = Source("BrowsePage.DebugHomeTree.cs");
-        var seed = Section(tree, "private bool DebugSeedHome()", "internal int DebugRetireRails()");
-        // No read: the dropped Home's rows, primed as ASeededHomeHoldsItsReturnReadBehindFocusAsTheCachedHomeDoes checks.
-        Assert.Contains("_homeState.SetRows(home.AvailableRows);", seed);
-        Assert.Contains("_homeState.OnShown();\n        _homeState.OnHidden();\n        _homeReturnPending = true;", seed);
-        Assert.DoesNotContain("LoadHomeAsync", seed);
-        Assert.DoesNotContain("BeginLoad", seed);
-        var production = Source("BrowsePage.Tree.cs");
-        var detach = Section(production, "private void DetachHomeTree()", "private void DetachTree(");
-        Assert.Contains("if (!IsHome || IsLoaded) return;", detach);
-        Assert.Contains("DebugReentry.Switches.Enabled(\"home-tree\")) return;", detach);
-        Assert.Contains("DetachTree(playback: false);", ReleaseView(detach));
-        Assert.DoesNotContain("DebugReentry", ReleaseView(detach));
-        Assert.Contains("DetachHomeTree();", ReleaseView(unloaded));
-        var reattach = Section(production, "private void ReattachTree()", "private bool RebuildTreeRows(");
-        Assert.True(reattach.IndexOf("RebuildTreeRows(IsHome ? _homeState.Rows : saved.Rows, saved.View);", Ordinal)
-            < reattach.IndexOf("Rows.ItemsSource = _rows;", Ordinal));
-        var release = Section(production, "private int ReleaseTreeRows(bool keepArtwork = false)", "/// <summary>The page starts leaving");
-        Assert.Contains("resource.Release()", release);
-        Assert.Contains("Rows.ItemsSource = null;", release);
-        Assert.Contains("_rows.Clear();", release);
     }
 
     private static string Source(string name) =>

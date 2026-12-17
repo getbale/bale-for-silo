@@ -53,7 +53,7 @@ public sealed class RailSlotLayoutTests
         var prefix = landscape ? "SkylineHomeLandscape" : "SkylineHomePoster";
         Assert.Equal(width.ToString(CultureInfo.InvariantCulture), Token(prefix + "Width"));
         Assert.Equal(height.ToString(CultureInfo.InvariantCulture), Token(prefix + "Height"));
-        var inset = HomeRowVirtualization.RailVerticalInset;
+        const double inset = 7.0; // the rail band's vertical inset (the XAML Browse rails' HomeRowVirtualization.RailVerticalInset)
         var (padding, margin) = CardRailMetrics.Layout(width, height, new RailInsets(58, inset, 38, inset));
         Assert.Equal(58, padding.Left);
         Assert.Equal(38, padding.Right);

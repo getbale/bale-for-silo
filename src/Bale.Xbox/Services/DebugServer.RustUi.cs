@@ -20,7 +20,7 @@ internal sealed partial class DebugServer
         return (status, "rust-grid: every grid page is RustGridPage (no switch)\n" + library + body);
     }
 
-    private const string RustLandingUsage = "usage: GET /rust-landing or POST /rust-landing?mode={on|off}\n";
+    private const string RustLandingUsage = "usage: GET /rust-landing\n";
 
     private const string RustDetailUsage = "usage: GET /rust-detail or POST /rust-detail?mode={on|off}\n";
 
@@ -185,7 +185,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustLandingStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-landing: " + (RustLandingSwitch.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-landing: Home, Recommended and For You are RustLandingPage (the only landing page)\n" + body);
     }
 
     /// <summary>The open Rust landing or grid page as Trueline screen JSON (Trueline's README, "A screen").</summary>

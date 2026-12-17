@@ -13,8 +13,8 @@ using Check = Bale.Core.Layout.LayoutCheck;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The elements of a page that layout-check measures; the page picks them by x:Name (BrowsePage.LayoutCheck.cs,
-/// DetailPage.LayoutCheck.cs), the hero layer supplies the info box.
+/// The elements of a page that layout-check measures; the page picks them by x:Name
+/// (DetailPage.LayoutCheck.cs), the hero layer supplies the info box.
 /// </summary>
 internal sealed record DebugLayoutCheckParts(
     LayoutCheckPage Page,
@@ -69,14 +69,6 @@ internal sealed partial class DebugServer
         DebugLayoutCheckParts? parts;
         switch (page)
         {
-            case BrowsePage browse:
-                if (forced is LayoutCheckPage.DetailMovie or LayoutCheckPage.DetailSeries)
-                    return ("409 Conflict", $"page={requested}, but the app shows a landing (BrowsePage)\n");
-                var landing = browse.DebugLayoutCheckPage;
-                if (forced is { } named && named != landing)
-                    return ("409 Conflict", $"page={requested}, but the app shows {Check.PageName(landing)}\n");
-                parts = browse.DebugLayoutCheckParts(landing);
-                break;
             case DetailPage detail:
                 if (forced is LayoutCheckPage.Home or LayoutCheckPage.Library or LayoutCheckPage.ForYou)
                     return ("409 Conflict", $"page={requested}, but the app shows Detail\n");
@@ -85,7 +77,7 @@ internal sealed partial class DebugServer
                     return ("409 Conflict", $"page={requested}, but this Detail page is {Check.PageName(parts.Page)}\n");
                 break;
             default:
-                return ("409 Conflict", $"layout-check covers landings and Detail; the app shows {page?.GetType().Name ?? "none"}\n");
+                return ("409 Conflict", $"layout-check covers the XAML Detail page; the app shows {page?.GetType().Name ?? "none"}\n");
         }
 
         if (parts is null) return ("409 Conflict", "the page has no first row yet; run wait loaded and try again\n");

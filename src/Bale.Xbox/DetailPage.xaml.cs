@@ -354,8 +354,7 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
         var routedEpisode = episode is null ? _routedEpisode : null;
         var editorial = WithEditorialRatings(detail, episode, routedEpisode);
         UpdateSynopsisReader(editorial, episode, routedEpisode);
-        hero.ShowDetail(editorial, episode, routedEpisode,
-            keepLandingArt: (Frame as PageFrame)?.KeepsLandingArt(this) == true);
+        hero.ShowDetail(editorial, episode, routedEpisode);
 #if DEBUG_SERVER
         DebugDetailOpenTiming.Shared.MarkHero();
 #endif

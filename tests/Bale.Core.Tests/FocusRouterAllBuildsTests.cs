@@ -1,7 +1,7 @@
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The focus router, Home focus memory and their page wiring are part of every build (docs/rust-port.md "Rail model
+/// The focus router and its page wiring are part of every build (docs/rust-port.md "Rail model
 /// (phase 4: all builds)"): read each file as the shipping build compiles it, with DEBUG_SERVER regions removed.
 /// </summary>
 public sealed class FocusRouterAllBuildsTests
@@ -9,23 +9,15 @@ public sealed class FocusRouterAllBuildsTests
     [Theory]
     [InlineData("Services/XamlFocusRouter.cs", "internal static bool TryDirection(Frame frame, KeyRoutedEventArgs e)")]
     [InlineData("Services/XamlFocusRouter.cs", "internal static FocusRouteKind? TryBack(Frame frame)")]
-    [InlineData("BrowsePage.FocusMemory.cs", "private void MoveStoredHomeFocus(")]
-    [InlineData("BrowsePage.FocusRouter.cs", "internal IEnumerable<XamlFocusRouter.Binding> RouterRows(")]
     [InlineData("CalendarPage.FocusRouter.cs", "FocusMap.Calendar(topBar.Zone")]
     [InlineData("CalendarPage.FocusRouter.cs", "_cardMenu.RouterOverlay()")]
-    [InlineData("ShellPage.FocusRouter.cs", "RoutesLandingFocus => ContentFrame.Content is BrowsePage or CalendarPage")]
+    [InlineData("ShellPage.FocusRouter.cs", "RoutesLandingFocus => ContentFrame.Content is CalendarPage;")]
     [InlineData("ShellPage.FocusRouter.cs", "calendar.RouterMap(topBar, source)")]
     [InlineData("DetailPage.FocusRouter.cs", "internal FocusRoute? RouteFocus(")]
     [InlineData("DetailPage.FocusRouter.cs", "XamlFocusRouter.RailZone(FocusMap.Episodes, _episodesRail")]
     [InlineData("ShellPage.FocusRouter.cs", "internal FocusRoute? RouteLandingFocus(")]
-    [InlineData("ShellPage.FocusRouter.cs", "internal FocusMemory HomeFocusMemory")]
     [InlineData("App.xaml.cs", "XamlFocusRouter.TryDirection(frame, e)")]
     [InlineData("App.xaml.cs", "var route = XamlFocusRouter.TryBack(frame);")]
-    [InlineData("App.xaml.cs", "shell.NoteLandingFocusInput();")]
-    [InlineData("ShellPage.xaml.cs", "browse.GuardStoredHomeFocus(args)")]
-    [InlineData("ShellPage.xaml.cs", "HomeFocusMemory = new();")]
-    [InlineData("BrowsePage.xaml.cs", "_homeFocusMemory = shell.HomeFocusMemory;")]
-    [InlineData("BrowsePage.RailView.cs", "view.SuppressEntryRedirect = () => IsHome;")]
     [InlineData("Services/CardMenuHost.cs", "internal XamlFocusRouter.Binding? RouterOverlay()")]
     [InlineData("Controls/SkylineModalDialog.xaml.cs", "internal XamlFocusRouter.Binding RouterActions()")]
     [InlineData("Controls/OverlayMenuPanel.xaml.cs", "internal XamlFocusRouter.Binding RouterZone(string id)")]
@@ -38,7 +30,6 @@ public sealed class FocusRouterAllBuildsTests
         var router = ShippingSource("Services/XamlFocusRouter.cs");
         Assert.DoesNotContain("DescribeMemory", router);
         Assert.DoesNotContain("TrackHome", router);
-        Assert.DoesNotContain("DebugNavigationHistory", ShippingSource("BrowsePage.FocusMemory.cs"));
         Assert.DoesNotContain("TrackHome", ShippingSource("ShellPage.xaml.cs"));
     }
 
@@ -51,14 +42,7 @@ public sealed class FocusRouterAllBuildsTests
         Assert.DoesNotContain("static bool Enabled", router);
         Assert.DoesNotContain("/focus-router", Source("Services/DebugServer.cs"));
         Assert.DoesNotContain("focus-router", File.ReadAllText(Path.Combine(RepoRoot(), "scripts", "bale-debug.sh")));
-        Assert.DoesNotContain("UsesHomeFocusMemory", Source("BrowsePage.FocusMemory.cs"));
-        Assert.DoesNotContain("HomeFocusSwitchChanged", Source("BrowsePage.FocusMemory.cs"));
         Assert.DoesNotContain("LandingFocusSwitchChanged", Source("ShellPage.FocusRouter.cs"));
-        // Home's read applies the focus store only; the index-based RestoreCardFocus stays for the other landings.
-        var home = Source("BrowsePage.Home.cs");
-        Assert.DoesNotContain("RestoreCardFocus(", home);
-        Assert.DoesNotContain("RememberedTarget()", home);
-        Assert.DoesNotContain("_returnPinsRow", Source("BrowsePage.Tree.cs"));
     }
 
     [Fact]

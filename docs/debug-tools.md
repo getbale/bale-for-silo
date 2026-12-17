@@ -46,9 +46,7 @@ timeout 300 ./scripts/bale-debug.sh playtest suite 3  # Chromium codec samples, 
 ./scripts/bale-debug.sh rust-home             # the Home page drawn by native/bale-ui inside a XAML page (RustHomePage), invented content; B or `rust-home close` goes back
 ./scripts/bale-debug.sh rust-home stats       # bale_ui.dll's measurements (JSON) + Bale's app memory and handles; open/close it repeatedly to look for leaks
 ./scripts/bale-debug.sh rust-grid [stats]     # every grid page is RustGridPage (drawn by native/bale-ui; CatalogGridPage was deleted; a failed open shows the error state, see rust-pages): History, Watchlist and Favorites (profile menu and For You's saved lists, with Sort/Filter pills whose panels stay XAML), Explore all, a Collection, a library's Collections (shelves) and a library's Browse (A–Z column drawn by Rust); stats: the open page's JSON (kind "grid": cards, pictures held, GPU memory) + app memory and handles; open/leave a grid page repeatedly to look for leaks
-./scripts/bale-debug.sh rust-landing on       # Home, a library's Recommended and For You open as RustLandingPage (hero, rows, Explore all, collection cards drawn by native/bale-ui; top bar, Back and Detail as BrowsePage) instead of BrowsePage; kept across starts, on by default; takes effect on the next tab change. Not there yet: the card menu
-./scripts/bale-debug.sh rust-landing off      # back to BrowsePage
-./scripts/bale-debug.sh rust-landing [stats]  # the switch + the open page's JSON (kind "landing": rows, hero, pictures and backdrops held, GPU memory) + app memory and handles
+./scripts/bale-debug.sh rust-landing [stats]  # the open page's JSON (kind "landing": rows, hero, pictures and backdrops held, GPU memory) + app memory and handles
 ./scripts/bale-debug.sh rust-detail on        # a movie's Detail opens as RustDetailPage (hero with the playback summary, action row, Cast & Crew, Trailers & More, the collections row and Related drawn by native/bale-ui under the back bar; Play, Start Over, Trailer, Watchlist, cards and Back by the host) instead of DetailPage; series, seasons and episodes stay on DetailPage; kept across starts, on by default. Not there yet: the synopsis reader, More, the playback selectors, the Details facts, the person page
 ./scripts/bale-debug.sh rust-detail off       # back to DetailPage
 ./scripts/bale-debug.sh rust-search [stats]   # Search is RustSearchPage (filters, count, People rail and results drawn by native/bale-ui; the text field and its Clear button stay XAML), the only Search page since SearchPage was deleted (a failed open shows the error state, see rust-pages): the open page's JSON + app memory and handles; `rust-ui trueline` exports it
@@ -105,7 +103,7 @@ elsewhere, so chain the next keys with `&&`. Drive the behavior under test with 
 not `goto`.
 
 `layout` shows the active and saved preview settings. `margin=tvos|48`, `text=tvos|floor|default`
-and `detail-scrim=default|art` apply on the next launch. `bottom-hint=glow|ghost|off` applies live.
+and `detail-scrim=default|art` apply on the next launch.
 `layout reset` restores the preview defaults.
 
 Card badges have no layout previews: they follow the server's card-overlays settings (see `overlays` below).

@@ -10,7 +10,6 @@ public sealed class MediaRailWiringTests
     private static readonly XName RailControl = XName.Get("MediaRail", "using:Bale.Xbox.Controls");
 
     [Theory]
-    [InlineData("BrowsePage", "SkylineBrowseRailStyle", "ItemTemplateSelector", "SkylineBrowseTileTemplates")]
     [InlineData("DetailPage", "SkylineDetailEpisodeRailStyle", "ItemTemplate", "SkylineEpisodeCardTemplate")]
     [InlineData("DetailPage", "SkylineDetailCastRailStyle", "ItemTemplate", "CastTemplate")]
     [InlineData("DetailPage", "SkylineDetailExtraRailStyle", "ItemTemplate", "TrailerTemplate")]
@@ -55,23 +54,8 @@ public sealed class MediaRailWiringTests
     }
 
     [Fact]
-    public void HomeKeepsTheWaitingRowAndRoutesBothAttachmentPathsThroughTheSameRail()
-    {
-        var home = Document("BrowsePage.xaml").Descendants(RailControl).Single();
-        Assert.Equal("{x:Bind MinimumHeight, Mode=OneWay}", (string?)home.Attribute("MinHeight"));
-        Assert.Equal("{x:Bind RailVisibility, Mode=OneWay}", (string?)home.Attribute("CardsVisibility"));
-        Assert.Equal(Resource("SkylineRowHeaderGap"), (string?)home.Attribute("HeaderGap"));
-        Assert.Contains("shelf.UseLayoutV2(LayoutV2.LandingSlots(row.Row.Shape));", Source("BrowsePage.xaml.cs"));
-        Assert.Contains("AttachRail(shelf, row);", Source("BrowsePage.xaml.cs"));
-        Assert.Contains("AttachRail(shelf, row);", Source("BrowsePage.Tree.cs"));
-        // Every Browse row is a rail view (phase 6): no ListView Rail is attached on Browse any more.
-        Assert.Contains("if (shelf.AttachModel() is { } modelView) AttachModelRail(shelf, modelView, row);", Source("BrowsePage.xaml.cs"));
-        Assert.DoesNotContain("rail.SlotLayout = row.SlotLayout;", Source("BrowsePage.xaml.cs"));
-        Assert.DoesNotContain("shelf.Attach()", Source("BrowsePage.xaml.cs"));
-        Assert.DoesNotContain("FinishRailSetup(", Source("BrowsePage.Tree.cs"));
-        Assert.DoesNotContain("TryRestoreRailOffset(", Source("BrowsePage.Tree.cs"));
+    public void MediaRailKeepsItsOwnNavigation() =>
         Assert.Contains("if (_navigation is { } navigation) return navigation;", Source("Controls/MediaRail.xaml.cs"));
-    }
 
     [Fact]
     public void MovieOrderMatchesTheVisualTreeAndNavigation()
@@ -93,24 +77,10 @@ public sealed class MediaRailWiringTests
     {
         // ui-spec §2.3 rule 7, phase 3: Home and landing slot rows always draw from the Rust rail model (no ListView switch).
         Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services/RailViewMode.cs")));
-        var browse = Source("BrowsePage.xaml.cs");
-        // Phase 6: every Browse row uses the landing slot layout.
-        Assert.Contains("shelf.UseModelView(LayoutV2.LandingSlots(row.Row.Shape));", browse);
         // The stock-ListView slot machinery is gone, Rail.cs's slot hold included (phase 7).
         Assert.DoesNotContain("MeasuredItemsPanel", Source("Controls/MediaRail.xaml.cs"));
         Assert.DoesNotContain("MeasuredItemsPanel", Source("Services/Rail.cs"));
         Assert.DoesNotContain("FocusMemoryEnabled", Source("Services/Rail.cs"));
-        Assert.DoesNotContain("MeasuredHomeRail", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-xaml", "BrowsePage.xaml")));
-        foreach (var file in new[] { "BrowsePage.xaml.cs", "BrowsePage.Tree.cs", "BrowsePage.FocusMemory.cs" })
-        {
-            var source = Source(file);
-            Assert.DoesNotContain("SlotSettled(", source);
-            Assert.DoesNotContain("TryRestoreSlotOffset(", source);
-            Assert.DoesNotContain("ReleaseSlotHold(", source);
-            Assert.DoesNotContain("PlaceStoredOffset(", source);
-            Assert.DoesNotContain("ShowCardFocusAfterLayout(", source);
-            Assert.DoesNotContain(".Depart()", source);
-        }
         var view = Source("Controls/RailView.cs");
         // The card to focus is bound before focus moves to it, and the row moves after focus.
         var move = view[view.IndexOf("private bool Move(", StringComparison.Ordinal)..];

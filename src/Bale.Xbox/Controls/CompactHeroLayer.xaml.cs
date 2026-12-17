@@ -19,12 +19,7 @@ public sealed partial class CompactHeroLayer : UserControl
     private Uri? _backdrop;
     private Uri? _logo;
     private HeroMetadata? _metadata;
-    private MediaCard? _landingCard;
-    private HeroMetadata? _landingMetadata;
-    private IReadOnlyList<DisplayRating>? _landingRatings;
-    private string? _landingCredit;
     private bool _loaded;
-    private bool _detail;
     private EdgeFade? _infoFade;
     private string? _detailCredit;
 
@@ -66,61 +61,12 @@ public sealed partial class CompactHeroLayer : UserControl
 
     internal string? ContentId { get; private set; }
 
-    internal bool HasLandingRatings => _landingRatings is not null;
-
-    internal void ShowLanding(MediaCard card)
+    internal void ShowDetail(ItemDetail detail, EpisodeCard? episode, ItemDetail? routedEpisode)
     {
-        if (_landingCard?.ContentId != card.ContentId)
-        {
-            _landingMetadata = null;
-            _landingRatings = null;
-            _landingCredit = null;
-        }
-        _detail = false;
-        _landingCard = card;
-        Editorial.SetTitle(card.Title);
-        Editorial.SetOverview(card.Type == "episode" ? HeroMetadata.EpisodeSynopsis(card.EpisodeTitle, card.Overview) : card.Overview);
-        UpdateLandingDetails();
-        UpdateLandingMetadata();
-        SetArtwork(card.ContentId, card.LogoUrl, card.BackdropUrl);
-    }
-
-    internal void EnrichLanding(string contentId, ItemDetail detail, ItemDetail? parent = null)
-    {
-        if (_detail || ContentId != contentId) return;
-        _landingMetadata = detail.Type == "episode" ? HeroMetadata.FromEpisode(detail, parent, useSeriesRatings: false) : null;
-        _landingRatings = detail.Ratings;
-        _landingCredit = parent is null ? detail.CreditLine : parent.CreditLine;
-        UpdateLandingMetadata();
-        UpdateLandingDetails();
-    }
-
-    private void UpdateLandingMetadata()
-    {
-        var metadata = _landingMetadata ?? _landingCard?.CompactMetadata;
-        SetMetadata(metadata is not null && _landingRatings is { } ratings ? metadata with { Ratings = ratings } : metadata);
-    }
-
-    private void UpdateLandingDetails() => Editorial.SetCredit(
-        DetailsLine.Landing(_landingCredit, _landingCard?.OverlayResolution, _landingCard?.OverlayAudioChannels));
-
-    internal void ReturnToLanding()
-    {
-        SetScrollOffset(0);
-        _infoFade?.Dispose();
-        _infoFade = null;
-        if (_landingCard is { } card) ShowLanding(card);
-    }
-
-    internal void ShowDetail(ItemDetail detail, EpisodeCard? episode, ItemDetail? routedEpisode, bool keepLandingArt)
-    {
-        _detail = true;
         // Only the editorial block scrolls. The wash and backdrop sit outside this viewport.
         _infoFade ??= EdgeFade.Attach(InfoViewport, vertical: true, topFade: LayoutV2.Tokens.InfoBoxTopFade);
-        if (!keepLandingArt)
-            SetArtwork(detail.ContentId, detail.LogoUrl, detail.BackdropUrl);
-        if (!keepLandingArt || detail.ContentId == ContentId)
-            Editorial.SetTitle(detail.Title);
+        SetArtwork(detail.ContentId, detail.LogoUrl, detail.BackdropUrl);
+        Editorial.SetTitle(detail.Title);
         _detailCredit = detail.CreditLine;
         ShowEditorial(detail, episode, routedEpisode);
     }

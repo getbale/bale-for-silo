@@ -79,7 +79,7 @@
 #   scripts/bale-debug.sh rusthttp               Rust HTTP spike: download the speed probe with bale_core's Rust HTTP/TLS stack for 10 s (JSON report)
 #   scripts/bale-debug.sh fetchbench [blocks]     Rust HTTP spike: while an original plays, 1 MiB range fetches (3 in flight) via C# then Rust then Rust then C#; latency summary
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
-#   scripts/bale-debug.sh rust-landing [on|off|stats] Home, a library's Recommended and For You drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-landing [stats]        Home, a library's Recommended and For You (drawn by native/bale-ui): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (drawn by native/bale-ui around a XAML text field; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [on|off|stats]  the Calendar's header and day grid drawn by native/bale-ui; picker, filter menu, data and every action stay C# (kept across starts, on by default); stats (default): as rust-search
@@ -111,7 +111,7 @@
 #   scripts/bale-debug.sh media-fault [outage=0..600] [empty-tail=0..20]  outage: every Rust media request (range opens and blocks, HLS playlists and segments, progressive open) and open body read fails as a network error for that many seconds (0 ends it); empty-tail: the next HLS mount answers that many of a complete playlist's last segments itself with no media, as Silo does past a transcode's real end (0 disarms); memory only; no args = status + the Rust streams' recovery counters
 #   scripts/bale-debug.sh player-backend [mediaplayer|engine]   next playback attempt's player: engine (default, as in release) = IMFMediaEngine with Bale's controls, MediaPlayer only if it cannot open the stream; mediaplayer = Windows MediaPlayer; memory only; no args = status
 #   scripts/bale-debug.sh engine-target [auto|bgra|rgb10|fp16]   next engine attempt's swap-chain format (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT): auto (default, follows output-depth policy) | force bgra | rgb10 | fp16; wins over output-depth; memory only; no args = status
-#   scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default] [detail-scrim=default|art] [bottom-hint=glow|ghost|off]  bottom-hint applies live; other options apply next launch
+#   scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default] [detail-scrim=default|art]  options apply next launch
 #   scripts/bale-debug.sh layout reset         clear the bottom hint now and restore remaining defaults on next launch
 #   scripts/bale-debug.sh overlays             card overlays as Silo's settings say: source (profile|server-default|built-in), preset,
 #                                               the document, computed badge sizes for poster and wide cards, the focused card's badges per position
@@ -125,8 +125,8 @@
 #                                               slow=10 walks it one card over 10 s in 50 ms steps; reset returns to rest (docs/debug-tools.md)
 #   scripts/bale-debug.sh image-cache [on|off]       inspect or switch the decoded Home card cache
 #   scripts/bale-debug.sh artwork-loads               image I/O and stream decode counts for recent page loads
-#   scripts/bale-debug.sh focus-memory                show Home's remembered row/item ids and hints
-#   scripts/bale-debug.sh reentry [reset|<name>=on|off ...]   Home re-entry memory ablations (cached shell coming back on Back): each name=off drops one piece of the return work; art-reuse=off brings back the old signed-URL art comparison everywhere; shell-cache=off builds a fresh shell and Home on every Back instead of putting the cached one back; home-tree=off (default in every build) drops Home's rails while covered and rebuilds them on return; home-tree=on retains the old cached tree; playback-teardown=off keeps cached menu trees during video; memory only, home-tree off and all others on after a restart; reset = production defaults; no args = status; names: read apply notify art-reuse watch marquee shadows fade overlap focus rail residency shell-cache home-tree playback-teardown (docs/ui-memory.md, "Home re-entry bisect", "Fresh shell and Home tree")
+#   scripts/bale-debug.sh focus-memory                show the open XAML Detail or Calendar page's remembered card ids and hints
+#   scripts/bale-debug.sh reentry [reset|<name>=on|off ...]   Home re-entry memory ablations (cached shell coming back on Back): each name=off drops one piece of the return work; art-reuse=off brings back the old signed-URL art comparison everywhere; shell-cache=off builds a fresh shell and Home on every Back instead of putting the cached one back; playback-teardown=off keeps cached menu trees during video; memory only, all on after a restart; reset = production defaults; no args = status; names: art-reuse fade overlap residency shell-cache playback-teardown (docs/ui-memory.md, "Home re-entry bisect", "Fresh shell and Home tree")
 #   scripts/bale-debug.sh output-depth [display|source]   next engine mount's output: display (default, as in release) caps SDR P010 at HDMI depth (AV1 too since 11-26), keeps HDR passthrough at rgb10; source always gives P010 rgb10; NV12/unknown stay bgra; memory only; no args = status
 #   scripts/bale-debug.sh av1-decoder [dav1d|rav1g]   next playback attempt's software AV1 decoder: rav1g (default, as in release since 11-26) = GPU decode on the fork's provider (bale_av1_decoder=1, 250 ms BufferTime, dav1d remount once at <=1080p on failure), only with a usable rav1g.dll | dav1d = CPU buffers/grain on D3D11, capped at 1080p; memory only; no args = status (+ whether rav1g.dll is packaged and usable)
 #   scripts/bale-debug.sh rav1g-tune [inflight=1-8|default] [perf=on|frames|off|default] [parse=1|2|default] [outtex=0-64|default] [images=0-16|default] [display=on|off|default] [flush=on|off|default]   rav1g provider knobs (fork bale.87: flush=off drains only after a seek; fork bale.52: feeder units in flight, rav1g CPU/GPU ms in the delivery line, frames in parse; bale.56: player-side texture cap, 0 = none); rav1g route only; memory only; no args = status
@@ -733,7 +733,7 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 120 "$BASE/rust"
     ;;
   layout)
-    layout_usage='usage: scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default] [detail-scrim=default|art] [bottom-hint=glow|ghost|off] | layout reset'
+    layout_usage='usage: scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default] [detail-scrim=default|art] | layout reset'
     if [[ "$#" -eq 1 ]]; then
       curl --fail-with-body -sS --max-time 5 "$BASE/layout"
     elif [[ "$#" -eq 2 && ( "$2" == reset || "$2" == reset=1 ) ]]; then
@@ -743,7 +743,7 @@ case "${1:-}" in
       declare -A layout_seen=()
       for option in "${@:2}"; do
         name=${option%%=*}
-        if [[ ! "$option" =~ ^(margin=(tvos|48)|text=(tvos|floor|default)|detail-scrim=(default|art)|bottom-hint=(glow|ghost|off))$ || -n "${layout_seen[$name]+seen}" ]]; then
+        if [[ ! "$option" =~ ^(margin=(tvos|48)|text=(tvos|floor|default)|detail-scrim=(default|art))$ || -n "${layout_seen[$name]+seen}" ]]; then
           echo "$layout_usage" >&2
           exit 2
         fi
@@ -818,7 +818,7 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 5 "$BASE/focus-memory"
     ;;
   reentry)
-    reentry_usage='usage: scripts/bale-debug.sh reentry [reset|<name>=on|off ...]; names: read apply notify art-reuse watch marquee shadows fade overlap focus rail residency shell-cache home-tree playback-teardown'
+    reentry_usage='usage: scripts/bale-debug.sh reentry [reset|<name>=on|off ...]; names: art-reuse fade overlap residency shell-cache playback-teardown'
     if [[ "$#" -eq 1 ]]; then
       curl --fail-with-body -sS --max-time 5 "$BASE/reentry"
     elif [[ "$#" -eq 2 && "$2" == reset ]]; then
@@ -827,7 +827,7 @@ case "${1:-}" in
       reentry_args=()
       declare -A reentry_seen=()
       for reentry_arg in "${@:2}"; do
-        if [[ ! "$reentry_arg" =~ ^(read|apply|notify|art-reuse|watch|marquee|shadows|fade|overlap|focus|rail|residency|shell-cache|home-tree|playback-teardown)=(on|off)$ ]]; then
+        if [[ ! "$reentry_arg" =~ ^(art-reuse|fade|overlap|residency|shell-cache|playback-teardown)=(on|off)$ ]]; then
           echo "$reentry_usage" >&2; exit 2
         fi
         reentry_name=${reentry_arg%%=*}
@@ -1057,15 +1057,11 @@ case "${1:-}" in
     fi
     ;;
   rust-landing)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-landing [on|off|stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && "$2" != stats ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-landing [stats]' >&2
       exit 2
     fi
-    if [[ "${2-stats}" == stats ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/rust-landing"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-landing?mode=$2"
-    fi
+    curl --fail-with-body -sS --max-time 5 "$BASE/rust-landing"
     ;;
   gc)
     value="${3-}"

@@ -42,20 +42,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     public ShellPage()
     {
         InitializeComponent();
-        GettingFocus += (_, args) =>
-        {
-            try
-            {
-                if (ContentFrame.Content is BrowsePage browse) browse.GuardStoredHomeFocus(args);
-            }
-            catch (Exception ex) { Log.Error("Home focus memory guard", ex); }
-        };
         Background = null;
         ContentFrame.Navigated += (_, _) =>
         {
-            if (_sharedHeroLanding is { } old && !HasLandingPage(old))
-                (Frame as PageFrame)?.ClearLandingHero(old);
-            _sharedHeroLanding = ContentFrame.Content as BrowsePage;
             // A Rust bar that failed to open tries again on the next page.
             RetryRustBar();
         };
@@ -71,7 +60,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     {
         switch (ContentFrame.Content)
         {
-            case BrowsePage browse: browse.FocusContent(); break;
             case RustGridPage rust: rust.RestoreFocus(); break;
             case RustLandingPage landing: landing.RestoreFocus(); break;
             case RustSearchPage search: search.FocusField(); break;
@@ -101,11 +89,8 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        if (e.NavigationMode != NavigationMode.Back)
-            HomeFocusMemory = new();
 #if DEBUG_SERVER
         _debugNavigationLoaded = false;
-        XamlFocusRouter.TrackHome(HomeFocusMemory);
         if (DebugNoteNavigation(e.NavigationMode)) DebugUiMemory.State.Count(DebugUiCounter.ShellReturn);
 #endif
         Log.Info("Shell: navigated to " + (e.Parameter as string ?? ""));
@@ -266,15 +251,10 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     internal SkylineModalDialog? GetLandingReader(Page page) =>
         HasLandingPage(page) ? LandingSynopsisReader : null;
 
-    private BrowsePage? _sharedHeroLanding;
     internal Page? ContentPage => ContentFrame.Content as Page;
 #if DEBUG_SERVER
     internal string DebugTab => _searchSelected ? "Search" : _selected?.Title ?? "none";
 #endif
-
-    /// <summary>The outer PageFrame owns return timing; the selected root screen owns the target.</summary>
-    internal Task PrepareReturnArtworkAsync(CancellationToken cancellation) =>
-        ContentFrame.Content is BrowsePage browse ? browse.PrepareReturnArtworkAsync(cancellation) : Task.CompletedTask;
 
     public void RestoreFocus()
     {
@@ -377,7 +357,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         UpdateChecked();
         if (tab.Page == "foryou")
         {
-            ShowContent(LandingPages.Type, BrowsePage.ForYouParameter);
+            ShowContent(LandingPages.Type, LandingPages.ForYouParameter);
         }
         else if (tab.Page == "calendar")
         {
@@ -390,7 +370,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
         else
         {
-            ShowContent(LandingPages.Type, BrowsePage.HomeParameter);
+            ShowContent(LandingPages.Type, LandingPages.HomeParameter);
         }
     }
 
@@ -463,7 +443,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 
     private void SwitchProfile(bool add = false)
     {
-        if (ContentFrame.Content is BrowsePage browse) browse.PauseHomeForNavigation();
         Session.SwitchProfile(Frame, add);
     }
 
@@ -474,7 +453,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         ClosePanels();
         _personalReturnToProfile = false;
         _settingsReturnHome = true;
-        if (ContentFrame.Content is BrowsePage browse) browse.PauseHomeForNavigation();
         Frame.Navigate(typeof(SettingsPage));
     }
 

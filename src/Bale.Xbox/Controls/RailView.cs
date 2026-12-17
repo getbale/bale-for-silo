@@ -228,9 +228,6 @@ public sealed partial class RailView : UserControl
 
     internal int Count => _count;
 
-    /// <summary>The model's windows at the row's offset (destination of a running animation).</summary>
-    internal RailWindows RowWindows => _model?.Windows() ?? default;
-
     /// <summary>The views showing a card now, left to right.</summary>
     internal IEnumerable<ContentControl> Containers => _pool.Where(view => view.Index >= 0).OrderBy(view => view.Index);
 
@@ -287,20 +284,6 @@ public sealed partial class RailView : UserControl
     {
         if (_model is null) return;
         _model.FocusAt(position);
-        PlaceModelOffset();
-    }
-
-    /// <summary>
-    /// Puts the row back on an offset saved when the page left: exactly that offset while the
-    /// remembered card shows there (RailSlotLayout.RestoreOffset), else the nearest that shows it. No waits: the extent is exact.
-    /// </summary>
-    internal void PlaceSaved(double savedOffset, object? remembered)
-    {
-        if (_model is null) return;
-        var index = IndexOf(remembered);
-        var offset = _layout.RestoreOffset(savedOffset, index, _count, _maxOffset, force: true) ?? _layout.SnapOffset(_count, savedOffset);
-        var focus = index >= 0 ? index : Math.Clamp((int)Math.Round(offset / _pitch), 0, Math.Max(0, _count - 1));
-        _model.FocusAt(focus, RailRealization.SlotOf(focus, offset, _pitch));
         PlaceModelOffset();
     }
 

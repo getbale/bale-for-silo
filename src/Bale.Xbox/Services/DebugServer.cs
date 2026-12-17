@@ -106,7 +106,7 @@ namespace Bale.Xbox.Services;
 ///                         wins over Settings › SDR Brightness; default returns to the setting)
 ///                         grain=dav1d|d3d11|off|on|default (production default=GPU, on/dav1d=dav1d; off=export-only; wrapper 2.1.0-bale.10+)
 ///   GET  /layout          active and saved layout previews
-///   POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art&bottom-hint=glow|ghost|off  bottom-hint is live; other options apply next launch; reset=1 restores defaults
+///   POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art  options apply next launch; reset=1 restores defaults
 ///   GET  /overlays        card overlays: source (profile|server-default|built-in), enabled, preset, the source document,
 ///                         computed badge sizes for poster and wide cards (and the displayed card), and the focused card's badges per position
 ///   GET  /layout-check?page=auto|home|library|foryou|detail-movie|detail-series&tolerance=0..4  compare the resting layout v2 page with
@@ -118,9 +118,9 @@ namespace Bale.Xbox.Services;
 ///   GET  /image-cache    show the decoded Home card cache and its byte budget
 ///   POST /image-cache?mode=on|off  switch the cache live
 ///   GET  /artwork-loads   image I/O and stream decode counts for recent page loads
-///   GET  /focus-memory    show the Home entry and active Detail card memory
-///   GET  /reentry         Home re-entry memory ablations, each on|off (docs/ui-memory.md, "Home re-entry bisect")
-///   POST /reentry?read=off&fade=on…  change any of them (memory only; all on after a restart); reset=1 turns all on
+///   GET  /focus-memory    show the open XAML Detail or Calendar page's card memory
+///   GET  /reentry         re-entry memory ablations, each on|off (docs/ui-memory.md, "Home re-entry bisect")
+///   POST /reentry?fade=off&overlap=on…  change any of them (memory only; all on after a restart); reset=1 turns all on
 ///   GET  /mem?gc=1        managed GC heap vs app memory (with its level), held pressure, memory events; gc=1 first forces a full collection + finalizers
 ///   POST /mem?action=peaks-reset  reset GPU ledger peaks to current residency
 ///   GET  /mem-pressure    what the pressure tool holds, App memory and its level, MemoryManager events (docs/ui-memory.md, "Memory pressure")
@@ -131,8 +131,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-home       bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
 ///   GET  /rust-grid       bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-landing    the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-landing?mode=on|off  Home, a library's Recommended and For You drawn by native/bale-ui (RustLandingPage); kept across starts, off by default
+///   GET  /rust-landing    bale_ui's measurements (JSON), app memory and handles
 ///   GET  /rust-detail     the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-detail?mode=on|off  a movie's Detail drawn by native/bale-ui (RustDetailPage); kept across starts, off by default
 ///   GET  /rust-search     bale_ui's measurements (JSON), app memory and handles
@@ -572,7 +571,7 @@ internal sealed partial class DebugServer
                 return ("200 OK", await OnUiAsync(DebugLayoutPreview.Describe));
 
             case ("POST", "/layout"):
-                const string layoutUsage = "usage: POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art&bottom-hint=glow|ghost|off (any combination) or reset=1\n";
+                const string layoutUsage = "usage: POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art (any combination) or reset=1\n";
                 var layout = await OnUiAsync(() => DebugLayoutPreview.TrySet(query) ? DebugLayoutPreview.Describe() : layoutUsage);
                 return (layout == layoutUsage ? "400 Bad Request" : "200 OK", layout);
 
@@ -605,9 +604,9 @@ internal sealed partial class DebugServer
 
             case ("GET", "/focus-memory"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /focus-memory\n");
-                return ("200 OK", await OnUiAsync(() => XamlFocusRouter.DescribeMemory()
-                    + (CurrentPage(out _) as DetailPage)?.DescribeFocusMemory()
-                    + (CurrentPage(out _) as CalendarPage)?.DescribeFocusMemory()));
+                return ("200 OK", await OnUiAsync(() => (CurrentPage(out _) as DetailPage)?.DescribeFocusMemory()
+                    ?? (CurrentPage(out _) as CalendarPage)?.DescribeFocusMemory()
+                    ?? "focus-memory: the page keeps none (XAML Detail and Calendar do)\n"));
 
             case ("GET", "/reentry"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /reentry\n");
@@ -805,12 +804,6 @@ internal sealed partial class DebugServer
 
             case ("GET", "/rust-landing"):
                 if (query.Count != 0) return ("400 Bad Request", RustLandingUsage);
-                return await RustLandingStatsAsync();
-
-            case ("POST", "/rust-landing"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", RustLandingUsage);
-                RustLandingSwitch.Enabled = query["mode"] == "on";
                 return await RustLandingStatsAsync();
 
             case ("GET", "/rust-ui-trueline"):
@@ -1241,7 +1234,7 @@ internal sealed partial class DebugServer
                 return (showStatus, showBody);
 
             default:
-                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art&bottom-hint=glow|ghost|off (or reset=1), GET /layout-check?page=auto|home|library|foryou|detail-movie|detail-series&tolerance=0..4, GET /scroll-row, POST /scroll-row?offset=-4..4|slow=1..60|action=reset, GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /present-engine, POST /present-engine?seconds=0..120, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-delivery, POST /frame-delivery?mode={native|managed|off}, GET /frame-log, POST /frame-log?mode={on|off}, GET /stream-adapter, POST /stream-adapter?mode={pooled|builtin|rust}, GET /player-backend, POST /player-backend?mode={mediaplayer|engine}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /idle-test, POST /idle-test?action={display-pulse|smtc-playing|smtc-stopped}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, GET /rust-home, POST /rust-home?action={open|close}, GET /rust-grid, GET /rust-landing, POST /rust-landing?mode={on|off}, GET /rust-detail, POST /rust-detail?mode={on|off}, GET /rust-search, GET /rust-settings, POST /rust-settings?mode={on|off}, GET /rust-ui-trueline, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}\n");
+                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art (or reset=1), GET /layout-check?page=auto|home|library|foryou|detail-movie|detail-series&tolerance=0..4, GET /scroll-row, POST /scroll-row?offset=-4..4|slow=1..60|action=reset, GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /present-engine, POST /present-engine?seconds=0..120, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-delivery, POST /frame-delivery?mode={native|managed|off}, GET /frame-log, POST /frame-log?mode={on|off}, GET /stream-adapter, POST /stream-adapter?mode={pooled|builtin|rust}, GET /player-backend, POST /player-backend?mode={mediaplayer|engine}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /idle-test, POST /idle-test?action={display-pulse|smtc-playing|smtc-stopped}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, GET /rust-home, POST /rust-home?action={open|close}, GET /rust-grid, GET /rust-landing, GET /rust-detail, POST /rust-detail?mode={on|off}, GET /rust-search, GET /rust-settings, POST /rust-settings?mode={on|off}, GET /rust-ui-trueline, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}\n");
         }
     }
 

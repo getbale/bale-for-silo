@@ -221,17 +221,8 @@ internal static class DebugLayoutPreview
         }
     }
 
-    internal static string BottomHint { get; private set; } = "off";
-
-    private static void SetBottomHint(string mode)
-    {
-        if (BottomHint == mode) return;
-        BottomHint = mode;
-        if (ShellPage.Current?.ContentPage is BrowsePage browse) browse.RefreshBottomHint();
-    }
-
     internal static string Describe() =>
-        $"layout active: margin={_activeMargin} text={_activeText} detail-scrim={_activeDetailScrim} bottom-hint={BottomHint}\n" +
+        $"layout active: margin={_activeMargin} text={_activeText} detail-scrim={_activeDetailScrim}\n" +
         $"layout next launch: margin={SavedMargin} text={SavedText} detail-scrim={SavedDetailScrim}\n";
 
     internal static bool TrySet(IReadOnlyDictionary<string, string> query)
@@ -242,13 +233,11 @@ internal static class DebugLayoutPreview
             values.Remove(MarginKey);
             values.Remove(TextKey);
             values.Remove(DetailScrimKey);
-            SetBottomHint("off");
             return true;
         }
 
         if (query.Count == 0 || query.Any(option => option.Key switch
         {
-            "bottom-hint" => option.Value is not ("glow" or "ghost" or "off"),
             "margin" => option.Value is not ("tvos" or "48"),
             "text" => option.Value is not ("tvos" or "floor" or "default"),
             "detail-scrim" => option.Value is not ("default" or "art"),
@@ -259,7 +248,6 @@ internal static class DebugLayoutPreview
         if (query.TryGetValue("margin", out var margin)) values[MarginKey] = margin;
         if (query.TryGetValue("text", out var text)) values[TextKey] = text;
         if (query.TryGetValue("detail-scrim", out var detailScrim)) values[DetailScrimKey] = detailScrim;
-        if (query.TryGetValue("bottom-hint", out var hint)) SetBottomHint(hint);
         return true;
     }
 }

@@ -815,8 +815,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
             // The durable stop survives a timeout; keep Back and the suspension deferral bounded.
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
             await attempt.Services!.Reporter.StopAsync(attempt.SessionId!, position, isPaused: true, deadline.Token);
-            // The server has the final position: read Home's rows now, while Detail shows, for a seamless Back.
-            HomePrefetch.Start(Session.Client);
         }
         catch (Exception ex) { LogFailure("stop", ex); }
     }

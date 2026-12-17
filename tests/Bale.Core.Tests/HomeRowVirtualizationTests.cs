@@ -1,202 +1,14 @@
-using Bale.Core.Browse;
-using Bale.Core.Layout;
 using Bale.Xbox.Services;
-using Bale.Xbox.Views;
-using Windows.UI.Xaml;
 using static System.StringComparison;
 
 namespace Bale.Core.Tests;
 
-/// <summary>Home's lazily built rows on return (docs/ui-memory.md, "Virtualized Home return") and its debug breakdown.</summary>
+/// <summary>
+/// The shell return's debug breakdown (docs/ui-memory.md, "Virtualized Home return") and the rail return pieces that
+/// outlived the XAML Browse page (Detail's rails, RailView's navlog notes).
+/// </summary>
 public sealed class HomeRowVirtualizationTests
 {
-    private static MediaCard Card(string id, string? subtitle = "2024", string type = "movie") =>
-        new(id, type, id, subtitle, null, null, null, null, null, null, null, null, null, [], null, null, null);
-
-    private static MediaRow Row(string id, CardShape shape = CardShape.Poster, bool seeAll = false, params MediaCard[] cards) =>
-        new(id, seeAll ? "For You" : id, seeAll ? "for_you" : "recently_added", false, shape,
-            cards.Length > 0 ? cards : [Card($"{id}-1"), Card($"{id}-2")])
-        {
-            ExploreSource = seeAll ? new SectionBrowseSource(id, "For You") : null,
-        };
-
-    // Continue Watching (landscape) on top, then poster rows: 195.5 / 222.5 epx tall, 200.5 / 227.5 apart.
-    private static readonly double[] Heights = Enumerable.Range(0, 12).Select(i => i == 0 ? 195.5 : 222.5).ToArray();
-    private static readonly double[] RailTops = Enumerable.Repeat(32d, 12).ToArray();
-
-    [Fact]
-    public void ARebuiltRowKeepsItsCurrentShapeAndPitchWhenCardsRealize()
-    {
-        var tokens = LayoutTokens.Xbox;
-        var poster = Row("row", CardShape.Poster);
-        var wide = poster with { Shape = CardShape.Landscape };
-        var old = new Dictionary<string, HomeRowHeight>
-        {
-            ["row"] = new(HomeRowVirtualization.Geometry(poster), 400),
-        };
-        var height = Assert.Single(HomeRowVirtualization.ResolveInnerRowHeights([wide], old));
-        var model = new RowView(wide, realize: false, placeholderHeight: height);
-        var slots = RailSlotLayout.FromTokens(tokens, tokens.Wide);
-        Assert.Equal(slots.CardWidth, model.CardWidth);
-        Assert.Equal(slots.CardHeight, model.CardHeight);
-        Assert.Equal(height, model.MinimumHeight);
-        Assert.True(height < 400);
-
-        model.Realize();
-        Assert.Equal(height, model.MinimumHeight);
-        Assert.All(model.Cards, tile =>
-        {
-            var card = Assert.IsType<CardView>(tile);
-            Assert.Equal(slots.CardWidth, card.Width);
-            Assert.Equal(slots.CardHeight, card.Height);
-        });
-    }
-
-    [Theory]
-    [InlineData(CardShape.Poster)]
-    [InlineData(CardShape.Landscape)]
-    public void ExploreAllOccupiesTheLastSlotAndArtworkDecodesAtCardWidth(CardShape shape)
-    {
-        var tokens = LayoutTokens.Xbox;
-        var layout = RailSlotLayout.FromTokens(tokens, shape == CardShape.Landscape ? tokens.Wide : tokens.Poster);
-        var cards = Enumerable.Range(1, layout.VisibleSlots)
-            .Select(i => Card($"item-{i}") with { ImageUrl = new Uri("art", UriKind.Relative) })
-            .ToArray();
-        var row = new RowView(Row("section", shape, seeAll: true, cards));
-        Assert.Equal(layout.VisibleSlots + 1, row.Cards.Count);
-        var card = Assert.IsType<CardView>(row.Cards[0]);
-        Assert.Equal(layout.CardWidth, card.Width);
-        Assert.Equal(layout.CardHeight, card.Height);
-        Assert.Equal((int)Math.Ceiling(layout.CardWidth), card.Image?.Width);
-
-        var end = Assert.IsType<ExploreAllView>(row.Cards[^1]);
-        Assert.Equal(layout.CardWidth, end.Width);
-        Assert.Equal(layout.CardHeight, end.Height);
-        Assert.Equal(0, layout.ScrollOffset(layout.VisibleSlots - 1, row.Cards.Count, currentOffset: 0));
-        var offset = layout.ScrollOffset(row.Cards.IndexOf(end), row.Cards.Count, currentOffset: 0);
-        Assert.Equal(layout.Pitch, offset);
-        Assert.Equal(layout.FrameEnd, layout.FrameStart + layout.VisibleSlots * layout.Pitch + end.Width - offset);
-    }
-
-    [Theory]
-    [InlineData(CardShape.Poster)]
-    [InlineData(CardShape.Landscape)]
-    public void AReturnPutsTheRowBackOnItsSavedEndWithExploreAllCounted(CardShape shape)
-    {
-        // 0.2.882: 20 cards and Explore all, focus on card 18 with Explore all in the last slot.
-        var tokens = LayoutTokens.Xbox;
-        var layout = RailSlotLayout.FromTokens(tokens, shape == CardShape.Landscape ? tokens.Wide : tokens.Poster);
-        var cards = Enumerable.Range(1, 20).Select(i => Card($"item-{i}")).ToArray();
-        var source = Row("picks", shape, seeAll: true, cards);
-        var saved = layout.MaxOffset(21);
-        // The tree snapshot keeps the rail's offset on its grid, the end tile counted (Rail.CaptureSlotOffset).
-        var left = new RowView(source);
-        Assert.Equal(21, left.Cards.Count);
-        Assert.IsType<ExploreAllView>(left.Cards[^1]);
-        Assert.Equal(saved, layout.SnapOffset(left.Cards.Count, saved));
-
-        // The rebuilt row remembers card 18 and goes back to the saved end, card 18 still showing where it was.
-        var key = BrowseFocus.CardKey(source, cards[17]);
-        var rows = new List<RowView> { new(source) };
-        var view = new BrowseTreeView(new BrowseReturnTarget("picks", key, 0, 17), new Dictionary<string, string> { ["picks"] = key },
-            new Dictionary<string, double> { ["picks"] = saved }, 0, null);
-        Assert.NotNull(BrowseTreeRestore.Restore(rows, view));
-        var row = rows[0];
-        var index = row.Cards.IndexOf(row.LastFocused!);
-        Assert.Equal(17, index);
-        Assert.Equal(saved, layout.RestoreOffset(view.RowOffsets["picks"], index, row.Cards.Count, scrollableWidth: saved));
-        // Counted without the end tile the offset lies a pitch past the row's end: the return waits rather than clamp.
-        Assert.Null(layout.RestoreOffset(saved, index, row.Cards.Count - 1, scrollableWidth: saved - layout.Pitch));
-    }
-
-    [Fact]
-    public void OnlyRailsTheViewportShowsAreBuiltNowAndTheRowsBeyondThemNext()
-    {
-        // Top of Home: Continue Watching and the next row's rail (its posters' tops) show.
-        Assert.Equal(new RowRealizationWindow(0, 1), HomeRowVirtualization.VisibleRails(Heights, RailTops, 0, 270));
-        Assert.Equal([0, 1], HomeRowVirtualization.RowsToBuild(Heights, RailTops, 0, 270, 0, buffer: 0));
-        Assert.Equal([0, 1, 2], HomeRowVirtualization.RowsToBuild(Heights, RailTops, 0, 270, 0, buffer: 1));
-
-        // Row 3 pinned under the marquee: the next row's shorter header and gap now leave part of its rail visible.
-        var row3 = HomeRowVirtualization.EstimateRowTop(Heights, 3);
-        Assert.Equal(200.5 + 2 * 227.5, row3, 3);
-        Assert.Equal(new RowRealizationWindow(3, 4), HomeRowVirtualization.VisibleRails(Heights, RailTops, row3, 270));
-        Assert.Equal([3, 4], HomeRowVirtualization.RowsToBuild(Heights, RailTops, row3, 270, 3, buffer: 0));
-        // Then one beyond the visible rails, ordered by distance from the focused row.
-        Assert.Equal([3, 4, 2, 5], HomeRowVirtualization.RowsToBuild(Heights, RailTops, row3, 270, 3, buffer: 1));
-
-        // The last row clamps; a focused row away from the viewport is built as well, nearest to it first.
-        var last = HomeRowVirtualization.EstimateRowTop(Heights, 11);
-        Assert.Equal([11, 10], HomeRowVirtualization.RowsToBuild(Heights, RailTops, last, 270, 11, buffer: 1));
-        Assert.Equal([8, 1, 0], HomeRowVirtualization.RowsToBuild(Heights, RailTops, 0, 270, 8, buffer: 0));
-        // An unknown viewport is the 270 epx band; nothing to build without rows.
-        Assert.Equal(new RowRealizationWindow(0, 1), HomeRowVirtualization.VisibleRails(Heights, RailTops, 0, 0));
-        Assert.Empty(HomeRowVirtualization.RowsToBuild([], [], 0, 270, null, buffer: 1));
-        Assert.True(HomeRowVirtualization.VisibleRails([], [], 0, 270).IsEmpty);
-    }
-
-    [Fact]
-    public void AReturnOpensAtItsFocusedRowsTopInTheRebuiltStack()
-    {
-        var row3 = HomeRowVirtualization.EstimateRowTop(Heights, 3);
-        Assert.Equal(row3, HomeRowVirtualization.ReturnVerticalOffset(Heights, 3, savedOffset: row3));
-        // A row added above the focused one moved it: the page follows it rather than the saved offset.
-        Assert.Equal(row3, HomeRowVirtualization.ReturnVerticalOffset(Heights, 3, savedOffset: 478));
-        Assert.Equal(0, HomeRowVirtualization.ReturnVerticalOffset(Heights, 0, savedOffset: 500));
-        Assert.Equal(0, HomeRowVirtualization.ReturnVerticalOffset(Heights, null, savedOffset: 500));
-        Assert.Equal(HomeRowVirtualization.EstimateRowTop(Heights, 11), HomeRowVirtualization.ReturnVerticalOffset(Heights, 40, 0));
-        // The re-entry "rail" ablation keeps the saved offset as it was.
-        Assert.Equal(412, HomeRowVirtualization.ReturnVerticalOffset(Heights, 3, savedOffset: 412, keepSavedOffset: true));
-    }
-
-    [Fact]
-    public void AWaitingRowHoldsItsHeightAndRemembersItsCardUntilBuilt()
-    {
-        var media = Row("recent", CardShape.Poster, false, Card("m1"), Card("m2"), Card("m3"));
-        var row = new RowView(media, realize: false, placeholderHeight: 220);
-        Assert.False(row.IsRealized);
-        Assert.Empty(row.Cards);
-        Assert.Equal(Visibility.Collapsed, row.RailVisibility);
-        Assert.Equal(220, row.MinimumHeight);
-        Assert.Equal(220, row.KnownHeight);
-
-        // A quiet refresh updates a waiting row's data, never its cards; a measured height outlives it.
-        row.NoteMeasuredHeight(222.5);
-        row.Update(media with { Title = "Recently Added Movies" });
-        Assert.False(row.IsRealized);
-        Assert.Empty(row.Cards);
-        Assert.Equal("Recently Added Movies", row.Title);
-        Assert.Equal(222.5, row.MinimumHeight);
-
-        // Restoring the dropped tree builds the focused row and leaves the others their remembered card.
-        var focused = new RowView(Row("continue", CardShape.Landscape, false, Card("c1"), Card("c2")), realize: false, placeholderHeight: 194);
-        var saved = new BrowseTreeView(
-            new BrowseReturnTarget("continue", "c2", 0, 1),
-            new Dictionary<string, string> { ["continue"] = "c2", ["recent"] = "m2" },
-            new Dictionary<string, double> { ["continue"] = 180, ["recent"] = 240 },
-            VerticalOffset: 0,
-            MarqueeKey: "c2");
-        var restored = BrowseTreeRestore.Restore([focused, row], saved);
-        Assert.NotNull(restored);
-        Assert.True(focused.IsRealized);
-        Assert.Equal("c2", restored.Value.Card.Key);
-        Assert.False(row.IsRealized);
-        Assert.Equal("m2", row.PendingFocusKey);
-        Assert.Null(row.LastFocused);
-
-        // Building it applies the remembered card while keeping the footprint; a second call does nothing.
-        var notified = 0;
-        row.PropertyChanged += (_, _) => notified++;
-        Assert.True(row.Realize());
-        Assert.False(row.Realize());
-        Assert.Equal(1, notified);
-        Assert.Equal(Visibility.Visible, row.RailVisibility);
-        Assert.Equal(222.5, row.MinimumHeight);
-        Assert.Equal(["m1", "m2", "m3"], row.Cards.Select(card => card.Key));
-        Assert.Equal("m2", row.LastFocused?.Key);
-        Assert.Null(row.PendingFocusKey);
-    }
-
     [Fact]
     public void ReturnBreakdownPhasesAddUpToTheTotal()
     {
@@ -242,7 +54,7 @@ public sealed class HomeRowVirtualizationTests
         Assert.False(timing.IsActive);
         Assert.Null(timing.Complete(700));
 
-        // A cached return (home-tree=on) builds nothing; a missing mark reads 0 and the next phase starts earlier.
+        // A cached return builds nothing; a missing mark reads 0 and the next phase starts earlier.
         timing.Begin();
         now = 1_900;
         Assert.Equal(
@@ -257,46 +69,10 @@ public sealed class HomeRowVirtualizationTests
     }
 
     [Fact]
-    public void HomeBuildsRowsLazilyAndTheBreakdownStaysInDebugBuilds()
+    public void TheReturnBreakdownStaysInDebugBuilds()
     {
-        var xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-xaml", "BrowsePage.xaml"));
-        Assert.Contains("MinHeight=\"{x:Bind MinimumHeight, Mode=OneWay}\"", xaml);
-        Assert.Contains("CardsVisibility=\"{x:Bind RailVisibility, Mode=OneWay}\"", xaml);
-
-        var browse = Source("BrowsePage.xaml.cs");
-        var tree = Source("BrowsePage.Tree.cs");
-        var home = Source("BrowsePage.Home.cs");
-        // Scrolling builds what its destination shows; a rail attaches once, when its row has cards.
-        Assert.Contains("RowsScroller.ViewChanging += OnRowsViewChanging;", browse);
-        Assert.Contains("RowsScroller.ViewChanged += OnRowsViewChanged;", browse);
-        Assert.Contains("if (!shelf.IsAttached && row.IsRealized)", browse);
-        Assert.Contains("FindChild<MediaRail>(container) is { IsAttached: false } shelf", tree);
-        foreach (var handler in new[] { "private void OnRowsViewChanging(", "private void OnRowsViewChanged(", "private void BuildNextRowAhead(" })
-            Assert.Contains("catch (Exception ex)", Section(tree, handler, "\n    }\n"));
-        // Focus positions a rail itself: a waiting offset goes before the return/refresh guard.
-        var cardFocus = Section(browse, "private void OnCardFocus(", "private void OnRowsKeyDown(");
-        Assert.True(cardFocus.IndexOf("_pendingRowOffsets?.Remove(", Ordinal) < cardFocus.IndexOf("if (_updatingRows || _returning)", Ordinal));
-        // A return builds what it shows and holds the rows beyond until its focus has settled.
-        var rebuild = Section(tree, "private bool RebuildHomeRows(", "private void RestoreTreeOffsets()");
-        Assert.Contains("_pendingVerticalOffset, RowsViewportHeight, focused, buffer: 0, LayoutV2.Tokens.GapMedium);", rebuild);
-        Assert.Contains("_rowsAheadHeld = true;", rebuild);
-        // The compact preview plans with its own row gap and the first row's lead gap, and every pin keeps a row
-        // heading-aligned: Up/Down (PinRow), a return's re-read of the laid-out row and the reopening offset alike.
-        Assert.Contains("!pinsRow, LayoutV2.Tokens.GapMedium);", rebuild);
-        Assert.Contains("LayoutV2.Tokens.GapMedium);", Section(tree, "private IReadOnlyList<int> PlanRows(", "\n    }\n"));
-        // Home's return re-reads the laid-out row through its focus memory (rail model phase 4: the legacy re-read is gone).
-        Assert.Contains("if (RowPinOffset(index) is not { } top) return false;",
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "BrowsePage.FocusMemory.cs")));
-        Assert.Contains("RowPinOffset(index) is { } top", Section(browse, "private void PinRow(", "\n    }\n"));
-        var focus = Section(home, "private async Task RestoreHomeFocusAsync()", "catch (Exception error)");
-        Assert.True(focus.IndexOf("await FocusRetry.WhenSettledAsync(this, CancellationToken.None);", Ordinal)
-            < focus.IndexOf("ReleaseRowsAhead();", Ordinal));
-        Assert.True(focus.IndexOf("RestoreTreeOffsets();", Ordinal) < focus.IndexOf("FocusContent();", Ordinal));
-        // Every Browse row is a rail view (phase 6): its offset comes back at once from the model, no ScrollViewer to wait for.
-        Assert.DoesNotContain("TryRestoreRailOffset(", tree);
-
         // The breakdown is debug-server only, and only the root frame's Back to the shell starts one.
-        foreach (var file in new[] { "BrowsePage.xaml.cs", "BrowsePage.Tree.cs", "Services/PageFrame.xaml.cs", "Services/Artwork.cs" })
+        foreach (var file in new[] { "Services/PageFrame.xaml.cs", "Services/Artwork.cs" })
         {
             var source = Source(file);
             Assert.Contains("DebugHomeReturnTiming", source);
@@ -321,47 +97,15 @@ public sealed class HomeRowVirtualizationTests
         var gotFocus = Section(rail, "private void OnGotFocus(", "private void OnLostFocus(");
         Assert.Contains("if (Pin) PinToStart(element);", gotFocus);
         Assert.Contains("else if (Center) CenterOn(element);", gotFocus);
-        // Every way a Browse page leaves fixes its return focus first: card presses, Settings, profile switches and tab changes
-        // all pause through PauseHomeForNavigation (before its Home-only part), the rest when it releases its presentation.
-        // Its rows are rail views (phase 3): their offsets are the model's, so nothing departs per row.
-        var pause = Section(Source("BrowsePage.Home.cs"), "internal void PauseHomeForNavigation(", "private void OnHomeVisibilityChanged(");
-        Assert.True(pause.IndexOf("FixDepartFocus();", Ordinal) < pause.IndexOf("if (!IsHome) return;", Ordinal));
-        Assert.True(Section(Source("BrowsePage.xaml.cs"), "private void ReleaseBrowsePresentation(", "public static string LibraryParameter(")
-            .IndexOf("FixDepartFocus();", Ordinal) >= 0);
-        Assert.DoesNotContain("rail.Depart();", Source("BrowsePage.Tree.cs"));
+        // Detail's rails are rail views: their offsets are the model's, so nothing departs per row.
         Assert.DoesNotContain(".Depart();", Source("DetailPage.Sections.cs"));
         Assert.Contains("RestoreDetailRailPositions(saved.TreeView.Cards);", Source("DetailPage.Sections.cs"));
         Assert.Contains("rail.PlaceAt(position", Source("DetailPage.Memory.cs"));
         // The return's numbers reach navlog ("rail") in debug-server builds only.
-        foreach (var file in new[] { "Controls/RailView.cs", "BrowsePage.RailView.cs", "BrowsePage.Tree.cs" })
-        {
-            Assert.Contains("DebugNote(", Source(file));
-            Assert.DoesNotContain("DebugNote(", DebugShellCacheTests.ReleaseView(Source(file)));
-        }
-        Assert.Contains("DebugNavigationHistory.Shared.Add(\"rail\", line);", Source("Controls/RailView.cs"));
-
-        var browse = Source("BrowsePage.xaml.cs");
-        // A slot row's return is the rail view's: its saved offset is placed and its card bound and focused in one pass, with
-        // its focus treatment put on (RestoreModelCardFocus). Every Browse row is a rail view since phase 6.
-        var focus = Section(browse, "private void RestoreCardFocus(", "private void PrefetchAround(");
-        Assert.Contains("RestoreModelCardFocus(modelView, last.Row, last.Card, preserveScroll)", focus);
-        Assert.DoesNotContain("ListView", focus);
-        var model = Section(Source("BrowsePage.RailView.cs"), "private bool RestoreModelCardFocus(", "\n    }\n}");
-        Assert.True(model.IndexOf("RestoreModelOffset(_rows[rowIndex], view);", Ordinal) < model.IndexOf("view.FocusItem(card, FocusState.Programmatic)", Ordinal));
-        Assert.Contains("ApplyTileFocus(container, focused: true);", model);
-        var entry = Section(browse, "private bool TryFocusRow(", "private int? RowIndexOf(");
-        Assert.True(entry.IndexOf("RestoreModelOffset(_rows[index], modelView);", Ordinal)
-            < entry.IndexOf("modelView.FocusItem(modelView.Remembered, FocusState.Keyboard, animate: true)", Ordinal));
-        // Redirects take the card's bound view in the rail view, never a panel scan by Content (e66e0f58).
-        Assert.Contains("TreeModelView(last.Row)?.ContainerFor(last.Card) is { } bound", Section(browse, "private void OnRowsGettingFocus(", "private bool IsInRows("));
-        Assert.DoesNotContain("ReferenceEquals(c.Content, last.Card)", browse);
-
-        var tree = Source("BrowsePage.Tree.cs");
-        // Every built rail view is put back at once (its extent is the model's).
-        var restoreAll = Section(tree, "private void RestoreRailOffsets(", "/// <summary>Builds the rows whose rails show at");
-        Assert.Contains("if (_rows[i].IsRealized && TreeModelView(i) is { } view) RestoreModelOffset(_rows[i], view);", restoreAll);
-        Assert.DoesNotContain("FinishRailSetup(", tree);
-        Assert.DoesNotContain("RailSettled(", tree);
+        var railView = Source("Controls/RailView.cs");
+        Assert.Contains("DebugNote(", railView);
+        Assert.DoesNotContain("DebugNote(", DebugShellCacheTests.ReleaseView(railView));
+        Assert.Contains("DebugNavigationHistory.Shared.Add(\"rail\", line);", railView);
     }
 
     private static string Source(string path) =>

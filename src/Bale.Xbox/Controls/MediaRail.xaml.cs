@@ -24,7 +24,6 @@ public sealed partial class MediaRail : UserControl
 
     private RailView? _view;
     private bool _viewDecided;
-    private bool _viewAttached;
     private object? _itemsSource;
     private Visibility _cardsVisibility = Visibility.Visible;
     private RoutedEventHandler? _cardFocused;
@@ -76,14 +75,7 @@ public sealed partial class MediaRail : UserControl
     /// <summary>The rail view when this rail uses one (<see cref="UseModelView"/>), else null.</summary>
     internal RailView? ModelView => _view;
 
-    /// <summary>The page has wired this rail (its ListView's <see cref="Rail"/>, or its rail view).</summary>
-    internal bool IsAttached => _navigation is not null || _viewAttached;
-
-    internal RailView? AttachModel()
-    {
-        if (_view is not null) _viewAttached = true;
-        return _view;
-    }
+    internal RailView? AttachModel() => _view;
 
     /// <summary>The card containers shown now (debug layout checks): the rail view's bound views, or the list panel's children.</summary>
     internal IEnumerable<UIElement> CardContainers =>
@@ -201,7 +193,6 @@ public sealed partial class MediaRail : UserControl
         set => Header.Padding = new Thickness(0, 0, 0, value);
     }
 
-    public UIElement? LeadingContent { get => Leading.Child; set => Leading.Child = value; }
     public UIElement? EmptyContent { get => Empty.Child; set => Empty.Child = value; }
     public Style ListStyle { get => Cards.Style; set => Cards.Style = value; }
     public DataTemplate? ModelPlaceholderTemplate { get; set; }

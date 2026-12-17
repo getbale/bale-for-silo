@@ -493,7 +493,6 @@ public sealed class XamlStartupSafetyTests
         Assert.DoesNotContain("DebugUiMemory", release);
         var shell = WithoutDebugCode(Source("ShellPage.xaml.cs"));
         Assert.Contains("Background = null;", shell);
-        Assert.Contains("ClearLandingHero(old);", shell);
 
         static string WithoutDebugCode(string source) =>
             System.Text.RegularExpressions.Regex.Replace(source.Replace("\r", ""), @"^#if DEBUG_SERVER\n.*?^#endif$", "",
@@ -522,13 +521,8 @@ public sealed class XamlStartupSafetyTests
         Assert.Equal("FirstPresenter", (string?)host.ElementsAfterSelf().First().Attribute(Xaml + "Name"));
         var handoff = Source("Services", "PageFrame.CompactHero.cs");
         Assert.Contains("ReferenceEquals(Window.Current?.Content, this)", handoff);
-        Assert.Contains("navigation.Parameter is LandingDetailEntry entry", handoff);
-        Assert.Contains("HeroLayerHandoff.CanReuse(_heroLayer?.ContentId, entry.ContentId", handoff);
-        Assert.Contains("returning.HasLandingPage(origin)", handoff);
-        Assert.Contains("hero.ReturnToLanding();", handoff);
         Assert.Contains("if (_releaseHeroAfterFade) ReleaseCompactHero();", frame);
         Assert.Contains("_heroLayer?.Release();", handoff);
-        Assert.Contains("DebugUiCounter.HeroLayerReuse", handoff);
     }
 
     [Fact]
@@ -543,7 +537,7 @@ public sealed class XamlStartupSafetyTests
         Assert.Equal("Grid", Find(layer, "ArtBox").Name.LocalName);
 
         var hero = Source("Controls", "CompactHeroLayer.xaml.cs");
-        Assert.Contains("if (!keepLandingArt)\n            SetArtwork(", hero);
+        Assert.Contains("SetArtwork(detail.ContentId, detail.LogoUrl, detail.BackdropUrl);", hero);
         Assert.Contains("if (_metadata == metadata) return;", hero);
         Assert.Contains("DebugUiCounter.HeroLayerRebuild", hero);
         Assert.Contains("UiResidency.RetirePage(this);", hero);
@@ -555,15 +549,9 @@ public sealed class XamlStartupSafetyTests
         Assert.Equal("NoWrap", (string?)Find(titleXaml, "MetadataTail").Attribute("TextWrapping"));
         Assert.Equal("CharacterEllipsis", (string?)Find(titleXaml, "MetadataTail").Attribute("TextTrimming"));
 
-        var landing = Source("BrowsePage.xaml.cs");
-        Assert.Contains("if (LandingHero(create: true) is { } hero)", landing);
-        Assert.Contains("hero.ShowLanding(card);", landing);
-        Assert.Contains("OpenLandingDetail(card.ContentId, card.Type);", landing);
-        Assert.Contains("new RowView(row, realize: !deferNew, deferArtwork: IsHome)", landing);
-        Assert.Contains("RowPinOffset(index)", landing);
+        Assert.Contains("shell.OpenLandingDetail(card.ContentId, card.Type);", Source("RustLandingPage.xaml.cs"));
         var detail = Source("DetailPage.xaml.cs");
         Assert.Contains("SharedHero()?.ShowPlayback(values);", detail);
-        Assert.Contains("keepLandingArt: (Frame as PageFrame)?.KeepsLandingArt(this) == true", detail);
         var layout = Source("DetailPage.LayoutV2.cs");
         Assert.Contains("EpisodesSection.Margin = LayoutV2.TopGap(tokens.DetailLeadGap);", layout);
         Assert.Contains("EpisodeRailBand.Margin = LayoutV2.TopGap(tokens.SeasonRailGap);", layout);

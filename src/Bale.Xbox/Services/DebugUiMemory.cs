@@ -1,8 +1,8 @@
 #if DEBUG_SERVER
 namespace Bale.Xbox.Services;
 
-/// <summary>ShellPage and BrowsePage instances count as pages too, and also on their own (the shell-cache experiment).</summary>
-internal enum DebugUiObjectKind { Page, DetailPage, DetailModel, Resource, Card, Row, Bitmap, ShellPage, BrowsePage }
+/// <summary>ShellPage and RustLandingPage instances count as pages too, and also on their own (the shell-cache experiment).</summary>
+internal enum DebugUiObjectKind { Page, DetailPage, DetailModel, Resource, Card, Row, Bitmap, ShellPage, LandingPage }
 
 /// <summary>Totals since launch for the `mem` "UI activity" line; names in <see cref="DebugUiMemoryState.CounterNames"/>.</summary>
 internal enum DebugUiCounter
@@ -32,7 +32,7 @@ internal sealed class DebugUiMemoryState
     private readonly List<(WeakReference<object> Target, DebugUiObjectKind Kind, UiResourceCounts Registered)> _objects = new();
     private int _detailCreated;
     private readonly int[] _activity = new int[CounterNames.Length];
-    private readonly int[] _created = new int[(int)DebugUiObjectKind.BrowsePage + 1]; // one per kind, BrowsePage last
+    private readonly int[] _created = new int[(int)DebugUiObjectKind.LandingPage + 1]; // one per kind, LandingPage last
 
     /// <summary>Any thread; a counter is a running total, so compare two `mem` readings.</summary>
     internal void Count(DebugUiCounter counter) => Interlocked.Increment(ref _activity[(int)counter]);
@@ -66,7 +66,7 @@ internal sealed class DebugUiMemoryState
             var rows = 0;
             var bitmaps = 0;
             var shells = 0;
-            var browse = 0;
+            var landings = 0;
             UiResourceCounts registered = default;
             foreach (var entry in _objects)
             {
@@ -81,18 +81,18 @@ internal sealed class DebugUiMemoryState
                     case DebugUiObjectKind.Row: rows++; break;
                     case DebugUiObjectKind.Bitmap: bitmaps++; break;
                     case DebugUiObjectKind.ShellPage: pages++; shells++; break;
-                    case DebugUiObjectKind.BrowsePage: pages++; browse++; break;
+                    case DebugUiObjectKind.LandingPage: pages++; landings++; break;
                 }
             }
             return $"live pages={pages} Detail={details} Detail models={models} Detail created={_detailCreated}; registered recipes {registered}"
                 + $"; cards={cards}/{_created[(int)DebugUiObjectKind.Card]} rows={rows}/{_created[(int)DebugUiObjectKind.Row]}"
                 + $" bitmaps={bitmaps}/{_created[(int)DebugUiObjectKind.Bitmap]}"
-                + $" shells={shells}/{_created[(int)DebugUiObjectKind.ShellPage]} browse={browse}/{_created[(int)DebugUiObjectKind.BrowsePage]} (alive/created)";
+                + $" shells={shells}/{_created[(int)DebugUiObjectKind.ShellPage]} landings={landings}/{_created[(int)DebugUiObjectKind.LandingPage]} (alive/created)";
         }
     }
 
     private static bool IsPage(DebugUiObjectKind kind) =>
-        kind is DebugUiObjectKind.Page or DebugUiObjectKind.DetailPage or DebugUiObjectKind.ShellPage or DebugUiObjectKind.BrowsePage;
+        kind is DebugUiObjectKind.Page or DebugUiObjectKind.DetailPage or DebugUiObjectKind.ShellPage or DebugUiObjectKind.LandingPage;
 
     private void Prune() => _objects.RemoveAll(entry => !entry.Target.TryGetTarget(out _));
 }

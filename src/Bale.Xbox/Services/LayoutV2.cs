@@ -39,8 +39,6 @@ internal static class LayoutV2
     private static readonly string[] CardCaptionNames = ["CaptionTitle", "CastName", "TrailerTitle"];
     private static readonly SolidColorBrush WatchedFill = new(Color.FromArgb(153, 0, 0, 0));
 
-    internal static RailSlotLayout LandingSlots(CardShape shape) => shape == CardShape.Landscape ? Wide : Poster;
-
     internal static SolidColorBrush CaptionColor { get; } = new(FromArgb(LayoutColors.TextQuaternary));
 
     internal static void SizePill(ButtonBase button)

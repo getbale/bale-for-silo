@@ -127,29 +127,6 @@ public sealed class PlaybackMenuTests
         keys.Select(key => new MediaCard(key, "movie", key, null, null, null, null, null, null, null, null, null, null, [], null, null, null)).ToList());
 
     [Fact]
-    public void NewRowsRestoreEveryRememberedCardAndFocusByIdentityAfterDataMoves()
-    {
-        var saved = new BrowseTreeView(new("recent", "b", 1, 1),
-            new Dictionary<string, string> { ["continue"] = "c", ["recent"] = "b" },
-            new Dictionary<string, double> { ["continue"] = 170, ["recent"] = 240 }, 85, "b");
-        // Only data crosses the playback lifetime. Every returned row/card is newly constructed.
-        var rows = new[] { Row("recent", "b", "a"), Row("continue", "d", "c") }.Select(row => new RowView(row)).ToList();
-        var focus = BrowseTreeRestore.Restore(rows, saved);
-        Assert.NotNull(focus);
-        Assert.Equal(0, focus.Value.Row);
-        Assert.Same(rows[0].Cards[0], focus.Value.Card);
-        Assert.Same(rows[0].Cards[0], rows[0].LastFocused);
-        Assert.Same(rows[1].Cards[1], rows[1].LastFocused);
-        Assert.Equal(85, saved.VerticalOffset);
-        Assert.Equal(170, saved.RowOffsets["continue"]);
-        Assert.Equal(240, saved.RowOffsets["recent"]);
-        Assert.Equal("b", saved.MarqueeKey);
-        // Removed identities resolve by the same nearest surviving index used by ordinary refreshes.
-        rows = new[] { new RowView(Row("recent", "a")) }.ToList();
-        Assert.Equal("a", BrowseTreeRestore.Restore(rows, saved)!.Value.Card.Key);
-    }
-
-    [Fact]
     public void DetailReceiptRecordsActualTeardownAndItsIdentityBasedRailMemoryIsDataOnly_RT_3_RT_7()
     {
         var receipt = new PlaybackTreeReturn();
@@ -198,16 +175,9 @@ public sealed class PlaybackMenuTests
         Assert.True(residency.IndexOf("PlaybackMenus.TakeOver();", StringComparison.Ordinal)
             < residency.IndexOf("_ = PlaybackMemoryRelease.Shared.Schedule();", StringComparison.Ordinal));
         Assert.Contains("PlaybackMenus.NavigationChanged(content is PlayerPage);", residency);
-        var browse = Source("BrowsePage.xaml.cs");
-        Assert.Contains("PlaybackMenus.Restore(ReattachTree);", browse);
-        Assert.Contains("ShowDetailLineAsync(string key, MediaCard card)", browse);
-        Assert.DoesNotContain("ReferenceEquals(_shownMarquee, view)", browse);
         var frame = Source("Services/PageFrame.xaml.cs");
         Assert.True(frame.IndexOf("await FocusRetry.WhenSettledAsync(page, cancellation);", StringComparison.Ordinal)
             < frame.IndexOf("DebugServer.RecordDetailReturn(", StringComparison.Ordinal));
-        Assert.Contains("if (StoreDetachedRows(rows)) return;", browse);
-        Assert.Contains("if (StoreDetachedRows(_homeState.Rows)) return;", Source("BrowsePage.Home.cs"));
-        Assert.Contains("if (StoreDetachedRows(result.Rows)) return;", Source("BrowsePage.Library.cs"));
         var detail = Source("DetailPage.Memory.cs");
         Assert.Contains("RetireDetail(); // Also handles a deferred Unloaded", detail);
         Assert.Contains("PageContent.Children.Clear();", detail);
@@ -219,7 +189,6 @@ public sealed class PlaybackMenuTests
         Assert.True(preparePlaybackReturn >= 0 && preparePlaybackReturn < frame.IndexOf("restores.RestoreFocus();", StringComparison.Ordinal));
         var switches = new DebugReentrySwitches();
         Assert.True(switches.Enabled("playback-teardown"));
-        Assert.False(switches.Enabled("home-tree"));
         Assert.Contains("const bool teardown = true;", Source("Services/PlaybackMenus.cs"));
     }
 }

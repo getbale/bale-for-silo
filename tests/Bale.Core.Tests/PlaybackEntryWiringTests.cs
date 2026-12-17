@@ -3,7 +3,7 @@ namespace Bale.Core.Tests;
 /// <summary>
 /// The two playback entries that used to show a placeholder: an episode card's A press on Detail, and Continue Watching's
 /// Play/Resume on Home. Both start playback through the path a Detail page uses (DetailPage.cs.txt), and Home's Play
-/// pushes the player over the shell without a Detail page (BrowsePage.cs.txt, ShellPage.cs.txt). The Xbox pages compile
+/// pushes the player over the shell without a Detail page (RustLandingPage.Menu.cs, ShellPage.cs.txt). The Xbox pages compile
 /// only on Windows, so these read their sources, as the other wiring tests do.
 /// </summary>
 public sealed class PlaybackEntryWiringTests
@@ -38,14 +38,11 @@ public sealed class PlaybackEntryWiringTests
     [Fact]
     public void ContinueWatchingPlayStartsTheCardWithoutDetail()
     {
-        var browse = Read("BrowsePage.cs.txt");
-        Assert.Contains("_cardMenu.PlayRequested += OnCardPlayRequested;", browse);
-        var play = Section(browse, "private async void OnCardPlayRequested(", "private void OnCardChanged(");
-        // Home pauses before the player takes the frame, as OpenCard does for Detail, and never pushes over a page
-        // that opened while the target loaded.
-        Assert.True(play.IndexOf("PauseHomeForNavigation();", StringComparison.Ordinal)
+        var landing = Read("xbox-src/RustLandingPage.Menu.cs");
+        var play = Section(landing, "private async Task PlayAsync(", "finally");
+        // Never pushes over a page that opened, or a profile that changed, while the target loaded.
+        Assert.True(play.IndexOf("if (_rust is null || !ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;", StringComparison.Ordinal)
             < play.IndexOf("ShellPage.Current?.OpenPlayer(request);", StringComparison.Ordinal));
-        Assert.Contains("if (!_isLoaded || !IsHome || !_homeActive", play);
         Assert.DoesNotContain("OpenDetail", play);
         var shell = Read("ShellPage.cs.txt");
         Assert.Contains("internal void OpenPlayer(PlayerRequest request)", shell);

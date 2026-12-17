@@ -22,13 +22,13 @@ public class DebugPlaytestScriptTests
             Assert.Contains("-X\nPOST\n-G\n", result.Arguments);
             Assert.Contains("--data-urlencode\n" + name + "=off\n", result.Arguments);
         }
-        var several = await RunAsync(["reentry", "fade=on", "watch=off"]);
+        var several = await RunAsync(["reentry", "fade=on", "residency=off"]);
         Assert.Equal(0, several.ExitCode);
-        Assert.Contains("--data-urlencode\nfade=on\n--data-urlencode\nwatch=off\n", several.Arguments);
+        Assert.Contains("--data-urlencode\nfade=on\n--data-urlencode\nresidency=off\n", several.Arguments);
         foreach (var args in new[]
         {
-            new[] { "reentry", "fade=off", "fade=on" }, ["reentry", "read=OFF"], ["reentry", "unknown=off"],
-            ["reentry", "read=off&fade=off"], ["reentry", "reset", "fade=off"], ["reentry", ""], ["reentry", "tabs=off"],
+            new[] { "reentry", "fade=off", "fade=on" }, ["reentry", "fade=OFF"], ["reentry", "unknown=off"],
+            ["reentry", "fade=off&overlap=off"], ["reentry", "reset", "fade=off"], ["reentry", ""], ["reentry", "tabs=off"],
         })
         {
             var invalid = await RunAsync(args);

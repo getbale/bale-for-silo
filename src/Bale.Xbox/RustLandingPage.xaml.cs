@@ -18,12 +18,12 @@ using Windows.UI.Xaml.Navigation;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The landings native/bale-ui draws (ui-pages.md B.1: Home, a library's Recommended, For You), for the debug switch
-/// `rust-landing` (docs/debug-tools.md); BrowsePage otherwise. The same feeds and parameters as BrowsePage: this page
-/// loads the rows, fetches artwork and the hero's ratings and credit, and keeps the shell's top bar and Back; Rust
-/// draws the hero and the rows and moves focus. The card menu, its synopsis reader and a library's partial-refill
-/// warning are BrowsePage's XAML over the Rust page (RustLandingPage.Menu.cs); Home keeps HomeFeedState's quiet
-/// refreshes, retries and the events socket's realtime reads as BrowsePage does.
+/// The landings (ui-pages.md B.1: Home, a library's Recommended, For You), drawn by native/bale-ui; the only landing page
+/// since the XAML BrowsePage was deleted (a failed open shows the ST-6 error state, RustPageFailure). This page loads the
+/// rows, fetches artwork and the hero's ratings and credit, and keeps the shell's top bar and Back; Rust draws the hero
+/// and the rows and moves focus. The card menu, its synopsis reader and a library's partial-refill warning are XAML over
+/// the Rust page (RustLandingPage.Menu.cs); Home keeps HomeFeedState's quiet refreshes, retries and the events socket's
+/// realtime reads, as the XAML page did.
 /// </summary>
 public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -107,10 +107,10 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        var parameter = e.Parameter as string ?? BrowsePage.HomeParameter;
+        var parameter = e.Parameter as string ?? LandingPages.HomeParameter;
         (_feed, _libraryId, _libraryScope, _libraryTitle) = e.Parameter is LibraryRecommendedEntry library
             ? (Feed.Library, library.LibraryId, library.MediaScope, library.Title)
-            : (parameter == BrowsePage.ForYouParameter ? Feed.ForYou : Feed.Home, null, null, null);
+            : (parameter == LandingPages.ForYouParameter ? Feed.ForYou : Feed.Home, null, null, null);
         _rows = Array.Empty<MediaRow>();
         _remembered = null;
         _rowFocus.Clear();
@@ -239,7 +239,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         {
             Log.Error(_feed == Feed.Library ? $"Rust landing: library {_libraryId} load" : "Rust landing: For You load", ex);
             if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
-            // As BrowsePage: a page with rows keeps them, a library's under its refill warning.
+            // As BrowsePage did: a page with rows keeps them, a library's under its refill warning.
             if (_rows.Count == 0) ShowError(rust, $"Couldn't load this page. {ex.Message}");
             else if (_feed == Feed.Library) ShowLibraryWarning($"Couldn't load this page. {ex.Message}");
         }
@@ -548,7 +548,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         }
         catch (Exception)
         {
-            // Keep what the card showed when its detail is unavailable, as BrowsePage does.
+            // Keep what the card showed when its detail is unavailable, as BrowsePage did.
         }
     }
 

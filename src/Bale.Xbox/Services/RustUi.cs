@@ -4,8 +4,9 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll (native/bale-ui-ffi): a page drawn in Rust inside a XAML element, for the debug commands `rust-home`,
-/// `rust-grid`, `rust-landing`, `rust-detail`, `rust-person`, `rust-search` and `rust-settings`.
+/// bale_ui.dll (native/bale-ui-ffi): a page drawn in Rust inside a XAML element. Search, Person, the grids and the
+/// landings are Rust only (a failed open shows RustPageFailure); `rust-detail` and `rust-settings` still switch, and
+/// `rust-home` is the debug preview.
 /// UI thread only, except the DLL's own threads. A handle is a number the DLL checks, so a late or second call is safe.
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable

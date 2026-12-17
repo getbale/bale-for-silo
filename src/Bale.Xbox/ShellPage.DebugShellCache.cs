@@ -13,7 +13,7 @@ namespace Bale.Xbox;
 /// Page.NavigationCacheMode to Disabled while the page still has its Frame removes the cache entry at once
 /// (microsoft-ui-xaml Page_Partial.cpp → Frame::RemovePageFromCache → NavigationCache::UncachePageContent); the new
 /// instance gets Required from its XAML and is cached as usual until it is left in turn. The dropped shell leaves its tabs,
-/// selection and Home rows/view in <see cref="DebugShellHandoffs"/>, so the new one opens where the user was without
+/// selection and focus memory in <see cref="DebugShellHandoffs"/>, so the new one opens where the user was without
 /// reading Home or the library tabs again, and it releases its own tree once its fade has unloaded it.
 /// </summary>
 public sealed partial class ShellPage
@@ -42,9 +42,7 @@ public sealed partial class ShellPage
                     _searchSelected,
                     _settingsReturnHome,
                     _personalReturnToProfile,
-                    _librariesWithCollections?.ToList(),
-                    ContentFrame.Content is BrowsePage browse ? browse.DebugHomeHandoff() : null,
-                    HomeFocusMemory);
+                    _librariesWithCollections?.ToList());
             }
         }
         catch (Exception ex)
@@ -61,7 +59,7 @@ public sealed partial class ShellPage
 
     /// <summary>
     /// OnNavigatedTo, before the cached-return branch: a new shell built on Back takes the dropped one's tabs, its selected
-    /// root (Home after Settings) and, for Home, its rows and view. False leaves the cached return (a shell that was never
+    /// root (Home after Settings). False leaves the cached return (a shell that was never
     /// dropped) or the ordinary first-entry path to run.
     /// </summary>
     private bool DebugRestoreFreshShell(NavigationMode mode)
@@ -102,11 +100,6 @@ public sealed partial class ShellPage
 
     private void DebugRestore(DebugShellHandoff handoff)
     {
-        if (handoff.FocusMemory is { } memory)
-        {
-            HomeFocusMemory = memory;
-            XamlFocusRouter.TrackHome(memory);
-        }
         _settingsReturnHome = false;
         _personalReturnToProfile = handoff.PersonalReturnToProfile;
         ShowProfileHeader();
@@ -116,7 +109,6 @@ public sealed partial class ShellPage
         ShowRootTabs(TopMenuSettings.ShowAudiobooks(Session.Client));
         var index = handoff.SelectedRoot(candidate => _tabs.Contains(_rootTabs[candidate]));
         var root = _rootTabs[index];
-        var home = false;
         if (handoff.OpensSearch)
         {
             // As when selecting Search: Search replaces the content and the selected tab stays underneath. Its query is not kept.
@@ -127,18 +119,14 @@ public sealed partial class ShellPage
         }
         else
         {
-            // Only Home takes the rows (BrowsePage.DebugSeedHome, during this navigation); other roots read their own.
-            home = root.LibraryTab is null && root.Page is null && handoff.Home is not null;
-            DebugShellHandoffs.OfferHome(home ? handoff.Home : null);
-            try { Select(root); }
-            finally { DebugShellHandoffs.OfferHome(null); }
+            Select(root);
         }
 
         _librariesWithCollections = handoff.LibrariesWithCollections is { } ids ? new HashSet<string>(ids) : null;
         if (_librariesWithCollections is null) _ = ProbeLibraryCollectionsAsync();
         _debugNavigationLoaded = true;
         DebugUiMemory.State.Count(DebugUiCounter.ShellRestored);
-        Log.Info($"Shell: fresh shell restored tab={index}{(handoff.OpensSearch ? " search" : string.Empty)} home-rows={(home ? "kept" : "none")}");
+        Log.Info($"Shell: fresh shell restored tab={index}{(handoff.OpensSearch ? " search" : string.Empty)}");
     }
 
     /// <summary>The dropped shell's fade has unloaded it: release its tree now rather than at some later collection.</summary>
@@ -156,10 +144,9 @@ public sealed partial class ShellPage
         try
         {
             _cascadeFollow.Stop();
-            var rails = ContentFrame.Content is BrowsePage browse ? browse.DebugRetireRails() : 0;
             var released = UiResidency.RetirePage(this);
             DebugUiMemory.State.Count(DebugUiCounter.ShellRetired);
-            Log.Info($"Shell: dropped shell retired rail-images={rails} {released}");
+            Log.Info($"Shell: dropped shell retired {released}");
         }
         catch (Exception ex)
         {

@@ -75,15 +75,7 @@ public class BrowseFocusTests
         // Continue Watching puts the title just played first; focus follows it by identity...
         var rows = new[] { Row("continue_watching", "m8", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m9") };
         Assert.Equal(new BrowseReturnPosition(0, 0), BrowseFocus.Resolve(rows, new("continue_watching", "m8", 0, 7)));
-        // ...and every Browse row is a rail view (phase 6): RestoreModelCardFocus binds the card wherever it moved, jumps to
-        // it, scrolling the least that shows it, and puts its focus treatment on (a card that kept focus raises no GotFocus).
         var source = (string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", name));
-        var browse = source("BrowsePage.xaml.cs");
-        Assert.Contains("return RestoreModelCardFocus(modelView, last.Row, last.Card, preserveScroll);", browse);
-        Assert.DoesNotContain("rail.Reveal(last.Card)", browse);
-        var model = source("BrowsePage.RailView.cs");
-        Assert.Contains("if (!view.FocusItem(card, FocusState.Programmatic)) return false;", model);
-        Assert.Contains("if (view.ContainerFor(card) is { } container) ApplyTileFocus(container, focused: true);", model);
         // Rail.Reveal stays for the stock rails other pages keep (Settings pickers, Requests).
         var rail = source(Path.Combine("Services", "Rail.cs"));
         Assert.DoesNotContain("_slotLayout", rail);

@@ -36,12 +36,9 @@
     <Compile Include="../../src/Bale.Xbox/Services/RailScrollState.cs" Link="RailScrollState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/UiResidencyState.cs" Link="UiResidencyState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/PlaybackMenuState.cs" Link="PlaybackMenuState.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/BrowseTreeView.cs" Link="BrowseTreeView.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/HomeRowVirtualization.cs" Link="HomeRowVirtualization.cs" />
+    <Compile Include="../../src/Bale.Xbox/Services/DetailTreeView.cs" Link="DetailTreeView.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugHomeReturnTiming.cs" Link="DebugHomeReturnTiming.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugDetailOpenTiming.cs" Link="DebugDetailOpenTiming.cs" />
-    <Compile Include="../../src/Bale.Xbox/Views/BrowseTreeRestore.cs" Link="BrowseTreeRestore.cs" />
-    <Compile Include="../../src/Bale.Xbox/Views/ReturnFocusGuard.cs" Link="ReturnFocusGuard.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/UiResourceOwner.cs" Link="UiResourceOwner.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugReentrySwitches.cs" Link="DebugReentrySwitches.cs" />
     <!-- The shell-cache experiment's hand-over rules (no UWP); the pages' wiring is read from xbox-src. -->
@@ -267,8 +264,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlayerBackendSwitch.cs" Link="DebugPlayerBackendSwitch.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugStartBudget.cs" Link="DebugStartBudget.cs" />
     <None Include="../../src/Bale.Xbox/PlayerPage.StartBudget.cs" Link="PlayerPage.StartBudget.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/BrowsePage.Home.cs" Link="BrowsePage.Home.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/BrowsePage.xaml.cs" Link="BrowsePage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugSeekWatchdog.cs" Link="DebugSeekWatchdog.cs" />
     <None Include="../../src/Bale.Xbox/PlayerPage.SeekWatchdog.cs" Link="PlayerPage.SeekWatchdog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.BufferingQuality.cs" Link="PlayerPage.BufferingQuality.cs.txt" CopyToOutputDirectory="PreserveNewest" />

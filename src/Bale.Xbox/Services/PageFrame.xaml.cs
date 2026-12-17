@@ -142,10 +142,10 @@ public sealed partial class PageFrame : Frame
         _debugNavigatingAt = Environment.TickCount64;
         if (!e.Cancel)
         {
-            var page = e.SourcePageType == typeof(BrowsePage) ? e.Parameter switch
+            var page = e.SourcePageType == typeof(RustLandingPage) ? e.Parameter switch
             {
-                BrowsePage.HomeParameter => "Home",
-                BrowsePage.ForYouParameter => "ForYou",
+                LandingPages.HomeParameter => "Home",
+                LandingPages.ForYouParameter => "ForYou",
                 _ => "LibraryLanding",
             } : e.SourcePageType?.Name ?? "Unknown";
             DebugArtworkLoads.Begin($"{page}/{e.NavigationMode}");
@@ -184,7 +184,7 @@ public sealed partial class PageFrame : Frame
         {
             DetailPage => DebugUiObjectKind.DetailPage,
             ShellPage => DebugUiObjectKind.ShellPage,
-            BrowsePage => DebugUiObjectKind.BrowsePage,
+            RustLandingPage => DebugUiObjectKind.LandingPage,
             _ => DebugUiObjectKind.Page,
         });
 #endif
@@ -264,13 +264,11 @@ public sealed partial class PageFrame : Frame
 #endif
             });
             await FocusRetry.WhenSettledAsync(page, cancellation);
-            if (restoreFocus && page is ShellPage artworkShell) await artworkShell.PrepareReturnArtworkAsync(cancellation);
             if (restoreFocus && (page is RustGridPage or RustLandingPage
                 || page is ShellPage { ContentPage: RustLandingPage or RustGridPage })
                 && RustUi.Current is { } returning)
             {
-                // Like BrowsePage.PrepareReturnArtworkAsync, keep the incoming slot hidden during local
-                // decodes. WantPictures runs at normal priority and disk hits answer synchronously.
+                // Keep the incoming slot hidden during local decodes. WantPictures runs at normal priority and disk hits answer synchronously.
                 var pending = false;
                 await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => pending = returning.ArtworkPending);
                 var started = Environment.TickCount64;

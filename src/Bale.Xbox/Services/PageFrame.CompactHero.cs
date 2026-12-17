@@ -11,7 +11,6 @@ public sealed partial class PageFrame
     private Border? _heroHost;
     private CompactHeroLayer? _heroLayer;
     private Page? _heroOwner;
-    private WeakReference<BrowsePage>? _heroLanding;
     private bool _releaseHeroAfterFade;
     private bool _compactFade;
 
@@ -25,42 +24,15 @@ public sealed partial class PageFrame
             || (previous is DetailPage && navigation.Content is ShellPage);
         if (navigation.Content is DetailPage detail)
         {
-            if (_heroOwner is BrowsePage browse
-                && navigation.Parameter is LandingDetailEntry entry
-                && HeroLayerHandoff.CanReuse(_heroLayer?.ContentId, entry.ContentId,
-                    fromVisibleLanding: previous is ShellPage shell && shell.HasLandingPage(browse)))
-            {
-                browse.DetachLandingSynopsisForHandoff();
-                _heroLanding = new(browse);
-                _heroOwner = detail;
-#if DEBUG_SERVER
-                DebugUiMemory.State.Count(DebugUiCounter.HeroLayerReuse);
-#endif
-                detail.OnCompactHeroReady();
-                return;
-            }
-
             ReleaseCompactHero();
             _heroOwner = detail;
             detail.OnCompactHeroReady();
-        }
-        else if (navigation.NavigationMode == NavigationMode.Back && navigation.Content is ShellPage returning
-            && _heroLanding is { } landing && landing.TryGetTarget(out var origin) && returning.HasLandingPage(origin)
-            && _heroLayer is { } hero)
-        {
-            _heroLanding = null;
-            _heroOwner = origin;
-            hero.ReturnToLanding();
-#if DEBUG_SERVER
-            DebugUiMemory.State.Count(DebugUiCounter.HeroLayerReuse);
-#endif
         }
         else
         {
             // Keep outgoing artwork through its fade. The player waits for that fade before decoder allocation.
             _releaseHeroAfterFade = _heroLayer is not null;
             _heroOwner = null;
-            _heroLanding = null;
         }
     }
 
@@ -69,26 +41,8 @@ public sealed partial class PageFrame
     internal CompactHeroLayer? DebugHeroLayer => _heroLayer;
 
 #endif
-    internal CompactHeroLayer? GetLandingHero(BrowsePage browse, bool create = false)
-    {
-        if (Content is not ShellPage shell || !shell.HasLandingPage(browse)) return null;
-        if (create && !ReferenceEquals(_heroOwner, browse))
-        {
-            ReleaseCompactHero();
-            _heroOwner = browse;
-        }
-        return ReferenceEquals(_heroOwner, browse) ? GetCompactHero(create) : null;
-    }
-
     internal CompactHeroLayer? GetDetailHero(DetailPage detail, bool create = false) =>
         ReferenceEquals(Content, detail) && ReferenceEquals(_heroOwner, detail) ? GetCompactHero(create) : null;
-
-    internal bool KeepsLandingArt(DetailPage detail) => ReferenceEquals(_heroOwner, detail) && _heroLanding is not null;
-
-    internal void ClearLandingHero(BrowsePage browse)
-    {
-        if (ReferenceEquals(_heroOwner, browse)) ReleaseCompactHero();
-    }
 
     internal void ClearDetailHero(DetailPage detail)
     {
@@ -116,7 +70,6 @@ public sealed partial class PageFrame
         if (_heroHost is { } host) host.Child = null;
         _heroLayer = null;
         _heroOwner = null;
-        _heroLanding = null;
         _releaseHeroAfterFade = false;
     }
 }

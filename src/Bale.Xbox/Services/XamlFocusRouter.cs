@@ -16,28 +16,6 @@ internal static class XamlFocusRouter
     private static int _inputGeneration;
 
 #if DEBUG_SERVER
-    private static WeakReference<FocusMemory>? _homeMemory;
-    private static WeakReference<Bale.Core.SiloClient>? _homeClient;
-    private static string? _homeProfile;
-
-    /// <summary>The Home entry bale-debug.sh focus-memory reads.</summary>
-    internal static void TrackHome(FocusMemory memory)
-    {
-        _homeMemory = new(memory);
-        _homeClient = Session.Client is { } client ? new(client) : null;
-        _homeProfile = Session.Client?.ProfileId;
-    }
-
-    internal static string DescribeMemory()
-    {
-        if (_homeMemory?.TryGetTarget(out var memory) != true || memory is null
-            || _homeClient?.TryGetTarget(out var client) != true || client is null
-            || !ReferenceEquals(client, Session.Client) || client.ProfileId != _homeProfile)
-            return "focus-memory: no Home entry\n";
-
-        return DescribeMemory("Home", memory);
-    }
-
     internal static string DescribeMemory(string page, FocusMemory memory, string? focusedZone = null)
     {
         var output = new StringBuilder();
@@ -80,7 +58,6 @@ internal static class XamlFocusRouter
     internal static FocusRouteKind? TryBack(Frame frame)
     {
         if (!Applies(frame)) return null;
-        if (frame.Content is ShellPage shell) shell.NoteLandingFocusInput();
         try
         {
             return Route(frame, FocusManager.GetFocusedElement() as DependencyObject, FocusInput.Back, repeat: false)?.Kind;

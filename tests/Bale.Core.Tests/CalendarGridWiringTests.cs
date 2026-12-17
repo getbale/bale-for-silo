@@ -59,7 +59,7 @@ public class CalendarGridWiringTests
     public void TheShellRoutesCalendarWithoutAPageKeyHandler()
     {
         var shell = Source("ShellPage.FocusRouter.cs");
-        Assert.Contains("ContentFrame.Content is BrowsePage or CalendarPage", shell);
+        Assert.Contains("RoutesLandingFocus => ContentFrame.Content is CalendarPage;", shell);
         Assert.Contains("XamlFocusRouter.Apply(map, bindings, source, input, overlay,", shell);
         Assert.Contains("calendar?.RouterCardOverlay", shell);
         Assert.DoesNotContain("PreviewKeyDown", Source("CalendarPage.xaml.cs"));

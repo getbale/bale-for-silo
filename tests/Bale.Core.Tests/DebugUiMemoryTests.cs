@@ -31,7 +31,7 @@ public class DebugUiMemoryTests
             GC.WaitForPendingFinalizers();
         }
         Assert.All(targets, target => Assert.False(target.TryGetTarget(out _)));
-        Assert.Equal("live pages=0 Detail=0 Detail models=0 Detail created=1; registered recipes images=0 surfaces=0 shadows=0 samples=0; cards=0/0 rows=0/0 bitmaps=0/0 shells=0/0 browse=0/0 (alive/created)", state.Describe());
+        Assert.Equal("live pages=0 Detail=0 Detail models=0 Detail created=1; registered recipes images=0 surfaces=0 shadows=0 samples=0; cards=0/0 rows=0/0 bitmaps=0/0 shells=0/0 landings=0/0 (alive/created)", state.Describe());
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class DebugUiMemoryTests
             GC.WaitForPendingFinalizers();
         }
         Assert.All(targets, target => Assert.False(target.TryGetTarget(out _)));
-        Assert.Contains("cards=0/1 rows=0/1 bitmaps=0/1 shells=0/0 browse=0/0 (alive/created)", state.Describe());
+        Assert.Contains("cards=0/1 rows=0/1 bitmaps=0/1 shells=0/0 landings=0/0 (alive/created)", state.Describe());
         Assert.Contains("bitmap-fill=1000", state.DescribeActivity());
         Assert.Contains("shadow-created=1 shadow-disposed=1", state.DescribeActivity());
     }
@@ -86,7 +86,7 @@ public class DebugUiMemoryTests
         }
         Assert.All(targets, target => Assert.False(target.TryGetTarget(out _)));
         Assert.StartsWith("live pages=0 Detail=0", state.Describe());
-        Assert.EndsWith("shells=0/2 browse=0/1 (alive/created)", state.Describe());
+        Assert.EndsWith("shells=0/2 landings=0/1 (alive/created)", state.Describe());
     }
 
     /// <summary>PageFrame tracks every navigation: a cached shell coming back is one identity, a fresh one (shell-cache=off) another.</summary>
@@ -97,11 +97,11 @@ public class DebugUiMemoryTests
         var fresh = new object();
         var home = new object();
         state.Track(cached, DebugUiObjectKind.ShellPage);
-        state.Track(home, DebugUiObjectKind.BrowsePage);
+        state.Track(home, DebugUiObjectKind.LandingPage);
         state.Track(cached, DebugUiObjectKind.ShellPage);
         state.Track(fresh, DebugUiObjectKind.ShellPage);
         Assert.StartsWith("live pages=3 Detail=0", state.Describe());
-        Assert.EndsWith("shells=2/2 browse=1/1 (alive/created)", state.Describe());
+        Assert.EndsWith("shells=2/2 landings=1/1 (alive/created)", state.Describe());
         return [new(cached), new(fresh), new(home)];
     }
 
@@ -114,7 +114,7 @@ public class DebugUiMemoryTests
         state.Track(card, DebugUiObjectKind.Card);
         state.Track(row, DebugUiObjectKind.Row);
         state.Track(bitmap, DebugUiObjectKind.Bitmap);
-        Assert.Contains("cards=1/1 rows=1/1 bitmaps=1/1 shells=0/0 browse=0/0 (alive/created)", state.Describe());
+        Assert.Contains("cards=1/1 rows=1/1 bitmaps=1/1 shells=0/0 landings=0/0 (alive/created)", state.Describe());
         return [new(card), new(row), new(bitmap)];
     }
 

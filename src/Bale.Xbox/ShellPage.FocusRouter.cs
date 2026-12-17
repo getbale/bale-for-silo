@@ -9,15 +9,7 @@ namespace Bale.Xbox;
 
 public sealed partial class ShellPage
 {
-    // The shell owns the Home entry across tab switches, even when its inner frame replaces BrowsePage.
-    internal FocusMemory HomeFocusMemory { get; private set; } = new();
-
-    internal void NoteLandingFocusInput()
-    {
-        if (ContentFrame.Content is BrowsePage browse) browse.NoteHomeFocusInput();
-    }
-
-    internal bool RoutesLandingFocus => ContentFrame.Content is BrowsePage or CalendarPage;
+    internal bool RoutesLandingFocus => ContentFrame.Content is CalendarPage;
 
     internal bool RoutesGridFocus => ContentFrame.Content is RustGridPage or RustLandingPage or RustSearchPage;
 
@@ -41,7 +33,6 @@ public sealed partial class ShellPage
 
     internal FocusRoute? RouteLandingFocus(DependencyObject? source, XamlFocusRouter.Input input)
     {
-        var browse = ContentFrame.Content as BrowsePage;
         var calendar = ContentFrame.Content as CalendarPage;
         // The Rust Calendar header (rust-calendar) takes its own keys; it hands focus back through CalendarPage.
         if (calendar?.RustOwnsFocus(source) == true) return null;
@@ -54,24 +45,14 @@ public sealed partial class ShellPage
         if (RustShellOwnsKeys(source)) return null;
         var topBar = ShellRouterBar();
 
-        var overlay = browse?.RouterCardOverlay ?? calendar?.RouterCardOverlay;
+        var overlay = calendar?.RouterCardOverlay;
         var captures = true;
         if (overlay is null) (overlay, captures) = RouterShellOverlay(source);
 
         FocusMap map;
         IReadOnlyList<XamlFocusRouter.Binding> bindings;
         Action cancelPendingFocus;
-        if (browse is not null)
-        {
-            var rows = browse.RouterRows(source).ToArray();
-            bindings = (XamlFocusRouter.Binding[])[topBar, .. rows];
-            map = FocusMap.Landing(topBar.Zone, rows.Select(binding => binding.Zone), browse.RouterIsHome) with
-            {
-                RememberedContent = browse.RouterRememberedContent,
-            };
-            cancelPendingFocus = browse.RouterCancelPendingFocus;
-        }
-        else if (calendar is not null)
+        if (calendar is not null)
         {
             if (overlay is null && input.Key == FocusInput.Down && calendar.TryEnterPendingDay(source))
                 return new(FocusRouteKind.Stop);
