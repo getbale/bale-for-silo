@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustBar : IDisposable
 {
-    private const uint ExpectedAbi = 46;
+    private const uint ExpectedAbi = RustUi.ExpectedAbi;
     private const string Library = "bale_ui.dll";
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
