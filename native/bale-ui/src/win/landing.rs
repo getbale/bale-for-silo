@@ -476,12 +476,21 @@ impl LandingView {
         metadata: Option<Vec<String>>,
         ratings: Vec<Rating>,
         details: Option<(String, String)>,
+        logo: Option<Option<String>>,
     ) -> Result<()> {
         let mut changed = false;
+        let mut logo_changed = false;
         for (r, row) in self.rows.iter_mut().enumerate() {
             for (c, card) in row.cards.iter_mut().enumerate() {
                 if card.id != id {
                     continue;
+                }
+                let shown = self.scene.as_ref().is_some_and(|s| s.shown == Some((r, c)));
+                if let Some(logo) = &logo
+                    && card.hero.logo != *logo
+                {
+                    card.hero.logo.clone_from(logo);
+                    logo_changed |= shown;
                 }
                 if card.hero.ratings == ratings
                     && metadata.as_ref().is_none_or(|m| *m == card.hero.metadata)
@@ -499,11 +508,16 @@ impl LandingView {
                     card.hero.details.clone_from(details);
                     card.hero.credit.clone_from(credit);
                 }
-                changed |= self.scene.as_ref().is_some_and(|s| s.shown == Some((r, c)));
+                changed |= shown;
             }
         }
         if changed {
             self.show_hero_text(true)?;
+        }
+        if logo_changed {
+            self.show_logo_slot()?;
+            self.tell_host();
+            self.request_hero_pictures()?;
         }
         Ok(())
     }
@@ -618,6 +632,11 @@ impl LandingView {
 
     pub fn gpu_memory(&self) -> Result<GpuMemory> {
         self.gfx.gpu_memory()
+    }
+
+    pub fn shown_hero(&self) -> Option<&Hero> {
+        let (row, column) = self.scene.as_ref()?.shown?;
+        Some(&self.card(row, column)?.hero)
     }
 
     pub fn place(&self) -> Where {

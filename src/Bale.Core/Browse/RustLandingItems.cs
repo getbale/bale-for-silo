@@ -160,7 +160,7 @@ public static class RustLandingItems
     }
 
     /// <summary>`{"id", "metadata", "ratings", "details"}`, as `bale_ui_landing_set_hero` reads it.</summary>
-    public static string HeroJson(string id, RustLandingHero hero)
+    public static string HeroJson(string id, RustLandingHero hero, bool includeLogo = false)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -171,6 +171,7 @@ public static class RustLandingItems
             WriteRatings(json, hero.Ratings);
             json.WriteString("details", hero.Details);
             json.WriteString("credit", hero.Credit);
+            if (includeLogo) json.WriteString("logo", hero.Logo);
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

@@ -1274,7 +1274,15 @@ pub unsafe extern "C" fn bale_ui_landing_set_hero(
         (details.to_owned(), credit.to_owned())
     });
     on_landing(handle, "hero", |view| {
-        view.set_hero(id, metadata, ratings, details)
+        view.set_hero(
+            id,
+            metadata,
+            ratings,
+            details,
+            value
+                .get("logo")
+                .map(|logo| logo.as_str().map(str::to_owned)),
+        )
     })
 }
 
@@ -2156,8 +2164,15 @@ fn page_stats(open: &Open) -> Option<Value> {
         "max": keys.last(),
     });
     if open.kind == Kind::Landing {
-        let (at, memory, gpu) = landing::with("stats", |view| {
-            Ok((view.place(), view.memory(), view.gpu_memory()?))
+        let (at, hero_kind, hero_details, memory, gpu) = landing::with("stats", |view| {
+            let hero = view.shown_hero();
+            Ok((
+                view.place(),
+                hero.map(|h| if h.logo.is_some() { "logo" } else { "title" }),
+                hero.map(|h| h.details.clone()),
+                view.memory(),
+                view.gpu_memory()?,
+            ))
         })?;
         return Some(json!({
             "kind": "landing",
@@ -2166,6 +2181,8 @@ fn page_stats(open: &Open) -> Option<Value> {
             "column": at.column,
             "rows": at.rows,
             "hero": at.hero,
+            "hero_kind": hero_kind,
+            "hero_details": hero_details,
             "realised_rows": at.realised_rows,
             "realised_cards": at.realised_cards,
             "pictures_shown": at.pictures_shown,

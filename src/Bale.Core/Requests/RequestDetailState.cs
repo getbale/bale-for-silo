@@ -113,6 +113,18 @@ public sealed record RequestDetailState(RequestMediaDetail Detail, MediaRequest?
     /// <summary>The whole details line: the credit, then <see cref="RequestFacts"/>, joined by the details dot.</summary>
     public string DetailsLine => string.Join(" · ", new[] { Credit }.Concat(RequestFacts).Where(part => !string.IsNullOrEmpty(part)));
 
+    /// <summary>The Requests landing details line includes the status that Detail shows on its action pill.</summary>
+    public string LandingDetailsLine()
+    {
+        IEnumerable<string?> facts = Progress switch
+        {
+            { Display: RequestDisplay.InLibrary } available => [available.DetailTitle],
+            _ when CurrentOwnRecord is not null && ActiveRecord is { } active => [active.DetailTitle, Quality],
+            _ => RequestFacts,
+        };
+        return string.Join(" · ", facts.Prepend(Credit).Where(part => !string.IsNullOrEmpty(part)));
+    }
+
     public IReadOnlyList<RequestTitle> Recommendations => (Detail.Recommendations ?? [])
         .Where(result => RequestPresentation.CanRequest(result.MediaType)).Select(RequestPresentation.Title).ToArray();
     public string? RequestedDay => RequestPresentation.Day(Record?.CreatedAt);

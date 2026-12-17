@@ -27,6 +27,31 @@ public static class RustRequestDetailItems
         };
     }
 
+    public static RustLandingHero LandingHero(RequestTitle item, RequestDetailState? loaded = null)
+    {
+        var stub = new Bale.Core.Api.Models.RequestMediaDetail
+        {
+            Title = item.Title, Year = item.Year, MediaType = item.MediaType, Overview = item.Overview,
+            VoteAverage = item.VoteAverage,
+            Availability = item.Progress?.Display == RequestDisplay.InLibrary ? "available" : null,
+        };
+        var state = loaded ?? new RequestDetailState(stub, item.Record);
+        var metadata = HeroMetadata.FromRequest(stub) with { Trailing = [RequestPresentation.MediaTypeLabel(item.MediaType)] };
+        if (loaded is not null)
+            metadata = metadata with { Ratings = HeroMetadata.FromRequest(state.Detail).Ratings };
+        return Hero(state) with
+        {
+            Backdrop = item.BackdropUrl?.AbsoluteUri,
+            Synopsis = item.Overview ?? string.Empty,
+            Metadata = RustLandingItems.MetadataTexts(metadata),
+            Ratings = RustLandingItems.Ratings(metadata),
+            Details = state.LandingDetailsLine(),
+        };
+    }
+
+    public static RustLandingCard LandingCard(RequestTitle item, RustLandingHero? hero = null) =>
+        new(Card(item), false, hero ?? LandingHero(item));
+
     /// <summary>The action row's JSON kinds, from <see cref="RequestDetailState.Actions"/>.</summary>
     public static IReadOnlyList<RustDetailAction> Actions(RequestDetailState state) => state.Actions
         .Select(action => new RustDetailAction(Kind(action.Kind), action.Label, On: action.On) { Icon = action.Icon })

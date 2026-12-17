@@ -234,6 +234,32 @@ public class RequestPresentationTests
         Assert.Equal(["Request failed"], own.RequestFacts);
     }
 
+    [Theory]
+    [InlineData(null, null, null, "Directed by A director")]
+    [InlineData("pending", "active", "1080p", "Directed by A director · Requested · Pending · 1080p")]
+    [InlineData("processing", "active", "4K", "Directed by A director · On the way · 4K")]
+    [InlineData("declined", "declined", null, "Directed by A director · Declined · Request limit reached")]
+    [InlineData("failed", "failed", null, "Directed by A director · Request failed · Request limit reached")]
+    [InlineData("available", null, null, "Directed by A director · In your library")]
+    [InlineData("pending", null, null, "Directed by A director · Requested by another member")]
+    public void RequestsLandingDetailsLineUsesTheRequestDetailStatus(string? status, string? outcome, string? quality, string expected)
+    {
+        var detail = Detail();
+        detail.Director = "A director";
+        MediaRequest? record = null;
+        if (outcome is not null)
+        {
+            record = Record("own", status!, "2026-11-02");
+            record.Outcome = outcome;
+            record.Status = status;
+            record.OutcomeReason = "quota_exceeded";
+            if (quality is not null) record.Targets = [new RequestTarget { Quality = quality }];
+        }
+        else if (status == "available") detail.Availability = status;
+        else if (status is not null) detail.Request = new() { State = status, Reason = "already_requested" };
+        Assert.Equal(expected, new RequestDetailState(detail, record).LandingDetailsLine());
+    }
+
     [Fact]
     public void RustRequestDetailJsonCarriesTheRowTheAlertAndTheRail()
     {
