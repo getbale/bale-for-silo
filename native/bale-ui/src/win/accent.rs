@@ -494,7 +494,14 @@ fn swatch(
     };
     if let Some(icon) = icon {
         let size = px(layout.top_bar_icon);
-        let mark = gfx.icon(icon, size, color::PRIMARY)?;
+        // Swatch ink (ui-tokens accent table): white or #141417 against the swatch's own colour; Server's
+        // neutral gradient by its middle stop; the hue wheel has no one colour and keeps white.
+        let ink = match paint {
+            Paint::Color(argb) => color::swatch_ink(argb),
+            Paint::Server => color::swatch_ink(color::QUATERNARY),
+            Paint::Wheel => color::PRIMARY,
+        };
+        let mark = gfx.icon(icon, size, ink)?;
         mark.place(((side - size) / 2.0).round(), ((side - size) / 2.0).round())?;
         visual.Children()?.InsertAtTop(&mark.visual)?;
         drawn.push(mark);

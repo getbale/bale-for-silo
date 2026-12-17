@@ -368,6 +368,38 @@ pub mod color {
     pub const SCRIM_MIDDLE: f32 = 0.60;
     pub const SCRIM_ROW: f32 = 0.85;
 
+    /// Dark ink on a light solid colour (ui-tokens accent ink / swatch ink).
+    pub const INK_DARK: u32 = 0xFF14_1417;
+
+    /// Swatch ink (ui-tokens accent table, 12-17): white or #141417, whichever contrasts more with `ground` itself
+    /// (an opaque colour), for the check and reset icon on a colour swatch.
+    pub fn swatch_ink(ground: u32) -> u32 {
+        if contrast(PRIMARY, ground) >= contrast(INK_DARK, ground) {
+            PRIMARY
+        } else {
+            INK_DARK
+        }
+    }
+
+    /// WCAG contrast ratio of two opaque colours.
+    pub fn contrast(a: u32, b: u32) -> f32 {
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    /// WCAG relative luminance of an opaque 0xAARRGGBB colour.
+    pub fn luminance(argb: u32) -> f32 {
+        let channel = |shift: u32| {
+            let c = ((argb >> shift) & 0xFF) as f32 / 255.0;
+            if c <= 0.040_45 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+
     /// `color` at `alpha` (0 to 1).
     pub fn with_alpha(color: u32, alpha: f32) -> u32 {
         let alpha = (alpha.clamp(0.0, 1.0) * 255.0).round() as u32;
@@ -422,6 +454,24 @@ pub fn progress_bar_top(card_height: f32, inset: f32, bar: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn swatch_ink_follows_the_swatch_itself() {
+        use super::color::{INK_DARK, PRIMARY, swatch_ink};
+        // Light presets and Tailwind 400s take the dark ink; dark ones keep white.
+        for light in [
+            0xFFF5_9E0B,
+            0xFFFA_CC15,
+            0xFFA3_E635,
+            0xFF0E_A5E9,
+            0xFF10_B981,
+        ] {
+            assert_eq!(swatch_ink(light), INK_DARK, "{light:08X}");
+        }
+        for dark in [0xFF4F_46E5, 0xFF25_63EB, 0xFF64_748B, 0xFF7C_3AED] {
+            assert_eq!(swatch_ink(dark), PRIMARY, "{dark:08X}");
+        }
+    }
+
     #[test]
     fn detail_tokens_match_the_xbox_snapshot() {
         let l = super::Layout::new(super::XBOX);
