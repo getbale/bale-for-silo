@@ -1811,9 +1811,11 @@ impl DetailView {
 
     /// The action's resting rect, with each coordinate expressed as a fraction of the page width.
     pub fn action_rect(&self, index: usize) -> Option<[f32; 4]> {
-        let [x, y, width, height] = self.scene.as_ref()?.action_views.get(index)?.rect;
+        let scene = self.scene.as_ref()?;
+        let [x, y, width, height] = scene.action_views.get(index)?.rect;
         let page_width = self.window.0;
-        Some([x, y - self.model.offset(), width, height].map(|value| value / page_width))
+        let scroll = self.model.offset() * scene.scale;
+        Some([x, y - scroll, width, height].map(|value| value / page_width))
     }
 
     /// The page at rest as a Trueline screen (Trueline's README, "A screen"), in epx: the hero, the action row and the

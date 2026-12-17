@@ -93,13 +93,21 @@ public sealed partial class RustDetailPage
         for (var i = 0; i < _actions.Count; i++)
             if (_actions[i].Kind == "more") more = i;
         if (more < 0 || _rust?.DetailActionRect(more) is not { } anchor) return false;
-        var width = Host.ActualWidth;
-        Canvas.SetLeft(MoreAnchor, anchor.X * width);
-        Canvas.SetTop(MoreAnchor, anchor.Y * width);
-        MoreAnchor.Width = anchor.Width * width;
-        MoreAnchor.Height = anchor.Height * width;
-        MoreAnchor.UpdateLayout();
-        return true;
+        try
+        {
+            var width = Host.ActualWidth;
+            Canvas.SetLeft(MoreAnchor, anchor.X * width);
+            Canvas.SetTop(MoreAnchor, anchor.Y * width);
+            MoreAnchor.Width = anchor.Width * width;
+            MoreAnchor.Height = anchor.Height * width;
+            MoreAnchor.UpdateLayout();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust detail: More anchor", ex);
+            return false;
+        }
     }
 
     /// <summary>DetailPage.V2PlaybackActions: the selectors that can open, with the values the details line shows.</summary>
