@@ -1594,7 +1594,7 @@ case "${1:-}" in
     mode="$2"
     [[ "$mode" =~ ^(cpu|d3d11|d3d12|mixed)$ ]] || memprobe_usage
     shift 2
-    step=100 max=3400 cpu=1000
+    step=100 max=3400
     seen=' '
     args=(--data-urlencode "mode=$mode")
     for arg in "$@"; do
