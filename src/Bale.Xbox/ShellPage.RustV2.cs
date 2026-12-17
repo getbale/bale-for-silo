@@ -61,6 +61,7 @@ public sealed partial class ShellPage
         _rustBar.Set(RustBarJson(_rustBarHost!));
         // The tabs' widths follow focus: an open menu follows its tab.
         RepositionTopBarMenu();
+#if DEBUG_SERVER
         var focusedTab = ShellBarFocus() is { Tab: { } shellTab }
             ? _tabs.FindIndex(t => t.Destination == shellTab)
             : _tabs.FindIndex(t => ButtonFor(t) is { } b && b.FocusState != FocusState.Unfocused);
@@ -69,6 +70,7 @@ public sealed partial class ShellPage
         var outlined = expanded >= 0 && ResolveTopBarTab(_tabs[expanded], focused).Cursor;
         _rustBar.Tabs = $"{_tabs.Count}, focused {(focusedTab < 0 ? "none" : $"{focusedTab} {_tabs[focusedTab].Title}")}"
             + $", expanded {(expanded < 0 ? "none" : $"{expanded} {_tabs[expanded].Title} ({(outlined ? "outlined" : "no outline")})")}";
+#endif
     }
 
     private void CloseRustBar()

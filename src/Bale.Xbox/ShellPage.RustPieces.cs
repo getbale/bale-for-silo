@@ -83,10 +83,14 @@ public sealed partial class ShellPage
             ElementCompositionPreview.SetElementChildVisual(_rustPiecesHost, container);
         }
         SetXamlPanelsShown(false);
-        var (json, menu, rows) = RustMenuModel();
-        _rustPieces.Set(json);
+#if DEBUG_SERVER
+        var (json, menu) = RustMenuModel(out var rows);
         _rustPieces.Menu = menu;
         _rustPieces.Rows = rows;
+#else
+        var (json, menu) = RustMenuModel();
+#endif
+        _rustPieces.Set(json);
         // Closed: the slot and its surfaces go once the close motion is over; the next open draws again.
         _rustPiecesRelease ??= NewPiecesRelease();
         if (menu == "none") _rustPiecesRelease.Start();
@@ -150,13 +154,17 @@ public sealed partial class ShellPage
     private static readonly (string Kind, string Title)[] ForYouRows =
         [("watchlist", "Watchlist"), ("favorites", "Favorites"), ("recommendations", "Recommendations")];
 
-    /// <summary>The open menu as data, with its name and the stats' row line.</summary>
-    private (string Json, string Menu, string Rows) RustMenuModel()
+    /// <summary>The open menu and its name, used to release the slot after the closing motion.</summary>
+    private (string Json, string Menu) RustMenuModel(
+#if DEBUG_SERVER
+        out string rows
+#endif
+        )
     {
         var focus = _shellModel?.State is ({ X: 3 } f, _) ? (Column: f.Y, Row: f.Z) : ((int Column, int Row)?)null;
         var (rowLine, headerLine, trailing) = RustMenuMetrics();
         using var stream = new MemoryStream();
-        string menu, rows;
+        string menu;
         using (var json = new Utf8JsonWriter(stream))
         {
             json.WriteStartObject();
@@ -173,7 +181,9 @@ public sealed partial class ShellPage
                 json.WriteNumberValue(at.Row);
                 json.WriteEndArray();
             }
+#if DEBUG_SERVER
             var labels = new List<string>[] { [], [] };
+#endif
             if (_libraryMenu.IsOpen && _panelTab is { } libraryTab)
             {
                 menu = "library";
@@ -193,7 +203,9 @@ public sealed partial class ShellPage
                     json.WriteString("glyph", library.Icon);
                     json.WriteString("trailing", library.Trailing);
                     json.WriteEndObject();
+#if DEBUG_SERVER
                     labels[0].Add(library.Name);
+#endif
                 }
                 json.WriteEndArray();
                 json.WriteString("section_header", single ? string.Empty : LibrarySectionHeader.Text);
@@ -204,7 +216,9 @@ public sealed partial class ShellPage
                     json.WriteString("title", section.Title);
                     json.WriteString("kind", section.Section.ToString().ToLowerInvariant());
                     json.WriteEndObject();
+#if DEBUG_SERVER
                     labels[single ? 0 : 1].Add(section.Title);
+#endif
                 }
                 json.WriteEndArray();
             }
@@ -220,7 +234,9 @@ public sealed partial class ShellPage
                     json.WriteString("title", title);
                     json.WriteString("kind", kind);
                     json.WriteEndObject();
+#if DEBUG_SERVER
                     labels[0].Add(title);
+#endif
                 }
                 json.WriteEndArray();
             }
@@ -231,12 +247,14 @@ public sealed partial class ShellPage
                 json.WriteString("menu", "none");
             }
             json.WriteEndObject();
+#if DEBUG_SERVER
             var focused = focus is { } spot && spot.Column is 0 or 1 && spot.Row >= 0 && spot.Row < labels[spot.Column].Count
                 ? $"column {spot.Column} row {spot.Row} {labels[spot.Column][spot.Row]}"
                 : "none";
             rows = $"{labels[0].Count + labels[1].Count}, focused {focused}; lines row {rowLine:0.##} header {headerLine:0.##} trailing {trailing:0.##}";
+#endif
         }
-        return (Encoding.UTF8.GetString(stream.ToArray()), menu, rows);
+        return (Encoding.UTF8.GetString(stream.ToArray()), menu);
 
         static void Place(Utf8JsonWriter json, string menu, Thickness margin, double centerX)
         {

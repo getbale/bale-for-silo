@@ -88,8 +88,12 @@ public sealed partial class ShellPage
             }
             ElementCompositionPreview.SetElementChildVisual(_rustMenuHost, container);
         }
+#if DEBUG_SERVER
         _rustMenu.Set(RustMenuJson(out var rows));
         _rustMenu.Rows = rows;
+#else
+        _rustMenu.Set(RustMenuJson());
+#endif
     }
 
     private void CloseRustMenu()
@@ -132,7 +136,11 @@ public sealed partial class ShellPage
         return probe.DesiredSize.Height;
     }
 
-    private string RustMenuJson(out string rows)
+    private string RustMenuJson(
+#if DEBUG_SERVER
+        out string rows
+#endif
+        )
     {
         var tokens = LayoutV2.Tokens;
         var shadow = LayoutV2.FloatingSurfaceShadow;
@@ -195,7 +203,9 @@ public sealed partial class ShellPage
             if (focus >= 0) json.WriteNumber("focus", focus);
             json.WriteEndObject();
         }
+#if DEBUG_SERVER
         rows = $"{visible.Length}, focused {(focus < 0 ? "none" : $"{focus} {AutomationProperties.GetName(visible[focus].Row)}")}; label line {RustLabelLine():0.##}";
+#endif
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 }

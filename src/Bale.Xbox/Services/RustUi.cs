@@ -534,11 +534,15 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>Why the last open returned null (shown by the debug server's stats), or null after one that worked.</summary>
+#if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
+#endif
 
     private static RustUi? Failed(string why)
     {
+#if DEBUG_SERVER
         LastOpenFailure = why;
+#endif
         Log.Info("Rust UI: " + why);
         return null;
     }
@@ -639,7 +643,9 @@ internal sealed unsafe partial class RustUi : IDisposable
             {
                 return Failed($"{kind} open failed 0x{unchecked((uint)hr):X8}");
             }
+#if DEBUG_SERVER
             LastOpenFailure = null;
+#endif
             Current = new RustUi(handle);
             HookAccent();
             Current.SendAccent();

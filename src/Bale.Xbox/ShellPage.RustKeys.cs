@@ -349,6 +349,7 @@ public sealed partial class ShellPage
     }
 
     /// <summary>A row's label: its automation name, else its first text (library and For You rows have no name).</summary>
+#if DEBUG_SERVER
     private static string ShellRowText(Control row)
     {
         if (AutomationProperties.GetName(row) is { Length: > 0 } name) return name;
@@ -376,6 +377,7 @@ public sealed partial class ShellPage
         return $"rust shell {RustShellModel.FocusName(focus.X, focus.Y, focus.Z)}{row} menu={RustShellModel.MenuName(open.Menu)}";
     }
 
+#endif
     /// <summary>The focus router's top-bar zone while the model has the bar: entering it goes through the model.</summary>
     private XamlFocusRouter.Binding ShellRouterBar()
     {

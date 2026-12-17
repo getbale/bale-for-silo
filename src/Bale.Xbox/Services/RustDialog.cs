@@ -40,7 +40,9 @@ internal sealed unsafe partial class RustDialog : IDisposable
 
     internal static RustDialog? Current { get; private set; }
 
+#if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
+#endif
 
     internal bool IsOpen => _handle != 0;
 
@@ -70,7 +72,9 @@ internal sealed unsafe partial class RustDialog : IDisposable
                 hr = bale_ui_dialog_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                     &OnEvent, &handle);
             if (hr < 0 || handle == 0) return Failed($"bale_ui_dialog_open failed 0x{unchecked((uint)hr):X8}");
+#if DEBUG_SERVER
             LastOpenFailure = null;
+#endif
             Current = new RustDialog(handle, events);
             return Current;
         }
@@ -88,7 +92,9 @@ internal sealed unsafe partial class RustDialog : IDisposable
 
     private static RustDialog? Failed(string why)
     {
+#if DEBUG_SERVER
         LastOpenFailure = why;
+#endif
         Log.Info("Rust dialog: " + why);
         return null;
     }

@@ -29,15 +29,19 @@ internal sealed unsafe partial class RustBar : IDisposable
 
     internal static RustBar? Current { get; private set; }
 
+#if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
+#endif
 
     internal bool IsOpen => _handle != 0;
 
+#if DEBUG_SERVER
     /// <summary>The host size (epx) and scale last given at open or resize, for `rust-shell stats`.</summary>
     internal (float Width, float Height, float Scale) Size { get; private set; }
 
     /// <summary>The tab count and focused tab of the last send, for `rust-shell stats`.</summary>
     internal string Tabs { get; set; } = "none sent";
+#endif
 
     /// <summary>Opens an empty bar (drawn once <see cref="Set"/> says what it is); null (and logged) when it can't.</summary>
     internal static RustBar? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
@@ -58,8 +62,13 @@ internal sealed unsafe partial class RustBar : IDisposable
             fixed (byte* path = assets)
                 hr = bale_ui_bar_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length, &handle);
             if (hr < 0 || handle == 0) return Failed($"bale_ui_bar_open failed 0x{unchecked((uint)hr):X8}");
+#if DEBUG_SERVER
             LastOpenFailure = null;
-            Current = new RustBar(handle) { Size = (width, height, scale) };
+#endif
+            Current = new RustBar(handle);
+#if DEBUG_SERVER
+            Current.Size = (width, height, scale);
+#endif
             return Current;
         }
         catch (Exception ex)
@@ -76,7 +85,9 @@ internal sealed unsafe partial class RustBar : IDisposable
 
     private static RustBar? Failed(string why)
     {
+#if DEBUG_SERVER
         LastOpenFailure = why;
+#endif
         Log.Info("Rust bar: " + why);
         return null;
     }
@@ -94,7 +105,9 @@ internal sealed unsafe partial class RustBar : IDisposable
     internal void Resize(float width, float height, float scale)
     {
         if (!(width >= 1 && height >= 1)) return;
+#if DEBUG_SERVER
         Size = (width, height, scale);
+#endif
         Check("resize", bale_ui_bar_resize(_handle, width, height, scale));
     }
 

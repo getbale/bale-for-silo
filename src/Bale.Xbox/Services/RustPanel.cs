@@ -41,7 +41,9 @@ internal sealed unsafe partial class RustPanel : IDisposable
 
     internal static RustPanel? Current { get; private set; }
 
+#if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
+#endif
 
     internal bool IsOpen => _handle != 0;
 
@@ -71,7 +73,9 @@ internal sealed unsafe partial class RustPanel : IDisposable
                 hr = bale_ui_panel_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
                     &OnEvent, &handle);
             if (hr < 0 || handle == 0) return Failed($"bale_ui_panel_open failed 0x{unchecked((uint)hr):X8}");
+#if DEBUG_SERVER
             LastOpenFailure = null;
+#endif
             Current = new RustPanel(handle, events);
             return Current;
         }
@@ -89,7 +93,9 @@ internal sealed unsafe partial class RustPanel : IDisposable
 
     private static RustPanel? Failed(string why)
     {
+#if DEBUG_SERVER
         LastOpenFailure = why;
+#endif
         Log.Info("Rust panel: " + why);
         return null;
     }
