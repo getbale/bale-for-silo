@@ -254,6 +254,7 @@ jobs:
         shell: pwsh
         run: Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors
 
+
       - name: Save Rust build cache
         if: steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -304,6 +305,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Cannot determine rustc version' }
           "key=cargo-windows-build-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-gpu/Cargo.lock', 'native/bale-gpu/Cargo.toml', 'native/bale-gpu/.cargo/config.toml') }}" >> $env:GITHUB_OUTPUT
           "dll-key=bale-gpu-dll-debug${{ matrix.debug_server }}-x86_64-pc-windows-msvc-$rustc-${{ needs.changes.outputs.rust_inputs_hash }}" >> $env:GITHUB_OUTPUT
+          "ui-key=cargo-windows-ui-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-ui-ffi/Cargo.lock', 'native/bale-ui-ffi/Cargo.toml', 'native/bale-ui-ffi/.cargo/config.toml', 'native/bale-ui/Cargo.toml') }}" >> $env:GITHUB_OUTPUT
 
       # Exact hits only: the DLL and its packaged libass notices must come from these inputs.
       - name: Restore Rust GPU package files
@@ -462,6 +464,30 @@ jobs:
           $dependents
           if ($dependents -match '(?i)vcruntime140(?:_\d+)?d?\.dll|msvcp140(?:_\d+)?d?\.dll|ucrtbased?\.dll') { throw 'bale_core.dll must link the CRT statically' }
 
+      - name: Cache Rust UI build
+        uses: actions/cache@v6
+        with:
+          path: native/bale-ui-ffi/target
+          key: ${{ steps.rust.outputs.ui-key }}
+
+      - name: Build Rust UI and generate assets
+        shell: pwsh
+        run: |
+          $target = 'x86_64-pc-windows-msvc'
+          $features = @()
+          if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--features', 'debug-probes') }
+          Push-Location native/bale-ui-ffi
+          $dll = "target/$target/release/bale_ui.dll"
+          if (Test-Path $dll) { Remove-Item $dll }
+          cargo build --release --locked --target $target @features
+          $cargoExit = $LASTEXITCODE
+          Pop-Location
+          if ($cargoExit -ne 0) { throw 'Rust UI build failed' }
+          python -m pip install 'pillow>=11'
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot install the Rust UI asset generator dependencies' }
+          python native/bale-ui-test/make-assets.py native/bale-ui-ffi/target/assets
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot generate Rust UI assets' }
+
       - name: Save Rust build cache
         if: steps.gpu-cache.outputs.cache-hit != 'true' && steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -555,6 +581,23 @@ jobs:
           '--- tail ---'
           $out | Select-Object -Last 40
           exit 1
+
+      - name: Check packaged Rust UI DLL exports
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem out -Recurse -Filter '*.msix' |
+            Where-Object { $_.FullName -notmatch '[\\/]Dependencies[\\/]' } | Select-Object -First 1
+          if (-not $package) { throw 'No application MSIX found' }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
+            Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect bale_ui.dll' }
+          $features = @()
+          if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--debug-probes') }
+          python scripts/check-bale-ui-exports.py $package.FullName --dumpbin $dumpbin.FullName `
+            --built-dll native/bale-ui-ffi/target/x86_64-pc-windows-msvc/release/bale_ui.dll @features
+          if ($LASTEXITCODE -ne 0) { throw 'Rust UI package export check failed' }
 
       - name: Check FFmpeg native activation and package contents
         shell: pwsh
