@@ -97,7 +97,11 @@ public sealed partial class MainPage
                 {
                     if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
-                _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
+                _rustHost.GotFocus += (_, _) =>
+                {
+                    _rust?.SetFocused(true);
+                    ActivateRustFocus();
+                };
                 _rustHost.LostFocus += (_, _) =>
                 {
                     _rust?.SetFocused(false);
@@ -127,6 +131,7 @@ public sealed partial class MainPage
             // A text box that kept focus from the XAML page (the page before was XAML) hands it to its Rust field.
             if (FocusManager.GetFocusedElement() is Control focused && _rustFields?.Find(focused) is not null)
                 _rustFields.TryFocus(focused);
+            else ActivateRustFocus();
             ServerCopy.LayoutUpdated += OnRustLayoutUpdated;
             CodeCopy.LayoutUpdated += OnRustLayoutUpdated;
             Application.Current.Suspending += OnRustSuspending;
@@ -434,6 +439,17 @@ public sealed partial class MainPage
         host.Focus(FocusState.Programmatic);
     }
 
+    /// <summary>
+    /// The host has focus and Rust's focus is on a field (the page opened there, or focus came back to the host):
+    /// typing goes to that field. Rust's Focus event only says when its focus moves, so the first field needs this.
+    /// </summary>
+    private void ActivateRustFocus()
+    {
+        if (_rust is null || _rustFields is not { Active: null } fields || _rustHost is not { } host
+            || host.FocusState == FocusState.Unfocused || _rustFocus is not { } control || FieldHost(control) is null) return;
+        fields.Focus(fields.Find(control));
+    }
+
     /// <summary>RestoreFocus's way while the Rust page is open: the first text box, as on the XAML page.</summary>
     private bool FocusRust()
     {
@@ -443,6 +459,7 @@ public sealed partial class MainPage
         var (field, panel) = _rustPage == RustPage.Server ? ((Control)ServerBox, (FrameworkElement)ServerPanel) : (UsernameBox, CodePanel);
         if (RustPlace(field) is { } place) rust.FocusSignIn(place.Item, place.Index);
         _rustFocus = field;
+        ActivateRustFocus();
         FocusRetry.Until(panel, () => !_active || HttpPrompt.IsOpen || panel.Visibility != Visibility.Visible
             || FocusTwin(field));
         return true;
