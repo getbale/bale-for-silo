@@ -17,6 +17,7 @@ internal static class RustOverlayPieces
     internal sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered, bool Right, string? SystemFont, double Spacing) : Piece;
     internal sealed record PictureP(Rect Rect, double Radius, string Path) : Piece;
     internal sealed record InfoP(Rect Rect) : Piece;
+    internal sealed record ClipP(Rect Rect) : Piece;
     internal sealed record FillP(Rect Rect, double Radius, uint Color, Fill Fill) : Piece;
 
     /// <summary>
@@ -142,6 +143,10 @@ internal static class RustOverlayPieces
                     WriteRect(json, picture.Rect);
                     json.WriteNumber("radius", Math.Round(picture.Radius, 2));
                     json.WriteString("path", picture.Path);
+                    break;
+                case ClipP clip:
+                    json.WriteString("kind", "clip");
+                    WriteRect(json, clip.Rect);
                     break;
                 case InfoP info:
                     json.WriteString("kind", "notice_info");

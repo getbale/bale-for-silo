@@ -47,6 +47,7 @@ pub enum Piece {
         fits_in_xaml: bool,
     },
     NoticeInfo([f32; 4]),
+    Clip([f32; 4]),
     Fill(Fill),
     Picture {
         rect: [f32; 4],
@@ -232,7 +233,7 @@ impl Part {
         if pieces == self.pieces {
             return Ok(());
         }
-        let children = self.container.Children()?;
+        let mut children = self.container.Children()?;
         children.RemoveAll()?;
         self.drawn.clear();
         let px = |v: f32| (v * scale).round();
@@ -346,6 +347,21 @@ impl Part {
                     drawn.place(x, px(rect[1]))?;
                     children.InsertAtTop(&drawn.visual)?;
                     self.drawn.push(drawn);
+                }
+                Piece::Clip(rect) => {
+                    let layer = gfx.compositor.CreateContainerVisual()?;
+                    layer.SetSize(Vector2 {
+                        X: px(rect[0] + rect[2]),
+                        Y: px(rect[1] + rect[3]),
+                    })?;
+                    layer.SetClip(&gfx.compositor.CreateInsetClipWithInsets(
+                        px(rect[0]),
+                        px(rect[1]),
+                        0.0,
+                        0.0,
+                    )?)?;
+                    children.InsertAtTop(&layer)?;
+                    children = layer.Children()?;
                 }
                 Piece::NoticeInfo(rect) => {
                     // The 24-unit Material info glyph from the two XAML player notices.

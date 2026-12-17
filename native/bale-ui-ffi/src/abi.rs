@@ -4215,6 +4215,7 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
                 .unwrap_or(false),
         },
         "notice_info" => OverlayPiece::NoticeInfo(rect),
+        "clip" => OverlayPiece::Clip(rect),
         "fill" => OverlayPiece::Fill(OverlayFill {
             rect,
             radius: num("radius"),

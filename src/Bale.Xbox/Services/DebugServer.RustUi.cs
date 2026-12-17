@@ -208,7 +208,7 @@ internal sealed partial class DebugServer
             + Controls.CardActionMenu.ActiveStatus?.DebugRustStatus + (CurrentPage(out _) switch
         {
             RequestsPage requests => requests.DebugRustToast,
-            PlayerPage player => player.DebugRustNotices + player.DebugRustError,
+            PlayerPage player => player.DebugRustNotices + player.DebugRustError + player.DebugRustStatsPane,
             ProfilesPage profiles => profiles.DebugRustError,
             ChangeAccountPage account => account.DebugRustError,
             MainPage main => main.DebugRustPairingStatus,

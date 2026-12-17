@@ -14,6 +14,11 @@ namespace Bale.Xbox;
 public sealed partial class PlayerPage
 {
     private IReadOnlyList<(string Label, string Value)> _statsRows = [];
+    private IReadOnlyList<(string Label, string Value)> _renderedStatsRows = [];
+    private RustSurface? _rustStatsPane;
+
+    internal string DebugRustStatsPane => RustSurface.DebugLine("stats_pane", _rustStatsPane,
+        FormattableString.Invariant($"{_renderedStatsRows.Count} rows, scroll offset {StatsScroller.VerticalOffset:0}"));
 
     internal IReadOnlyList<(string Label, string Value)> DebugStatsRows
     {
@@ -46,6 +51,7 @@ public sealed partial class PlayerPage
                 RenderStatsRows();
                 StatsScroller.ChangeView(null, 0, null, disableAnimation: true);
             }
+            else _rustStatsPane?.Dispose();
         }
         catch (Exception ex) { LogFailure("stats toggle", ex); }
     }
@@ -225,10 +231,17 @@ public sealed partial class PlayerPage
 
     private void RenderStatsRows()
     {
-        StatsLeftRows.Children.Clear();
-        StatsRightRows.Children.Clear();
+        if (RustPlayerSwitch.Enabled)
+            (_rustStatsPane ??= new RustSurface(StatsPanel) { Viewport = StatsScroller }).Show();
+        else
+            _rustStatsPane?.Dispose();
+
         // Filter only the rendered copy; DebugStatsRows/where retain the complete snapshot.
         var rows = _statsRows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray();
+        if (_renderedStatsRows.SequenceEqual(rows)) return;
+        _renderedStatsRows = rows;
+        StatsLeftRows.Children.Clear();
+        StatsRightRows.Children.Clear();
         // TvPlayerHud.kt HudStatsPane: fill top-to-bottom, then across, with the extra row on the left.
         var split = (rows.Length + 1) / 2;
         for (var i = 0; i < rows.Length; i++)

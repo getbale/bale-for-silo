@@ -24,6 +24,9 @@ internal sealed unsafe class RustSurface : IDisposable
     private readonly FrameworkElement? _info;
     private readonly FrameworkElement? _before;
     private readonly (TextBlock Message, Button Retry)? _error;
+#if DEBUG_SERVER
+    internal ScrollViewer? Viewport { private get; init; }
+#endif
     private readonly Grid _host = new() { IsHitTestVisible = false };
     private ContainerVisual? _visual;
     private ulong _handle;
@@ -74,9 +77,16 @@ internal sealed unsafe class RustSurface : IDisposable
             error.Retry.GotFocus += OnErrorFocus;
             error.Retry.LostFocus += OnErrorFocus;
         }
+#if DEBUG_SERVER
+        if (Viewport is { } viewport) viewport.ViewChanged += OnScroll;
+#endif
         _watching = true;
         Draw();
     }
+
+#if DEBUG_SERVER
+    private void OnScroll(object? sender, ScrollViewerViewChangedEventArgs e) => Draw();
+#endif
 
     private void OnErrorFocus(object sender, RoutedEventArgs e) => Draw();
     private void OnLayout(object? sender, object e) => Draw();
@@ -136,6 +146,15 @@ internal sealed unsafe class RustSurface : IDisposable
         }
         var pieces = new List<Piece>();
         Snapshot(_source, _host, pieces, _source, fills: null, info: _info);
+#if DEBUG_SERVER
+        if (Viewport is { } viewport)
+        {
+            var clip = Bounds(viewport, _host);
+            // The pane's outer box stays fixed. The rows scroll inside its viewport.
+            pieces.RemoveAll(piece => piece is TextP text && (text.Rect.Bottom <= clip.Top || text.Rect.Top >= clip.Bottom));
+            pieces.Insert(pieces.Count > 0 && pieces[0] is BoxP ? 1 : 0, new ClipP(clip));
+        }
+#endif
         return OverlayJson(new[] { pieces });
     }
 
@@ -193,6 +212,9 @@ internal sealed unsafe class RustSurface : IDisposable
         _watching = false;
         _source.LayoutUpdated -= OnLayout;
         _source.Unloaded -= OnUnloaded;
+#if DEBUG_SERVER
+        if (Viewport is { } viewport) viewport.ViewChanged -= OnScroll;
+#endif
         if (_error is { } error)
         {
             error.Retry.GotFocus -= OnErrorFocus;
