@@ -62,6 +62,7 @@ name = "bale-gpu"
 version = "0.1.0"
 dependencies = [
  "alac",
+ "bale-gradient",
  "claxon",
  "flate2",
  "h264-reader",
@@ -75,6 +76,10 @@ dependencies = [
  "windows",
  "windows-core",
 ]
+
+[[package]]
+name = "bale-gradient"
+version = "0.1.0"
 
 [[package]]
 name = "bitflags"

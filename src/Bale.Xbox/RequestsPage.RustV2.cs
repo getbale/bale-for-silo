@@ -20,13 +20,15 @@ namespace Bale.Xbox;
 /// <summary>
 /// Under the debug switch `rust-requests` (DebugRustRequests), native/bale-ui draws the Requests page's marquee, its
 /// rows of request posters and its loading, empty and error states in a host over the page. The XAML page stays laid
-/// out, invisible, and keeps the data and every action: the art and its tint stay XAML under the host, the toast and
+/// out, invisible, and keeps the data and every action. Rust draws the backdrop and tint behind the rows, with the toast and
 /// the long-press action dialog over it. Select on a card is timed here as on the XAML rows (a short press opens the
 /// card through OpenCard, a 500 ms hold or Menu opens ShowActions); Retry goes through OnRetryClick; the preview
 /// follows the Rust focus through the same 150 ms dwell.
 /// </summary>
 public sealed partial class RequestsPage
 {
+    private readonly RustAvatarPicture _rustBackground = new();
+    private Windows.UI.Color? _rustTint;
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private DebugRustUi? _rust;
@@ -83,7 +85,11 @@ public sealed partial class RequestsPage
                     XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Disabled,
                     Title = "Requests",
                 };
-                _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+                _rustHost.SizeChanged += (_, e) =>
+                {
+                    _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+                    SendRust();
+                };
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
@@ -105,6 +111,7 @@ public sealed partial class RequestsPage
                 RetryButton.GotFocus += (_, _) => FocusRust();
                 Rows.GotFocus += (_, _) => FocusRust();
                 Rows.SizeChanged += (_, _) => SendRust();
+                ArtBox.SizeChanged += (_, _) => SendRust();
             }
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
@@ -118,6 +125,8 @@ public sealed partial class RequestsPage
             }
             ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
             SetXamlShown(false);
+            _art?.Hide();
+            if (_preview is { } preview) ShowPreview(preview);
             _rustLife = new CancellationTokenSource();
             _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
             Application.Current.Suspending += OnRustSuspending;
@@ -128,6 +137,7 @@ public sealed partial class RequestsPage
 
     private void SetXamlShown(bool shown)
     {
+        Wash.Opacity = ArtBox.Opacity = shown ? 1 : 0;
         MarqueeRegion.Opacity = RowsScroller.Opacity = StateOwner.Opacity = ErrorPanel.Opacity = shown ? 1 : 0;
         MarqueeRegion.IsHitTestVisible = RowsScroller.IsHitTestVisible = StateOwner.IsHitTestVisible = ErrorPanel.IsHitTestVisible = shown;
     }
@@ -163,6 +173,8 @@ public sealed partial class RequestsPage
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
         _rust?.Dispose();
         _rust = null;
+        _rustTint = null;
+        _rustBackground.Show(null, SendRust);
         _rustContainer?.Dispose();
         _rustContainer = null;
         _rustHost.Clear();
@@ -173,6 +185,7 @@ public sealed partial class RequestsPage
         _rustFocus = (-1, -1);
         _rustPressed = null;
         SetXamlShown(true);
+        if (_active && _preview is { } preview) ShowPreview(preview);
         if (hadFocus && _active) FocusContent();
     }
 
@@ -190,9 +203,17 @@ public sealed partial class RequestsPage
     };
 
     /// <summary>The page as the XAML page has it now: its state, the preview's marquee and the rows with their places.</summary>
+    private async void RefreshRustBackground()
+    {
+        await Dispatcher.RunIdleAsync(_ => SendRust());
+    }
+
     private void SendRust()
     {
-        if (_rust is not { } rust) return;
+        if (_rust is not { } rust || _rustHost is not { } host) return;
+        var backdrop = _preview?.Item.BackdropUrl;
+        if (backdrop is null) _rustTint = null;
+        _rustBackground.Show(backdrop, RefreshRustBackground);
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
@@ -202,6 +223,24 @@ public sealed partial class RequestsPage
                 : EmptyPanel.Visibility == Visibility.Visible && StateOwner.Visibility == Visibility.Visible ? "empty"
                 : RowsScroller.Visibility == Visibility.Visible ? "rows" : "loading";
             json.WriteString("state", state);
+            var position = ArtBox.TransformToVisual(host).TransformPoint(default);
+            var mask = GradientBitmap.PixelSize(ArtBox);
+            var wash = GradientBitmap.PixelSize(Wash);
+            json.WriteStartObject("background");
+            json.WriteStartArray("rect");
+            json.WriteNumberValue(position.X);
+            json.WriteNumberValue(position.Y);
+            json.WriteNumberValue(ArtBox.ActualWidth);
+            json.WriteNumberValue(ArtBox.ActualHeight);
+            json.WriteEndArray();
+            json.WriteNumber("mask_w", mask.Width);
+            json.WriteNumber("mask_h", mask.Height);
+            json.WriteNumber("wash_w", wash.Width);
+            json.WriteNumber("wash_h", wash.Height);
+            json.WriteBoolean("expected", backdrop is not null);
+            if (_rustBackground.PathOnDisk is { } path) json.WriteString("path", path);
+            if (_rustTint is { } tint) json.WriteNumber("tint", ((uint)tint.A << 24) | ((uint)tint.R << 16) | ((uint)tint.G << 8) | tint.B);
+            json.WriteEndObject();
             json.WriteString("loading", "Loading Requests");
             Pair(json, "empty", "Nothing here yet", "Use Search to find a movie or series to request");
             Pair(json, "error", ErrorText.Text, RetryButton.Content as string ?? string.Empty);

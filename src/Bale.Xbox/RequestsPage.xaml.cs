@@ -453,7 +453,10 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         PreviewTrack.Show(progress, track: true, label: false);
         if (item.BackdropUrl is { } backdrop)
         {
-            _art?.Show(backdrop);
+#if DEBUG_SERVER
+            if (_rust is null)
+#endif
+                _art?.Show(backdrop);
             _ = TintAsync(card, backdrop);
         }
         else { _art?.Hide(); _wash?.Show(null); }
@@ -466,7 +469,16 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     {
         AmbientTint.Apply(Wash, backdrop, tint =>
         {
-            if (_active && ReferenceEquals(_preview, card)) _wash?.Show(tint);
+            if (!_active || !ReferenceEquals(_preview, card)) return;
+#if DEBUG_SERVER
+            if (_rust is not null)
+            {
+                _rustTint = tint;
+                SendRust();
+                return;
+            }
+#endif
+            _wash?.Show(tint);
         });
         return Task.CompletedTask;
     }

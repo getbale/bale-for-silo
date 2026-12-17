@@ -64,9 +64,9 @@ use ui::win::profiles::{
     ProfilesView, Tile as ProfileTile,
 };
 use ui::win::requests::{
-    self, Badge as RequestBadge, Card as RequestCard, Content as RequestsContent,
-    Event as RequestsEvent, Marquee, RequestsView, Row as RequestRow, State as RequestsState,
-    Status as RequestStatus, Track as RequestTrack,
+    self, Background as RequestBackground, Badge as RequestBadge, Card as RequestCard,
+    Content as RequestsContent, Event as RequestsEvent, Marquee, RequestsView, Row as RequestRow,
+    State as RequestsState, Status as RequestStatus, Track as RequestTrack,
 };
 use ui::win::settings::{
     self, Account as SettingsAccount, Category, ChoiceData, Content, Event as SettingsEvent, Line,
@@ -2321,17 +2321,20 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Requests {
-        let (focus, name, stats, memory, gpu) = requests::with("stats", |view| {
+        let (focus, name, stats, background, memory, gpu) = requests::with("stats", |view| {
             Ok((
                 view.focused(),
                 view.focus_name(),
                 view.stats(),
+                view.background_loaded(),
                 view.memory(),
                 view.gpu_memory()?,
             ))
         })?;
         return Some(json!({
             "kind": "requests",
+            "background_art_loaded": background.0,
+            "background_tint_loaded": background.1,
             "focus_row": focus.map(|f| f.0),
             "focus_card": focus.map(|f| f.1),
             "focus_name": name,
@@ -4973,7 +4976,30 @@ fn parse_requests(json: &str) -> Option<RequestsContent> {
                 .collect::<Option<Vec<_>>>()
         })
         .unwrap_or(Some(Vec::new()))?;
+    let background = value
+        .get("background")
+        .map_or_else(RequestBackground::default, |art| {
+            let integer = |key| argb(art, key);
+            RequestBackground {
+                art_box: art
+                    .get("rect")
+                    .and_then(parse_overlay_rect)
+                    .unwrap_or_default(),
+                mask_size: (integer("mask_w"), integer("mask_h")),
+                wash_size: (integer("wash_w"), integer("wash_h")),
+                tint: art
+                    .get("tint")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| n.try_into().ok()),
+                expects_art: art
+                    .get("expected")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                path: art.get("path").and_then(Value::as_str).map(Into::into),
+            }
+        });
     Some(RequestsContent {
+        background,
         state,
         loading: string(&value, "loading"),
         empty: pair("empty"),

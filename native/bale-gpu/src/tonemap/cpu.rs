@@ -684,22 +684,7 @@ pub fn bayer8(x: u32, y: u32) -> u32 {
 pub fn dither_threshold(index: u32) -> f32 {
     (index as f32 + 0.5) / 64.0
 }
-/// rav1g's R2 lattice in 32-bit fixed point (display_pass.hlsl `R2_X`, `R2_Y`): round(2^32 / g) and
-/// round(2^32 / g^2) for the plastic number g = 1.3247..., the real root of g^3 = g + 1.
-pub const R2_X: u32 = 0xc13f_a9a9;
-pub const R2_Y: u32 = 0x91e1_0da6;
-/// The R2 level (0..256) at sample (x, y): the top 8 bits of `x * R2_X + y * R2_Y` mod 2^32, i.e.
-/// frac(x / g + y / g^2) in 8 bits (M. Roberts, "The unreasonable effectiveness of quasirandom
-/// sequences", 2018).
-pub fn r2_level(x: u32, y: u32) -> u32 {
-    x.wrapping_mul(R2_X).wrapping_add(y.wrapping_mul(R2_Y)) >> 24
-}
-/// rav1g's display-pass threshold at sample (x, y): (level + 1/2) / 256, in (0, 1) with mean 1/2.
-/// Exact in f32 (an odd multiple of 1/512), as the shader's `r2_threshold`. Luma takes it at its
-/// pixel, Cb at its chroma sample, Cr at the transposed sample ([`Dither::chroma_thresholds`]).
-pub fn r2_threshold(x: u32, y: u32) -> f32 {
-    (r2_level(x, y) as f32 + 0.5) / 256.0
-}
+pub use bale_gradient::{R2_X, R2_Y, r2_level, r2_threshold};
 /// NV12 luma quantised with threshold `t`: `floor(16 + 219 y + t)`, clamped to 16..235. Rounding is
 /// `t = 0.5`; a dither's `t` keeps every code within one of the exact value.
 pub fn quantize_luma_with(y: f32, t: f32) -> f32 {

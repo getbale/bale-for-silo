@@ -1,8 +1,8 @@
 //! The Requests page (RequestsPage; TvRequestsPage.kt), drawn for a host that keeps the data and every action: the
 //! marquee of the card focus rests on (title, facts, overview, status and the stage track), the rows of request
 //! posters (badge, title, then the status of an own request or the year), the focused row pinned to the top of the
-//! rows' band, and the loading skeleton, the empty page and the error with Retry. The host keeps the art and its
-//! tint behind the page, the toast and the action dialog, and times Select on a card itself (a short press opens it,
+//! rows' band, and the loading skeleton, the empty page and the error with Retry. The backdrop and its wash sit
+//! behind the page. The host keeps the toast and action dialog and times Select on a card (a short press opens it,
 //! a held one opens the dialog). Events: focus, Retry, the pictures wanted.
 //!
 //! The sizes are RequestsPage's XAML (Themes/Skyline.xaml, SkylineRequest*), in epx; the rows' places come from the
@@ -20,6 +20,7 @@ use super::gfx::{Drawn, Graphics, point};
 use super::grid::{centre, message_line, pill};
 use super::motion::Motion;
 use super::pictures::{Fit, Loader, Pixels, UploadBudget};
+use super::rows::Fading;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::input::Action;
@@ -27,6 +28,7 @@ use crate::layout::{Layout, XBOX, color, scale_for, timing};
 use crate::log;
 use crate::requests::{Body as FocusBody, Move, Requests};
 use crate::trueline::{Item as Part, Rect, Screen};
+use bale_gradient::Stop;
 
 super::slot::page_slot!(RequestsView);
 
@@ -169,8 +171,21 @@ pub enum State {
     Rows,
 }
 
+/// The measured XAML art box and gradient raster sizes, plus the sampled colour and cached art file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Background {
+    pub art_box: [f32; 4],
+    pub mask_size: (u32, u32),
+    pub wash_size: (u32, u32),
+    pub tint: Option<u32>,
+    /// True while the host is resolving the file, so the previous image stays visible.
+    pub expects_art: bool,
+    pub path: Option<PathBuf>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
+    pub background: Background,
     pub state: State,
     /// "Loading Requests"; the empty page's title and copy; the error and Retry's label.
     pub loading: String,
@@ -216,6 +231,11 @@ pub struct RequestsView {
     events: Arc<dyn Fn(Event) + Send + Sync>,
     root: ContainerVisual,
     marquee: ContainerVisual,
+    art: Fading,
+    wash: Fading,
+    background_motion: Motion,
+    art_request: Option<u64>,
+    art_loaded: bool,
     band: ContainerVisual,
     scroll: ContainerVisual,
     state: ContainerVisual,
@@ -258,13 +278,20 @@ impl RequestsView {
     ) -> Result<Self> {
         let gfx = Graphics::new(compositor, fonts)?;
         let loader = new_loader(&ui)?;
+        let wash = Fading::new(compositor)?;
+        let art = Fading::new(compositor)?;
+        let background_motion = Motion::with_easing(
+            compositor,
+            Vector2 { X: 0.42, Y: 0.0 },
+            Vector2 { X: 0.58, Y: 1.0 },
+        )?;
         let marquee = compositor.CreateContainerVisual()?;
         let band = compositor.CreateContainerVisual()?;
         let scroll = compositor.CreateContainerVisual()?;
         let state = compositor.CreateContainerVisual()?;
         band.Children()?.InsertAtTop(&scroll)?;
         band.SetClip(&compositor.CreateInsetClip()?)?;
-        for visual in [&marquee, &band, &state] {
+        for visual in [&wash.parent, &art.parent, &marquee, &band, &state] {
             root.Children()?.InsertAtTop(visual)?;
         }
         Ok(Self {
@@ -274,6 +301,11 @@ impl RequestsView {
             events,
             root: root.clone(),
             marquee,
+            art,
+            wash,
+            background_motion,
+            art_request: None,
+            art_loaded: false,
             band,
             scroll,
             state,
@@ -328,6 +360,7 @@ impl RequestsView {
         let told = (self.model.focused(), self.focus_name());
         let old = std::mem::take(&mut self.content);
         self.content = content;
+        self.update_background(&old.background)?;
         if old.marquee != self.content.marquee || old.state != self.content.state {
             self.draw_marquee()?;
         }
@@ -939,6 +972,161 @@ impl RequestsView {
         Ok(())
     }
 
+    fn update_background(&mut self, old: &Background) -> Result<()> {
+        let background = &self.content.background;
+        let wash_changed = old.wash_size != background.wash_size || old.tint != background.tint;
+        let art_changed = old.art_box != background.art_box
+            || old.mask_size != background.mask_size
+            || old.path != background.path
+            || old.expects_art != background.expects_art;
+        if wash_changed {
+            self.draw_wash()?;
+        }
+        if art_changed {
+            self.request_art()?;
+        }
+        Ok(())
+    }
+
+    fn draw_wash(&mut self) -> Result<()> {
+        let background = &self.content.background;
+        if background.tint.is_none() && self.wash.len() == 0 {
+            return Ok(());
+        }
+        let size = background.wash_size;
+        let tint = background.tint.unwrap_or(color::PAGE);
+        // AmbientTint.WashAnimation's stops, with the same rounded byte coverage.
+        let stops = [
+            (0.00, 255),
+            (0.12, 232),
+            (0.26, 194),
+            (0.45, 128),
+            (0.62, 98),
+            (0.80, 72),
+            (1.00, 46),
+        ]
+        .map(|(offset, alpha)| gradient_stop(offset, tint, alpha));
+        let page = [gradient_stop(0.0, color::PAGE, 255)];
+        let Some(pixels) = gradient_pixels(
+            size,
+            false,
+            ([1.0, 0.0], [0.0, 1.0], &stops),
+            ([0.0, 0.0], [1.0, 1.0], &page),
+        ) else {
+            return Ok(());
+        };
+        let drawn = self.gfx.picture(&pixels)?;
+        stretch(&drawn, self.window)?;
+        let ui = self.ui.clone();
+        self.wash.show(
+            &self.gfx,
+            &self.background_motion,
+            vec![drawn],
+            false,
+            500,
+            move |id| {
+                ui.post(move || {
+                    with("wash fade", |view| view.wash.ended(id));
+                });
+            },
+        )
+    }
+
+    fn request_art(&mut self) -> Result<()> {
+        if let Some(id) = self.art_request.take() {
+            self.loader.cancel(id);
+        }
+        let background = &self.content.background;
+        if !background.expects_art {
+            if self.art_loaded {
+                let ui = self.ui.clone();
+                self.art.show(
+                    &self.gfx,
+                    &self.background_motion,
+                    Vec::new(),
+                    true,
+                    500,
+                    move |id| {
+                        ui.post(move || {
+                            with("art fade", |view| view.art.ended(id));
+                        });
+                    },
+                )?;
+                self.art_loaded = false;
+            }
+            return Ok(());
+        }
+        if let Some(path) = &background.path {
+            let [_, _, w, h] = background.art_box.map(|v| self.px(v));
+            if w >= 1.0 && h >= 1.0 {
+                self.art_request =
+                    Some(
+                        self.loader
+                            .request(path, (w as u32, h as u32), Fit::CentreQuarter, 0),
+                    );
+            }
+        }
+        Ok(())
+    }
+
+    fn paint_art(&mut self, pixels: &Pixels) -> Result<()> {
+        let background = &self.content.background;
+        let [x, y, w, h] = background.art_box.map(|v| self.px(v));
+        // MaskedArt.LeftFade and MarqueeFade, rendered at the XAML mask's bitmap size.
+        let horizontal = [
+            gradient_stop(0.0, 0xFFFF_FFFF, 0),
+            gradient_stop(0.68, 0xFFFF_FFFF, 255),
+        ];
+        let vertical = [
+            gradient_stop(0.58, 0xFFFF_FFFF, 255),
+            gradient_stop(1.0, 0xFFFF_FFFF, 0),
+        ];
+        let Some(mask_pixels) = gradient_pixels(
+            background.mask_size,
+            true,
+            ([0.0, 0.0], [1.0, 0.0], &horizontal),
+            ([0.0, 0.0], [0.0, 1.0], &vertical),
+        ) else {
+            return Ok(());
+        };
+        let mask = self.gfx.picture(&mask_pixels)?;
+        let image = self.gfx.picture(pixels)?;
+        let brush = self.gfx.compositor.CreateMaskBrush()?;
+        let mask_brush = mask
+            .visual
+            .Brush()?
+            .cast::<windows::UI::Composition::CompositionSurfaceBrush>()?;
+        mask_brush.SetStretch(windows::UI::Composition::CompositionStretch::Fill)?;
+        brush.SetMask(&mask_brush)?;
+        brush.SetSource(&image.visual.Brush()?)?;
+        image.visual.SetBrush(&brush)?;
+        image.visual.SetSize(Vector2 { X: w, Y: h })?;
+        image.place(x, y)?;
+        mask.visual.SetIsVisible(false)?;
+        let ui = self.ui.clone();
+        self.art.show(
+            &self.gfx,
+            &self.background_motion,
+            vec![image, mask],
+            true,
+            500,
+            move |id| {
+                ui.post(move || {
+                    with("art fade", |view| view.art.ended(id));
+                });
+            },
+        )?;
+        self.art_loaded = true;
+        Ok(())
+    }
+
+    pub fn background_loaded(&self) -> (bool, bool) {
+        (
+            self.art_loaded,
+            self.content.background.tint.is_some() && self.wash.len() > 0,
+        )
+    }
+
     /// Ignore late files for cards already scrolled out of the window.
     pub fn picture(&mut self, key: &str, path: Option<PathBuf>) -> Result<()> {
         if self.asked.remove(key) {
@@ -996,16 +1184,24 @@ impl RequestsView {
     fn show_pictures(&mut self) -> Result<()> {
         let budget = UploadBudget::start();
         while let Some((id, picture)) = self.loader.take_finished() {
-            match picture {
-                Ok(pixels) => self.show_picture(id, &pixels)?,
-                Err(error) => {
-                    if let Some((r, i)) = self.requests.remove(&id) {
-                        if let Some(placed) =
-                            self.rows.get_mut(&r).and_then(|row| row.cards.get_mut(&i))
-                        {
-                            placed.request = None;
+            if self.art_request == Some(id) {
+                self.art_request = None;
+                match picture {
+                    Ok(pixels) => self.paint_art(&pixels)?,
+                    Err(error) => log::write(&format!("requests background: {error}")),
+                }
+            } else {
+                match picture {
+                    Ok(pixels) => self.show_picture(id, &pixels)?,
+                    Err(error) => {
+                        if let Some((r, i)) = self.requests.remove(&id) {
+                            if let Some(placed) =
+                                self.rows.get_mut(&r).and_then(|row| row.cards.get_mut(&i))
+                            {
+                                placed.request = None;
+                            }
+                            log::write(&format!("requests card {r}/{i}: {error}"));
                         }
-                        log::write(&format!("requests card {r}/{i}: {error}"));
                     }
                 }
             }
@@ -1112,6 +1308,8 @@ impl RequestsView {
     pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
         if window != self.window {
             self.window = window;
+            self.draw_wash()?;
+            self.request_art()?;
             self.redraw()?;
         }
         Ok(())
@@ -1158,6 +1356,12 @@ impl RequestsView {
         self.rebuilding = false;
         self.gfx.recreate_device()?;
         self.loader = new_loader(&self.ui)?;
+        self.art_request = None;
+        self.art_loaded = false;
+        self.art.clear()?;
+        self.wash.clear()?;
+        self.draw_wash()?;
+        self.request_art()?;
         self.requests.clear();
         for row in self.rows.values_mut() {
             for card in row.cards.values_mut() {
@@ -1211,4 +1415,52 @@ impl RequestsView {
 
 fn int(value: usize) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+fn gradient_stop(offset: f32, rgb: u32, alpha: u8) -> Stop {
+    let [b, g, r, _] = rgb.to_le_bytes();
+    Stop {
+        offset,
+        bgra: [b.into(), g.into(), r.into(), alpha.into()],
+    }
+}
+
+type Ramp<'a> = ([f32; 2], [f32; 2], &'a [Stop]);
+
+fn gradient_pixels(
+    (width, height): (u32, u32),
+    mask: bool,
+    top: Ramp<'_>,
+    under: Ramp<'_>,
+) -> Option<Pixels> {
+    if !(1..=960).contains(&width) || !(1..=540).contains(&height) {
+        return None;
+    }
+    let mut data = vec![0; (width * height * 4) as usize];
+    if !bale_gradient::render_pair((width, height), mask, top, under, &mut data) {
+        return None;
+    }
+    if mask {
+        for pixel in data.chunks_exact_mut(4) {
+            let alpha = pixel[3];
+            pixel[..3].fill(alpha);
+        }
+    }
+    Some(Pixels {
+        width,
+        height,
+        data,
+    })
+}
+
+fn stretch(drawn: &Drawn, (width, height): (f32, f32)) -> Result<()> {
+    let brush = drawn
+        .visual
+        .Brush()?
+        .cast::<windows::UI::Composition::CompositionSurfaceBrush>()?;
+    brush.SetStretch(windows::UI::Composition::CompositionStretch::Fill)?;
+    drawn.visual.SetSize(Vector2 {
+        X: width,
+        Y: height,
+    })
 }
