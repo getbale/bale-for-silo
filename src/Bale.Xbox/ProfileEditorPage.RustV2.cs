@@ -23,9 +23,9 @@ namespace Bale.Xbox;
 /// <summary>
 /// The debug switch `rust-profile-editor` (RustProfileEditorSwitch): native/bale-ui draws New profile and Edit profile
 /// (the title, the PIN / Kids profile / Maximum rating / Libraries rows, Save and Delete profile, the card with the
-/// name and "Change picture", the description) in a host over the page, with the sign-in pages' view. The name box
-/// stays XAML, moved onto the place Rust leaves for it; the rest of the XAML page stays built,
-/// invisible, and keeps every action. Loading, the option panels, the PIN pad and the delete dialog stay XAML.
+/// name and "Change picture", the description) in a host over the page, with the sign-in pages' view. Rust also draws
+/// and edits the name field (RustTextFields); NameBox stays as its invisible twin, moved onto that place, and keeps the
+/// name. The rest of the XAML page stays built, invisible, and keeps every action. Loading, the option panels, the PIN pad and the delete dialog stay XAML.
 /// </summary>
 public sealed partial class ProfileEditorPage
 {
@@ -39,6 +39,7 @@ public sealed partial class ProfileEditorPage
     private Windows.Foundation.Rect? _rustNamePlace;
     private double? _rustTop;
     private bool _rustWatching, _rustQueued;
+    private RustTextFields? _rustFields;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -73,9 +74,16 @@ public sealed partial class ProfileEditorPage
                     if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
-                _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
+                _rustHost.LostFocus += (_, _) =>
+                {
+                    _rust?.SetFocused(false);
+                    // Focus left the Rust page (the top bar, a panel, a dialog): the name no longer types.
+                    if (_rustHost.FocusState == FocusState.Unfocused) _rustFields?.Focus(null);
+                };
                 // Under the name box's layout root (EditorLayout comes after it), the panels and dialogs.
                 Root.Children.Insert(Root.Children.IndexOf(EditorLayout), _rustHost);
+                _rustFields = MakeRustFields(_rustHost);
+                _keyboard.Typing = () => _rustFields?.Active?.Twin;
             }
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
@@ -89,7 +97,10 @@ public sealed partial class ProfileEditorPage
             }
             ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
             ShowXaml(false);
+            _rustFields?.Attach(_rust);
             _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            // The name box kept focus from the XAML page (loading ended): its Rust field takes it.
+            if (ReferenceEquals(FocusManager.GetFocusedElement(), NameBox)) _rustFields?.TryFocus(NameBox);
             EditorLayout.LayoutUpdated += OnRustLayoutUpdated;
             Application.Current.Suspending += OnRustSuspending;
             Application.Current.Resuming += OnRustResuming;
@@ -187,6 +198,7 @@ public sealed partial class ProfileEditorPage
         EditorLayout.LayoutUpdated -= OnRustLayoutUpdated;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
+        _rustFields?.Detach();
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
         _rust.Dispose();
         _rust = null;
@@ -213,6 +225,8 @@ public sealed partial class ProfileEditorPage
         Card.Background = show ? PillChrome.Brush(LayoutColors.PanelSurface) : null;
         _rustNameShift.X = _rustNameShift.Y = 0;
         NameField.RenderTransform = show ? null : _rustNameShift;
+        // Rust draws the name field there: the pill, ring and icon here stay invisible with the text box.
+        NameField.Opacity = opacity;
         PictureHost.Opacity = opacity;
     }
 
@@ -321,6 +335,8 @@ public sealed partial class ProfileEditorPage
             json.WriteEndObject();
         }
         rust.SetSignIn(Encoding.UTF8.GetString(stream.ToArray()));
+        // Enabled and Select opening the keyboard follow the page.
+        _rustFields?.Sync();
     }
 
     /// <summary>The XAML form's first line, in the host's units (null before layout).</summary>
@@ -365,6 +381,29 @@ public sealed partial class ProfileEditorPage
             || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
         return true;
     }
+
+    /// <summary>
+    /// The name field as Rust draws it (ui-pages.md B.2 item 10: item 9's field with `user`; MaxLength 200 from the
+    /// XAML box). Left and Right move the caret only while the keyboard is up, as OnFormPreviewKeyDown left them to the
+    /// text box; otherwise they move on the page.
+    /// </summary>
+    private RustTextFields MakeRustFields(RustGridHost host)
+    {
+        var fields = new RustTextFields(host);
+        fields.Add(new RustTextFields.Field { Id = "name", Twin = NameBox, Icon = "user", Scope = "text", Caret = "keyboard", Opens = () => !IsBusy });
+        fields.Activating += field =>
+        {
+            // Focus asked for on the name box (RestoreFocus): Name's row on the Rust page.
+            if (_rust is { } rust && RustPlace(field.Twin) is { } place) rust.FocusSignIn(place.Item, place.Index);
+            fields.Focus(field);
+        };
+        // OnFormPreviewKeyDown's Enter with the keyboard up: the keyboard closes; the name stays as typed.
+        fields.Submitted += _ => _keyboard.Hide();
+        return fields;
+    }
+
+    /// <summary>A control's focus: the Rust field for the name box while Rust draws it, else the control itself.</summary>
+    private bool FocusTwin(Control control) => _rustFields?.TryFocus(control) ?? control.Focus(FocusState.Programmatic);
 
     /// <summary>Focus that lands on an invisible XAML control moves to the same control on the Rust page.</summary>
     private void RedirectRustFocus()
@@ -435,9 +474,16 @@ public sealed partial class ProfileEditorPage
                 _lastFocus = control;
                 if (!ReferenceEquals(control, ChangePictureButton)) _lastInColumn = control;
                 ShowDescription();
-                if (ReferenceEquals(control, NameBox)) NameBox.Focus(FocusState.Programmatic);
+                if (ReferenceEquals(control, NameBox))
+                {
+                    // Rust's focus reached Name: typing goes there; the host keeps focus.
+                    if (_rustHost is { FocusState: FocusState.Unfocused } nameHost && !_options.IsOpen && !PinPrompt.IsOpen && !DeletePrompt.IsOpen)
+                        nameHost.Focus(FocusState.Programmatic);
+                    _rustFields?.Focus(_rustFields.Find(NameBox));
+                }
                 else
                 {
+                    _rustFields?.Focus(null);
                     // A value said again while a panel or dialog is open leaves focus there.
                     if (_rustHost is { FocusState: FocusState.Unfocused } host && !_options.IsOpen && !PinPrompt.IsOpen && !DeletePrompt.IsOpen)
                         host.Focus(FocusState.Programmatic);
@@ -448,8 +494,9 @@ public sealed partial class ProfileEditorPage
                 if (_rustChoice is not null || PinPrompt.IsOpen || DeletePrompt.IsOpen || _options.IsOpen || RustControl(first, second) is not { } chosen) return;
                 if (ReferenceEquals(chosen, NameBox))
                 {
-                    NameBox.Focus(FocusState.Programmatic);
-                    if (!IsBusy) _keyboard.Show();
+                    // Select reaches the page only when the field can't open the keyboard (busy).
+                    FocusTwin(NameBox);
+                    if (!IsBusy) _rustFields?.ShowKeyboard();
                 }
                 else if (chosen is Button button && button.IsEnabled)
                 {
@@ -468,6 +515,7 @@ public sealed partial class ProfileEditorPage
         var before = _rustTop;
         if (RustFormTop() is { } now && (before is null || Math.Abs(now - before.Value) > 0.5)) SendRust();
         Move(NameField, _rustNameShift, _rustNamePlace);
+        SyncRustFields();
 
         void Move(FrameworkElement element, TranslateTransform shift, Windows.Foundation.Rect? place)
         {
@@ -479,4 +527,7 @@ public sealed partial class ProfileEditorPage
             if (Math.Abs(y - shift.Y) > 0.5) shift.Y = y;
         }
     }
+
+    /// <summary>The name field is drawn where its twin now is.</summary>
+    private void SyncRustFields() => _rustFields?.Sync();
 }

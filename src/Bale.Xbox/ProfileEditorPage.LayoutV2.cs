@@ -137,7 +137,7 @@ public sealed partial class ProfileEditorPage
 
     private void RevealFocus()
     {
-        if (_active) FieldKeyboard.RevealFocus(FormScroller, Form.Padding);
+        if (_active) FieldKeyboard.RevealFocus(FormScroller, Form.Padding, _rustFields?.Active?.Twin);
     }
 
     private void OnFormGotFocus(object sender, RoutedEventArgs args)

@@ -465,5 +465,5 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     }
 
     private void FocusTarget(Control control) => FocusRetry.Until(EditorLayout, () => !IsCurrent || PinPrompt.IsOpen || DeletePrompt.IsOpen
-        || _options.IsOpen || control.Focus(FocusState.Programmatic));
+        || _options.IsOpen || FocusTwin(control));
 }
