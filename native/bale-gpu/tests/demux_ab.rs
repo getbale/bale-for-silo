@@ -106,6 +106,8 @@ impl Demux {
         let mut h = ptr::null_mut();
         // SAFETY: valid structs; src and live outlive the handle.
         assert_eq!(
+            // SAFETY: test: the I/O and allocator structs and the sources they point to are locals that outlive the
+            // handle, and `h` is a writable out-slot.
             unsafe {
                 bale_demux_open(
                     &io,
@@ -369,6 +371,7 @@ fn seek_matches_ffprobe() {
             let ts: i64 = (sec.parse::<f64>().unwrap() * tb).round() as i64;
             // SAFETY: live handle.
             assert_eq!(
+                // SAFETY: test: `d.h` is the live handle opened by this test and closed only when `d` drops.
                 unsafe { bale_demux_seek(d.h, -1, i64::MIN, ts, ts, 0) },
                 OK,
                 "{name}"
@@ -668,6 +671,7 @@ fn seek_any_without_cues_matches_ffmpeg() {
         let ts = (sec * 1000.0).round() as i64;
         // SAFETY: live handle.
         assert_eq!(
+            // SAFETY: test: `d.h` is the live handle opened by this test and closed only when `d` drops.
             unsafe { bale_demux_seek(d.h, -1, i64::MIN, ts, ts, SEEK_ANY) },
             OK
         );

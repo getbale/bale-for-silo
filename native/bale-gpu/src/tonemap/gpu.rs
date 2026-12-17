@@ -171,6 +171,7 @@ impl ToneMapGpu {
         {
             return Err(E_INVALIDARG.into());
         }
+        // SAFETY: `device` is a live borrowed device; GetImmediateContext returns an owned reference.
         let context = unsafe { device.GetImmediateContext()? };
         let device: ID3D11Device1 = device.cast()?;
         let options = debug.options();
@@ -453,6 +454,7 @@ impl ToneMapGpu {
         };
         // Fail before queueing work, never return an error after changing the caller's output.
         // D3D11 Draw/Copy/Update queue void commands; asynchronous loss belongs to the caller.
+        // SAFETY: `self.device` is owned by the stage; GetDeviceRemovedReason only reads its state.
         unsafe { self.device.GetDeviceRemovedReason()? };
         let copy_source = if direct {
             None

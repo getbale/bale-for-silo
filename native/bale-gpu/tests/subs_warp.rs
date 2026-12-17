@@ -370,6 +370,8 @@ fn pgs_sidecar_uses_the_bitmap_renderer_and_retains_backward_seek_history() {
     // A remount always unbinds; a late decode for the retired token is rejected.
     assert_eq!(overlay.bind_bitmaps(0), S_OK);
     assert_eq!(covered_rows(&overlay.capture().unwrap(), 0..1080), 0);
+    // SAFETY: test: `data` outlives the calls with its length passed, `window` is a writable local, and each decoded
+    // window is destroyed once.
     unsafe {
         assert_eq!(
             bale_gpu::bale_sub_pgs_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut window),
@@ -382,6 +384,8 @@ fn pgs_sidecar_uses_the_bitmap_renderer_and_retains_backward_seek_history() {
         bale_gpu::bale_sub_pgs_destroy(window);
     }
     assert_eq!(overlay.bind_bitmaps(TOKEN + 1), S_OK);
+    // SAFETY: test: `data` outlives the calls with its length passed, `window` is a writable local, and each decoded
+    // window is destroyed once.
     unsafe {
         assert_eq!(
             bale_gpu::bale_sub_pgs_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut window),

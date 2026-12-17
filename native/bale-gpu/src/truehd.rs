@@ -335,6 +335,8 @@ pub unsafe extern "C" fn bale_truehd_pull(handle: *mut c_void, block: *mut BaleT
     }
     // SAFETY: caller guarantees `handle` is a live `TrueHdDecoder` and `block` is writable.
     let decoder = unsafe { &mut *handle.cast::<TrueHdDecoder>() };
+    // SAFETY: `block` is non-null (checked at the top), and the caller guarantees it is writable and not aliased during
+    // the call (# Safety).
     let block = unsafe { &mut *block };
     catch_unwind(AssertUnwindSafe(|| decoder.pull(block))).unwrap_or_else(|_| {
         decoder.reset_after_panic();

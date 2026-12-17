@@ -691,6 +691,8 @@ fn destroy_after_poisoning_releases_queued_packets() {
         let d = unsafe { &*(o as *const Vec<u8>) };
         let s = (off as usize).min(d.len());
         let n = (size as usize).min(d.len() - s);
+        // SAFETY: s <= d.len() and n <= d.len() - s, so the source range is inside the Vec; the demuxer gives `buf`
+        // with `size` >= n writable bytes, separate from the test's Vec.
         unsafe { std::ptr::copy_nonoverlapping(d.as_ptr().add(s), buf, n) };
         n as i64
     }
@@ -700,6 +702,8 @@ fn destroy_after_poisoning_releases_queued_packets() {
         let raw = Box::into_raw(Box::new(
             vec![0u8; size as usize + PADDING].into_boxed_slice(),
         ));
+        // SAFETY: `token` is the demuxer's writable out-slot (the alloc callback contract), and `raw` is the Box just
+        // leaked above, so its slice pointer is valid.
         unsafe {
             *token = raw as *mut c_void;
             (*raw).as_mut_ptr()
@@ -1062,6 +1066,7 @@ mod ts_abi {
         let a = t.track(1);
         // SAFETY: static NUL-terminated name.
         assert_eq!(
+            // SAFETY: codec_name points to a static NUL-terminated name owned by the demuxer, alive for the program.
             unsafe { CStr::from_ptr(a.codec_name) }.to_str().unwrap(),
             "aac"
         );
@@ -1111,6 +1116,7 @@ mod ts_abi {
         }
         // SAFETY: as above.
         assert_eq!(
+            // SAFETY: `bad` is a 4096-byte local buffer, matching the length passed, and outlives the call.
             unsafe { bale_demux_probe(bad.as_ptr(), 4096, UNKNOWN_SIZE) },
             0
         );

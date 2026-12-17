@@ -835,6 +835,7 @@ mod tests {
         };
         // SAFETY: null is checked.
         assert_eq!(
+            // SAFETY: test: copy_from checks for null before it reads anything.
             unsafe { Event::copy_from(std::ptr::null()) }.err(),
             Some(E_POINTER)
         );
@@ -997,12 +998,19 @@ mod tests {
         let rects = [raw_rect(2, 2, 2, &indices, &palette)];
         let event = raw_event(&rects);
         // SAFETY (all pushes below): the event's pointers cover the declared sizes.
+        // SAFETY: test: `event` and the rects/indices/palette it points to are locals that outlive the call, and their
+        // pointers cover the declared sizes.
         assert_eq!(unsafe { push(TOKEN, &event) }, E_NOT_FOUND);
         assert_eq!(flush(TOKEN), E_NOT_FOUND);
 
         let (first, first_sink) = fake(TOKEN);
+        // SAFETY: test: `event` and the rects/indices/palette it points to are locals that outlive the call, and their
+        // pointers cover the declared sizes.
         assert_eq!(unsafe { push(TOKEN, &event) }, S_OK);
+        // SAFETY: test: push checks the event pointer for null before reading it.
         assert_eq!(unsafe { push(TOKEN, std::ptr::null()) }, E_POINTER);
+        // SAFETY: test: `event` and the rects/indices/palette it points to are locals that outlive the call, and their
+        // pointers cover the declared sizes.
         assert_eq!(unsafe { push(TOKEN + 1, &event) }, E_NOT_FOUND);
         assert_eq!(first.queue.lock().unwrap().len(), 1);
         assert_eq!(flush(TOKEN), S_OK);
@@ -1011,14 +1019,20 @@ mod tests {
         // Rebinding the token to another sink replaces the first and tells it.
         let (second, second_sink) = fake(TOKEN);
         assert_eq!(*first.token.lock().unwrap(), 0);
+        // SAFETY: test: `event` and the rects/indices/palette it points to are locals that outlive the call, and their
+        // pointers cover the declared sizes.
         assert_eq!(unsafe { push(TOKEN, &event) }, S_OK);
         assert!(first.queue.lock().unwrap().is_empty());
         assert_eq!(second.queue.lock().unwrap().len(), 1);
 
         // Unbinding the old sink leaves the new binding alone; unbinding the new one ends it.
         unbind(&first_sink);
+        // SAFETY: test: `event` and the rects/indices/palette it points to are locals that outlive the call, and their
+        // pointers cover the declared sizes.
         assert_eq!(unsafe { push(TOKEN, &event) }, S_OK);
         unbind(&second_sink);
+        // SAFETY: test: `event` and the rects/indices/palette it points to are locals that outlive the call, and their
+        // pointers cover the declared sizes.
         assert_eq!(unsafe { push(TOKEN, &event) }, E_NOT_FOUND);
     }
 

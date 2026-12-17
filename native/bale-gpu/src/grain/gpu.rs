@@ -188,7 +188,9 @@ impl BaleGrainGpu {
         }
         // SAFETY: both interfaces are live borrowed COM references. These are metadata queries.
         if unsafe { context.GetType() } != D3D11_DEVICE_CONTEXT_IMMEDIATE
+            // SAFETY: `device` is a live borrowed interface; GetFeatureLevel only reads it.
             || unsafe { device.GetFeatureLevel() }.0 < D3D_FEATURE_LEVEL_11_0.0
+            // SAFETY: `context` is a live borrowed interface; GetDevice returns an owned reference.
             || !same_device(device, &unsafe { context.GetDevice()? })?
         {
             return Err(E_INVALIDARG.into());
@@ -753,6 +755,7 @@ fn validate_textures(
     validate_descs(params, &a, &b)?;
     // SAFETY: live textures, metadata-only queries returning owned COM references.
     if !same_device(device, &unsafe { src.GetDevice()? })?
+        // SAFETY: `dst` is a live borrowed texture; GetDevice returns an owned reference.
         || !same_device(device, &unsafe { dst.GetDevice()? })?
     {
         return Err(E_INVALIDARG.into());

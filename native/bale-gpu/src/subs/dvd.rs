@@ -618,6 +618,8 @@ pub unsafe extern "C" fn bale_sub_dvd_destroy(handle: *mut c_void) {
     if !handle.is_null() {
         // SAFETY: caller hands back the handle from `bale_sub_dvd_create`.
         let _ = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: non-null (checked above), and the caller hands back a handle from bale_sub_dvd_create exactly
+            // once (# Safety).
             drop(unsafe { Box::from_raw(handle.cast::<DvdHandle>()) });
         }));
     }

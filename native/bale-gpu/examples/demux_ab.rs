@@ -30,6 +30,8 @@ struct Src {
 unsafe extern "C" fn read_at(opaque: *mut c_void, offset: u64, buf: *mut u8, size: u64) -> i64 {
     // SAFETY: opaque is the Src this program passed; buf has size bytes (the ABI contract).
     let s = unsafe { &mut *(opaque as *mut Src) };
+    // SAFETY: the demuxer calls read_at with a `buf` of `size` writable bytes it owns for this call (the bale_demux I/O
+    // contract), and no other reference to it exists meanwhile.
     let buf = unsafe { std::slice::from_raw_parts_mut(buf, size as usize) };
     if s.forward {
         if offset < s.at {

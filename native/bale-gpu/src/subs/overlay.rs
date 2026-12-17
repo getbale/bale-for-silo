@@ -1060,6 +1060,7 @@ unsafe impl Send for Gpu {}
 impl Drop for Gpu {
     fn drop(&mut self) {
         // Private context: unbind back buffer, atlas and bitmap views before releasing them.
+        // SAFETY: drop runs once while `self.context` is still owned; ClearState and Flush take no pointers.
         unsafe {
             self.context.ClearState();
             self.context.Flush();

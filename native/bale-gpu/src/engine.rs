@@ -271,7 +271,9 @@ pub(crate) fn notify_line(record: &NotifyRecord) -> String {
 pub(crate) unsafe fn error_line(engine: &IMFMediaEngine) -> Option<String> {
     // SAFETY: the engine is alive (caller); GetError returns an owned IMFMediaError or fails.
     let error = unsafe { engine.GetError() }.ok()?;
+    // SAFETY: `error` is the owned IMFMediaError GetError just returned; reading its code has no other requirement.
     let code = unsafe { error.GetErrorCode() };
+    // SAFETY: same live IMFMediaError as above; the call only reads it.
     let extended = match unsafe { error.GetExtendedErrorCode() } {
         Ok(()) => 0u32,
         Err(error) => error.code().0 as u32,
@@ -780,6 +782,9 @@ pub(crate) unsafe fn open_engine(
     device_lifetime: &mut Option<Arc<crate::lifecycle::Device>>,
     report: &mut String,
 ) -> Result<Option<Opened>, Step> {
+    // SAFETY: Media Foundation and D3D11 calls on interfaces this function creates and keeps in locals or the caller's
+    // slots for as long as they are used; out-pointers are locals. The caller (this unsafe fn's contract) runs it on
+    // the session's MTA worker thread.
     unsafe {
         let mut device: Option<ID3D11Device> = None;
         let mut level = D3D_FEATURE_LEVEL::default();
@@ -1010,6 +1015,8 @@ unsafe fn play(
     device_lifetime: &mut Option<Arc<crate::lifecycle::Device>>,
     report: &mut String,
 ) -> Result<(), Step> {
+    // SAFETY: Media Foundation and D3D11 calls on the engine, device and attributes open_engine returned, which these
+    // locals keep alive until the end of the block; out-pointers are locals.
     unsafe {
         let Some(Opened {
             engine,
@@ -1247,6 +1254,8 @@ pub(crate) unsafe fn attach_present(
     present: &Present,
     report: &mut String,
 ) -> Result<(), Step> {
+    // SAFETY: calls on the caller's borrowed engine interfaces (live for the call, this unsafe fn's contract); the
+    // swap-chain handle and rectangles are locals.
     unsafe {
         let rect = |width: u32, height: u32| RECT {
             left: 0,
@@ -1319,6 +1328,8 @@ unsafe fn present_loop(
     shared: &Arc<Shared>,
     report: &mut String,
 ) -> Result<(), Step> {
+    // SAFETY: calls on the caller's borrowed engine interfaces, live for the whole loop (this unsafe fn's contract);
+    // attach_present has the same requirements.
     unsafe {
         attach_present(engine, engine_ex, present, report)?;
         let rect = |width: u32, height: u32| RECT {
@@ -1509,6 +1520,8 @@ pub(crate) unsafe fn append_statistics(report: &mut String, engine_ex: &IMFMedia
         // SAFETY: GetStatistics fills a PROPVARIANT; numeric variants own nothing, so no PropVariantClear.
         let text = match unsafe { engine_ex.GetStatistics(MF_MEDIA_ENGINE_STATISTIC(id)) } {
             Err(error) => format!("0x{:08X}", error.code().0 as u32),
+            // SAFETY: GetStatistics succeeded, so `value` is an initialized PROPVARIANT; each arm reads only the union
+            // field its `vt` tag names.
             Ok(value) => unsafe {
                 let inner = &value.Anonymous.Anonymous;
                 match inner.vt.0 {
@@ -1529,7 +1542,9 @@ pub(crate) unsafe fn append_statistics(report: &mut String, engine_ex: &IMFMedia
 pub(crate) unsafe fn append_error(report: &mut String, engine: &IMFMediaEngine) {
     // SAFETY: the engine is alive; GetError returns an owned IMFMediaError or fails.
     if let Ok(error) = unsafe { engine.GetError() } {
+        // SAFETY: `error` is the owned IMFMediaError GetError just returned; reading its code has no other requirement.
         let code = unsafe { error.GetErrorCode() };
+        // SAFETY: same live IMFMediaError as above; the call only reads it.
         let extended = match unsafe { error.GetExtendedErrorCode() } {
             Ok(()) => 0u32,
             Err(error) => error.code().0 as u32,

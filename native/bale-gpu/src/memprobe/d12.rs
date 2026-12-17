@@ -32,6 +32,8 @@ fn committed(
         VisibleNodeMask: 1,
         ..Default::default()
     };
+    // SAFETY: `device` is a live borrowed device; heap properties, desc and the out-slot are locals that outlive the
+    // call.
     unsafe {
         device.CreateCommittedResource(
             &properties,
@@ -57,6 +59,8 @@ fn barrier(
         Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
         Anonymous: D3D12_RESOURCE_BARRIER_0 {
             Transition: ManuallyDrop::new(D3D12_RESOURCE_TRANSITION_BARRIER {
+                // SAFETY: copies the interface pointer without AddRef into a ManuallyDrop field that never releases it;
+                // the resource outlives submission and fence completion (see the comment above).
                 pResource: unsafe { std::mem::transmute_copy(resource) },
                 Subresource: D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
                 StateBefore: before,
@@ -68,6 +72,7 @@ fn barrier(
 
 impl D12 {
     pub(super) fn new(device: ID3D12Device) -> Result<Self> {
+        // SAFETY: D3D12 object creation on the probe's own live device; descriptors and out-slots are locals.
         unsafe {
             let queue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
                 Type: D3D12_COMMAND_LIST_TYPE_DIRECT,
@@ -139,6 +144,8 @@ impl D12 {
     }
 
     fn reset(&self) -> Result<()> {
+        // SAFETY: calls on the probe's own allocator, list, queue and fence (all owned by `self`), used from the
+        // probe's single worker thread; the GPU work is waited for before reuse.
         unsafe {
             self.allocator.Reset()?;
             self.list.Reset(&self.allocator, None)
@@ -146,6 +153,8 @@ impl D12 {
     }
 
     fn submit(&mut self) -> Result<()> {
+        // SAFETY: calls on the probe's own allocator, list, queue and fence (all owned by `self`), used from the
+        // probe's single worker thread; the GPU work is waited for before reuse.
         unsafe {
             self.list.Close()?;
             self.queue.ExecuteCommandLists(&[Some(self.list.cast()?)]);
@@ -154,6 +163,8 @@ impl D12 {
         }
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
+            // SAFETY: calls on the probe's own allocator, list, queue and fence (all owned by `self`), used from the
+            // probe's single worker thread; the GPU work is waited for before reuse.
             unsafe {
                 self.device.GetDeviceRemovedReason()?;
                 if self.fence.GetCompletedValue() >= self.serial {
@@ -169,6 +180,8 @@ impl D12 {
 
     pub(super) fn touch_last(&mut self) -> Result<()> {
         self.reset()?;
+        // SAFETY: calls on the probe's own allocator, list, queue and fence (all owned by `self`), used from the
+        // probe's single worker thread; the GPU work is waited for before reuse.
         unsafe {
             let handle = self.descriptors.GetCPUDescriptorHandleForHeapStart();
             self.device
@@ -181,6 +194,8 @@ impl D12 {
 
     fn copy(&mut self, timed: bool) -> Result<()> {
         self.reset()?;
+        // SAFETY: calls on the probe's own allocator, list, queue and fence (all owned by `self`), used from the
+        // probe's single worker thread; the GPU work is waited for before reuse.
         unsafe {
             self.list.ResourceBarrier(&[
                 barrier(
@@ -234,6 +249,8 @@ impl D12 {
         }
         self.copy(true)?;
         let mut ptr = std::ptr::null_mut();
+        // SAFETY: Map of the probe's own readback buffer for bytes 0..16, which the timed copy wrote two u64 timestamps
+        // into; `ptr` is checked non-null before the read and unmapped before leaving.
         let (start, end, frequency) = unsafe {
             self.readback
                 .Map(0, Some(&D3D12_RANGE { Begin: 0, End: 16 }), Some(&mut ptr))?;
@@ -253,6 +270,7 @@ impl D12 {
     }
 
     pub(super) fn removed(&self) -> i32 {
+        // SAFETY: `self.device` is owned by the probe; GetDeviceRemovedReason only reads its state.
         unsafe { self.device.GetDeviceRemovedReason() }
             .err()
             .map_or(0, |e| e.code().0)

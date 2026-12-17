@@ -55,6 +55,8 @@ mod tests {
         let mut pixels = [0; 24];
         // SAFETY: the descriptors refer to the live arrays above, and pixels holds 3 by 2 BGRA samples.
         assert_eq!(
+            // SAFETY: test: the gradient descriptors and their stop arrays are locals that outlive the call, and
+            // `pixels` holds exactly 3 x 2 BGRA samples, the length passed.
             unsafe {
                 bale_ui_gradient_render(3, 2, 1, &top, &under, pixels.as_mut_ptr(), pixels.len())
             },

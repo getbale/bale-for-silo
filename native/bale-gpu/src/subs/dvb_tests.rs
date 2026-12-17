@@ -507,6 +507,8 @@ fn empty_event() -> BaleSubDvbEvent {
 #[test]
 fn c_abi_smoke_and_null_checks() {
     assert_eq!(bale_sub_dvb_abi_version(), 1);
+    // SAFETY: test: data pointers come from arrays that outlive each call with their own lengths (or null with 0), and
+    // every handle is created and destroyed once here.
     unsafe {
         assert!(bale_sub_dvb_create(core::ptr::null(), 5).is_null());
         let h = bale_sub_dvb_create([0u8, 1, 0, 1, 0x10].as_ptr(), 5);
@@ -607,6 +609,8 @@ fn deterministic_mutation_fuzz_never_panics() {
         state ^= state << 17;
         state
     };
+    // SAFETY: test: data pointers come from arrays that outlive each call with their own lengths (or null with 0), and
+    // every handle is created and destroyed once here.
     unsafe {
         let h = bale_sub_dvb_create(core::ptr::null(), 0);
         for _ in 0..4000 {

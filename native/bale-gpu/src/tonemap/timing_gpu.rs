@@ -397,9 +397,11 @@ impl Timing {
                     return Err(Failure::new(FailureReason::Context, E_INVALIDARG.0));
                 }
             }
+            // SAFETY: `self.device` is owned by the timing state; GetDeviceRemovedReason only reads its state.
             unsafe { self.device.GetDeviceRemovedReason() }
                 .map_err(|e| failure(FailureReason::Device, e))?;
             let value = operation(&mut self.events, report)?;
+            // SAFETY: `self.device` is owned by the timing state; GetDeviceRemovedReason only reads its state.
             unsafe { self.device.GetDeviceRemovedReason() }
                 .map_err(|e| failure(FailureReason::Device, e))?;
             Ok(value)

@@ -169,6 +169,8 @@ fn event_and_decoded_memory_limits_fail_instead_of_evicting_early_cues() {
 fn decode_handle_checks_bounds_and_retired_token_cannot_publish() {
     let data = fixture();
     let mut handle = std::ptr::null_mut();
+    // SAFETY: test: `data` outlives every call and its length is passed with it; `handle` is a writable local, and each
+    // decoded window is destroyed once.
     unsafe {
         assert_eq!(
             crate::bale_sub_pgs_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut handle),

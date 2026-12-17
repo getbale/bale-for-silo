@@ -18,6 +18,7 @@ pub(super) struct D11 {
 
 fn query(device: &ID3D11Device, kind: D3D11_QUERY) -> Result<ID3D11Query> {
     let mut out = None;
+    // SAFETY: `device` is a live borrowed device; the descriptor and out-slot are locals that outlive the call.
     unsafe {
         device.CreateQuery(
             &D3D11_QUERY_DESC {
@@ -38,6 +39,8 @@ impl D11 {
             end: query(&device, D3D11_QUERY_TIMESTAMP)?,
             disjoint: query(&device, D3D11_QUERY_TIMESTAMP_DISJOINT)?,
             event: query(&device, D3D11_QUERY_EVENT)?,
+            // SAFETY: `device` is live and owned by the value being built; GetImmediateContext returns an owned
+            // reference.
             context: unsafe { device.GetImmediateContext()? },
             device,
         })
@@ -60,6 +63,7 @@ impl D11 {
             ..Default::default()
         };
         let mut texture = None;
+        // SAFETY: `self.device` is owned by the probe; `desc` and the out-slot are locals; no initial data is passed.
         unsafe {
             self.device
                 .CreateTexture2D(&desc, None, Some(&mut texture))?
@@ -73,6 +77,8 @@ impl D11 {
     fn data<T>(&self, query: &ID3D11Query, value: &mut T) -> Result<()> {
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
+            // SAFETY: raw GetData on the probe's own immediate context and query (both live in `self`/`query`); the
+            // destination is `value`, exactly size_of::<T>() writable bytes.
             let hr = unsafe {
                 (Interface::vtable(&self.context).GetData)(
                     self.context.as_raw(),
@@ -86,6 +92,7 @@ impl D11 {
                 return Ok(());
             }
             hr.ok()?;
+            // SAFETY: `self.device` is owned by the probe; GetDeviceRemovedReason only reads its state.
             unsafe { self.device.GetDeviceRemovedReason()? };
             if Instant::now() >= deadline {
                 return Err(HRESULT(0x8007_0102u32 as i32).into());
@@ -95,6 +102,8 @@ impl D11 {
     }
 
     fn wait(&self) -> Result<()> {
+        // SAFETY: calls on the probe's own immediate context with queries and textures it owns; the probe is used from
+        // one worker thread (bale_memprobe_create's contract).
         unsafe {
             self.context.End(&self.event);
             self.context.Flush();
@@ -104,6 +113,7 @@ impl D11 {
 
     pub(super) fn touch_last(&self) -> Result<()> {
         let mut view = None;
+        // SAFETY: `self.device` and the last texture are owned by the probe; the view out-slot is a local.
         unsafe {
             self.device.CreateRenderTargetView(
                 self.textures.last().ok_or(E_FAIL)?,
@@ -119,12 +129,16 @@ impl D11 {
     pub(super) fn copy_ms(&self, baseline: bool) -> Result<f64> {
         // Warm up ONLY the baseline; warming later steps could hide the paging we are measuring.
         if baseline {
+            // SAFETY: calls on the probe's own immediate context with queries and textures it owns; the probe is used
+            // from one worker thread (bale_memprobe_create's contract).
             unsafe {
                 self.context
                     .CopyResource(&self.textures[1], &self.textures[0])
             };
             self.wait()?;
         }
+        // SAFETY: calls on the probe's own immediate context with queries and textures it owns; the probe is used from
+        // one worker thread (bale_memprobe_create's contract).
         unsafe {
             self.context.Begin(&self.disjoint);
             self.context.End(&self.start);
@@ -146,6 +160,7 @@ impl D11 {
     }
 
     pub(super) fn removed(&self) -> i32 {
+        // SAFETY: `self.device` is owned by the probe; GetDeviceRemovedReason only reads its state.
         unsafe { self.device.GetDeviceRemovedReason() }
             .err()
             .map_or(0, |e| e.code().0)
@@ -155,12 +170,14 @@ impl D11 {
 impl Drop for D11 {
     fn drop(&mut self) {
         // No state bindings survive the worker. Flush/trim after releasing all probe resources.
+        // SAFETY: drop runs once, on the probe's worker thread, while the context it clears is still owned by `self`.
         unsafe {
             self.context.ClearState();
             self.context.Flush();
         }
         self.textures.clear();
         if let Ok(device) = self.device.cast::<IDXGIDevice3>() {
+            // SAFETY: `device` is a live IDXGIDevice3 cast from the probe's own device; Trim takes no arguments.
             unsafe { device.Trim() };
         }
     }

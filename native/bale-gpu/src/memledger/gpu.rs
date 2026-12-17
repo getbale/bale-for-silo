@@ -197,9 +197,13 @@ mod tests {
         track_swap_chain(&swap_chain, 61).unwrap();
         assert_eq!(current(61), (16 * 8 * 4 * 2, 2));
         // Holding a back-buffer reference must make ResizeBuffers fail, retaining the old charge.
+        // SAFETY: test: `swap_chain` was created above on a live device; GetBuffer(0) returns an owned texture
+        // reference.
         let buffer: ID3D11Texture2D = unsafe { swap_chain.GetBuffer(0).unwrap() };
         // SAFETY: deliberately refused while buffer is referenced; no resources are changed.
         assert!(
+            // SAFETY: test: `swap_chain` is live; ResizeBuffers is refused while `buffer` holds a back-buffer
+            // reference, so nothing changes.
             unsafe { swap_chain.ResizeBuffers(2, 32, 16, desc.Format, DXGI_SWAP_CHAIN_FLAG(0)) }
                 .is_err()
         );

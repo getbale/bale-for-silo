@@ -158,6 +158,8 @@ impl Warp {
 struct Unmap<'a>(&'a ID3D11DeviceContext, &'a ID3D11Texture2D);
 impl Drop for Unmap<'_> {
     fn drop(&mut self) {
+        // SAFETY: Unmap is only constructed right after a successful Map of this texture on this context, and both
+        // references outlive the guard.
         unsafe { self.0.Unmap(self.1, 0) };
     }
 }
@@ -186,6 +188,8 @@ impl Handle {
 }
 impl Drop for Handle {
     fn drop(&mut self) {
+        // SAFETY: `self.0` came from bale_tonemap_create (or is null, which destroy ignores), and Handle is dropped
+        // exactly once.
         unsafe { bale_tonemap_destroy(self.0) };
     }
 }
@@ -604,7 +608,11 @@ fn r2_nv12_rounds_like_rav1g_code_for_code() {
         };
         let (bayer_stage, r2_stage) = (warp.create_with(&c, "bayerdither"), warp.create(&c));
         // SAFETY (each deref below): the test owns the live handles; no apply is in flight.
+        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+        // ends with the call.
         assert_eq!(unsafe { (*bayer_stage.0).dither() }, cpu::Dither::Bayer);
+        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+        // ends with the call.
         assert_eq!(unsafe { (*r2_stage.0).dither() }, cpu::Dither::R2);
         let r2_nv12 = render(&r2_stage, DXGI_FORMAT_NV12);
         let bayer_nv12 = render(&bayer_stage, DXGI_FORMAT_NV12);
@@ -638,14 +646,22 @@ fn r2_nv12_rounds_like_rav1g_code_for_code() {
                 );
             }
         }
+        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+        // ends with the call.
         unsafe { (*bayer_stage.0).set_options(r2) }.unwrap();
+        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+        // ends with the call.
         assert_eq!(unsafe { (*bayer_stage.0).dither() }, cpu::Dither::R2);
         assert_eq!(
             render(&bayer_stage, DXGI_FORMAT_NV12),
             r2_nv12,
             "{case}: set_options"
         );
+        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+        // ends with the call.
         unsafe { (*bayer_stage.0).set_options(bayer) }.unwrap();
+        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+        // ends with the call.
         assert_eq!(unsafe { (*bayer_stage.0).dither() }, cpu::Dither::Bayer);
         assert_eq!(
             render(&bayer_stage, DXGI_FORMAT_NV12),
@@ -1020,6 +1036,8 @@ fn staged_downscale_matches_the_per_plane_path() {
         // SAFETY (each deref below): the test owns the live handle; no apply is in flight, and the
         // reference ends with the call.
         assert!(
+            // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the
+            // reference ends with the call.
             unsafe { (*handle.0).staged_downscale() },
             "downscale creates the intermediate"
         );
@@ -1035,8 +1053,14 @@ fn staged_downscale_matches_the_per_plane_path() {
                 for (output, format) in [("nv12", DXGI_FORMAT_NV12), ("p010", DXGI_FORMAT_P010)] {
                     let target = warp.texture(&output_desc_as(&c, format), None);
                     let render = |staged: bool, method: cpu::Method| {
+                        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight,
+                        // and the reference ends with the call.
                         unsafe { (*handle.0).set_method(method) };
+                        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight,
+                        // and the reference ends with the call.
                         unsafe { (*handle.0).set_staged_downscale(staged) }.unwrap();
+                        // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight,
+                        // and the reference ends with the call.
                         assert_eq!(unsafe { (*handle.0).staged_downscale() }, staged);
                         assert_eq!(handle.apply(&warp, &source, 0, &target, f), S_OK);
                         if format == DXGI_FORMAT_P010 {
@@ -1128,7 +1152,11 @@ fn pq_peak_follows_the_stream_metadata_and_constants_upload_only_on_change() {
         info
     };
     // SAFETY (each deref below): the test owns the live handle and no apply is in flight.
+    // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+    // ends with the call.
     let stage = unsafe { (*handle.0).peak_stage() };
+    // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+    // ends with the call.
     let uploads = || unsafe { (*handle.0).constant_uploads() };
     let render = |f: &BaleToneMapFrameInfo| {
         assert_eq!(handle.apply(&warp, &source, 0, &output, f), S_OK);
@@ -1210,6 +1238,8 @@ fn pq_peak_follows_the_stream_metadata_and_constants_upload_only_on_change() {
         fixed_peak: true,
         ..Default::default()
     };
+    // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+    // ends with the call.
     unsafe { (*handle.0).set_options(fixed) }.unwrap();
     let actual = render(&bright);
     matches(
@@ -1222,8 +1252,12 @@ fn pq_peak_follows_the_stream_metadata_and_constants_upload_only_on_change() {
     assert_eq!((info.source, info.peak_nits, info.flags), (1, 1000.0, 1));
     // Another stage takes over the report; this one's later changes no longer show.
     let newer = warp.create(&c);
+    // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+    // ends with the call.
     let newer_stage = unsafe { (*newer.0).peak_stage() };
     assert!(newer_stage > stage);
+    // SAFETY: test: the Handle owns a live stage from bale_tonemap_create, no apply is in flight, and the reference
+    // ends with the call.
     unsafe { (*handle.0).set_options(cpu::Options::default()) }.unwrap();
     render(&bright);
     assert_eq!((read().stage, read().changes), (newer_stage, 0));
@@ -1253,6 +1287,7 @@ fn invalid_arguments_leave_output_and_context_state_unchanged() {
         MinDepth: 0.1,
         MaxDepth: 0.9,
     };
+    // SAFETY: test: the WARP context is owned by `warp`; the viewport slice is a local.
     unsafe { warp.context.RSSetViewports(Some(&[viewport])) };
     assert_eq!(handle.apply(&warp, &input, 0, &output, &f), S_OK);
     let before = warp.readback(&output);
@@ -1268,6 +1303,7 @@ fn invalid_arguments_leave_output_and_context_state_unchanged() {
     assert_eq!(warp.readback(&output), before);
     let mut actual = [D3D11_VIEWPORT::default()];
     let mut n = 1;
+    // SAFETY: test: `actual` has room for `n` = 1 viewport, the count passed in.
     unsafe {
         warp.context
             .RSGetViewports(&mut n, Some(actual.as_mut_ptr()))
@@ -1291,10 +1327,12 @@ fn invalid_arguments_leave_output_and_context_state_unchanged() {
     };
     let mut ptr = std::ptr::dangling_mut();
     assert_eq!(
+        // SAFETY: test: the WARP device is live, `invalid` is a local config, and `ptr` is a writable local.
         unsafe { bale_tonemap_create(warp.device.as_raw(), &invalid, &mut ptr) },
         E_INVALIDARG
     );
     assert!(ptr.is_null());
+    // SAFETY: test: destroy accepts null and does nothing.
     unsafe { bale_tonemap_destroy(ptr::null_mut()) };
 }
 

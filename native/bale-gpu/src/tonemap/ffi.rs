@@ -69,6 +69,8 @@ pub unsafe extern "C" fn bale_tonemap_create(
         if config.is_null() {
             return E_INVALIDARG;
         }
+        // SAFETY: `config` is non-null (checked just above), and the caller guarantees a complete readable record;
+        // read_unaligned does not need alignment.
         let config = unsafe { config.read_unaligned() };
         if let Err(hr) = config.validate() {
             return hr;
@@ -117,6 +119,8 @@ pub unsafe extern "C" fn bale_tonemap_apply(
         if frame.is_null() {
             return E_INVALIDARG;
         }
+        // SAFETY: `frame` is non-null (checked just above), and the caller guarantees a complete readable record;
+        // read_unaligned does not need alignment.
         let frame = unsafe { frame.read_unaligned() };
         if let Err(hr) = frame.validate() {
             return hr;

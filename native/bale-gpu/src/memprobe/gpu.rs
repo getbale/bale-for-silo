@@ -37,6 +37,7 @@ impl Probe {
         }
         // Use the same default hardware adapter as the engine/churn, never WARP.
         let device = crate::tonemap::churn::create_device()?;
+        // SAFETY: `device` is the live device created just above; GetAdapter returns an owned reference.
         let adapter = unsafe { device.cast::<IDXGIDevice>()?.GetAdapter()? };
         let backend = match api {
             11 => Backend::D11(D11::new(device)?),
@@ -109,9 +110,11 @@ pub unsafe extern "C" fn bale_memprobe_create(
     if out.is_null() {
         return E_POINTER.0;
     }
+    // SAFETY: `out` was checked non-null just above; the caller guarantees it is writable for one pointer (# Safety).
     unsafe { out.write(std::ptr::null_mut()) };
     match catch_unwind(AssertUnwindSafe(|| Probe::create(api, module))) {
         Ok(Ok(probe)) => {
+            // SAFETY: same non-null, writable `out` as above.
             unsafe { out.write(Box::into_raw(Box::new(probe))) };
             0
         }
@@ -136,6 +139,8 @@ pub unsafe extern "C" fn bale_memprobe_step(
     if !bytes.is_multiple_of(MIB) || bytes > 4096 * MIB {
         return E_INVALIDARG.0;
     }
+    // SAFETY: `probe` is non-null (checked above), and the caller guarantees an exclusive live handle from create (#
+    // Safety).
     let probe = unsafe { &mut *probe };
     let mut sample = Sample::default();
     let hr = match catch_unwind(AssertUnwindSafe(|| probe.step(bytes, &mut sample))) {
@@ -150,6 +155,8 @@ pub unsafe extern "C" fn bale_memprobe_step(
         Backend::D11(gpu) => gpu.removed(),
         Backend::D12(gpu) => gpu.removed(),
     };
+    // SAFETY: `out` was checked non-null at the top, and the caller guarantees it is writable for one Sample (#
+    // Safety).
     unsafe { out.write(sample) };
     hr
 }
@@ -159,6 +166,7 @@ pub unsafe extern "C" fn bale_memprobe_step(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_memprobe_destroy(probe: *mut Probe) {
     if !probe.is_null() {
+        // SAFETY: non-null (checked above), and the caller destroys a handle from create exactly once (# Safety).
         let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(probe) })));
     }
 }

@@ -500,6 +500,7 @@ mod tests {
             out_rate: 48_000,
             flags: 0,
         };
+        // SAFETY: test: the params are a local struct and `ctx` a writable local out-slot.
         assert_eq!(unsafe { bale_swr_create(&bad_size, &mut ctx) }, E_ARG);
         assert!(ctx.is_null());
 
@@ -517,6 +518,7 @@ mod tests {
             flags: 0,
         };
         assert_eq!(
+            // SAFETY: test: the params are a local struct and `ctx` a writable local out-slot.
             unsafe { bale_swr_create(&bad_out, &mut ctx) },
             E_UNSUPPORTED
         );
@@ -526,15 +528,19 @@ mod tests {
             out_format: FMT_FLT,
             ..bad_out
         };
+        // SAFETY: test: the params are a local struct and `ctx` a writable local out-slot.
         assert_eq!(unsafe { bale_swr_create(&ok, &mut ctx) }, OK);
         assert!(!ctx.is_null());
 
         let input = vec![0u8; 512 * 2 * 2];
         let in_ptrs = [input.as_ptr()];
+        // SAFETY: test: `ctx` is the live context created above and is destroyed only at the end.
         let max_out = unsafe { bale_swr_out_frames_max(ctx, 512) };
         let mut out_buf = vec![0u8; (max_out as usize).max(1) * 2 * 4];
         let mut out_frames = 0u32;
         assert_eq!(
+            // SAFETY: test: live `ctx`; `in_ptrs` holds one plane of 512 stereo s16 frames, and `out_buf` has room for
+            // `max_out` stereo f32 frames, the count passed.
             unsafe {
                 bale_swr_convert(
                     ctx,
@@ -547,13 +553,18 @@ mod tests {
             },
             OK
         );
+        // SAFETY: test: `ctx` is the live context created above and is destroyed only at the end.
         assert!(unsafe { bale_swr_buffered_out_frames(ctx) } > 0);
 
         // Reset clears buffered frames.
+        // SAFETY: test: `ctx` is the live context created above.
         unsafe { bale_swr_reset(ctx) };
+        // SAFETY: test: `ctx` is the live context created above and is destroyed only at the end.
         assert_eq!(unsafe { bale_swr_buffered_out_frames(ctx) }, 0);
 
+        // SAFETY: test: `ctx` was created above and is destroyed exactly once here.
         unsafe { bale_swr_destroy(ctx) };
+        // SAFETY: test: destroy accepts null and does nothing.
         unsafe { bale_swr_destroy(ptr::null_mut()) };
     }
 

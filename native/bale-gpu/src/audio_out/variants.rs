@@ -1089,6 +1089,8 @@ mod wasapi {
             ));
             // SAFETY: a null report is refused before anything runs.
             assert_eq!(
+                // SAFETY: test: the function refuses a null report pointer before it reads the module handle or writes
+                // anything.
                 unsafe {
                     bale_audio_out_init_variants(HMODULE::default(), std::ptr::null_mut(), 0)
                 },

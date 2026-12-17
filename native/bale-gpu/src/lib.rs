@@ -1524,6 +1524,8 @@ pub unsafe extern "C" fn bale_sub_pgs_decode(
         let data = if len == 0 {
             &[]
         } else {
+            // SAFETY: `len` is non-zero here, and `data` was checked non-null for len > 0 above; the caller guarantees
+            // `len` readable bytes (# Safety).
             unsafe { std::slice::from_raw_parts(data, len) }
         };
         let video = (video_w > 0 && video_h > 0).then_some((video_w, video_h));

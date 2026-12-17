@@ -177,15 +177,22 @@ pub unsafe extern "C" fn bale_gpu_media_device_hold(
         let manager_source: IMFDXGIDeviceManagerSource = source.cast()?;
         // SAFETY: live manager. Close the temporary handle on success AND GetVideoService failure.
         let manager = unsafe { manager_source.GetManager()? };
+        // SAFETY: `manager` is the live device manager GetManager just returned; the handle opened here is closed below
+        // on every path.
         let handle = unsafe { manager.OpenDeviceHandle()? };
         let mut device = None::<ID3D11Device>;
+        // SAFETY: `handle` was just opened on this manager, and `device` is a local Option<ID3D11Device> matching the
+        // IID passed, so the out-pointer has the right type.
         let result = unsafe {
             manager.GetVideoService(handle, &ID3D11Device::IID, &mut device as *mut _ as *mut _)
         };
+        // SAFETY: `handle` was opened above on the same manager and is closed exactly once.
         let _ = unsafe { manager.CloseDeviceHandle(handle) };
         result?;
         let device = device.ok_or(E_POINTER)?;
         // A private lease, destroyed after the middleware, not registered as a process singleton.
+        // SAFETY: `out` was checked non-null at the top, and the caller guarantees it is writable for one pointer (#
+        // Safety).
         unsafe { out.write(Box::into_raw(Box::new(Device(device)))) };
         Ok(())
     }));

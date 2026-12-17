@@ -67,12 +67,14 @@ fn renderer_device_lease_survives_manager_close_and_trims_on_release() {
     // SAFETY: writable locals, then live device and manager. No media has been opened.
     unsafe { MFCreateDXGIDeviceManager(&mut token, &mut manager) }.expect("device manager");
     let manager = manager.expect("manager");
+    // SAFETY: test: `manager` and `device` are live, and `token` came from MFCreateDXGIDeviceManager for this manager.
     unsafe { manager.ResetDevice(&device, token) }.expect("set renderer device");
     let source: IMFDXGIDeviceManagerSource = ManagerSource(manager.clone()).into();
     let before = bale_gpu_trimmed_count();
     let mut held = ptr::null_mut();
     // SAFETY: live COM source, writable output pointer.
     assert_eq!(
+        // SAFETY: test: `source` is a live COM object this test owns, and `held` is a writable local.
         unsafe { bale_gpu_media_device_hold(source.as_raw(), &mut held) },
         S_OK
     );
@@ -83,6 +85,7 @@ fn renderer_device_lease_survives_manager_close_and_trims_on_release() {
     // SAFETY: lease is still live and consumed exactly once after middleware Close.
     unsafe { bale_gpu_media_device_release(held) };
     assert_eq!(bale_gpu_trimmed_count(), before + 1);
+    // SAFETY: test: `device` is the live WARP device this test created.
     assert_eq!(unsafe { bale_gpu_trim_device(device.as_raw()) }, S_OK);
     assert_eq!(bale_gpu_trimmed_count(), before + 2);
     // No device is registered in this process, so the app's background trim is a no-op.

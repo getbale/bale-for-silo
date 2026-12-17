@@ -33,15 +33,20 @@ static ALLOCS: AtomicU64 = AtomicU64::new(0);
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         ALLOCS.fetch_add(1, Ordering::Relaxed);
+        // SAFETY: forwards alloc unchanged to System; the caller of GlobalAlloc::alloc upholds its contract.
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: forwards dealloc unchanged to System, which made the allocation; the caller passes its pointer and
+        // Layout.
         unsafe { System.dealloc(ptr, layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         ALLOCS.fetch_add(1, Ordering::Relaxed);
+        // SAFETY: forwards realloc unchanged to System, which made the allocation; the caller upholds the realloc
+        // contract.
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }

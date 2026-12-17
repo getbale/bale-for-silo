@@ -500,6 +500,8 @@ mod mf {
         let size = unsafe { attributes.GetBlobSize(&MFT_INPUT_TYPES_Attributes) }
             .map_err(|e| hr_of(&e))?;
         let mut blob = vec![0u8; size as usize];
+        // SAFETY: `blob` was sized from GetBlobSize just above, so GetBlob writes at most its length; `attributes` is a
+        // live borrowed interface.
         unsafe { attributes.GetBlob(&MFT_INPUT_TYPES_Attributes, &mut blob, None) }
             .map_err(|e| hr_of(&e))?;
         // Each entry is MFT_REGISTER_TYPE_INFO: major type GUID, then subtype GUID (16 bytes each).
@@ -901,6 +903,8 @@ mod mf {
             let result = unsafe { transform.ProcessOutput(0, &mut buffers, &mut status) };
             // SAFETY: each ManuallyDrop field is taken exactly once.
             let produced = unsafe { std::mem::ManuallyDrop::take(&mut buffers[0].pSample) };
+            // SAFETY: pEvents was set to ManuallyDrop::new(None) above, ProcessOutput may replace it, and it is taken
+            // exactly once here so its reference is released.
             drop(unsafe { std::mem::ManuallyDrop::take(&mut buffers[0].pEvents) });
             match result {
                 Ok(()) => {
@@ -919,6 +923,8 @@ mod mf {
                     match unsafe { transform.GetOutputAvailableType(0, 0) } {
                         Ok(media_type) => {
                             let (text, new_format) = describe(&media_type);
+                            // SAFETY: `media_type` is the live type GetOutputAvailableType just returned, and the
+                            // transform is owned by this probe.
                             let set = unsafe { transform.SetOutputType(0, &media_type, 0) };
                             let _ = writeln!(
                                 out,
