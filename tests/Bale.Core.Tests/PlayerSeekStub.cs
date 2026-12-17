@@ -226,11 +226,17 @@ namespace Bale.Xbox
 
 namespace Bale.Xbox.Services
 {
-    // The notice's window popup is UWP; tests read what a leaving player showed.
-    internal static class ExitNotice
+    internal enum ToastKind { Info, Done }
+
+    // The toast's window popup is UWP; tests read what a leaving player showed.
+    internal static class Toasts
     {
         internal static List<string> Shown { get; } = [];
-        internal static void Show(string message) => Shown.Add(message);
+        internal static long Show(string title, string? detail = null, ToastKind kind = ToastKind.Info)
+        {
+            Shown.Add(title);
+            return Shown.Count;
+        }
     }
 }
 

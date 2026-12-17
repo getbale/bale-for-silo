@@ -85,12 +85,12 @@ public class PlaybackHlsStartOverTests
         await reporter.AttachSessionAsync("session", 0);
         var session = new MediaPlaybackSession(13.9) { CanSeek = true, PlaybackState = MediaPlaybackState.Playing };
         using var player = new PlayerPage(client, start, plan, installation, reporter, session);
-        var shown = Bale.Xbox.Services.ExitNotice.Shown.Count;
+        var shown = Bale.Xbox.Services.Toasts.Shown.Count;
 
         Assert.Equal("Unavailable", await player.SeekSourceAsync(43.9));
         Assert.Equal(43.9, Assert.Single(handler.Reanchors), 6);
         Assert.Equal(1, player.Exits);
-        Assert.Equal(notice, Assert.Single(Bale.Xbox.Services.ExitNotice.Shown.Skip(shown)));
+        Assert.Equal(notice, Assert.Single(Bale.Xbox.Services.Toasts.Shown.Skip(shown)));
         // Nothing replaces the mount, and no progress goes out for a session the server ended.
         Assert.Empty(player.Mounts);
         Assert.Empty(handler.Progress);
