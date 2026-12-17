@@ -137,6 +137,8 @@ mod tests {
 
     struct RefusingAllocator(AtomicBool);
 
+    // SAFETY: every pointer it returns comes from System with the caller's Layout (or is null, a refused
+    // allocation); dealloc hands them back to System, and realloc always refuses, leaving the block as it was.
     unsafe impl GlobalAlloc for RefusingAllocator {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
             if self.0.load(Ordering::Relaxed) {
