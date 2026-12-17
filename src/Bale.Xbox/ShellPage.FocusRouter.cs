@@ -9,11 +9,6 @@ namespace Bale.Xbox;
 
 public sealed partial class ShellPage
 {
-    private const string CascadeClose = "close-cascade";
-    private const string CascadeContent = "cascade-to-content";
-    private const string CascadeSections = "library-to-sections";
-    private const string CascadeLibraries = "sections-to-library";
-
     // The shell owns the Home entry across tab switches, even when its inner frame replaces BrowsePage.
     internal FocusMemory HomeFocusMemory { get; private set; } = new();
 
@@ -59,15 +54,9 @@ public sealed partial class ShellPage
         if (calendar?.RouteCalendarOverlay(source, input) is { } calendarOverlay) return calendarOverlay;
         // The reader owns directional input so its synopsis scrolls while Close holds focus.
         if (LandingSynopsisReader.IsOpen && input.Key != FocusInput.Back) return null;
-        var tabs = _tabs.Select(ButtonFor).OfType<Control>();
-        var topBar = XamlFocusRouter.Controls(FocusMap.TopBar, [.. tabs, AvatarButton],
-            selected: CurrentTabButton);
-        // While the Rust bar runs, the bar's keys are the model's, and entering the bar goes through it.
+        // The bar's keys are the shell model's, and entering the bar goes through it (nothing while the Rust bar is down).
         if (RustShellOwnsKeys(source)) return null;
-        if (RustShellKeys) topBar = ShellRouterBar();
-        var menuAnchor = FocusManager.GetFocusedElement() as Control;
-        var canEnterMenu = ReferenceEquals(menuAnchor, AvatarButton) ||
-            menuAnchor?.DataContext is TabView { LibraryTab.Libraries.Count: > 0 } or TabView { Page: "foryou" };
+        var topBar = ShellRouterBar();
 
         var overlay = browse?.RouterCardOverlay ?? calendar?.RouterCardOverlay ?? search?.RouterCardOverlay;
         var captures = true;
@@ -103,16 +92,15 @@ public sealed partial class ShellPage
         }
         else return null;
 
+        // The bar's menus open from the shell model's keys, never from a page's focus map.
         map = map with
         {
-            MenuAnchorItem = canEnterMenu ? topBar.Locate(source) : null,
+            MenuAnchorItem = null,
             Overlay = overlay is null ? null : new FocusOverlay(overlay.Zone, captures),
         };
         var result = XamlFocusRouter.Apply(map, bindings, source, input, overlay,
             closeOverlay: () => { if (!CardMenuHost.CloseActive()) OnBack(); },
-            enterMenu: () => OpenTopBarMenu(menuAnchor),
-            onDirection: cancelPendingFocus,
-            namedEdge: RouteCascadeEdge);
+            onDirection: cancelPendingFocus);
         if (result?.Kind == FocusRouteKind.Home && _rootTabs.Count > 0)
         {
             Select(HomeTab);
@@ -123,58 +111,11 @@ public sealed partial class ShellPage
             ? new FocusRoute(FocusRouteKind.Stop) : null);
     }
 
+    /// <summary>The shell's own dialogs over a page (its menus take keys through the shell model, not the router).</summary>
     private (XamlFocusRouter.Binding? Binding, bool Captures) RouterShellOverlay(DependencyObject? source)
     {
         if (LeavePromptHost.IsOpen) return (LeavePromptHost.RouterZone(), true);
         if (SignOutPrompt.IsOpen) return (SignOutPrompt.RouterZone(), true);
-        if (ProfilePanel.Visibility == Visibility.Visible)
-        {
-            var profile = XamlFocusRouter.Controls("profile-menu",
-                [HistoryRow, RequestsRow, SettingsRow, SwitchProfileRow, AddProfileRow, ChangeAccountRow, SignOutRow],
-                layout: FocusZoneLayout.Vertical);
-            return (profile, _profileMenuEntered || IsWithin(source, ProfilePanel));
-        }
-
-        if (_forYouMenu.IsOpen)
-        {
-            var forYou = XamlFocusRouter.Controls("for-you-menu", ForYouPanel.Rows, layout: FocusZoneLayout.Vertical);
-            return (WithCascadeEdges(forYou), IsWithin(source, ForYouPanel));
-        }
-        if (!_libraryMenu.IsOpen) return (null, false);
-
-        var inFlyout = IsWithin(source, LibrarySectionPanel);
-        var single = SingleLibrarySections.Visibility == Visibility.Visible;
-        var list = inFlyout ? LibrarySectionRows : single ? SingleLibrarySections : LibraryRows;
-        var library = XamlFocusRouter.Controls("library-menu", CascadeButtons(list),
-            layout: FocusZoneLayout.Vertical, focus: row =>
-            {
-                if (row.Focus(FocusState.Keyboard)) row.StartBringIntoView();
-            });
-        return (WithCascadeEdges(library, left: inFlyout ? CascadeLibraries : null,
-            right: !single && !inFlyout ? CascadeSections : null),
-            inFlyout || IsWithin(source, LibraryPanel));
-    }
-
-    private static XamlFocusRouter.Binding WithCascadeEdges(XamlFocusRouter.Binding binding, string? left = null, string? right = null) =>
-        binding with
-        {
-            Zone = binding.Zone with
-            {
-                Up = FocusEdge.Named(CascadeClose),
-                Down = FocusEdge.Named(CascadeContent),
-                Left = left is null ? default : FocusEdge.Named(left),
-                Right = right is null ? default : FocusEdge.Named(right),
-            },
-        };
-
-    private void RouteCascadeEdge(string edge)
-    {
-        switch (edge)
-        {
-            case CascadeClose: DismissCascade(); break;
-            case CascadeContent: DismissCascade(toContent: true); break;
-            case CascadeSections when FocusManager.GetFocusedElement() is Control row: EnterLibraryFlyout(row); break;
-            case CascadeLibraries: _cascadeAnchor?.Focus(FocusState.Keyboard); break;
-        }
+        return (null, false);
     }
 }

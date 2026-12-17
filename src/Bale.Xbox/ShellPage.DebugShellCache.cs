@@ -155,12 +155,9 @@ public sealed partial class ShellPage
         if (!_debugDropped || IsLoaded) return;
         try
         {
-            _dwell.Stop();
-            _avatarDwell.Stop();
             _cascadeFollow.Stop();
             var rails = ContentFrame.Content is BrowsePage browse ? browse.DebugRetireRails() : 0;
             var released = UiResidency.RetirePage(this);
-            Tabs.ItemsSource = null;
             DebugUiMemory.State.Count(DebugUiCounter.ShellRetired);
             Log.Info($"Shell: dropped shell retired rail-images={rails} {released}");
         }

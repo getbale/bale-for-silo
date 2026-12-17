@@ -1,27 +1,26 @@
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using Windows.System;
-using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
-/// <summary>TVTopMenuBar.swift's For You dropdown, sharing the library cascade's dwell and Back path.</summary>
+/// <summary>TVTopMenuBar.swift's For You dropdown, sharing the library cascade's dwell and Back path. Its rows are data
+/// (<see cref="ForYouRows"/>), drawn by native/bale-ui and keyed by the shell model.</summary>
 public sealed partial class ShellPage
 {
-    private void InitializeForYouCascade()
+    /// <summary>TVTopMenuBar.swift:1220-1241: Watchlist, Favorites, Recommendations, in this order.</summary>
+    private static readonly (string Kind, string Title)[] ForYouRows =
+        [("watchlist", "Watchlist"), ("favorites", "Favorites"), ("recommendations", "Recommendations")];
+
+    /// <summary>A For You row chosen.</summary>
+    private void ChooseForYou(string kind)
     {
-        ForYouPanel.PreviewKeyDown += OnForYouCascadeKeyDown;
-        ForYouPanel.Selected += kind =>
-        {
-            if (_panelTab?.DataContext is not TabView { Page: "foryou" } tab) return;
-            // TvMainShell.kt moveFocusToContent parks a failed/loading handover on the selected
-            // tab. Give the collapsing dropdown that successor until the first card can claim focus.
-            FocusAfterCascadeDismiss(_panelTab);
-            if (kind == "recommendations") Select(tab);
-            else ShowForYouSavedList(tab, kind);
-        };
+        if (_panelTab is not { Page: "foryou" } tab) return;
+        // TvMainShell.kt moveFocusToContent parks a failed/loading handover on the selected
+        // tab. Give the collapsing dropdown that successor until the first card can claim focus.
+        FocusAfterCascadeDismiss(_panelTab);
+        if (kind == "recommendations") Select(tab);
+        else ShowForYouSavedList(tab, kind);
     }
 
     private void ShowForYouSavedList(TabView tab, string kind, bool fallback = false)
@@ -54,54 +53,11 @@ public sealed partial class ShellPage
         ShowForYouSavedList(tab, "watchlist", fallback: true);
     }
 
-    private void OpenForYouCascade(Control tabButton)
+    private void OpenForYouCascade(TabView tab)
     {
         ClosePanels();
-        _panelTab = tabButton;
-        var (left, centerX) = CascadePlacement(tabButton, ForYouPanel.Width);
-        ForYouPanel.Margin = new Thickness(left, 66, 0, 0);
-        _forYouMenu.Open(centerX);
+        _panelTab = tab;
+        _forYouMenuOpen = true;
         UpdateTopBarFocus();
-        tabButton.XYFocusDown = ForYouPanel.EntryTarget;
-    }
-
-    private void FocusForYouCascadeEntry()
-    {
-        var tab = _panelTab;
-        FocusRetry.Until(ForYouPanel, () => !CascadeEntryPending(tab) || ForYouPanel.FocusEntry());
-    }
-
-    private void OnForYouCascadeKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key is VirtualKey.GamepadMenu or VirtualKey.Application)
-        {
-            e.Handled = true;
-            DismissCascade();
-            return;
-        }
-
-        if (e.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadDPadRight
-            or VirtualKey.GamepadLeftThumbstickLeft or VirtualKey.GamepadLeftThumbstickRight)
-        {
-            e.Handled = true;
-            return;
-        }
-
-        var step = e.Key switch
-        {
-            VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp => -1,
-            VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown => 1,
-            _ => 0,
-        };
-        if (step == 0) return;
-        e.Handled = true;
-        var buttons = ForYouPanel.Rows;
-        var focused = FocusManager.GetFocusedElement();
-        var index = Array.FindIndex(buttons, button => ReferenceEquals(button, focused));
-        if (index < 0) return;
-        var target = index + step;
-        if (target < 0) DismissCascade();
-        else if (target >= buttons.Length) DismissCascade(toContent: true);
-        else buttons[target].Focus(FocusState.Programmatic);
     }
 }

@@ -14,11 +14,10 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The Rust shell (`rust-shell` stats), retiring the XAML bar, step 2: the bar's keys and focus run in bale_core's shell model
-/// (shell_model.rs). While focus is in the bar, XAML focus sits on one invisible host, RustShellFocus, across the bar;
-/// its keys go to the model, and C# acts on what comes back: opening and closing the existing menus, painting the
-/// focused row, going to a tab, invoking a row. The XAML tabs, avatar and menu rows stay as they are but take no focus.
-/// Every way into the bar (Up from a page, FocusSelectedTab, Back to Home or to a menu's anchor, a page's return to the
+/// The Rust shell (`rust-shell` stats): the bar's keys and focus run in bale_core's shell model (shell_model.rs). While
+/// focus is in the bar, XAML focus sits on one invisible host, RustShellFocus, across the bar; its keys go to the model,
+/// and C# acts on what comes back: opening and closing the menus, going to a tab, choosing a row (the menus' row data,
+/// ShellRows). Narrator reads the host's peers, named from the same data. Every way into the bar (Up from a page, FocusSelectedTab, Back to Home or to a menu's anchor, a page's return to the
 /// avatar) goes through <see cref="EnterShell"/>; every way out through the model's page focus or <see cref="ClosePanels"/>.
 /// </summary>
 public sealed partial class ShellPage
@@ -28,11 +27,9 @@ public sealed partial class ShellPage
     private readonly DispatcherTimer _shellDwell = new();
     private bool _shellMoving;
     private bool _shellActing;
-    private Button? _shellRow;
-    private readonly Dictionary<Button, Action<bool>> _profilePaint = [];
 
-    /// <summary>The bar's keys and focus are Rust's now.</summary>
-    internal bool RustShellKeys => _shellModel is not null && _shellHost is not null && RustShellOn;
+    /// <summary>The bar's keys and focus run in the model: false while the Rust bar is down.</summary>
+    internal bool RustShellKeys => _shellModel is not null && _shellHost is not null;
 
     /// <summary>App's key routing and the focus routers leave keys on the host to it.</summary>
     internal bool RustShellOwnsKeys(object? source) => RustShellKeys && ReferenceEquals(source, _shellHost);
@@ -40,10 +37,10 @@ public sealed partial class ShellPage
     private static byte TabKindOf(TabView tab) =>
         tab is { LibraryTab.Libraries.Count: > 0 } ? (byte)1 : tab.Page == "foryou" ? (byte)2 : (byte)0;
 
-    /// <summary>SyncRustBar: the model and its focus host made once the bar is laid out; the XAML bar takes no focus.</summary>
+    /// <summary>SyncRustBar: the model and its focus host made once the bar is open.</summary>
     private void EnsureRustKeys()
     {
-        if (!RustShellOn || _tabs.Count == 0) return;
+        if (_tabs.Count == 0) return;
         var kinds = _tabs.Select(TabKindOf).ToArray();
         if (_shellModel is null)
         {
@@ -57,7 +54,6 @@ public sealed partial class ShellPage
                 VerticalAlignment = VerticalAlignment.Stretch,
             };
             AutomationProperties.SetName(_shellHost, "Top bar");
-            Grid.SetColumnSpan(_shellHost, Math.Max(1, TopBar.ColumnDefinitions.Count));
             TopBar.Children.Add(_shellHost);
             _shellHost.KeyDown += OnShellKey;
             _shellHost.GotFocus += OnShellHostFocus;
@@ -70,11 +66,6 @@ public sealed partial class ShellPage
             Log.Info("Rust shell keys on");
         }
         else _shellModel.SetTabs(kinds);
-        foreach (var tab in _tabs)
-            if (ButtonFor(tab) is { } button) button.IsTabStop = false;
-        AvatarButton.IsTabStop = false;
-        foreach (var (row, _, _) in RustMenuRows) row.IsTabStop = false;
-        foreach (var row in ForYouPanel.Rows) row.IsTabStop = false;
     }
 
     private int AnchorIndex(TabView? tab) => tab is null ? -1 : _tabs.IndexOf(tab);
@@ -108,7 +99,7 @@ public sealed partial class ShellPage
     private void OnShellHostFocus(object sender, RoutedEventArgs e)
     {
         if (_shellMoving || _shellModel is null) return;
-        // XAML put focus here itself (directional navigation from a page): the selected tab, as OnTopBarGettingFocus.
+        // XAML put focus here itself (directional navigation from a page): the selected tab (the avatar from Requests).
         var (focus, _) = _shellModel.State;
         if (focus.X is 1 or 2 or 3) return;
         EnterShell(ContentFrame.Content is RequestsPage ? -1 : CurrentAnchor, quiet: false, "xaml focus");
@@ -123,7 +114,6 @@ public sealed partial class ShellPage
 #endif
         _shellModel.Release(leave: true);
         _shellHost?.Release();
-        PaintShellRow(null);
         UpdateTopBarFocus();
     }
 
@@ -144,8 +134,8 @@ public sealed partial class ShellPage
         if (_shellModel is null || ShellKey(e.Key) is not { } key) return;
         e.Handled = true;
         // Right can beat the follow timer. Refresh the section count while the library still has focus.
-        if (key == RustShellModel.Key.Right && _libraryMenu.IsOpen && ShellLibraryRow() is { } library &&
-            (_cascadeFollow.IsEnabled || !ReferenceEquals(library, _cascadeAnchor)))
+        if (key == RustShellModel.Key.Right && _libraryMenuOpen && ShellLibraryRow() is { } library &&
+            (_cascadeFollow.IsEnabled || library != _cascadeAnchor))
         {
             _cascadeFollow.Stop();
             AnchorLibraryFlyout(library);
@@ -197,14 +187,8 @@ public sealed partial class ShellPage
 
     private void OpenShellMenu(int menu, int anchor)
     {
-        if (menu == 2)
-        {
-            OpenProfilePanel(enter: false);
-        }
-        else if (anchor >= 0 && anchor < _tabs.Count && ButtonFor(_tabs[anchor]) is { } tab)
-        {
-            OpenLibraryPanel(tab);
-        }
+        if (menu == 2) OpenProfilePanel();
+        else if (anchor >= 0 && anchor < _tabs.Count) OpenLibraryPanel(_tabs[anchor]);
         SyncShellRows();
     }
 
@@ -212,46 +196,46 @@ public sealed partial class ShellPage
     private void SyncShellRows()
     {
         if (_shellModel is null) return;
-        if (_libraryMenu.IsOpen)
-        {
-            var single = SingleLibrarySections.Visibility == Visibility.Visible;
-            var first = CascadeButtons(single ? SingleLibrarySections : LibraryRows).ToList();
-            foreach (var button in first) button.IsTabStop = false;
-            var second = single ? [] : CascadeButtons(LibrarySectionRows).ToList();
-            foreach (var button in second) button.IsTabStop = false;
-            var entry = single ? 0 : Math.Max(0, first.FindIndex(button => button.DataContext is LibraryChoiceView { IsCurrent: true }));
-            _shellModel.SetRows(first.Count, second.Count, entry);
-        }
-        else if (_forYouMenu.IsOpen) _shellModel.SetRows(ForYouPanel.Rows.Length, 0, 0);
-        else if (ProfilePanel.Visibility == Visibility.Visible) _shellModel.SetRows(VisibleProfileRows().Length, 0, 0);
+        if (_libraryMenuOpen)
+            _shellModel.SetRows(CascadeFirstColumnCount, _cascadeSingle ? 0 : _cascadeSections.Count, Math.Max(0, LibraryCascadeEntryRow()));
+        else if (_forYouMenuOpen) _shellModel.SetRows(ForYouRows.Length, 0, 0);
+        else if (_profileMenuOpen) _shellModel.SetRows(ProfileRows().Length, 0, 0);
     }
 
-    private Button[] VisibleProfileRows() =>
-        RustMenuRows.Select(r => r.Row).Where(row => row.Visibility == Visibility.Visible).ToArray();
+    /// <summary>A row of the open menu: its label (the drawn text and Narrator's name) and what choosing it does.</summary>
+    private readonly record struct ShellRow(string Label, Action Choose);
 
-    /// <summary>The XAML row the model's (column, row) is in the open menu.</summary>
-    private Control? ShellRowButton(int column, int row)
+    /// <summary>The open menu's rows in the model's column (none when no menu is open).</summary>
+    private ShellRow[] ShellRows(int column)
     {
-        var rows = ShellRows(column);
-        return row >= 0 && row < rows.Length ? rows[row] : null;
-    }
-
-    /// <summary>The open menu's XAML rows in the model's column (none when no menu is open).</summary>
-    private Control[] ShellRows(int column)
-    {
-        if (_libraryMenu.IsOpen)
+        if (_libraryMenuOpen)
         {
-            var single = SingleLibrarySections.Visibility == Visibility.Visible;
-            return [.. CascadeButtons(column == 1 ? LibrarySectionRows : single ? SingleLibrarySections : LibraryRows)];
+            if (column == 1 || _cascadeSingle)
+            {
+                if (column == 1 && _cascadeSingle) return [];
+                return [.. _cascadeSections.Select(section => new ShellRow(section.ToString(), () => ChooseLibrarySection(section)))];
+            }
+            return [.. _cascadeLibraries.Select(library => new ShellRow(library.Name, () => ChooseLibrary(library)))];
         }
-        if (_forYouMenu.IsOpen) return ForYouPanel.Rows;
-        if (ProfilePanel.Visibility == Visibility.Visible) return VisibleProfileRows();
+        if (column != 0) return [];
+        if (_forYouMenuOpen) return [.. ForYouRows.Select(row => new ShellRow(row.Title, () => ChooseForYou(row.Kind)))];
+        if (_profileMenuOpen) return [.. ProfileRows().Select(row => new ShellRow(row.Label, row.Choose))];
         return [];
     }
 
+    /// <summary>The model's focused row while <paramref name="menu"/> (0 library, 1 For You, 2 profile) is open, else null;
+    /// column 0 unless <paramref name="column"/> says otherwise.</summary>
+    private int? ShellFocusedRow(int menu, int column = 0)
+    {
+        if (!RustShellKeys) return null;
+        var (focus, open) = _shellModel!.State;
+        return focus.X == 3 && open.Menu == menu && focus.Y == column ? focus.Z : null;
+    }
+
     /// <summary>
-    /// Narrator's view of the bar (ShellFocusHost): the tabs by title (the current one selected), the avatar as the XAML
-    /// avatar was named, and the open menu's rows in the focused column by their labels; then the focused one announced.
+    /// Narrator's view of the bar (ShellFocusHost), from the same data the bar and menus draw: the tabs by title (the
+    /// current one selected), the avatar ("Profile"), and the open menu's rows in the focused column by their labels;
+    /// then the focused one announced.
     /// </summary>
     private void AnnounceShellFocus(int kind, int index, int row)
     {
@@ -259,7 +243,7 @@ public sealed partial class ShellPage
         var items = new List<ShellFocusHost.Item>(_tabs.Count + 8);
         foreach (var tab in _tabs)
             items.Add(new(ShellFocusHost.ItemKind.Tab, tab.Title, ReferenceEquals(tab, CurrentTab)));
-        items.Add(new(ShellFocusHost.ItemKind.Avatar, AutomationProperties.GetName(AvatarButton), false));
+        items.Add(new(ShellFocusHost.ItemKind.Avatar, AvatarName, false));
         var focused = kind switch
         {
             1 when index >= 0 && index < _tabs.Count => index,
@@ -270,7 +254,7 @@ public sealed partial class ShellPage
         {
             var rows = ShellRows(index);
             if (row >= 0 && row < rows.Length) focused = items.Count + row;
-            foreach (var control in rows) items.Add(new(ShellFocusHost.ItemKind.Row, ShellRowText(control), false));
+            foreach (var shellRow in rows) items.Add(new(ShellFocusHost.ItemKind.Row, shellRow.Label, false));
         }
         host.Announce(items, focused);
     }
@@ -283,7 +267,6 @@ public sealed partial class ShellPage
         if (kind == 0)
         {
             _shellHost?.Release();
-            PaintShellRow(null);
             _shellMoving = true;
             try
             {
@@ -299,67 +282,41 @@ public sealed partial class ShellPage
             try { host.Focus(FocusState.Programmatic); }
             finally { _shellMoving = false; }
         }
-        var button = kind == 3 ? ShellRowButton(index, row) as Button : null;
-        PaintShellRow(button);
-        // A library row shows its sections after the follow delay, as XAML's own focus does.
-        if (button is not null && _libraryMenu.IsOpen && index == 0 && SingleLibrarySections.Visibility != Visibility.Visible)
+        // A library row shows its sections after the follow delay (SiloTheme.swift:274).
+        if (kind == 3 && _libraryMenuOpen && index == 0 && !_cascadeSingle && row >= 0 && row < _cascadeLibraries.Count)
         {
             _cascadeFollow.Stop();
-            if (!ReferenceEquals(button, _cascadeAnchor)) _cascadeFollow.Start();
+            if (row != _cascadeAnchor) _cascadeFollow.Start();
         }
-        if (button is not null) button.StartBringIntoView();
+        // The Rust menus draw the model's focused row (sent by UpdateTopBarFocus after the actions).
+        QueueRustPieces();
         AnnounceShellFocus(kind, index, row);
     }
 
     /// <summary>A page with nothing to restore keeps focus off the bar: Home's content.</summary>
     private void FocusSelectedContent() => (ContentFrame.Content as IRestoresFocus)?.RestoreFocus();
 
-    /// <summary>The model's focused row painted as XAML paints focus (the row's Focused state, a profile row's Paint).</summary>
-    private void PaintShellRow(Button? row)
-    {
-        if (ReferenceEquals(row, _shellRow)) return;
-        if (_shellRow is { } old) Paint(old, false);
-        _shellRow = row;
-        if (row is not null) Paint(row, true);
-        QueueRustPieces();
-
-        void Paint(Button button, bool focused)
-        {
-            if (_profilePaint.TryGetValue(button, out var paint)) paint(focused);
-            else VisualStateManager.GoToState(button, focused ? "Focused" : "Unfocused", false);
-        }
-    }
-
-    /// <summary>Whether the model's focus is on this row (the Rust menus' and the stats' focused row).</summary>
-    internal bool ShellRowFocused(Control row) => RustShellKeys ? ReferenceEquals(row, _shellRow) : row.FocusState != FocusState.Unfocused;
-
     /// <summary>The library row the model has in column 0, for the follow timer.</summary>
-    private Control? ShellLibraryRow() => RustShellKeys && _shellRow is { } row && IsWithin(row, LibraryRows) ? row : null;
+    private int? ShellLibraryRow() => _libraryMenuOpen && !_cascadeSingle ? ShellFocusedRow(menu: 0) : null;
 
     private void ActivateShellRow(int menu, int column, int row)
     {
-        if (ShellRowButton(column, row) is not Button button) return;
+        var rows = ShellRows(column);
+        if (row < 0 || row >= rows.Length) return;
 #if DEBUG_SERVER
-        DebugNavigationHistory.Shared.Add("focus", $"shell activate {RustShellModel.MenuName(menu)} {ShellRowText(button)}");
+        DebugNavigationHistory.Shared.Add("focus", $"shell activate {RustShellModel.MenuName(menu)} {rows[row].Label}");
 #endif
         _shellProfileActivating = menu == 2;
-        try
-        {
-            if (new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke) is Windows.UI.Xaml.Automation.Provider.IInvokeProvider invoke)
-                invoke.Invoke();
-        }
+        try { rows[row].Choose(); }
         finally { _shellProfileActivating = false; }
         // The row's action closed its menu without moving focus off the bar: the model's row goes back to its anchor.
-        if (_shellModel is { } model && !_libraryMenu.IsOpen && !_forYouMenu.IsOpen && ProfilePanel.Visibility != Visibility.Visible)
-        {
+        if (_shellModel is { } model && !_libraryMenuOpen && !_forYouMenuOpen && !_profileMenuOpen)
             model.Release(leave: false);
-            PaintShellRow(null);
-        }
     }
 
     private bool _shellProfileActivating;
 
-    /// <summary>OpenPersonalList: a profile row the model invoked returns to the avatar, as a focused XAML row did.</summary>
+    /// <summary>OpenPersonalList: a profile row the model invoked returns to the avatar.</summary>
     internal bool ShellProfileActivating => _shellProfileActivating;
 
     /// <summary>The bar's state through the model, for the tab states: whether focus is in the bar and on which tab.</summary>
@@ -380,35 +337,22 @@ public sealed partial class ShellPage
     {
         if (!RustShellKeys || _shellActing) return;
         _shellModel!.Release(leave: false);
-        PaintShellRow(null);
     }
 
-    /// <summary>A row's label: its automation name, else its first text (library and For You rows have no name).</summary>
-    private static string ShellRowText(Control row)
-    {
-        if (AutomationProperties.GetName(row) is { Length: > 0 } name) return name;
-        return FirstShellText(row);
-    }
-
-    private static string FirstShellText(DependencyObject node)
-    {
-        if (node is TextBlock { Text: { Length: > 1 } text }) return text;
-        var count = VisualTreeHelper.GetChildrenCount(node);
-        for (var i = 0; i < count; i++)
-            if (FirstShellText(VisualTreeHelper.GetChild(node, i)) is { Length: > 0 } found) return found;
-        return string.Empty;
-    }
+    /// <summary>The avatar's name for Narrator (the profile menu's control).</summary>
+    private const string AvatarName = "Profile";
 
 #if DEBUG_SERVER
     /// <summary>Whether the profile menu is on screen, for the stats (the Rust slot may outlive a close).</summary>
-    internal bool ProfileMenuVisible => ProfilePanel.Visibility == Visibility.Visible;
+    internal bool ProfileMenuVisible => _profileMenuOpen;
 
     /// <summary>The debug server's focus line while the host holds focus.</summary>
     internal string? RustShellFocusText()
     {
         if (!RustShellKeys) return null;
         var (focus, open) = _shellModel!.State;
-        var row = _shellRow is { } button ? $" \"{ShellRowText(button)}\"" : string.Empty;
+        var rows = focus.X == 3 ? ShellRows(focus.Y) : [];
+        var row = focus.X == 3 && focus.Z >= 0 && focus.Z < rows.Length ? $" \"{rows[focus.Z].Label}\"" : string.Empty;
         return $"rust shell {RustShellModel.FocusName(focus.X, focus.Y, focus.Z)}{row} menu={RustShellModel.MenuName(open.Menu)}";
     }
 
@@ -425,15 +369,9 @@ public sealed partial class ShellPage
     {
         if (_shellModel is null) return;
         _shellDwell.Stop();
-        PaintShellRow(null);
         _shellModel.Dispose();
         _shellModel = null;
         if (_shellHost is not null) TopBar.Children.Remove(_shellHost);
         _shellHost = null;
-        foreach (var tab in _tabs)
-            if (ButtonFor(tab) is { } button) button.IsTabStop = true;
-        AvatarButton.IsTabStop = true;
-        foreach (var (row, _, _) in RustMenuRows) row.IsTabStop = true;
-        foreach (var row in ForYouPanel.Rows) row.IsTabStop = true;
     }
 }

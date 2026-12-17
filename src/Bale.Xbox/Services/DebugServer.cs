@@ -144,7 +144,9 @@ namespace Bale.Xbox.Services;
 ///   POST /rust-player?mode=on|off  the player's on-screen controls drawn by native/bale-ui (video, pipeline, subtitles, stats and all actions stay C#); kept across starts, off by default
 ///   GET  /rust-calendar  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-calendar?mode=on|off  the Calendar's header and day grid drawn by native/bale-ui (picker, filter menu, data and all actions stay C#); kept across starts, off by default
-///   GET  /rust-shell         whether the Rust top bar is open (or the XAML fallback shown), its tabs, menus, keys and drawing
+///   GET  /rust-shell         whether the Rust top bar is open (or down after a failed open), its tabs, menus, keys and drawing
+///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
+///                            no bar, Back still navigates); off: the bar opens again at once; not kept across starts
 ///   GET  /rust-dialogs       the switch and the open Rust dialog's JSON (buttons, focus, title, card)
 ///   POST /rust-dialogs?mode=on|off  plain dialogs (Sign out, Leave Bale? and other confirmations) drawn by native/bale-ui in a slot of their own; what the buttons do, Back and the focus boundary stay C#; kept across starts, off by default; applies to the next dialog opened
 ///   GET  /rust-home-sections  the switch, bale_ui's measurements (JSON), app memory and handles
@@ -735,6 +737,17 @@ internal sealed partial class DebugServer
             case ("GET", "/rust-shell"):
                 if (query.Count != 0) return ("400 Bad Request", RustShellUsage);
                 return ("200 OK", await OnUiAsync(RustShellStats));
+
+            case ("POST", "/rust-shell"):
+                if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
+                    return ("400 Bad Request", RustShellUsage);
+                return ("200 OK", await OnUiAsync(() =>
+                {
+                    RustBar.FailOpens = query["fail"] == "on";
+                    if (RustBar.FailOpens) ShellPage.Current?.DebugFailRustBar();
+                    else ShellPage.Current?.RetryRustBar();
+                    return RustShellStats();
+                }));
 
 
             case ("GET", "/rust-home-sections"):

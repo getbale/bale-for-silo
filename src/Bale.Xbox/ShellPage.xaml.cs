@@ -16,18 +16,15 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// Skyline's root shell: the persistent top bar over whichever root screen is selected.
-/// Search, Home, library types and the trailing destinations share a centered icon group (B.7).
-/// Tabs are ToggleButtons whose Checked state is the current destination.
+/// Search, Home, library types and the trailing destinations share a centered icon group (B.7), drawn by native/bale-ui
+/// with its menus; the bar's keys run in bale_core's shell model (ShellPage.RustKeys.cs).
 /// </summary>
 public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
 {
-    // TvTopMenuBar.kt: the first preview waits 120ms; an open library/For You panel switches at once (OnTabFocus).
-    private readonly DispatcherTimer _dwell = new() { Interval = TopMenuPreviewTiming.Delay(hasOpenPanel: false) };
     private readonly List<TabView> _tabs = new();
     private readonly TabView _searchTab = new("Search", null, "search");
     private TabView HomeTab => _rootTabs[0];
     private TabView? CurrentTab => _searchSelected ? _searchTab : _selected;
-    private ToggleButton? CurrentTabButton => ButtonFor(CurrentTab);
     // Home, every library type tab the profile can see, For You and Calendar. The bar shows them less an opt-in tab that is
     // off (ShowRootTabs); the instances stay across a re-filter, so the selection survives it.
     private readonly List<TabView> _rootTabs = new();
@@ -36,10 +33,11 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     private TabView? _selected;
     private bool _searchSelected;
     private bool _settingsReturnHome;
-    private Control? _dwellTab;
-    private Control? _panelTab;
-    private readonly TopMenuPanelMotion _libraryMenu;
-    private readonly TopMenuPanelMotion _forYouMenu;
+    /// <summary>The tab whose Library or For You menu is open.</summary>
+    private TabView? _panelTab;
+    private bool _libraryMenuOpen;
+    private bool _forYouMenuOpen;
+    private bool _profileMenuOpen;
 
     public ShellPage()
     {
@@ -58,106 +56,15 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             if (_sharedHeroLanding is { } old && !HasLandingPage(old))
                 (Frame as PageFrame)?.ClearLandingHero(old);
             _sharedHeroLanding = ContentFrame.Content as BrowsePage;
+            // A Rust bar that failed to open tries again on the next page.
+            RetryRustBar();
         };
         ConfigureTopBar();
 
-        _libraryMenu = new TopMenuPanelMotion(LibraryMenu, LibraryPanel, LibrarySectionPanel);
-        _forYouMenu = new TopMenuPanelMotion(ForYouPanel, ForYouPanel);
-        _dwell.Tick += (_, _) =>
-        {
-            _dwell.Stop();
-            if (_dwellTab is { FocusState: not FocusState.Unfocused } tab)
-            {
-                OpenLibraryPanel(tab);
-            }
-        };
         Root.GotFocus += OnAnyFocus;
-        Root.GettingFocus += OnRootGettingFocus;
-        TopBar.GettingFocus += OnTopBarGettingFocus;
-        TopBar.PreviewKeyDown += OnTopBarPreviewKeyDown;
         InitializeProfileMenu();
         InitializeLibraryCascade();
-        InitializeForYouCascade();
         InitializeOfflinePill();
-    }
-
-    /// <summary>
-    /// Up from content lands on the selected tab (or Search on the search screen), never the control
-    /// nearest on screen (TvTopMenuBar's enter target).
-    /// </summary>
-    private void OnTopBarGettingFocus(UIElement sender, GettingFocusEventArgs args)
-    {
-        // The Rust bar's host takes focus itself and enters the model on the selected tab (OnShellHostFocus).
-        if (RustShellKeys) return;
-        try
-        {
-            if (ContentFrame.Content is CatalogGridPage { IsAlphabetOpen: true })
-            {
-                args.Cancel = true;
-                return;
-            }
-            if (!_restoringProfileFocus && !ReferenceEquals(args.NewFocusedElement, _cascadeDismissTarget)
-                && !IsInTopBar(args.OldFocusedElement) && IsInTopBar(args.NewFocusedElement)
-                && (ContentFrame.Content is RequestsPage ? (Control)AvatarButton : CurrentTabButton) is { } target
-                && !ReferenceEquals(target, args.NewFocusedElement))
-            {
-                args.TrySetNewFocusedElement(target);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Top bar focus", ex);
-        }
-    }
-
-    /// <summary>Move through the ordered group and profile, stopping at either end (TB-8).</summary>
-    private void OnTopBarPreviewKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (RustShellOwnsKeys(e.OriginalSource)) return;
-        var left = e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.GamepadDPadLeft or Windows.System.VirtualKey.GamepadLeftThumbstickLeft;
-        var right = e.Key is Windows.System.VirtualKey.Right or Windows.System.VirtualKey.GamepadDPadRight or Windows.System.VirtualKey.GamepadLeftThumbstickRight;
-        var up = e.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.GamepadDPadUp or Windows.System.VirtualKey.GamepadLeftThumbstickUp;
-        var down = e.Key is Windows.System.VirtualKey.Down or Windows.System.VirtualKey.GamepadDPadDown or Windows.System.VirtualKey.GamepadLeftThumbstickDown;
-        if (down)
-        {
-            // TvTopMenuBar.kt: Down enters the avatar/library panel, otherwise remembered content.
-            if (!OpenTopBarMenu(e.OriginalSource as Control) && !FocusShellContent()) return;
-
-            e.Handled = true;
-            return;
-        }
-
-        if (left || right)
-        {
-            // Pages without a landing focus map still traverse the same ordered group.
-            var controls = _tabs.Select(ButtonFor).OfType<Control>().Append(AvatarButton).ToList();
-            int index = controls.FindIndex(control => ReferenceEquals(control, e.OriginalSource));
-            if (index >= 0)
-            {
-                int next = index + (left ? -1 : 1);
-                if (next >= 0 && next < controls.Count) controls[next].Focus(FocusState.Keyboard);
-                e.Handled = true;
-                return;
-            }
-        }
-        if (up) e.Handled = true;
-    }
-
-    private bool OpenTopBarMenu(Control? anchor)
-    {
-        if (ReferenceEquals(anchor, AvatarButton))
-        {
-            OpenProfilePanel();
-            return true;
-        }
-        if (anchor is not { DataContext: TabView { LibraryTab.Libraries.Count: > 0 } or TabView { Page: "foryou" } })
-            return false;
-
-        _dwell.Stop();
-        OpenLibraryPanel(anchor);
-        if (_forYouMenu.IsOpen) FocusForYouCascadeEntry();
-        else FocusLibraryCascadeEntry();
-        return true;
     }
 
     private bool FocusShellContent()
@@ -174,23 +81,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             default: return false;
         }
         return true;
-    }
-
-    /// <summary>TvMainShell.kt cancels every focus exit from the open profile dropdown, without a scrim.</summary>
-    private void OnRootGettingFocus(UIElement sender, GettingFocusEventArgs args)
-    {
-        try
-        {
-            if (ProfilePanel.Visibility == Visibility.Visible && IsWithin(args.OldFocusedElement, ProfilePanel)
-                && !IsWithin(args.NewFocusedElement, ProfilePanel))
-            {
-                args.Cancel = true;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Profile panel focus", ex);
-        }
     }
 
     private static bool IsWithin(DependencyObject? element, DependencyObject ancestor)
@@ -222,6 +112,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         Log.Info("Shell: navigated to " + (e.Parameter as string ?? ""));
         Current = this;
         CacheTopBarAccent();
+        RetryRustBar();
         _signingOut = false;
         // Recovery runs after the saved login and acting profile have both been restored.
         _ = PlaybackSessions.ReplayAsync();
@@ -262,8 +153,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 
         _rootTabs.Clear();
         _rootTabs.Add(new TabView("Home", null));
-        // The avatar is the only control until the tabs load; given the page's first focus, it would open its menu.
-        AvatarButton.IsTabStop = false;
         try
         {
             _rootTabs.AddRange((await Session.Client!.Browse.LoadLibraryTabsAsync()).Select(tab => new TabView(tab.Title, tab)));
@@ -280,7 +169,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         _audiobooksShown = null;
         ShowRootTabs(TopMenuSettings.ShowAudiobooks(Session.Client));
         Select(HomeTab);
-        AvatarButton.IsTabStop = true;
 #if DEBUG_SERVER
         _debugNavigationLoaded = true;
 #endif
@@ -300,9 +188,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         _tabs.Clear();
         _tabs.AddRange(_rootTabs.Where(tab => tab.LibraryTab is null || visible.Contains(tab.LibraryTab))
             .Append(_searchTab).OrderBy(tab => tab.Destination));
-        Tabs.ItemsSource = _tabs.ToList();
-        Tabs.UpdateLayout();
-        // A cached shell coming back from Settings may lay the new bar out only after this; RestoreFocus checks it again.
+        // The Rust bar and the shell model take the new tabs; a cached shell coming back from Settings may lay the bar out
+        // only after this, and RestoreFocus sends it again.
+        UpdateTopBarFocus();
         _tabsRefiltered = true;
     }
 
@@ -310,17 +198,13 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     private void ShowProfileHeader()
     {
         var name = Session.ProfileName ?? Session.Client?.Account?.Username ?? "?";
-        AvatarInitial.Text = PanelInitial.Text = name.Substring(0, 1).ToUpperInvariant();
-        PanelProfileName.Text = name;
-        PanelServer.Text = AppSettings.Servers.Active?.DisplayName ?? Session.Client?.Server.Host ?? string.Empty;
+        _profileInitial = name.Substring(0, 1).ToUpperInvariant();
+        _profileName = name;
+        _profileServer = AppSettings.Servers.Active?.DisplayName ?? Session.Client?.Server.Host ?? string.Empty;
         _ = RefreshProfileRowAsync();
-        if (Session.ProfileAvatar is { } avatar)
-        {
-            AvatarPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 28), Stretch = Stretch.UniformToFill };
-            PanelPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 28), Stretch = Stretch.UniformToFill };
-            AvatarPicture.Visibility = PanelPicture.Visibility = Visibility.Visible;
-        }
+        // The bar's avatar and the menu's header: the picture when the profile has one, else the initial.
         LoadRustAvatar(Session.ProfileAvatar);
+        UpdateTopBarFocus();
     }
 
     private async Task RefreshProfileRowAsync()
@@ -360,8 +244,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        _dwell.Stop();
-        _avatarDwell.Stop();
         _collectionProbe?.Cancel();
         _requestsProbe?.Cancel();
         SignOutPrompt.Hide();
@@ -425,13 +307,13 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         if (SignOutPrompt.Dismiss()) return true;
         // The dialog takes Back on release itself; a second Back while it opens must not reach Home (BK-2).
         if (LeavePromptHost.IsOpen) return true;
-        if (ProfilePanel.Visibility == Visibility.Visible)
+        if (_profileMenuOpen)
         {
             DismissProfileMenu();
             return true;
         }
         // TvShellFocusState.kt: an open panel closes onto its anchor tab before content sees Back.
-        if (_libraryMenu.IsOpen || _forYouMenu.IsOpen)
+        if (_libraryMenuOpen || _forYouMenuOpen)
         {
             DismissCascade();
             return true;
@@ -466,13 +348,10 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             FocusHomeTab();
             return true;
         }
-        if (!IsInTopBar(FocusManager.GetFocusedElement() as DependencyObject))
-        {
-            // TvMainShell.kt / TvShellFocusState.kt: Back climbs to the selected root tab with
-            // dwell suppressed, rather than immediately reopening that tab's preview dropdown.
-            FocusAfterCascadeDismiss(CurrentTabButton);
-            return true;
-        }
+        // TvMainShell.kt / TvShellFocusState.kt: Back climbs to the selected root tab with dwell suppressed, rather than
+        // immediately reopening that tab's preview dropdown. While the Rust bar is down there is no bar to climb to: Back
+        // goes on to Home, then to leaving.
+        if (!ShellHasFocus && EnterShell(CurrentAnchor, quiet: true, "back")) return true;
 
         if (_searchSelected || _selected != HomeTab)
         {
@@ -482,58 +361,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
 
         return false;
-    }
-
-    private void OnTabClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { DataContext: TabView tab })
-        {
-            Select(tab);
-        }
-    }
-
-    private void OnTabFocus(object sender, RoutedEventArgs e)
-    {
-        _dwell.Stop();
-        if (ReferenceEquals(sender, _cascadeDismissTarget))
-        {
-            _cascadeDismissTarget = null;
-            return;
-        }
-        // A tab leaving the tree (Home from Detail with the browse tree detached) can still raise GotFocus, and its
-        // DataContext getter then fails with E_FAIL (console 0.2.9032.18 crash): treat it as no tab.
-        object? context;
-        try
-        {
-            context = (sender as FrameworkElement)?.DataContext;
-        }
-        catch (System.Runtime.InteropServices.COMException)
-        {
-            ClosePanels();
-            return;
-        }
-        // Match on Control: under Native AOT a sender can arrive typed as its base class.
-        if (sender is Control button && context is TabView { LibraryTab.Libraries.Count: > 0 } or TabView { Page: "foryou" })
-        {
-            // TvTopMenuBar.kt samples openPanel on focus; retain the old preview until this delay ends.
-            var delay = TopMenuPreviewTiming.Delay(
-                hasOpenPanel: _libraryMenu.IsOpen || _forYouMenu.IsOpen);
-            if (RoutesLandingFocus)
-                delay = Bale.Core.Browse.FocusRouter.TopBarMenuDwell;
-            _dwellTab = button;
-            if (delay <= TimeSpan.Zero)
-            {
-                // TopMenuPanelSwitchDelayMillis = 0: a showing menu swaps to this tab's at once, as the dwell tick would.
-                OpenLibraryPanel(button);
-                return;
-            }
-            _dwell.Interval = delay;
-            _dwell.Start();
-        }
-        else
-        {
-            ClosePanels();
-        }
     }
 
     /// <summary>Pressing a tab commits it (guide §7): its page replaces the content in place.</summary>
@@ -570,9 +397,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
 
     private void UpdateChecked() => UpdateTopBarFocus();
 
-    private ToggleButton? ButtonFor(TabView? tab) =>
-        tab is not null && Tabs.ContainerFromItem(tab) is DependencyObject container ? FindChild<ToggleButton>(container) : null;
-
     private void ShowContent(Type page, object parameter)
     {
         ContentFrame.Navigate(page, parameter);
@@ -585,17 +409,14 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         RustSearchSwitch.Enabled ? typeof(RustSearchPage) :
         typeof(SearchPage);
 
-    internal bool FocusSelectedTab()
-    {
-        if (EnterShell(CurrentAnchor, quiet: false, "selected tab")) return true;
-        return CurrentTabButton?.Focus(FocusState.Programmatic) == true;
-    }
+    /// <summary>Focus to the selected tab through the shell model; false while the Rust bar is down (nothing to focus).</summary>
+    internal bool FocusSelectedTab() => EnterShell(CurrentAnchor, quiet: false, "selected tab");
 
-    /// <summary>Back's way to Home's tab: the button, or the Rust bar's model.</summary>
+    /// <summary>Back's way to Home's tab through the shell model; while the Rust bar is down, Home's content once loaded.</summary>
     private void FocusHomeTab()
     {
         if (EnterShell(AnchorIndex(HomeTab), quiet: false, "home tab")) return;
-        ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
+        _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () => FocusShellContent());
     }
 
     /// <summary>The library a tab shows: the persisted choice, else the first by server sort order (guide §3.1).</summary>
@@ -605,17 +426,17 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         return tab.Libraries.FirstOrDefault(library => library.Id == saved) ?? tab.Libraries[0];
     }
 
-    private void OpenLibraryPanel(Control tabButton)
+    private void OpenLibraryPanel(TabView tab)
     {
-        if (ReferenceEquals(_panelTab, tabButton)) return;
-        if (tabButton.DataContext is TabView { Page: "foryou" }) OpenForYouCascade(tabButton);
-        else OpenLibraryCascade(tabButton);
+        if (ReferenceEquals(_panelTab, tab)) return;
+        if (tab.Page == "foryou") OpenForYouCascade(tab);
+        else OpenLibraryCascade(tab);
     }
 
-    private void OnLibraryRowClick(object sender, RoutedEventArgs e)
+    /// <summary>A library row of the Library menu: that library becomes the tab's scope, and the tab opens on it.</summary>
+    private void ChooseLibrary(LibraryChoiceView choice)
     {
-        if (sender is FrameworkElement { DataContext: LibraryChoiceView choice }
-            && _panelTab?.DataContext is TabView { LibraryTab: { } libraryTab } tab)
+        if (_panelTab is { LibraryTab: { } libraryTab } tab)
         {
             AppSettings.SetLibraryScope(Session.Client?.ProfileId, libraryTab.Type.ToString(), choice.Id);
             Select(tab);
@@ -625,20 +446,10 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     private void ClosePanels()
     {
         CloseLibraryCascade();
-        _dwell.Stop();
-        _dwellTab = null;
-        if (_panelTab is not null)
-        {
-            _panelTab.XYFocusDown = null;
-            _panelTab = null;
-        }
-
-        _avatarDwell.Stop();
-        _profileMenuEntered = false;
-        AvatarButton.XYFocusDown = null;
-        _libraryMenu.Close();
-        _forYouMenu.Close();
-        ProfilePanel.Visibility = Visibility.Collapsed;
+        _panelTab = null;
+        _libraryMenuOpen = false;
+        _forYouMenuOpen = false;
+        _profileMenuOpen = false;
         UpdateTopBarFocus();
         ShellPanelsClosed();
     }
@@ -646,32 +457,12 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     /// <summary>Close panels when focus leaves the bar and refresh the bar visuals.</summary>
     private void OnAnyFocus(object sender, RoutedEventArgs e)
     {
-        var inBar = IsInTopBar(e.OriginalSource as DependencyObject);
-        if (!inBar || e.OriginalSource is FrameworkElement { DataContext: TabView { Page: "search" } })
-        {
-            ClosePanels();
-        }
+        if (!ReferenceEquals(e.OriginalSource, _shellHost)) ClosePanels();
         else UpdateTopBarFocus();
     }
 
-    private bool IsInTopBar(DependencyObject? element)
-    {
-        for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node))
-        {
-            if (node == TopBar || node == LibraryPanel || node == LibrarySectionPanel || node == ForYouPanel || node == ProfilePanel)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private void OnSwitchProfileClick(object sender, RoutedEventArgs e)
-    {
-        ClosePanels();
-        SwitchProfile();
-    }
+    /// <summary>Whether XAML focus is on the bar's focus host (the shell model has the bar).</summary>
+    private bool ShellHasFocus => _shellHost is not null && ReferenceEquals(FocusManager.GetFocusedElement(), _shellHost);
 
     private void SwitchProfile(bool add = false)
     {
@@ -732,23 +523,5 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             Frame.Navigate(typeof(MainPage));
             Frame.BackStack.Clear();
         }
-    }
-
-    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
-    {
-        if (parent is T self)
-        {
-            return self;
-        }
-
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            if (FindChild<T>(VisualTreeHelper.GetChild(parent, i)) is { } match)
-            {
-                return match;
-            }
-        }
-
-        return null;
     }
 }

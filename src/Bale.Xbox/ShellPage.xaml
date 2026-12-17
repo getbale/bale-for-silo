@@ -3,153 +3,30 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
-    xmlns:views="using:Bale.Xbox.Views"
     xmlns:services="using:Bale.Xbox.Services"
     NavigationCacheMode="Required"
     Background="{StaticResource SkylinePageBackground}">
-
-  <Page.Resources>
-    <DataTemplate x:Key="LibrarySectionTemplate" x:DataType="views:LibrarySectionChoiceView">
-      <Button Style="{StaticResource SkylineLibrarySectionRowStyle}" Click="OnLibrarySectionClick">
-        <!-- shell/TvLibraryPill.kt: Material AutoAwesome, GridView and Collections glyphs. -->
-        <StackPanel Style="{StaticResource SkylineLibrarySectionContentStyle}">
-          <Viewbox Style="{StaticResource SkylineLibrarySectionIconStyle}">
-            <Grid Width="24" Height="24">
-              <Path Style="{StaticResource SkylineLibrarySectionGlyphStyle}" Visibility="{x:Bind RecommendedVisibility}" Data="M19,9 L20.25,6.25 L23,5 L20.25,3.75 L19,1 L17.75,3.75 L15,5 L17.75,6.25 Z M11,9 L8.5,3 L6,9 L0,11.5 L6,14 L8.5,20 L11,14 L17,11.5 Z M19,15 L17.75,17.75 L15,19 L17.75,20.25 L19,23 L20.25,20.25 L23,19 L20.25,17.75 Z" />
-              <Path Style="{StaticResource SkylineLibrarySectionGlyphStyle}" Visibility="{x:Bind BrowseVisibility}" Data="M3,3 H11 V11 H3 Z M13,3 H21 V11 H13 Z M3,13 H11 V21 H3 Z M13,13 H21 V21 H13 Z" />
-              <Path Style="{StaticResource SkylineLibrarySectionGlyphStyle}" Visibility="{x:Bind CollectionsVisibility}" Data="M22,16 V4 C22,2.9 21.1,2 20,2 H8 C6.9,2 6,2.9 6,4 V16 C6,17.1 6.9,18 8,18 H20 C21.1,18 22,17.1 22,16 Z M11,12 L13.03,14.71 L16,11 L20,16 H8 Z M2,6 V20 C2,21.1 2.9,22 4,22 H18 V20 H4 V6 Z" />
-            </Grid>
-          </Viewbox>
-          <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
-      </Button>
-    </DataTemplate>
-    <DataTemplate x:Key="LibraryFlyoutTemplate" x:DataType="views:LibrarySectionChoiceView">
-      <Button Style="{StaticResource SkylineLibraryFlyoutRowStyle}" Click="OnLibrarySectionClick">
-        <StackPanel Style="{StaticResource SkylineLibraryFlyoutContentStyle}">
-          <Viewbox Style="{StaticResource SkylineLibraryFlyoutIconStyle}">
-            <Grid Width="24" Height="24">
-              <Path Style="{StaticResource SkylineLibrarySectionGlyphStyle}" Visibility="{x:Bind RecommendedVisibility}" Data="M19,9 L20.25,6.25 L23,5 L20.25,3.75 L19,1 L17.75,3.75 L15,5 L17.75,6.25 Z M11,9 L8.5,3 L6,9 L0,11.5 L6,14 L8.5,20 L11,14 L17,11.5 Z M19,15 L17.75,17.75 L15,19 L17.75,20.25 L19,23 L20.25,20.25 L23,19 L20.25,17.75 Z" />
-              <Path Style="{StaticResource SkylineLibrarySectionGlyphStyle}" Visibility="{x:Bind BrowseVisibility}" Data="M3,3 H11 V11 H3 Z M13,3 H21 V11 H13 Z M3,13 H11 V21 H3 Z M13,13 H21 V21 H13 Z" />
-              <Path Style="{StaticResource SkylineLibrarySectionGlyphStyle}" Visibility="{x:Bind CollectionsVisibility}" Data="M22,16 V4 C22,2.9 21.1,2 20,2 H8 C6.9,2 6,2.9 6,4 V16 C6,17.1 6.9,18 8,18 H20 C21.1,18 22,17.1 22,16 Z M11,12 L13.03,14.71 L16,11 L20,16 H8 Z M2,6 V20 C2,21.1 2.9,22 4,22 H18 V20 H4 V6 Z" />
-            </Grid>
-          </Viewbox>
-          <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
-      </Button>
-    </DataTemplate>
-  </Page.Resources>
 
   <!-- Root screens (Home, library tabs, Search) live in ContentFrame under the Skyline top bar (guide §5.1). -->
   <Grid x:Name="Root">
     <services:PageFrame x:Name="ContentFrame" />
 
-    <Grid x:Name="TopBar" VerticalAlignment="Top">
-      <!-- The shadow host shares the text's box: UiShadow draws at the host's origin, sized to the text. -->
-      <Grid VerticalAlignment="Center" HorizontalAlignment="Left">
-        <Border x:Name="WordmarkShadow" IsHitTestVisible="False" />
-        <TextBlock x:Name="Wordmark" Text="BALE" FontWeight="Bold" />
-      </Grid>
-      <!-- rail-layout: non-card — Top navigation tabs. -->
-      <ItemsControl x:Name="Tabs" VerticalAlignment="Center" HorizontalAlignment="Center" IsTabStop="False">
-        <ItemsControl.ItemsPanel>
-          <ItemsPanelTemplate>
-            <StackPanel Orientation="Horizontal" Loaded="OnTabPanelLoaded" />
-          </ItemsPanelTemplate>
-        </ItemsControl.ItemsPanel>
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="views:TabView">
-            <ToggleButton AutomationProperties.Name="{x:Bind Title}" Style="{StaticResource SkylineIconTabStyle}"
-                          Click="OnTabClick" GotFocus="OnTabFocus" Loaded="OnTabLoaded" />
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <StackPanel Orientation="Horizontal" Spacing="11" HorizontalAlignment="Right" VerticalAlignment="Center">
-        <Button x:Name="AvatarButton" Style="{StaticResource SkylineAvatarStyle}" Click="OnAvatarClick" AutomationProperties.Name="Profile">
-          <Grid>
-            <TextBlock x:Name="AvatarInitial" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <!-- An Ellipse with an ImageBrush: a reliably round crop of the profile picture. -->
-            <Ellipse x:Name="AvatarPicture" Visibility="Collapsed" />
-          </Grid>
-        </Button>
-      </StackPanel>
-    </Grid>
+    <!-- The shell's top bar: native/bale-ui draws it in a slot here (ShellPage.RustV2.cs) and its keys run in bale_core's
+         shell model, with focus on one host (ShellPage.RustKeys.cs). -->
+    <Grid x:Name="TopBar" VerticalAlignment="Top" />
 
     <!-- TvMainShell.kt: top-center at 92dp, above content but below the cascade overlays. -->
     <Button x:Name="OfflinePill" Style="{StaticResource SkylineOfflinePillStyle}" Visibility="Collapsed" Click="OnOfflineRetryClick">
       <TextBlock Text="Offline mode - select to retry" Style="{StaticResource SkylineOfflinePillTextStyle}" />
     </Button>
 
-    <!-- Both columns share the scale and fade under the tab (TVMainTabView.swift:805-822). -->
-    <Grid x:Name="LibraryMenu" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed">
-      <controls:SkylinePanel x:Name="LibraryPanel" Width="230" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="7">
-        <StackPanel Spacing="2">
-          <TextBlock x:Name="LibraryPanelHeader" Style="{StaticResource SkylineLibraryCascadeHeaderStyle}" />
-          <ScrollViewer x:Name="LibraryListScroller" MaxHeight="180" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled" IsTabStop="False">
-            <ItemsControl x:Name="LibraryRows" IsTabStop="False">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="views:LibraryChoiceView">
-                  <Button Style="{StaticResource SkylineLibrarySectionRowStyle}" Click="OnLibraryRowClick" GotFocus="OnLibraryChoiceFocus" Margin="0,1">
-                    <Grid ColumnSpacing="7">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="15" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                      </Grid.ColumnDefinitions>
-                      <FontIcon Glyph="{x:Bind Icon}" Style="{StaticResource SkylineLibraryTypeIconStyle}" />
-                      <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
-                      <FontIcon Grid.Column="2" Glyph="{x:Bind Trailing}" FontSize="10" />
-                    </Grid>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-          <ItemsControl x:Name="SingleLibrarySections" IsTabStop="False" ItemTemplate="{StaticResource LibrarySectionTemplate}" Visibility="Collapsed" />
-        </StackPanel>
-      </controls:SkylinePanel>
+    <!-- The Library and For You menus, drawn by native/bale-ui from the menu model (ShellPage.RustPieces.cs): over the page
+         and the bar, under the profile menu. -->
+    <Border x:Name="RustPiecesHost" IsHitTestVisible="False" />
 
-      <controls:SkylinePanel x:Name="LibrarySectionPanel" Width="150" Padding="5" CornerRadius="9"
-                             HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed">
-        <StackPanel Spacing="2">
-          <TextBlock x:Name="LibrarySectionHeader" Style="{StaticResource SkylineLibraryCascadeHeaderStyle}" Margin="7,3,7,4" />
-          <ItemsControl x:Name="LibrarySectionRows" IsTabStop="False" ItemTemplate="{StaticResource LibraryFlyoutTemplate}" />
-        </StackPanel>
-      </controls:SkylinePanel>
-    </Grid>
-
-    <views:ForYouSelector x:Name="ForYouPanel" Width="230" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" />
-
-    <!-- ui-components.md B.4, Profile menu. No scrim, and directional focus stays inside; sizes come from the layout tokens
-         (ShellPage.Profile.cs). -->
-    <Button x:Name="ProfileRowTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
-    <Grid x:Name="ProfilePanel" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
-      <Border x:Name="ProfileShadow" IsHitTestVisible="False"><Rectangle x:Name="ProfileShadowMask" Fill="#FF000000" /></Border>
-      <Border x:Name="ProfileSurface">
-        <StackPanel>
-          <Grid x:Name="ProfileHeader">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <Border x:Name="PanelAvatar" Background="#29FFFFFF" VerticalAlignment="Center">
-              <Grid>
-                <TextBlock x:Name="PanelInitial" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                <Ellipse x:Name="PanelPicture" Visibility="Collapsed" />
-              </Grid>
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock x:Name="PanelProfileName" FontWeight="SemiBold" />
-              <TextBlock x:Name="PanelServer" />
-            </StackPanel>
-          </Grid>
-          <Button x:Name="HistoryRow" Content="History" Click="OnPersonalListClick" Tag="history" />
-          <Button x:Name="RequestsRow" Content="Requests" Click="OnRequestsClick" Visibility="Collapsed" />
-          <Button x:Name="SettingsRow" Content="Settings" Click="OnSettingsClick" />
-          <Button x:Name="SwitchProfileRow" Content="Switch profile" Click="OnSwitchProfileClick" />
-          <Button x:Name="AddProfileRow" Content="Add profile" Click="OnAddProfileClick" Visibility="Collapsed" />
-          <Button x:Name="ChangeAccountRow" Content="Change account" Click="OnChangeAccountClick" />
-          <Button x:Name="SignOutRow" Content="Sign out" Click="OnSignOutClick" />
-        </StackPanel>
-      </Border>
-    </Grid>
+    <!-- ui-components.md B.4, Profile menu, drawn by native/bale-ui (ShellPage.RustMenu.cs): placed from the layout tokens,
+         shown while the menu is open. -->
+    <Border x:Name="RustMenuHost" HorizontalAlignment="Right" IsHitTestVisible="False" Visibility="Collapsed" />
 
     <Grid x:Name="CalendarOverlayHost" />
     <controls:OverlayMenuPanel x:Name="ContentCardMenu" />

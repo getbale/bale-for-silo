@@ -1,6 +1,5 @@
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using Windows.UI.Xaml;
 
 namespace Bale.Xbox;
 
@@ -9,13 +8,17 @@ public sealed partial class ShellPage
     private CancellationTokenSource? _requestsProbe;
 
     /// <summary>
-    /// Back in the foreground (Android 98d077170, as the Apple apps on every foreground): re-check the requests
+    /// Back in the foreground: a Rust bar that failed to open tries again. And (Android 98d077170, as the Apple apps on
+    /// every foreground) re-check the requests
     /// capability, so requests an admin turned off while Bale was in the background disappear without a restart.
     /// Only while signed in with a shell; the first launch has none yet and probes when the shell opens.
     /// </summary>
     internal static void OnForeground()
     {
-        if (Current is { } shell && Session.Client is not null) _ = shell.RefreshRequestsCapabilityAsync();
+        if (Current is not { } shell) return;
+        // A Rust bar that failed to open tries again on resume.
+        shell.RetryRustBar();
+        if (Session.Client is not null) _ = shell.RefreshRequestsCapabilityAsync();
     }
 
     /// <summary>TvMainShell.kt / RequestsFeatureStore.kt: profile-menu entry, hidden until positively enabled.</summary>
@@ -27,22 +30,21 @@ public sealed partial class ShellPage
         _requestsProbe?.Dispose();
         if (Session.Client is not { } client)
         {
-            RequestsRow.Visibility = Visibility.Collapsed;
+            ShowRequestsRow(false);
             return;
         }
         var profile = client.ProfileId;
         var cancellation = new CancellationTokenSource();
         _requestsProbe = cancellation;
-        RequestsRow.Visibility = client.Requests.Capability.Enabled ? Visibility.Visible : Visibility.Collapsed;
+        ShowRequestsRow(client.Requests.Capability.Enabled);
         try
         {
             var capability = await client.Requests.RefreshCapabilityAsync(cancellation.Token);
             if (cancellation.IsCancellationRequested || Current != this || !ReferenceEquals(Session.Client, client) || client.ProfileId != profile) return;
             if (client.Requests.LastProbeError is { } error) Log.Error("Requests capability probe", error);
             else Log.Info($"Requests capability: enabled={capability.Enabled}, {client.Requests.LastProbeSummary}");
-            var hadFocus = RequestsRow.FocusState != FocusState.Unfocused;
-            RequestsRow.Visibility = capability.Enabled ? Visibility.Visible : Visibility.Collapsed;
-            if (!capability.Enabled && hadFocus) HistoryRow.Focus(FocusState.Programmatic);
+            // A model focus on a vanished row moves to the row now in its place (the model clamps it).
+            ShowRequestsRow(capability.Enabled);
             // Never eject on an unresolved probe; transient errors preserve the previous answer in Core.
             if (capability.Resolved && !capability.Enabled && ContentFrame.Content is RequestsPage && _rootTabs.Count > 0
 #if DEBUG_SERVER
@@ -73,7 +75,14 @@ public sealed partial class ShellPage
         catch (Exception ex) { Log.Error("Rating sources capability", ex); }
     }
 
-    private void OnRequestsClick(object sender, RoutedEventArgs args)
+    private void ShowRequestsRow(bool shown)
+    {
+        if (_requestsRowShown == shown) return;
+        _requestsRowShown = shown;
+        ProfileRowsChanged();
+    }
+
+    private void OpenRequestsFromMenu()
     {
         if (Session.Client?.Requests.Capability.Enabled != true) return;
         ClosePanels();
@@ -102,17 +111,8 @@ public sealed partial class ShellPage
 
     internal void FocusRequestsAvatar()
     {
-        if (RustShellKeys)
-        {
-            ClosePanels();
-            EnterShell(-1, quiet: true, "requests return");
-            return;
-        }
         ClosePanels();
-        _profileDwellSuppressed = true;
-        _restoringProfileFocus = true;
-        try { AvatarButton.Focus(FocusState.Programmatic); }
-        finally { _restoringProfileFocus = false; }
+        EnterShell(-1, quiet: true, "requests return");
     }
 
     internal void OpenRequestDetail(RequestDetailEntry entry)

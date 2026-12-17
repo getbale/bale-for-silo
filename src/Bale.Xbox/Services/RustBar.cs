@@ -32,6 +32,9 @@ internal sealed unsafe partial class RustBar : IDisposable
 
 #if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
+
+    /// <summary>POST /rust-shell?fail=on: every open fails (as a real failure would), for the bar-down path.</summary>
+    internal static bool FailOpens { get; set; }
 #endif
 
     internal bool IsOpen => _handle != 0;
@@ -52,6 +55,9 @@ internal sealed unsafe partial class RustBar : IDisposable
         try
         {
             if (!(width >= 1 && height >= 1)) return Failed($"bar not opened: host size {width}x{height}");
+#if DEBUG_SERVER
+            if (FailOpens) return Failed("forced by rust-shell?fail=on");
+#endif
             var abi = bale_ui_abi_version();
             if (abi != ExpectedAbi) return Failed($"bale_ui ABI {abi}, expected {ExpectedAbi}");
             Current?.Dispose();
@@ -89,7 +95,7 @@ internal sealed unsafe partial class RustBar : IDisposable
 #if DEBUG_SERVER
         LastOpenFailure = why;
 #endif
-        // No XAML bar to switch back to by hand any more: ShellPage falls back to it on its own (FailRustBar).
+        // Once per attempt: ShellPage leaves the bar down and tries again on the next page or app resume (FailRustBar).
         Log.Error("Rust bar", new InvalidOperationException(why));
         return null;
     }

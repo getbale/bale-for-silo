@@ -109,7 +109,8 @@ public class ShowAudiobooksTests
         var code = Read("ShellPage.cs.txt");
         var show = Section(code, "private void ShowRootTabs(", "private async Task RefreshProfileRowAsync(");
         Assert.Contains("LibraryTabs.Visible(", show);
-        Assert.Contains("Tabs.ItemsSource = _tabs.ToList();", show);
+        // The Rust bar and the shell model take the new tabs.
+        Assert.Contains("UpdateTopBarFocus();", show);
         var navigated = Section(code, "protected override async void OnNavigatedTo(", "private void ShowRootTabs(");
         // TvMainShell.kt re-reads the setting on each route change: Back from Settings applies a switch made there.
         var back = Section(navigated, "if (_settingsReturnHome)", "return;");

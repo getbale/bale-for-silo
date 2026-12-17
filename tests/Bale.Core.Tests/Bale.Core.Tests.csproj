@@ -130,6 +130,8 @@
     <Compile Include="../../src/Bale.Xbox/Services/ClosedCaptions.cs" Link="ClosedCaptions.cs" />
     <None Include="../../src/Bale.Xbox/Services/ClosedCaptions.cs" Link="ClosedCaptions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../native/bale-gpu/src/lib.rs" Link="bale_gpu_lib.rs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The shell menus' open and close motion, for TopMenuDropdownWiringTests. -->
+    <None Include="../../native/bale-ui/src/win/pieces.rs" Link="bale_ui_pieces.rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every src file named for debugging, for DebugSourceGuardTests (wholly inside #if DEBUG_SERVER). -->
     <None Include="../../src/**/*Debug*.cs" Exclude="../../src/**/obj/**;../../src/**/bin/**" LinkBase="debug-guard-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <!-- Every native source, for BaleGpuDebugExportTests (the debug-server feature gates against CI's export lists). -->

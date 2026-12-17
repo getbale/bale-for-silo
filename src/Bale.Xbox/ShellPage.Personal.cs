@@ -2,8 +2,6 @@ using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
@@ -36,10 +34,8 @@ public sealed partial class ShellPage
             "history" => new HistoryCatalogSource(),
             _ => throw new ArgumentException("Unknown personal list.", nameof(kind)),
         };
-        shell._personalReturnToProfile = IsWithin(FocusManager.GetFocusedElement() as DependencyObject, shell.ProfilePanel);
-#if DEBUG_SERVER
-        shell._personalReturnToProfile |= shell.ShellProfileActivating;
-#endif
+        // A profile-menu row returns to the avatar (as the menu's own focus did).
+        shell._personalReturnToProfile = shell.ShellProfileActivating;
         shell.ClosePanels();
         shell.Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
     }

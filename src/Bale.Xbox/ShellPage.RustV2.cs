@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
+using Bale.Xbox.Controls;
 using Bale.Xbox.Views;
 using Windows.Foundation;
 using Windows.Graphics.Display;
@@ -9,46 +10,39 @@ using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
-using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox;
 
 /// <summary>
 /// The shell's top bar, drawn by native/bale-ui: the wordmark, tabs (pills, icons, the focused tab's label and cursor,
-/// the current tab's mark) and avatar in a host inside TopBar, so the bar's own visibility and fades apply. The XAML
-/// wordmark, tabs and avatar stay laid out and invisible: the Rust bar reads its places from them, and they are the
-/// fallback when the Rust bar fails to open (<see cref="FailRustBar"/>). Each UpdateTopBarFocus sends the tabs'
-/// states (TopBarTabState, the same rule as XAML) and Rust animates the change: nothing is sent or drawn per frame.
+/// the current tab's mark) and avatar in a host inside TopBar, so the bar's own visibility and fades apply. Every place
+/// comes from the layout tokens and the text measured at the tokens' styles; every label from the tabs and the profile.
+/// Each UpdateTopBarFocus sends the tabs' states (TopBarTabState) and Rust animates the change: nothing is sent or drawn
+/// per frame. When the bar fails to open there is no bar (the log and `rust-shell` stats say why) and the next page or
+/// app resume tries again (<see cref="RetryRustBar"/>); meanwhile Back still navigates and Up from a page does nothing.
 /// </summary>
 public sealed partial class ShellPage
 {
     private Border? _rustBarHost;
     private RustBar? _rustBar;
     private readonly Dictionary<string, double> _rustLabelWidths = new(StringComparer.Ordinal);
+    private (double Width, double Height, double Spacing)? _rustWordmark;
 
     /// <summary>
-    /// Set once the Rust bar fails to open in this run: the hidden XAML bar and menus are shown and keyed instead, as the
-    /// old `rust-shell off` did. A stopgap while the XAML tree exists; step 4b-2 deletes it with the XAML bar and retries
-    /// the Rust bar on the next show instead.
+    /// False after the Rust bar failed to open: SyncRustBar doesn't try again on every focus move or layout pass, only
+    /// once <see cref="RetryRustBar"/> (the next page, the shell shown again, the app resumed) allows one more attempt.
     /// </summary>
-    private static bool s_rustBarFailed;
+    private bool _rustBarMayOpen = true;
 
-    /// <summary>Whether the XAML bar replaced a Rust bar that failed to open (`rust-shell` stats).</summary>
-    internal static bool RustBarFailed => s_rustBarFailed;
-
-    private static bool RustShellOn => !s_rustBarFailed;
+    /// <summary>Whether the last attempt to open a shell's Rust bar failed and no bar is up (`rust-shell` stats).</summary>
+    internal static bool RustBarDown { get; private set; }
 
     private static float RustBarScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    /// <summary>UpdateTopBarFocus' last step: the Rust bar opened (or the XAML fallback kept) and sent the states now.</summary>
+    /// <summary>UpdateTopBarFocus' last step: the Rust bar opened (or, after a failure, left down) and sent the states now.</summary>
     private void SyncRustBar()
     {
-        if (!RustShellOn)
-        {
-            CloseRustBar();
-            return;
-        }
         if (TopBar.ActualWidth < 1 || TopBar.ActualHeight < 1 || _tabs.Count == 0) return;
         if (_rustBar is not { IsOpen: true })
         {
@@ -56,12 +50,10 @@ public sealed partial class ShellPage
             {
                 _rustBarHost = new Border { IsHitTestVisible = false };
                 _rustBarHost.SizeChanged += (_, e) => _rustBar?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, RustBarScale);
-                // Under the XAML avatar, over nothing else of the bar's.
                 TopBar.Children.Insert(0, _rustBarHost);
-                Grid.SetColumnSpan(_rustBarHost, Math.Max(1, TopBar.ColumnDefinitions.Count));
-                return; // Laid out on the next pass; UpdateTopBarFocus comes again with focus changes and LayoutUpdated.
+                return; // Laid out on the next pass; UpdateTopBarFocus comes again with focus changes and TopBar's SizeChanged.
             }
-            if (_rustBarHost.ActualWidth < 1) return;
+            if (_rustBarHost.ActualWidth < 1 || !_rustBarMayOpen) return;
             var compositor = Window.Current.Compositor;
             var container = compositor.CreateContainerVisual();
             _rustBar = RustBar.Open(compositor, container, (float)_rustBarHost.ActualWidth, (float)_rustBarHost.ActualHeight, RustBarScale);
@@ -70,80 +62,89 @@ public sealed partial class ShellPage
                 FailRustBar();
                 return;
             }
+            RustBarDown = false;
             ElementCompositionPreview.SetElementChildVisual(_rustBarHost, container);
+            Log.Info("Rust bar open");
         }
-        SetXamlBarShown(false);
         EnsureRustKeys();
         _rustBar.Set(RustBarJson(_rustBarHost!));
         // The tabs' widths follow focus: an open menu follows its tab.
-        RepositionTopBarMenu();
+        QueueRustPieces();
 #if DEBUG_SERVER
-        var focusedTab = ShellBarFocus() is { Tab: { } shellTab }
-            ? _tabs.FindIndex(t => t.Destination == shellTab)
-            : _tabs.FindIndex(t => ButtonFor(t) is { } b && b.FocusState != FocusState.Unfocused);
-        var focused = FocusManager.GetFocusedElement() as DependencyObject;
-        var expanded = _tabs.FindIndex(t => ResolveTopBarTab(t, focused).State.Expanded);
-        var outlined = expanded >= 0 && ResolveTopBarTab(_tabs[expanded], focused).Cursor;
+        var focusedTab = ShellBarFocus() is { Tab: { } shellTab } ? _tabs.FindIndex(t => t.Destination == shellTab) : -1;
+        var expanded = _tabs.FindIndex(t => ResolveTopBarTab(t).State.Expanded);
+        var outlined = expanded >= 0 && ResolveTopBarTab(_tabs[expanded]).Cursor;
         _rustBar.Tabs = $"{_tabs.Count}, focused {(focusedTab < 0 ? "none" : $"{focusedTab} {_tabs[focusedTab].Title}")}"
             + $", expanded {(expanded < 0 ? "none" : $"{expanded} {_tabs[expanded].Title} ({(outlined ? "outlined" : "no outline")})")}";
 #endif
     }
 
     /// <summary>
-    /// The Rust bar didn't open (RustBar.Open logged why as an error): the XAML bar, its menus and XAML focus take over
-    /// for the rest of the run. Removed in step 4b-2 with the XAML bar.
+    /// The Rust bar didn't open (RustBar.Open logged why as an error, once for this attempt): no bar, no menus, no shell
+    /// keys until the next attempt. Focus that was on the bar goes to the page.
     /// </summary>
     private void FailRustBar()
     {
-        s_rustBarFailed = true;
-        Log.Info("Rust bar failed to open: showing the XAML bar and menus");
-        var hadFocus = _shellHost is { FocusState: not FocusState.Unfocused };
+        RustBarDown = true;
+        _rustBarMayOpen = false;
+        Log.Info("Rust bar down: the next page or app resume tries again");
+        var hadFocus = ShellHasFocus;
+        ClosePanels();
         CloseRustBar();
-        CloseRustMenu();
-        CloseRustPieces();
+        if (hadFocus) FocusShellContent();
+    }
+
+    /// <summary>The next page, the shell shown again or the app resumed: a bar that failed to open may try once more.</summary>
+    internal void RetryRustBar()
+    {
+        if (_rustBarMayOpen || _rustBar is { IsOpen: true }) return;
+        _rustBarMayOpen = true;
         UpdateTopBarFocus();
-        if (hadFocus) FocusSelectedTab();
     }
 
     private void CloseRustBar()
     {
         CloseRustKeys();
-        if (_rustBar is null && _rustBarHost is null) return;
-        _rustBar?.Dispose();
+        CloseRustMenu();
+        CloseRustPieces();
+        if (_rustBar is null) return;
+        _rustBar.Dispose();
         _rustBar = null;
         if (_rustBarHost is not null) ElementCompositionPreview.SetElementChildVisual(_rustBarHost, null);
-        SetXamlBarShown(true);
     }
 
-    /// <summary>Where a tab's menu hangs while the Rust bar draws: the tab's centre as the Rust bar lays it out, in Root's
-    /// epx (its slot spans TopBar). Null without the Rust bar.</summary>
-    private double? RustTabCenter(Control tab)
+#if DEBUG_SERVER
+    /// <summary>POST /rust-shell?fail=on: the open bar closes as if it had failed (RustBar.FailOpens makes the next opens
+    /// fail too).</summary>
+    internal void DebugFailRustBar()
     {
-        if (!RustShellOn || _rustBar is not { IsOpen: true } bar || _rustBarHost is null) return null;
-        var index = tab.DataContext is TabView view ? _tabs.IndexOf(view) : -1;
-        if (bar.TabCenter(index) is not { } center) return null;
+        if (_rustBar is not { IsOpen: true }) return;
+        Log.Error("Rust bar", new InvalidOperationException("closed by rust-shell?fail=on"));
+        FailRustBar();
+    }
+#endif
+
+    /// <summary>Where a tab's menu hangs: the tab's centre as the Rust bar lays it out, in Root's epx (its slot spans
+    /// TopBar). Null without the Rust bar.</summary>
+    private double? RustTabCenter(TabView tab)
+    {
+        if (_rustBar is not { IsOpen: true } bar || _rustBarHost is null) return null;
+        if (bar.TabCenter(_tabs.IndexOf(tab)) is not { } center) return null;
         return _rustBarHost.TransformToVisual(Root).TransformPoint(new Point(center, 0)).X;
     }
 
     /// <summary>
     /// Where a toast goes in the shell's top bar (ui-components B.3 item 6), in window epx: the avatar and the leftmost x
-    /// the toast may reach (the tab group's right edge at its widest), as the Rust bar lays them out; the XAML bar's own
-    /// elements while the Rust bar is off. Null while the bar or the avatar is hidden.
+    /// the toast may reach (the tab group's right edge at its widest), as the Rust bar lays them out. Null while the bar
+    /// is hidden or down.
     /// </summary>
     internal (Rect Control, double Limit)? ToastRoom()
     {
-        if (TopBar.Visibility != Visibility.Visible || TopBar.ActualHeight <= 0
-            || AvatarButton.Visibility != Visibility.Visible) return null;
-        if (_rustBar is { IsOpen: true } bar && _rustBarHost is not null && bar.ToastRoom() is { } room)
-        {
-            var toWindow = _rustBarHost.TransformToVisual(null);
-            var control = toWindow.TransformBounds(room.Control);
-            return (control, toWindow.TransformPoint(new Point(room.Limit, 0)).X);
-        }
-        if (AvatarButton.ActualWidth <= 0) return null;
-        var avatar = AvatarButton.TransformToVisual(null).TransformBounds(new Rect(0, 0, AvatarButton.ActualWidth, AvatarButton.ActualHeight));
-        var tabs = Tabs.TransformToVisual(null).TransformBounds(new Rect(0, 0, Tabs.ActualWidth, Tabs.ActualHeight));
-        return (avatar, tabs.Right);
+        if (TopBar.Visibility != Visibility.Visible || TopBar.ActualHeight <= 0) return null;
+        if (_rustBar is not { IsOpen: true } bar || _rustBarHost is null || bar.ToastRoom() is not { } room) return null;
+        var toWindow = _rustBarHost.TransformToVisual(null);
+        var control = toWindow.TransformBounds(room.Control);
+        return (control, toWindow.TransformPoint(new Point(room.Limit, 0)).X);
     }
 
     /// <summary>The profile picture's file for the Rust bar and menu (null: the initial), set by ShowProfileHeader.</summary>
@@ -160,20 +161,10 @@ public sealed partial class ShellPage
             else file = await Artwork.CachedFileAsync(avatar);
             if (_rustAvatarFile == file) return;
             _rustAvatarFile = file;
-            if (RustShellOn)
-            {
-                SyncRustBar();
-                SyncRustMenu();
-            }
+            SyncRustBar();
+            SyncRustMenu();
         }
         catch (Exception ex) { Log.Error("Rust avatar picture", ex); }
-    }
-
-    private void SetXamlBarShown(bool shown)
-    {
-        AvatarButton.Opacity = shown ? 1 : 0;
-        if (Wordmark.Parent is UIElement wordmark) wordmark.Opacity = shown ? 1 : 0;
-        Tabs.Opacity = shown ? 1 : 0;
     }
 
     private static string RustIcon(TopBarTab destination) => destination switch
@@ -200,10 +191,22 @@ public sealed partial class ShellPage
 
     private static uint Rgb(uint argb) => argb & 0xFFFFFF;
 
+    /// <summary>The wordmark's box and tracking at its style (TopBarChrome.StyleWordmark), measured once.</summary>
+    private (double Width, double Height, double Spacing) RustWordmark()
+    {
+        if (_rustWordmark is { } known) return known;
+        var text = new TextBlock { Text = TopBarChrome.WordmarkText };
+        TopBarChrome.StyleWordmark(text);
+        text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        (double Width, double Height, double Spacing) measured =
+            (text.DesiredSize.Width, text.DesiredSize.Height, text.CharacterSpacing / 1000.0 * text.FontSize);
+        if (measured.Height >= 1) _rustWordmark = measured;
+        return measured;
+    }
+
     private string RustBarJson(UIElement host)
     {
         var tokens = LayoutV2.Tokens;
-        var focused = FocusManager.GetFocusedElement() as DependencyObject;
         var probe = new TextBlock { Text = "Ag", FontFamily = LayoutV2.Inter, FontSize = tokens.Body.Size };
         probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var labelLine = probe.DesiredSize.Height;
@@ -212,22 +215,23 @@ public sealed partial class ShellPage
         {
             json.WriteStartObject();
             json.WriteStartObject("wordmark");
-            var mark = Wordmark.TransformToVisual(host).TransformBounds(new Rect(0, 0, Wordmark.ActualWidth, Wordmark.ActualHeight));
+            // At the bar's left end, centred in its height (ui-components B.4 Top bar).
+            var size = host.RenderSize;
+            var (markWidth, markHeight, spacing) = RustWordmark();
             json.WriteStartArray("rect");
-            foreach (var v in new[] { mark.X, mark.Y, mark.Width, mark.Height }) json.WriteNumberValue(Math.Round(v, 2));
+            foreach (var v in new[] { 0, (size.Height - markHeight) / 2, markWidth, markHeight }) json.WriteNumberValue(Math.Round(v, 2));
             json.WriteEndArray();
-            json.WriteString("text", Wordmark.Text);
-            json.WriteNumber("size", Wordmark.FontSize);
-            json.WriteNumber("line", Math.Round(Wordmark.ActualHeight, 2));
-            json.WriteNumber("spacing", Math.Round(Wordmark.CharacterSpacing / 1000.0 * Wordmark.FontSize, 3));
+            json.WriteString("text", TopBarChrome.WordmarkText);
+            json.WriteNumber("size", tokens.Body.Size);
+            json.WriteNumber("line", Math.Round(markHeight, 2));
+            json.WriteNumber("spacing", Math.Round(spacing, 3));
             json.WriteNumber("color", LayoutColors.TopBarWordmark);
             json.WriteEndObject();
 
             json.WriteStartObject("style");
-            var bar = TopBar.TransformToVisual(host).TransformBounds(new Rect(0, 0, TopBar.ActualWidth, TopBar.ActualHeight));
-            // Tabs is centred in TopBar, vertically and across.
-            json.WriteNumber("center", Math.Round(bar.X + bar.Width / 2, 2));
-            json.WriteNumber("top", Math.Round(bar.Y + (bar.Height - tokens.TopBarHeight) / 2, 2));
+            // The tab group is centred in the bar (the host spans it), vertically and across.
+            json.WriteNumber("center", Math.Round(size.Width / 2, 2));
+            json.WriteNumber("top", Math.Round((size.Height - tokens.TopBarHeight) / 2, 2));
             json.WriteNumber("height", tokens.TopBarHeight);
             json.WriteNumber("gap", tokens.GapSmall);
             json.WriteNumber("icon", tokens.TopBarIconSize);
@@ -241,7 +245,7 @@ public sealed partial class ShellPage
             json.WriteNumber("pill_color", LayoutColors.TopBarPill);
             json.WriteNumber("cursor_color", LayoutColors.TopBarCursor);
             json.WriteNumber("cursor_width", tokens.TopBarCursor);
-            var accent = _topBarMark.Color;
+            var accent = _topBarMark;
             json.WriteNumber("mark_color", (uint)accent.A << 24 | (uint)accent.R << 16 | (uint)accent.G << 8 | accent.B);
             json.WriteNumber("mark_height", tokens.TopBarMarkHeight);
             json.WriteNumber("fade_ms", LayoutTokens.TopBarFadeMilliseconds);
@@ -257,13 +261,13 @@ public sealed partial class ShellPage
                 json.WriteNumberValue(v);
             json.WriteEndArray();
 
-            // SkylineAvatarStyle at the bar's right end, as TopBar right-aligns it.
+            // The avatar at the bar's right end, a circle the bar's height.
             var side = tokens.TopBarHeight;
             json.WriteStartObject("avatar");
             json.WriteStartArray("rect");
-            foreach (var v in new[] { host.RenderSize.Width - side, (host.RenderSize.Height - side) / 2, side, side }) json.WriteNumberValue(Math.Round(v, 2));
+            foreach (var v in new[] { size.Width - side, (size.Height - side) / 2, side, side }) json.WriteNumberValue(Math.Round(v, 2));
             json.WriteEndArray();
-            json.WriteString("initial", AvatarInitial.Text);
+            json.WriteString("initial", _profileInitial);
             json.WriteNumber("size", tokens.Body.Size);
             json.WriteNumber("initial_color", 0xFFEDEDEDu);
             json.WriteNumber("fill", 0x2EFFFFFFu);
@@ -277,7 +281,7 @@ public sealed partial class ShellPage
             foreach (var item in _tabs)
             {
                 var label = RustLabelWidth(item.Title);
-                var (state, cursor) = ResolveTopBarTab(item, focused);
+                var (state, cursor) = ResolveTopBarTab(item);
                 json.WriteStartObject();
                 json.WriteString("icon", RustIcon(item.Destination));
                 json.WriteString("title", item.Title);

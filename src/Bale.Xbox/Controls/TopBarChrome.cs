@@ -11,13 +11,17 @@ using Windows.UI.Xaml.Media.Animation;
 
 namespace Bale.Xbox.Controls;
 
+/// <summary>
+/// A top-bar style tab drawn in XAML (BackBar's Back; its width motion also serves Detail's season tabs): the pill, the
+/// icon, the label revealed when focused and the focus outline. The shell's own bar is drawn by native/bale-ui. Also the
+/// wordmark's style, shared by BackBar and the shell's Rust bar.
+/// </summary>
 internal class TopBarChrome
 {
     private readonly LayoutTokens _tokens = LayoutV2.Tokens;
     private readonly ButtonBase _tab;
     private readonly Border _fill;
     private readonly Border _cursor;
-    private readonly Border _mark;
     private readonly Viewbox _icon;
     private readonly TextBlock _label;
     private readonly RectangleGeometry _labelClip = new();
@@ -28,7 +32,7 @@ internal class TopBarChrome
     private Storyboard? _fade;
     private Storyboard? _focusMotion;
 
-    internal TopBarChrome(ButtonBase tab, string title, string path, Brush? mark = null)
+    internal TopBarChrome(ButtonBase tab, string title, string path)
     {
         _tab = tab;
         tab.Height = _tokens.TopBarHeight;
@@ -67,14 +71,7 @@ internal class TopBarChrome
         // Lifted like every button label, so the letters look centred (ui-spec B.4 Top bar).
         Canvas.SetTop(_label, (_tokens.TopBarHeight - _labelHeight - _tokens.ButtonLabelMarginBottom) / 2);
 
-        _mark = new Border
-        {
-            Background = mark,
-            Height = _tokens.TopBarMarkHeight,
-            CornerRadius = new CornerRadius(_tokens.TopBarMarkHeight / 2),
-        };
         var ink = new Canvas { Children = { _icon, _label } };
-        if (mark is not null) ink.Children.Add(_mark);
         ink.SizeChanged += (_, args) =>
         {
             // Reveal the label with the pill, keeping its full advance for the mark and expansion.
@@ -88,7 +85,6 @@ internal class TopBarChrome
     /// focus, TB-8).</summary>
     public void Update(TopBarTabState state, bool animate, bool cursor = true)
     {
-        if (_tab is ToggleButton toggle) toggle.IsChecked = state.Current;
         if (_cursorShown != cursor)
         {
             _cursorShown = cursor;
@@ -107,7 +103,6 @@ internal class TopBarChrome
             if (previous.Expanded != state.Expanded)
                 MoveFocus(state, animate);
         }
-        _mark.Visibility = state.Current ? Visibility.Visible : Visibility.Collapsed;
         _state = state;
     }
 
@@ -132,10 +127,6 @@ internal class TopBarChrome
         _tab.Width = TopBarLayout.Width(_tokens, state.Expanded, _labelWidth);
         _label.Opacity = state.Expanded ? 1 : 0;
         _cursor.Opacity = CursorOpacity(state);
-        var mark = TopBarLayout.Mark(_tokens, state.Expanded, _labelWidth);
-        Canvas.SetLeft(_mark, mark.X);
-        Canvas.SetTop(_mark, mark.Y);
-        _mark.Width = mark.Width;
     }
 
     private void MoveFocus(TopBarTabState state, bool animate)
@@ -144,14 +135,10 @@ internal class TopBarChrome
         // edges together. The label's clip tracks the actual canvas width at each layout pass.
         var motion = new Storyboard { FillBehavior = FillBehavior.Stop };
         const int duration = TopBarLayout.FocusMilliseconds;
-        var mark = TopBarLayout.Mark(_tokens, state.Expanded, _labelWidth);
         double opacity = state.Expanded ? 1 : 0;
         AddMotion(motion, _tab, "Width", _tab.Width, TopBarLayout.Width(_tokens, state.Expanded, _labelWidth), duration, dependent: true);
         AddMotion(motion, _cursor, "Opacity", _cursor.Opacity, CursorOpacity(state), duration);
         AddMotion(motion, _label, "Opacity", _label.Opacity, opacity, duration);
-        AddMotion(motion, _mark, "Width", _mark.Width, mark.Width, duration, dependent: true);
-        AddMotion(motion, _mark, "(Canvas.Left)", Canvas.GetLeft(_mark), mark.X, duration, dependent: true);
-        AddMotion(motion, _mark, "(Canvas.Top)", Canvas.GetTop(_mark), mark.Y, duration, dependent: true);
         _focusMotion?.Stop();
         ApplyFocus(state);
         _focusMotion = Start(motion, animate);
@@ -187,7 +174,11 @@ internal class TopBarChrome
     /// <summary>The tab at its widest (focused, label shown), in epx: what a toast beside it must leave room for.</summary>
     internal double ExpandedWidth => TopBarLayout.Width(_tokens, true, _labelWidth);
 
-    internal static void ConfigureWordmark(TextBlock wordmark, Border shadow)
+    /// <summary>The wordmark's text (ui-components B.4 Top bar).</summary>
+    internal const string WordmarkText = "BALE";
+
+    /// <summary>The wordmark's text style: Inter bold at the body size, 2u of tracking.</summary>
+    internal static void StyleWordmark(TextBlock wordmark)
     {
         var tokens = LayoutV2.Tokens;
         wordmark.FontFamily = LayoutV2.Inter;
@@ -196,6 +187,12 @@ internal class TopBarChrome
         wordmark.Foreground = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.TopBarWordmark));
         // The render uses 2u of tracking. XAML measures this as thousandths of an em.
         wordmark.CharacterSpacing = (int)Math.Round(1000 * (tokens.GapSmall / 2) / wordmark.FontSize);
+    }
+
+    internal static void ConfigureWordmark(TextBlock wordmark, Border shadow)
+    {
+        var tokens = LayoutV2.Tokens;
+        StyleWordmark(wordmark);
         UiShadow.Attach(shadow, wordmark, new UiShadow.Settings(
             LayoutV2.FromArgb(LayoutColors.TopBarWordmarkShadow), (float)LayoutColors.TopBarWordmarkShadowOpacity,
             (float)tokens.TopBarWordmarkShadowBlur, OffsetY: 0));

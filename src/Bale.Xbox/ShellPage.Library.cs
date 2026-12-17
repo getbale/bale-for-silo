@@ -9,35 +9,44 @@ using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
-/// <summary>TVCascadeSelector.swift: single-library sections or libraries with an anchored section flyout.</summary>
+/// <summary>
+/// TVCascadeSelector.swift: single-library sections or libraries with an anchored section flyout. The menu is data: the
+/// libraries, sections and headers here, drawn by native/bale-ui (ShellPage.RustPieces.cs) and keyed by the shell model.
+/// </summary>
 public sealed partial class ShellPage
 {
     // SiloTheme.swift:274: the flyout follows the highlighted library once focus rests.
     private readonly DispatcherTimer _cascadeFollow = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private UserLibrary? _cascadeLibrary;
-    private Control? _cascadeAnchor;
-    private Control? _cascadeDismissTarget;
+    /// <summary>The library row the sections column hangs from (−1: none, or a single library).</summary>
+    private int _cascadeAnchor = -1;
     private IReadOnlyList<LibrarySection> _cascadeSections = [];
+    private IReadOnlyList<LibraryChoiceView> _cascadeLibraries = [];
+    private bool _cascadeSingle;
+    private string _cascadeHeader = string.Empty;
+    private string _cascadeSectionHeader = string.Empty;
     private HashSet<string>? _librariesWithCollections;
     private CancellationTokenSource? _collectionProbe;
 
+    // The menus' columns and where they hang under the bar, as native/bale-ui's cascade.rs lays them out (LIBRARY_WIDTH,
+    // SECTION_WIDTH, COLUMN_GAP; the top 66 under the bar): CascadePlacement clamps the whole cascade with them.
+    private const double CascadeLibraryWidth = 230;
+    private const double CascadeSectionWidth = 150;
+    private const double CascadeColumnGap = 9;
+    private const double CascadeTop = 66;
+    private const double ForYouMenuWidth = 230;
+
     private void InitializeLibraryCascade()
     {
-        LibraryPanel.PreviewKeyDown += OnLibraryCascadeKeyDown;
-        LibrarySectionPanel.PreviewKeyDown += OnLibraryCascadeKeyDown;
         _cascadeFollow.Tick += (_, _) =>
         {
             _cascadeFollow.Stop();
-            if (ShellLibraryRow() is { } shellRow)
+            if (ShellLibraryRow() is { } row)
             {
-                AnchorLibraryFlyout(shellRow);
-                SyncShellRows();
-                return;
-            }
-            if (FocusManager.GetFocusedElement() is Control row && IsWithin(row, LibraryRows))
                 AnchorLibraryFlyout(row);
+                SyncShellRows();
+            }
         };
-        LibraryListScroller.ViewChanged += (_, _) => AlignLibraryFlyout();
     }
 
     private async Task ProbeLibraryCollectionsAsync()
@@ -73,23 +82,12 @@ public sealed partial class ShellPage
 
     private void UpdateLibrarySections()
     {
-        if (_panelTab?.DataContext is not TabView { LibraryTab: { } tab } || _cascadeLibrary is null) return;
+        if (_panelTab is not { LibraryTab: { } tab } || _cascadeLibrary is null) return;
         // components/TvCascadeSelector.kt recomputes on BOTH anchor changes and probe completion.
         var sections = LibrarySections.For(tab.Type, _librariesWithCollections?.Contains(_cascadeLibrary.Id!));
         if (_cascadeSections.SequenceEqual(sections)) return;
-        var focused = FocusManager.GetFocusedElement() as FrameworkElement;
-        var list = SingleLibrarySections.Visibility == Visibility.Visible ? SingleLibrarySections : LibrarySectionRows;
-        var restore = IsWithin(focused, list) ? focused?.DataContext as LibrarySectionChoiceView : null;
         _cascadeSections = sections;
-        list.ItemsSource = sections.Select(section => new LibrarySectionChoiceView(section)).ToList();
         QueueRustPieces();
-        if (restore is not null)
-        {
-            var target = sections.Contains(restore.Section) ? restore.Section : LibrarySection.Recommended;
-            var anchor = _panelTab;
-            FocusRetry.Until(list, () => !_libraryMenu.IsOpen || !ReferenceEquals(_panelTab, anchor) || CascadeButtons(list)
-                .FirstOrDefault(button => button.DataContext is LibrarySectionChoiceView choice && choice.Section == target)?.Focus(FocusState.Programmatic) == true);
-        }
     }
 
     private void OpenLibraryCollections(UserLibrary library, LibraryTab tab)
@@ -118,28 +116,20 @@ public sealed partial class ShellPage
         _ => null,
     };
 
-    private void OpenLibraryCascade(Control tabButton)
+    private void OpenLibraryCascade(TabView view)
     {
-        if (tabButton.DataContext is not TabView { LibraryTab: { } tab }) return;
-        var switchingLibraryTabs = _libraryMenu.IsOpen;
+        if (view.LibraryTab is not { } tab) return;
         ClosePanels();
-        _panelTab = tabButton;
+        _panelTab = view;
         var current = ScopeFor(tab);
         _cascadeLibrary = current;
         _cascadeSections = [];
-        var single = tab.Libraries.Count == 1;
-        LibraryListScroller.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
-        SingleLibrarySections.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
-        LibrarySectionPanel.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
-        if (!single)
-        {
-            LibraryRows.ItemsSource = tab.Libraries.Select(library => new LibraryChoiceView(
-                library.Id!, library.Name ?? string.Empty, library.Id == current.Id, tab.Type,
-                string.Equals(library.Type?.Trim(), "mixed", StringComparison.OrdinalIgnoreCase))).ToList();
-            LibrarySectionHeader.Text = (current.Name ?? tab.Title).ToUpperInvariant();
-        }
-
-        LibraryPanelHeader.Text = single ? (current.Name ?? tab.Title).ToUpperInvariant() : tab.Type switch
+        _cascadeSingle = tab.Libraries.Count == 1;
+        _cascadeLibraries = _cascadeSingle ? [] : tab.Libraries.Select(library => new LibraryChoiceView(
+            library.Id!, library.Name ?? string.Empty, library.Id == current.Id, tab.Type,
+            string.Equals(library.Type?.Trim(), "mixed", StringComparison.OrdinalIgnoreCase))).ToList();
+        _cascadeSectionHeader = _cascadeSingle ? string.Empty : (current.Name ?? tab.Title).ToUpperInvariant();
+        _cascadeHeader = _cascadeSingle ? (current.Name ?? tab.Title).ToUpperInvariant() : tab.Type switch
         {
             LibraryTabType.Movies => "MOVIE LIBRARIES",
             LibraryTabType.Series => "SERIES LIBRARIES",
@@ -147,115 +137,61 @@ public sealed partial class ShellPage
             _ => "MUSIC LIBRARIES",
         };
         UpdateLibrarySections();
-        var level2Left = LibraryPanel.Width + 9;
-        var cascadeWidth = level2Left + LibrarySectionPanel.Width;
-        LibraryMenu.Width = single ? LibraryPanel.Width : cascadeWidth;
-        LibrarySectionPanel.Margin = new Thickness(level2Left, 0, 0, 0);
-        var (left, centerX) = CascadePlacement(tabButton, cascadeWidth);
-        LibraryMenu.Margin = new Thickness(left, 66, 0, 0);
-        _libraryMenu.Open(centerX, newTab: switchingLibraryTabs);
+        _libraryMenuOpen = true;
         UpdateTopBarFocus();
-        LibraryMenu.UpdateLayout();
-        var target = LibraryCascadeEntryTarget();
-        if (!single && target is not null)
-        {
-            target.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.5 });
-            AnchorLibraryFlyout(target);
-        }
-        tabButton.XYFocusDown = target;
+        // The sections column hangs from the current library (the row the menu enters on).
+        if (!_cascadeSingle && LibraryCascadeEntryRow() is >= 0 and var entry) AnchorLibraryFlyout(entry);
     }
 
     // TVMainTabView.swift:831-882 centers level 1 on the tab and clamps the whole cascade.
-    // Bale uses the 48 epx Xbox title-safe side inset.
-    private (double Left, double CenterX) CascadePlacement(Control tab, double width)
+    // Bale uses the 48 epx Xbox title-safe side inset. The tab's centre is the Rust bar's (its tabs' widths follow focus).
+    private (double Left, double CenterX) CascadePlacement(TabView tab, double width)
     {
         const double safe = 48;
-        var tabCenter =
-            RustTabCenter(tab) ??
-            tab.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(tab.ActualWidth / 2, 0)).X;
-        var left = Math.Clamp(tabCenter - LibraryPanel.Width / 2, safe, Math.Max(safe, Root.ActualWidth - safe - width));
-        return (left, Math.Clamp(tabCenter - left, 0, LibraryPanel.Width));
+        var tabCenter = RustTabCenter(tab) ?? Root.ActualWidth / 2;
+        var left = Math.Clamp(tabCenter - CascadeLibraryWidth / 2, safe, Math.Max(safe, Root.ActualWidth - safe - width));
+        return (left, Math.Clamp(tabCenter - left, 0, CascadeLibraryWidth));
     }
 
-    private void RepositionTopBarMenu()
-    {
-        if (_panelTab is not { } tab) return;
-        if (_libraryMenu.IsOpen)
-        {
-            var (left, centerX) = CascadePlacement(tab, LibraryPanel.Width + 9 + LibrarySectionPanel.Width);
-            var margin = LibraryMenu.Margin;
-            if (margin.Left != left) LibraryMenu.Margin = new Thickness(left, margin.Top, margin.Right, margin.Bottom);
-            _libraryMenu.Open(centerX);
-        }
-        else if (_forYouMenu.IsOpen)
-        {
-            var (left, centerX) = CascadePlacement(tab, ForYouPanel.Width);
-            var margin = ForYouPanel.Margin;
-            if (margin.Left != left) ForYouPanel.Margin = new Thickness(left, margin.Top, margin.Right, margin.Bottom);
-            _forYouMenu.Open(centerX);
-        }
-    }
+    /// <summary>The whole Library menu's width: one column, or both and the gap.</summary>
+    private double CascadeWidth => _cascadeSingle ? CascadeLibraryWidth : CascadeLibraryWidth + CascadeColumnGap + CascadeSectionWidth;
 
-    private Control? LibraryCascadeEntryTarget() => SingleLibrarySections.Visibility == Visibility.Visible
-        ? CascadeButtons(SingleLibrarySections).FirstOrDefault()
-        : CascadeButtons(LibraryRows).FirstOrDefault(button => button.DataContext is LibraryChoiceView { IsCurrent: true });
+    /// <summary>The menu's first column: the sections of a single library, else the libraries.</summary>
+    private int CascadeFirstColumnCount => _cascadeSingle ? _cascadeSections.Count : _cascadeLibraries.Count;
 
-    private void FocusLibraryCascadeEntry()
-    {
-        var tab = _panelTab;
-        FocusRetry.Until(LibraryMenu, () => !CascadeEntryPending(tab) ||
-            LibraryCascadeEntryTarget()?.Focus(FocusState.Programmatic) == true);
-    }
+    /// <summary>The row the Library menu enters on: the single library's first section, else the current library.</summary>
+    private int LibraryCascadeEntryRow() => _cascadeSingle ? 0 : _cascadeLibraries.ToList().FindIndex(library => library.IsCurrent);
 
-    private void OnLibraryChoiceFocus(object sender, RoutedEventArgs e)
+    /// <summary>The sections column follows library row <paramref name="row"/>: its sections and header.</summary>
+    private void AnchorLibraryFlyout(int row)
     {
-        _cascadeFollow.Stop();
-        if (_libraryMenu.IsOpen && !ReferenceEquals(sender, _cascadeAnchor)) _cascadeFollow.Start();
-    }
-
-    private void AnchorLibraryFlyout(Control anchor)
-    {
-        if (!_libraryMenu.IsOpen || anchor.DataContext is not LibraryChoiceView choice ||
-            _panelTab?.DataContext is not TabView { LibraryTab: { } tab }) return;
-        _cascadeAnchor = anchor;
+        if (!_libraryMenuOpen || _cascadeSingle || row < 0 || row >= _cascadeLibraries.Count
+            || _panelTab is not { LibraryTab: { } tab }) return;
+        var choice = _cascadeLibraries[row];
+        _cascadeAnchor = row;
         _cascadeLibrary = tab.Libraries.First(library => library.Id == choice.Id);
-        LibrarySectionHeader.Text = choice.Name.ToUpperInvariant();
+        _cascadeSectionHeader = choice.Name.ToUpperInvariant();
         UpdateLibrarySections();
-        LibraryMenu.UpdateLayout();
-        AlignLibraryFlyout();
         QueueRustPieces();
     }
 
-    private void AlignLibraryFlyout()
+    /// <summary>A section row of the Library menu: the anchored library's Recommended, Browse or Collections.</summary>
+    private void ChooseLibrarySection(LibrarySection section)
     {
-        if (_cascadeAnchor is not { } anchor || CascadeButtons(LibrarySectionRows).FirstOrDefault() is not { } section) return;
-
-        // TVCascadeSelector.swift:203-212 aligns the first section with the anchored library.
-        // Use panel-relative coordinates so the shared opening transform cancels out.
-        var rowCenter = anchor.TransformToVisual(LibraryMenu)
-            .TransformPoint(new Windows.Foundation.Point(0, anchor.ActualHeight / 2)).Y;
-        var firstCenter = section.TransformToVisual(LibrarySectionPanel)
-            .TransformPoint(new Windows.Foundation.Point(0, section.ActualHeight / 2)).Y;
-        var margin = LibrarySectionPanel.Margin;
-        LibrarySectionPanel.Margin = new Thickness(margin.Left, Math.Max(0, rowCenter - firstCenter), 0, 0);
-    }
-
-    private void OnLibrarySectionClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: LibrarySectionChoiceView section } || _cascadeLibrary is not { } library
-            || _panelTab?.DataContext is not TabView { LibraryTab: { } tab } selected || Session.Client is not { } client) return;
+        if (_cascadeLibrary is not { } library || _panelTab is not { LibraryTab: { } tab } selected
+            || Session.Client is not { } client) return;
         var scope = LibraryMediaScope(tab);
         AppSettings.SetLibraryScope(client.ProfileId, tab.Type.ToString(), library.Id!);
         _selected = selected;
         _searchSelected = false;
         UpdateChecked();
         ClosePanels();
-        if (section.Section == LibrarySection.Recommended)
+        if (section == LibrarySection.Recommended)
         {
             ShowContent(LandingPages.Type, new LibraryRecommendedEntry(library.Id!, library.Name ?? tab.Title, scope));
             return;
         }
-        if (section.Section == LibrarySection.Collections)
+        if (section == LibrarySection.Collections)
         {
             // shell/TvMainShell.kt maps the Collections pill to the library's Collections tab.
             OpenLibraryCollections(library, tab);
@@ -277,71 +213,6 @@ public sealed partial class ShellPage
         ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));
     }
 
-    private void OnLibraryCascadeKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        var key = e.Key;
-        if (key is VirtualKey.GamepadMenu or VirtualKey.Application)
-        {
-            e.Handled = true;
-            DismissCascade();
-            return;
-        }
-        var inFlyout = IsWithin(e.OriginalSource as DependencyObject, LibrarySectionPanel);
-        var single = SingleLibrarySections.Visibility == Visibility.Visible;
-        if (key is VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight)
-        {
-            e.Handled = true;
-            if (!single && !inFlyout && FocusManager.GetFocusedElement() is Control row)
-            {
-                EnterLibraryFlyout(row);
-            }
-            return;
-        }
-        if (key is VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft)
-        {
-            e.Handled = true;
-            if (inFlyout) _cascadeAnchor?.Focus(FocusState.Programmatic);
-            return;
-        }
-        var step = key switch
-        {
-            VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp => -1,
-            VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown => 1,
-            _ => 0,
-        };
-        if (step == 0) return;
-        e.Handled = true;
-        var list = inFlyout ? LibrarySectionRows : single ? SingleLibrarySections : LibraryRows;
-        var buttons = CascadeButtons(list).ToList();
-        var focused = FocusManager.GetFocusedElement();
-        var index = buttons.FindIndex(button => ReferenceEquals(button, focused));
-        var target = index + step;
-        if (index < 0) return;
-        if (target < 0) DismissCascade();
-        else if (target >= buttons.Count) DismissCascade(toContent: true);
-        else
-        {
-            buttons[target].Focus(FocusState.Programmatic);
-            buttons[target].StartBringIntoView();
-        }
-    }
-
-    private void EnterLibraryFlyout(Control row)
-    {
-        _cascadeFollow.Stop();
-        AnchorLibraryFlyout(row);
-        var tab = _panelTab;
-        FocusRetry.Until(LibrarySectionRows, () => !_libraryMenu.IsOpen || !ReferenceEquals(tab, _panelTab) ||
-            !ReferenceEquals(row, FocusManager.GetFocusedElement()) ||
-            CascadeButtons(LibrarySectionRows).FirstOrDefault()?.Focus(FocusState.Programmatic) == true);
-    }
-
-    private static IEnumerable<Control> CascadeButtons(ItemsControl list) => list.ItemsPanelRoot?.Children.OfType<FrameworkElement>()
-        .Select(child => child is Control control ? control : FindChild<Control>(child)).OfType<Control>() ?? [];
-
-    private bool CascadeEntryPending(Control? tab) => tab is not null && ReferenceEquals(_panelTab, tab)
-        && ReferenceEquals(FocusManager.GetFocusedElement(), tab);
-
     private void DismissCascade(bool toContent = false)
     {
         FocusAfterCascadeDismiss(_panelTab);
@@ -349,26 +220,17 @@ public sealed partial class ShellPage
         if (toContent) FocusShellContent();
     }
 
-    private void FocusAfterCascadeDismiss(Control? anchor)
+    /// <summary>TvShellFocusState.kt closePanelOntoAnchor: focus back on the menu's tab, quietly (the focus used to close
+    /// a cascade must not dwell it open again, TvTopMenuBar.kt).</summary>
+    private void FocusAfterCascadeDismiss(TabView? anchor)
     {
-        if (RustShellKeys && anchor?.DataContext is TabView anchorTab && AnchorIndex(anchorTab) is >= 0 and var anchorIndex)
-        {
-            EnterShell(anchorIndex, quiet: true, "cascade dismiss");
-            return;
-        }
-        // TvShellFocusState.kt closePanelOntoAnchor: callers focus the anchor *before* collapsing the
-        // panel, or XAML hands focus from the collapsed panel to the first bar control (Home).
-        // TvTopMenuBar.kt: the focus used to close a cascade must not immediately dwell-open it again.
-        if (anchor is { FocusState: FocusState.Unfocused, DataContext: TabView { } tab }
-            && (tab.LibraryTab is not null || tab.Page == "foryou")) _cascadeDismissTarget = anchor;
-        if (anchor?.Focus(FocusState.Programmatic) == false && ReferenceEquals(_cascadeDismissTarget, anchor))
-            _cascadeDismissTarget = null;
+        if (AnchorIndex(anchor) is >= 0 and var index) EnterShell(index, quiet: true, "cascade dismiss");
     }
 
     private void CloseLibraryCascade()
     {
         _cascadeFollow.Stop();
         _cascadeLibrary = null;
-        _cascadeAnchor = null;
+        _cascadeAnchor = -1;
     }
 }
