@@ -13,6 +13,7 @@ namespace Bale.Xbox.Controls;
 internal sealed class RustPageFailure
 {
     private readonly Panel _root;
+    private readonly Control _page;
     private readonly Action _retry;
     private Grid? _panel;
     private Button? _button;
@@ -22,9 +23,12 @@ internal sealed class RustPageFailure
     internal static bool FailOpens { get; set; }
 #endif
 
-    internal RustPageFailure(Panel root, Action retry)
+    /// <param name="page">The page's focus owner: takes focus when the state goes while Retry has it, so focus never falls
+    /// out of the page (to the shell's top bar) while the page reopens.</param>
+    internal RustPageFailure(Panel root, Control page, Action retry)
     {
         _root = root;
+        _page = page;
         _retry = retry;
     }
 
@@ -76,7 +80,11 @@ internal sealed class RustPageFailure
     internal void Hide()
     {
         if (_panel is null) return;
-        if (_button is { } button) button.Click -= OnRetry;
+        if (_button is { } button)
+        {
+            button.Click -= OnRetry;
+            if (button.FocusState != FocusState.Unfocused) _page.Focus(FocusState.Programmatic);
+        }
         _root.Children.Remove(_panel);
         _panel = null;
         _button = null;

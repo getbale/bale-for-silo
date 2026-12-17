@@ -50,7 +50,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     public RustPersonPage()
     {
         InitializeComponent();
-        _failure = new RustPageFailure(Root, () => OnLoaded(this, new RoutedEventArgs()));
+        _failure = new RustPageFailure(Root, Host, () => OnLoaded(this, new RoutedEventArgs()));
         AccentGradient.Attach(Root);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;

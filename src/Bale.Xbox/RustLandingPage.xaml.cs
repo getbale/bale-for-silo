@@ -64,7 +64,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     public RustLandingPage()
     {
         InitializeComponent();
-        _failure = new RustPageFailure(Root, () => OnLoaded(this, new RoutedEventArgs()));
+        _failure = new RustPageFailure(Root, Host, () => OnLoaded(this, new RoutedEventArgs()));
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
         Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);

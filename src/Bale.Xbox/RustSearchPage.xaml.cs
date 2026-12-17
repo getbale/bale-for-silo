@@ -61,7 +61,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     public RustSearchPage()
     {
         InitializeComponent();
-        _failure = new RustPageFailure(Root, () => OnLoaded(this, new RoutedEventArgs()));
+        _failure = new RustPageFailure(Root, Host, () => OnLoaded(this, new RoutedEventArgs()));
         _fields = new RustTextFields(Host);
         AccentGradient.Attach(Root);
         ConfigureField();
