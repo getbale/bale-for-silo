@@ -10,7 +10,7 @@ namespace Bale.Xbox;
 /// <summary>
 /// DetailPage's own panels over the Rust Detail page, as the Rust landing hosts the card menu and the reader: the
 /// synopsis reader (Select on the synopsis), the "…" More popover (ui-pages B.1: on the right content edge, its bottom
-/// level with the buttons; DetailActionPopover places it from its anchor) with Audio, Subtitles, Quality and Edition
+/// level with the buttons; DetailActionPopover places it from its anchor) with Audio, Subtitles, Version and Edition
 /// drilling into PlaybackSelectorMenu, Favorites, Watched and the season's Watched. The picks are DetailPage's
 /// PlaybackSelectionState; Play, Start Over and an episode play with them (LaunchSelection). The panels take XAML
 /// focus while open; closing gives it back to Rust's page, its focus still on "…".
@@ -122,7 +122,7 @@ public sealed partial class RustDetailPage
         [
             (PlaybackSelectorKind.Audio, DetailMoreAction.Audio, "Audio", _playback?.Audio),
             (PlaybackSelectorKind.Subtitles, DetailMoreAction.Subtitles, "Subtitles", _playback?.Subtitles),
-            (PlaybackSelectorKind.Version, DetailMoreAction.Quality, "Quality", _playback?.Version),
+            (PlaybackSelectorKind.Version, DetailMoreAction.Version, "Version", _playback?.Version),
             (PlaybackSelectorKind.Edition, DetailMoreAction.Edition, "Edition", edition),
         ];
         return rows.Where(row => PlaybackFormatting.SelectorIsInteractive(row.Kind, detail, selection))
@@ -135,8 +135,8 @@ public sealed partial class RustDetailPage
         MorePopover.Hide();
         switch (action)
         {
-            case DetailMoreAction.Quality:
-                OpenSelector(PlaybackSelectorKind.Version, "Quality", action);
+            case DetailMoreAction.Version:
+                OpenSelector(PlaybackSelectorKind.Version, "Version", action);
                 return;
             case DetailMoreAction.Audio:
                 OpenSelector(PlaybackSelectorKind.Audio, "Audio", action);

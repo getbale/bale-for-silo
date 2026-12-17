@@ -275,7 +275,7 @@ public sealed partial class DetailPage
         [
             (PlaybackSelectorKind.Audio, DetailMoreAction.Audio, "Audio", _compactPlayback.Audio),
             (PlaybackSelectorKind.Subtitles, DetailMoreAction.Subtitles, "Subtitles", _compactPlayback.Subtitles),
-            (PlaybackSelectorKind.Version, DetailMoreAction.Quality, "Quality", _compactPlayback.Version),
+            (PlaybackSelectorKind.Version, DetailMoreAction.Version, "Version", _compactPlayback.Version),
             (PlaybackSelectorKind.Edition, DetailMoreAction.Edition, "Edition", edition),
         ];
         return rows.Where(row => PlaybackFormatting.SelectorIsInteractive(row.Kind, detail, selection))

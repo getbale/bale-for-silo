@@ -727,12 +727,12 @@ public sealed partial class DetailPage : Page, IBackHandler, IRestoresFocus, IPl
     private void OnMoreActionSelected(Controls.DetailMoreAction action)
     {
         HideMorePopover(restoreFocus: action is not (Controls.DetailMoreAction.GoToSeason or Controls.DetailMoreAction.GoToSeries
-            or Controls.DetailMoreAction.Quality or Controls.DetailMoreAction.Audio
+            or Controls.DetailMoreAction.Version or Controls.DetailMoreAction.Audio
             or Controls.DetailMoreAction.Subtitles or Controls.DetailMoreAction.Edition));
         switch (action)
         {
-            case Controls.DetailMoreAction.Quality:
-                OpenSelectorMenu(PlaybackSelectorKind.Version, MoreButton, "Quality", action);
+            case Controls.DetailMoreAction.Version:
+                OpenSelectorMenu(PlaybackSelectorKind.Version, MoreButton, "Version", action);
                 break;
             case Controls.DetailMoreAction.Audio:
                 OpenSelectorMenu(PlaybackSelectorKind.Audio, MoreButton, "Audio", action);

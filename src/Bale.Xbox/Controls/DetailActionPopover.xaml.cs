@@ -19,7 +19,7 @@ public enum DetailMoreAction
     ToggleSeasonWatched,
     GoToSeason,
     GoToSeries,
-    Quality,
+    Version,
     Audio,
     Subtitles,
     Edition,
