@@ -73,7 +73,13 @@ public sealed partial class ProfileEditorPage
                 {
                     if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
-                _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
+                _rustHost.GotFocus += (_, _) =>
+                {
+                    _rust?.SetFocused(true);
+                    // Back on the host with Rust's focus on Name (Focus events say only moves): typing goes there.
+                    if (_rust is not null && _rustFields is { Active: null } fields && ReferenceEquals(_lastFocus, NameBox))
+                        fields.Focus(fields.Find(NameBox));
+                };
                 _rustHost.LostFocus += (_, _) =>
                 {
                     _rust?.SetFocused(false);
@@ -252,6 +258,12 @@ public sealed partial class ProfileEditorPage
             element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, Queue);
         foreach (var button in new[] { SaveButton, ChangePictureButton })
             button.RegisterPropertyChangedCallback(AutomationProperties.NameProperty, Queue);
+        // The first open can come before layout (RestoreFocus from OnNavigatedTo, Root 0x0) and fails: it is tried
+        // again once the page has a size, not left to whatever watched value happens to change next.
+        Root.SizeChanged += (_, _) =>
+        {
+            if (_rust is null && RustWanted) Queue(Root, FrameworkElement.WidthProperty);
+        };
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
