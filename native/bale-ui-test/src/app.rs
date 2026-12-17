@@ -19,12 +19,11 @@ use windows::ApplicationModel::Core::{
 use windows::ApplicationModel::SuspendingEventArgs;
 use windows::Foundation::{EventHandler, TypedEventHandler};
 use windows::Storage::ApplicationData;
-use windows::System::VirtualKey;
 use windows::UI::Composition::{CompositionTarget, Compositor};
 use windows::UI::Core::{
     AutomationProviderRequestedEventArgs, BackRequestedEventArgs, CoreProcessEventsOption,
-    CoreVirtualKeyStates, CoreWindow, CoreWindowActivationState, KeyEventArgs,
-    SystemNavigationManager, WindowActivatedEventArgs,
+    CoreWindow, CoreWindowActivationState, KeyEventArgs, SystemNavigationManager,
+    WindowActivatedEventArgs,
 };
 use windows::UI::ViewManagement::{
     ApplicationView, ApplicationViewBoundsMode, ApplicationViewScaling,
@@ -48,7 +47,7 @@ thread_local! {
 /// Handles a key: the window's events and the debug server's commands both come here.
 pub fn key(key: i32, repeat: bool) -> bool {
     let started = Instant::now();
-    let changed = match entry::key(key, shift_down(), repeat) {
+    let changed = match entry::key(key, repeat) {
         entry::Key::Taken => return true,
         entry::Key::Edited => home::with("text", HomeView::show_fields).is_some(),
         entry::Key::NotText => {
@@ -65,12 +64,6 @@ pub fn key(key: i32, repeat: bool) -> bool {
         INPUT.with_borrow_mut(|input| input.times.push(ms));
     }
     true
-}
-
-fn shift_down() -> bool {
-    CoreWindow::GetForCurrentThread()
-        .and_then(|window| window.GetKeyState(VirtualKey::Shift))
-        .is_ok_and(|state| state.contains(CoreVirtualKeyStates::Down))
 }
 
 /// UI-thread milliseconds of the keys so far.

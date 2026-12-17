@@ -250,16 +250,24 @@ fn place() -> Result<Value, Failure> {
 }
 
 /// The Search page's fields; of the password, only its length.
-fn search(fields: entry::Fields) -> Value {
-    let covered = fields.occluded;
-    let selection = fields.active.map(|field| &fields.selections[field]);
+fn search(fields: Vec<entry::Shown>) -> Value {
+    let (keyboard, covered) = entry::keyboard();
+    let active = fields.iter().find(|field| field.focused);
+    let text = fields
+        .iter()
+        .find(|field| !field.password)
+        .map(|field| field.text.as_str());
+    let password_length = fields
+        .iter()
+        .find(|field| field.password)
+        .map(|field| field.length);
     json!({
-        "field": fields.active.map(|field| if field == entry::PASSWORD { "password" } else { "search" }),
-        "text": fields.text,
-        "password_length": fields.password_length,
-        "selection": selection.map(|s| [s.start, s.end]),
-        "composition": fields.composition.map(|c| [c.start, c.end]),
-        "keyboard_visible": fields.keyboard,
+        "field": active.map(|field| if field.password { "password" } else { "search" }),
+        "text": text,
+        "password_length": password_length,
+        "selection": active.map(|field| [field.selection.start, field.selection.end]),
+        "composition": active.and_then(|field| field.composition.as_ref()).map(|c| [c.start, c.end]),
+        "keyboard_visible": keyboard,
         "keyboard_covers": [covered.X, covered.Y, covered.Width, covered.Height],
     })
 }
