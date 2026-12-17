@@ -36,6 +36,7 @@ pub mod settings;
 pub mod shelf;
 pub mod signin;
 pub mod stack;
+pub mod toast;
 pub mod trueline;
 #[cfg(windows)]
 pub mod win;

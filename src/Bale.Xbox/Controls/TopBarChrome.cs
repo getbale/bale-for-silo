@@ -184,6 +184,9 @@ internal class TopBarChrome
         motion.Children.Add(animation);
     }
 
+    /// <summary>The tab at its widest (focused, label shown), in epx: what a toast beside it must leave room for.</summary>
+    internal double ExpandedWidth => TopBarLayout.Width(_tokens, true, _labelWidth);
+
     internal static void ConfigureWordmark(TextBlock wordmark, Border shadow)
     {
         var tokens = LayoutV2.Tokens;

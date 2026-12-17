@@ -269,6 +269,12 @@ impl Graphics {
         self.text.advance(text)
     }
 
+    /// How many lines `text` takes wrapped at its `max_width`, up to its `max_lines`.
+    pub fn line_count(&self, text: &Text) -> Result<u32> {
+        let (_, _, height) = self.text.layout(text)?;
+        Ok(((height as f32 / text.line.max(1.0)).round() as u32).max(1))
+    }
+
     /// Text on a surface of its own, no bigger than its glyphs need.
     pub fn text(&self, text: &Text) -> Result<Drawn> {
         self.text_ink(text, text.color)

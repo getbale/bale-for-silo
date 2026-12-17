@@ -93,6 +93,27 @@ public sealed partial class ShellPage
         return _rustBarHost.TransformToVisual(Root).TransformPoint(new Point(center, 0)).X;
     }
 
+    /// <summary>
+    /// Where a toast goes in the shell's top bar (ui-components B.3 item 6), in window epx: the avatar and the leftmost x
+    /// the toast may reach (the tab group's right edge at its widest), as the Rust bar lays them out; the XAML bar's own
+    /// elements while the Rust bar is off. Null while the bar or the avatar is hidden.
+    /// </summary>
+    internal (Rect Control, double Limit)? ToastRoom()
+    {
+        if (TopBar.Visibility != Visibility.Visible || TopBar.ActualHeight <= 0
+            || AvatarButton.Visibility != Visibility.Visible) return null;
+        if (_rustBar is { IsOpen: true } bar && _rustBarHost is not null && bar.ToastRoom() is { } room)
+        {
+            var toWindow = _rustBarHost.TransformToVisual(null);
+            var control = toWindow.TransformBounds(room.Control);
+            return (control, toWindow.TransformPoint(new Point(room.Limit, 0)).X);
+        }
+        if (AvatarButton.ActualWidth <= 0) return null;
+        var avatar = AvatarButton.TransformToVisual(null).TransformBounds(new Rect(0, 0, AvatarButton.ActualWidth, AvatarButton.ActualHeight));
+        var tabs = Tabs.TransformToVisual(null).TransformBounds(new Rect(0, 0, Tabs.ActualWidth, Tabs.ActualHeight));
+        return (avatar, tabs.Right);
+    }
+
     /// <summary>The profile picture's file for the Rust bar and menu (null: the initial), set by ShowProfileHeader.</summary>
     private string? _rustAvatarFile;
 

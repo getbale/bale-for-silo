@@ -222,6 +222,22 @@ impl BarView {
         Some(left + tab.widths[usize::from(tab.state.expanded)] / 2.0)
     }
 
+    /// Where a toast goes in this bar (ui-components B.3 item 6), in the slot's epx: the rightmost control (the avatar)
+    /// and the leftmost the toast may reach (the tab group's right edge at its widest, else the wordmark's). None
+    /// before the avatar has a place.
+    pub fn toast_room(&self) -> Option<([f32; 4], f32)> {
+        let avatar = self.content.avatar.rect;
+        if avatar[2] <= 0.0 || avatar[3] <= 0.0 {
+            return None;
+        }
+        let widths: Vec<[f32; 2]> = self.content.tabs.iter().map(|t| t.widths).collect();
+        let style = &self.content.style;
+        let wordmark = &self.content.wordmark.rect;
+        let limit = crate::toast::tabs_right(style.center, style.gap, &widths)
+            .unwrap_or(wordmark[0] + wordmark[2]);
+        Some((avatar, limit))
+    }
+
     /// The avatar drawn again: its circle, picture or initial, and ring.
     fn draw_avatar(&mut self) -> Result<()> {
         let children = self.avatar.Children()?;

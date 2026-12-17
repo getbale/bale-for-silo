@@ -107,7 +107,10 @@ mod surface_abi;
 #[path = "field_abi.rs"]
 mod field_abi;
 
-const ABI_VERSION: u32 = 48;
+#[path = "toast_abi.rs"]
+mod toast_abi;
+
+const ABI_VERSION: u32 = 49;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;

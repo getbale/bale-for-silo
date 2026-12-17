@@ -13,7 +13,9 @@ use ui::win::topbar::{self, Avatar, BarView, Content, Style, Tab, TabState, Word
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
-use super::{E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, pixels, text, to_host_units};
+use super::{
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, S_FALSE, pixels, text, to_host_units,
+};
 
 /// Bar handles carry this bit, so that one is never taken for a page's or a dialog's.
 const BAR_BIT: u64 = 1 << 61;
@@ -213,6 +215,34 @@ pub unsafe extern "C" fn bale_ui_bar_tab_center(handle: u64, index: u32, center:
                 OK
             }
             Some(None) => E_INVALIDARG,
+            None => E_UNEXPECTED,
+        }
+    })
+}
+
+/// Where a toast goes in this bar, in the bar's slot epx (ui-components B.3 item 6): `room` gets the rightmost
+/// control's `[x, y, width, height]` (the avatar) and then the leftmost x the toast may reach (the tab group's right
+/// edge at its widest). S_FALSE, nothing written, before the avatar has a place.
+///
+/// # Safety
+/// `room` points to 5 writable floats.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_bar_toast_room(handle: u64, room: *mut f32) -> i32 {
+    if room.is_null() {
+        return E_POINTER;
+    }
+    guard("toast room", || {
+        if !is_open(handle) {
+            return E_HANDLE;
+        }
+        match topbar::with("bar toast room", |view| Ok(view.toast_room())) {
+            Some(Some((control, limit))) => {
+                let values = [control[0], control[1], control[2], control[3], limit];
+                // SAFETY: checked non-null; 5 writable floats as the caller promises.
+                unsafe { std::ptr::copy_nonoverlapping(values.as_ptr(), room, values.len()) };
+                OK
+            }
+            Some(None) => S_FALSE,
             None => E_UNEXPECTED,
         }
     })

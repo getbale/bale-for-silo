@@ -20,6 +20,8 @@ public sealed partial class BackBar : UserControl
     private Frame? _frame;
     private Page? _page;
     private WeakReference<Control>? _departure;
+    /// <summary>Installed on a pushed page (a title page's bar), not owned by a sign-in or profile page.</summary>
+    private bool _pushed;
 
     public BackBar()
     {
@@ -42,7 +44,7 @@ public sealed partial class BackBar : UserControl
             )
             || content is not Page { Content: Grid root } page || Installed.TryGetValue(page, out _)) return;
 
-        var bar = new BackBar { _frame = frame };
+        var bar = new BackBar { _frame = frame, _pushed = true };
         Grid.SetRowSpan(bar, Math.Max(1, root.RowDefinitions.Count));
         // Page dialogs and popovers retain their z-order above the bar.
         var index = page switch
@@ -79,6 +81,23 @@ public sealed partial class BackBar : UserControl
             if (node is Page page && Installed.TryGetValue(page, out var bar))
                 return bar.FocusBack();
         return false;
+    }
+
+    /// <summary>
+    /// Where a toast goes on a title page (ui-components B.3 item 6), in window epx: Back at its widest (focused, it
+    /// grows toward the centre from its fixed outer edge, so the toast never covers it) and the wordmark's right edge,
+    /// the leftmost the toast may reach. Null on pages that own their bar (sign-in, profiles): they have no top bar.
+    /// </summary>
+    internal static (Windows.Foundation.Rect Control, double Limit)? ToastRoom(Page page)
+    {
+        if (!Installed.TryGetValue(page, out var bar) || !bar._pushed || bar.Visibility != Visibility.Visible
+            || bar.BackButton.Visibility != Visibility.Visible || bar.BackButton.ActualHeight <= 0) return null;
+        var back = bar.BackButton.TransformToVisual(null).TransformBounds(
+            new Windows.Foundation.Rect(0, 0, bar.BackButton.ActualWidth, bar.BackButton.ActualHeight));
+        var width = Math.Max(back.Width, bar._chrome.ExpandedWidth);
+        var wordmark = bar.Wordmark.TransformToVisual(null).TransformBounds(
+            new Windows.Foundation.Rect(0, 0, bar.Wordmark.ActualWidth, bar.Wordmark.ActualHeight));
+        return (new Windows.Foundation.Rect(back.Right - width, back.Y, width, back.Height), wordmark.Right);
     }
 
     internal static bool FocusFor(Page page) =>

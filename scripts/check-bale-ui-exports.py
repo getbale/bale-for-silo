@@ -17,6 +17,7 @@ REQUIRED = frozenset("""
     bale_ui_bar_resize
     bale_ui_bar_set
     bale_ui_bar_tab_center
+    bale_ui_bar_toast_room
     bale_ui_calendar_day
     bale_ui_calendar_focus
     bale_ui_calendar_open
@@ -115,6 +116,10 @@ REQUIRED = frozenset("""
     bale_ui_surface_close
     bale_ui_surface_open
     bale_ui_surface_set
+    bale_ui_toast_clear
+    bale_ui_toast_close
+    bale_ui_toast_open
+    bale_ui_toast_show
     bale_ui_suspend
 """.split())
 

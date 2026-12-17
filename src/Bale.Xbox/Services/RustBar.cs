@@ -21,6 +21,7 @@ internal sealed unsafe partial class RustBar : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_shell_memory(byte* text, nuint capacity, nuint* length);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_tab_center(ulong handle, uint index, float* center);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_toast_room(ulong handle, float* room);
 
     private ulong _handle;
     private string? _sent;
@@ -118,6 +119,16 @@ internal sealed unsafe partial class RustBar : IDisposable
         if (_handle == 0 || index < 0) return null;
         float center = 0;
         return bale_ui_bar_tab_center(_handle, (uint)index, &center) >= 0 ? center : null;
+    }
+
+    /// <summary>Where a toast goes in the bar's slot (epx), as the Rust bar lays it out: the rightmost control (the avatar)
+    /// and the leftmost x the toast may reach (the tab group's right edge at its widest). Null before it has a place.</summary>
+    internal (Windows.Foundation.Rect Control, double Limit)? ToastRoom()
+    {
+        if (_handle == 0) return null;
+        var room = stackalloc float[5];
+        if (bale_ui_bar_toast_room(_handle, room) != 0) return null;
+        return (new Windows.Foundation.Rect(room[0], room[1], room[2], room[3]), room[4]);
     }
 
 #if DEBUG_SERVER

@@ -38,6 +38,8 @@
 //! ABI 46 adds `bale_ui_detail_action_rect` so the host can anchor a menu without the debug Trueline export.
 //! ABI 48 adds the host's text fields over any page (`bale_ui_field_events`, `_set`, `_text`, `_focus`,
 //! `_keyboard`; `field_abi.rs`): Rust draws and edits them, and `bale_ui_key` gives the focused field each key first.
+//! ABI 49 adds the toast (ui-components B.3 item 6; `toast_abi.rs`: `bale_ui_toast_open`, `_show`, `_clear`, `_close`)
+//! and `bale_ui_bar_toast_room`, where the toast goes in the Rust top bar.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -221,6 +223,8 @@ mod dialog_json;
 mod look;
 #[cfg(any(windows, test))]
 mod panel_json;
+#[cfg(any(windows, test))]
+mod toast_json;
 
 /// The wire format declares shades per hue. Each hue must fill a complete
 /// column, and the wheel needs at least one column to receive focus.
