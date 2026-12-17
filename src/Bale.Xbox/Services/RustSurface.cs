@@ -22,7 +22,6 @@ internal sealed unsafe partial class RustSurface : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_surface_close(ulong handle);
 
     private readonly FrameworkElement _source;
-    private readonly FrameworkElement? _info;
     private readonly FrameworkElement? _before;
     private readonly (TextBlock Message, Button Retry)? _error;
 #if DEBUG_SERVER
@@ -34,16 +33,12 @@ internal sealed unsafe partial class RustSurface : IDisposable
     private string? _sent;
     private float _scale;
     private bool _watching;
-    private long? _animationStart;
-    private int _animationDuration;
-    private long? _animated;
     private double _opacity = 1;
 
-    internal RustSurface(FrameworkElement source, FrameworkElement? info = null, FrameworkElement? before = null,
+    internal RustSurface(FrameworkElement source, FrameworkElement? before = null,
         (TextBlock Message, Button Retry)? error = null)
     {
         _source = source;
-        _info = info;
         _before = before;
         _error = error;
     }
@@ -68,10 +63,8 @@ internal sealed unsafe partial class RustSurface : IDisposable
     }
 #endif
 
-    internal void Show(long? animationStart = null, int duration = 0)
+    internal void Show()
     {
-        _animationStart = animationStart;
-        _animationDuration = duration;
         if (_watching) return;
         if ((_before?.Parent ?? _source.Parent) is not Panel parent) return;
         _opacity = _source.Opacity;
@@ -125,11 +118,6 @@ internal sealed unsafe partial class RustSurface : IDisposable
                 _sent = json;
                 _scale = scale;
             }
-            if (_animationStart is { } start && start != _animated)
-            {
-                Animate(start, _animationDuration);
-                _animated = start;
-            }
         }
         catch (Exception ex)
         {
@@ -156,7 +144,7 @@ internal sealed unsafe partial class RustSurface : IDisposable
             return Encoding.UTF8.GetString(stream.ToArray());
         }
         var pieces = new List<Piece>();
-        Snapshot(_source, _host, pieces, _source, fills: null, info: _info);
+        Snapshot(_source, _host, pieces, _source, fills: null);
 #if DEBUG_SERVER
         if (Viewport is { } viewport)
         {
@@ -194,29 +182,6 @@ internal sealed unsafe partial class RustSurface : IDisposable
         }
     }
 
-    private void Animate(long start, int duration)
-    {
-        if (_visual is not { } visual) return;
-        const int fade = 300;
-        var elapsed = (int)Math.Clamp(Environment.TickCount64 - start, 0, duration - 1);
-        var remaining = duration - elapsed;
-        var compositor = visual.Compositor;
-        using var easing = compositor.CreateLinearEasingFunction();
-        using var opacity = compositor.CreateScalarKeyFrameAnimation();
-        opacity.Duration = TimeSpan.FromMilliseconds(remaining);
-        opacity.InsertKeyFrame(0, Math.Min(1, Math.Min(elapsed, remaining) / (float)fade), easing);
-        if (elapsed < fade) opacity.InsertKeyFrame((fade - elapsed) / (float)remaining, 1, easing);
-        if (remaining > fade) opacity.InsertKeyFrame(1 - fade / (float)remaining, 1, easing);
-        opacity.InsertKeyFrame(1, 0, easing);
-        visual.StartAnimation(nameof(Visual.Opacity), opacity);
-        if (elapsed >= fade) return;
-        using var slide = compositor.CreateScalarKeyFrameAnimation();
-        slide.Duration = TimeSpan.FromMilliseconds(fade - elapsed);
-        slide.InsertKeyFrame(0, -(float)_source.ActualWidth / 2 * (1 - elapsed / (float)fade), easing);
-        slide.InsertKeyFrame(1, 0, easing);
-        visual.StartAnimation("Offset.X", slide);
-    }
-
     public void Dispose()
     {
         if (!_watching) return;
@@ -239,6 +204,5 @@ internal sealed unsafe partial class RustSurface : IDisposable
         _visual = null;
         if (_host.Parent is Panel parent) parent.Children.Remove(_host);
         _sent = null;
-        _animated = null;
     }
 }

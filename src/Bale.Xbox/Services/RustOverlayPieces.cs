@@ -16,7 +16,6 @@ internal static class RustOverlayPieces
     internal sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
     internal sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered, bool Right, string? SystemFont, double Spacing) : Piece;
     internal sealed record PictureP(Rect Rect, double Radius, string Path) : Piece;
-    internal sealed record InfoP(Rect Rect) : Piece;
     internal sealed record ClipP(Rect Rect) : Piece;
     internal sealed record FillP(Rect Rect, double Radius, uint Color, Fill Fill) : Piece;
 
@@ -26,7 +25,7 @@ internal static class RustOverlayPieces
     /// Rust hid (its own opacity counts as 1).
     /// </summary>
     internal static void Snapshot(FrameworkElement element, UIElement host, List<Piece> into, UIElement hidden,
-        Dictionary<FrameworkElement, Fill>? fills, double opacity = 1, FrameworkElement? info = null)
+        Dictionary<FrameworkElement, Fill>? fills, double opacity = 1)
     {
         if (element.Visibility != Visibility.Visible) return;
         opacity *= ReferenceEquals(element, hidden) ? 1 : element.Opacity;
@@ -41,11 +40,6 @@ internal static class RustOverlayPieces
             return;
         }
         if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return;
-        if (ReferenceEquals(element, info))
-        {
-            into.Add(new InfoP(Bounds(element, host)));
-            return;
-        }
         switch (element)
         {
             case Border border:
@@ -78,7 +72,7 @@ internal static class RustOverlayPieces
         var count = VisualTreeHelper.GetChildrenCount(element);
         for (var i = 0; i < count; i++)
             if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-                Snapshot(child, host, into, hidden, fills, opacity, info);
+                Snapshot(child, host, into, hidden, fills, opacity);
     }
 
     internal static string? SystemFont(FontFamily? font)
@@ -147,10 +141,6 @@ internal static class RustOverlayPieces
                 case ClipP clip:
                     json.WriteString("kind", "clip");
                     WriteRect(json, clip.Rect);
-                    break;
-                case InfoP info:
-                    json.WriteString("kind", "notice_info");
-                    WriteRect(json, info.Rect);
                     break;
                 case TextP text:
                     json.WriteString("kind", "text");

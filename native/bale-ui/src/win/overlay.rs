@@ -46,7 +46,6 @@ pub enum Piece {
         /// XAML laid out this tracked line without ellipsizing.
         fits_in_xaml: bool,
     },
-    NoticeInfo([f32; 4]),
     Clip([f32; 4]),
     Fill(Fill),
     Picture {
@@ -364,16 +363,6 @@ impl Part {
                     )?)?;
                     children.InsertAtTop(&layer)?;
                     children = layer.Children()?;
-                }
-                Piece::NoticeInfo(rect) => {
-                    // The 24-unit Material info glyph from the two XAML player notices.
-                    let icon = gfx.path_fill(
-                        "M11,17 L13,17 L13,11 L11,11 Z M12,2 C6.48,2 2,6.48 2,12 C2,17.52 6.48,22 12,22 C17.52,22 22,17.52 22,12 C22,6.48 17.52,2 12,2 Z M12,20 C7.59,20 4,16.41 4,12 C4,7.59 7.59,4 12,4 C16.41,4 20,7.59 20,12 C20,16.41 16.41,20 12,20 Z M11,9 L13,9 L13,7 L11,7 Z",
-                        px(rect[2]), 0xFFFF_FFFF,
-                    )?;
-                    icon.place(px(rect[0]), px(rect[1]))?;
-                    children.InsertAtTop(&icon.visual)?;
-                    self.drawn.push(icon);
                 }
                 Piece::Picture { rect, radius, path } => {
                     let (w, h) = (px(rect[2]), px(rect[3]));
