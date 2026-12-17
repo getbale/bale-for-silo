@@ -235,7 +235,8 @@ public sealed partial class RequestsPage
                 }
                 catch (Exception ex) { Log.Error("Rust requests library artwork", ex); }
             }
-            if (token.IsCancellationRequested || version != _rustHeroVersion || !ReferenceEquals(rust, _rust)) return;
+            if (token.IsCancellationRequested || version != _rustHeroVersion || !ReferenceEquals(rust, _rust)
+                || !ReferenceEquals(client, Session.Client)) return;
             if (_rustHeroes.TryGetValue(item.Key, out var previous)
                 && RustLandingItems.HeroJson(item.Key, previous) == RustLandingItems.HeroJson(item.Key, hero)
                 && previous.Logo == hero.Logo) return;

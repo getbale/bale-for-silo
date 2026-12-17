@@ -119,7 +119,7 @@ public sealed record RequestDetailState(RequestMediaDetail Detail, MediaRequest?
         IEnumerable<string?> facts = Progress switch
         {
             { Display: RequestDisplay.InLibrary } available => [available.DetailTitle],
-            _ when CurrentOwnRecord is not null && ActiveRecord is { } active => [active.DetailTitle, Quality],
+            _ when CurrentOwnRecord is not null && ActiveRecord is { } active => new string?[] { active.DetailTitle, Quality },
             _ => RequestFacts,
         };
         return string.Join(" · ", facts.Prepend(Credit).Where(part => !string.IsNullOrEmpty(part)));
