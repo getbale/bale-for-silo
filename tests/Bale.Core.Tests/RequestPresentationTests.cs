@@ -235,6 +235,17 @@ public class RequestPresentationTests
     }
 
     [Theory]
+    [InlineData("movie", "2026 · Movie")]
+    [InlineData("series", "2026 · Series")]
+    public void RequestsLandingHeroMetadataNamesTheType(string type, string expected)
+    {
+        var title = RequestPresentation.Title(new RequestMediaResult { MediaType = type, TmdbId = 7, Title = "A title", Year = 2026, VoteAverage = 7.1 });
+        var hero = RustRequestDetailItems.LandingHero(title);
+        Assert.Equal(expected, hero.Metadata[0]);
+        Assert.Single(hero.Ratings);
+    }
+
+    [Theory]
     [InlineData(null, null, null, "Directed by A director")]
     [InlineData("pending", "active", "1080p", "Directed by A director · Requested · Pending · 1080p")]
     [InlineData("processing", "active", "4K", "Directed by A director · On the way · 4K")]

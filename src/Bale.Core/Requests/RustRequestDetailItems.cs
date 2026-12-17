@@ -42,7 +42,10 @@ public static class RustRequestDetailItems
             } : null,
         };
         var state = loaded ?? new RequestDetailState(stub, item.Record);
-        var metadata = HeroMetadata.FromRequest(stub) with { Trailing = [RequestPresentation.MediaTypeLabel(item.MediaType)] };
+        // B.2 item 12: year · Movie or Series · ratings. The label goes in Leading: LayoutV2Editorial.Metadata skips
+        // Trailing's first entry (the source's type token) and shows only genres from it.
+        var facts = HeroMetadata.FromRequest(stub);
+        var metadata = facts with { Leading = [.. facts.Leading, RequestPresentation.MediaTypeLabel(item.MediaType)], Trailing = [] };
         if (loaded is not null)
             metadata = metadata with { Ratings = HeroMetadata.FromRequest(state.Detail).Ratings };
         return Hero(state) with
