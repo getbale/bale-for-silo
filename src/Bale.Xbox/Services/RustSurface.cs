@@ -11,7 +11,7 @@ using static Bale.Xbox.Services.RustOverlayPieces;
 namespace Bale.Xbox.Services;
 
 /// <summary>Draws a passive overlay in the XAML element's slot while its source stays laid out.</summary>
-internal sealed unsafe class RustSurface : IDisposable
+internal sealed unsafe partial class RustSurface : IDisposable
 {
     private const string Library = "bale_ui.dll";
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
