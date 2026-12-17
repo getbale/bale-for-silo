@@ -6,6 +6,9 @@ license = "AGPL-3.0-only"
 description = "Bale's Rust UI library: pure layout and focus models, and a Windows.UI.Composition backend"
 publish = false
 
+[features]
+debug-probes = []
+
 [dependencies]
 # The tables that say which code points a reader sees as one character.
 unicode-segmentation = "1.13"

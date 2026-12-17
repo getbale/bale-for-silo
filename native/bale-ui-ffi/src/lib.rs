@@ -239,6 +239,7 @@ enum Reply {
 }
 
 /// The reply to a press: `changed` is whether it did something on the page.
+#[cfg(any(feature = "debug-probes", test))]
 fn reply(up: bool, back: bool, changed: bool) -> Reply {
     match (changed, up, back) {
         (false, true, _) => Reply::LeaveUp,

@@ -26,6 +26,7 @@ pub mod profilemenu;
 pub mod profiles;
 mod round;
 mod rows;
+#[cfg(feature = "debug-probes")]
 pub mod sample;
 mod search;
 pub mod settings;

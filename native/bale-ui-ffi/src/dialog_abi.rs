@@ -7,6 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(feature = "debug-probes")]
 use serde_json::{Value, json};
 use ui::dialog::Move as DialogMove;
 use ui::input::{Action, Presses};
@@ -283,6 +284,7 @@ pub extern "C" fn bale_ui_dialog_power(handle: u64, resumed: i32) -> i32 {
 ///
 /// # Safety
 /// `text` and `length` are writable.
+#[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_dialog_stats(
     handle: u64,
@@ -303,6 +305,7 @@ pub unsafe extern "C" fn bale_ui_dialog_stats(
     })
 }
 
+#[cfg(feature = "debug-probes")]
 fn stats(handle: u64) -> Value {
     let found = on_view(handle, "dialog stats", |view| {
         let (buttons, title, message, card) = view.stats();

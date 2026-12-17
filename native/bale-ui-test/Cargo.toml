@@ -11,7 +11,7 @@ publish = false
 debug-server = ["dep:serde_json"]
 
 [target.'cfg(windows)'.dependencies]
-bale-ui = { path = "../bale-ui" }
+bale-ui = { path = "../bale-ui", features = ["debug-probes"] }
 serde_json = { version = "1.0", optional = true }
 windows-core = "0.62.2"
 

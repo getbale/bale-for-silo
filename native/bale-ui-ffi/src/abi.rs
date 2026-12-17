@@ -3,6 +3,7 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Once;
+#[cfg(feature = "debug-probes")]
 use std::time::Instant;
 
 use serde_json::{Value, json};
@@ -13,7 +14,9 @@ use ui::calendar::{PickerFocus, PickerLevel, PickerMetrics};
 use ui::card::{Badge, BadgePosition, BadgeStyle, Face};
 use ui::detail::Move as DetailMove;
 use ui::grid::Move;
-use ui::home_sections::{At as SectionsAt, Move as SectionsMove};
+#[cfg(feature = "debug-probes")]
+use ui::home_sections::At as SectionsAt;
+use ui::home_sections::Move as SectionsMove;
 use ui::icon::{Glyph, Icon};
 use ui::input::{Action, HoldGate, Presses};
 use ui::landing::Move as LandingMove;
@@ -43,6 +46,7 @@ use ui::win::grid::{
     self, Control, Event, GridView, Header, Item, Letters, More, Person, PersonItem,
     State as GridState,
 };
+#[cfg(feature = "debug-probes")]
 use ui::win::home::{self, HomeView};
 use ui::win::home_sections::{
     self, Content as SectionsContent, Event as SectionsEvent, HomeSectionsView,
@@ -72,13 +76,17 @@ use ui::win::signin::{
     Placed as SignInPlaced, Round as SignInRound, Side as SignInSide, SignInView,
     Width as SignInWidth,
 };
-use ui::win::{UiThread, ms_since_process_start, picture_workers, sample};
+use ui::win::{UiThread, ms_since_process_start};
+#[cfg(feature = "debug-probes")]
+use ui::win::{picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
+use crate::Reply;
 use crate::look::parse_look;
-use crate::{Reply, reply};
+#[cfg(feature = "debug-probes")]
+use crate::reply;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
 #[path = "dialog_abi.rs"]
@@ -100,6 +108,7 @@ const S_FALSE: i32 = 1;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
 const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 const E_POINTER: i32 = 0x8000_4003_u32 as i32;
+#[cfg(feature = "debug-probes")]
 const E_NOTIMPL: i32 = 0x8000_4001_u32 as i32;
 /// The handle's page is closed.
 const E_HANDLE: i32 = 0x8007_0006_u32 as i32;
@@ -107,11 +116,13 @@ const E_HANDLE: i32 = 0x8007_0006_u32 as i32;
 const E_ILLEGAL_STATE: i32 = 0x8000_000E_u32 as i32;
 
 /// How many of the newest keys' times are kept.
+#[cfg(feature = "debug-probes")]
 const KEY_TIMES: usize = 1000;
 
 /// Which page a handle is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
+    #[cfg(feature = "debug-probes")]
     Home,
     Grid,
     Landing,
@@ -128,6 +139,7 @@ enum Kind {
 impl Kind {
     fn installed(self) -> bool {
         match self {
+            #[cfg(feature = "debug-probes")]
             Self::Home => home::installed(),
             Self::Grid => grid::installed(),
             Self::Landing => landing::installed(),
@@ -157,9 +169,12 @@ struct Open {
     gate: HoldGate,
     presses: Presses,
     /// When the page was asked for, in milliseconds since the process started, and how long the call took.
+    #[cfg(feature = "debug-probes")]
     asked: f64,
+    #[cfg(feature = "debug-probes")]
     open_ms: f32,
     /// UI-thread milliseconds of each key that did something.
+    #[cfg(feature = "debug-probes")]
     key_ms: Vec<f32>,
 }
 
@@ -183,6 +198,7 @@ impl Drop for Open {
 struct State {
     open: Option<Open>,
     opened: u64,
+    #[cfg(feature = "debug-probes")]
     closed: u64,
 }
 
@@ -219,6 +235,7 @@ fn grid_view(what: &str, work: impl FnOnce(&mut GridView) -> Result<()>) -> i32 
 }
 
 fn close() {
+    #[cfg(feature = "debug-probes")]
     home::uninstall();
     grid::uninstall();
     landing::uninstall();
@@ -233,7 +250,10 @@ fn close() {
     // Dropped outside the borrow.
     let open = STATE.with_borrow_mut(|state| {
         let open = state.open.take();
-        state.closed += u64::from(open.is_some());
+        #[cfg(feature = "debug-probes")]
+        {
+            state.closed += u64::from(open.is_some());
+        }
         open
     });
     if let Some(open) = open {
@@ -271,6 +291,7 @@ pub extern "C" fn bale_ui_abi_version() -> u32 {
 /// # Safety
 /// `compositor` and `container` are the XAML window's `Compositor` and a `ContainerVisual` of it, as `IInspectable`
 /// pointers that live through the call; `assets` points to `assets_length` bytes; `handle` is writable.
+#[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_open(
     compositor: *mut c_void,
@@ -483,6 +504,7 @@ fn open_in(
     assets: &Path,
     make: impl FnOnce(&Host) -> Result<Kind>,
 ) -> Result<u64> {
+    #[cfg(feature = "debug-probes")]
     let (asked, started) = (ms_since_process_start(), Instant::now());
     let compositor: Compositor = compositor.cast()?;
     let container: ContainerVisual = container.cast()?;
@@ -508,8 +530,11 @@ fn open_in(
             leave_visual: false,
             gate: HoldGate::default(),
             presses: Presses::default(),
+            #[cfg(feature = "debug-probes")]
             asked,
+            #[cfg(feature = "debug-probes")]
             open_ms: started.elapsed().as_secs_f32() * 1000.0,
+            #[cfg(feature = "debug-probes")]
             key_ms: Vec::new(),
         });
         Ok(handle)
@@ -529,8 +554,10 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
         {
             return Reply::Handled as i32;
         }
+        #[cfg(feature = "debug-probes")]
         let started = Instant::now();
-        let (changed, result) = match open.kind {
+        let (_changed, result) = match open.kind {
+            #[cfg(feature = "debug-probes")]
             Kind::Home => match home::with("key", |view| view.input(action)) {
                 Some(changed) => (
                     changed,
@@ -635,7 +662,8 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
                 None => return E_UNEXPECTED,
             },
         };
-        if changed {
+        #[cfg(feature = "debug-probes")]
+        if _changed {
             if open.key_ms.len() == KEY_TIMES {
                 open.key_ms.remove(0);
             }
@@ -694,6 +722,7 @@ macro_rules! common {
     };
 }
 
+#[cfg(feature = "debug-probes")]
 common!(HomeView);
 common!(GridView);
 common!(LandingView);
@@ -709,6 +738,7 @@ common!(HomeSectionsView);
 /// Runs `work` on the open page, whichever it is.
 fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
     let done = match open.kind {
+        #[cfg(feature = "debug-probes")]
         Kind::Home => home::with(what, |view| work(view)),
         Kind::Grid => grid::with(what, |view| work(view)),
         Kind::Landing => landing::with(what, |view| work(view)),
@@ -1989,6 +2019,7 @@ fn parse_badge(badge: &Value) -> Option<Badge> {
 ///
 /// # Safety
 /// `text` and `length` are writable.
+#[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_stats(handle: u64, text: *mut *mut u8, length: *mut usize) -> i32 {
     if text.is_null() || length.is_null() {
@@ -2010,6 +2041,7 @@ pub unsafe extern "C" fn bale_ui_stats(handle: u64, text: *mut *mut u8, length: 
 ///
 /// # Safety
 /// `text` and `length` are writable.
+#[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_trueline(
     handle: u64,
@@ -2085,6 +2117,7 @@ pub unsafe extern "C" fn bale_ui_trueline(
 ///
 /// # Safety
 /// `text` and `length` are what one `bale_ui_stats` call wrote, not freed yet, or `text` is null.
+#[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_free(text: *mut u8, length: usize) {
     if !text.is_null() {
@@ -2113,6 +2146,7 @@ pub extern "C" fn bale_ui_close(handle: u64, transition: i32) -> i32 {
     })
 }
 
+#[cfg(feature = "debug-probes")]
 fn stats(handle: u64) -> Value {
     STATE.with_borrow(|state| {
         let open = state.open.as_ref().filter(|open| open.handle == handle);
@@ -2128,6 +2162,7 @@ fn stats(handle: u64) -> Value {
     })
 }
 
+#[cfg(feature = "debug-probes")]
 fn page_stats(open: &Open) -> Option<Value> {
     let since = |ms: Option<f64>| ms.map(|ms| ms - open.asked);
     let mut keys = open.key_ms.clone();
@@ -4265,6 +4300,7 @@ mod player_tests {
 
 /// Inter as DirectWrite loaded it: the family, its variable axes (0: named instances only, opsz ignored), and two page
 /// titles' advance widths in epx (opsz 18, as XAML: 125.3 and 195.8; opsz 14: 126.8 and 198.1).
+#[cfg(feature = "debug-probes")]
 fn inter_json(probe: &(String, u32, f32, f32)) -> Value {
     json!({
         "family": probe.0,
@@ -4274,6 +4310,7 @@ fn inter_json(probe: &(String, u32, f32, f32)) -> Value {
     })
 }
 
+#[cfg(feature = "debug-probes")]
 fn calendar_at_name(at: CalendarAt) -> &'static str {
     match at {
         CalendarAt::Month => "month",
@@ -5094,6 +5131,7 @@ mod overlay_tests {
 ///
 /// # Safety
 /// `out` has `capacity` writable bytes (or is null with `capacity` 0); `length` is writable.
+#[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_shell_memory(
     out: *mut u8,

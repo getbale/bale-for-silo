@@ -7,6 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(feature = "debug-probes")]
 use serde_json::json;
 use ui::input::{Action, Presses};
 use ui::log;
@@ -313,6 +314,7 @@ pub extern "C" fn bale_ui_panel_power(handle: u64, resumed: i32) -> i32 {
 ///
 /// # Safety
 /// `out_text` and `out_length` are valid writable pointers.
+#[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_panel_stats(
     handle: u64,

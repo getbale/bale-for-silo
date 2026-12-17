@@ -6,6 +6,9 @@ license = "AGPL-3.0-only"
 description = "bale_ui.dll: bale-ui's pages for Bale's C# app, over a C ABI"
 publish = false
 
+[features]
+debug-probes = ["ui/debug-probes"]
+
 [lib]
 name = "bale_ui"
 crate-type = ["cdylib"]
