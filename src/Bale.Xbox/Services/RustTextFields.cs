@@ -49,6 +49,7 @@ internal sealed class RustTextFields
     private readonly List<Field> _fields = [];
     private RustUi? _rust;
     private bool _fromRust;
+    private string? _sent;
 
     internal RustTextFields(RustGridHost host) => _host = host;
 
@@ -100,6 +101,7 @@ internal sealed class RustTextFields
     {
         if (ReferenceEquals(_rust, rust)) return;
         _rust = rust;
+        _sent = null;
         rust.OnFields(OnEvent);
         Sync();
         foreach (var field in _fields) rust.SetFieldText(field.Id, Text(field));
@@ -109,8 +111,22 @@ internal sealed class RustTextFields
     internal void Detach()
     {
         _rust = null;
+        _sent = null;
         Active = null;
         KeyboardVisible = false;
+    }
+
+    /// <summary>
+    /// What a page does where it focused a field's twin: while Rust draws the field, Rust's field becomes the active
+    /// one (<see cref="Activating"/>) and the host takes focus; otherwise the twin takes it as before.
+    /// </summary>
+    internal bool TryFocus(Control twin)
+    {
+        if (!Attached || Find(twin) is not { } field || !twin.IsEnabled || !IsShown(twin))
+            return twin.Focus(FocusState.Programmatic);
+        Activating?.Invoke(field);
+        if (_host.FocusState == FocusState.Unfocused) _host.Focus(FocusState.Programmatic);
+        return true;
     }
 
     /// <summary>Sends the fields' looks and places, as the twins are laid out now.</summary>
@@ -175,8 +191,9 @@ internal sealed class RustTextFields
             json.WriteEndArray();
             json.WriteEndObject();
         }
-        rust.SetFields(Encoding.UTF8.GetString(stream.ToArray()));
-        if (Active is { } active) Announce(active);
+        var sent = Encoding.UTF8.GetString(stream.ToArray());
+        // Pages call this on every layout pass: only a change goes to Rust.
+        if (sent != _sent && rust.SetFields(sent)) _sent = sent;
     }
 
     /// <summary>Makes <paramref name="field"/> the one typing goes to (null: none, and the keyboard closes).</summary>

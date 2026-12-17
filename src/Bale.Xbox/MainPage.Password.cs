@@ -152,6 +152,6 @@ public sealed partial class MainPage
         var usernameMissing = message == "Username is required";
         var field = usernameMissing ? (Control)UsernameBox : PasswordInput;
         if (message.StartsWith("Incorrect username or password.", StringComparison.Ordinal)) ProviderHint.Visibility = Visibility.Collapsed;
-        FocusRetry.Until(CodePanel, () => !_active || !PasswordOpen || field.Focus(FocusState.Programmatic));
+        FocusRetry.Until(CodePanel, () => !_active || !PasswordOpen || FocusTwin(field));
     }
 }

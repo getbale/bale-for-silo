@@ -20,7 +20,8 @@ namespace Bale.Xbox;
 /// The debug switch `rust-signin` (RustSignInSwitch): native/bale-ui draws the server page (the title, the lead line,
 /// the error and HTTP hint, Connect and Advanced, the nearby servers, the phone card) and the password page (the
 /// notices, the title and lines, the show-password button, the errors and hints, the buttons) in a host over the page.
-/// The text boxes stay XAML, moved onto the places Rust leaves for them; the rest of the XAML page stays built,
+/// Rust also draws and edits the text fields (RustTextFields) where it leaves room for them; the XAML text boxes stay as
+/// their invisible twins, moved onto those places, and keep the text. The rest of the XAML page stays built,
 /// invisible, and keeps every action. Advanced open, the code page, the code card and the dialogs are XAML as before.
 /// </summary>
 public sealed partial class MainPage
@@ -31,6 +32,7 @@ public sealed partial class MainPage
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
     private RustSurface? _rustPairingStatus;
+    private RustTextFields? _rustFields;
 
 #if DEBUG_SERVER
     internal string DebugRustPairingStatus => RustSurface.DebugLine("pairing_status", _rustPairingStatus, PairingStatus.Text);
@@ -96,9 +98,16 @@ public sealed partial class MainPage
                     if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
-                _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
+                _rustHost.LostFocus += (_, _) =>
+                {
+                    _rust?.SetFocused(false);
+                    // Focus left the Rust page (the top bar, a dialog): no field types, and the keyboard closes.
+                    if (_rustHost.FocusState == FocusState.Unfocused) _rustFields?.Focus(null);
+                };
                 // Under the text boxes' layout root (AuthLayout comes after it), the top bar and the dialogs.
                 PageRoot.Children.Insert(PageRoot.Children.IndexOf(AuthLayout), _rustHost);
+                _rustFields = MakeRustFields(_rustHost);
+                _keyboard.Typing = () => _rustFields?.Active?.Twin;
             }
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
@@ -113,7 +122,11 @@ public sealed partial class MainPage
             _rustPage = wanted;
             ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
             ShowXaml(false);
+            _rustFields?.Attach(_rust);
             _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            // A text box that kept focus from the XAML page (the page before was XAML) hands it to its Rust field.
+            if (FocusManager.GetFocusedElement() is Control focused && _rustFields?.Find(focused) is not null)
+                _rustFields.TryFocus(focused);
             ServerCopy.LayoutUpdated += OnRustLayoutUpdated;
             CodeCopy.LayoutUpdated += OnRustLayoutUpdated;
             Application.Current.Suspending += OnRustSuspending;
@@ -137,6 +150,7 @@ public sealed partial class MainPage
         CodeCopy.LayoutUpdated -= OnRustLayoutUpdated;
         Application.Current.Suspending -= OnRustSuspending;
         Application.Current.Resuming -= OnRustResuming;
+        _rustFields?.Detach();
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
         _rust?.Dispose();
         _rust = null;
@@ -168,6 +182,8 @@ public sealed partial class MainPage
                     if (!_rustFieldShifts.TryGetValue(grid, out var shift)) _rustFieldShifts[grid] = shift = new TranslateTransform();
                     shift.X = shift.Y = 0;
                     grid.RenderTransform = show ? null : shift;
+                    // Rust draws the field there: its pill, ring and icon here stay invisible with the text box.
+                    grid.Opacity = show ? 1 : 0;
                 }
                 else if (child is Panel inner && hosts.Any(host => IsInside(host, inner))) Walk(inner);
                 else child.Opacity = show ? 1 : 0;
@@ -338,7 +354,50 @@ public sealed partial class MainPage
             json.WriteEndObject();
         }
         rust.SetSignIn(Encoding.UTF8.GetString(stream.ToArray()));
+        // Enabled, Select opening the keyboard and the reveal follow the page.
+        _rustFields?.Sync();
     }
+
+    /// <summary>
+    /// The sign-in fields as Rust draws them (ui-pages.md B.2 item 9; SkylineAuthFieldStyle and PillChrome.Field): the
+    /// address (no icon, URL keyboard), Username (`user`), Password (`lock`). Left and Right move the caret only while
+    /// the keyboard is up, as OnAuthPreviewKeyDown left them to the text box; otherwise they move on the page.
+    /// </summary>
+    private RustTextFields MakeRustFields(RustGridHost host)
+    {
+        var fields = new RustTextFields(host);
+        bool Opens() => !_connecting && !_passwordBusy;
+        fields.Add(new RustTextFields.Field { Id = "server", Twin = ServerBox, Scope = "url", Caret = "keyboard", Opens = Opens });
+        fields.Add(new RustTextFields.Field { Id = "username", Twin = UsernameBox, Icon = "user", Scope = "name", Caret = "keyboard", Opens = Opens });
+        fields.Add(new RustTextFields.Field { Id = "password", Twin = PasswordInput, Icon = "lock", Scope = "password", Caret = "keyboard", Opens = Opens });
+        fields.Activating += field =>
+        {
+            // Focus asked for on a text box (RestoreFocus, an error, Enter from Username): the same field on the Rust page.
+            if (_rust is { } rust && RustPlace(field.Twin) is { } place) rust.FocusSignIn(place.Item, place.Index);
+            _rustFocus = field.Twin;
+            fields.Focus(field);
+        };
+        // OnAuthPreviewKeyDown's Enter with the keyboard up: Username goes on to Password, Password signs in when it
+        // can, the address connects.
+        fields.Submitted += field =>
+        {
+            if (ReferenceEquals(field.Twin, UsernameBox))
+            {
+                _keyboard.Hide();
+                FocusTwin(PasswordInput);
+            }
+            else if (ReferenceEquals(field.Twin, PasswordInput))
+            {
+                if (Bale.Core.Auth.AuthInputRules.CanSubmit(UsernameBox.Text, PasswordInput.Password, _passwordBusy))
+                    OnSignInClick(PasswordInput, new RoutedEventArgs());
+            }
+            else OnConnectClick(ServerBox, new RoutedEventArgs());
+        };
+        return fields;
+    }
+
+    /// <summary>A text box's focus: the Rust field while Rust draws it, else the text box itself.</summary>
+    private bool FocusTwin(Control twin) => _rustFields?.TryFocus(twin) ?? twin.Focus(FocusState.Programmatic);
 
     private (int Item, int Index)? RustPlace(Control control)
     {
@@ -385,7 +444,7 @@ public sealed partial class MainPage
         if (RustPlace(field) is { } place) rust.FocusSignIn(place.Item, place.Index);
         _rustFocus = field;
         FocusRetry.Until(panel, () => !_active || HttpPrompt.IsOpen || panel.Visibility != Visibility.Visible
-            || field.Focus(FocusState.Programmatic));
+            || FocusTwin(field));
         return true;
     }
 
@@ -433,9 +492,16 @@ public sealed partial class MainPage
                 break;
             case RustUi.SignInEventKind.Focus:
                 _rustFocus = control;
-                if (FieldHost(control) is not null) control!.Focus(FocusState.Programmatic);
+                if (FieldHost(control) is not null)
+                {
+                    // Rust's focus reached a field: typing goes there; the host keeps focus.
+                    if (_rustHost is { FocusState: FocusState.Unfocused } focusHost && !HttpPrompt.IsOpen && !LeavePromptHost.IsOpen)
+                        focusHost.Focus(FocusState.Programmatic);
+                    _rustFields?.Focus(_rustFields.Find(control!));
+                }
                 else
                 {
+                    _rustFields?.Focus(null);
                     if (_rustHost is { FocusState: FocusState.Unfocused } host && !HttpPrompt.IsOpen && !LeavePromptHost.IsOpen)
                         host.Focus(FocusState.Programmatic);
                     _rustHost?.FocusChanged(-1, text);
@@ -444,10 +510,11 @@ public sealed partial class MainPage
             case RustUi.SignInEventKind.Chosen:
                 if (HttpPrompt.IsOpen || LeavePromptHost.IsOpen || control is null) return;
                 _rustFocus = control;
-                if (FieldHost(control) is not null)
+                if (FieldHost(control) is not null && control is not null)
                 {
-                    control.Focus(FocusState.Programmatic);
-                    if (!_connecting && !_passwordBusy) _keyboard.Show();
+                    // Select reaches the page only when the field can't open the keyboard (connecting, busy).
+                    FocusTwin(control);
+                    if (!_connecting && !_passwordBusy) _rustFields?.ShowKeyboard();
                 }
                 else if (control is Button button && button.IsEnabled)
                 {
@@ -487,5 +554,7 @@ public sealed partial class MainPage
             if (Math.Abs(x - shift.X) > 0.5) shift.X = x;
             if (Math.Abs(y - shift.Y) > 0.5) shift.Y = y;
         }
+        // The fields are drawn where their twins now are.
+        _rustFields?.Sync();
     }
 }

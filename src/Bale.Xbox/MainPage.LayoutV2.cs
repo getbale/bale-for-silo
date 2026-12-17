@@ -323,6 +323,6 @@ public sealed partial class MainPage
     private void RevealFocus()
     {
         var (panel, copy) = ServerPanel.Visibility == Visibility.Visible ? (ServerPanel, ServerCopy) : (CodePanel, CodeCopy);
-        if (_active && !HttpPrompt.IsOpen) FieldKeyboard.RevealFocus(panel, copy.Padding);
+        if (_active && !HttpPrompt.IsOpen) FieldKeyboard.RevealFocus(panel, copy.Padding, _rustFields?.Active?.Twin);
     }
 }

@@ -13,6 +13,9 @@ internal sealed class FieldKeyboard(Grid layout)
 
     internal bool IsVisible { get; private set; }
 
+    /// <summary>What has the typing when XAML focus can't say: a Rust-drawn field's invisible twin (RustTextFields).</summary>
+    internal Func<FrameworkElement?>? Typing { get; set; }
+
     /// <summary>From the page being navigated to until it is left.</summary>
     internal void Attach()
     {
@@ -40,10 +43,10 @@ internal sealed class FieldKeyboard(Grid layout)
     }
 
     /// <summary>A column taller than its space (the keyboard is up) scrolls to the focused control, never sideways.</summary>
-    internal static void RevealFocus(ScrollViewer panel, Thickness inset)
+    internal static void RevealFocus(ScrollViewer panel, Thickness inset, FrameworkElement? typing = null)
     {
         if (panel.ViewportHeight <= 0
-            || FocusManager.GetFocusedElement() is not FrameworkElement control || control.ActualHeight <= 0
+            || (typing ?? FocusManager.GetFocusedElement()) is not FrameworkElement control || control.ActualHeight <= 0
             || !SettingsInput.IsWithin(control, panel)) return;
         var bounds = control.TransformToVisual(panel).TransformBounds(new Rect(0, 0, control.ActualWidth, control.ActualHeight));
         var top = bounds.Top - inset.Top;
@@ -60,7 +63,7 @@ internal sealed class FieldKeyboard(Grid layout)
         layout.Padding = new Thickness(0, 0, 0, args.OccludedRect.Height);
         args.EnsuredFocusedElementInView = true;
         layout.UpdateLayout();
-        if (FocusManager.GetFocusedElement() is FrameworkElement field)
+        if ((Typing?.Invoke() ?? FocusManager.GetFocusedElement()) is FrameworkElement field)
             field.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
