@@ -24,6 +24,7 @@ REQUIRED = frozenset("""
     bale_ui_calendar_picture
     bale_ui_calendar_set
     bale_ui_close
+    bale_ui_detail_action_rect
     bale_ui_detail_focus_action
     bale_ui_detail_open
     bale_ui_detail_picture

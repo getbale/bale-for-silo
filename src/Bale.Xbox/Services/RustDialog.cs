@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustDialog : IDisposable
 {
-    private const uint ExpectedAbi = 45;
+    private const uint ExpectedAbi = 46;
     private const string Library = "bale_ui.dll";
 
     internal enum EventKind { Focus = 1, Choose = 2 }

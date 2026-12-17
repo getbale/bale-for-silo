@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Detail;
 using Bale.Xbox.Controls;
@@ -87,34 +86,20 @@ public sealed partial class RustDetailPage
         MorePopover.ShowV2(state, MoreAnchor, PlaybackActions(), preferred);
     }
 
-    /// <summary>Puts the invisible anchor on Rust's "…" circle, from the page's Trueline export (epx).</summary>
+    /// <summary>Puts the invisible anchor on Rust's More action.</summary>
     private bool PlaceMoreAnchor()
     {
         var more = -1;
         for (var i = 0; i < _actions.Count; i++)
             if (_actions[i].Kind == "more") more = i;
-        if (more < 0 || RustUi.Trueline() is not { Json: { } json }) return false;
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            var scale = Host.ActualWidth / root.GetProperty("screen").GetProperty("width").GetDouble();
-            foreach (var item in root.GetProperty("items").EnumerateArray())
-            {
-                if (item.GetProperty("id").GetString() != $"action{more}") continue;
-                Canvas.SetLeft(MoreAnchor, item.GetProperty("x").GetDouble() * scale);
-                Canvas.SetTop(MoreAnchor, item.GetProperty("y").GetDouble() * scale);
-                MoreAnchor.Width = item.GetProperty("w").GetDouble() * scale;
-                MoreAnchor.Height = item.GetProperty("h").GetDouble() * scale;
-                MoreAnchor.UpdateLayout();
-                return true;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust detail: More anchor", ex);
-        }
-        return false;
+        if (more < 0 || _rust?.DetailActionRect(more) is not { } anchor) return false;
+        var width = Host.ActualWidth;
+        Canvas.SetLeft(MoreAnchor, anchor.X * width);
+        Canvas.SetTop(MoreAnchor, anchor.Y * width);
+        MoreAnchor.Width = anchor.Width * width;
+        MoreAnchor.Height = anchor.Height * width;
+        MoreAnchor.UpdateLayout();
+        return true;
     }
 
     /// <summary>DetailPage.V2PlaybackActions: the selectors that can open, with the values the details line shows.</summary>

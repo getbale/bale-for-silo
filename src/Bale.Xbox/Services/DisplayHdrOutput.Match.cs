@@ -1,7 +1,8 @@
-#if DEBUG_SERVER
 using System.Globalization;
+#if DEBUG_SERVER
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
+#endif
 using Windows.Graphics.Display;
 using Windows.Graphics.Display.Core;
 
@@ -9,6 +10,7 @@ namespace Bale.Xbox.Services;
 
 internal sealed partial class DisplayHdrOutput
 {
+#if DEBUG_SERVER
     private (long Width, long Height, double MilliFrameRate, bool Hdr10)? _lastMatch;
 
     internal async Task<bool> TryMatchContentAsync(PlaybackPlan plan)
@@ -69,6 +71,8 @@ internal sealed partial class DisplayHdrOutput
         return applied;
     }
 
+#endif
+
     internal static string CurrentModeText()
     {
         try
@@ -97,4 +101,3 @@ internal sealed partial class DisplayHdrOutput
         catch { return null; }
     }
 }
-#endif

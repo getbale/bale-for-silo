@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    private const uint ExpectedAbi = 45;
+    private const uint ExpectedAbi = 46;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -56,6 +56,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_top(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_set_state(ulong handle, int state, byte* heading, nuint headingLength, byte* label, nuint labelLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength, int cached);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_action_rect(ulong handle, uint index, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_set(ulong handle, byte* json, nuint jsonLength);
@@ -867,6 +868,15 @@ internal sealed unsafe partial class RustUi : IDisposable
         fixed (byte* k = name)
         fixed (byte* p = file)
             Check("detail picture", bale_ui_detail_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0), cached ? 1 : 0));
+    }
+
+    /// <summary>The action's resting rect as fractions of the page width, for menus anchored to it.</summary>
+    internal Windows.Foundation.Rect? DetailActionRect(int index)
+    {
+        float* rect = stackalloc float[4];
+        var hr = bale_ui_detail_action_rect(_handle, (uint)index, rect);
+        Check("action rect", hr);
+        return hr == 0 ? new Windows.Foundation.Rect(rect[0], rect[1], rect[2], rect[3]) : null;
     }
 
     internal void FocusAction(int index) => Check("focus action", bale_ui_detail_focus_action(_handle, index));
