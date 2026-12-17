@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `18a329c7edd7` | 2026-12-16 |
-| silo-apple | `51b7e886858e` | 2026-12-16 |
-| silo-server | `5de016e815a1` | 2026-12-16 |
-| silo-roku | `8a67bf8f82cd` | 2026-12-16 |
+| silo-android | `6e1a13ceb69a` | 2026-12-17 |
+| silo-apple | `9246929664e1` | 2026-12-17 |
+| silo-server | `c7bd80b27d71` | 2026-12-17 |
+| silo-roku | `cce958a9f102` | 2026-12-17 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -390,7 +390,92 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   profile blocked mid-session loses its Requests entry points (Android `d04479a89`, server `91611b42`). Bale's
   `ProfileForm` has no such switch, and `RequestsFeed` only words those refusals.
 
+- **Season rail, upcoming and missing episodes (2026-12-17):** when `GET /api/v2/capabilities/unavailable-episodes`
+  reports it, Android TV, tvOS and Roku add cards for a season's dated episodes that have no file
+  (`GET /api/v2/catalog/items/{season}/unavailable-episodes`): upcoming before today, missing after, long missing runs
+  folded into a stack, spoiler settings honoured, the hero drawing the gap's own art; a missing card offers a season
+  Request chip from `GET /api/v2/catalog/items/{season}/request-state` (only when an aired episode is missing, held
+  while a request is in flight). Android `759a22c04`, Apple `600d45a3`, Roku `d30fd8d`, server `4511242a6`. Bale's
+  season rail lists only the server's episodes (`DetailFeed`); needs the contract bump.
+
 ## Reviews
+
+### 2026-12-17
+
+One act item: all three TV apps show upcoming and missing episodes in the season rail from the server's new
+unavailable-episodes list (server `4511242a6`), with folded stacks of missing episodes and a season Request chip.
+Checks: a pause key after a display-mode switch (Android ignores one for 3 s), a hidden Home hero kept through a Bale
+Home-section save, and the new AetherEngine pin (a performance wave with a few behaviour fixes). Held: Android's
+four-connection manual speed test (tvOS hasn't adopted it) and a picked quality's own bitrate as its cap (Bale has no
+player Quality menu). Both TV apps move Audio, Subtitles and Playback menus beside the timeline; Bale already has
+Audio, Subtitles and Options on its transport row, so the menu layout is the spec's call. Contract: three new catalog
+routes, the probe group header and Silo Sync v2 (breaking, in routes Bale doesn't call).
+
+#### silo-android (`18a329c7edd7..6e1a13ceb69a`, 9 commits, 1 act, 3 later, 3 consider, 2 none)
+
+- `759a22c04` act: upcoming and missing episodes in the season rail when `GET /api/v2/capabilities/unavailable-episodes`
+  reports it: cards from `GET /api/v2/catalog/items/{season}/unavailable-episodes` (a repeated `content_id` listed
+  once), long runs of missing episodes folded into a stack, upcoming split from missing by today's date (re-checked
+  each minute), spoiler settings honoured (season or series art, no overview), the TV hero drawing the gap's own art;
+  a missing card's Request chip reads `GET /api/v2/catalog/items/{season}/request-state` only when an aired episode is
+  missing, posts the body it returns and holds every chip of the title while a request is in flight; a failed
+  capability read is retried on the next season; Up from a gap card with no header button lands on the hero actions.
+  Bale's Detail season rail lists only the server's episodes (`DetailFeed`). See Open items.
+- `8319d9b6a` later (check): for 3 s after the TV app changes the active display mode, a pause or play/pause key that
+  would pause running playback is dropped (an AV receiver's HDMI-CEC sent one after the re-handshake on a Fire TV
+  Cube); only when the mode actually changes. Bale switches modes in `DisplayHdrOutput.Match` and takes media keys in
+  `EngineSystemControls`; console check whether a mode switch through a receiver pauses Bale.
+- `52867a7e9` later (held): the manual speed test in Settings measures one connection for Auto, then four downloads
+  on the same route sharing a `Silo-Probe-Group` UUID when the server advertises `parallel_bandwidth_probe_v1`
+  (server `7a367305a`); the combined rate stays local to Settings and diagnostics. Android only; Bale's
+  `PlaybackClient.ConnectionSpeed` runs one download. Waits until tvOS adopts it.
+- `e23de5e8e` later (held): a rung picked in the player's Quality menu sends its own bitrate as the cap (as the Apple
+  apps do), kept across reloads of the same file and only for menu picks; Auto, buffering step-downs and Watch Party
+  offers keep the session's cap. Bale has no player Quality menu yet (Options has Auto-play only).
+- `6e1a13ceb` consider: Audio, Subtitles and Playback buttons on the transport row, each opening its own menu above
+  the timeline (Playback: Chapters strip, Info, video and playback settings, Stats); Down opens Info only while the
+  controls are hidden; a picker choice closes the menu; Back returns to the menu's button; one subtitle Brightness row
+  naming the range on screen. Parity with tvOS `c4c744f9`. Bale already has Audio, Subtitles and Options on its row.
+- `0d3b885da` consider: audiobook rows use square cards as tall as poster cards, and the hero frames the whole cover
+  top-right with a glow and shadow when there is no backdrop (matches tvOS).
+- `a64cfc5c0` consider: TV dropdowns drop repeated menu headings (the rest is the phone toolbar).
+- None for Bale: localized season labels (`9399c01a3`; Bale already writes "Season N" / "Specials" from the number,
+  `DetailFeed`, `HeroMetadata`), CI (`758794fed`).
+
+#### silo-apple (`51b7e886858e..9246929664e1`, 5 commits, 1 act, 1 later, 1 consider, 2 none)
+
+- `600d45a3` act: the same upcoming and missing season-rail cards on iOS and tvOS (gap air dates read as Gregorian).
+  See Open items.
+- `5d0d1ba0` later (check): AetherEngine pinned to `0ec76b86` (Silo-Server/AetherEngine#37–#40, "optimize engine
+  efficiency"): mostly performance and refactoring, with behaviour fixes inside (paused progress published, a
+  subtitle clear honoured during track publication, the cadence retimer returning to the grid after a
+  discontinuity, progress kept at probe and selection boundaries). The local AetherEngine clone tracks the original
+  upstream; the Silo-Server commits were fetched by hash for this review.
+- `c4c744f9` consider: Audio, Subtitles and Playback beside the timeline (chapters and info under Playback); Select
+  that reveals the controls keeps playback running, as Bale's A already does.
+- None for Bale: localized season numbers (`6c35dc74`, as above), CI (`92469296`).
+
+#### silo-server (`5de016e815a1..c7bd80b27d71`, 8 commits, 1 act, 3 later, 4 none)
+
+- `4511242a6` act (regenerate and check): `GET /api/v2/capabilities/unavailable-episodes`
+  (`UnavailableEpisodesCapability`), `GET /api/v2/catalog/items/{id}/unavailable-episodes` (a season's dated
+  episodes with no file; 404 for a season the viewer can't see) and `GET /api/v2/catalog/items/{id}/request-state`
+  (`CatalogItemRequestState`). The client side of the act item above.
+- `7a367305a` later (contract, held): `Silo-Probe-Group` on the bandwidth probe (up to four equal downloads of at most
+  250 MB share one slot and quota), `parallel_bandwidth_probe_v1` on the serving node. Goes with Android `52867a7e9`.
+- `73ecb7320` later (contract): Silo Sync v2 (breaking, approved): ML-DSA-44 signed requests and ML-KEM-768 sealed
+  login replies, v1 app keys and their sessions retired; app-key capability schema changed. Bale doesn't call the
+  Sync routes; check the regenerated client still builds.
+- `ae19f77aa` later (check): one featured (hero) section per page; a settings read reports a hidden row as not
+  featured, and the web now keeps a hidden hero's saved choice on save. Bale's `ProfileHomeLayout` writes `featured`
+  as read, so showing a hidden hero again from Bale may drop its hero choice; bale-cli or console check.
+- None for Bale: slow encoders given time to finish a requested segment, subtitles waiting with them (`c7bd80b27`,
+  server-side, Bale benefits as is); web series page seasons (`c1871ac89`); CI (`e03023ed2`, `ae2ac8ee3`).
+
+#### silo-roku (`8a67bf8f82cd..cce958a9f102`, 3 commits, 1 act, 2 none)
+
+- `d30fd8d` act: the same upcoming and missing episodes in the Roku season rail. See Open items.
+- None for Bale: localized season numbers (`4ecf01d`), CI (`cce958a`).
 
 ### 2026-12-16
 
