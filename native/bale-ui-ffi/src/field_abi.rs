@@ -263,6 +263,8 @@ pub unsafe extern "C" fn bale_ui_field_focus(handle: u64, id: *const u8, id_leng
     let id = if id_length == 0 {
         Some("")
     } else {
+        // SAFETY: `id_length` is non-zero here, and the caller guarantees `id_length` readable bytes at `id` (# Safety
+        // above); text() returns None for null.
         unsafe { text(id, id_length) }
     };
     let Some(id) = id else {
