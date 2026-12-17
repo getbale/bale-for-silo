@@ -40,6 +40,8 @@
 //! `_keyboard`; `field_abi.rs`): Rust draws and edits them, and `bale_ui_key` gives the focused field each key first.
 //! ABI 49 adds the toast (ui-components B.3 item 6; `toast_abi.rs`: `bale_ui_toast_open`, `_show`, `_clear`, `_close`)
 //! and `bale_ui_bar_toast_room`, where the toast goes in the Rust top bar.
+//! ABI 50 adds the Detail action `"coming-soon"` (ui-pages B.1, decisions #41): the white, labelled pill in Play's
+//! place with no icon, progress or time left; it takes focus and Select does nothing.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!
@@ -158,7 +160,7 @@
 //! - `bale_ui_detail_open(compositor, container, width, height, scale, assets, assets_length, events, &handle)`: the
 //!   page starts with its skeleton.
 //! - `bale_ui_detail_set(handle, json, section, column)`: `{"badge_style": {...} | null, "hero": {as a landing card's},
-//!   "actions": [{"kind": "play" | "restart" | "trailer" | "watchlist" | "more", "label", "detail" (Resume's time
+//!   "actions": [{"kind": "play" | "restart" | "trailer" | "watchlist" | "more" | "coming-soon", "label", "detail" (Resume's time
 //!   left, or null), "progress" (0 to 1, or null), "on" (watchlist: on the list)}], "sections": [{"title", "count"
 //!   (text, or null), "shape": "cast" | "poster" | "wide" | "facts", "cards": [grid items, cast cards with "role"],
 //!   "facts": [{"label", "value"}] (the Details facts, one focus stop; no cards), "tabs": [{"name", "count",

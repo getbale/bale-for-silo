@@ -63,6 +63,9 @@ pub enum ActionKind {
     Follow {
         on: bool,
     },
+    /// "Audiobooks coming soon" in Play's place (ui-pages B.1, decisions #41): white and labelled, no icon, no
+    /// progress tint or time left; it takes focus, and Select does nothing.
+    ComingSoon,
 }
 
 impl ActionKind {
@@ -80,11 +83,13 @@ impl ActionKind {
             Self::Status { .. } => "status",
             Self::Cancel => "cancel",
             Self::Follow { .. } => "follow",
+            Self::ComingSoon => "coming-soon",
         }
     }
 
-    fn icon(self) -> Icon {
-        match self {
+    /// The button's icon; none for the coming-soon pill.
+    fn icon(self) -> Option<Icon> {
+        Some(match self {
             Self::Play => Icon::Play,
             Self::Restart | Self::RequestAgain => Icon::RotateCcw,
             Self::Trailer => Icon::SquarePlay,
@@ -96,7 +101,8 @@ impl ActionKind {
             Self::Cancel => Icon::X,
             Self::Follow { on: false } => Icon::Bell,
             Self::Follow { on: true } => Icon::BellOff,
-        }
+            Self::ComingSoon => return None,
+        })
     }
 
     /// The white, labelled first place (Play, and Request Detail's actions).
@@ -108,6 +114,7 @@ impl ActionKind {
                 | Self::Requesting
                 | Self::RequestAgain
                 | Self::OpenInLibrary
+                | Self::ComingSoon
         )
     }
 
@@ -286,7 +293,7 @@ struct TabRow {
 /// One drawn button of the action row, its box in pixels in the page.
 struct ActionView {
     rect: [f32; 4],
-    icon: [f32; 4],
+    icon: Option<[f32; 4]>,
     label: Option<[f32; 4]>,
     /// The label's first capital and first plain small letter (Trueline's `capital` and `low`).
     letters: Option<([f32; 4], [f32; 4])>,
@@ -510,12 +517,9 @@ impl DetailView {
             Move::Synopsis => self.send(Event::Synopsis),
             Move::Action(index) => {
                 let index = index + lead(&self.page.actions);
-                if let Some(item) = self
-                    .page
-                    .actions
-                    .get(index)
-                    .filter(|item| item.kind != ActionKind::Requesting)
-                {
+                if let Some(item) = self.page.actions.get(index).filter(|item| {
+                    !matches!(item.kind, ActionKind::Requesting | ActionKind::ComingSoon)
+                }) {
                     self.send(Event::Action {
                         index,
                         kind: item.kind.name(),
@@ -1165,11 +1169,14 @@ impl DetailView {
             } else {
                 ((h - icon_side) / 2.0).round()
             };
-            let mut width = inset + icon_side;
+            let glyph = item.kind.icon();
+            let has_icon = play || glyph.is_some();
+            let mut width = if has_icon { inset + icon_side } else { inset };
             let mut label_at = None;
             if let Some(label) = &label {
-                label_at = Some(width + gap);
-                width += gap + ink_width(label)?;
+                let lead_gap = if has_icon { gap } else { 0.0 };
+                label_at = Some(width + lead_gap);
+                width += lead_gap + ink_width(label)?;
             }
             let mut detail_at = None;
             if let Some(detail) = &detail {
@@ -1197,20 +1204,25 @@ impl DetailView {
             let mut drawn = Vec::new();
             // B.1 (decisions #25): Play's triangle is filled; the other actions keep their outline icons.
             let icon = if play {
-                gfx.glyph(crate::icon::Glyph::Play, icon_side, ink)?
+                Some(gfx.glyph(crate::icon::Glyph::Play, icon_side, ink)?)
             } else {
-                gfx.icon(item.kind.icon(), icon_side, ink)?
+                glyph
+                    .map(|glyph| gfx.icon(glyph, icon_side, ink))
+                    .transpose()?
             };
-            let icon_x = if label.is_some() {
-                inset
-            } else {
-                ((h - icon_side) / 2.0).round()
-            };
-            let icon_y = ((h - icon_side) / 2.0).round();
-            icon.place(icon_x, icon_y)?;
-            button.Children()?.InsertAtTop(&icon.visual)?;
-            let icon_rect = [x + icon_x, top + icon_y, icon_side, icon_side];
-            drawn.push(icon);
+            let mut icon_rect = None;
+            if let Some(icon) = icon {
+                let icon_x = if label.is_some() {
+                    inset
+                } else {
+                    ((h - icon_side) / 2.0).round()
+                };
+                let icon_y = ((h - icon_side) / 2.0).round();
+                icon.place(icon_x, icon_y)?;
+                button.Children()?.InsertAtTop(&icon.visual)?;
+                icon_rect = Some([x + icon_x, top + icon_y, icon_side, icon_side]);
+                drawn.push(icon);
+            }
             let mut label_rect = None;
             let mut letters = None;
             for (text, at) in [(label, label_at), (detail, detail_at)] {
@@ -1833,12 +1845,14 @@ impl DetailView {
             }
             screen.push(button);
             let icon_centre = if view.label.is_some() { "y" } else { "xy" };
-            screen.push(
-                Item::new(format!("{id}-icon"), "icon", "action icon", at(view.icon))
-                    .with("in", id.as_str())
-                    .with("centre", icon_centre)
-                    .with("ink", true),
-            );
+            if let Some(icon) = view.icon {
+                screen.push(
+                    Item::new(format!("{id}-icon"), "icon", "action icon", at(icon))
+                        .with("in", id.as_str())
+                        .with("centre", icon_centre)
+                        .with("ink", true),
+                );
+            }
             if let Some(label) = view.label {
                 let mut item = Item::new(format!("{id}-label"), "text", "action label", at(label))
                     .with("in", id.as_str())

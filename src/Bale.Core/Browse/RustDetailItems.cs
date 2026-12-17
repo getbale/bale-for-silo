@@ -93,9 +93,21 @@ public static class RustDetailItems
     /// <summary>
     /// DetailPage.LayoutV2's row for a title: Play (Resume with its time left and tint), Start Over when there is a
     /// position, Trailer when there is one, Watchlist and More. A series plays <paramref name="episode"/> ("Play S01E02").
+    /// An item that can't play yet (<see cref="Playability"/>: audiobooks) shows the coming-soon pill instead of Play and
+    /// Start Over, and no Trailer.
     /// </summary>
     public static IReadOnlyList<RustDetailAction> Actions(ItemDetail detail, bool hasTrailer, EpisodeCard? episode = null)
     {
+        if (!Playability.CanPlay(detail.Type))
+        {
+            // ui-pages B.1 "Audiobooks: coming soon" (decisions #41): one white pill in Play's place, then Watchlist and More.
+            return
+            [
+                new("coming-soon", Playability.ComingSoonLabel),
+                new("watchlist", "Watchlist", On: detail.Flags.InWatchlist),
+                new("more", "More"),
+            ];
+        }
         var resume = PlayLabel.ResumeFor(detail, episode);
         var presentation = LayoutV2Editorial.Resume(resume, detail.PlaysEpisodes ? episode?.DurationSeconds : detail.DurationSeconds);
         var actions = new List<RustDetailAction>

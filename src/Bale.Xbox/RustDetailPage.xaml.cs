@@ -664,7 +664,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         {
             case "play":
             case "restart":
-                if (_opening) return;
+                // An audiobook shows the coming-soon pill instead (bale_ui sends no event for it); never play one.
+                if (_opening || !Playability.CanPlay(detail.Type)) return;
                 _opening = true;
                 try
                 {
