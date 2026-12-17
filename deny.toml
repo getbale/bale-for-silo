@@ -14,17 +14,7 @@ yanked = "deny"
 unmaintained = "all"
 unsound = "all"
 unused-ignored-advisory = "allow"
-ignore = [
-    # 2026-12-17: found when cargo-deny was added; bale-core pins serde_json 1.0.154 and serde 1.0.229
-    # (yanked). Fix = `cargo update -p serde -p serde_json` in native/bale-core (>= 1.0.157), left to the
-    # owner. Remove these entries with that update.
-    { id = "RUSTSEC-2026-0649", reason = "serde_json RawValue from Map; bale-core update pending (2026-12-17)" },
-    { id = "RUSTSEC-2026-0650", reason = "serde_json RawValue nesting depth; bale-core update pending (2026-12-17)" },
-    { id = "RUSTSEC-2026-0659", reason = "serde_json bool map key error text; bale-core update pending (2026-12-17)" },
-    { crate = "serde@1.0.229", reason = "yanked; bale-core update pending (2026-12-17)" },
-    { crate = "serde_core@1.0.229", reason = "yanked; bale-core update pending (2026-12-17)" },
-    { crate = "serde_derive@1.0.229", reason = "yanked; bale-core update pending (2026-12-17)" },
-]
+ignore = []
 
 [licenses]
 # Only the permissive licences the dependency tree uses today. Anything not listed is refused,
