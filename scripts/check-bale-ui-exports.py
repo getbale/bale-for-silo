@@ -39,6 +39,11 @@ REQUIRED = frozenset("""
     bale_ui_dialog_power
     bale_ui_dialog_resize
     bale_ui_dialog_set
+    bale_ui_field_events
+    bale_ui_field_focus
+    bale_ui_field_keyboard
+    bale_ui_field_set
+    bale_ui_field_text
     bale_ui_focus
     bale_ui_grid_focus_control
     bale_ui_grid_focus_item
