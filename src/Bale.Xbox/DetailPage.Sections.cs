@@ -129,7 +129,7 @@ public sealed partial class DetailPage
             if (_active && ReferenceEquals(client, Session.Client) && !string.IsNullOrWhiteSpace(personId))
             {
                 RecordReturnRail(CastZone, _castRail, view);
-                NavigateWithReturn(typeof(PersonPage), new PersonPageEntry(personId));
+                NavigateWithReturn(typeof(RustPersonPage), new PersonPageEntry(personId));
             }
         }
         catch (Exception ex)

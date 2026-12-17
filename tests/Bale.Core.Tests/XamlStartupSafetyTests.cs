@@ -396,7 +396,6 @@ public sealed class XamlStartupSafetyTests
     [InlineData("HomeSectionsPage.xaml.cs", "Root")]
     [InlineData("CatalogGridPage.xaml.cs", "Root")]
     [InlineData("CalendarPage.xaml.cs", "Root")]
-    [InlineData("PersonPage.xaml.cs", "Root")]
     public void PagesWithoutArtworkShowTheAccentGradient(string file, string root)
     {
         // ui-tokens.md §2.2, Accent gradient.
@@ -484,9 +483,6 @@ public sealed class XamlStartupSafetyTests
         var requestsXaml = XDocument.Load(Path.Combine(XboxXamlRoot, "RequestsPage.xaml"));
         var requestsArt = requestsXaml.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == "ArtBox");
         Assert.Equal("{StaticResource SkylineRequestArtBoxStyle}", (string?)requestsArt.Attribute("Style"));
-
-        var personXaml = XDocument.Load(Path.Combine(XboxXamlRoot, "PersonPage.xaml"));
-        Assert.DoesNotContain(personXaml.Descendants(), e => (string?)e.Attribute(Xaml + "Name") == "ArtBox");
     }
 
     [Fact]

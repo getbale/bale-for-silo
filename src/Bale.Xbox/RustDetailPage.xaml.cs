@@ -753,8 +753,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
 
     /// <summary>
     /// DetailPage's rails: a trailer plays; a related or collection title opens its own Detail on this frame (Back
-    /// returns here, on the card); a collection opens its grid; a cast card opens the person's page (RustPersonPage under
-    /// the debug switch rust-person, PersonPage otherwise).
+    /// returns here, on the card); a collection opens its grid; a cast card opens the person's page (RustPersonPage).
     /// </summary>
     private void OpenCard(int section, int column, string id)
     {
@@ -797,7 +796,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         {
             var personId = await client.People.ResolveAsync(member);
             if (_rust is null || !ReferenceEquals(client, Session.Client) || string.IsNullOrWhiteSpace(personId)) return;
-            Frame.Navigate(RustPersonSwitch.Enabled ? typeof(RustPersonPage) : typeof(PersonPage), new PersonPageEntry(personId));
+            Frame.Navigate(typeof(RustPersonPage), new PersonPageEntry(personId));
         }
         catch (Exception ex)
         {

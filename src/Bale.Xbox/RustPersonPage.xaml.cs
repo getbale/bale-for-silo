@@ -18,10 +18,9 @@ using Windows.UI.Xaml.Navigation;
 namespace Bale.Xbox;
 
 /// <summary>
-/// A person's page drawn by native/bale-ui (ui-pages.md B.2 item 7), for the debug switch `rust-person`
-/// (docs/debug-tools.md); PersonPage otherwise. The same profile, filters, filmography and return card as PersonPage:
-/// this page loads and pages them and fetches artwork, Rust draws the info box, the filter pills and the cards and moves
-/// focus; the bio opens in PersonPage's reader.
+/// A person's page drawn by native/bale-ui (ui-pages.md B.2 item 7); a failed open shows the error state
+/// (RustPageFailure, behavior-spec ST-6). This page loads and pages the profile, filters and filmography and fetches
+/// artwork, Rust draws the info box, the filter pills and the cards and moves focus; the bio opens in a XAML reader.
 /// </summary>
 public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -119,7 +118,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         var life = _life.Token;
         SendPerson();
         SendHeader();
-        // PM-Grid-1: a person's page opens on its first header control ("All"), as PersonPage; Back from Detail returns
+        // PM-Grid-1: a person's page opens on its first header control ("All"); Back from Detail returns
         // to the card instead (below).
         if (!entry.Works.HasLoaded) rust.FocusControl(0);
         if (!entry.FiltersLoaded)
@@ -164,7 +163,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         _sent = 0;
     }
 
-    /// <summary>PersonPage.LoadProfileAsync: the profile, then the works; an error with Retry when it fails.</summary>
+    /// <summary>The profile, then the works; an error with Retry when it fails.</summary>
     private async Task LoadProfileAsync(RustUi rust, Bale.Core.SiloClient client, CancellationToken cancellation)
     {
         if (_entry is not { } entry) return;
@@ -212,7 +211,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         }
     }
 
-    /// <summary>PersonPage.ApplyFilterAsync: the works start again under the new filter; focus stays on its pill.</summary>
+    /// <summary>A filter: the works start again under the new filter; focus stays on its pill.</summary>
     private async Task ApplyFilterAsync(RustUi rust, PersonMediaFilter filter, CancellationToken cancellation)
     {
         if (_entry is not { } entry) return;
@@ -266,7 +265,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     {
         var works = entry.Works;
         if (!append) _sent = 0;
-        // PersonPage.UpdateLayoutV2Counts: a filter's count once known.
+        // A filter's count once known.
         if (works.HasLoaded && (works.Total > 0 || !works.HasMore))
             entry.KnownWorkCounts[works.Filter] = works.Total > 0 ? works.Total : works.Items.Count;
         SendPerson();
@@ -397,7 +396,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         }
     }
 
-    /// <summary>PersonPage.OpenWork: Detail for the title (the Rust Detail where rust-detail draws it).</summary>
+    /// <summary>Detail for the title (DetailRoute picks the page).</summary>
     private void OpenWork(MediaCard card)
     {
         DetailRoute.Navigate(Frame, card.ContentId, card.Type, new DetailLoadingEntry(card.ContentId, card.Type));

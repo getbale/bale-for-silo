@@ -82,13 +82,6 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.DoesNotContain(requestDetail.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "SynopsisButton" or "DialogLayer" or "FullSynopsis");
         var requestSynopsis = Named(requestDetail, "Synopsis");
         Assert.Equal("TextBlock", requestSynopsis.Name.LocalName);
-
-        var person = LoadXaml("PersonPage.xaml");
-        Assert.DoesNotContain(person.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "BioButton" or "BioDialog" or "FullBio");
-        Assert.Equal("SkylineModalDialog", Named(person, "BiographyReader").Name.LocalName);
-        var personV2 = File.ReadAllText(Path.Combine(XboxSrcRoot, "PersonPage.LayoutV2.cs"));
-        Assert.Contains("LayoutV2.ConfigureSynopsisButton", personV2);
-        Assert.Contains("BiographyReader.ShowReader", personV2);
     }
 
     [Fact]

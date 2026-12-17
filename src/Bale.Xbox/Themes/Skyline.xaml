@@ -124,7 +124,6 @@
   <Thickness x:Key="SkylineRailCircleGap">0,0,30,0</Thickness>
   <Thickness x:Key="SkylineDetailCastInset">48,6,48,6</Thickness>
   <!-- MediaGrid presets share the rails' 58..902 art frame. Padding ends at 38 because the last slot includes its gap. -->
-  <Thickness x:Key="SkylinePersonPagePadding">58,24,38,36</Thickness>
   <!-- MediaGrid (Stage 4): each container's trailing 20 epx column gap (TVCatalogGrid.swift:41). The 30 epx row gap
        (TVCatalogGrid.swift:42) and the 13 epx focus headroom above each card's art live in the card (MediaGridLayout),
        so a header above a grid sets its gap less that headroom (CardRailMetrics.GridTopInset). -->
@@ -589,9 +588,6 @@
   </Style>
 
   <x:Double x:Key="SkylineGridEmptyFooterHeight">200</x:Double>
-  <!-- In a grid's footer: the 13 epx card headroom the state lacks above (so it sits at the header's tvOS gap), and the last
-       column's 20 epx gap the footer spans on the right, so the state centres on the screen. -->
-  <Thickness x:Key="SkylineGridEmptyFooterMargin">0,13,20,0</Thickness>
   <!-- Library Collections: the state's frame starts where the first group would (130 epx, TVLibraryCollectionsView.swift:139-151). -->
   <Thickness x:Key="SkylineCollectionsEmptyMargin">0,5,20,0</Thickness>
   <Style x:Key="SkylineGridEmptyTitleStyle" TargetType="TextBlock">
@@ -2064,29 +2060,6 @@
     <Setter Property="Background" Value="{StaticResource SkylineDetailFactDivider}" />
   </Style>
 
-  <!-- PersonDetailView.swift:403,408,493 (Stage 4 header rhythm): portrait block → filmography 24 epx (48 pt), title → filters
-       10 (20 pt), filters → grid 14 (28 pt): the header's bottom margin is 14 less the grid cards' 13 epx headroom. -->
-  <Thickness x:Key="SkylinePersonHeaderMargin">0,0,20,1</Thickness>
-  <x:Double x:Key="SkylinePersonHeaderGap">24</x:Double>
-  <x:Double x:Key="SkylinePersonInfoGap">11</x:Double>
-  <x:Double x:Key="SkylinePersonFilterGap">8</x:Double>
-  <Style x:Key="SkylinePersonInitialsStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="36.12" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="#99EDEDED" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylinePersonNameStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="30.96" />
-    <Setter Property="LineHeight" Value="34.4" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
-    <Setter Property="MaxLines" Value="2" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
   <Style x:Key="SkylinePersonBadgeTextStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="12.04" />
     <Setter Property="LineHeight" Value="15.48" />
@@ -2125,50 +2098,6 @@
   <Style x:Key="SkylinePersonStatusStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylinePersonCountStyle}">
     <Setter Property="TextWrapping" Value="Wrap" />
     <Setter Property="Margin" Value="0" />
-  </Style>
-  <!-- Person chips differ from Search chips: selected is white@22%, only focus inverts. -->
-  <Style x:Key="SkylinePersonFilterStyle" TargetType="ToggleButton">
-    <Setter Property="Height" Value="30" />
-    <Setter Property="Padding" Value="13,6" />
-    <Setter Property="FontSize" Value="12.04" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="ToggleButton">
-          <Grid RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-            <Border CornerRadius="15" Background="#14FFFFFF" BorderThickness="1" BorderBrush="#0FFFFFFF" />
-            <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" FontSize="{TemplateBinding FontSize}"
-                              FontWeight="{TemplateBinding FontWeight}" Foreground="#D9FFFFFF" VerticalContentAlignment="Center" />
-            <Grid x:Name="CheckedLayer" Opacity="0">
-              <Border CornerRadius="15" Background="#38FFFFFF" BorderBrush="#59FFFFFF" BorderThickness="1" />
-              <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" FontSize="{TemplateBinding FontSize}"
-                                FontWeight="{TemplateBinding FontWeight}" Foreground="#FFFFFFFF" VerticalContentAlignment="Center" />
-            </Grid>
-            <Grid x:Name="FocusLayer" Opacity="0">
-              <Border CornerRadius="15" Background="#F0FFFFFF" />
-              <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" FontSize="{TemplateBinding FontSize}"
-                                FontWeight="{TemplateBinding FontWeight}" Foreground="#FF000000" VerticalContentAlignment="Center" />
-            </Grid>
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" /><VisualState x:Name="Disabled" />
-                <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="CheckedLayer.Opacity" Value="1" /></VisualState.Setters></VisualState>
-                <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="CheckedLayer.Opacity" Value="1" /></VisualState.Setters></VisualState>
-                <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="CheckedLayer.Opacity" Value="1" /></VisualState.Setters></VisualState>
-                <VisualState x:Name="CheckedDisabled" /><VisualState x:Name="Indeterminate" />
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Unfocused" />
-                <VisualState x:Name="Focused"><VisualState.Setters><Setter Target="FocusLayer.Opacity" Value="1" /><Setter Target="Lift.ScaleX" Value="1.05" /><Setter Target="Lift.ScaleY" Value="1.05" /></VisualState.Setters></VisualState>
-                <VisualState x:Name="PointerFocused"><VisualState.Setters><Setter Target="FocusLayer.Opacity" Value="1" /></VisualState.Setters></VisualState>
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
   </Style>
   <Style x:Key="SkylinePersonBioDialogTextStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="13.76" /><Setter Property="LineHeight" Value="19.78" />
@@ -2220,10 +2149,6 @@
   <Style x:Key="SkylineDetailPosterSubtitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDetailPosterTitleStyle}">
     <Setter Property="FontSize" Value="{StaticResource SkylineCaptionSubtitleSize}" /><Setter Property="FontWeight" Value="Normal" />
     <Setter Property="Foreground" Value="{StaticResource SkylineCaptionSubtitle}" />
-  </Style>
-  <Style x:Key="SkylinePersonErrorPanelStyle" TargetType="StackPanel">
-    <Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Spacing" Value="12" />
   </Style>
   <!-- End Wave 2 detail extras + people. -->
 

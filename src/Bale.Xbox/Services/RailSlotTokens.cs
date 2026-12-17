@@ -26,7 +26,6 @@ internal static class RailSlotTokens
                 ["SkylineHomePosterHeight"] = poster.CardHeight,
                 ["SkylineHomeLandscapeWidth"] = landscape.CardWidth,
                 ["SkylineHomeLandscapeHeight"] = landscape.CardHeight,
-                ["SkylinePersonPagePadding"] = GridPadding(24, 36),
                 ["SkylineCatalogPagePadding"] = GridPadding(30, 40),
             };
 

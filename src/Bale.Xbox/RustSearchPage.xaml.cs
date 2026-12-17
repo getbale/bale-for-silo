@@ -583,7 +583,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 _focus.RememberPerson(_people[first].Id, first);
                 _focus.NoteOpened(FocusMap.SearchPeople);
                 var entry = new PersonPageEntry(_people[first].Id);
-                ShellPage.Current?.Frame.Navigate(RustPersonSwitch.Enabled ? typeof(RustPersonPage) : typeof(PersonPage), entry);
+                ShellPage.Current?.Frame.Navigate(typeof(RustPersonPage), entry);
                 break;
             case RustUi.GridEventKind.PersonFocus:
                 if (first >= 0 && first < _people.Count) _focus.RememberPerson(_people[first].Id, first);

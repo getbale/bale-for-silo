@@ -28,11 +28,9 @@ public sealed class MediaGridTests
     public static TheoryData<string, string, string, string> GridPages => new()
     {
         { "CatalogGridPage", "Cards", "SkylineCatalogPagePadding", "Posters" },
-        { "PersonPage", "Works", "SkylinePersonPagePadding", "Posters" },
     };
 
     [Theory]
-    [InlineData("SkylinePersonPagePadding", "Posters", 6, 144, 124, 186)]
     [InlineData("SkylineCatalogPagePadding", "Posters", 6, 144, 124, 186)]
     [InlineData("SkylineCatalogPagePadding", "Catalog", 8, 108, 88, 132)]
     public void EveryGridSharesTheRailFrameAndFitsItsFocus(string paddingKey, string preset,
@@ -249,9 +247,6 @@ public sealed class MediaGridTests
     public void HeadersSitAtTvosDistancesAboveTheirGrids()
     {
         var headroom = CardRailMetrics.GridTopInset;
-        var person = File.ReadAllText(Path.Combine(SrcRoot, "PersonPage.LayoutV2.cs"));
-        Assert.Contains("Height = tokens.PersonFirstArtTop - tokens.FocusReach,", person);
-        Assert.Contains("PlaceHeaderElement(header, headingLine, tokens.PersonFilterTop);", person);
         // SiloTheme.padding 48 pt: a pushed page's title or controls 24 above its grid, History and secondary lists too.
         Assert.Equal(24, Thickness("SkylineCatalogHeaderMargin").Bottom + headroom);
         // FavoritesView.swift:568: the media kinds 14 pt apart.
@@ -278,7 +273,7 @@ public sealed class MediaGridTests
         Assert.Equal("{StaticResource SkylineGridEmptyClearStyle}", (string?)Named(view, "ClearFiltersButton").Attribute("Style"));
         Assert.Equal("Clear filters", (string?)Named(view, "ClearFiltersButton").Attribute("Content"));
 
-        foreach (var (page, name) in new[] { ("CatalogGridPage", "EmptyState"), ("PersonPage", "EmptyWorks") })
+        foreach (var (page, name) in new[] { ("CatalogGridPage", "EmptyState") })
         {
             Assert.Equal("EmptyStateView", Named(XDocument.Load(Path.Combine(XamlRoot, page + ".xaml")), name).Name.LocalName);
         }

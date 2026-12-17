@@ -7,8 +7,8 @@ using Bale.Core.Text;
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// The JSON of bale_ui.dll's person page (native/bale-ui-ffi, `bale_ui_grid_set_person` and `bale_ui_grid_set_header`;
-/// debug switch rust-person): what PersonPage's info box and filter pills show (ui-pages.md B.2 item 7).
+/// The JSON of bale_ui.dll's person page (native/bale-ui-ffi, `bale_ui_grid_set_person` and `bale_ui_grid_set_header`):
+/// what a person's info box and filter pills show (ui-pages.md B.2 item 7).
 /// </summary>
 public static class RustPersonItems
 {
@@ -38,17 +38,17 @@ public static class RustPersonItems
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    /// <summary>PersonPage.ShowLayoutV2Profile: the first text element of the first two words, upper case.</summary>
+    /// <summary>The initials: the first text element of the first two words, upper case.</summary>
     public static string Initials(string name, CultureInfo culture) =>
         string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
             .Select(word => StringInfo.GetNextTextElement(word).ToUpper(culture)));
 
-    /// <summary>PersonPage.ShowKnownWorkCounts: "12 titles in your library" once All's count is known, else empty.</summary>
+    /// <summary>The count line: "12 titles in your library" once All's count is known, else empty.</summary>
     public static string Details(IReadOnlyDictionary<PersonMediaFilter, long> counts) =>
         counts.TryGetValue(PersonMediaFilter.All, out var total) ? CountFormat.Noun(total, "title", "titles") + " in your library"
             : string.Empty;
 
-    /// <summary>PersonFilterView.Label: "Movies 12" once the count is known.</summary>
+    /// <summary>A filter pill's label: "Movies 12" once the count is known.</summary>
     public static string FilterLabel(PersonMediaFilter filter, IReadOnlyDictionary<PersonMediaFilter, long> counts) =>
         counts.TryGetValue(filter, out var count) ? $"{filter.Label} {CountFormat.Grouped(count)}" : filter.Label;
 

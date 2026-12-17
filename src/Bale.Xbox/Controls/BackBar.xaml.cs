@@ -38,7 +38,7 @@ public sealed partial class BackBar : UserControl
     internal static void Install(Frame frame, object content)
     {
         // Inline catalog and collection pages live in the shell's frame, beneath its own top bar.
-        if (content is not (DetailPage or PersonPage or CatalogGridPage
+        if (content is not (DetailPage or CatalogGridPage
             or RequestDetailPage or SettingsPage or HomeSectionsPage or ServerListPage
             or RustGridPage or RustDetailPage or RustPersonPage
             )
@@ -51,8 +51,7 @@ public sealed partial class BackBar : UserControl
         {
             SettingsPage => 2, // Above the accent gradient and the page frame.
             DetailPage => root.Children.ToList().FindIndex(child => child is DetailActionPopover),
-            PersonPage or ServerListPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
-            RustPersonPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
+            ServerListPage or RustPersonPage => root.Children.ToList().FindIndex(child => child is SkylineModalDialog),
             _ => root.Children.Count,
         };
         root.Children.Insert(index < 0 ? root.Children.Count : index, bar);

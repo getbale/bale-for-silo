@@ -105,7 +105,6 @@ internal static class DebugLayoutPreview
 
                 OverrideInset("SkylinePersonalFallbackCaptionInset", new Thickness(content, 94, content, 0),
                     typeof(TextBlock), FrameworkElement.MarginProperty, "SkylinePersonalFallbackCaptionStyle");
-                Override("SkylinePersonPagePadding", new Thickness(content, 24, content - 20, 36));
                 Override("SkylineCatalogPagePadding", new Thickness(pushed, 30, pushed - 20, 40));
 
                 OverrideInset("SkylineLibraryRefillWarningInset", new Thickness(content, 16, content, 16),
