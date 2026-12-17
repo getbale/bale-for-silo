@@ -32,8 +32,6 @@ public sealed partial class PlayerPage
     // A quality or track change remounts: its loading is a reload, not a seek.
     private bool _remounting;
     private BufferingQualityNotice? _bufferingNotice;
-    private long _bufferingNoticeLeft;
-    private long? _bufferingNoticeShownAt;
     private BufferingPillKind? _bufferingPillShown;
 
     /// <summary>Who to tell about one adopted plan when it stops playing.</summary>
@@ -217,8 +215,6 @@ public sealed partial class PlayerPage
                 case BufferingNoticeOutput notice:
                     Log.Info("player: buffering notice " + (notice.Notice == BufferingQualityNotice.Lowered ? "lowered" : "cant_lower"));
                     _bufferingNotice = notice.Notice;
-                    _bufferingNoticeLeft = BufferingQualityController.NoticeMs;
-                    _bufferingNoticeShownAt = null;
                     break;
                 case BufferingSummaryOutput summary:
                     SendPlanSummary(summary.Summary);
@@ -400,38 +396,21 @@ public sealed partial class PlayerPage
     private void UpdateBufferingUi()
     {
         var now = Environment.TickCount64;
-        UpdateBufferingNotice(now);
+        UpdateBufferingNotice();
         UpdateBufferingPill(now);
     }
 
     /// <summary>
-    /// The display-only notice shows for NOTICE_MS in all (BufferingQualityNoticeSlot.kt): it waits while the version
-    /// notice holds the slot or something covers the player, and then shows for the time it has left.
+    /// The display-only notice (BufferingQualityNoticeSlot.kt) waits while the version notice's toast shows or something
+    /// covers the player, then shows once as a toast for the toast's own time (TM-17).
     /// </summary>
-    private void UpdateBufferingNotice(long now)
+    private void UpdateBufferingNotice()
     {
-        var free = _bufferingNotice is not null && _active && !_leaving && VersionNotice.Visibility != Visibility.Visible
-            && ErrorPanel.Visibility != Visibility.Visible && !OptionsOpen && !UpNextVisible;
-        if (_bufferingNoticeShownAt is { } shownAt)
-        {
-            var left = _bufferingNoticeLeft - (now - shownAt);
-            if (left <= 0) _bufferingNotice = null;
-            if (left <= 0 || !free)
-            {
-                _bufferingNoticeLeft = Math.Max(0, left);
-                _bufferingNoticeShownAt = null;
-            }
-        }
-        else if (free && _bufferingNoticeLeft > 0) _bufferingNoticeShownAt = now;
-        var visible = _bufferingNotice is not null && _bufferingNoticeShownAt is not null;
-        if (visible)
-            BufferingNoticeText.Text = _bufferingNotice == BufferingQualityNotice.Lowered
-                ? BufferingQualityController.LoweredNotice : BufferingQualityController.CantLowerNotice;
-        BufferingNotice.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (visible && RustPlayerSwitch.Enabled)
-            (_rustBufferingNotice ??= new RustSurface(BufferingNotice, BufferingNoticeIcon)).Show();
-        else
-            _rustBufferingNotice?.Dispose();
+        if (_bufferingNotice is not { } notice || !_active || _leaving || VersionToastShowing
+            || ErrorPanel.Visibility == Visibility.Visible || OptionsOpen || UpNextVisible) return;
+        _bufferingNotice = null;
+        Toasts.Show(notice == BufferingQualityNotice.Lowered
+            ? BufferingQualityController.LoweredNotice : BufferingQualityController.CantLowerNotice);
     }
 
     private void UpdateBufferingPill(long now)
@@ -456,11 +435,8 @@ public sealed partial class PlayerPage
             _bufferingPillShown = pill.Kind;
         }
         BufferingPill.Visibility = Visibility.Visible;
-        // Under a notice at the same anchor, 12dp below it (TvPlayerNoticeOverlay.kt).
-        var notice = VersionNotice.Visibility == Visibility.Visible ? VersionNotice
-            : BufferingNotice.Visibility == Visibility.Visible ? BufferingNotice : null;
-        var top = 32 + (notice is null ? 0 : notice.ActualHeight + 12);
-        if (BufferingPill.Margin.Top != top) BufferingPill.Margin = new Thickness(32, top, 32, 0);
+        // TvPlayerNoticeOverlay.kt's top-start anchor; the notices it sat under are toasts at the top right now.
+        if (BufferingPill.Margin.Top != 32) BufferingPill.Margin = new Thickness(32, 32, 32, 0);
         // The countdown fill: the time left of the 15 s timer, frozen while paused.
         var left = pill.DeadlineMs is { } deadline ? Math.Max(0, deadline - now) : pill.RemainingMs;
         BufferingPillFill.Width = Math.Max(0, BufferingPill.ActualWidth * Math.Clamp(left / (double)BufferingQualityController.PromptMs, 0, 1));

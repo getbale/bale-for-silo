@@ -17,7 +17,7 @@ public sealed partial class PlayerPage
     {
         if (!_active || _leaving || !ReferenceEquals(_attempt, attempt)) return;
         Log.Info($"player: server ended the session reason={PlaybackServerEnds.LogName(end)}; leaving");
-        ExitNotice.Show(PlaybackServerEnds.Notice(end));
+        Toasts.Show(PlaybackServerEnds.Notice(end));
         _ = StopAndGoBackAsync();
     }
 

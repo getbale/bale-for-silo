@@ -39,6 +39,7 @@ internal sealed partial class DebugServer
         return (status, "rust-profile-editor: " + (RustProfileEditorSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
+    /// <summary>`toast {requests|exit|version|buffering|card|sample}`: each caller's toast where it shows on its own.</summary>
     private static string PreviewToast(string kind)
     {
         switch (kind, CurrentPage(out _))
@@ -52,11 +53,19 @@ internal sealed partial class DebugServer
             case ("buffering", PlayerPage player):
                 player.DebugShowBufferingNotice();
                 break;
-            case ("card", { } page) when Descendants(page).OfType<Controls.CardActionMenu>().FirstOrDefault() is { } menu:
+            case ("card", not null):
+                // A card's Play whose playback details didn't load (CardPlayback).
+                Toasts.Show(CardPlayback.LoadFailed);
+                break;
+            case ("card-status", { } page) when Descendants(page).OfType<Controls.CardActionMenu>().FirstOrDefault() is { } menu:
+                // Not a toast: the card menu's failed-action line (ui-pages B.2 item 4).
                 menu.ShowStatus("Couldn't update that. Try again.");
                 break;
             case ("exit", not null):
-                ExitNotice.Show("Playback ended");
+                Toasts.Show(Bale.Core.Playback.PlaybackServerEnds.Notice(Bale.Core.Playback.PlaybackServerEnd.PausedTimeout));
+                break;
+            case ("sample", not null):
+                Toasts.Show("Request sent", "You'll be told when it's ready to watch", ToastKind.Done);
                 break;
             default:
                 return "open the page that shows this toast\n";
@@ -207,11 +216,10 @@ internal sealed partial class DebugServer
             var open = RustPanel.Current is { IsOpen: true } ? "\nPanel: " + RustPanel.Stats() : string.Empty;
             return failure + open;
         });
-        var overlays = await OnFfmpegUiAsync(() => ExitNotice.DebugRustToast
+        var overlays = await OnFfmpegUiAsync(() => Toasts.DebugLine()
             + Controls.CardActionMenu.ActiveStatus?.DebugRustStatus + (CurrentPage(out _) switch
         {
-            RequestsPage requests => requests.DebugRustToast,
-            PlayerPage player => player.DebugRustNotices + player.DebugRustError + player.DebugRustStatsPane,
+            PlayerPage player => player.DebugRustError + player.DebugRustStatsPane,
             ProfilesPage profiles => profiles.DebugRustError,
             ChangeAccountPage account => account.DebugRustError,
             MainPage main => main.DebugRustPairingStatus,

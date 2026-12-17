@@ -18,8 +18,6 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
 {
     private readonly ObservableCollection<RequestRowView> _rows = new();
     private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
-    private RustSurface? _rustToast;
-    private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private readonly DispatcherTimer _holdTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private CancellationTokenSource? _load;
     private SiloClient? _client;
@@ -51,7 +49,6 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewKeyUp += OnPreviewKeyUp;
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); ShowPreview(_pendingPreview); };
-        _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; _rustToast?.Dispose(); };
         _holdTimer.Tick += (_, _) =>
         {
             _holdTimer.Stop();
@@ -92,9 +89,6 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         _load?.Dispose();
         _load = null;
         _previewTimer.Stop();
-        _toastTimer.Stop();
-        Toast.Visibility = Visibility.Collapsed;
-        _rustToast?.Dispose();
         CancelPress();
         ActionDialog.Hide();
         _art?.Dispose();
@@ -399,7 +393,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         if (!_active || !ReferenceEquals(client, Session.Client) || profile != client.ProfileId) return;
         var listed = _rows.Any(row => row.Cards.Any(card => card.Item.Record?.Id == record.Id));
         var message = result.Unconfirmed && !listed ? RequestPresentation.Removed : result.Message;
-        if (message is not null) ShowToast(message);
+        if (message is not null) ShowToast(message, result.Succeeded || message == RequestPresentation.Removed ? ToastKind.Done : ToastKind.Info);
     }
 
     private async void OnCancelConfirmed()
@@ -419,26 +413,18 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         FocusContent();
         var result = await client.Requests.CancelAsync(record);
         if (!_active || !ReferenceEquals(client, Session.Client) || profile != client.ProfileId) return;
-        if (result.Message is { } message) ShowToast(message);
+        if (result.Message is { } message) ShowToast(message, result.Succeeded ? ToastKind.Done : ToastKind.Info);
         // One read settles a write when possible; this never retries the POST.
         _entryPending = true;
         await LoadAsync();
     }
 
 #if DEBUG_SERVER
-    internal string DebugRustToast => RustSurface.DebugLine("toast", _rustToast, ToastText.Text);
-
-    internal void DebugShowToast() => ShowToast("Request notice");
+    internal void DebugShowToast() => ShowToast(RequestPresentation.Removed, ToastKind.Done);
 #endif
 
-    private void ShowToast(string message)
-    {
-        ToastText.Text = message;
-        Toast.Visibility = Visibility.Visible;
-        if (UsesRustLanding) (_rustToast ??= new RustSurface(Toast)).Show();
-        _toastTimer.Stop();
-        _toastTimer.Start();
-    }
+    /// <summary>The shared toast (ui-components B.3 item 6); TvRequestsPage.kt's snackbar messages.</summary>
+    private static void ShowToast(string message, ToastKind kind = ToastKind.Info) => Toasts.Show(message, kind: kind);
 
     private void ShowPreview(RequestCardView? card)
     {

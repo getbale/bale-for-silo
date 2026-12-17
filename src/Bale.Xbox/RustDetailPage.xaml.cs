@@ -730,14 +730,14 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                     if (_rust is null) return;
                     if (TrailerLaunch.Selection(playable, extra) is { } selection)
                         Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, selection, TrailerLaunch.StartPosition));
-                    else ExitNotice.ShowShort("Couldn't load playback details. Try again.");
+                    else Toasts.Show("Couldn't load playback details. Try again.");
                     break;
                 case TrailerLink link:
                     if (!(TrailerLaunch.IsAllowedLink(link.Link) && await Launcher.LaunchUriAsync(link.Link)))
-                        ExitNotice.ShowShort(TrailerLaunch.NoAppMessage);
+                        Toasts.Show(TrailerLaunch.NoAppMessage);
                     break;
                 default:
-                    ExitNotice.ShowShort("Couldn't load playback details. Try again.");
+                    Toasts.Show("Couldn't load playback details. Try again.");
                     break;
             }
         }

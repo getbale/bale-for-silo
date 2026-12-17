@@ -81,6 +81,12 @@ internal static unsafe partial class Toasts
     /// <summary>Whether the toast <paramref name="id"/> from <see cref="Show"/> is still the one showing.</summary>
     internal static bool IsShowing(long id) => _shown?.Id == id;
 
+    /// <summary>Takes the toast <paramref name="id"/> away now if it is still the one showing.</summary>
+    internal static void Hide(long id)
+    {
+        if (IsShowing(id)) Hide();
+    }
+
     /// <summary>The rightmost bar control and the leftmost x the toast may reach, in window epx; null: no top bar.</summary>
     private static ((Rect Control, double Limit)? Room, string Placement) Anchor()
     {

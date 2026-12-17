@@ -1332,7 +1332,7 @@ public sealed partial class PlayerPage
 
     private void DisposeMount(Attempt attempt)
     {
-        VersionNotice.Visibility = Windows.UI.Xaml.Visibility.Collapsed;
+        HideVersionToast();
         if (attempt.Media is not { } media) return;
 #if DEBUG_SERVER
         var smoothnessFps = RefreshHudStats(attempt, sampleBandwidth: false).FrameRate;

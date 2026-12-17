@@ -97,8 +97,6 @@ internal static class DebugLayoutPreview
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineRequestMarqueeStyle", "SkylineRequestPreviewSkeletonStyle");
                 OverrideInset("SkylineRequestSkeletonRowInset", new Thickness(chrome, 270, 0, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineRequestSkeletonRowStyle");
-                OverrideInset("SkylineRequestToastInset", new Thickness(chrome, 0, chrome, 20),
-                    typeof(Border), FrameworkElement.MarginProperty, "SkylineRequestToastStyle");
                 OverrideInset("SkylineSettingsLayoutInset", new Thickness(chrome, 40, chrome, 40),
                     typeof(Grid), Grid.PaddingProperty, "SkylineSettingsLayoutStyle");
                 OverrideInset("SkylineMediaRailHeaderInset", new Thickness(content, 0, content, 0),

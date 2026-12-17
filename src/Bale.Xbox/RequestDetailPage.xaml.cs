@@ -166,7 +166,8 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
                 ErrorText.Text = RequestsFeed.ErrorMessage(ex);
                 ErrorPanel.Visibility = Visibility.Visible;
             }
-            else ShowNotice(RequestsFeed.ErrorMessage(ex));
+            // A refresh that failed under a page already shown: no action failed, so a toast (ui-components B.3 item 6).
+            else Toasts.Show(RequestsFeed.ErrorMessage(ex));
         }
         finally { if (IsCurrent() && _needFocus) FocusTarget(); }
 
@@ -292,7 +293,7 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         if (!IsCurrent(client, profile)) return;
         _state = client.Requests.StateFor(state.Detail);
         Render();
-        ShowNotice(result.Message);
+        ShowResult(result);
         if (result.Succeeded || result.Unconfirmed) await LoadAsync();
     }
 
@@ -309,7 +310,7 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         if (!IsCurrent(client, profile)) return;
         _state = client.Requests.StateFor(state.Detail);
         Render();
-        ShowNotice(result.Message);
+        ShowResult(result);
         if (result.Succeeded || result.Unconfirmed) await LoadAsync();
     }
 
@@ -325,10 +326,25 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         if (!IsCurrent(client, profile)) return;
         _state = client.Requests.StateFor(state.Detail);
         RenderActions();
-        ShowNotice(result.Message);
+        ShowResult(result);
     }
 
     private bool IsCurrent(SiloClient client, string? profile) => _active && ReferenceEquals(Session.Client, client) && client.ProfileId == profile;
+    /// <summary>
+    /// ui-pages B.2 item 4: a failed action keeps its caption line under the actions; a done action's message (the
+    /// follow toggle's) is a toast and clears the line (ui-components B.3 item 6).
+    /// </summary>
+    private void ShowResult(RequestMutationResult result)
+    {
+        if (!result.Succeeded)
+        {
+            ShowNotice(result.Message);
+            return;
+        }
+        ShowNotice(null);
+        if (result.Message is { } message) Toasts.Show(message, kind: ToastKind.Done);
+    }
+
     private void ShowNotice(string? message)
     {
         if (ShowRustNotice(message)) return;

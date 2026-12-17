@@ -121,7 +121,6 @@
   <Thickness x:Key="SkylineRequestsHeaderInset">48,0,48,0</Thickness>
   <Thickness x:Key="SkylineRequestMarqueeInset">48,70,0,0</Thickness>
   <Thickness x:Key="SkylineRequestSkeletonRowInset">48,270,0,0</Thickness>
-  <Thickness x:Key="SkylineRequestToastInset">48,0,48,20</Thickness>
   <Thickness x:Key="SkylineRailCircleGap">0,0,30,0</Thickness>
   <Thickness x:Key="SkylineDetailCastInset">48,6,48,6</Thickness>
   <!-- MediaGrid presets share the rails' 58..902 art frame. Padding ends at 38 because the last slot includes its gap. -->
@@ -1433,26 +1432,6 @@
   <!-- Profile picker status: TvProfileSelectionScreen.kt / components/StatusViews.kt.
        TvErrorScreen pads 48dp and spaces every child by 24dp, including its extra 8dp spacer. -->
   <x:Double x:Key="SkylineProfileErrorSpacer">8</x:Double>
-  <!-- silo-android TvPlayerNoticeOverlay.kt / TvPlayerScreen.kt: info pill, 32dp top/start,
-       480dp maximum, 20/14dp padding, 16dp corners, 18sp text × TV's 0.86 scale. -->
-  <Style x:Key="SkylinePlayerNoticeStyle" TargetType="Border">
-    <Setter Property="HorizontalAlignment" Value="Left" />
-    <Setter Property="VerticalAlignment" Value="Top" />
-    <Setter Property="Margin" Value="32,32,32,0" />
-    <Setter Property="MaxWidth" Value="480" />
-    <Setter Property="Padding" Value="20,14" />
-    <Setter Property="CornerRadius" Value="16" />
-    <Setter Property="Background" Value="#EB1E40AF" />
-  </Style>
-  <Style x:Key="SkylinePlayerNoticeTextStyle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="FontSize" Value="15.48" />
-    <Setter Property="LineHeight" Value="20.64" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="Foreground" Value="White" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
   <!-- silo-android TvPlayerNoticeOverlay.kt TvBufferingPillCard / TvBufferingPillButton: the buffering-quality pill at the
        notice's top-start anchor (12dp under a notice), black 72% card at the notice's 16dp radius, 560dp wide at most,
        20/14dp padding, a white 10% countdown fill behind the content. Title 18sp Medium, caption 14sp Medium at 70%, 12dp
@@ -3037,9 +3016,6 @@
   <Style x:Key="SkylineRequestSkeletonPosterStyle" TargetType="Border" BasedOn="{StaticResource SkylineRequestSkeletonStyle}"><Setter Property="Width" Value="{StaticResource SkylineRequestPosterWidth}" /><Setter Property="Height" Value="{StaticResource SkylineRequestPosterHeight}" /><Setter Property="CornerRadius" Value="8" /></Style>
   <Style x:Key="SkylineRequestPreviewSkeletonStyle" TargetType="StackPanel" BasedOn="{StaticResource SkylineRequestMarqueeStyle}"><Setter Property="Spacing" Value="10" /></Style>
   <Style x:Key="SkylineRequestSkeletonRowStyle" TargetType="StackPanel"><Setter Property="Margin" Value="{ThemeResource SkylineRequestSkeletonRowInset}" /><Setter Property="Spacing" Value="12" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
-  <Style x:Key="SkylineRequestToastStyle" TargetType="Border">
-    <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Bottom" /><Setter Property="Margin" Value="{ThemeResource SkylineRequestToastInset}" /><Setter Property="Padding" Value="14,8" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Background" Value="#E6000000" />
-  </Style>
   <Style x:Key="SkylineRequestPrimaryStyle" TargetType="Button" BasedOn="{StaticResource SkylinePlayButtonStyle}">
     <Setter Property="Padding" Value="20,0" /><Setter Property="FontSize" Value="12.04" /><Setter Property="Foreground" Value="Black" />
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">

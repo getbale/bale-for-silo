@@ -724,7 +724,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
             if (!_isLoaded || !IsHome || !_homeActive || !ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
             if (request is null)
             {
-                ExitNotice.ShowShort(CardPlayback.LoadFailed);
+                Toasts.Show(CardPlayback.LoadFailed);
                 return;
             }
 
@@ -734,7 +734,7 @@ public sealed partial class BrowsePage : Page, IRestoresFocus, IPlaybackMenuTree
         catch (Exception ex)
         {
             Log.Info($"Home play handoff type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
-            ExitNotice.ShowShort(CardPlayback.LoadFailed);
+            Toasts.Show(CardPlayback.LoadFailed);
         }
         finally
         {

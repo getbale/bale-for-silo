@@ -32,7 +32,7 @@ public sealed partial class DetailPage
                 default:
                     // Only an extra whose content id isn't a server-relative one gets here; tell the viewer as a failed load.
                     Log.Info("Detail trailer: the card names nothing to play");
-                    if (_active) ExitNotice.ShowShort(PlaybackDetailsFailed);
+                    if (_active) Toasts.Show(PlaybackDetailsFailed);
                     break;
             }
         }
@@ -61,7 +61,7 @@ public sealed partial class DetailPage
             if (TrailerLaunch.Selection(playable, extra) is not { } selection)
             {
                 Log.Info("Detail extra handoff: no playable leaf");
-                ExitNotice.ShowShort(PlaybackDetailsFailed);
+                Toasts.Show(PlaybackDetailsFailed);
                 return;
             }
 
@@ -76,7 +76,7 @@ public sealed partial class DetailPage
         catch (Exception ex)
         {
             Log.Info($"Detail extra handoff type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
-            if (_active) ExitNotice.ShowShort(PlaybackDetailsFailed);
+            if (_active) Toasts.Show(PlaybackDetailsFailed);
         }
         finally { _openingPlayback = false; }
     }
@@ -94,12 +94,12 @@ public sealed partial class DetailPage
         {
             if (TrailerLaunch.IsAllowedLink(link) && await Launcher.LaunchUriAsync(link)) return;
             Log.Info("Detail trailer: no app opened the trailer");
-            if (_active) ExitNotice.ShowShort(TrailerLaunch.NoAppMessage);
+            if (_active) Toasts.Show(TrailerLaunch.NoAppMessage);
         }
         catch (Exception ex)
         {
             Log.Info($"Detail trailer launch type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
-            if (_active) ExitNotice.ShowShort(TrailerLaunch.NoAppMessage);
+            if (_active) Toasts.Show(TrailerLaunch.NoAppMessage);
         }
         finally { _openingTrailer = false; }
     }

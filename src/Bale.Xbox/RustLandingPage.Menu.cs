@@ -224,7 +224,7 @@ public sealed partial class RustLandingPage
             if (_rust is null || !ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
             if (request is null)
             {
-                ExitNotice.ShowShort(CardPlayback.LoadFailed);
+                Toasts.Show(CardPlayback.LoadFailed);
                 return;
             }
             ShellPage.Current?.OpenPlayer(request);
@@ -232,7 +232,7 @@ public sealed partial class RustLandingPage
         catch (Exception ex)
         {
             Log.Info($"Rust landing: play handoff type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
-            ExitNotice.ShowShort(CardPlayback.LoadFailed);
+            Toasts.Show(CardPlayback.LoadFailed);
         }
         finally
         {
