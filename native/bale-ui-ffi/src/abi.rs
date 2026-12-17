@@ -104,7 +104,10 @@ mod pieces_abi;
 #[path = "surface_abi.rs"]
 mod surface_abi;
 
-const ABI_VERSION: u32 = 47;
+#[path = "field_abi.rs"]
+mod field_abi;
+
+const ABI_VERSION: u32 = 48;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -169,6 +172,11 @@ struct Open {
     container: ContainerVisual,
     /// The XAML slot owns the last frame through its outgoing animation.
     leave_visual: bool,
+    /// Physical pixels to the host's unit, and the folder with `Fonts`: the host's text fields are drawn with them.
+    scale: f32,
+    assets: std::path::PathBuf,
+    /// Keys whose press a text field took: their release is the field's too.
+    field_keys: std::collections::HashSet<i32>,
     gate: HoldGate,
     presses: Presses,
     /// When the page was asked for, in milliseconds since the process started, and how long the call took.
@@ -238,6 +246,9 @@ fn grid_view(what: &str, work: impl FnOnce(&mut GridView) -> Result<()>) -> i32 
 }
 
 fn close() {
+    // The page's text fields go with it, first: their system parts call back.
+    ui::win::entry::set_hooks(None);
+    ui::win::fields::uninstall();
     #[cfg(feature = "debug-probes")]
     home::uninstall();
     grid::uninstall();
@@ -531,6 +542,9 @@ fn open_in(
             root,
             container,
             leave_visual: false,
+            scale,
+            assets: assets.to_path_buf(),
+            field_keys: std::collections::HashSet::new(),
             gate: HoldGate::default(),
             presses: Presses::default(),
             #[cfg(feature = "debug-probes")]
@@ -547,7 +561,25 @@ fn open_in(
 /// A key as XAML reports it: `KeyRoutedEventArgs.OriginalKey`, down or up, and whether it repeats. Returns a [`Reply`].
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
+    // A text field with focus gets each key first, outside the page's borrow: the system calls back.
+    if is_down != 0 && ui::win::entry::active().is_some() && page(handle, "key", |_| OK) == OK {
+        let taken = guard("field key", || {
+            i32::from(ui::win::entry::key(key, is_repeat != 0) != ui::win::entry::Key::NotText)
+        });
+        if taken == 1 {
+            return page(handle, "key", |open| {
+                open.field_keys.insert(key);
+                Reply::Handled as i32
+            });
+        }
+        if !ui::win::entry::page_keys() {
+            return Reply::NotHandled as i32;
+        }
+    }
     page(handle, "key", |open| {
+        if is_down == 0 && open.field_keys.remove(&key) {
+            return Reply::Handled as i32;
+        }
         let Some(action) = Action::from_key(key) else {
             return Reply::NotHandled as i32;
         };
@@ -783,6 +815,8 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
         if let Err(error) = to_host_units(&open.root, scale) {
             return error.code().0;
         }
+        open.scale = scale;
+        ui::win::fields::with("resize", |layer| layer.set_scale(scale));
         either(open, "resize", |view| view.resize(size))
     })
 }
@@ -2190,6 +2224,7 @@ fn stats(handle: u64) -> Value {
             // Two while a page is open.
             "picture_workers": picture_workers(),
             "page": open.and_then(page_stats),
+            "field": open.map(|open| field_abi::stats(open.scale)),
             "log": lines[lines.len().saturating_sub(128)..],
         })
     })

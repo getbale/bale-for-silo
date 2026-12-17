@@ -26,7 +26,7 @@ use super::motion::Motion;
 use super::narrator;
 use super::pictures::{Fit, Loader, UploadBudget};
 use super::rows::{Fading, RowView};
-use super::search::SearchView;
+use super::search::{self as search_page, SearchView};
 use super::system::{GpuMemory, Memory, UiThread, ms_since_process_start};
 use super::text::{Font, Text};
 use crate::access::{BAR, Frame, Place, RESULTS, ROOT, Role, Tree, result_id, row_id};
@@ -107,7 +107,7 @@ pub struct Where {
     pub realised_rows: Vec<usize>,
     pub realised_cards: usize,
     /// The Search page's fields, while it is open.
-    pub fields: Option<entry::Fields>,
+    pub fields: Option<Vec<entry::Shown>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -267,7 +267,28 @@ impl HomeView {
             Outcome::Selected if self.on_search_tab() => {
                 self.searching = true;
                 entry::open(&self.ui);
-                entry::focus(Some(entry::SEARCH));
+                entry::define(
+                    search_page::FIELDS
+                        .iter()
+                        .map(|&id| entry::Spec {
+                            id: id.to_owned(),
+                            scope: if id == search_page::PASSWORD {
+                                entry::Scope::Password
+                            } else {
+                                entry::Scope::Search
+                            },
+                            password: id == search_page::PASSWORD,
+                            ..entry::Spec::default()
+                        })
+                        .collect(),
+                );
+                entry::set_hooks(Some(entry::Hooks {
+                    redraw: std::rc::Rc::new(|| {
+                        with("text", HomeView::show_fields);
+                    }),
+                    notify: std::rc::Rc::new(|_| {}),
+                }));
+                entry::focus(Some(search_page::SEARCH));
                 self.show_search()?;
                 Ok(true)
             }
@@ -285,10 +306,14 @@ impl HomeView {
 
     /// A key on the Search page that is not for its active field.
     fn search_input(&mut self, action: Action) -> Result<bool> {
-        let active = entry::fields().active.unwrap_or(entry::SEARCH);
+        let active = entry::fields()
+            .iter()
+            .position(|field| field.focused)
+            .unwrap_or(0);
         match action {
             Action::Back => {
                 entry::focus(None);
+                entry::set_hooks(None);
                 self.searching = false;
                 if let Some(scene) = &mut self.scene {
                     if let Some(search) = scene.search.take() {
@@ -300,7 +325,7 @@ impl HomeView {
                 Ok(true)
             }
             Action::Up if active > 0 => self.focus_field(active - 1).map(|()| true),
-            Action::Down if active + 1 < entry::FIELDS => {
+            Action::Down if active + 1 < search_page::FIELDS.len() => {
                 self.focus_field(active + 1).map(|()| true)
             }
             _ => Ok(false),
@@ -308,7 +333,7 @@ impl HomeView {
     }
 
     fn focus_field(&mut self, field: usize) -> Result<()> {
-        entry::focus(Some(field));
+        entry::focus(search_page::FIELDS.get(field).copied());
         self.show_fields()
     }
 
@@ -351,7 +376,7 @@ impl HomeView {
     /// Puts focus where a screen reader wants it, and presses what is there if asked.
     pub fn go_to(&mut self, place: Place, press: bool) -> Result<()> {
         let moved = match place {
-            Place::Field(field) if self.searching && field < entry::FIELDS => {
+            Place::Field(field) if self.searching && field < search_page::FIELDS.len() => {
                 return self.focus_field(field);
             }
             Place::Card(row, column) if !self.searching => self.page.focus_card(row, column),
@@ -371,11 +396,11 @@ impl HomeView {
 
     /// Replaces a field's text, as a screen reader does.
     pub fn set_field(&mut self, field: usize, text: &str) -> Result<()> {
-        if !self.searching || field >= entry::FIELDS {
+        let Some(&id) = search_page::FIELDS.get(field).filter(|_| self.searching) else {
             return Ok(());
-        }
-        entry::focus(Some(field));
-        entry::set_text(text);
+        };
+        entry::focus(Some(id));
+        entry::set_text(id, text);
         self.show_fields()
     }
 
@@ -426,14 +451,16 @@ impl HomeView {
         if self.searching {
             let fields = entry::fields();
             if let Some(search) = &scene.search {
-                for (field, name) in [(entry::SEARCH, "Search"), (entry::PASSWORD, "Password")] {
-                    let place = boxed(search.field_box(field, layout, scene.scale));
+                for (field, name) in [(0, "Search"), (1, "Password")] {
+                    let place = boxed(search.field_box(field));
                     let id = Place::Field(field).id();
                     tree.add(ROOT, id, Role::Edit, name, place);
                     if let Some(node) = tree.nodes.last_mut() {
-                        node.password = field == entry::PASSWORD;
-                        if !node.password {
-                            node.value.clone_from(&fields.text);
+                        node.password = field == 1;
+                        if !node.password
+                            && let Some(shown) = fields.get(field)
+                        {
+                            node.value.clone_from(&shown.text);
                         }
                     }
                 }
@@ -449,7 +476,7 @@ impl HomeView {
                     tree.add(RESULTS, result_id(index), Role::Item, title, boxed(place));
                 }
             }
-            tree.focus = Place::Field(fields.active.unwrap_or(entry::SEARCH)).id();
+            tree.focus = Place::Field(fields.iter().position(|f| f.focused).unwrap_or(0)).id();
             return tree;
         }
 

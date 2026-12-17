@@ -36,6 +36,8 @@
 //! `alert`.
 //! ABI 47 adds independent passive surfaces drawn from the host overlay model.
 //! ABI 46 adds `bale_ui_detail_action_rect` so the host can anchor a menu without the debug Trueline export.
+//! ABI 48 adds the host's text fields over any page (`bale_ui_field_events`, `_set`, `_text`, `_focus`,
+//! `_keyboard`; `field_abi.rs`): Rust draws and edits them, and `bale_ui_key` gives the focused field each key first.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!

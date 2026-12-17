@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 47;
+    internal const uint ExpectedAbi = 48;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -21,6 +21,11 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, ulong* handle);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_key(ulong handle, int key, int isDown, int isRepeat);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_events(delegate* unmanaged<int, byte*, nuint, byte*, nuint, void> events);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_set(ulong handle, byte* json, nuint jsonLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_text(ulong handle, byte* id, nuint idLength, byte* text, nuint textLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_focus(ulong handle, byte* id, nuint idLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_field_keyboard(ulong handle, int show);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_focus(ulong handle, int focused);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_set_accent(ulong handle, uint argb);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resize(ulong handle, float width, float height, float scale);
@@ -648,6 +653,11 @@ internal sealed unsafe partial class RustUi : IDisposable
             LastOpenFailure = null;
 #endif
             Current = new RustUi(handle);
+            if (!_fieldEventsSet)
+            {
+                _fieldEventsSet = true;
+                Check("field events", bale_ui_field_events(&OnFieldEvent));
+            }
             HookAccent();
             Current.SendAccent();
             return Current;
@@ -694,6 +704,61 @@ internal sealed unsafe partial class RustUi : IDisposable
     private void SendAccent() => Check("accent", bale_ui_set_accent(_handle, AccentArgb()));
 
     private readonly HashSet<Windows.System.VirtualKey> _pressed = new();
+
+    /// <summary>What the page's text fields (bale_ui_field_events) say.</summary>
+    internal enum FieldEventKind { Text = 1, Submit = 2, KeyboardShown = 3, KeyboardHidden = 4 }
+
+    private static bool _fieldEventsSet;
+    private Action<FieldEventKind, string, string>? _fieldEvents;
+
+    /// <summary>Where this page's text fields' events go (RustTextFields).</summary>
+    internal void OnFields(Action<FieldEventKind, string, string>? events) => _fieldEvents = events;
+
+    /// <summary>The page's text fields from now on (bale_ui_field_set's JSON): Rust draws and edits them.</summary>
+    internal bool SetFields(string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        int hr;
+        fixed (byte* text = bytes) hr = bale_ui_field_set(_handle, text, (nuint)bytes.Length);
+        Check("fields", hr);
+        return hr >= 0;
+    }
+
+    /// <summary>The host's text for field <paramref name="id"/>; Rust says nothing back.</summary>
+    internal void SetFieldText(string id, string text)
+    {
+        var name = Encoding.UTF8.GetBytes(id);
+        var value = Encoding.UTF8.GetBytes(text);
+        fixed (byte* n = name)
+        fixed (byte* v = value)
+            Check("field text", bale_ui_field_text(_handle, n, (nuint)name.Length, v, (nuint)value.Length));
+    }
+
+    /// <summary>Typing goes to field <paramref name="id"/>, or nowhere (null: the keyboard closes).</summary>
+    internal void FocusField(string? id)
+    {
+        var name = Encoding.UTF8.GetBytes(id ?? string.Empty);
+        fixed (byte* n = name) Check("field focus", bale_ui_field_focus(_handle, n, (nuint)name.Length));
+    }
+
+    /// <summary>Opens or closes the on-screen keyboard for the focused field.</summary>
+    internal void FieldKeyboard(bool show) => Check("field keyboard", bale_ui_field_keyboard(_handle, show ? 1 : 0));
+
+    [UnmanagedCallersOnly]
+    private static void OnFieldEvent(int kind, byte* id, nuint idLength, byte* text, nuint length)
+    {
+        try
+        {
+            var name = idLength == 0 ? string.Empty : Encoding.UTF8.GetString(id, checked((int)idLength));
+            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
+            Current?._fieldEvents?.Invoke((FieldEventKind)kind, name, value);
+        }
+        catch (Exception ex)
+        {
+            // Never the text: it can be a password.
+            Log.Error("Rust field event", ex);
+        }
+    }
 
     /// <summary>A failure (the page is gone) reads as <see cref="KeyReply.NotHandled"/>, so that Back still leaves.</summary>
     internal KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
@@ -1040,6 +1105,7 @@ internal sealed unsafe partial class RustUi : IDisposable
         Check("close", bale_ui_close(_handle, transition ? 1 : 0));
         _handle = 0;
         _events = null;
+        _fieldEvents = null;
         _landingEvents = null;
         _detailEvents = null;
         if (ReferenceEquals(Current, this)) Current = null;

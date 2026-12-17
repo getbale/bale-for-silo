@@ -8,8 +8,9 @@ pub mod calendar_picker;
 mod card;
 pub mod detail;
 pub mod dialog;
-#[cfg(feature = "debug-probes")]
 pub mod entry;
+mod field;
+pub mod fields;
 mod gfx;
 pub mod grid;
 #[cfg(feature = "debug-probes")]

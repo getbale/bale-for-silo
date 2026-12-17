@@ -16,6 +16,8 @@ pub struct Edit {
     caret: usize,
     /// What an input method is still composing.
     composition: Option<Range<usize>>,
+    /// The field's own longest text in UTF-16 units, when it is not [`LONGEST`].
+    limit: Option<usize>,
 }
 
 /// What a text change did, as the text services want it: the old range and its new length.
@@ -37,6 +39,16 @@ impl Edit {
 
     pub fn is_empty(&self) -> bool {
         self.text.is_empty()
+    }
+
+    /// The longest text this field takes, in UTF-16 units.
+    pub fn limit(&self) -> usize {
+        self.limit.unwrap_or(LONGEST)
+    }
+
+    /// Sets the longest text this field takes from now on (XAML's `MaxLength`); text already longer stays.
+    pub fn set_limit(&mut self, limit: usize) {
+        self.limit = (limit != LONGEST).then_some(limit.max(1));
     }
 
     pub fn caret(&self) -> usize {
@@ -68,7 +80,7 @@ impl Edit {
         let range = self.whole(range);
         let text: String = text.chars().filter(|c| !c.is_control()).collect();
         let length = text.encode_utf16().count();
-        if length > range.len() && self.len() - range.len() + length > LONGEST {
+        if length > range.len() && self.len() - range.len() + length > self.limit() {
             return None;
         }
         let bytes = self.byte(range.start)..self.byte(range.end);
@@ -321,6 +333,18 @@ mod tests {
         assert_eq!(e.insert(&"x".repeat(LONGEST)), None);
         assert_eq!(e.text(), "ab");
         assert!(e.insert(&"x".repeat(LONGEST - 2)).is_some());
+    }
+
+    #[test]
+    fn a_field_can_take_less_or_more_than_the_default() {
+        let mut e = Edit::default();
+        e.set_limit(3);
+        assert!(e.insert("abcd").is_none());
+        assert!(e.insert("abc").is_some());
+        assert!(e.insert("d").is_none());
+        e.set_limit(1000);
+        assert!(e.insert(&"x".repeat(LONGEST)).is_some());
+        assert_eq!(e.limit(), 1000);
         e.select(0..2);
         assert!(e.insert("yz").is_some());
     }
