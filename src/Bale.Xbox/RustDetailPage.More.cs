@@ -110,10 +110,14 @@ public sealed partial class RustDetailPage
         }
     }
 
-    /// <summary>DetailPage.V2PlaybackActions: the selectors that can open, with the values the details line shows.</summary>
+    /// <summary>
+    /// DetailPage.V2PlaybackActions: the selectors that can open, with the values the details line shows; none on an item
+    /// that can't play (<see cref="Playability"/>).
+    /// </summary>
     private (DetailMoreAction Action, string Label, string? Value)[] PlaybackActions()
     {
-        if (PlaybackDetail is not { } detail) return [];
+        // An audiobook can't play yet: "…" keeps Favorite and Watched only (ui-pages B.1, decisions #41).
+        if (PlaybackDetail is not { } detail || !Playability.CanPlay(_detail?.Type)) return [];
         var selection = _selections.For(detail);
         var version = PlaybackFormatting.SelectDisplayVersion(detail, selection);
         var edition = version is null ? null

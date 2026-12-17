@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 49;
+const ABI_VERSION: u32 = 50;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -1676,6 +1676,8 @@ fn parse_detail(json: &str) -> Option<DetailPage> {
                     },
                     "cancel" => ActionKind::Cancel,
                     "follow" => ActionKind::Follow { on },
+                    // Audiobooks coming soon (ABI 50; ui-pages B.1, decisions #41).
+                    "coming-soon" => ActionKind::ComingSoon,
                     _ => return None,
                 },
                 label: action.get("label")?.as_str()?.to_owned(),

@@ -12,8 +12,9 @@ public sealed class DetailRoutingTests
     [InlineData("season", true)]
     [InlineData("EPISODE", true)]
     [InlineData(" season ", true)]
-    [InlineData("audiobook", false)]
-    [InlineData("audiobooks", false)]
+    [InlineData("audiobook", true)]
+    [InlineData("audiobooks", true)]
+    [InlineData(" Audiobook ", true)]
     [InlineData("collection", false)]
     [InlineData("unknown", false)]
     [InlineData("", false)]
@@ -28,6 +29,8 @@ public sealed class DetailRoutingTests
     [InlineData("series")]
     [InlineData("episode")]
     [InlineData("season")]
+    [InlineData("audiobook")]
+    [InlineData("audiobooks")]
     public void UsesRustDetailIsFalseWhenSwitchIsDisabled(string type)
     {
         Assert.False(DetailRouting.UsesRustDetail(type, rustDetailEnabled: false));

@@ -4,9 +4,10 @@ using Windows.UI.Xaml.Controls;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Where a title's Detail opens: with the debug switch rust-detail, movies, series, episodes and seasons open on
-/// RustDetailPage (episodes and seasons resolve their parent series in place, and standalone episodes render on the
-/// movie path without supporting sections). Audiobooks (<c>audiobook</c>/<c>audiobooks</c>), unknown/null types, stay on DetailPage. Collections open a Collection grid via <see cref="GridPages"/>.
+/// Where a title's Detail opens: with the debug switch rust-detail, movies, series, episodes, seasons and audiobooks
+/// (<c>audiobook</c>/<c>audiobooks</c>) open on RustDetailPage (episodes and seasons resolve their parent series in place,
+/// and standalone episodes and audiobooks render on the movie path without supporting sections). Unknown/null types stay
+/// on DetailPage. Collections open a Collection grid via <see cref="GridPages"/>.
 /// </summary>
 internal static class DetailRoute
 {

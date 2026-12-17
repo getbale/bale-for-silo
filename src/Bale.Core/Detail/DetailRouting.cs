@@ -1,9 +1,9 @@
 namespace Bale.Core.Detail;
 
 /// <summary>
-/// Routing rules for the Rust Detail surface (<c>rust-detail</c>): movies, series, episodes and seasons open on
-/// <c>RustDetailPage</c> (episodes and seasons resolve their parent series in place, and standalone episodes render on
-/// the movie path without supporting sections). Audiobooks and unknown types stay on the C# <c>DetailPage</c>;
+/// Routing rules for the Rust Detail surface (<c>rust-detail</c>): movies, series, episodes, seasons and audiobooks open on
+/// <c>RustDetailPage</c> (episodes and seasons resolve their parent series in place, and standalone episodes and
+/// audiobooks render on the movie path without supporting sections). Unknown types stay on the C# <c>DetailPage</c>;
 /// collections open a Collection grid rather than Detail.
 /// </summary>
 public static class DetailRouting
@@ -12,7 +12,7 @@ public static class DetailRouting
     public static bool UsesRustDetail(string? type, bool rustDetailEnabled)
     {
         if (!rustDetailEnabled || string.IsNullOrWhiteSpace(type)) return false;
-        return type.Trim().ToLowerInvariant() is "movie" or "series" or "episode" or "season";
+        return type.Trim().ToLowerInvariant() is "movie" or "series" or "episode" or "season" or "audiobook" or "audiobooks";
     }
 
     /// <summary>

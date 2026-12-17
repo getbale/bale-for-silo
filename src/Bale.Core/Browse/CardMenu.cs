@@ -35,7 +35,8 @@ public static class CardMenu
     {
         var entries = new List<CardMenuEntry>();
         // TvHomeScreen.kt only offers Play/Resume on Continue Watching, never on Next Up or catalog grids.
-        if (home && IsContinueWatching(sectionType))
+        // Audiobooks leave Play/Resume out until their playback exists (Playability, decisions #41).
+        if (home && IsContinueWatching(sectionType) && Playability.CanPlay(card.Type))
         {
             entries.Add(new(CardAction.Play, card.PositionSeconds is not null ? "Resume" : "Play", CardMenuIcon.Play));
         }
