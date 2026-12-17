@@ -38,7 +38,7 @@ public sealed partial class BackBar : UserControl
     internal static void Install(Frame frame, object content)
     {
         // Inline catalog and collection pages live in the shell's frame, beneath its own top bar.
-        if (content is not (DetailPage or CatalogGridPage
+        if (content is not (DetailPage
             or RequestDetailPage or SettingsPage or HomeSectionsPage or ServerListPage
             or RustGridPage or RustDetailPage or RustPersonPage
             )

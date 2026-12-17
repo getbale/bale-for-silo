@@ -40,10 +40,9 @@ public sealed partial class BrowseTileTemplateSelector : DataTemplateSelector
 }
 
 /// <summary>
-/// Navigation parameter for CatalogGridPage. Create one per grid visit; the normal Frame journal
+/// Navigation parameter for RustGridPage. Create one per grid visit; the normal Frame journal
 /// retains its pages and return-card identity across details. A source may own mutable query state
-/// and ask the page to ReloadAsync when it changes. Optional source chrome is installed by the
-/// page's ConfigureSource partial in ToolbarSlot (scrolling header) or SourceOverlay (full page).
+/// and ask the page to reload when it changes.
 /// Never reuse an entry for a different client or acting profile.
 /// </summary>
 public sealed class CatalogGridEntry(ICatalogGridSource source, SiloClient client)

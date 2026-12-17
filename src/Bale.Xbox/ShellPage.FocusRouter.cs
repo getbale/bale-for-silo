@@ -19,9 +19,7 @@ public sealed partial class ShellPage
 
     internal bool RoutesLandingFocus => ContentFrame.Content is BrowsePage or CalendarPage;
 
-    internal bool RoutesGridFocus => ContentFrame.Content is CatalogGridPage
-        or RustGridPage or RustLandingPage or RustSearchPage
-        ;
+    internal bool RoutesGridFocus => ContentFrame.Content is RustGridPage or RustLandingPage or RustSearchPage;
 
     internal FocusRoute? RouteGridFocus(DependencyObject? source, XamlFocusRouter.Input input)
     {
@@ -30,7 +28,6 @@ public sealed partial class ShellPage
         var tab = new XamlFocusRouter.Binding(new("shell-tab", 1), _ => null, (_, _, _) => FocusSelectedTab());
         return ContentFrame.Content switch
         {
-            CatalogGridPage grid => grid.RouteGridFocus(source, input, tab),
             RustGridPage rust => rust.RouteFocus(source, input),
             RustSearchPage search => search.RouteFocus(source, input),
             _ => null,

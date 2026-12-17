@@ -15,8 +15,8 @@ public sealed record RustGridControl(RustGridControlKind Kind, string Label, str
     bool Active, string Name);
 
 /// <summary>
-/// The grid pages bale_ui.dll draws under the debug switch rust-grid, and what CatalogGridPage shows on each of them:
-/// title line, count, controls, empty and error texts. RustGridPage asks; the XAML page keeps its own code.
+/// The grid pages bale_ui.dll draws, and what each of them shows: title line, count, controls, empty and error texts.
+/// RustGridPage asks.
 /// </summary>
 public static class RustGridPages
 {

@@ -99,7 +99,7 @@
 #                                                   scripts/xbox-screenshot.sh at the same moment; its "scale" is the
 #                                                   screenshot's pixels per epx (screenshot width / screen.width: 4 for
 #                                                   4K output, 2 for 1080p): read it from the picture, don't assume it
-#   scripts/bale-debug.sh rust-grid [on|off|stats] History, Watchlist, Favorites, Explore all, Collections, Library Browse drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-grid [stats] History, Watchlist, Favorites, Explore all, Collections, Library Browse drawn by native/bale-ui (no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh gc                     GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 #   scripts/bale-debug.sh gc latency <batch|interactive|sustained|default>  change latency app-wide now; default restores the saved pre-playback mode; playback acquires sustained automatically
 #   scripts/bale-debug.sh frame-delivery [native|managed|off]  next playback attempt's observer; default native, on aliases native; memory only (restart resets); no args = status
@@ -902,15 +902,11 @@ case "${1:-}" in
     fi
     ;;
   rust-grid)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-grid [on|off|stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-grid [stats]' >&2
       exit 2
     fi
-    if [[ "${2-stats}" == stats ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/rust-grid"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-grid?mode=$2"
-    fi
+    curl --fail-with-body -sS --max-time 5 "$BASE/rust-grid"
     ;;
   rust-ui)
     if [[ "$#" -lt 2 || "$#" -gt 3 || "$2" != trueline ]]; then

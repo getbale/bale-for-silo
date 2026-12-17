@@ -18,8 +18,8 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The grid pages native/bale-ui draws (ui-pages.md B.2 item 2; RustGridPages.Supports: History, Watchlist, Favorites,
-/// Explore all, a Collection, a library's Collections and Browse), for the debug switch `rust-grid` (docs/debug-tools.md);
-/// CatalogGridPage otherwise. The same source, results and return card as CatalogGridPage: this page loads, pages and
+/// Explore all, a Collection, a library's Collections and Browse); a failed open shows the error state (RustPageFailure,
+/// behavior-spec ST-6). This page loads, pages and
 /// fetches artwork, Rust draws the cards and the title line's pills and moves focus; the Sort panel and Filter modal stay
 /// XAML (LibraryBrowseOverlay) over it.
 /// </summary>
@@ -34,6 +34,22 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     // Picture keys (disk cache identities) to their artwork: what the open page may ask for.
     private readonly Dictionary<string, Uri> _pictures = new(StringComparer.Ordinal);
     private CatalogGridEntry? _entry;
+
+#if DEBUG_SERVER
+    /// <summary>The source and its query, for the debug server's `where`.</summary>
+    internal string DebugRoute => _entry?.Source switch
+    {
+        LibraryCatalogSource source => $"library={source.Query.LibraryId ?? "all"} section={source.Title}"
+            + $" sort={source.Query.Filter.Sort.Label}/{source.Query.Filter.Sort.DirectionLabel(source.Query.Filter.Descending)}"
+            + $" filters={source.Query.Filter.Facets.ActiveCount} match={(source.Query.Filter.Facets.MatchAll ? "all" : "any")}"
+            + $" prefix={source.Query.Filter.NamePrefix ?? "All"}"
+            + (source.Query.CollectionId is { } collection ? $" collection={collection}" : string.Empty)
+            + (source.Query.PersonalList is { } personal ? $" list={personal}" : string.Empty),
+        SectionBrowseSource source => $"library={source.LibraryId ?? "all"} section={source.SectionId} ({source.Title})",
+        { } source => $"section={source.Title}",
+        _ => string.Empty,
+    };
+#endif
     private ContainerVisual? _container;
 
     private RustPageLayer? _layer;
@@ -215,7 +231,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _library = library;
         var overlay = new LibraryBrowseOverlay
         {
-            UseRust = RustGridSwitch.Enabled,
+            UseRust = true,
             RustReturnFocus = Host,
         };
         _overlay = overlay;

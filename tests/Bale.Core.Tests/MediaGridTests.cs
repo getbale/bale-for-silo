@@ -24,36 +24,6 @@ public sealed class MediaGridTests
     private static readonly XDocument Skyline = XDocument.Load(Path.Combine(XamlRoot, "Themes", "Skyline.xaml"));
     private static readonly XDocument Cards = XDocument.Load(Path.Combine(XamlRoot, "Themes", "MediaCards.xaml"));
 
-    // Each page's grid and its padding token, with the preset it attaches.
-    public static TheoryData<string, string, string, string> GridPages => new()
-    {
-        { "CatalogGridPage", "Cards", "SkylineCatalogPagePadding", "Posters" },
-    };
-
-    [Theory]
-    [InlineData("SkylineCatalogPagePadding", "Posters", 6, 144, 124, 186)]
-    [InlineData("SkylineCatalogPagePadding", "Catalog", 8, 108, 88, 132)]
-    public void EveryGridSharesTheRailFrameAndFitsItsFocus(string paddingKey, string preset,
-        int columns, double pitch, double width, double height)
-    {
-        var padding = Thickness(paddingKey);
-        var layout = MediaGridLayout.Measure(960 - padding.Left - padding.Right, Spec(preset));
-
-        Assert.Equal(58, padding.Left);
-        Assert.Equal(38, padding.Right);
-        Assert.Equal(columns, layout.VisibleSlots);
-        Assert.Equal(pitch, layout.Pitch);
-        Assert.Equal(width, layout.CardWidth);
-        Assert.Equal(height, layout.CardHeight);
-        Assert.Equal(20, layout.Gap);
-        Assert.Equal(10, layout.MinBreathing);
-        Assert.Equal(902, padding.Left + columns * layout.Pitch - layout.Gap);
-        Assert.Equal(960 - padding.Right, padding.Left + columns * layout.Pitch);
-        Assert.Equal(58, layout.FrameStart);
-        Assert.Equal(902, layout.FrameEnd);
-        Assert.True(layout.FitsWithinSafeLines(CardRailMetrics.ArtScale, CardRailMetrics.GlowOutset));
-        Assert.Equal(columns == 6 ? RailSlotLayout.Calendar : RailSlotLayout.HomePoster, layout);
-    }
 
     [Fact]
     public void PresetsKeepTheirCaptionFamiliesAndGaps()
@@ -155,71 +125,14 @@ public sealed class MediaGridTests
         Assert.Equal("Border", Resource(Cards, "SkylineMediaGridGapTemplate").Elements().Single().Name.LocalName);
     }
 
-    [Theory]
-    [MemberData(nameof(GridPages))]
-    public void EachGridPageUsesTheSharedGridAndOnlySetsItsPadding(string page, string grid, string padding, string preset)
-    {
-        var xaml = XDocument.Load(Path.Combine(XamlRoot, page + ".xaml"));
-        var element = Named(xaml, grid);
-        Assert.Equal("GridView", element.Name.LocalName);
-        Assert.Equal("{StaticResource SkylineMediaGridStyle}", (string?)element.Attribute("Style"));
-        Assert.Equal($"{{StaticResource {padding}}}", (string?)element.Attribute("Padding"));
-        foreach (var local in new[] { "ItemTemplate", "ItemContainerStyle", "ItemsPanel", "SelectionMode", "GotFocus", "LostFocus", "PreviewKeyDown" })
-        {
-            Assert.Null(element.Attribute(local));
-            Assert.Null(element.Element(Ui + $"GridView.{local}"));
-        }
-
-        // Visual states may move the grid's padding, never its container style.
-        Assert.DoesNotContain(xaml.Descendants(Ui + "Setter"), setter =>
-            (string?)setter.Attribute("Target") is { } target && target.StartsWith(grid + ".Item", StringComparison.Ordinal));
-
-        var code = string.Concat(Directory.GetFiles(SrcRoot, page + "*.cs").Select(File.ReadAllText));
-        Assert.Contains("private readonly ObservableCollection<CardView> _cards = [];", code);
-        // Every media grid page, Search included, takes its directions from the shared focus router.
-        Assert.Contains($"MediaGrid.Attach({grid}, _cards, MediaGridSpec.{preset}, routed: true);", code);
-        Assert.DoesNotMatch($@"\b{grid}\.(ItemsSource|ItemTemplate|ItemContainerStyle|ItemsPanel)\s*=", code);
-        Assert.DoesNotContain("new CardView(", code);
-    }
-
-    [Fact]
-    public void CatalogSourcesPickTheirTvosGrid()
-    {
-        var code = File.ReadAllText(Path.Combine(SrcRoot, "CatalogGridPage.xaml.cs"));
-        var spec = Regex.Match(code, @"private MediaGridSpec GridSpec => _entry\.Source switch\s*\{(?<arms>.*?)\};", RegexOptions.Singleline)
-            .Groups["arms"].Value;
-        Assert.Matches(@"LibraryCatalogSource \{ IsPersonal: true \} => MediaGridSpec\.SavedList", spec);
-        Assert.Matches(@"HistoryCatalogSource or SectionBrowseSource or LibraryCatalogSource \{ IsCollection: true \} => MediaGridSpec\.Catalog", spec);
-        Assert.Matches(@"_ => MediaGridSpec\.Posters", spec);
-        Assert.Contains("_grid.Spec = GridSpec;", code);
-    }
-
-    [Fact]
-    public void SectionWarmsOnlyItsVisibleCardsBeforeTheFade()
-    {
-        var frame = File.ReadAllText(Path.Combine(SrcRoot, "Services", "PageFrame.xaml.cs"));
-        var read = frame.IndexOf("await section.WaitForSectionReadAsync(", StringComparison.Ordinal);
-        var settle = frame.IndexOf("await FocusRetry.WhenSettledAsync(page, cancellation);", StringComparison.Ordinal);
-        var warm = frame.IndexOf("await artworkGrid.PrepareSectionArtworkAsync(", StringComparison.Ordinal);
-        var fade = frame.IndexOf("if (generation == _generation) StartFade();", StringComparison.Ordinal);
-        Assert.True(read >= 0 && read < settle && settle < warm && warm < fade);
-
-        var art = File.ReadAllText(Path.Combine(SrcRoot, "CatalogGridPage.Artwork.cs"));
-        Assert.Contains("_grid.VisibleCards()", art);
-        Assert.Contains("await Task.WhenAll(LoadSectionArtwork(diskOnly: true))", art);
-    }
-
     [Fact]
     public void LibraryCollectionsUseTheSharedCatalogWithAnInterShelfLabel()
     {
         var shell = File.ReadAllText(Path.Combine(SrcRoot, "ShellPage.Library.cs"));
         Assert.Contains("new LibraryCollectionsSource(", shell);
-        // GridPages.For: CatalogGridPage, or RustGridPage under the debug switch rust-grid.
+        // GridPages.For: RustGridPage draws every grid source.
         Assert.Contains("ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));", shell);
-        Assert.Contains("return typeof(CatalogGridPage);", File.ReadAllText(Path.Combine(SrcRoot, "Services", "GridPages.cs")));
-        var xaml = XDocument.Load(Path.Combine(XamlRoot, "CatalogGridPage.xaml"));
-        Assert.Single(xaml.Descendants(Ui + "GridView"));
-        Assert.Equal("{StaticResource SkylineCollectionShelfStyle}", (string?)Named(xaml, "ShelfLabel").Attribute("Style"));
+        Assert.Contains("typeof(RustGridPage)", File.ReadAllText(Path.Combine(SrcRoot, "Services", "GridPages.cs")));
 
         // B.2 item 2 and ui-tokens Eyebrow: one title-line label with the same face as Browse and the cascade.
         var eyebrow = Resource(Skyline, "SkylineEyebrowStyle");
@@ -227,30 +140,10 @@ public sealed class MediaGridTests
         Assert.Equal("Normal", Setter(eyebrow, "FontWeight"));
         Assert.Equal("260", Setter(eyebrow, "CharacterSpacing"));
         Assert.Equal($"#{LayoutColors.TextQuaternary:X8}", Setter(eyebrow, "Foreground"));
-        foreach (var style in new[] { "SkylineCollectionShelfStyle", "SkylineLibraryBrowseEyebrowStyle",
+        foreach (var style in new[] { "SkylineLibraryBrowseEyebrowStyle",
             "SkylineLibraryCascadeHeaderStyle", "SkylineSmallEyebrowStyle" })
             Assert.Equal("{StaticResource SkylineEyebrowStyle}", (string?)Resource(Skyline, style).Attribute("BasedOn"));
-
-        var header = File.ReadAllText(Path.Combine(SrcRoot, "CatalogGridPage.LayoutV2.cs"));
-        Assert.Contains("TextLine(ShelfLabel, tokens.Caption)", header);
-        Assert.Contains("ShelfLabel.MaxWidth = tokens.GridShelfLabelMaxWidth", header);
         Assert.Equal(8, LayoutTokens.Xbox.Poster.Count);
-
-        var code = File.ReadAllText(Path.Combine(SrcRoot, "CatalogGridPage.xaml.cs"));
-        Assert.Contains("name?.ToUpperInvariant()", code);
-        Assert.Contains("_grid.SetSections(_collectionLayout);", code);
-        var routing = File.ReadAllText(Path.Combine(SrcRoot, "Services", "XamlFocusRouter.cs"));
-        Assert.Contains("GridRowStarts = grid.SectionRowStarts", routing);
-    }
-
-    [Fact]
-    public void HeadersSitAtTvosDistancesAboveTheirGrids()
-    {
-        var headroom = CardRailMetrics.GridTopInset;
-        // SiloTheme.padding 48 pt: a pushed page's title or controls 24 above its grid, History and secondary lists too.
-        Assert.Equal(24, Thickness("SkylineCatalogHeaderMargin").Bottom + headroom);
-        // FavoritesView.swift:568: the media kinds 14 pt apart.
-        Assert.Equal(7, Double("SkylinePersonalMediaKindGap"));
     }
 
     [Fact]
@@ -267,17 +160,6 @@ public sealed class MediaGridTests
     [Fact]
     public void EmptyGridsShowTvosEmptyStates()
     {
-        var view = XDocument.Load(Path.Combine(XamlRoot, "Controls", "EmptyStateView.xaml"));
-        var code = File.ReadAllText(Path.Combine(SrcRoot, "Controls", "EmptyStateView.xaml.cs"));
-        Assert.Contains("Content = LayoutV2.ScreenCentredMessage(Title, Body, ClearFiltersButton, out var message);", code);
-        Assert.Equal("{StaticResource SkylineGridEmptyClearStyle}", (string?)Named(view, "ClearFiltersButton").Attribute("Style"));
-        Assert.Equal("Clear filters", (string?)Named(view, "ClearFiltersButton").Attribute("Content"));
-
-        foreach (var (page, name) in new[] { ("CatalogGridPage", "EmptyState") })
-        {
-            Assert.Equal("EmptyStateView", Named(XDocument.Load(Path.Combine(XamlRoot, page + ".xaml")), name).Name.LocalName);
-        }
-
         Assert.Equal(MediaGridEmptyIcon.Series, MediaGridEmptyState.Library("series").Icon);
         Assert.Equal(MediaGridEmptyIcon.Audiobooks, MediaGridEmptyState.Library("audiobook").Icon);
         Assert.Equal(MediaGridEmptyIcon.Movies, MediaGridEmptyState.Library(null).Icon);
@@ -305,25 +187,11 @@ public sealed class MediaGridTests
         Assert.Equal(MediaGridEmptyState.NoMatches, collection.EmptyState);
     }
 
-    private static MediaGridSpec Spec(string name) => name switch
-    {
-        "Posters" => MediaGridSpec.Posters,
-        "Catalog" => MediaGridSpec.Catalog,
-        "SavedList" => MediaGridSpec.SavedList,
-        "Search" => MediaGridSpec.Search,
-        _ => throw new ArgumentOutOfRangeException(nameof(name)),
-    };
-
-    private static XElement Named(XDocument document, string name) =>
-        document.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == name);
-
     private static XElement Resource(XDocument document, string key) =>
         document.Root!.Elements().Single(element => (string?)element.Attribute(Xaml + "Key") == key);
 
     private static string? Setter(XElement style, string property) =>
         (string?)style.Elements(Ui + "Setter").SingleOrDefault(setter => (string?)setter.Attribute("Property") == property)?.Attribute("Value");
-
-    private static double Double(string key) => double.Parse(Resource(Skyline, key).Value, CultureInfo.InvariantCulture);
 
     private static (double Left, double Top, double Right, double Bottom) Thickness(string key) => ThicknessValue(Resource(Skyline, key).Value);
 

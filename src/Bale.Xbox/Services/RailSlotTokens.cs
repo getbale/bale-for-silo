@@ -17,16 +17,12 @@ internal static class RailSlotTokens
             // Browse binds each row's dimensions from its preset, with per-cover heights for square art.
             var poster = RailSlotLayout.HomePoster;
             var landscape = RailSlotLayout.HomeLandscape;
-            // Every MediaGrid preset has the same side insets. Keep each page's vertical rhythm.
-            var grid = MediaGridSpec.Posters.Frame;
-            Thickness GridPadding(double top, double bottom) => new(grid.SideInset, top, grid.TrailingInset, bottom);
             var overlay = new ResourceDictionary
             {
                 ["SkylineHomePosterWidth"] = poster.CardWidth,
                 ["SkylineHomePosterHeight"] = poster.CardHeight,
                 ["SkylineHomeLandscapeWidth"] = landscape.CardWidth,
                 ["SkylineHomeLandscapeHeight"] = landscape.CardHeight,
-                ["SkylineCatalogPagePadding"] = GridPadding(30, 40),
             };
 
             resources.MergedDictionaries.Add(overlay);

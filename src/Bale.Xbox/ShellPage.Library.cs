@@ -93,11 +93,6 @@ public sealed partial class ShellPage
     private void OpenLibraryCollections(UserLibrary library, LibraryTab tab)
     {
         var scope = LibraryMediaScope(tab);
-        if (ContentFrame.Content is CatalogGridPage existing && existing.ShowsLibraryCollections(library.Id!, scope))
-        {
-            existing.RestoreFocus();
-            return;
-        }
         if (ContentFrame.Content is RustGridPage rust && rust.ShowsLibraryCollections(library.Id!, scope))
         {
             rust.RestoreFocus();
@@ -195,11 +190,6 @@ public sealed partial class ShellPage
         {
             // shell/TvMainShell.kt maps the Collections pill to the library's Collections tab.
             OpenLibraryCollections(library, tab);
-            return;
-        }
-        if (ContentFrame.Content is CatalogGridPage existing && existing.ShowsLibrary(library.Id!, scope))
-        {
-            existing.FocusLibraryContent();
             return;
         }
         if (ContentFrame.Content is RustGridPage rust && rust.ShowsLibrary(library.Id!, scope))

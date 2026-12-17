@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     Background="{StaticResource SkylinePageBackground}">
-  <!-- Debug-server builds only (Bale.Xbox.csproj). As CatalogGridPage: the accent gradient under the content and the
+  <!-- The accent gradient under the content and the
        top bar (BackBar.Install) over it on a pushed page; inline (For You's saved lists, a library's
        Collections) the shell's bar is above. Rust draws in Host and moves its own focus; Host speaks for it. -->
   <Grid x:Name="Root">

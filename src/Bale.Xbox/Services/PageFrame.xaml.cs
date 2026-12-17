@@ -230,7 +230,6 @@ public sealed partial class PageFrame : Frame
         try
         {
             await WhenLoadedAsync(page, cancellation);
-            if (page is CatalogGridPage section) await section.WaitForSectionReadAsync(Fade, cancellation);
             if (restoreFocus && page is DetailPage returningDetail) await returningDetail.PreparePlaybackReturnAsync(Fade, cancellation);
 #if DEBUG_SERVER
             // The Home return breakdown's phases (docs/ui-memory.md); no-ops unless a root Back to the shell is timed.
@@ -266,7 +265,6 @@ public sealed partial class PageFrame : Frame
             });
             await FocusRetry.WhenSettledAsync(page, cancellation);
             if (restoreFocus && page is ShellPage artworkShell) await artworkShell.PrepareReturnArtworkAsync(cancellation);
-            if (page is CatalogGridPage artworkGrid) await artworkGrid.PrepareSectionArtworkAsync(cancellation);
             if (restoreFocus && (page is RustGridPage or RustLandingPage
                 || page is ShellPage { ContentPage: RustLandingPage or RustGridPage })
                 && RustUi.Current is { } returning)

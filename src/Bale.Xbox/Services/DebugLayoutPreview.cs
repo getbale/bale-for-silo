@@ -101,11 +101,6 @@ internal static class DebugLayoutPreview
                     typeof(Grid), Grid.PaddingProperty, "SkylineSettingsLayoutStyle");
                 OverrideInset("SkylineMediaRailHeaderInset", new Thickness(content, 0, content, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineMediaRailHeaderLayoutStyle");
-                // A grid container already contributes the final 20 epx horizontal gap.
-
-                OverrideInset("SkylinePersonalFallbackCaptionInset", new Thickness(content, 94, content, 0),
-                    typeof(TextBlock), FrameworkElement.MarginProperty, "SkylinePersonalFallbackCaptionStyle");
-                Override("SkylineCatalogPagePadding", new Thickness(pushed, 30, pushed - 20, 40));
 
                 OverrideInset("SkylineLibraryRefillWarningInset", new Thickness(content, 16, content, 16),
                     typeof(Border), Border.PaddingProperty, "SkylineLibraryRefillWarningStyle");
