@@ -19,7 +19,8 @@ namespace Bale.Xbox;
 /// Search drawn by native/bale-ui (ui-pages.md B.2 item 5), for the debug switch `rust-search` (docs/debug-tools.md);
 /// SearchPage otherwise. The same query, filters, people and results as SearchPage (SearchResults, SearchFocus): this
 /// page searches and pages and fetches artwork, Rust draws the filters, the count, the People rail and the results and
-/// moves focus among them. The text field and its Clear button stay XAML, over the slot Rust leaves for them.
+/// moves focus among them. Rust also draws and edits the text field (RustTextFields; QueryBox stays as its invisible
+/// twin and keeps the query); the Clear button stays XAML, beside it.
 /// </summary>
 public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -39,6 +40,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private SearchMediaFilter _filter = SearchMediaFilter.All;
     private IReadOnlyList<SearchPerson> _people = [];
     private ContainerVisual? _container;
+    private readonly RustTextFields _fields;
 
     private RustPageLayer? _layer;
 
@@ -63,11 +65,40 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         ConfigureField();
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
-        Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+        Host.SizeChanged += (_, e) =>
+        {
+            _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+            _fields.Sync();
+        };
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
-        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
-        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+        // Rust draws the grid's focus only while Host has focus and the field doesn't.
+        Host.GotFocus += (_, _) => _rust?.SetFocused(_fields.Active is null);
+        Host.LostFocus += (_, _) =>
+        {
+            _rust?.SetFocused(false);
+            // Focus left the page's Rust part (the top bar, Clear): the field no longer types, and its keyboard closes.
+            if (Host.FocusState == FocusState.Unfocused) _fields.Focus(null);
+        };
+        _fields = new RustTextFields(Host);
+        // TvSearchScreen.kt: a search field; Left and Right move the caret, Right at the end reaches Clear.
+        _fields.Add(new RustTextFields.Field
+        {
+            Id = "query",
+            Twin = QueryBox,
+            Look = RustTextFields.FieldLook.Search,
+            Icon = "search",
+            Scope = "search",
+            Caret = "always",
+            PageKeys = false,
+        });
+        _fields.Activating += field =>
+        {
+            _focus.NoteZone(FocusMap.SearchField);
+            _rust?.SetFocused(false);
+            _fields.Focus(field);
+        };
+        QueryBox.SizeChanged += (_, _) => _fields.Sync();
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
         QueryBox.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
         ClearButton.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
@@ -110,7 +141,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
     internal bool HasFocusInField => FocusManager.GetFocusedElement() is DependencyObject focused
-        && (ReferenceEquals(focused, QueryBox) || ReferenceEquals(focused, ClearButton));
+        && (ReferenceEquals(focused, QueryBox) || ReferenceEquals(focused, ClearButton)
+            || (ReferenceEquals(focused, Host) && _fields.Active is not null));
 
     /// <summary>The field, as Down from the top bar and Back from below it reach it (PM-Search-1, BK-4).</summary>
     internal void FocusField()
@@ -119,7 +151,16 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         // shows again): Rust's focus waits on the selected filter, which Down from the field enters.
         _rust?.FocusControl(Math.Max(0, IndexOf(_filters, _filter)));
         _rust?.SetFocused(false);
+        // While Rust draws the field, focus on QueryBox goes to Host and makes the Rust field the active one.
         QueryBox.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Focus into Rust's part of the page (filters, people, results): the field stops typing.</summary>
+    private void FocusGrid()
+    {
+        _fields.Focus(null);
+        _rust?.SetFocused(true);
+        Host.Focus(FocusState.Programmatic);
     }
 
     /// <summary>RT-3/RT-5/RT-7: back from Detail on the result that opened it, back from a person's page on that person.</summary>
@@ -138,7 +179,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             if (_focus.ResolvePerson(_people.Select(person => person.Id).ToArray()) is { } person)
             {
                 rust.FocusPerson(person);
-                Host.Focus(FocusState.Programmatic);
+                FocusGrid();
             }
             else FocusField();
             return;
@@ -146,7 +187,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         if (_focus.ReturnsToResult && _focus.ResolveResult(_state.Items.Select(card => card.ContentId).ToArray()) is { } index)
         {
             rust.FocusItem(index);
-            Host.Focus(FocusState.Programmatic);
+            FocusGrid();
             return;
         }
         FocusField();
@@ -156,7 +197,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     {
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
         // BK-4: Back from below the field goes to the field; from the field the shell takes Search back to Home.
-        if (Host.FocusState != FocusState.Unfocused)
+        if (Host.FocusState != FocusState.Unfocused && _fields.Active is null)
         {
             FocusField();
             return true;
@@ -202,7 +243,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     {
         if (_rust is not { } rust) return;
         rust.FocusControl(Math.Max(0, IndexOf(_filters, _filter)));
-        Host.Focus(FocusState.Programmatic);
+        FocusGrid();
     }
 
     private static int IndexOf(IReadOnlyList<SearchMediaFilter> filters, SearchMediaFilter filter)
@@ -226,6 +267,9 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             return;
         }
         _layer = RustPageLayer.Attach(Host, _container);
+        // Rust draws the field from here on; QueryBox stays laid out, invisible, and keeps the query.
+        QueryBox.Opacity = 0;
+        _fields.Attach(_rust!);
         // Rust draws focus only while Host has it (the field usually has it here).
         _rust?.SetFocused(Host.FocusState != FocusState.Unfocused);
         Host.Title = "Search";
@@ -257,6 +301,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         _pictures.Clear();
         _life?.Dispose();
         _life = null;
+        _fields.Detach();
         _layer?.Detach();
         _layer = null;
         _rust?.Dispose();
@@ -283,6 +328,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             var changedFilter = !_filters.Contains(_filter);
             if (changedFilter) _filter = SearchMediaFilter.All;
             QueryBox.PlaceholderText = SearchText.Prompt(_filters);
+            _fields.Sync();
             // TvSearchViewModel.kt re-runs a live query when the available media scope changes.
             if ((changedFilter || showAudiobooks != ShowAudiobooks) && !string.IsNullOrWhiteSpace(QueryBox.Text))
                 await SearchAsync(QueryBox.Text.Trim());
@@ -314,7 +360,11 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         // TvSearchScreen.kt onClearQuery: focus back to the field, the query cleared, the keyboard open.
         QueryBox.Focus(FocusState.Programmatic);
         QueryBox.Text = string.Empty;
-        try { InputPane.GetForCurrentView().TryShow(); }
+        try
+        {
+            if (_fields.Active is not null) _fields.ShowKeyboard();
+            else InputPane.GetForCurrentView().TryShow();
+        }
         catch (Exception ex) { Log.Error("Rust search clear keyboard", ex); }
     }
 
@@ -369,7 +419,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                     && _state.Feedback(_filters)?.ActionLabel is not null)
                 {
                     rust.FocusItem(-1);
-                    Host.Focus(FocusState.Programmatic);
+                    FocusGrid();
                 }
             }
         }
@@ -512,6 +562,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 if (first >= 0 && first < _filters.Count) _ = ApplyFilterAsync(_filters[first]);
                 break;
             case RustUi.GridEventKind.ControlFocus:
+                // FocusField parks Rust's focus on the selected filter: that is not a move while the field types.
+                if (_fields.Active is not null) break;
                 _focus.NoteZone(FocusMap.SearchFilters);
                 Host.FocusChanged(-1, text);
                 break;
@@ -585,6 +637,11 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnHostKey(object sender, KeyRoutedEventArgs e)
     {
+        if (_fields.Active is not null)
+        {
+            FieldKey(e);
+            return;
+        }
         if (_cardMenu.KeyDown(e)) return;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
@@ -604,6 +661,38 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 e.Handled = true;
                 break;
         }
+    }
+
+    /// <summary>
+    /// A key while the Rust field types: the field's first (the caret, Backspace, Select opening the keyboard, Back
+    /// closing it), then the field's directions as the XAML field had them (RouteFocus): Up to the top bar, Down into
+    /// the filters, Right at the end of the text to Clear. Back the field leaves is the shell's (BK-4).
+    /// </summary>
+    private void FieldKey(KeyRoutedEventArgs e)
+    {
+        if (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown) == RustUi.KeyReply.Handled)
+        {
+            e.Handled = true;
+            if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) _usedBackAt = Environment.TickCount64;
+            return;
+        }
+        int vertical = SettingsInput.VerticalStep(e.OriginalKey), horizontal = SettingsInput.HorizontalStep(e.OriginalKey);
+        if (vertical < 0)
+        {
+            ShellPage.Current?.FocusSelectedTab();
+            e.Handled = true;
+        }
+        else if (vertical > 0)
+        {
+            EnterFilters();
+            e.Handled = true;
+        }
+        else if (horizontal > 0)
+        {
+            if (ClearButton.Visibility == Visibility.Visible) ClearButton.Focus(FocusState.Keyboard);
+            e.Handled = true;
+        }
+        else if (horizontal < 0) e.Handled = true;
     }
 
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
