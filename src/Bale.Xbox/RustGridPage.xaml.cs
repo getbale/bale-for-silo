@@ -209,7 +209,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _library = library;
         var overlay = new LibraryBrowseOverlay
         {
-            UseRust = DebugRustGrid.Enabled,
+            UseRust = RustGridSwitch.Enabled,
             RustReturnFocus = Host,
         };
         _overlay = overlay;

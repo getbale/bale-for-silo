@@ -8,7 +8,7 @@ internal static class LandingPages
     {
         get
         {
-            if (DebugRustLanding.Enabled) return typeof(RustLandingPage);
+            if (RustLandingSwitch.Enabled) return typeof(RustLandingPage);
             return typeof(BrowsePage);
         }
     }

@@ -5,13 +5,13 @@ using Windows.Storage;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug switch `rust-signin` (docs/debug-tools.md): the sign-in server page (column and phone card) is drawn by
-/// native/bale-ui; MainPage keeps its logic and the text boxes. Kept in local settings across starts. On by default.
+/// The debug switch `rust-detail` (docs/debug-tools.md): a movie's Detail page opens as RustDetailPage, drawn by
+/// native/bale-ui, instead of DetailPage (ShellPage.OpenDetail*). Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustSignIn
+internal static class RustDetailSwitch
 {
 #if DEBUG_SERVER
-    private const string Key = "debug.rustSignIn";
+    private const string Key = "debug.rustDetail";
 
     internal static bool Enabled
     {

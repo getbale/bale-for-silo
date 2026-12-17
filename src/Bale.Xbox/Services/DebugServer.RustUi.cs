@@ -17,7 +17,7 @@ internal sealed partial class DebugServer
         var (status, body) = await RustHomeStatsAsync();
         // The library Sort/Filter panel (LibraryBrowseOverlay on RustGridPage), drawn by the Rust menu panel ("Panel:").
         var library = await OnUiAsync(() => Bale.Xbox.Controls.LibraryBrowseOverlay.RustStats() is { } line ? "Library panel: " + line + "\n" : string.Empty);
-        return (status, "rust-grid: " + (DebugRustGrid.Enabled ? "on" : "off") + "\n" + library + body);
+        return (status, "rust-grid: " + (RustGridSwitch.Enabled ? "on" : "off") + "\n" + library + body);
     }
 
     private const string RustLandingUsage = "usage: GET /rust-landing or POST /rust-landing?mode={on|off}\n";
@@ -36,7 +36,7 @@ internal sealed partial class DebugServer
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-profile-editor: " + (DebugRustProfileEditor.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-profile-editor: " + (RustProfileEditorSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
     private const string RustPlayerUsage = "usage: GET /rust-player or POST /rust-player?mode={on|off}\n";
@@ -45,7 +45,7 @@ internal sealed partial class DebugServer
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-player: " + (DebugRustPlayer.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-player: " + (RustPlayerSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
     private const string RustCalendarUsage = "usage: GET /rust-calendar or POST /rust-calendar?mode={on|off}\n";
@@ -54,7 +54,7 @@ internal sealed partial class DebugServer
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-calendar: " + (DebugRustCalendar.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-calendar: " + (RustCalendarSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
     private const string RustRequestsUsage = "usage: GET /rust-requests or POST /rust-requests?mode={on|off}\n";
@@ -65,7 +65,7 @@ internal sealed partial class DebugServer
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         // Request Detail (RequestDetailPage.RustV2): its state, action row, focus and what is in flight.
         var detail = await OnUiAsync(() => RequestDetailPage.RustStats() is { } line ? "Request detail: " + line + "\n" : string.Empty);
-        return (status, "rust-requests: " + (DebugRustRequests.Enabled ? "on" : "off") + "\n" + failure + detail + body);
+        return (status, "rust-requests: " + (RustRequestsSwitch.Enabled ? "on" : "off") + "\n" + failure + detail + body);
     }
 
     private const string RustDialogsUsage = "usage: GET /rust-dialogs or POST /rust-dialogs?mode={on|off}\n";
@@ -74,7 +74,7 @@ internal sealed partial class DebugServer
     {
         var body = await OnUiAsync(RustDialog.Stats);
         var failure = RustDialog.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return ("200 OK", "rust-dialogs: " + (DebugRustDialogs.Enabled ? "on" : "off") + "\n" + failure + body + "\n");
+        return ("200 OK", "rust-dialogs: " + (RustDialogsSwitch.Enabled ? "on" : "off") + "\n" + failure + body + "\n");
     }
 
     private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?mode={on|off}\n";
@@ -89,7 +89,7 @@ internal sealed partial class DebugServer
             catch (Exception ex) { return $"error {ex.GetType().Name}: {ex.Message}"; }
         }
         var failure = RustBar.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return "rust-shell: " + (DebugRustShell.Enabled ? "on" : "off") + "\n" + failure
+        return "rust-shell: " + (RustShellSwitch.Enabled ? "on" : "off") + "\n" + failure
             + "bar open: " + Line(() => RustBar.Current is { IsOpen: true } bar
                 ? $"yes\nbar size: {bar.Size.Width:0.#}x{bar.Size.Height:0.#} epx at scale {bar.Size.Scale:0.##}\ntabs: {bar.Tabs}"
                 : "no") + "\n"
@@ -106,7 +106,7 @@ internal sealed partial class DebugServer
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-home-sections: " + (DebugRustHomeSections.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-home-sections: " + (RustHomeSectionsSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
     private const string RustSignInUsage = "usage: GET /rust-signin or POST /rust-signin?mode={on|off}\n";
@@ -114,7 +114,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustSignInStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-signin: " + (DebugRustSignIn.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-signin: " + (RustSignInSwitch.Enabled ? "on" : "off") + "\n" + body);
     }
 
     private const string RustProfilesUsage = "usage: GET /rust-profiles or POST /rust-profiles?mode={on|off}\n";
@@ -122,37 +122,37 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustProfilesStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-profiles: " + (DebugRustProfiles.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-profiles: " + (RustProfilesSwitch.Enabled ? "on" : "off") + "\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustSettingsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-settings: " + (DebugRustSettings.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-settings: " + (RustSettingsSwitch.Enabled ? "on" : "off") + "\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustSearchStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-search: " + (DebugRustSearch.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-search: " + (RustSearchSwitch.Enabled ? "on" : "off") + "\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustPersonStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-person: " + (DebugRustPerson.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-person: " + (RustPersonSwitch.Enabled ? "on" : "off") + "\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustDetailStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-detail: " + (DebugRustDetail.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-detail: " + (RustDetailSwitch.Enabled ? "on" : "off") + "\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustLandingStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-landing: " + (DebugRustLanding.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-landing: " + (RustLandingSwitch.Enabled ? "on" : "off") + "\n" + body);
     }
 
     /// <summary>The open Rust landing or grid page as Trueline screen JSON (Trueline's README, "A screen").</summary>

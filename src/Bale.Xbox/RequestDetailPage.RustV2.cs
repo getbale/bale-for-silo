@@ -50,7 +50,7 @@ public sealed partial class RequestDetailPage : IRustSurface
     /// </summary>
     private void PrepareRust()
     {
-        if (!DebugRustRequests.Enabled) return;
+        if (!RustRequestsSwitch.Enabled) return;
         var host = new RustGridHost
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,

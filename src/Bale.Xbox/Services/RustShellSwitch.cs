@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 /// On by default since step 4a; off brings the XAML bar back (an escape hatch for one round). Kept in local settings
 /// across starts; applies when the shell next shows.
 /// </summary>
-internal static class DebugRustShell
+internal static class RustShellSwitch
 {
 #if DEBUG_SERVER
     private const string Key = "debug.rustShell";

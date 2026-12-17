@@ -21,7 +21,7 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-profile-editor` (DebugRustProfileEditor): native/bale-ui draws New profile and Edit profile
+/// The debug switch `rust-profile-editor` (RustProfileEditorSwitch): native/bale-ui draws New profile and Edit profile
 /// (the title, the PIN / Kids profile / Maximum rating / Libraries rows, Save and Delete profile, the card with the
 /// name and "Change picture", the description) in a host over the page, with the sign-in pages' view. The name box
 /// stays XAML, moved onto the place Rust leaves for it; the rest of the XAML page stays built,
@@ -42,7 +42,7 @@ public sealed partial class ProfileEditorPage
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    private bool RustWanted => DebugRustProfileEditor.Enabled && _active && LoadingTiles.Visibility != Visibility.Visible;
+    private bool RustWanted => RustProfileEditorSwitch.Enabled && _active && LoadingTiles.Visibility != Visibility.Visible;
 
     /// <summary>Opens or closes the Rust page as the switch and the page are now, then sends the page.</summary>
     private void SyncRust()

@@ -668,7 +668,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-grid"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustGridUsage);
-                DebugRustGrid.Enabled = query["mode"] == "on";
+                RustGridSwitch.Enabled = query["mode"] == "on";
                 return await RustGridStatsAsync();
 
             case ("GET", "/rust-detail"):
@@ -678,7 +678,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-detail"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustDetailUsage);
-                DebugRustDetail.Enabled = query["mode"] == "on";
+                RustDetailSwitch.Enabled = query["mode"] == "on";
                 return await RustDetailStatsAsync();
 
             case ("GET", "/rust-person"):
@@ -688,7 +688,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-person"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustPersonUsage);
-                DebugRustPerson.Enabled = query["mode"] == "on";
+                RustPersonSwitch.Enabled = query["mode"] == "on";
                 return await RustPersonStatsAsync();
 
             case ("GET", "/rust-search"):
@@ -698,7 +698,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-search"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustSearchUsage);
-                DebugRustSearch.Enabled = query["mode"] == "on";
+                RustSearchSwitch.Enabled = query["mode"] == "on";
                 return await RustSearchStatsAsync();
 
             case ("GET", "/rust-player"):
@@ -708,7 +708,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-player"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustPlayerUsage);
-                DebugRustPlayer.Enabled = query["mode"] == "on";
+                RustPlayerSwitch.Enabled = query["mode"] == "on";
                 return await RustPlayerStatsAsync();
 
             case ("GET", "/rust-calendar"):
@@ -718,7 +718,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-calendar"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustCalendarUsage);
-                DebugRustCalendar.Enabled = query["mode"] == "on";
+                RustCalendarSwitch.Enabled = query["mode"] == "on";
                 return await RustCalendarStatsAsync();
 
             case ("GET", "/rust-dialogs"):
@@ -728,7 +728,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-dialogs"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustDialogsUsage);
-                DebugRustDialogs.Enabled = query["mode"] == "on";
+                RustDialogsSwitch.Enabled = query["mode"] == "on";
                 return await RustDialogsStatsAsync();
 
             case ("GET", "/rust-shell"):
@@ -738,7 +738,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-shell"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustShellUsage);
-                DebugRustShell.Enabled = query["mode"] == "on";
+                RustShellSwitch.Enabled = query["mode"] == "on";
                 return ("200 OK", await OnUiAsync(RustShellStats));
 
             case ("GET", "/rust-home-sections"):
@@ -748,7 +748,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-home-sections"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustHomeSectionsUsage);
-                DebugRustHomeSections.Enabled = query["mode"] == "on";
+                RustHomeSectionsSwitch.Enabled = query["mode"] == "on";
                 return await RustHomeSectionsStatsAsync();
 
             case ("GET", "/rust-requests"):
@@ -758,7 +758,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-requests"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustRequestsUsage);
-                DebugRustRequests.Enabled = query["mode"] == "on";
+                RustRequestsSwitch.Enabled = query["mode"] == "on";
                 return await RustRequestsStatsAsync();
 
             case ("GET", "/rust-profile-editor"):
@@ -768,7 +768,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-profile-editor"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustProfileEditorUsage);
-                DebugRustProfileEditor.Enabled = query["mode"] == "on";
+                RustProfileEditorSwitch.Enabled = query["mode"] == "on";
                 return await RustProfileEditorStatsAsync();
 
             case ("GET", "/rust-signin"):
@@ -778,7 +778,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-signin"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustSignInUsage);
-                DebugRustSignIn.Enabled = query["mode"] == "on";
+                RustSignInSwitch.Enabled = query["mode"] == "on";
                 return await RustSignInStatsAsync();
 
             case ("GET", "/rust-profiles"):
@@ -788,7 +788,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-profiles"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustProfilesUsage);
-                DebugRustProfiles.Enabled = query["mode"] == "on";
+                RustProfilesSwitch.Enabled = query["mode"] == "on";
                 return await RustProfilesStatsAsync();
 
             case ("GET", "/rust-settings"):
@@ -798,7 +798,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-settings"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustSettingsUsage);
-                DebugRustSettings.Enabled = query["mode"] == "on";
+                RustSettingsSwitch.Enabled = query["mode"] == "on";
                 return await RustSettingsStatsAsync();
 
             case ("GET", "/rust-landing"):
@@ -808,7 +808,7 @@ internal sealed partial class DebugServer
             case ("POST", "/rust-landing"):
                 if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
                     return ("400 Bad Request", RustLandingUsage);
-                DebugRustLanding.Enabled = query["mode"] == "on";
+                RustLandingSwitch.Enabled = query["mode"] == "on";
                 return await RustLandingStatsAsync();
 
             case ("GET", "/rust-ui-trueline"):

@@ -52,7 +52,7 @@ public sealed partial class PlayerPage
             if (!_active || _leaving || _attempt is not { Plan: { } plan } attempt) return;
             // Keep the Rust controls host eligible until Info takes focus from it. Under rust-player the controls stay
             // drawn below the Options shelf (ui-components.md §B.3 item 5), so the host is never hidden here.
-            var shelf = EnsureRustPlayer();
+            var shelf = RustPlayerSwitch.Enabled;
             var handOffFromRust = _controls.Visible && _rustControlsHost is { FocusState: not FocusState.Unfocused };
             if (_controls.Visible)
             {

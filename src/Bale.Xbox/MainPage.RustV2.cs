@@ -17,7 +17,7 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-signin` (DebugRustSignIn): native/bale-ui draws the server page (the title, the lead line,
+/// The debug switch `rust-signin` (RustSignInSwitch): native/bale-ui draws the server page (the title, the lead line,
 /// the error and HTTP hint, Connect and Advanced, the nearby servers, the phone card) and the password page (the
 /// notices, the title and lines, the show-password button, the errors and hints, the buttons) in a host over the page.
 /// The text boxes stay XAML, moved onto the places Rust leaves for them; the rest of the XAML page stays built,
@@ -58,7 +58,7 @@ public sealed partial class MainPage
     };
 
     private RustPage WantedRustPage =>
-        !DebugRustSignIn.Enabled || !_active ? RustPage.None
+        !RustSignInSwitch.Enabled || !_active ? RustPage.None
         : ServerPanel.Visibility == Visibility.Visible ? AdvancedPanel.Visibility == Visibility.Visible ? RustPage.None : RustPage.Server
         : PasswordOpen ? RustPage.Password
         : CodePanel.Visibility == Visibility.Visible ? RustPage.Code

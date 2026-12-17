@@ -211,7 +211,7 @@ internal sealed partial class DebugServer
 
         var wasPlayer = frame.Content is PlayerPage;
         // rust-detail: open (without a file) shows Detail as the app would, on RustDetailPage when DetailRoute routes it there.
-        if (!play && request.FileId is null && DebugRustDetail.Enabled)
+        if (!play && request.FileId is null && RustDetailSwitch.Enabled)
         {
             ItemDetail item;
             try

@@ -54,7 +54,7 @@ public sealed partial class SkylineModalDialog
     private bool OpenRust()
     {
         CloseRust();
-        if (!DebugRustDialogs.Enabled || BodyContent is not null && RustQr is null || CustomInitialFocus is not null || _scrollMessageWithDirections && _rustReader is null)
+        if (!RustDialogsSwitch.Enabled || BodyContent is not null && RustQr is null || CustomInitialFocus is not null || _scrollMessageWithDirections && _rustReader is null)
             return false;
         var buttons = VisibleButtons();
         if (buttons.Length is 0 or > 3) return false;

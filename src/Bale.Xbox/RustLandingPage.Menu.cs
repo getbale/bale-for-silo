@@ -118,7 +118,7 @@ public sealed partial class RustLandingPage
             panel.PreviewKeyUp += OnMenuKeyUp;
         }
         var art = rust.FocusedArt();
-        _menu.Show(entries, overlay => Anchor(overlay, art), _shellPanel, useRust: DebugRustLanding.Enabled);
+        _menu.Show(entries, overlay => Anchor(overlay, art), _shellPanel, useRust: RustLandingSwitch.Enabled);
     }
 
     // The top edge of the card's art, as CardActionMenu anchors on a XAML card's resting art slot.

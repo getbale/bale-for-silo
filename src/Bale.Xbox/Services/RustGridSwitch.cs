@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 /// Favorites, Explore all, a Collection, a library's Collections and Browse; GridPages.For) opens as RustGridPage, drawn by
 /// native/bale-ui, instead of CatalogGridPage. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustGrid
+internal static class RustGridSwitch
 {
 #if DEBUG_SERVER
     private const string Key = "debug.rustGrid";

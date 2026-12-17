@@ -47,7 +47,7 @@ public sealed partial class ShellPage
 
     private void SyncRustMenu()
     {
-        if (!DebugRustShell.Enabled)
+        if (!RustShellSwitch.Enabled)
         {
             CloseRustMenu();
             return;

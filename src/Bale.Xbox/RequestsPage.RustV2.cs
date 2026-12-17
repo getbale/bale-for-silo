@@ -51,7 +51,7 @@ public sealed partial class RequestsPage
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!DebugRustRequests.Enabled || !_active)
+        if (!RustRequestsSwitch.Enabled || !_active)
         {
             CloseRust();
             return;

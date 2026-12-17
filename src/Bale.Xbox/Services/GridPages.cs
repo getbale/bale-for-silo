@@ -7,7 +7,7 @@ internal static class GridPages
 {
     internal static Type For(ICatalogGridSource source)
     {
-        if (DebugRustGrid.Enabled && RustGridPages.Supports(source)) return typeof(RustGridPage);
+        if (RustGridSwitch.Enabled && RustGridPages.Supports(source)) return typeof(RustGridPage);
         return typeof(CatalogGridPage);
     }
 }

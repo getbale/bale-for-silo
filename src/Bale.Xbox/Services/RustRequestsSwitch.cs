@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 /// its loading, empty and error states are drawn by native/bale-ui; RequestsPage keeps the art and tint behind them,
 /// the data, the toast, the action dialog and every action. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustRequests
+internal static class RustRequestsSwitch
 {
 #if DEBUG_SERVER
     private const string Key = "debug.rustRequests";

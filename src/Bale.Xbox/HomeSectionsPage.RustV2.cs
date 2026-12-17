@@ -16,7 +16,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// Under the debug switch `rust-home-sections` (DebugRustHomeSections), native/bale-ui draws Customize Home (title,
+/// Under the debug switch `rust-home-sections` (RustHomeSectionsSwitch), native/bale-ui draws Customize Home (title,
 /// pills, row cards, hidden heading, message and hint) in a host over the page and moves the focus in Rest and
 /// Grabbed. The XAML page stays laid out, invisible, and keeps the editor, the modes and the saving: Select, Right
 /// (row options), Up/Down while grabbed and the pills come back as events and run the XAML handlers; the option
@@ -42,7 +42,7 @@ public sealed partial class HomeSectionsPage
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!DebugRustHomeSections.Enabled || !_active)
+        if (!RustHomeSectionsSwitch.Enabled || !_active)
         {
             CloseRust();
             return;

@@ -14,7 +14,7 @@ using Windows.UI.Xaml.Hosting;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-profiles` (DebugRustProfiles): native/bale-ui draws Who's watching and Manage profiles (the
+/// The debug switch `rust-profiles` (RustProfilesSwitch): native/bale-ui draws Who's watching and Manage profiles (the
 /// title, the account line, the pictures with their names, the inline error and the buttons) in a host over the
 /// picker; the XAML picker stays built, invisible, and keeps every action. Loading, the full-screen error, the PIN pad
 /// and the dialogs stay XAML, over the Rust page.
@@ -36,7 +36,7 @@ public sealed partial class ProfilesPage
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!DebugRustProfiles.Enabled || !_active || PickerPanel.Visibility != Visibility.Visible)
+        if (!RustProfilesSwitch.Enabled || !_active || PickerPanel.Visibility != Visibility.Visible)
         {
             CloseRust();
             return;

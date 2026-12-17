@@ -13,7 +13,7 @@ using Windows.UI.Xaml.Hosting;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-settings` (DebugRustSettings) on Change account (slice 5b): native/bale-ui draws the title, the
+/// The debug switch `rust-settings` (RustSettingsSwitch) on Change account (slice 5b): native/bale-ui draws the title, the
 /// server pills and the shown server's account rows as Settings' page in its accounts mode; the XAML columns stay built,
 /// invisible, and keep every action. The error line and the leave dialog stay XAML.
 /// </summary>
@@ -31,7 +31,7 @@ public sealed partial class ChangeAccountPage
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!DebugRustSettings.Enabled || !_active)
+        if (!RustSettingsSwitch.Enabled || !_active)
         {
             CloseRust();
             return;

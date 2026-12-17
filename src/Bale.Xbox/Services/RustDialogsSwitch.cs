@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 /// plain confirmations) is drawn by native/bale-ui in a slot of its own, over Rust and XAML pages alike; the dialog
 /// keeps what its buttons do, Back and the focus boundary. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustDialogs
+internal static class RustDialogsSwitch
 {
 #if DEBUG_SERVER
     private const string Key = "debug.rustDialogs";

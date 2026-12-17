@@ -8,13 +8,16 @@ pub mod calendar_picker;
 mod card;
 pub mod detail;
 pub mod dialog;
+#[cfg(feature = "debug-probes")]
 pub mod entry;
 mod gfx;
 pub mod grid;
+#[cfg(feature = "debug-probes")]
 pub mod home;
 pub mod home_sections;
 pub mod landing;
 mod motion;
+#[cfg(feature = "debug-probes")]
 pub mod narrator;
 pub mod overlay;
 pub mod panel;
@@ -28,6 +31,7 @@ mod round;
 mod rows;
 #[cfg(feature = "debug-probes")]
 pub mod sample;
+#[cfg(feature = "debug-probes")]
 mod search;
 pub mod settings;
 mod shelf;

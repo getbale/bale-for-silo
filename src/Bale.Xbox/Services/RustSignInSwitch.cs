@@ -5,13 +5,13 @@ using Windows.Storage;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug switch `rust-settings` (docs/debug-tools.md): SettingsPage's frame (title, categories, rows) is drawn by
-/// native/bale-ui; the page keeps every setting and its panels. Kept in local settings across starts. On by default.
+/// The debug switch `rust-signin` (docs/debug-tools.md): the sign-in server page (column and phone card) is drawn by
+/// native/bale-ui; MainPage keeps its logic and the text boxes. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustSettings
+internal static class RustSignInSwitch
 {
 #if DEBUG_SERVER
-    private const string Key = "debug.rustSettings";
+    private const string Key = "debug.rustSignIn";
 
     internal static bool Enabled
     {

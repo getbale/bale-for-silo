@@ -8,7 +8,7 @@ namespace Bale.Xbox.Services;
 /// The debug switch `rust-profiles` (docs/debug-tools.md): Who's watching (title, pictures, names, buttons) is drawn by
 /// native/bale-ui; ProfilesPage keeps its logic, the PIN pad and its dialogs. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustProfiles
+internal static class RustProfilesSwitch
 {
 #if DEBUG_SERVER
     private const string Key = "debug.rustProfiles";

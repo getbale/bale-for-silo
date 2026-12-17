@@ -797,7 +797,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         {
             var personId = await client.People.ResolveAsync(member);
             if (_rust is null || !ReferenceEquals(client, Session.Client) || string.IsNullOrWhiteSpace(personId)) return;
-            Frame.Navigate(DebugRustPerson.Enabled ? typeof(RustPersonPage) : typeof(PersonPage), new PersonPageEntry(personId));
+            Frame.Navigate(RustPersonSwitch.Enabled ? typeof(RustPersonPage) : typeof(PersonPage), new PersonPageEntry(personId));
         }
         catch (Exception ex)
         {

@@ -14,7 +14,7 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox.Controls;
 
 /// <summary>
-/// Under the debug switch `rust-dialogs` (DebugRustDialogs), native/bale-ui draws the PIN pad in the dialog slot: the
+/// Under the debug switch `rust-dialogs` (RustDialogsSwitch), native/bale-ui draws the PIN pad in the dialog slot: the
 /// scrim, the card, the name, the status, the four dots and the keypad, at the places the invisible XAML card laid out.
 /// The dialog keeps the PIN, the number keys and Backspace typed on
 /// a keyboard, the focus boundary and what a full PIN does; a key chosen on the Rust keypad types its digit here.
@@ -35,7 +35,7 @@ public sealed partial class ProfilePinDialog
     private bool OpenRust(ProfileView profile)
     {
         CloseRust();
-        if (!DebugRustDialogs.Enabled) return false;
+        if (!RustDialogsSwitch.Enabled) return false;
         if (_rustHost is null)
         {
             _rustHost = new RustGridHost

@@ -24,7 +24,7 @@ public sealed partial class CalendarPage
     /// <summary>Rust paints over the shell, in the picker overlay's coordinates. The buttons still own focus and input.</summary>
     private void SendRustPicker()
     {
-        if (!DebugRustCalendar.Enabled || _rust is not { IsOpen: true } rust || !IsPickerOpen
+        if (!RustCalendarSwitch.Enabled || _rust is not { IsOpen: true } rust || !IsPickerOpen
             || _pickerFocus is null || _pickerCells.Count == 0)
             return;
 

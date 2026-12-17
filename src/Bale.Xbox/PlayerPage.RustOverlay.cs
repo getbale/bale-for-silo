@@ -33,7 +33,7 @@ public sealed partial class PlayerPage
     /// <summary>OnTick's last step, and a focus change on a pill or the card: the overlay as XAML has it now.</summary>
     private void UpdateRustOverlay()
     {
-        var wanted = DebugRustPlayer.Enabled && _active && !_leaving && (SkipPillVisible || BufferingPillVisible || UpNextVisible);
+        var wanted = RustPlayerSwitch.Enabled && _active && !_leaving && (SkipPillVisible || BufferingPillVisible || UpNextVisible);
         if (!wanted)
         {
             if (_rustOverlayShown) HideRustOverlay();

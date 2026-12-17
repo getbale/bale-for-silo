@@ -31,7 +31,7 @@ public sealed partial class ShellPage
     private readonly Dictionary<Button, Action<bool>> _profilePaint = [];
 
     /// <summary>The bar's keys and focus are Rust's now.</summary>
-    internal bool RustShellKeys => _shellModel is not null && _shellHost is not null && DebugRustShell.Enabled;
+    internal bool RustShellKeys => _shellModel is not null && _shellHost is not null && RustShellSwitch.Enabled;
 
     /// <summary>App's key routing and the focus routers leave keys on the host to it.</summary>
     internal bool RustShellOwnsKeys(object? source) => RustShellKeys && ReferenceEquals(source, _shellHost);
@@ -42,7 +42,7 @@ public sealed partial class ShellPage
     /// <summary>SyncRustBar: the model and its focus host made once the bar is laid out; the XAML bar takes no focus.</summary>
     private void EnsureRustKeys()
     {
-        if (!DebugRustShell.Enabled || _tabs.Count == 0) return;
+        if (!RustShellSwitch.Enabled || _tabs.Count == 0) return;
         var kinds = _tabs.Select(TabKindOf).ToArray();
         if (_shellModel is null)
         {

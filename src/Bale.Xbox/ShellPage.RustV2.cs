@@ -32,7 +32,7 @@ public sealed partial class ShellPage
     /// <summary>UpdateTopBarFocus' last step: the Rust bar opened or closed as the switch is, and sent the states now.</summary>
     private void SyncRustBar()
     {
-        if (!DebugRustShell.Enabled)
+        if (!RustShellSwitch.Enabled)
         {
             CloseRustBar();
             return;
@@ -85,7 +85,7 @@ public sealed partial class ShellPage
     /// epx (its slot spans TopBar). Null without the Rust bar.</summary>
     private double? RustTabCenter(Control tab)
     {
-        if (!DebugRustShell.Enabled || _rustBar is not { IsOpen: true } bar || _rustBarHost is null) return null;
+        if (!RustShellSwitch.Enabled || _rustBar is not { IsOpen: true } bar || _rustBarHost is null) return null;
         var index = tab.DataContext is TabView view ? _tabs.IndexOf(view) : -1;
         if (bar.TabCenter(index) is not { } center) return null;
         return _rustBarHost.TransformToVisual(Root).TransformPoint(new Point(center, 0)).X;
@@ -105,7 +105,7 @@ public sealed partial class ShellPage
             else file = await Artwork.CachedFileAsync(avatar);
             if (_rustAvatarFile == file) return;
             _rustAvatarFile = file;
-            if (DebugRustShell.Enabled)
+            if (RustShellSwitch.Enabled)
             {
                 SyncRustBar();
                 SyncRustMenu();

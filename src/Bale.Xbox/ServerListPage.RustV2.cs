@@ -12,7 +12,7 @@ using Windows.UI.Xaml.Hosting;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-settings` (DebugRustSettings) on Settings › Accounts (slice 5): native/bale-ui draws the title,
+/// The debug switch `rust-settings` (RustSettingsSwitch) on Settings › Accounts (slice 5): native/bale-ui draws the title,
 /// the server headers, the rows and the description as Settings' one-column page; the XAML list stays built, invisible,
 /// and keeps every action. The confirmations stay this page's XAML dialogs.
 /// </summary>
@@ -33,7 +33,7 @@ public sealed partial class ServerListPage
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!DebugRustSettings.Enabled || !_active)
+        if (!RustSettingsSwitch.Enabled || !_active)
         {
             CloseRust();
             return;

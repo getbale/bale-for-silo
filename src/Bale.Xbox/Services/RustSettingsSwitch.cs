@@ -5,14 +5,13 @@ using Windows.Storage;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug switch `rust-person` (docs/debug-tools.md): a person's page opened from the Rust Detail page's Cast &amp;
-/// Crew opens as RustPersonPage, drawn by native/bale-ui, instead of PersonPage. Kept in local settings across starts;
-/// off by default.
+/// The debug switch `rust-settings` (docs/debug-tools.md): SettingsPage's frame (title, categories, rows) is drawn by
+/// native/bale-ui; the page keeps every setting and its panels. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustPerson
+internal static class RustSettingsSwitch
 {
 #if DEBUG_SERVER
-    private const string Key = "debug.rustPerson";
+    private const string Key = "debug.rustSettings";
 
     internal static bool Enabled
     {

@@ -16,7 +16,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// Under the debug switch `rust-profile-editor` (DebugRustProfileEditor), native/bale-ui also draws Choose a picture
+/// Under the debug switch `rust-profile-editor` (RustProfileEditorSwitch), native/bale-ui also draws Choose a picture
 /// (the title, the style pills and Shuffle, the pictures with the current one's check, the big picture and the name)
 /// in a host over the page. The XAML page stays built, invisible, and keeps every action: a choice in Rust presses its
 /// XAML button. Select on a picture or on Initials changes the editor's draft only (ProfileForm), as on the XAML page;
@@ -37,7 +37,7 @@ public sealed partial class ProfilePicturePage
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!DebugRustProfileEditor.Enabled || !_active)
+        if (!RustProfileEditorSwitch.Enabled || !_active)
         {
             CloseRust();
             return;
@@ -106,7 +106,7 @@ public sealed partial class ProfilePicturePage
         if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
         Root.SizeChanged -= OnRustFirstSize;
         _rustWaitingForSize = false;
-        if (_active && DebugRustProfileEditor.Enabled) FocusRust();
+        if (_active && RustProfileEditorSwitch.Enabled) FocusRust();
     }
 
     private void CloseRust()

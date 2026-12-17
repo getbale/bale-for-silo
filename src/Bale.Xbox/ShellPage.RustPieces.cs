@@ -33,7 +33,7 @@ public sealed partial class ShellPage
     private void QueueRustPieces()
     {
         if (_rustPiecesQueued) return;
-        if (!DebugRustShell.Enabled)
+        if (!RustShellSwitch.Enabled)
         {
             CloseRustPieces();
             return;
@@ -49,7 +49,7 @@ public sealed partial class ShellPage
 
     private void SyncRustPieces()
     {
-        if (!DebugRustShell.Enabled)
+        if (!RustShellSwitch.Enabled)
         {
             CloseRustPieces();
             return;

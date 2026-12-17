@@ -14,7 +14,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-player` (DebugRustPlayer): native/bale-ui draws the on-screen controls (scrim, eyebrow and
+/// The debug switch `rust-player` (RustPlayerSwitch): native/bale-ui draws the on-screen controls (scrim, eyebrow and
 /// title, timeline bar with chapter gaps and puck, times, transport buttons) in a host over the XAML controls, which
 /// stay laid out, invisible, and keep every action: a choice in Rust presses its XAML button. Video, the media pipeline,
 /// subtitles, and playback logic stay in the player. Rust also draws its track menus, pills, Up Next and Options.
@@ -54,7 +54,7 @@ public sealed partial class PlayerPage
     private bool EnsureRustPlayer()
     {
         if (_rustControls is { IsOpen: false }) CloseRustPlayer();
-        if (!DebugRustPlayer.Enabled || !_active || _leaving)
+        if (!RustPlayerSwitch.Enabled || !_active || _leaving)
         {
             CloseRustPlayer();
             return false;

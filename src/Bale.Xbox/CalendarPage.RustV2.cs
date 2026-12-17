@@ -17,7 +17,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// Under the debug switch `rust-calendar` (DebugRustCalendar), native/bale-ui draws the Calendar's header (the month
+/// Under the debug switch `rust-calendar` (RustCalendarSwitch), native/bale-ui draws the Calendar's header (the month
 /// button, the filter and the day strip) and the selected day under it (the release cards with the art CalendarArtwork
 /// chose, the loading tiles, the empty day, the error with Retry) in a host over the page. The XAML page stays laid
 /// out, invisible, and keeps every action and the data: the month button and the filter are pressed through their XAML
@@ -55,7 +55,7 @@ public sealed partial class CalendarPage
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!DebugRustCalendar.Enabled || !_active)
+        if (!RustCalendarSwitch.Enabled || !_active)
         {
             CloseRust();
             return;

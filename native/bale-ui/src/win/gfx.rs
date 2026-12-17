@@ -1108,6 +1108,7 @@ impl Graphics {
 }
 
 /// Where the caret stands before the text unit `at`.
+#[cfg(feature = "debug-probes")]
 pub fn text_x(layout: &IDWriteTextLayout, at: usize) -> f32 {
     let (mut x, mut y, mut metrics) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
     // SAFETY: the out pointers are to live locals.

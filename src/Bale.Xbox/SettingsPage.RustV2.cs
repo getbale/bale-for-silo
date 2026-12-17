@@ -14,7 +14,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-settings` (DebugRustSettings): native/bale-ui draws the title, the categories and the rows in
+/// The debug switch `rust-settings` (RustSettingsSwitch): native/bale-ui draws the title, the categories and the rows in
 /// a host over the page; the XAML frame stays built, invisible, so that every setting, panel and sub-page works as
 /// before (a panel anchors on its hidden row, which follows Rust's scroll). Focus on a category or a row button goes to
 /// Rust (<see cref="FocusRust"/>); Rust tells the page where focus went and which row was chosen.
@@ -70,7 +70,7 @@ public sealed partial class SettingsPage
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!DebugRustSettings.Enabled || !_active)
+        if (!RustSettingsSwitch.Enabled || !_active)
         {
             CloseRust();
             return;

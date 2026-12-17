@@ -91,7 +91,7 @@ public sealed partial class DetailActionPopover : UserControl
         if (state.ShowGoToSeries) Add(DetailMoreAction.GoToSeries, "Go to Series");
 
         IsHitTestVisible = true;
-        V2Menu.UseRust = DebugRustDetail.Enabled;
+        V2Menu.UseRust = RustDetailSwitch.Enabled;
         V2Menu.Show("More", actions.Select(entry => entry.Row).ToArray(),
             () => anchor.TransformToVisual(V2Menu).TransformBounds(new Rect(0, 0, anchor.ActualWidth, anchor.ActualHeight)),
             initialRow: actions.FindIndex(entry => entry.Action == preferred), dividerBefore: playbackActions.Count);

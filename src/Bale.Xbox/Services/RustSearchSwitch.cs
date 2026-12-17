@@ -5,14 +5,13 @@ using Windows.Storage;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug switch `rust-player` (docs/debug-tools.md): the player's on-screen controls (title, timeline bar, times
-/// and buttons) are drawn by native/bale-ui; PlayerPage keeps the video, the pipeline, subtitles, stats and every
-/// action. Kept in local settings across starts. On by default.
+/// The debug switch `rust-search` (docs/debug-tools.md): the top bar's Search opens RustSearchPage, drawn by
+/// native/bale-ui around a XAML text field, instead of SearchPage. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustPlayer
+internal static class RustSearchSwitch
 {
 #if DEBUG_SERVER
-    private const string Key = "debug.rustPlayer";
+    private const string Key = "debug.rustSearch";
 
     internal static bool Enabled
     {

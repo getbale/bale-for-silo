@@ -13,7 +13,7 @@ internal static class DetailRoute
     /// <summary>Whether <paramref name="type"/>'s Detail is the Rust page.</summary>
     internal static bool IsRust(string? type)
     {
-        return DetailRouting.UsesRustDetail(type, DebugRustDetail.Enabled);
+        return DetailRouting.UsesRustDetail(type, RustDetailSwitch.Enabled);
     }
 
     /// <summary>The page and parameter that open <paramref name="contentId"/>; <paramref name="detail"/> is DetailPage's own.</summary>

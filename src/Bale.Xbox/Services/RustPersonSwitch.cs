@@ -5,13 +5,14 @@ using Windows.Storage;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug switch `rust-profile-editor` (docs/debug-tools.md): New profile / Edit profile and Choose a picture are drawn by native/bale-ui;
-/// ProfileEditorPage keeps its logic, the name box, the picture, the panels and dialogs. Kept in local settings across starts. On by default.
+/// The debug switch `rust-person` (docs/debug-tools.md): a person's page opened from the Rust Detail page's Cast &amp;
+/// Crew opens as RustPersonPage, drawn by native/bale-ui, instead of PersonPage. Kept in local settings across starts;
+/// on by default.
 /// </summary>
-internal static class DebugRustProfileEditor
+internal static class RustPersonSwitch
 {
 #if DEBUG_SERVER
-    private const string Key = "debug.rustProfileEditor";
+    private const string Key = "debug.rustPerson";
 
     internal static bool Enabled
     {

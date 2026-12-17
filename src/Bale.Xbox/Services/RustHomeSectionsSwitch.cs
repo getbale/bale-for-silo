@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 /// hint line are drawn by native/bale-ui; HomeSectionsPage keeps the editor, the row options and Add row panels, the
 /// reset prompt, saving and every action. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustHomeSections
+internal static class RustHomeSectionsSwitch
 {
 #if DEBUG_SERVER
     private const string Key = "debug.rustHomeSections";

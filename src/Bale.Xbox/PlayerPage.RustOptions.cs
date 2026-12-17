@@ -30,7 +30,7 @@ public sealed partial class PlayerPage
 
     private void UpdateRustOptionsMode()
     {
-        var wanted = OptionsOpen && DebugRustPlayer.Enabled && _active && !_leaving;
+        var wanted = OptionsOpen && RustPlayerSwitch.Enabled && _active && !_leaving;
         if (_rustShelfOpen == wanted) return;
         if (wanted) StartRustShelf();
         else StopRustOptions();
@@ -143,7 +143,7 @@ public sealed partial class PlayerPage
     {
         CompositionTarget.Rendering -= DrawRustShelf;
         _rustShelfQueued = false;
-        if (!_rustShelfOpen || !OptionsOpen || _rustControls is not { IsOpen: true } rust || !DebugRustPlayer.Enabled)
+        if (!_rustShelfOpen || !OptionsOpen || _rustControls is not { IsOpen: true } rust || !RustPlayerSwitch.Enabled)
         {
             StopRustOptions();
             return;

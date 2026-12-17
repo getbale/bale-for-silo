@@ -582,7 +582,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     /// <summary>TvTopMenuBar.kt: Up from the first row enters the selected tab, never a sideways neighbour.</summary>
     /// <summary>The page the top bar's Search opens: RustSearchPage under the debug switch rust-search.</summary>
     internal static Type SearchPageType =>
-        DebugRustSearch.Enabled ? typeof(RustSearchPage) :
+        RustSearchSwitch.Enabled ? typeof(RustSearchPage) :
         typeof(SearchPage);
 
     internal bool FocusSelectedTab()

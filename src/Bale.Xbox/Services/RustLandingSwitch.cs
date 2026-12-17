@@ -5,13 +5,14 @@ using Windows.Storage;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug switch `rust-search` (docs/debug-tools.md): the top bar's Search opens RustSearchPage, drawn by
-/// native/bale-ui around a XAML text field, instead of SearchPage. Kept in local settings across starts. On by default.
+/// The debug switch `rust-landing` (docs/debug-tools.md): Home, a library's Recommended and For You open as
+/// RustLandingPage, drawn by native/bale-ui, instead of BrowsePage (LandingPages.Type). Kept in local settings across
+/// starts. On by default.
 /// </summary>
-internal static class DebugRustSearch
+internal static class RustLandingSwitch
 {
 #if DEBUG_SERVER
-    private const string Key = "debug.rustSearch";
+    private const string Key = "debug.rustLanding";
 
     internal static bool Enabled
     {

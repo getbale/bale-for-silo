@@ -5,13 +5,13 @@ using Windows.Storage;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug switch `rust-detail` (docs/debug-tools.md): a movie's Detail page opens as RustDetailPage, drawn by
-/// native/bale-ui, instead of DetailPage (ShellPage.OpenDetail*). Kept in local settings across starts. On by default.
+/// The debug switch `rust-profile-editor` (docs/debug-tools.md): New profile / Edit profile and Choose a picture are drawn by native/bale-ui;
+/// ProfileEditorPage keeps its logic, the name box, the picture, the panels and dialogs. Kept in local settings across starts. On by default.
 /// </summary>
-internal static class DebugRustDetail
+internal static class RustProfileEditorSwitch
 {
 #if DEBUG_SERVER
-    private const string Key = "debug.rustDetail";
+    private const string Key = "debug.rustProfileEditor";
 
     internal static bool Enabled
     {
