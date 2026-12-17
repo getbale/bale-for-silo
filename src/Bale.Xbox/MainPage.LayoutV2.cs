@@ -184,9 +184,7 @@ public sealed partial class MainPage
         _connect.Ready = !_connecting && !string.IsNullOrWhiteSpace(ServerBox.Text);
         _signIn.Ready = _options.PasswordAvailable && Bale.Core.Auth.AuthInputRules.CanSubmit(UsernameBox.Text, PasswordInput.Password, _passwordBusy);
         _newCode.Ready = !_passwordBusy;
-#if DEBUG_SERVER
         SyncRust();
-#endif
     }
 
     /// <summary>The Back button shows only where Back stays inside the app.</summary>
@@ -198,9 +196,7 @@ public sealed partial class MainPage
         inside |= IsAuthPreview;
 #endif
         TopBar.ShowBack = inside;
-#if DEBUG_SERVER
         SyncRust();
-#endif
     }
 
     /// <summary>The visible page's focus rows, top to bottom.</summary>
@@ -258,9 +254,7 @@ public sealed partial class MainPage
     /// <summary>Up and Down move between rows, Left and Right inside one; nothing else moves focus on these pages.</summary>
     private void OnAuthPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
-#if DEBUG_SERVER
         if (RustFieldKey(args)) return;
-#endif
         var current = FocusManager.GetFocusedElement() as Control;
         var field = current is TextBox or PasswordBox;
         if (_keyboard.IsVisible)
@@ -314,9 +308,7 @@ public sealed partial class MainPage
 
     private void OnPanelFocus(object sender, RoutedEventArgs args)
     {
-#if DEBUG_SERVER
         RedirectRustFocus();
-#endif
         RevealFocus();
     }
     private void OnPanelSizeChanged(object sender, SizeChangedEventArgs args) => RevealFocus();

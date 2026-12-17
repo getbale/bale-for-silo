@@ -38,11 +38,9 @@ public sealed partial class LinkQrDialog : UserControl
         AutomationProperties.SetName(QrImage, qrName);
         IsHitTestVisible = true;
         LoadQr(url);
-#if DEBUG_SERVER
         // Where XAML wraps the address: its widest line under the style's MaxWidth.
         AddressText.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         Dialog.RustQr = (AboutLinks.QrSvg(url), url, AddressText.DesiredSize.Width);
-#endif
         Dialog.ShowModal(
             title: title,
             message: message,

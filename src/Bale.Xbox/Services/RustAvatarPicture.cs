@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Windows.ApplicationModel;
 
@@ -42,4 +41,3 @@ internal sealed class RustAvatarPicture
         json.WriteEndObject();
     }
 }
-#endif

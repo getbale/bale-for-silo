@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Layout;
@@ -108,4 +107,3 @@ public sealed partial class CalendarPage
         PickerPanel.Opacity = PickerScrim.Opacity = 1;
     }
 }
-#endif

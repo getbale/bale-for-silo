@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -75,7 +74,16 @@ public sealed partial class PlayerPage
     private void RefreshShelfStats()
     {
         var media = _attempt?.Media;
-        _shelfStatsPages = _hudStats.ShelfPages(new PlaybackStatsDisplay(DisplayHdrOutput.CurrentModeText(), DebugHdrOutput,
+#if DEBUG_SERVER
+        var hdrOutput = DebugHdrOutput;
+#else
+        var hdrOutput = _attempt?.Plan is not { } plan ? null
+            : media?.Route.ConsoleToneMap == true ? "SDR / console tone map"
+            : DisplayHdrPolicy.RequiresHdr10(plan) ? "HDR10 HDMI" : "SDR / server tone map";
+        if (hdrOutput is not null && _attempt?.Plan is { } activePlan && DolbyVision7Policy.RequiresBaseLayer(activePlan))
+            hdrOutput += " · Dolby Vision 7 → HDR10 base layer";
+#endif
+        _shelfStatsPages = _hudStats.ShelfPages(new PlaybackStatsDisplay(DisplayHdrOutput.CurrentModeText(), hdrOutput,
             ToneMap: null, Engine: media?.Player?.Name, LateFrames: null));
         _shelfStatsPage = Math.Clamp(_shelfStatsPage, 0, Math.Max(0, _shelfStatsPages.Count - 1));
     }
@@ -305,4 +313,3 @@ public sealed partial class PlayerPage
         if (!_controls.Visible) RustControlsHidden();
     }
 }
-#endif

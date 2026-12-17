@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Layout;
@@ -32,7 +31,7 @@ public sealed partial class ProfileEditorPage
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     // What each Rust item is: the XAML control or button row it stands for, null for text.
     private readonly List<object?> _rustItems = [];
     private readonly TranslateTransform _rustNameShift = new();
@@ -71,7 +70,7 @@ public sealed partial class ProfileEditorPage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -81,7 +80,7 @@ public sealed partial class ProfileEditorPage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenSignIn(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
+            _rust = RustUi.OpenSignIn(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -383,7 +382,7 @@ public sealed partial class ProfileEditorPage
         if (_rust is not { } rust || _keyboard.IsVisible || !ReferenceEquals(FocusManager.GetFocusedElement(), NameBox)) return false;
         if (SettingsInput.VerticalStep(args.Key) == 0 && SettingsInput.HorizontalStep(args.Key) == 0) return false;
         args.Handled = true;
-        if (rust.Key(args.OriginalKey, down: true, args.KeyStatus.WasKeyDown) == DebugRustUi.KeyReply.LeaveUp)
+        if (rust.Key(args.OriginalKey, down: true, args.KeyStatus.WasKeyDown) == RustUi.KeyReply.LeaveUp)
             BackBar.FocusFrom(NameBox);
         return true;
     }
@@ -392,10 +391,10 @@ public sealed partial class ProfileEditorPage
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 BackBar.FocusFrom(_rustHost!);
                 e.Handled = true;
                 break;
@@ -403,15 +402,15 @@ public sealed partial class ProfileEditorPage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.SignInEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.SignInEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is null) return;
         switch (kind)
         {
-            case DebugRustUi.SignInEventKind.ChoiceFocus when _rustChoice is not null:
+            case RustUi.SignInEventKind.ChoiceFocus when _rustChoice is not null:
                 _rustHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.SignInEventKind.ChoiceChosen when _rustChoice is { } choice
+            case RustUi.SignInEventKind.ChoiceChosen when _rustChoice is { } choice
                 && first >= 0 && first < choice.Model.Options.Count:
                 if (choice.IsChecked is null) CloseRustChoice(refresh: false);
                 choice.Select(choice.Model.Options[first].Id);
@@ -419,17 +418,17 @@ public sealed partial class ProfileEditorPage
                     _rust.SetSignInChoice(RustSettingsRows.ChoiceJson(choice.Model, choice.Hint, isChecked: choice.IsChecked));
                 else SyncRust();
                 break;
-            case DebugRustUi.SignInEventKind.Field:
-            case DebugRustUi.SignInEventKind.Picture:
+            case RustUi.SignInEventKind.Field:
+            case RustUi.SignInEventKind.Picture:
                 using (var place = JsonDocument.Parse(text))
                 {
                     var r = place.RootElement.EnumerateArray().Select(v => v.GetDouble()).ToArray();
                     var rect = new Windows.Foundation.Rect(r[0], r[1], r[2], r[3]);
-                    if (kind == DebugRustUi.SignInEventKind.Field) _rustNamePlace = rect;
+                    if (kind == RustUi.SignInEventKind.Field) _rustNamePlace = rect;
                 }
                 PlaceRust();
                 break;
-            case DebugRustUi.SignInEventKind.Focus:
+            case RustUi.SignInEventKind.Focus:
                 if (_rustChoice is not null) return;
                 if (RustControl(first, second) is not { } control) return;
                 // As OnFormGotFocus: the description follows focus, and Left from the card returns here.
@@ -445,7 +444,7 @@ public sealed partial class ProfileEditorPage
                     _rustHost?.FocusChanged(-1, text);
                 }
                 break;
-            case DebugRustUi.SignInEventKind.Chosen:
+            case RustUi.SignInEventKind.Chosen:
                 if (_rustChoice is not null || PinPrompt.IsOpen || DeletePrompt.IsOpen || _options.IsOpen || RustControl(first, second) is not { } chosen) return;
                 if (ReferenceEquals(chosen, NameBox))
                 {
@@ -481,4 +480,3 @@ public sealed partial class ProfileEditorPage
         }
     }
 }
-#endif

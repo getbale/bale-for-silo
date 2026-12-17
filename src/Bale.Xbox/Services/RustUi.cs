@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -9,7 +8,7 @@ namespace Bale.Xbox.Services;
 /// `rust-grid`, `rust-landing`, `rust-detail`, `rust-person`, `rust-search` and `rust-settings`.
 /// UI thread only, except the DLL's own threads. A handle is a number the DLL checks, so a late or second call is safe.
 /// </summary>
-internal sealed unsafe partial class DebugRustUi : IDisposable
+internal sealed unsafe partial class RustUi : IDisposable
 {
     private const uint ExpectedAbi = 45;
     private const string Library = "bale_ui.dll";
@@ -18,16 +17,20 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     internal enum KeyReply { NotHandled = 0, Handled = 1, LeaveUp = 2, LeaveBack = 3 }
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
+#if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, ulong* handle);
+#endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_key(ulong handle, int key, int isDown, int isRepeat);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_focus(ulong handle, int focused);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_set_accent(ulong handle, uint argb);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_suspend(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resume(ulong handle);
+#if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_stats(ulong handle, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
+#endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, byte* title, nuint titleLength, int cardKind, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_grid_set_items(ulong handle, byte* json, nuint jsonLength, int append, int focus, int line);
@@ -150,10 +153,10 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     private Action<CalendarEventKind, int, int, string>? _calendarEvents;
     private Action<SectionsEventKind, int, int, string>? _sectionsEvents;
 
-    private DebugRustUi(ulong handle) => _handle = handle;
+    private RustUi(ulong handle) => _handle = handle;
 
     /// <summary>The page that is open, if any: there is one at a time.</summary>
-    internal static DebugRustUi? Current { get; private set; }
+    internal static RustUi? Current { get; private set; }
 
     /// <summary>False once closed, also when a newer page took the DLL's one page (OpenPage).</summary>
     internal bool IsOpen => _handle != 0;
@@ -174,15 +177,17 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_return_slot(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_artwork_pending(ulong handle);
 
+#if DEBUG_SERVER
     /// <summary>Opens the Home page in <paramref name="container"/>; null (and logged) when it can't.</summary>
-    internal static DebugRustUi? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale) => OpenPage(PageKind.Home, compositor, container, width, height, scale, null);
+#endif
 
     /// <summary>
     /// Opens a grid page titled <paramref name="title"/> (in its skeleton); <paramref name="events"/> gets its events on
     /// the UI thread, never inside a call to the DLL. Null (and logged) when it can't.
     /// </summary>
-    internal static DebugRustUi? OpenGrid(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenGrid(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, string title, Action<GridEventKind, int, int, string> events) =>
         OpenPage(PageKind.Grid, compositor, container, width, height, scale, title) is { } page ? page.With(events) : null;
 
@@ -190,7 +195,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// Opens a landing page (in its skeleton); <paramref name="events"/> gets its events on the UI thread, never inside a
     /// call to the DLL. Null (and logged) when it can't.
     /// </summary>
-    internal static DebugRustUi? OpenLanding(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenLanding(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<LandingEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.Landing, compositor, container, width, height, scale, null);
@@ -202,7 +207,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// Opens the Detail page (in its skeleton); <paramref name="events"/> gets its events on the UI thread, never inside
     /// a call to the DLL. Null (and logged) when it can't.
     /// </summary>
-    internal static DebugRustUi? OpenDetail(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenDetail(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<DetailEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.Detail, compositor, container, width, height, scale, null);
@@ -214,7 +219,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// Opens Settings (empty until <see cref="SetSettings"/>); <paramref name="events"/> gets its events on the UI
     /// thread, never inside a call to the DLL. Null (and logged) when it can't.
     /// </summary>
-    internal static DebugRustUi? OpenSettings(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenSettings(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SettingsEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.Settings, compositor, container, width, height, scale, null);
@@ -223,7 +228,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     }
 
     /// <summary>Opens Who's watching (empty until <see cref="SetProfiles"/>); null (and logged) when it can't.</summary>
-    internal static DebugRustUi? OpenProfiles(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenProfiles(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<ProfilesEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.Profiles, compositor, container, width, height, scale, null);
@@ -264,7 +269,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     }
 
     /// <summary>Opens the player controls (hidden until <see cref="ShowPlayer"/>); null (and logged) when it can't.</summary>
-    internal static DebugRustUi? OpenPlayer(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenPlayer(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<PlayerEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.Player, compositor, container, width, height, scale, null);
@@ -339,7 +344,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     }
 
     /// <summary>Opens the Calendar's header (empty until <see cref="SetCalendar"/>); null (and logged) when it can't.</summary>
-    internal static DebugRustUi? OpenCalendar(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenCalendar(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<CalendarEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.Calendar, compositor, container, width, height, scale, null);
@@ -394,7 +399,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     }
 
     /// <summary>Opens Customize Home (empty until <see cref="SetSections"/>); null (and logged) when it can't.</summary>
-    internal static DebugRustUi? OpenSections(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenSections(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SectionsEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.HomeSections, compositor, container, width, height, scale, null);
@@ -450,7 +455,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     }
 
     /// <summary>Opens Choose a picture (empty until <see cref="SetPictures"/>); null (and logged) when it can't.</summary>
-    internal static DebugRustUi? OpenPictures(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenPictures(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<PicturesEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.Pictures, compositor, container, width, height, scale, null);
@@ -491,7 +496,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     }
 
     /// <summary>Opens the sign-in page (empty until <see cref="SetSignIn"/>); null (and logged) when it can't.</summary>
-    internal static DebugRustUi? OpenSignIn(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustUi? OpenSignIn(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<SignInEventKind, int, int, string> events)
     {
         var page = OpenPage(PageKind.SignIn, compositor, container, width, height, scale, null);
@@ -522,7 +527,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         }
     }
 
-    private DebugRustUi With(Action<GridEventKind, int, int, string> events)
+    private RustUi With(Action<GridEventKind, int, int, string> events)
     {
         _events = events;
         return this;
@@ -531,14 +536,14 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
     /// <summary>Why the last open returned null (shown by the debug server's stats), or null after one that worked.</summary>
     internal static string? LastOpenFailure { get; private set; }
 
-    private static DebugRustUi? Failed(string why)
+    private static RustUi? Failed(string why)
     {
         LastOpenFailure = why;
         Log.Info("Rust UI: " + why);
         return null;
     }
 
-    private static DebugRustUi? OpenPage(PageKind kind, Windows.UI.Composition.Compositor compositor,
+    private static RustUi? OpenPage(PageKind kind, Windows.UI.Composition.Compositor compositor,
         Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, string? title)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
@@ -560,12 +565,15 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             var assets = Encoding.UTF8.GetBytes(Path.Combine(Windows.ApplicationModel.Package.Current.InstalledLocation.Path, "Assets"));
             ulong handle = 0;
             int hr;
+#if DEBUG_SERVER
             if (kind == PageKind.Home)
             {
                 fixed (byte* path = assets)
                     hr = bale_ui_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length, &handle);
             }
-            else if (kind == PageKind.Landing)
+            else
+#endif
+            if (kind == PageKind.Landing)
             {
                 fixed (byte* path = assets)
                     hr = bale_ui_landing_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
@@ -632,7 +640,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
                 return Failed($"{kind} open failed 0x{unchecked((uint)hr):X8}");
             }
             LastOpenFailure = null;
-            Current = new DebugRustUi(handle);
+            Current = new RustUi(handle);
             HookAccent();
             Current.SendAccent();
             return Current;
@@ -688,12 +696,16 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         if (down) _pressed.Add(key);
         else if (!_pressed.Remove(key))
         {
+#if DEBUG_SERVER
             DebugNavigationHistory.Shared.Add("key", $"rust page {key} up dropped (press went elsewhere)");
+#endif
             return KeyReply.NotHandled;
         }
         var reply = bale_ui_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
         // navlog "key": what reached the Rust page and what it did (a release from the page before shows here).
+#if DEBUG_SERVER
         if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust page {key} {(down ? "down" : "up")} reply={reply}");
+#endif
         return reply >= 0 ? (KeyReply)reply : KeyReply.NotHandled;
     }
 
@@ -962,6 +974,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         }
     }
 
+#if DEBUG_SERVER
     /// <summary>The DLL's measurements as JSON, of the open page or of the process alone.</summary>
     internal static string Stats()
     {
@@ -978,7 +991,9 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             bale_ui_free(text, length);
         }
     }
+#endif
 
+#if DEBUG_SERVER
     /// <summary>The open landing, grid or Detail page at rest as Trueline screen JSON (epx from the screen's top left), or null
     /// with the reason: no Rust page, Home (not supported), or a page not built yet.</summary>
     internal static (string? Json, string Reason) Trueline()
@@ -999,6 +1014,7 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
             bale_ui_free(text, length);
         }
     }
+#endif
 
     public void Dispose() => Close(false);
 
@@ -1018,4 +1034,3 @@ internal sealed unsafe partial class DebugRustUi : IDisposable
         if (hr < 0) Log.Info($"Rust UI: {what} failed 0x{unchecked((uint)hr):X8}");
     }
 }
-#endif

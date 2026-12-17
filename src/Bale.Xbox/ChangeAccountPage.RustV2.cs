@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core.Connection;
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;
@@ -22,7 +21,7 @@ public sealed partial class ChangeAccountPage
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -54,7 +53,7 @@ public sealed partial class ChangeAccountPage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -64,7 +63,7 @@ public sealed partial class ChangeAccountPage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenSettings(compositor, _rustContainer, (float)PageRoot.ActualWidth, (float)PageRoot.ActualHeight,
+            _rust = RustUi.OpenSettings(compositor, _rustContainer, (float)PageRoot.ActualWidth, (float)PageRoot.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -154,7 +153,7 @@ public sealed partial class ChangeAccountPage
         if (_rust is not { } rust || _rustHost?.FocusState is null or FocusState.Unfocused) return false;
         var reply = rust.Key(VirtualKey.Escape, down: true, repeat: false);
         rust.Key(VirtualKey.Escape, down: false, repeat: false);
-        if (reply == DebugRustUi.KeyReply.LeaveBack) LeavePromptHost.Show();
+        if (reply == RustUi.KeyReply.LeaveBack) LeavePromptHost.Show();
         return true;
     }
 
@@ -165,23 +164,23 @@ public sealed partial class ChangeAccountPage
         if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) return;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 BackBar.FocusFrom(_rustHost!);
                 e.Handled = true;
                 break;
         }
     }
 
-    private void OnRustEvent(DebugRustUi.SettingsEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.SettingsEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is null || first < 0 || first > _groups.Count) return;
         var group = first < _groups.Count ? _groups[first] : null;
         switch (kind)
         {
-            case DebugRustUi.SettingsEventKind.CategoryFocus:
+            case RustUi.SettingsEventKind.CategoryFocus:
                 if (group is null) _lastFocused = _addServer;
                 else
                 {
@@ -190,12 +189,12 @@ public sealed partial class ChangeAccountPage
                 }
                 _rustHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.SettingsEventKind.RowFocus:
+            case RustUi.SettingsEventKind.RowFocus:
                 if (group is not null && group.Server.Id != _shownServerId) ShowServer(group.Server.Id);
                 if (second >= 0 && second < _pane.Count) _lastFocused = _pane[second];
                 _rustHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.SettingsEventKind.Select:
+            case RustUi.SettingsEventKind.Select:
                 if (group is null)
                 {
                     if (second < 0) OnAddServer();
@@ -206,4 +205,3 @@ public sealed partial class ChangeAccountPage
         }
     }
 }
-#endif

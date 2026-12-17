@@ -47,6 +47,28 @@ public sealed partial class PageFrame : Frame
             ? rootTransition : Task.WhenAll(rootTransition, contentFrame.WhenTransitionSettledAsync());
     }
 
+    /// <summary>Replaces a Rust page that could not open with its XAML destination.</summary>
+    internal static async void FallbackFrom(Page page, Type destination, object? parameter)
+    {
+        if (page.Frame is not { } frame) return;
+        try
+        {
+            // Let the Loaded handler and its navigation event finish before changing the journal.
+            await page.Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+            {
+                if (!ReferenceEquals(frame.Content, page)) return;
+                var failedIndex = frame.BackStack.Count;
+                if (frame.Navigate(destination, parameter) && frame.BackStack.Count == failedIndex + 1
+                    && frame.BackStack[failedIndex].SourcePageType == page.GetType())
+                    frame.BackStack.RemoveAt(failedIndex);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust page fallback", ex);
+        }
+    }
+
     internal void FinishForBackground() => FinishTransition();
 
     /// <summary>Root and nested transitions share an input gate; a held key must not push twice.</summary>
@@ -245,10 +267,9 @@ public sealed partial class PageFrame : Frame
             await FocusRetry.WhenSettledAsync(page, cancellation);
             if (restoreFocus && page is ShellPage artworkShell) await artworkShell.PrepareReturnArtworkAsync(cancellation);
             if (page is CatalogGridPage artworkGrid) await artworkGrid.PrepareSectionArtworkAsync(cancellation);
-#if DEBUG_SERVER
             if (restoreFocus && (page is RustGridPage or RustLandingPage
-                || page is ShellPage { DebugContentPage: RustLandingPage or RustGridPage })
-                && DebugRustUi.Current is { } returning)
+                || page is ShellPage { ContentPage: RustLandingPage or RustGridPage })
+                && RustUi.Current is { } returning)
             {
                 // Like BrowsePage.PrepareReturnArtworkAsync, keep the incoming slot hidden during local
                 // decodes. WantPictures runs at normal priority and disk hits answer synchronously.
@@ -261,7 +282,6 @@ public sealed partial class PageFrame : Frame
                     pending = returning.ArtworkPending;
                 }
             }
-#endif
             if (page is DetailPage artworkDetail) await artworkDetail.PrepareEntryArtworkAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
 #if DEBUG_SERVER

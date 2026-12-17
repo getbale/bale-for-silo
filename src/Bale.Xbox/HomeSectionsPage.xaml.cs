@@ -76,14 +76,12 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         InitializeComponent();
         Loaded += (_, _) => RestoreFocus();
         ResetPrompt.Confirmed += () => _ = ResetAsync();
-#if DEBUG_SERVER
         ResetPrompt.Dismissing += () =>
         {
             if (!ResetPrompt.RustShown) return;
             Control target = _rust is { IsOpen: true } && _rustHost is { } host ? host : _optionsPill;
             target.Focus(FocusState.Programmatic);
         };
-#endif
         ResetPrompt.Dismissed += () => FocusPill(_optionsPill);
     }
 
@@ -94,9 +92,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         _active = true;
         _client = Session.Client;
         _profileId = _client?.ProfileId;
-#if DEBUG_SERVER
         SyncRust();
-#endif
         _ = LoadAsync();
     }
 
@@ -104,10 +100,8 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     {
         _active = false;
         _work?.Cancel();
-#if DEBUG_SERVER
         _rustPanel?.Hide();
         CloseRust();
-#endif
         base.OnNavigatedFrom(e);
     }
 
@@ -272,9 +266,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         foreach (var row in rows) _previews[row.Id] = row;
         foreach (var (id, card) in _cards)
             if (_previews.TryGetValue(id, out var preview)) card.SetPreview(preview);
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 
     // ---------- Rows ----------
@@ -312,9 +304,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
         }
         else if (_mode != Mode.Loading && _message.Visibility == Visibility.Visible && _editor is not null) _message.Visibility = Visibility.Collapsed;
         PaintAll();
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 
     private void PaintAll()
@@ -334,18 +324,14 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     {
         if (!_cards.TryGetValue(id, out var card)) return;
         _focusedId = id;
-#if DEBUG_SERVER
         if (FocusRustCard(card)) return;
-#endif
         FocusRetry.Until(this, () => !Owns || card.Button.Focus(FocusState.Keyboard) && card.Button.FocusState != FocusState.Unfocused);
     }
 
     private void FocusPill(Button pill)
     {
         _lastPill = pill;
-#if DEBUG_SERVER
         if (FocusRustPill(pill)) return;
-#endif
         FocusRetry.Until(this, () => !Owns || pill.Focus(FocusState.Keyboard) && pill.FocusState != FocusState.Unfocused);
     }
 
@@ -431,9 +417,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             // TVHomeCustomizeOverlay: the reset confirms first (home.customize.resetConfirm*).
             ResetPrompt.Show("Reset to Server Default?",
                 "This restores the server’s default rows and order for your profile.", "Reset Layout");
-#if DEBUG_SERVER
             SendRust();
-#endif
         }, Destructive: true) }, Mode.Options);
     }
 
@@ -486,9 +470,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     private void ShowPanel(FrameworkElement anchor, IReadOnlyList<PanelEntry> items, Mode mode,
         bool wide = false, double? rowTop = null)
     {
-#if DEBUG_SERVER
         if (ShowRustPanel(anchor, items, mode, rowTop)) return;
-#endif
         _panelItems.Children.Clear();
         foreach (var item in items)
             _panelItems.Children.Add(item.Heading ? PanelHeading(item.Label)
@@ -516,10 +498,8 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
     private void ClosePanel(bool focusReturn = true)
     {
-#if DEBUG_SERVER
         if (_rustPanel is { IsOpen: true } panel)
             panel.Hide(_rustHost);
-#endif
         _panelFrame.Visibility = Visibility.Collapsed;
         _panelItems.Children.Clear();
         SetMode(Mode.Rest);
@@ -691,13 +671,11 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (!Owns || ResetPrompt.IsOpen) return;
-#if DEBUG_SERVER
         if (_rustPanel is { IsOpen: true })
         {
             e.Handled = e.Key == VirtualKey.Tab;
             return;
         }
-#endif
         if (SettingsInput.IsBack(e.Key))
         {
             _backPressed = true;
@@ -709,10 +687,8 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             e.Handled = e.Key != VirtualKey.GamepadA && e.Key != VirtualKey.Enter || _mode == Mode.Busy;
             return;
         }
-#if DEBUG_SERVER
         // The Rust page takes its own directions; the panels and the prompt are XAML.
         if (RustFocused) return;
-#endif
         var vertical = SettingsInput.VerticalStep(e.Key);
         var horizontal = SettingsInput.HorizontalStep(e.Key);
         if (vertical == 0 && horizontal == 0) return;
@@ -767,9 +743,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
 
     private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
     {
-#if DEBUG_SERVER
         if (_rustPanel is { IsOpen: true }) return;
-#endif
         if (!SettingsInput.IsBack(e.Key) || ResetPrompt.IsOpen) return;
         e.Handled = true;
         if (!_backPressed) return;
@@ -799,9 +773,7 @@ public sealed partial class HomeSectionsPage : Page, IBackHandler, IRestoresFocu
             Mode.Loading or Mode.Busy => _hint.Text,
             _ => _editor is null ? "Back when done" : RestHint,
         };
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 
     // ---------- Helpers ----------

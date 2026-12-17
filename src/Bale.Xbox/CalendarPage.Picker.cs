@@ -31,10 +31,8 @@ public sealed partial class CalendarPage
 
     private void ConfigurePicker()
     {
-#if DEBUG_SERVER
         PickerOverlay.SizeChanged += (_, _) => SendRustPicker();
         PickerToday.GotFocus += (_, _) => RustPickerFocusChanged(PickerToday);
-#endif
         PickerScrim.Background = new SolidColorBrush(Colors.Black) { Opacity = LayoutTokens.MenuScrimOpacity };
         PickerSurface.Background = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.PanelSurface));
         PickerSurface.CornerRadius = new CornerRadius(Tokens.PanelRadius);
@@ -54,9 +52,7 @@ public sealed partial class CalendarPage
             {
                 look.SetActive(true);
                 RefreshPickerDivider();
-#if DEBUG_SERVER
                 RustPickerFocusChanged(button);
-#endif
             };
             button.LostFocus += (_, _) =>
             {
@@ -168,9 +164,7 @@ public sealed partial class CalendarPage
             {
                 _pickerFocus = button;
                 RefreshInk();
-#if DEBUG_SERVER
                 SendRustPicker();
-#endif
             };
             button.LostFocus += (_, _) => RefreshInk();
             button.Click += (_, _) => ChoosePickerCell(cell.Date);
@@ -248,9 +242,7 @@ public sealed partial class CalendarPage
     private void FocusPicker(Control target)
     {
         _pickerFocus = target;
-#if DEBUG_SERVER
         SendRustPicker();
-#endif
         int generation = ++_pickerGeneration;
         FocusRetry.Until(PickerOverlay, () => generation != _pickerGeneration || !IsPickerOpen ||
             target.Focus(FocusState.Programmatic));
@@ -284,9 +276,7 @@ public sealed partial class CalendarPage
                 var cell = _pickerCells[index];
                 if (!cell.Dim && PickerHasRelease(cell.Date)) _pickerButtons[index].Foreground = accent;
             }
-#if DEBUG_SERVER
             SendRustPicker();
-#endif
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -358,7 +348,6 @@ public sealed partial class CalendarPage
         PickerOverlay.PreviewKeyUp -= OnPickerPreviewKeyUp;
         _pickerBackPressed = false;
         UiShadow.Detach(PickerShadow);
-#if DEBUG_SERVER
         bool rustHadPicker = _rustPickerContainer is not null;
         if (rustHadPicker)
         {
@@ -366,11 +355,8 @@ public sealed partial class CalendarPage
             else if (restore) FocusRust(RustMonth);
             CloseRustPicker();
         }
-#endif
         PickerOverlay.Visibility = Visibility.Collapsed;
-#if DEBUG_SERVER
         if (rustHadPicker) return;
-#endif
         if (restore) MonthButton.Focus(FocusState.Programmatic);
     }
 

@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Layout;
@@ -25,7 +24,7 @@ namespace Bale.Xbox;
 public sealed partial class ShellPage
 {
     private Border? _rustMenuHost;
-    private DebugRustMenu? _rustMenu;
+    private RustMenu? _rustMenu;
 
     private (Button Row, string Icon, bool Destructive)[] RustMenuRows =>
     [
@@ -81,7 +80,7 @@ public sealed partial class ShellPage
         {
             var compositor = Window.Current.Compositor;
             var container = compositor.CreateContainerVisual();
-            _rustMenu = DebugRustMenu.Open(compositor, container, (float)_rustMenuHost.ActualWidth, (float)_rustMenuHost.ActualHeight, RustBarScale);
+            _rustMenu = RustMenu.Open(compositor, container, (float)_rustMenuHost.ActualWidth, (float)_rustMenuHost.ActualHeight, RustBarScale);
             if (_rustMenu is null)
             {
                 SetXamlMenuShown(true);
@@ -200,4 +199,3 @@ public sealed partial class ShellPage
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 }
-#endif

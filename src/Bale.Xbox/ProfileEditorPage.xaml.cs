@@ -51,9 +51,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     {
         InitializeComponent();
         BuildLayout();
-#if DEBUG_SERVER
         WatchRust();
-#endif
         AccentGradient.Attach(Root);
         _keyboard = new(ColumnLayout);
         _options = new(Root, ButtonTemplateSource.Template, FocusTarget);
@@ -123,9 +121,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     protected override void OnNavigatedFrom(NavigationEventArgs args)
     {
         _active = false;
-#if DEBUG_SERVER
         CloseRust();
-#endif
         _lifetime?.Cancel();
         _pictureDelay.Stop();
         _keyboard.Detach();
@@ -175,9 +171,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         _pictureImage = image;
         _picture.Show(new SolidColorBrush(LayoutV2.FromArgb(tint)),
             string.IsNullOrWhiteSpace(_form.Name) ? string.Empty : _form.Name[..1].ToUpperInvariant(), image);
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 
     private void ShowAccess()
@@ -284,9 +278,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         var current = _form.Access.MaxContentRating;
         var options = ProfileAccessLimits.RatingOptions(current).Select(rating => new SettingsChoice(rating ?? AnyRating, rating ?? "Any")).ToArray();
         var model = new SettingsPickerModel("Maximum rating", options, current ?? AnyRating);
-#if DEBUG_SERVER
         if (OpenRustChoice(RatingRow, model, SettingsTextV2.ChoiceHint, ChooseRating, isChecked: null)) return;
-#endif
         _options.ShowChoices(RatingRow, model, SettingsTextV2.ChoiceHint, ChooseRating);
 
         void ChooseRating(string choice)
@@ -310,9 +302,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         var first = options.FirstOrDefault(option => IsChecked(option.Id));
         var model = new SettingsPickerModel("Libraries", options, first?.Id);
         const string hint = "Press Back when you're done";
-#if DEBUG_SERVER
         if (OpenRustChoice(LibrariesRow, model, hint, ToggleLibrary, IsChecked)) return;
-#endif
         _options.ShowChecks(LibrariesRow, model, hint, IsChecked, ToggleLibrary);
 
         void ToggleLibrary(string id)
@@ -458,9 +448,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     public bool OnBack()
     {
         if (_keyboard.IsVisible) { _keyboard.Hide(); return true; }
-#if DEBUG_SERVER
         if (CloseRustChoice()) return true;
-#endif
         if (_options.Close() || DeletePrompt.Dismiss()) return true;
         if (_choosingPin) return PinPrompt.Dismiss();
         if (_reverify.Dismiss() || _deleting) return true;
@@ -470,10 +458,8 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
 
     public void RestoreFocus()
     {
-#if DEBUG_SERVER
         SyncRust();
         if (FocusRust()) return;
-#endif
         if (_lastFocus is { Visibility: Visibility.Visible } last) FocusTarget(last);
         else FocusTarget(NameBox);
     }

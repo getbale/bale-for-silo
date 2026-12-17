@@ -59,9 +59,7 @@ public sealed partial class PlayerPage
             AudioValue.Text = TrackOptions(PlaybackSelectorKind.Audio).FirstOrDefault(option => option.IsSelected)?.Title ?? string.Empty;
             SubtitlesValue.Text = TrackOptions(PlaybackSelectorKind.Subtitles).FirstOrDefault(option => option.IsSelected)?.Title ?? "Off";
             AudioButton.Visibility = TrackOptions(PlaybackSelectorKind.Audio).Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-#if DEBUG_SERVER
             SendRustPlayer();
-#endif
         }
         catch (Exception ex) { LogFailure("track values", ex); }
     }
@@ -76,24 +74,16 @@ public sealed partial class PlayerPage
         if (options.Count == 0) return;
         _trackMenuKind = kind;
         _trackMenuOpener = opener;
-#if DEBUG_SERVER
         if (ShowRustTrackMenu(label, options, opener)) return;
-#endif
         TrackMenu.Show(label, options, opener);
     }
 
-#if DEBUG_SERVER
     private bool TrackMenuOpen => TrackMenu.IsOpen || _rustTrackMenu is not null;
-#else
-    private bool TrackMenuOpen => TrackMenu.IsOpen;
-#endif
 
     private void CloseTrackMenu()
     {
         TrackMenu.Hide();
-#if DEBUG_SERVER
         HideRustTrackMenu();
-#endif
         var opener = _trackMenuOpener;
         _trackMenuKind = null;
         _trackMenuOpener = null;

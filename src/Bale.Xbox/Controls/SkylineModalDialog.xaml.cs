@@ -43,10 +43,8 @@ public sealed partial class SkylineModalDialog : UserControl
     // The caller closes the dialog itself (Dismiss) once its action succeeds, so a failure can keep it open.
     private bool _secondaryStaysOpen;
     private Control? _initialFocusButton;
-#if DEBUG_SERVER
     private SynopsisReaderContent? _rustReader;
     private Action? _rustReturnFocus;
-#endif
 
     public SkylineModalDialog()
     {
@@ -107,17 +105,13 @@ public sealed partial class SkylineModalDialog : UserControl
 
     internal void SetReaderContent(SynopsisReaderContent content)
     {
-#if DEBUG_SERVER
         if (_rustReader is not null) _rustReader = content;
-#endif
         TitleText.Text = content.Title;
         AutomationProperties.SetName(DialogCard, content.Title);
         if (_layoutV2 is not null)
         {
             SetV2ReaderContent(content);
-#if DEBUG_SERVER
             SendRust();
-#endif
             return;
         }
 
@@ -200,9 +194,7 @@ public sealed partial class SkylineModalDialog : UserControl
             visibleButtons[i].Margin = new Thickness(i == 0 ? 0 : gap, 0, 0, 0);
         }
 
-#if DEBUG_SERVER
         RememberRustLabels(visibleButtons);
-#endif
         ConfigureV2(visibleButtons);
         AutomationProperties.SetName(DialogCard, automationName ?? title);
 
@@ -216,10 +208,8 @@ public sealed partial class SkylineModalDialog : UserControl
         ModalLayer.Visibility = Visibility.Visible;
         SurfaceShadow.Attach(ShadowHost, ShadowMask, LayoutV2.FloatingSurfaceShadow);
         IsHitTestVisible = true;
-#if DEBUG_SERVER
         _rustReader = returnFocus is not null ? reader : null;
         _rustReturnFocus = returnFocus;
-#endif
         if (reader is { } content)
         {
             SetReaderContent(content);
@@ -227,20 +217,16 @@ public sealed partial class SkylineModalDialog : UserControl
             MessageScroller.ChangeView(null, 0, null, disableAnimation: true);
         }
 
-#if DEBUG_SERVER
         if (OpenRust()) return;
-#endif
         var focusTarget = CustomInitialFocus ?? _initialFocusButton;
         FocusRetry.Until(this, () => !IsOpen || (focusTarget.Focus(FocusState.Programmatic) && focusTarget.FocusState != FocusState.Unfocused));
     }
 
     public void Hide()
     {
-#if DEBUG_SERVER
         CloseRust();
         _rustReader = null;
         _rustReturnFocus = null;
-#endif
         ModalLayer.Visibility = Visibility.Collapsed;
         UiShadow.Detach(ShadowHost);
         IsHitTestVisible = false;
@@ -271,13 +257,11 @@ public sealed partial class SkylineModalDialog : UserControl
             DetachFocusBoundary();
             restoreFocus();
         }
-#if DEBUG_SERVER
         else if (RustShown && _rustReturnFocus is { } returnToOpener)
         {
             DetachFocusBoundary();
             returnToOpener();
         }
-#endif
         Hide();
         Dismissed?.Invoke();
         return true;
@@ -309,9 +293,7 @@ public sealed partial class SkylineModalDialog : UserControl
         Actions.Items.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).ToArray();
 
     private Control FocusFallback() =>
-#if DEBUG_SERVER
         RustShown && _rustHost is { } rustHost ? rustHost :
-#endif
         CustomInitialFocus ?? _initialFocusButton ?? PrimaryButton;
 
     private bool IsBackKey(VirtualKey key) => AllowBackspaceInBody
@@ -352,9 +334,7 @@ public sealed partial class SkylineModalDialog : UserControl
         }
         else if (SettingsInput.VerticalStep(args.Key) is var step && step != 0)
         {
-#if DEBUG_SERVER
             if (RustShown && _rustReader is not null) return;
-#endif
             args.Handled = true;
             if (_scrollMessageWithDirections)
             {
@@ -372,9 +352,7 @@ public sealed partial class SkylineModalDialog : UserControl
         {
             args.Handled = true;
             if (CustomInitialFocus is not null) return;
-#if DEBUG_SERVER
             if (RustShown) return;
-#endif
             var buttons = VisibleButtons();
             if (buttons.Length == 0) return;
             var tabStep = (Window.Current.CoreWindow.GetKeyState(VirtualKey.Shift) & CoreVirtualKeyStates.Down) != 0 ? -1 : 1;

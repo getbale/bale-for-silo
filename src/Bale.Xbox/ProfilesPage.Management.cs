@@ -52,9 +52,7 @@ public sealed partial class ProfilesPage
             : views.FindIndex(view => !view.IsAdd && view.Profile.Id == selectedId);
         if (back is not null && index >= 0) _focusInUtilities = false;
         _lastProfileIndex = index >= 0 ? index : Math.Clamp(_lastProfileIndex, 0, Math.Max(0, views.Count - 1));
-#if DEBUG_SERVER
         SyncRust();
-#endif
     }
 
     // TvProfileSelectionScreen (pinOpenedBy): closing a PIN prompt, whether it was
@@ -71,9 +69,7 @@ public sealed partial class ProfilesPage
     public void RestoreFocus()
     {
         if (!_active || PinPrompt.IsOpen || SignOutPrompt.IsOpen || RememberPrompt.IsOpen) return;
-#if DEBUG_SERVER
         if (FocusRust()) return;
-#endif
         if (_focusInUtilities || _tiles.Count == 0)
             FocusRetry.Until(PickerActions, () => !_active || PickerPanel.Visibility != Visibility.Visible || FocusAction(FocusState.Programmatic));
         else RestoreProfileFocus();

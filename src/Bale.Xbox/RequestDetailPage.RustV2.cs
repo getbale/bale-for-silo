@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
@@ -27,7 +26,7 @@ public sealed partial class RequestDetailPage : IRustSurface
     private static RequestDetailPage? s_shown;
 
     private readonly Dictionary<string, Uri> _rustPictures = new(StringComparer.Ordinal);
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private RustPageLayer? _rustLayer;
@@ -83,7 +82,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         if (_rust is not null) return true;
         var compositor = Window.Current.Compositor;
         _rustContainer = compositor.CreateContainerVisual();
-        _rust = DebugRustUi.OpenDetail(compositor, _rustContainer, (float)host.ActualWidth, (float)host.ActualHeight,
+        _rust = RustUi.OpenDetail(compositor, _rustContainer, (float)host.ActualWidth, (float)host.ActualHeight,
             RustPixelScale, OnRustEvent);
         if (_rust is null)
         {
@@ -151,7 +150,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         var rail = RustRequestDetailItems.Rail(_rustCards);
         var json = RustDetailItems.Json(RustRequestDetailItems.Hero(shown, _rustAlert), RustRequestDetailItems.Actions(shown),
             rail.Shown ? new[] { rail } : Array.Empty<RustDetailSection>(), null, CardOverlayPreset.Classic,
-            url => DebugRustUi.PictureKey(_rustPictures, url));
+            url => RustUi.PictureKey(_rustPictures, url));
         // A return (Back from a title opened here, or bale_ui given back by a page pushed over this one) puts focus back
         // once: on its card, else on its action; else the Rust page's entry (PM-Req-1).
         var (section, column) = (-1, -1);
@@ -166,7 +165,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         }
         rust.SetDetail(json, section, column);
         if (action >= 0) rust.FocusAction(action);
-        rust.SetDetailState(DebugRustUi.DetailState.Content);
+        rust.SetDetailState(RustUi.DetailState.Content);
         _rustState = "content";
         _rustHost?.SetItems(Array.Empty<string>(), append: false);
     }
@@ -192,7 +191,7 @@ public sealed partial class RequestDetailPage : IRustSurface
     private void ShowRustError(string message)
     {
         if (_rust is not { } rust) return;
-        rust.SetDetailState(DebugRustUi.DetailState.Error, message, HomeFeedback.RetryLabel);
+        rust.SetDetailState(RustUi.DetailState.Error, message, HomeFeedback.RetryLabel);
         _rustState = "error";
         _rustHost?.Clear();
     }
@@ -206,15 +205,15 @@ public sealed partial class RequestDetailPage : IRustSurface
         return true;
     }
 
-    private void OnRustEvent(DebugRustUi.DetailEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.DetailEventKind kind, int first, int second, string text)
     {
         if (_rust is not { } rust || _rustLife is not { } life) return;
         switch (kind)
         {
-            case DebugRustUi.DetailEventKind.Card:
+            case RustUi.DetailEventKind.Card:
                 OpenRustCard(second);
                 break;
-            case DebugRustUi.DetailEventKind.WantPictures:
+            case RustUi.DetailEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                     foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                     {
@@ -222,17 +221,17 @@ public sealed partial class RequestDetailPage : IRustSurface
                         else rust.DetailPicture(key, null);
                     }
                 break;
-            case DebugRustUi.DetailEventKind.Focus:
+            case RustUi.DetailEventKind.Focus:
                 OnRustFocus(first, second, text);
                 break;
-            case DebugRustUi.DetailEventKind.Action:
+            case RustUi.DetailEventKind.Action:
                 OnRustAction(text);
                 break;
-            case DebugRustUi.DetailEventKind.Synopsis:
+            case RustUi.DetailEventKind.Synopsis:
                 OpenRustReader();
                 break;
-            case DebugRustUi.DetailEventKind.Button:
-                rust.SetDetailState(DebugRustUi.DetailState.Loading);
+            case RustUi.DetailEventKind.Button:
+                rust.SetDetailState(RustUi.DetailState.Loading);
                 _rustState = "loading";
                 _needFocus = true;
                 _ = LoadAsync();
@@ -309,7 +308,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         reader.ShowReader(content, () => _rustHost?.Focus(FocusState.Programmatic));
     }
 
-    private async Task DeliverRustPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)
+    private async Task DeliverRustPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
     {
         string? path;
         var cached = false;
@@ -329,10 +328,10 @@ public sealed partial class RequestDetailPage : IRustSurface
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 // TB-9: Up from the first zone goes to the back bar; Down from it comes back (BackBar.TryDirection).
                 BackBar.FocusFor(this);
                 e.Handled = true;
@@ -342,7 +341,7 @@ public sealed partial class RequestDetailPage : IRustSurface
 
     private void OnRustHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+        if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
     }
 
     /// <summary>Back closes the reader first.</summary>
@@ -371,4 +370,3 @@ public sealed partial class RequestDetailPage : IRustSurface
             + $"rail={page._rustCards.Count} alert={(page._rustAlert is { } alert ? "\"" + alert + "\"" : "none")}";
     }
 }
-#endif

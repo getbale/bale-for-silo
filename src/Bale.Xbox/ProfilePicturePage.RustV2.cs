@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Layout;
@@ -27,7 +26,7 @@ public sealed partial class ProfilePicturePage
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private CancellationTokenSource? _rustLife;
     private readonly Dictionary<string, Uri> _rustPictures = [];
     private bool _rustWaitingForSize;
@@ -70,7 +69,7 @@ public sealed partial class ProfilePicturePage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -84,7 +83,7 @@ public sealed partial class ProfilePicturePage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenPictures(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
+            _rust = RustUi.OpenPictures(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -226,10 +225,10 @@ public sealed partial class ProfilePicturePage
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 BackBar.FocusFrom(_rustHost!);
                 e.Handled = true;
                 break;
@@ -237,7 +236,7 @@ public sealed partial class ProfilePicturePage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.PicturesEventKind kind, int pill, int picture, string text)
+    private void OnRustEvent(RustUi.PicturesEventKind kind, int pill, int picture, string text)
     {
         if (!_active || _rust is not { } rust) return;
         Button? button = picture >= 0 && picture < _slots.Count ? _slots[picture].Button
@@ -245,18 +244,18 @@ public sealed partial class ProfilePicturePage
             : pill == _pills.Count ? ShuffleButton : null;
         switch (kind)
         {
-            case DebugRustUi.PicturesEventKind.WantPictures:
+            case RustUi.PicturesEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                     foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                         _ = DeliverPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
                 break;
-            case DebugRustUi.PicturesEventKind.Focus:
+            case RustUi.PicturesEventKind.Focus:
                 if (button is null) break;
                 _lastFocus = button;
                 if (picture >= 0) _lastSlot = picture;
                 _rustHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.PicturesEventKind.Chosen:
+            case RustUi.PicturesEventKind.Chosen:
                 if (button is null) break;
                 _lastFocus = button;
                 // The XAML button's own Click: a picture or Initials sets the editor's draft and goes back; another
@@ -272,7 +271,7 @@ public sealed partial class ProfilePicturePage
     }
 
     /// <summary>A picture through the artwork cache; null when it can't be had.</summary>
-    private async Task DeliverPictureAsync(DebugRustUi rust, string key, CancellationToken cancellation)
+    private async Task DeliverPictureAsync(RustUi rust, string key, CancellationToken cancellation)
     {
         string? path = null;
         try
@@ -286,4 +285,3 @@ public sealed partial class ProfilePicturePage
         if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.PicturesPicture(key, path);
     }
 }
-#endif

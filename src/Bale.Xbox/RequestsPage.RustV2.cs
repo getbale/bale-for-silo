@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Bale.Core.Requests;
 using Bale.Core.Browse;
@@ -24,7 +23,7 @@ public sealed partial class RequestsPage
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private bool _rustWaitingForSize;
     private bool _rustRedirectsHooked;
     private (int Row, int Card) _rustFocus = (-1, -1);
@@ -87,7 +86,7 @@ public sealed partial class RequestsPage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -108,7 +107,7 @@ public sealed partial class RequestsPage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenLanding(compositor, _rustContainer, (float)root.ActualWidth, (float)root.ActualHeight,
+            _rust = RustUi.OpenLanding(compositor, _rustContainer, (float)root.ActualWidth, (float)root.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -191,13 +190,13 @@ public sealed partial class RequestsPage
     {
         if (_rust is not { } rust) return;
         if (ErrorPanel.Visibility == Visibility.Visible)
-            rust.SetLandingState(DebugRustUi.LandingState.Error, ErrorText.Text, button: RetryButton.Content as string);
+            rust.SetLandingState(RustUi.LandingState.Error, ErrorText.Text, button: RetryButton.Content as string);
         else if (StateOwner.Visibility == Visibility.Visible)
         {
             if (EmptyPanel.Visibility == Visibility.Visible)
-                rust.SetLandingState(DebugRustUi.LandingState.Empty, "Nothing here yet",
+                rust.SetLandingState(RustUi.LandingState.Empty, "Nothing here yet",
                     "Use Search to find a movie or series to request");
-            else rust.SetLandingState(DebugRustUi.LandingState.Loading);
+            else rust.SetLandingState(RustUi.LandingState.Loading);
         }
         else if (_rows.Count > 0)
         {
@@ -205,23 +204,25 @@ public sealed partial class RequestsPage
                 row.Cards.Select(card => RustRequestDetailItems.LandingCard(card.Item, _rustHeroes.GetValueOrDefault(card.Item.Key))).ToArray(),
                 RememberedColumn(row), _rustSlots.GetValueOrDefault(row.Key)));
             var json = RustLandingItems.Json(rows, null, CardOverlayPreset.Classic,
-                pictureKey: url => DebugRustUi.PictureKey(_rustPictures, url));
+                pictureKey: url => RustUi.PictureKey(_rustPictures, url));
             if (json != _rustRowsJson)
             {
                 _rustRowsJson = json;
                 var row = _lastRow is { } last && _rows.Contains(last) ? last : _rows[0];
                 rust.SetRows(json, _rows.IndexOf(row), RememberedColumn(row));
             }
-            rust.SetLandingState(DebugRustUi.LandingState.Content);
+            rust.SetLandingState(RustUi.LandingState.Content);
         }
     }
 
     private static int RememberedColumn(RequestRowView row) =>
         row.LastFocused is { } remembered ? Math.Max(0, row.Cards.IndexOf(remembered)) : 0;
 
-    private async Task EnrichRustHeroAsync(DebugRustUi rust, RequestTitle item, CancellationToken token)
+    private async Task EnrichRustHeroAsync(RustUi rust, RequestTitle item, CancellationToken token)
     {
+#if DEBUG_SERVER
         if (DebugRequestsSample.Active) return;
+#endif
         if (Session.Client is not { } client) return;
         var version = ++_rustHeroVersion;
         try
@@ -243,7 +244,7 @@ public sealed partial class RequestsPage
                 && RustLandingItems.HeroJson(item.Key, previous) == RustLandingItems.HeroJson(item.Key, hero)
                 && previous.Logo == hero.Logo) return;
             _rustHeroes[item.Key] = hero;
-            if (hero.Logo is { } url) hero = hero with { Logo = DebugRustUi.PictureKey(_rustPictures, url) };
+            if (hero.Logo is { } url) hero = hero with { Logo = RustUi.PictureKey(_rustPictures, url) };
             rust.SetHero(RustLandingItems.HeroJson(item.Key, hero, includeLogo: true));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -251,7 +252,7 @@ public sealed partial class RequestsPage
     }
 
     /// <summary>A poster through the artwork cache; null when it can't be had.</summary>
-    private async Task DeliverRustPictureAsync(DebugRustUi rust, string key, CancellationToken cancellation)
+    private async Task DeliverRustPictureAsync(RustUi rust, string key, CancellationToken cancellation)
     {
         string? path = null;
         try
@@ -344,10 +345,10 @@ public sealed partial class RequestsPage
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 _entryPending = false;
                 ShellPage.Current?.FocusRequestsAvatar();
                 e.Handled = true;
@@ -356,12 +357,12 @@ public sealed partial class RequestsPage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.LandingEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.LandingEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is not { } rust) return;
         switch (kind)
         {
-            case DebugRustUi.LandingEventKind.Focus:
+            case RustUi.LandingEventKind.Focus:
                 _rustFocus = (first, second);
                 var flat = first >= 0 && first < _rows.Count && second >= 0
                     ? _rows.Take(first).Sum(row => row.Cards.Count) + second : -1;
@@ -373,15 +374,15 @@ public sealed partial class RequestsPage
                 focusedRow.LastFocused = card;
                 _rustSlots[focusedRow.Key] = rust.ReturnSlot;
                 break;
-            case DebugRustUi.LandingEventKind.Hero:
+            case RustUi.LandingEventKind.Hero:
                 if (first >= 0 && first < _rows.Count && second >= 0 && second < _rows[first].Cards.Count
                     && _rows[first].Cards[second].Item is { } item && item.Key == text)
                     _ = EnrichRustHeroAsync(rust, item, _rustLife?.Token ?? CancellationToken.None);
                 break;
-            case DebugRustUi.LandingEventKind.Button:
+            case RustUi.LandingEventKind.Button:
                 OnRetryClick(this, new RoutedEventArgs());
                 break;
-            case DebugRustUi.LandingEventKind.WantPictures:
+            case RustUi.LandingEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                     foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                         _ = DeliverRustPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
@@ -389,4 +390,3 @@ public sealed partial class RequestsPage
         }
     }
 }
-#endif

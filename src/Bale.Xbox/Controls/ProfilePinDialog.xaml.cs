@@ -127,18 +127,14 @@ public sealed partial class ProfilePinDialog : UserControl
         PinPanel.Visibility = Visibility.Visible;
         SurfaceShadow.Attach(ShadowHost, ShadowMask, LayoutV2.FloatingSurfaceShadow);
         IsHitTestVisible = true;
-#if DEBUG_SERVER
         if (OpenRust(profile)) return;
-#endif
         FocusRetry.Until(this, () => !IsOpen || _five.Focus(FocusState.Programmatic));
     }
 
     public void Hide(bool restoreFocus = true)
     {
         var wasOpen = IsOpen;
-#if DEBUG_SERVER
         CloseRust();
-#endif
         PinPanel.Visibility = Visibility.Collapsed;
         UiShadow.Detach(ShadowHost);
         IsHitTestVisible = false;
@@ -165,9 +161,7 @@ public sealed partial class ProfilePinDialog : UserControl
         _verifying = value;
         if (value) PinStatus.Text = "Checking…";
         else if (!_error) ClearError();
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 
     public void ShowError(string message)
@@ -178,9 +172,7 @@ public sealed partial class ProfilePinDialog : UserControl
         PinStatus.Text = message;
         PinStatus.Foreground = ErrorInk;
         PaintDots();
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 
     private void OnGettingFocus(UIElement sender, GettingFocusEventArgs args)
@@ -189,9 +181,7 @@ public sealed partial class ProfilePinDialog : UserControl
         {
             if (!IsOpen || SettingsInput.IsWithin(args.NewFocusedElement, this)) return;
             Control fallback = _five;
-#if DEBUG_SERVER
             if (RustShown && _rustHost is { } host) fallback = host;
-#endif
             if (!args.TrySetNewFocusedElement(fallback)) args.Cancel = true;
         }
         catch (Exception ex) { Log.Error("Profile PIN focus", ex); }
@@ -219,10 +209,8 @@ public sealed partial class ProfilePinDialog : UserControl
             EnterDigit((char)('0' + key - (int)VirtualKey.NumberPad0));
             return;
         }
-#if DEBUG_SERVER
         // The Rust keypad moves its own focus.
         if (RustShown) return;
-#endif
         var x = SettingsInput.HorizontalStep(args.Key);
         var y = SettingsInput.VerticalStep(args.Key);
         if (x == 0 && y == 0) return;
@@ -262,9 +250,7 @@ public sealed partial class ProfilePinDialog : UserControl
         _error = false;
         PinStatus.Text = _prompt;
         PinStatus.Foreground = StatusInk;
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 
     private void PaintDots()
@@ -276,8 +262,6 @@ public sealed partial class ProfilePinDialog : UserControl
             dot.Fill = filled ? LayoutV2.White : null;
             dot.Stroke = filled ? null : EmptyDot;
         }
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 }

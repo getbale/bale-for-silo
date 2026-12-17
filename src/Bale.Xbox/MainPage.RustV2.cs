@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Windows.ApplicationModel;
@@ -30,7 +29,7 @@ public sealed partial class MainPage
 
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private RustPage _rustPage;
     // What each Rust item is: the XAML control (a field, a row) or button row it stands for, null for text.
     private readonly List<object?> _rustItems = [];
@@ -89,7 +88,7 @@ public sealed partial class MainPage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -99,7 +98,7 @@ public sealed partial class MainPage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenSignIn(compositor, _rustContainer, (float)PageRoot.ActualWidth, (float)PageRoot.ActualHeight,
+            _rust = RustUi.OpenSignIn(compositor, _rustContainer, (float)PageRoot.ActualWidth, (float)PageRoot.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -387,7 +386,7 @@ public sealed partial class MainPage
             || FieldHost(field) is null) return false;
         if (SettingsInput.VerticalStep(args.Key) == 0 && SettingsInput.HorizontalStep(args.Key) == 0) return false;
         args.Handled = true;
-        if (rust.Key(args.OriginalKey, down: true, args.KeyStatus.WasKeyDown) == DebugRustUi.KeyReply.LeaveUp)
+        if (rust.Key(args.OriginalKey, down: true, args.KeyStatus.WasKeyDown) == RustUi.KeyReply.LeaveUp)
             BackBar.FocusFrom(field);
         return true;
     }
@@ -396,10 +395,10 @@ public sealed partial class MainPage
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 BackBar.FocusFrom(_rustHost!);
                 e.Handled = true;
                 break;
@@ -407,13 +406,13 @@ public sealed partial class MainPage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.SignInEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.SignInEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is null) return;
         var control = RustControl(first, second);
         switch (kind)
         {
-            case DebugRustUi.SignInEventKind.Field:
+            case RustUi.SignInEventKind.Field:
                 if (FieldHost(_rustItems.ElementAtOrDefault(first)) is not { } fieldHost) return;
                 using (var place = JsonDocument.Parse(text))
                 {
@@ -422,7 +421,7 @@ public sealed partial class MainPage
                 }
                 PlaceRustFields();
                 break;
-            case DebugRustUi.SignInEventKind.Focus:
+            case RustUi.SignInEventKind.Focus:
                 _rustFocus = control;
                 if (FieldHost(control) is not null) control!.Focus(FocusState.Programmatic);
                 else
@@ -432,7 +431,7 @@ public sealed partial class MainPage
                     _rustHost?.FocusChanged(-1, text);
                 }
                 break;
-            case DebugRustUi.SignInEventKind.Chosen:
+            case RustUi.SignInEventKind.Chosen:
                 if (HttpPrompt.IsOpen || LeavePromptHost.IsOpen || control is null) return;
                 _rustFocus = control;
                 if (FieldHost(control) is not null)
@@ -480,4 +479,3 @@ public sealed partial class MainPage
         }
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Xbox.Services;
@@ -25,7 +24,7 @@ namespace Bale.Xbox;
 public sealed partial class ShellPage
 {
     private Border? _rustPiecesHost;
-    private DebugRustPieces? _rustPieces;
+    private RustPieces? _rustPieces;
     private bool _rustPiecesQueued;
     private bool _rustPanelsHidden;
     private (double Row, double Header, double Trailing)? _rustMenuMetrics;
@@ -75,7 +74,7 @@ public sealed partial class ShellPage
         {
             var compositor = Window.Current.Compositor;
             var container = compositor.CreateContainerVisual();
-            _rustPieces = DebugRustPieces.Open(compositor, container, (float)_rustPiecesHost.ActualWidth, (float)_rustPiecesHost.ActualHeight, RustBarScale);
+            _rustPieces = RustPieces.Open(compositor, container, (float)_rustPiecesHost.ActualWidth, (float)_rustPiecesHost.ActualHeight, RustBarScale);
             if (_rustPieces is null)
             {
                 SetXamlPanelsShown(true);
@@ -249,4 +248,3 @@ public sealed partial class ShellPage
         }
     }
 }
-#endif

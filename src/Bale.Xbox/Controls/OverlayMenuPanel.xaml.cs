@@ -47,9 +47,7 @@ public sealed partial class OverlayMenuPanel : UserControl
     private int _dividerBefore;
     private int _generation;
     private OverlayMenuLayout _layout;
-#if DEBUG_SERVER
     internal HomeSectionsLayout? HomeLayout { get; set; }
-#endif
 
     public OverlayMenuPanel()
     {
@@ -105,7 +103,6 @@ public sealed partial class OverlayMenuPanel : UserControl
         _root = Window.Current.Content;
         if (_root is not null) _root.GettingFocus += OnRootGettingFocus;
         var generation = _generation;
-#if DEBUG_SERVER
         if (OpenRust(rows, drillIn))
         {
             var host = _rustHost!;
@@ -113,7 +110,6 @@ public sealed partial class OverlayMenuPanel : UserControl
                 host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
             return;
         }
-#endif
         FocusRetry.Until(this, () => generation != _generation || (Position() &&
             (_focusTarget is null || FocusRow(_focusTarget, FocusState.Programmatic))));
     }
@@ -134,9 +130,7 @@ public sealed partial class OverlayMenuPanel : UserControl
             returnFocus.Focus(FocusState.Programmatic);
 #endif
         }
-#if DEBUG_SERVER
         CloseRust();
-#endif
         Visibility = Visibility.Collapsed;
 #if DEBUG_SERVER
         if (returnFocus is not null)
@@ -164,10 +158,8 @@ public sealed partial class OverlayMenuPanel : UserControl
                 : _belowAnchor ? OverlayMenuLayout.ForCalendarFilter(tokens, anchor.Bottom, _rowHeights, hasHeader: _title is not null)
                 : OverlayMenuLayout.ForDetail(tokens, anchor.Bottom, _rowHeights, hasHeader: true,
                     dividerHeight: _dividerBefore > 0 ? tokens.GapSmall : 0);
-#if DEBUG_SERVER
             if (HomeLayout is { } home)
                 _layout = home.Panel(anchor.Top, anchor.Width, _rowHeights);
-#endif
             Header.Visibility = _title is not null || _layout.IsCapped ? Visibility.Visible : Visibility.Collapsed;
             Count.Visibility = _layout.IsCapped ? Visibility.Visible : Visibility.Collapsed;
             if (_dividerBefore > 0)
@@ -179,13 +171,11 @@ public sealed partial class OverlayMenuPanel : UserControl
             Panel.Height = _layout.Height;
             ViewportFrame.Height = _layout.RowsHeight;
             UpdateViewport(tokens);
-#if DEBUG_SERVER
             if (RustShown)
             {
                 SendRust();
                 return true;
             }
-#endif
             return Panel.ActualWidth > 0 && Panel.ActualHeight > 0;
         }
         catch (Exception error)
@@ -241,11 +231,9 @@ public sealed partial class OverlayMenuPanel : UserControl
         // (caption) in a 24u row, each line cut with an ellipsis only when longer than the row; a row without stays one 20u line.
         var details = string.IsNullOrWhiteSpace(row.Value) ? null : row.Value;
         var height = tokens.MenuRowHeightFor(details is not null);
-#if DEBUG_SERVER
         if (HomeLayout is not null)
             height = row.Heading ? tokens.Caption.LineHeight + 2 * tokens.GapSmall
                 : details is null ? tokens.ButtonHeight : height;
-#endif
         _rowHeights.Add(height);
         var button = new Button { Height = height, Width = width, IsEnabled = row.Enabled && !row.Heading };
         var mark = RowText(row.Selected ? "✓" : row.DrillIn ? "›" : string.Empty, row.Selected ? AccentBrush() : LayoutV2.White);
@@ -348,9 +336,7 @@ public sealed partial class OverlayMenuPanel : UserControl
 
     internal void HandleNavigation(KeyRoutedEventArgs args)
     {
-#if DEBUG_SERVER
         if (RustShown) return;
-#endif
         var step = SettingsInput.VerticalStep(args.Key);
         if (args.Key == VirtualKey.Tab)
             step = (Window.Current.CoreWindow.GetKeyState(VirtualKey.Shift) & CoreVirtualKeyStates.Down) != 0 ? -1 : 1;
@@ -372,11 +358,7 @@ public sealed partial class OverlayMenuPanel : UserControl
     {
         try
         {
-#if DEBUG_SERVER
             var target = RustShown ? (Control?)_rustHost : _focusTarget;
-#else
-            var target = _focusTarget;
-#endif
             if (!SettingsInput.IsWithin(args.NewFocusedElement, this) &&
                 (target is null || !args.TrySetNewFocusedElement(target))) args.Cancel = true;
         }
@@ -390,9 +372,7 @@ public sealed partial class OverlayMenuPanel : UserControl
     {
         if (!SettingsInput.IsBack(args.Key))
         {
-#if DEBUG_SERVER
             if (RustShown) return;
-#endif
             HandleNavigation(args);
             return;
         }

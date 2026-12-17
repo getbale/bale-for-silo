@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
@@ -50,7 +49,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private RustPageLayer? _layer;
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private CancellationTokenSource? _life;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
@@ -98,9 +97,12 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         return false;
     }
 
+    private object? _fallbackParameter;
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _fallbackParameter = e.Parameter;
         var parameter = e.Parameter as string ?? BrowsePage.HomeParameter;
         (_feed, _libraryId, _libraryScope, _libraryTitle) = e.Parameter is LibraryRecommendedEntry library
             ? (Feed.Library, library.LibraryId, library.MediaScope, library.Title)
@@ -117,13 +119,17 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         if (_rust is not null) return;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = DebugRustUi.OpenLanding(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
+        _rust = RustUi.OpenLanding(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             OnLandingEvent);
+        if (_rust is null)
+        {
+            PageFrame.FallbackFrom(this, typeof(BrowsePage), _fallbackParameter);
+            return;
+        }
         _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = _feed switch { Feed.Library => _libraryTitle ?? "Library", Feed.ForYou => "For You", _ => "Home" };
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
-        if (_rust is null) return;
         // As BrowsePage's entry focus: the page takes focus, which also closes the tab's dropdown it was chosen from.
         _rust.SetFocused(false);
         Host.Focus(FocusState.Programmatic);
@@ -148,12 +154,12 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _ = LoadAsync(quiet: false);
     }
 
-    private void ShowHome(DebugRustUi rust)
+    private void ShowHome(RustUi rust)
     {
         switch (_home.Status)
         {
             case HomeFeedStatus.Loading:
-                rust.SetLandingState(DebugRustUi.LandingState.Loading);
+                rust.SetLandingState(RustUi.LandingState.Loading);
                 break;
             case HomeFeedStatus.Error:
                 ShowError(rust, _home.Error!);
@@ -198,7 +204,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         }
         if (_loading) return;
         _loading = true;
-        if (!quiet && _rows.Count == 0) rust.SetLandingState(DebugRustUi.LandingState.Loading);
+        if (!quiet && _rows.Count == 0) rust.SetLandingState(RustUi.LandingState.Loading);
         try
         {
             IReadOnlyList<MediaRow> rows;
@@ -252,12 +258,16 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         using var load = new CancellationTokenSource();
         _homeLoad = load;
         _homeRequest = request;
-        if (_home.Status == HomeFeedStatus.Loading) _rust?.SetLandingState(DebugRustUi.LandingState.Loading);
+        if (_home.Status == HomeFeedStatus.Loading) _rust?.SetLandingState(RustUi.LandingState.Loading);
         bool Owns() => ReferenceEquals(client, Session.Client) && client.ProfileId == profileId;
         try
         {
-            var empty = DebugServer.TakeHomeEmptyOrThrow();
-            var rows = empty ? Array.Empty<MediaRow>() : await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, load.Token);
+#if DEBUG_SERVER
+            var rows = DebugServer.TakeHomeEmptyOrThrow() ? Array.Empty<MediaRow>() :
+                await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, load.Token);
+#else
+            var rows = await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, load.Token);
+#endif
             if (!Owns() || !_home.Apply(request, rows)) return;
             if (_rust is { } rust) Apply(rust, _home.Rows, null);
             else
@@ -349,7 +359,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _homeWatch = null;
     }
 
-    private void Apply(DebugRustUi rust, IReadOnlyList<MediaRow> rows, string? error)
+    private void Apply(RustUi rust, IReadOnlyList<MediaRow> rows, string? error)
     {
         _hasResult = true;
         _rows = rows.Where(row => row.Cards.Count > 0).ToList();
@@ -380,19 +390,19 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             Feed.Library => ($"{_libraryTitle} is empty.", string.Empty, null),
             _ => (HomeFeedback.EmptyTitle, HomeFeedback.EmptyMessage, HomeFeedback.RefreshLabel),
         };
-        rust.SetLandingState(DebugRustUi.LandingState.Empty, title, message, button);
+        rust.SetLandingState(RustUi.LandingState.Empty, title, message, button);
         Host.Clear();
     }
 
-    private void ShowError(DebugRustUi rust, string message)
+    private void ShowError(RustUi rust, string message)
     {
         _remembered = null;
-        rust.SetLandingState(DebugRustUi.LandingState.Error, message, null, HomeFeedback.RetryLabel);
+        rust.SetLandingState(RustUi.LandingState.Error, message, null, HomeFeedback.RetryLabel);
         Host.Clear();
     }
 
     /// <summary>The rows to Rust, each on its remembered card and focus on the remembered one (else the first).</summary>
-    private void ShowRows(DebugRustUi rust)
+    private void ShowRows(RustUi rust)
     {
         var prefs = MenuCardOverlays.Current;
         var raster = XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
@@ -413,9 +423,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
                 rows[i] = rows[i] with { Column = ColumnOf(_rows[i], saved.Key), Slot = saved.Slot };
         }
         rust.SetRows(RustLandingItems.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, wideMetrics,
-            url => DebugRustUi.PictureKey(_pictures, url)),
+            url => RustUi.PictureKey(_pictures, url)),
             focus?.Row ?? 0, focus?.Column ?? rows[0].Column);
-        rust.SetLandingState(DebugRustUi.LandingState.Content);
+        rust.SetLandingState(RustUi.LandingState.Content);
         Host.SetItems(Array.Empty<string>(), append: false);
     }
 
@@ -443,15 +453,15 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private MediaCard? CardAt(int row, int column) =>
         row >= 0 && row < _rows.Count && column >= 0 && column < _rows[row].Cards.Count ? _rows[row].Cards[column] : null;
 
-    private void OnLandingEvent(DebugRustUi.LandingEventKind kind, int first, int second, string text)
+    private void OnLandingEvent(RustUi.LandingEventKind kind, int first, int second, string text)
     {
         if (_rust is not { } rust || _life is not { } life) return;
         switch (kind)
         {
-            case DebugRustUi.LandingEventKind.Activate:
+            case RustUi.LandingEventKind.Activate:
                 Open(first, second, text);
                 break;
-            case DebugRustUi.LandingEventKind.WantPictures:
+            case RustUi.LandingEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                 foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                 {
@@ -459,7 +469,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
                     else rust.LandingPicture(key, null);
                 }
                 break;
-            case DebugRustUi.LandingEventKind.Focus:
+            case RustUi.LandingEventKind.Focus:
                 (_focusRow, _focusColumn) = first >= 0 ? (first, second) : (-1, -1);
                 if (first >= 0 && RustLandingItems.Target(_rows, first, second) is { } target)
                 {
@@ -468,10 +478,10 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
                 }
                 Host.FocusChanged(first < 0 ? -1 : 0, text);
                 break;
-            case DebugRustUi.LandingEventKind.Hero:
+            case RustUi.LandingEventKind.Hero:
                 if (CardAt(first, second) is { ContentId: var id } card && id == text) _ = EnrichAsync(rust, first, second, card, life.Token);
                 break;
-            case DebugRustUi.LandingEventKind.Button:
+            case RustUi.LandingEventKind.Button:
                 _ = LoadAsync(quiet: false);
                 break;
         }
@@ -503,7 +513,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     /// BrowsePage.ShowDetailLineAsync and PrefetchAround: the title's ratings and credit (an episode's from its series)
     /// once its detail has loaded, and the neighbours' details warmed for the next rests and the page a press opens.
     /// </summary>
-    private async Task EnrichAsync(DebugRustUi rust, int row, int column, MediaCard card, CancellationToken token)
+    private async Task EnrichAsync(RustUi rust, int row, int column, MediaCard card, CancellationToken token)
     {
         if (Session.Client is not { } client) return;
         var version = ++_heroVersion;
@@ -535,7 +545,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     }
 
     // Artwork's disk cache, as the XAML cards use it; Rust decodes the file at the size it draws.
-    private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)
+    private async Task DeliverPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
     {
         string? path;
         var cached = false;
@@ -558,16 +568,16 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         // The key itself: XAML reads a controller's A as Space and its D-pad as arrows.
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 // TB-2: Up from the first row (or a state's button) enters the selected tab, whose dropdown opens as
                 // from BrowsePage.
                 ShellPage.Current?.FocusSelectedTab();
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveBack:
+            case RustUi.KeyReply.LeaveBack:
                 // Unhandled: Bale's own Back takes it (App.GoBack → ShellPage.OnBack → BK-1).
                 _leaving = true;
                 break;
@@ -577,11 +587,10 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
         if (MenuKeyUp(e)) return;
-        if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+        if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
     }
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 
     private void OnResuming(object? sender, object e) => _rust?.Resume();
 }
-#endif

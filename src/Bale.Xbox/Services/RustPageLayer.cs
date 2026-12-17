@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Numerics;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
@@ -74,4 +73,3 @@ internal sealed class RustPageLayer
             + $"opacity {opacity:0.##}";
     }
 }
-#endif

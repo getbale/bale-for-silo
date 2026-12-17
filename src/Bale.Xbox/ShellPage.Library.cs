@@ -28,14 +28,12 @@ public sealed partial class ShellPage
         _cascadeFollow.Tick += (_, _) =>
         {
             _cascadeFollow.Stop();
-#if DEBUG_SERVER
             if (ShellLibraryRow() is { } shellRow)
             {
                 AnchorLibraryFlyout(shellRow);
                 SyncShellRows();
                 return;
             }
-#endif
             if (FocusManager.GetFocusedElement() is Control row && IsWithin(row, LibraryRows))
                 AnchorLibraryFlyout(row);
         };
@@ -84,9 +82,7 @@ public sealed partial class ShellPage
         var restore = IsWithin(focused, list) ? focused?.DataContext as LibrarySectionChoiceView : null;
         _cascadeSections = sections;
         list.ItemsSource = sections.Select(section => new LibrarySectionChoiceView(section)).ToList();
-#if DEBUG_SERVER
         QueueRustPieces();
-#endif
         if (restore is not null)
         {
             var target = sections.Contains(restore.Section) ? restore.Section : LibrarySection.Recommended;
@@ -104,13 +100,11 @@ public sealed partial class ShellPage
             existing.RestoreFocus();
             return;
         }
-#if DEBUG_SERVER
         if (ContentFrame.Content is RustGridPage rust && rust.ShowsLibraryCollections(library.Id!, scope))
         {
             rust.RestoreFocus();
             return;
         }
-#endif
         var client = Session.Client!;
         var source = new LibraryCollectionsSource(library.Id!, library.Name ?? tab.Title, scope, client.LibraryBrowse);
         ShowContent(GridPages.For(source), new CatalogGridEntry(source, client));
@@ -177,9 +171,7 @@ public sealed partial class ShellPage
     {
         const double safe = 48;
         var tabCenter =
-#if DEBUG_SERVER
             RustTabCenter(tab) ??
-#endif
             tab.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(tab.ActualWidth / 2, 0)).X;
         var left = Math.Clamp(tabCenter - LibraryPanel.Width / 2, safe, Math.Max(safe, Root.ActualWidth - safe - width));
         return (left, Math.Clamp(tabCenter - left, 0, LibraryPanel.Width));
@@ -231,9 +223,7 @@ public sealed partial class ShellPage
         UpdateLibrarySections();
         LibraryMenu.UpdateLayout();
         AlignLibraryFlyout();
-#if DEBUG_SERVER
         QueueRustPieces();
-#endif
     }
 
     private void AlignLibraryFlyout()
@@ -276,13 +266,11 @@ public sealed partial class ShellPage
             existing.FocusLibraryContent();
             return;
         }
-#if DEBUG_SERVER
         if (ContentFrame.Content is RustGridPage rust && rust.ShowsLibrary(library.Id!, scope))
         {
             rust.RestoreFocus();
             return;
         }
-#endif
         var query = new LibraryBrowseQuery(library.Id!, scope, new());
         query = query with { Filter = LibraryBrowseSettings.Load(client, query) };
         var source = new LibraryCatalogSource(library.Name ?? tab.Title, query, client.LibraryBrowse);
@@ -363,13 +351,11 @@ public sealed partial class ShellPage
 
     private void FocusAfterCascadeDismiss(Control? anchor)
     {
-#if DEBUG_SERVER
         if (RustShellKeys && anchor?.DataContext is TabView anchorTab && AnchorIndex(anchorTab) is >= 0 and var anchorIndex)
         {
             EnterShell(anchorIndex, quiet: true, "cascade dismiss");
             return;
         }
-#endif
         // TvShellFocusState.kt closePanelOntoAnchor: callers focus the anchor *before* collapsing the
         // panel, or XAML hands focus from the collapsed panel to the first bar control (Home).
         // TvTopMenuBar.kt: the focus used to close a cascade must not immediately dwell-open it again.

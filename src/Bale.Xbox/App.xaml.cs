@@ -197,13 +197,11 @@ public sealed partial class App : Application
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
-#if DEBUG_SERVER
         // The Rust dialog (rust-dialogs) and Rust menu panel take their own directions; the routers would move focus to unseen buttons.
-        else if (DebugRustDialog.OwnsKeys(e.OriginalSource)) { }
-        else if (DebugRustPanel.OwnsKeys(e.OriginalSource)) { }
+        else if (RustDialog.OwnsKeys(e.OriginalSource)) { }
+        else if (RustPanel.OwnsKeys(e.OriginalSource)) { }
         // The Rust bar's model (rust-shell) takes the bar's keys on its host.
         else if (ShellPage.Current?.RustShellOwnsKeys(e.OriginalSource) == true) { }
-#endif
         else if (sender is Frame frame && (BackBar.TryDirection(frame, e) || XamlFocusRouter.TryDirection(frame, e)))
             e.Handled = true;
 #if DEBUG_SERVER
@@ -299,11 +297,7 @@ public sealed partial class App : Application
         if (route is not (null or FocusRouteKind.Pop)) return true;
         if (route is null)
         {
-#if DEBUG_SERVER
             if (RustCardMenuHost.CloseActive() || CardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
-#else
-            if (CardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
-#endif
                 return true;
         }
 

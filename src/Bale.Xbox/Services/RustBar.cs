@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -8,7 +7,7 @@ namespace Bale.Xbox.Services;
 /// bale_ui.dll's top-bar slot (ABI 29): the shell's wordmark and tabs drawn in Rust beside whatever page is open. It
 /// takes no keys and sends no events. One per thread; a newer one ends the older. UI thread only.
 /// </summary>
-internal sealed unsafe partial class DebugRustBar : IDisposable
+internal sealed unsafe partial class RustBar : IDisposable
 {
     private const uint ExpectedAbi = 45;
     private const string Library = "bale_ui.dll";
@@ -18,15 +17,17 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_close(ulong handle);
+#if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_shell_memory(byte* text, nuint capacity, nuint* length);
+#endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_tab_center(ulong handle, uint index, float* center);
 
     private ulong _handle;
     private string? _sent;
 
-    private DebugRustBar(ulong handle) => _handle = handle;
+    private RustBar(ulong handle) => _handle = handle;
 
-    internal static DebugRustBar? Current { get; private set; }
+    internal static RustBar? Current { get; private set; }
 
     internal static string? LastOpenFailure { get; private set; }
 
@@ -39,7 +40,7 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
     internal string Tabs { get; set; } = "none sent";
 
     /// <summary>Opens an empty bar (drawn once <see cref="Set"/> says what it is); null (and logged) when it can't.</summary>
-    internal static DebugRustBar? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustBar? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
@@ -58,7 +59,7 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
                 hr = bale_ui_bar_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length, &handle);
             if (hr < 0 || handle == 0) return Failed($"bale_ui_bar_open failed 0x{unchecked((uint)hr):X8}");
             LastOpenFailure = null;
-            Current = new DebugRustBar(handle) { Size = (width, height, scale) };
+            Current = new RustBar(handle) { Size = (width, height, scale) };
             return Current;
         }
         catch (Exception ex)
@@ -73,7 +74,7 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
         }
     }
 
-    private static DebugRustBar? Failed(string why)
+    private static RustBar? Failed(string why)
     {
         LastOpenFailure = why;
         Log.Info("Rust bar: " + why);
@@ -106,6 +107,7 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
         return bale_ui_bar_tab_center(_handle, (uint)index, &center) >= 0 ? center : null;
     }
 
+#if DEBUG_SERVER
     /// <summary>bale_ui's shell drawing memory (shared device and text engine counts, each slot's surfaces and
     /// shadows), for `rust-shell stats`.</summary>
     internal static string ShellMemory()
@@ -116,6 +118,7 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
             if (bale_ui_shell_memory(text, (nuint)buffer.Length, &length) < 0) return "unavailable";
         return Encoding.UTF8.GetString(buffer, 0, (int)Math.Min((nuint)buffer.Length, length));
     }
+#endif
 
     private void Check(string what, int hr)
     {
@@ -130,4 +133,3 @@ internal sealed unsafe partial class DebugRustBar : IDisposable
         if (ReferenceEquals(Current, this)) Current = null;
     }
 }
-#endif

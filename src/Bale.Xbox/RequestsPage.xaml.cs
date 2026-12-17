@@ -55,9 +55,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         {
             _holdTimer.Stop();
             _longPress = true;
-#if DEBUG_SERVER
             if (RustHoldElapsed()) return;
-#endif
             if (ReferenceEquals(FocusedCard(), _pressed) && _pressed?.Content is RequestCardView card) ShowActions(card);
         };
         ActionDialog.Dismissed += () => { _actionTarget = null; _actionStage = ActionStage.None; FocusContent(); };
@@ -70,9 +68,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     {
         _active = true;
         _leaving = false;
-#if DEBUG_SERVER
         SyncRust();
-#endif
         try
         {
             _art = new MaskedArt(ArtBox);
@@ -102,9 +98,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         _art = null;
         _wash?.Dispose();
         _wash = null;
-#if DEBUG_SERVER
         CloseRust();
-#endif
     }
 
     private async Task LoadAsync()
@@ -172,11 +166,9 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
 
     private void UpdateRows(IReadOnlyList<RequestRow> rows)
     {
-#if DEBUG_SERVER
         _rustHeroes.Clear();
         _rustRowsJson = null;
         _rustHeroVersion++;
-#endif
         _updating = true;
         try
         {
@@ -208,9 +200,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         EmptyPanel.Visibility = state == "Empty" ? Visibility.Visible : Visibility.Collapsed;
         ErrorPanel.Visibility = state == "Error" ? Visibility.Visible : Visibility.Collapsed;
         Windows.UI.Xaml.Automation.AutomationProperties.SetName(StateOwner, state == "Loading" ? "Loading requests" : "Nothing here yet");
-#if DEBUG_SERVER
         SyncRust();
-#endif
         if (_active && _entryPending) FocusContent();
     }
 
@@ -252,9 +242,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
-#if DEBUG_SERVER
         if (RustPreviewKeyDown(args)) return;
-#endif
         try
         {
             if (ActionDialog.IsOpen) return;
@@ -301,9 +289,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
 
     private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs args)
     {
-#if DEBUG_SERVER
         if (RustPreviewKeyUp(args)) return;
-#endif
         if (_heldKey != args.Key) return;
         args.Handled = true;
         var card = !_longPress && ReferenceEquals(FocusedCard(), _pressed) ? _pressed?.Content as RequestCardView : null;
@@ -456,9 +442,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         var progress = item.Progress is { Display: not RequestDisplay.Unavailable } value ? value : null;
         PreviewStatus.Show(progress, item.StatusText);
         PreviewTrack.Show(progress, track: true, label: false);
-#if DEBUG_SERVER
         if (_rust is not null) return;
-#endif
         if (item.BackdropUrl is { } backdrop)
         {
             _art?.Show(backdrop);
@@ -471,9 +455,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     {
         AmbientTint.Apply(Wash, backdrop, tint =>
         {
-#if DEBUG_SERVER
             if (_rust is not null) return;
-#endif
             if (_active && ReferenceEquals(_preview, card)) _wash?.Show(tint);
         });
         return Task.CompletedTask;
@@ -495,9 +477,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         FocusRetry.Until(this, () =>
         {
             if (!_active || _leaving || version != _focusVersion || ActionDialog.IsOpen) return true;
-#if DEBUG_SERVER
             if (_rust is not null) return FocusRust(first);
-#endif
             if (ErrorPanel.Visibility == Visibility.Visible) return RetryButton.Focus(FocusState.Programmatic);
             if (StateOwner.Visibility == Visibility.Visible) return StateOwner.Focus(FocusState.Programmatic);
             if (_rows.Count == 0) return false;

@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Runtime.InteropServices;
 
 namespace Bale.Xbox.Services;
@@ -127,4 +126,3 @@ internal sealed unsafe partial class RustShellModel : IDisposable
         _handle = 0;
     }
 }
-#endif

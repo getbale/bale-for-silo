@@ -34,9 +34,7 @@ public sealed partial class ShellPage
         UpdateChecked();
         ClosePanels();
         if (ContentFrame.Content is CatalogGridPage existing && existing.EnterInlinePersonal(kind, fallback)) return;
-#if DEBUG_SERVER
         if (ContentFrame.Content is RustGridPage rust && rust.EnterInlinePersonal(kind, fallback)) return;
-#endif
         var source = PersonalSource(kind, client);
         if (kind == "favorites") source = source.ForInlineFavorites();
         ShowContent(GridPages.For(source), new CatalogGridEntry(source, client)

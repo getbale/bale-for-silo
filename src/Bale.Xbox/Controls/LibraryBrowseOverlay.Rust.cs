@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core.Browse;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
@@ -33,7 +32,7 @@ public sealed partial class LibraryBrowseOverlay
     /// <summary>The overlay whose menu is open, for <see cref="RustStats"/>.</summary>
     private static LibraryBrowseOverlay? s_rustShown;
 
-    /// <summary>The open Sort/Filter menu for the rust-grid stats (the drawn state is DebugRustPanel.Stats); null when none.</summary>
+    /// <summary>The open Sort/Filter menu for the rust-grid stats (the drawn state is RustPanel.Stats); null when none.</summary>
     internal static string? RustStats()
     {
         if (s_rustShown is not { RustOpen: true } overlay || overlay._menu is not { } menu) return null;
@@ -50,7 +49,9 @@ public sealed partial class LibraryBrowseOverlay
         // The menu's own Back (key up) and outside tap: the panel's Back (facet → facet list, Filter → commit, Sort → close).
         menu.Dismissed += () =>
         {
+#if DEBUG_SERVER
             DebugNavigationHistory.Shared.Add("back", $"grid menu dismissed open={IsOpen} filter={_filterPanel}");
+#endif
             OnBack();
         };
         // As the XAML panel's Left edge in a facet (RouterPanel's FacetBack): back to the facet list.
@@ -165,4 +166,3 @@ public sealed partial class LibraryBrowseOverlay
 
     private static string? NullIfBlank(string text) => string.IsNullOrWhiteSpace(text) ? null : text;
 }
-#endif

@@ -50,20 +50,16 @@ public sealed partial class PlayerPage
         try
         {
             if (!_active || _leaving || _attempt is not { Plan: { } plan } attempt) return;
-#if DEBUG_SERVER
             // Keep the Rust controls host eligible until Info takes focus from it. Under rust-player the controls stay
             // drawn below the Options shelf (ui-components.md §B.3 item 5), so the host is never hidden here.
-            var shelf = DebugRustPlayer.Enabled;
+            var shelf = EnsureRustPlayer();
             var handOffFromRust = _controls.Visible && _rustControlsHost is { FocusState: not FocusState.Unfocused };
-#endif
             if (_controls.Visible)
             {
                 _scrub.Cancel();
                 _controls.Hide();
                 TransportControls.Visibility = Visibility.Collapsed;
-#if DEBUG_SERVER
                 if (!handOffFromRust && !shelf) RustControlsHidden();
-#endif
                 UpdateBufferingLook();
             }
             _optionsFromButton = false;
@@ -84,14 +80,10 @@ public sealed partial class PlayerPage
             {
                 if (!OptionsOpen) return true;
                 if (!InfoTab.Focus(FocusState.Keyboard)) return false;
-#if DEBUG_SERVER
                 if (handOffFromRust && !shelf) RustControlsHidden();
-#endif
                 return true;
             });
-#if DEBUG_SERVER
             UpdateRustOptionsMode();
-#endif
         }
         catch (Exception ex) { LogFailure("options", ex); }
     }
@@ -100,8 +92,7 @@ public sealed partial class PlayerPage
     {
         var returnToButton = _optionsFromButton && _active && !_leaving;
         _optionsFromButton = false;
-#if DEBUG_SERVER
-        if (_rustShelfOpen || DebugRustPlayer.Enabled)
+        if (_rustShelfOpen)
         {
             // The shelf kept the controls up: Back returns to the Options disc (PL-6) whichever way it opened. The
             // invisible XAML panel still owns focus: give it to the disc before collapsing the panel.
@@ -113,7 +104,6 @@ public sealed partial class PlayerPage
             UpdateRustOptionsMode();
             return;
         }
-#endif
         OptionsPanel.Visibility = Visibility.Collapsed;
         if (returnToButton)
         {
@@ -272,14 +262,12 @@ public sealed partial class PlayerPage
             var left = e.Key is VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft;
             var right = e.Key is VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight;
             if (!up && !down && !left && !right) return;
-#if DEBUG_SERVER
             if (_rustShelfOpen)
             {
                 e.Handled = true;
                 OnRustShelfKey(up ? ShelfKey.Up : down ? ShelfKey.Down : left ? ShelfKey.Left : ShelfKey.Right);
                 return;
             }
-#endif
             var focused = FocusManager.GetFocusedElement();
             if (AllOptionsTabs.Where(tab => ReferenceEquals(focused, OptionsTabButton(tab))).Select(tab => (PlaybackOptionsTab?)tab).FirstOrDefault() is { } focusedTab
                 && focusedTab != _optionsTab) ShowOptionsTab(focusedTab);
@@ -359,9 +347,7 @@ public sealed partial class PlayerPage
     private void UpdateOptionsStats()
     {
         if (OptionsOpen && _optionsTab == PlaybackOptionsTab.Stats) FillOptionsStats(_hudStats.OfficialSections());
-#if DEBUG_SERVER
         TickRustShelf();
-#endif
     }
 
     private IReadOnlyList<PlaybackTrackRow> PlayingTrackRows(PlaybackSelectorKind kind) =>
@@ -461,9 +447,7 @@ public sealed partial class PlayerPage
         _subtitleRows = subtitles;
         Mark(AudioRows, audio);
         Mark(SubtitleRows, subtitles);
-#if DEBUG_SERVER
         QueueRustOptions();
-#endif
 
         static bool SameTracks(IReadOnlyList<PlaybackTrackRow> a, IReadOnlyList<PlaybackTrackRow> b) =>
             a.Select(row => row.TrackIndex).SequenceEqual(b.Select(row => row.TrackIndex));
@@ -482,9 +466,7 @@ public sealed partial class PlayerPage
     private void UpdateAutoPlayRow()
     {
         AutoPlayRowValue.Text = _upNext.AutoPlay ? "On" : "Off";
-#if DEBUG_SERVER
         QueueRustOptions();
-#endif
     }
 
     /// <summary>TvPlayerHud.kt "Auto-play next": flips the setting for this device and the card on screen.</summary>

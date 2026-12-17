@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core.Browse;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
@@ -29,9 +28,7 @@ public sealed partial class ShellPage
     private bool _shellMoving;
     private bool _shellActing;
     private Button? _shellRow;
-#pragma warning disable CS0649 // Filled by ProfileRow under DEBUG_SERVER.
     private readonly Dictionary<Button, Action<bool>> _profilePaint = [];
-#pragma warning restore CS0649
 
     /// <summary>The bar's keys and focus are Rust's now.</summary>
     internal bool RustShellKeys => _shellModel is not null && _shellHost is not null && DebugRustShell.Enabled;
@@ -87,7 +84,9 @@ public sealed partial class ShellPage
     private bool EnterShell(int anchor, bool quiet, string why)
     {
         if (!RustShellKeys) return false;
+#if DEBUG_SERVER
         DebugNavigationHistory.Shared.Add("focus", $"shell enter {(anchor < 0 ? "avatar" : $"tab{anchor}")}{(quiet ? " quiet" : string.Empty)} via {why}");
+#endif
         Act(_shellModel!.Enter(anchor, quiet), why);
         return true;
     }
@@ -118,7 +117,9 @@ public sealed partial class ShellPage
     {
         if (_shellMoving || _shellModel is null) return;
         if (ReferenceEquals(FocusManager.GetFocusedElement(), _shellHost)) return;
+#if DEBUG_SERVER
         DebugNavigationHistory.Shared.Add("focus", $"shell left to {(FocusManager.GetFocusedElement() as FrameworkElement)?.GetType().Name ?? "nothing"}");
+#endif
         _shellModel.Release(leave: true);
         PaintShellRow(null);
         UpdateTopBarFocus();
@@ -149,8 +150,10 @@ public sealed partial class ShellPage
             SyncShellRows();
         }
         var actions = _shellModel.Press(key);
+#if DEBUG_SERVER
         if (!e.KeyStatus.WasKeyDown || key != RustShellModel.Key.Select)
             DebugNavigationHistory.Shared.Add("key", $"shell {key} -> {(actions.Length == 0 ? "nothing" : string.Join(", ", actions))}");
+#endif
         Act(actions, $"key {key}");
     }
 
@@ -241,7 +244,9 @@ public sealed partial class ShellPage
 
     private void FocusShell(int kind, int index, int row, string why)
     {
+#if DEBUG_SERVER
         DebugNavigationHistory.Shared.Add("focus", $"shell {RustShellModel.FocusName(kind, index, row)} via {why}");
+#endif
         if (kind == 0)
         {
             PaintShellRow(null);
@@ -299,7 +304,9 @@ public sealed partial class ShellPage
     private void ActivateShellRow(int menu, int column, int row)
     {
         if (ShellRowButton(column, row) is not Button button) return;
+#if DEBUG_SERVER
         DebugNavigationHistory.Shared.Add("focus", $"shell activate {RustShellModel.MenuName(menu)} {ShellRowText(button)}");
+#endif
         _shellProfileActivating = menu == 2;
         try
         {
@@ -393,4 +400,3 @@ public sealed partial class ShellPage
         foreach (var row in ForYouPanel.Rows) row.IsTabStop = true;
     }
 }
-#endif

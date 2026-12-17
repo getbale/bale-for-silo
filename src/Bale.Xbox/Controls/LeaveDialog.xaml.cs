@@ -55,9 +55,7 @@ public sealed partial class LeaveDialog : UserControl
             initialFocus: SkylineModalDialogAction.Primary,
             primaryDismisses: true,
             secondaryDismisses: false);
-#if DEBUG_SERVER
         Dialog.SetRustReturnFocus(returnFocus);
-#endif
     }
 
     public void Hide()
@@ -72,13 +70,11 @@ public sealed partial class LeaveDialog : UserControl
     internal static bool Request(Frame frame)
     {
         if (frame.Content is not ILeaveHost host) return false;
-#if DEBUG_SERVER
         if (frame.Content is ShellPage shell)
         {
             host.LeavePrompt.Show(shell.CaptureRustBarFocus());
             return true;
         }
-#endif
         host.LeavePrompt.Show();
         return true;
     }

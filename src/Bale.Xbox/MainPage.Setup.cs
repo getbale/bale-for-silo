@@ -55,9 +55,7 @@ public sealed partial class MainPage
         ServerError.Visibility = Visibility.Collapsed;
         ServerSecurityHint.Visibility = ServerSetupAddress.UsesCleartext(ServerBox.Text, _scheme, PortBox.Text)
             ? Visibility.Visible : Visibility.Collapsed;
-#if DEBUG_SERVER
         SyncRust();
-#endif
     }
 
     private void OnAdvancedClick(object sender, RoutedEventArgs args)
@@ -65,9 +63,7 @@ public sealed partial class MainPage
         if (_connecting) return;
         var visible = AdvancedPanel.Visibility != Visibility.Visible;
         AdvancedPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-#if DEBUG_SERVER
         SyncRust();
-#endif
     }
 
     private void OnSchemeClick(object sender, RoutedEventArgs args)
@@ -248,9 +244,7 @@ public sealed partial class MainPage
             var index = Array.FindIndex(_nearby.ToArray(), row => row.ServerId == focusedId);
             (index == 0 ? NearbyFirst : index == 1 ? NearbySecond : ConnectButton).Focus(FocusState.Programmatic);
         }
-#if DEBUG_SERVER
         SyncRust();
-#endif
     }
 
     private async void OnNearbyClick(object sender, RoutedEventArgs args)

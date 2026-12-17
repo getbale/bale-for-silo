@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 
@@ -108,4 +107,3 @@ public sealed partial class RustGridHost : ContentControl
         protected override bool IsOffscreenCore() => false;
     }
 }
-#endif

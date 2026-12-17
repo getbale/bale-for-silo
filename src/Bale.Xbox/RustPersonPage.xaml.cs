@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
@@ -39,7 +38,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     private RustPageLayer? _layer;
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private CancellationTokenSource? _life;
     private int _sent;
     private long _usedBackAt = -SamePressMs;
@@ -73,7 +72,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         if (BiographyReader.Dismiss()) return true;
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
         if (_leaving || _rust is null) return false;
-        return _rust.Key(VirtualKey.Escape, down: true, repeat: false) == DebugRustUi.KeyReply.Handled;
+        return _rust.Key(VirtualKey.Escape, down: true, repeat: false) == RustUi.KeyReply.Handled;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -96,8 +95,13 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         if (_rust is not null || _entry is not { } entry) return;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = DebugRustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
+        _rust = RustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             RustPersonItems.Heading, OnGridEvent);
+        if (_rust is null)
+        {
+            PageFrame.FallbackFrom(this, typeof(PersonPage), entry);
+            return;
+        }
         _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = entry.Profile?.Name ?? "Person";
         Application.Current.Suspending += OnSuspending;
@@ -154,11 +158,11 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     }
 
     /// <summary>PersonPage.LoadProfileAsync: the profile, then the works; an error with Retry when it fails.</summary>
-    private async Task LoadProfileAsync(DebugRustUi rust, Bale.Core.SiloClient client, CancellationToken cancellation)
+    private async Task LoadProfileAsync(RustUi rust, Bale.Core.SiloClient client, CancellationToken cancellation)
     {
         if (_entry is not { } entry) return;
         rust.SetAction(null);
-        rust.SetState(DebugRustUi.GridState.Loading);
+        rust.SetState(RustUi.GridState.Loading);
         try
         {
             var person = await client.People.GetAsync(entry.PersonId, cancellation);
@@ -175,11 +179,11 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         {
             Log.Error("Rust person load", ex);
             if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust))
-                rust.SetState(DebugRustUi.GridState.Error, "Couldn't load this person.");
+                rust.SetState(RustUi.GridState.Error, "Couldn't load this person.");
         }
     }
 
-    private async Task LoadFiltersAsync(DebugRustUi rust, Bale.Core.SiloClient client, CancellationToken cancellation)
+    private async Task LoadFiltersAsync(RustUi rust, Bale.Core.SiloClient client, CancellationToken cancellation)
     {
         if (_entry is not { } entry) return;
         try
@@ -202,7 +206,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     }
 
     /// <summary>PersonPage.ApplyFilterAsync: the works start again under the new filter; focus stays on its pill.</summary>
-    private async Task ApplyFilterAsync(DebugRustUi rust, PersonMediaFilter filter, CancellationToken cancellation)
+    private async Task ApplyFilterAsync(RustUi rust, PersonMediaFilter filter, CancellationToken cancellation)
     {
         if (_entry is not { } entry) return;
         if (filter == entry.Works.Filter && entry.Works.Error is null) return;
@@ -221,16 +225,16 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         }
     }
 
-    private async Task LoadWorksAsync(DebugRustUi rust, PersonWorksRequest request, CancellationToken cancellation)
+    private async Task LoadWorksAsync(RustUi rust, PersonWorksRequest request, CancellationToken cancellation)
     {
         if (_entry is not { } entry || Session.Client is not { } client) return;
-        if (request.Append) rust.SetMore(DebugRustUi.GridMore.Loading);
+        if (request.Append) rust.SetMore(RustUi.GridMore.Loading);
         else
         {
             _sent = 0;
             rust.SetItems(RustGridItems.Json([], null, CardOverlayPreset.Classic, null), append: false);
             Host.SetItems([], append: false);
-            rust.SetState(DebugRustUi.GridState.Loading);
+            rust.SetState(RustUi.GridState.Loading);
         }
         try
         {
@@ -251,7 +255,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     }
 
     /// <summary>Gives Rust the cards it hasn't had, the counts, and the works' state.</summary>
-    private void Show(DebugRustUi rust, PersonPageEntry entry, bool append)
+    private void Show(RustUi rust, PersonPageEntry entry, bool append)
     {
         var works = entry.Works;
         if (!append) _sent = 0;
@@ -263,7 +267,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         if (works.Items.Count == 0 && works.Error is { } error)
         {
             rust.SetAction(null);
-            rust.SetState(DebugRustUi.GridState.Error, error);
+            rust.SetState(RustUi.GridState.Error, error);
             return;
         }
         var fresh = works.Items.Skip(_sent).ToList();
@@ -283,14 +287,14 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         {
             var empty = MediaGridEmptyState.Filmography;
             rust.SetAction(null);
-            rust.SetState(DebugRustUi.GridState.Empty, empty.Title, empty.Body);
+            rust.SetState(RustUi.GridState.Empty, empty.Title, empty.Body);
         }
         else
         {
-            rust.SetState(DebugRustUi.GridState.Content);
+            rust.SetState(RustUi.GridState.Content);
         }
-        rust.SetMore(works.Error is not null ? DebugRustUi.GridMore.Failed
-            : works.IsLoading ? DebugRustUi.GridMore.Loading : DebugRustUi.GridMore.Idle);
+        rust.SetMore(works.Error is not null ? RustUi.GridMore.Failed
+            : works.IsLoading ? RustUi.GridMore.Loading : RustUi.GridMore.Idle);
     }
 
     private static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
@@ -317,7 +321,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         rust.SetHeader(RustPersonItems.HeaderJson(entry.Filters, entry.Works.Filter, entry.KnownWorkCounts));
     }
 
-    private static void FocusReturnCard(DebugRustUi rust, PersonPageEntry entry)
+    private static void FocusReturnCard(RustUi rust, PersonPageEntry entry)
     {
         var items = entry.Works.Items;
         if (items.Count == 0 || entry.ReturnItemId is not { } id) return;
@@ -327,25 +331,25 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         rust.FocusItem(index >= 0 ? index : Math.Clamp(entry.ReturnItemIndex, 0, items.Count - 1));
     }
 
-    private void OnGridEvent(DebugRustUi.GridEventKind kind, int first, int second, string text)
+    private void OnGridEvent(RustUi.GridEventKind kind, int first, int second, string text)
     {
         if (_rust is not { } rust || _entry is not { } entry || _life is not { } life) return;
         switch (kind)
         {
-            case DebugRustUi.GridEventKind.Activate:
+            case RustUi.GridEventKind.Activate:
                 var items = entry.Works.Items;
                 if (first < 0 || first >= items.Count || items[first].ContentId != text) return;
                 entry.ReturnItemId = text;
                 entry.ReturnItemIndex = first;
                 OpenWork(items[first]);
                 break;
-            case DebugRustUi.GridEventKind.Control:
+            case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < entry.Filters.Count) _ = ApplyFilterAsync(rust, entry.Filters[first], life.Token);
                 break;
-            case DebugRustUi.GridEventKind.ControlFocus:
+            case RustUi.GridEventKind.ControlFocus:
                 Host.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.GridEventKind.Bio:
+            case RustUi.GridEventKind.Bio:
                 if (entry.Profile is { Bio: not null } person && !BiographyReader.IsOpen)
                 {
                     var facts = person.Metadata(DateOnly.FromDateTime(DateTime.Today));
@@ -353,10 +357,10 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
                         facts.Count == 0 ? null : string.Join(" · ", facts), Tagline: null, Synopsis: person.Bio));
                 }
                 break;
-            case DebugRustUi.GridEventKind.BioFocus:
+            case RustUi.GridEventKind.BioFocus:
                 Host.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.GridEventKind.WantPictures:
+            case RustUi.GridEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                 foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                 {
@@ -364,7 +368,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
                     else rust.Picture(key, null);
                 }
                 break;
-            case DebugRustUi.GridEventKind.Focus:
+            case RustUi.GridEventKind.Focus:
                 _focusedCard = first;
                 if (!_restoring && first >= 0 && first < entry.Works.Items.Count)
                 {
@@ -373,14 +377,14 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
                 }
                 Host.FocusChanged(first, text);
                 break;
-            case DebugRustUi.GridEventKind.NearEnd:
+            case RustUi.GridEventKind.NearEnd:
                 if (entry.Works.BeginMore() is { } more) _ = LoadWorksAsync(rust, more, life.Token);
                 break;
-            case DebugRustUi.GridEventKind.Retry:
+            case RustUi.GridEventKind.Retry:
                 if (entry.Profile is null && Session.Client is { } client) _ = LoadProfileAsync(rust, client, life.Token);
                 else _ = LoadWorksAsync(rust, entry.Works.Begin(entry.Works.Filter), life.Token);
                 break;
-            case DebugRustUi.GridEventKind.RetryMore:
+            case RustUi.GridEventKind.RetryMore:
                 if (entry.Works.BeginMore(retry: true) is { } again) _ = LoadWorksAsync(rust, again, life.Token);
                 break;
         }
@@ -392,7 +396,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         DetailRoute.Navigate(Frame, card.ContentId, card.Type, new DetailLoadingEntry(card.ContentId, card.Type));
     }
 
-    private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)
+    private async Task DeliverPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
     {
         string? path;
         try
@@ -413,16 +417,16 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         _leaving = false;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) _usedBackAt = Environment.TickCount64;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 // Up from the bio (or the pills without one): the back bar, whose Down comes back to Host.
                 BackBar.FocusFrom(Host);
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveBack:
+            case RustUi.KeyReply.LeaveBack:
                 _leaving = true;
                 break;
         }
@@ -431,7 +435,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
         if (_cardMenu.KeyUp(e)) return;
-        if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+        if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
     }
 
     private readonly RustCardMenuHost _cardMenu;
@@ -456,4 +460,3 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnResuming(object? sender, object e) => _rust?.Resume();
 }
-#endif

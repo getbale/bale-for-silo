@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
@@ -351,4 +350,3 @@ public sealed partial class RustLandingPage
         }
     }
 }
-#endif

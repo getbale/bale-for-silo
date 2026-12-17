@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
@@ -53,7 +52,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private RustPageLayer? _layer;
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private CancellationTokenSource? _life;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
@@ -137,13 +136,17 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         if (_rust is not null) return;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = DebugRustUi.OpenDetail(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
+        _rust = RustUi.OpenDetail(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             OnDetailEvent);
+        if (_rust is null)
+        {
+            PageFrame.FallbackFrom(this, typeof(DetailPage), _entry.XamlParameter ?? _entry.ContentId);
+            return;
+        }
         _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = "Detail";
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
-        if (_rust is null) return;
         _rust.SetFocused(false);
         Host.Focus(FocusState.Programmatic);
         _life = new CancellationTokenSource();
@@ -175,7 +178,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     /// DetailPage.LoadAsync for a movie: the title, then its collections row and Related after the hero (never in its
     /// path).
     /// </summary>
-    private async Task LoadAsync(DebugRustUi rust, CancellationToken token)
+    private async Task LoadAsync(RustUi rust, CancellationToken token)
     {
         if (Session.Client is not { } client || _entry.ContentId.Length == 0) return;
         try
@@ -235,14 +238,14 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         }
     }
 
-    private bool Owns(DebugRustUi rust, ItemDetail detail, CancellationToken token) =>
+    private bool Owns(RustUi rust, ItemDetail detail, CancellationToken token) =>
         !token.IsCancellationRequested && ReferenceEquals(rust, _rust) && _detail?.ContentId == detail.ContentId;
 
     /// <summary>
     /// DetailPage.LoadSeasonsAsync: the seasons and the episode art settings, then the season Play plays (Specials
     /// never open a series on their own) with its next-up episode remembered (PM-Series-1). A failed read shows no tabs.
     /// </summary>
-    private async Task LoadSeasonsAsync(DebugRustUi rust, SiloClient client, ItemDetail detail, CancellationToken token)
+    private async Task LoadSeasonsAsync(RustUi rust, SiloClient client, ItemDetail detail, CancellationToken token)
     {
         try
         {
@@ -279,7 +282,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     /// DetailPage.SelectTabAsync: shows season <paramref name="index"/>, reading it first when it isn't loaded; the
     /// rail rests on its first episode for a picked tab (PM-Series-4), else on the remembered or next-up one.
     /// </summary>
-    private async Task SelectSeasonAsync(DebugRustUi rust, ItemDetail detail, int index, bool firstEpisode, CancellationToken token)
+    private async Task SelectSeasonAsync(RustUi rust, ItemDetail detail, int index, bool firstEpisode, CancellationToken token)
     {
         if (index < 0 || index >= _seasons.Count) return;
         _shown = index;
@@ -323,7 +326,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         Enumerable.Range(0, _seasons.Count).Select(index => _episodes.TryGetValue(index, out var list) ? list.Count : -1).ToArray(),
         Math.Max(0, _shown));
 
-    private async Task FillWindowAsync(DebugRustUi rust, ItemDetail detail, CancellationToken token)
+    private async Task FillWindowAsync(RustUi rust, ItemDetail detail, CancellationToken token)
     {
         while (Owns(rust, detail, token))
         {
@@ -372,7 +375,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     }
 
     /// <summary>DetailPage.LoadCollectionsAsync: the collection's preview or "Also in"; a failed read shows none.</summary>
-    private async Task LoadCollectionsAsync(DebugRustUi rust, SiloClient client, ItemDetail detail, CancellationToken token)
+    private async Task LoadCollectionsAsync(RustUi rust, SiloClient client, ItemDetail detail, CancellationToken token)
     {
         if (!ItemCollections.Asks(detail.Type)) return;
         try
@@ -395,7 +398,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     /// DetailPage.LoadAutomaticAudioPolicyAsync: the audio language and subtitle preferences the playback summary
     /// resolves Auto with; a failed read keeps the device and settings fallback.
     /// </summary>
-    private async Task LoadAudioPolicyAsync(DebugRustUi rust, SiloClient client, CancellationToken token)
+    private async Task LoadAudioPolicyAsync(RustUi rust, SiloClient client, CancellationToken token)
     {
         var profileId = client.ProfileId;
         _preferredAudioLanguage = PlaybackAudioSelection.EffectivePreferredAudioLanguage(AppSettings.AudioLanguage, null);
@@ -424,9 +427,9 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         Show(rust);
     }
 
-    private void ShowError(DebugRustUi rust, string message)
+    private void ShowError(RustUi rust, string message)
     {
-        rust.SetDetailState(DebugRustUi.DetailState.Error, message, HomeFeedback.RetryLabel);
+        rust.SetDetailState(RustUi.DetailState.Error, message, HomeFeedback.RetryLabel);
         Host.Clear();
     }
 
@@ -449,7 +452,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         return LayoutV2Editorial.Details(detail.CreditLine, values);
     }
 
-    private void Show(DebugRustUi rust)
+    private void Show(RustUi rust)
     {
         if (_detail is not { } detail) return;
         var prefs = MenuCardOverlays.Current;
@@ -508,11 +511,11 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             focus = current;
         }
         rust.SetDetail(RustDetailItems.Json(hero, _actions, _sections, metrics, prefs?.Preset ?? CardOverlayPreset.Classic,
-            url => DebugRustUi.PictureKey(_pictures, url)),
+            url => RustUi.PictureKey(_pictures, url)),
             focus.Item1, focus.Item2);
         if (focus.Item1 < 0 && _restore is null && _entry.Card is null && _entry.Action >= 0 && _entry.Action < _actions.Count)
             rust.FocusAction(_entry.Action);
-        rust.SetDetailState(DebugRustUi.DetailState.Content);
+        rust.SetDetailState(RustUi.DetailState.Content);
         Host.SetItems(Array.Empty<string>(), append: false);
     }
 
@@ -520,7 +523,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     /// The hero for the page now (DetailPage.ShowEditorial): the series overview, else the remembered episode's text with
     /// its own scores once its playback detail is here (none before); asks for that detail when the episode changed.
     /// </summary>
-    private (RustLandingHero Hero, EpisodeCard? Episode) Top(DebugRustUi rust, ItemDetail detail)
+    private (RustLandingHero Hero, EpisodeCard? Episode) Top(RustUi rust, ItemDetail detail)
     {
         var playEpisode = PlayEpisode;
         _playShown = playEpisode?.ContentId;
@@ -538,7 +541,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     }
 
     /// <summary>DetailPage.LoadNextUpPlaybackDetailAsync: the Play episode's own detail, for its tracks and scores.</summary>
-    private async Task LoadPlayDetailAsync(DebugRustUi rust, ItemDetail detail, string episodeId, CancellationToken token)
+    private async Task LoadPlayDetailAsync(RustUi rust, ItemDetail detail, string episodeId, CancellationToken token)
     {
         ItemDetail? loaded = null;
         try
@@ -558,14 +561,14 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     }
 
     /// <summary>The hero and the actions alone (bale_ui_detail_set_top): an episode's focus, its detail arriving.</summary>
-    private void ShowTop(DebugRustUi rust)
+    private void ShowTop(RustUi rust)
     {
         if (_detail is not { } detail) return;
         var (hero, playEpisode) = Top(rust, detail);
         _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null, playEpisode);
         var prefs = MenuCardOverlays.Current;
         rust.SetDetailTop(RustDetailItems.Json(hero, _actions, Array.Empty<RustDetailSection>(), null,
-            prefs?.Preset ?? CardOverlayPreset.Classic, url => DebugRustUi.PictureKey(_pictures, url)));
+            prefs?.Preset ?? CardOverlayPreset.Classic, url => RustUi.PictureKey(_pictures, url)));
     }
 
     /// <summary>DetailPage.HeroTrailer: the first YouTube trailer, else the first local extra.</summary>
@@ -584,15 +587,15 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         }).ToList();
     }
 
-    private void OnDetailEvent(DebugRustUi.DetailEventKind kind, int first, int second, string text)
+    private void OnDetailEvent(RustUi.DetailEventKind kind, int first, int second, string text)
     {
         if (_rust is not { } rust || _life is not { } life) return;
         switch (kind)
         {
-            case DebugRustUi.DetailEventKind.Card:
+            case RustUi.DetailEventKind.Card:
                 OpenCard(first, second, text);
                 break;
-            case DebugRustUi.DetailEventKind.WantPictures:
+            case RustUi.DetailEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                 foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                 {
@@ -600,20 +603,20 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                     else rust.DetailPicture(key, null);
                 }
                 break;
-            case DebugRustUi.DetailEventKind.Focus:
+            case RustUi.DetailEventKind.Focus:
                 _entry.Card = first >= 0 && first < _kinds.Count ? (_kinds[first], second) : null;
                 _entry.Action = first == -1 ? second : -1;
                 Host.FocusChanged(first < -1 ? -1 : 0, text);
                 OnFocusMoved(rust, life, first, second);
                 break;
-            case DebugRustUi.DetailEventKind.Action:
+            case RustUi.DetailEventKind.Action:
                 _ = RunActionAsync(first, text);
                 break;
-            case DebugRustUi.DetailEventKind.Synopsis:
+            case RustUi.DetailEventKind.Synopsis:
                 OpenReader();
                 break;
-            case DebugRustUi.DetailEventKind.Button:
-                rust.SetDetailState(DebugRustUi.DetailState.Loading);
+            case RustUi.DetailEventKind.Button:
+                rust.SetDetailState(RustUi.DetailState.Loading);
                 _ = LoadAsync(rust, life.Token);
                 break;
         }
@@ -623,7 +626,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     /// A series: an episode with focus is the remembered one and its season the shown one (PM-Series-4/6); a season
     /// tab with focus starts the dwell (PM-Series-2); Play's label follows once focus is back on the actions.
     /// </summary>
-    private void OnFocusMoved(DebugRustUi rust, CancellationTokenSource life, int first, int second)
+    private void OnFocusMoved(RustUi rust, CancellationTokenSource life, int first, int second)
     {
         if (_detail is not { } detail || _seasons.Count == 0) return;
         if (first == -4)
@@ -835,7 +838,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             card.Type is null ? card.ContentId : new DetailLoadingEntry(card.ContentId, card.Type));
     }
 
-    private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)
+    private async Task DeliverPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
     {
         string? path;
         var cached = false;
@@ -857,15 +860,15 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         _leaving = false;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 // TB-9: Up from the first zone goes to the back bar; Down from it comes back (BackBar.TryDirection).
                 BackBar.FocusFor(this);
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveBack:
+            case RustUi.KeyReply.LeaveBack:
                 // Unhandled: Bale's own Back takes it (App.GoBack: back to the page Detail was opened from).
                 _leaving = true;
                 break;
@@ -875,7 +878,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
         if (_cardMenu.KeyUp(e)) return;
-        if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+        if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
     }
 
     private readonly RustCardMenuHost _cardMenu;
@@ -956,6 +959,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
 internal sealed class RustDetailEntry(string contentId)
 {
     public string ContentId { get; private set; } = contentId;
+    public object? XamlParameter { get; set; }
 
     /// <summary>The focused card: its section's kind (cast, trailers, collections, related) and column.</summary>
     public (string Kind, int Column)? Card { get; set; }
@@ -972,9 +976,9 @@ internal sealed class RustDetailEntry(string contentId)
     /// <summary>Re-targets an episode or season entry to its parent series in place.</summary>
     public void Retarget(SeriesDetailEntry redirect)
     {
+        XamlParameter = redirect;
         ContentId = redirect.SeriesId;
         EpisodeId = redirect.EpisodeId;
         EpisodeSeason = redirect.SeasonNumber;
     }
 }
-#endif

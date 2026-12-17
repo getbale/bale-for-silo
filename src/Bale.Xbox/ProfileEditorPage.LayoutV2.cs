@@ -143,9 +143,7 @@ public sealed partial class ProfileEditorPage
     private void OnFormGotFocus(object sender, RoutedEventArgs args)
     {
         if (FocusManager.GetFocusedElement() is not Control focused) return;
-#if DEBUG_SERVER
         RedirectRustFocus();
-#endif
         _lastFocus = focused;
         if (!ReferenceEquals(focused, ChangePictureButton)) _lastInColumn = focused;
         ShowDescription();
@@ -161,9 +159,7 @@ public sealed partial class ProfileEditorPage
     /// <summary>The option panel is over the page: the directions stay in it.</summary>
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
-#if DEBUG_SERVER
         if (OnRustChoiceKeyDown(args)) return;
-#endif
         if (!_options.IsOpen) return;
         var vertical = SettingsInput.VerticalStep(args.Key);
         if (vertical != 0) _options.Move(vertical);
@@ -182,9 +178,7 @@ public sealed partial class ProfileEditorPage
     /// <summary>Up and Down stay in the column; Left and Right also move between it and "Change picture".</summary>
     private void OnFormPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
-#if DEBUG_SERVER
         if (RustFieldKey(args)) return;
-#endif
         var current = FocusManager.GetFocusedElement() as Control;
         var field = ReferenceEquals(current, NameBox);
         if (_keyboard.IsVisible)

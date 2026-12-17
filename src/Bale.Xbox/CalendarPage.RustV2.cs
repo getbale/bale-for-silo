@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Browse;
@@ -32,7 +31,7 @@ public sealed partial class CalendarPage
     private RustCardMenuHost? _rustCardMenu;
     private int _rustCard = -1;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private bool _rustWaitingForSize;
     private bool _rustRedirectsHooked;
     /// <summary>How many days the selection moved since the header was last sent: the strip slides that far.</summary>
@@ -88,7 +87,7 @@ public sealed partial class CalendarPage
                 _rustHost.KeyUp += (_, e) =>
                 {
                     if (_rustCardMenu?.KeyUp(e) == true) return;
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -119,7 +118,7 @@ public sealed partial class CalendarPage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenCalendar(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
+            _rust = RustUi.OpenCalendar(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -327,7 +326,7 @@ public sealed partial class CalendarPage
     }
 
     /// <summary>A picture through the artwork cache; null when it can't be had.</summary>
-    private async Task DeliverRustPictureAsync(DebugRustUi rust, string key, CancellationToken cancellation)
+    private async Task DeliverRustPictureAsync(RustUi rust, string key, CancellationToken cancellation)
     {
         string? path = null;
         try
@@ -356,10 +355,10 @@ public sealed partial class CalendarPage
         if (_rustCardMenu?.KeyDown(e) == true) return;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 ShellPage.Current?.FocusSelectedTab();
                 e.Handled = true;
                 break;
@@ -367,12 +366,12 @@ public sealed partial class CalendarPage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.CalendarEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.CalendarEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is not { } rust) return;
         switch (kind)
         {
-            case DebugRustUi.CalendarEventKind.Focus:
+            case RustUi.CalendarEventKind.Focus:
                 _rustAt = first;
                 _rustCard = first == RustGrid ? second : -1;
                 _rustHost?.FocusChanged(second, text);
@@ -380,25 +379,25 @@ public sealed partial class CalendarPage
                     _memory.RememberRail(CalendarFocus.DayZone(_selectedDay), _cards[second].Key, second,
                         second % _grid.Columns, _grid.Slots, focused: true);
                 break;
-            case DebugRustUi.CalendarEventKind.Open:
+            case RustUi.CalendarEventKind.Open:
                 if (first >= 0 && first < _cards.Count) OpenRelease(_cards[first]);
                 break;
-            case DebugRustUi.CalendarEventKind.Retry:
+            case RustUi.CalendarEventKind.Retry:
                 OnRetry(this, new RoutedEventArgs());
                 break;
-            case DebugRustUi.CalendarEventKind.WantPictures:
+            case RustUi.CalendarEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                     foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                         _ = DeliverRustPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
                 break;
-            case DebugRustUi.CalendarEventKind.Chosen:
+            case RustUi.CalendarEventKind.Chosen:
                 // The XAML button's own Click: the picker or the filter menu opens, anchored on the invisible button.
                 new ButtonAutomationPeer(first == RustMonth ? MonthButton : FilterButton).Invoke();
                 break;
-            case DebugRustUi.CalendarEventKind.Step:
+            case RustUi.CalendarEventKind.Step:
                 SelectDay(CalendarDayViewState.Move(_selectedDay, first), dwell: true);
                 break;
-            case DebugRustUi.CalendarEventKind.Enter:
+            case RustUi.CalendarEventKind.Enter:
                 EnterGrid();
                 break;
         }
@@ -430,4 +429,3 @@ public sealed partial class CalendarPage
             flags => CardMenu.ForFlags(flags));
     }
 }
-#endif

@@ -87,10 +87,8 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     /// </summary>
     private void OnTopBarGettingFocus(UIElement sender, GettingFocusEventArgs args)
     {
-#if DEBUG_SERVER
         // The Rust bar's host takes focus itself and enters the model on the selected tab (OnShellHostFocus).
         if (RustShellKeys) return;
-#endif
         try
         {
             if (ContentFrame.Content is CatalogGridPage { IsAlphabetOpen: true })
@@ -115,9 +113,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     /// <summary>Move through the ordered group and profile, stopping at either end (TB-8).</summary>
     private void OnTopBarPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-#if DEBUG_SERVER
         if (RustShellOwnsKeys(e.OriginalSource)) return;
-#endif
         var left = e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.GamepadDPadLeft or Windows.System.VirtualKey.GamepadLeftThumbstickLeft;
         var right = e.Key is Windows.System.VirtualKey.Right or Windows.System.VirtualKey.GamepadDPadRight or Windows.System.VirtualKey.GamepadLeftThumbstickRight;
         var up = e.Key is Windows.System.VirtualKey.Up or Windows.System.VirtualKey.GamepadDPadUp or Windows.System.VirtualKey.GamepadLeftThumbstickUp;
@@ -170,13 +166,9 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         {
             case BrowsePage browse: browse.FocusContent(); break;
             case CatalogGridPage grid: grid.FocusLibraryContent(); break;
-#if DEBUG_SERVER
             case RustGridPage rust: rust.RestoreFocus(); break;
-#if DEBUG_SERVER
             case RustLandingPage landing: landing.RestoreFocus(); break;
             case RustSearchPage search: search.FocusField(); break;
-#endif
-#endif
             case RequestsPage requests: requests.FocusContent(); break;
             case CalendarPage calendar: calendar.FocusContent(); break;
             default: return false;
@@ -328,9 +320,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             PanelPicture.Fill = new ImageBrush { ImageSource = ProfileView.AvatarImage(avatar, 28), Stretch = Stretch.UniformToFill };
             AvatarPicture.Visibility = PanelPicture.Visibility = Visibility.Visible;
         }
-#if DEBUG_SERVER
         LoadRustAvatar(Session.ProfileAvatar);
-#endif
     }
 
     private async Task RefreshProfileRowAsync()
@@ -396,8 +386,8 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         HasLandingPage(page) ? LandingSynopsisReader : null;
 
     private BrowsePage? _sharedHeroLanding;
+    internal Page? ContentPage => ContentFrame.Content as Page;
 #if DEBUG_SERVER
-    internal Page? DebugContentPage => ContentFrame.Content as Page;
     internal string DebugTab => _searchSelected ? "Search" : _selected?.Title ?? "none";
 #endif
 
@@ -448,14 +438,12 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
 
         if (ContentFrame.Content is IBackHandler content && content.OnBack()) return true;
-#if DEBUG_SERVER
         if (ContentFrame.Content is RequestsPage { UsesRustLanding: true })
         {
             Select(HomeTab);
             FocusHomeTab();
             return true;
         }
-#endif
         if (ContentFrame.Content is RequestsPage)
         {
             // TvMainShell.kt delegates secondary-route Back to navigation, even from content.
@@ -463,7 +451,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             else if (_rootTabs.Count > 0) Select(HomeTab);
             return true;
         }
-#if DEBUG_SERVER
         // BK-1 on the Rust landing: another landing goes Home, Home's own Back asks to leave (App's dialog).
         // BK-4 on the Rust Search: Back from its field (or the bar) goes Home; below the field it took Back itself.
         if (ContentFrame.Content is RustSearchPage)
@@ -479,7 +466,6 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
             FocusHomeTab();
             return true;
         }
-#endif
         if (!IsInTopBar(FocusManager.GetFocusedElement() as DependencyObject))
         {
             // TvMainShell.kt / TvShellFocusState.kt: Back climbs to the selected root tab with
@@ -596,25 +582,19 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     /// <summary>TvTopMenuBar.kt: Up from the first row enters the selected tab, never a sideways neighbour.</summary>
     /// <summary>The page the top bar's Search opens: RustSearchPage under the debug switch rust-search.</summary>
     internal static Type SearchPageType =>
-#if DEBUG_SERVER
         DebugRustSearch.Enabled ? typeof(RustSearchPage) :
-#endif
         typeof(SearchPage);
 
     internal bool FocusSelectedTab()
     {
-#if DEBUG_SERVER
         if (EnterShell(CurrentAnchor, quiet: false, "selected tab")) return true;
-#endif
         return CurrentTabButton?.Focus(FocusState.Programmatic) == true;
     }
 
     /// <summary>Back's way to Home's tab: the button, or the Rust bar's model under rust-shell.</summary>
     private void FocusHomeTab()
     {
-#if DEBUG_SERVER
         if (EnterShell(AnchorIndex(HomeTab), quiet: false, "home tab")) return;
-#endif
         ButtonFor(HomeTab)?.Focus(FocusState.Programmatic);
     }
 
@@ -660,9 +640,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         _forYouMenu.Close();
         ProfilePanel.Visibility = Visibility.Collapsed;
         UpdateTopBarFocus();
-#if DEBUG_SERVER
         ShellPanelsClosed();
-#endif
     }
 
     /// <summary>Close panels when focus leaves the bar and refresh the bar visuals.</summary>

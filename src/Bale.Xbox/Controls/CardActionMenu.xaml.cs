@@ -42,9 +42,7 @@ public sealed partial class CardActionMenu : UserControl
         ClearStatus();
         var menu = shellPanel ?? V2Menu;
         _activeV2Menu = menu;
-#if DEBUG_SERVER
         menu.UseRust = useRust;
-#endif
         menu.Dismissed += OnV2Dismissed;
         IsHitTestVisible = shellPanel is null;
         menu.Show(null, entries.Select(entry => new OverlayMenuRow(entry.Label, () => Chosen?.Invoke(entry.Action))).ToArray(),
@@ -59,12 +57,8 @@ public sealed partial class CardActionMenu : UserControl
         {
             _activeV2Menu = null;
             menu.Dismissed -= OnV2Dismissed;
-#if DEBUG_SERVER
             menu.Hide(menu.RustShown ? rustReturnFocus : null);
             menu.UseRust = false;
-#else
-            menu.Hide();
-#endif
         }
         IsHitTestVisible = false;
     }

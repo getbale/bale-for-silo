@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Layout;
@@ -16,7 +15,7 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox.Controls;
 
 /// <summary>
-/// Draws <see cref="OverlayMenuPanel"/> in Rust (<see cref="DebugRustPanel"/>) when <see cref="UseRust"/> is set:
+/// Draws <see cref="OverlayMenuPanel"/> in Rust (<see cref="RustPanel"/>) when <see cref="UseRust"/> is set:
 /// 40% scrim, floating surface, header with count and drill-in prefix, rows (24u two-line / 20u one-line, pill focus,
 /// › or ✓), and half-row scroll hints. The XAML panel stays open and invisible for Back on release, outside-tap
 /// dismiss, and focus boundary; choosing a row runs its <see cref="OverlayMenuRow.Choose"/> handler.
@@ -26,14 +25,14 @@ public sealed partial class OverlayMenuPanel
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private Brush? _rustScrim;
-    private DebugRustPanel? _rust;
+    private RustPanel? _rust;
     private IReadOnlyList<OverlayMenuRow> _rustRows = Array.Empty<OverlayMenuRow>();
     private bool _rustDrillIn;
     private bool _rustSent;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    /// <summary>When true, <see cref="Show"/> renders the panel with <see cref="DebugRustPanel"/> instead of XAML.</summary>
+    /// <summary>When true, <see cref="Show"/> renders the panel with <see cref="RustPanel"/> instead of XAML.</summary>
     internal bool UseRust { get; set; }
 
     /// <summary>A key the caller takes before the Rust panel sees it (true: handled), e.g. Left back out of a drill-in.</summary>
@@ -79,11 +78,11 @@ public sealed partial class OverlayMenuPanel
                     e.Handled = true;
                     return;
                 }
-                if (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                if (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown) == RustUi.KeyReply.Handled) e.Handled = true;
             };
             _rustHost.KeyUp += (_, e) =>
             {
-                if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
             };
             _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
             _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -94,7 +93,7 @@ public sealed partial class OverlayMenuPanel
         var height = Scrim.ActualHeight >= 1 ? Scrim.ActualHeight : bounds.Height;
         var compositor = Window.Current.Compositor;
         _rustContainer = compositor.CreateContainerVisual();
-        _rust = DebugRustPanel.Open(compositor, _rustContainer, (float)width, (float)height, PixelScale, OnRustEvent);
+        _rust = RustPanel.Open(compositor, _rustContainer, (float)width, (float)height, PixelScale, OnRustEvent);
         if (_rust is null)
         {
             _rustContainer.Dispose();
@@ -103,7 +102,7 @@ public sealed partial class OverlayMenuPanel
         }
         _rustRows = rows;
         _rustDrillIn = drillIn;
-        DebugRustPanel.Host = _rustHost;
+        RustPanel.Host = _rustHost;
         _rustHost.Title = _title ?? "Card actions";
         _rustHost.Visibility = Visibility.Visible;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
@@ -125,7 +124,7 @@ public sealed partial class OverlayMenuPanel
         _rust?.Dispose();
         _rust = null;
         _rustSent = false;
-        if (ReferenceEquals(DebugRustPanel.Host, _rustHost)) DebugRustPanel.Host = null;
+        if (ReferenceEquals(RustPanel.Host, _rustHost)) RustPanel.Host = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
         _rustHost.Clear();
@@ -200,22 +199,21 @@ public sealed partial class OverlayMenuPanel
         }
     }
 
-    private void OnRustEvent(DebugRustPanel.EventKind kind, int index, string name)
+    private void OnRustEvent(RustPanel.EventKind kind, int index, string name)
     {
         if (!IsOpen) return;
         switch (kind)
         {
-            case DebugRustPanel.EventKind.Focus when index >= 0 && index < _rustRows.Count:
+            case RustPanel.EventKind.Focus when index >= 0 && index < _rustRows.Count:
                 _focusedRow = index;
                 _rustHost?.FocusChanged(index, name);
                 break;
-            case DebugRustPanel.EventKind.Choose when index >= 0 && index < _rustRows.Count && _rustRows[index] is { Enabled: true, Heading: false }:
+            case RustPanel.EventKind.Choose when index >= 0 && index < _rustRows.Count && _rustRows[index] is { Enabled: true, Heading: false }:
                 _rustRows[index].Choose();
                 break;
-            case DebugRustPanel.EventKind.Back:
+            case RustPanel.EventKind.Back:
                 Dismissed?.Invoke();
                 break;
         }
     }
 }
-#endif

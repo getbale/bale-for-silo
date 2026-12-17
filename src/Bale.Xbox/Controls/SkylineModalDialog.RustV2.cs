@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
@@ -24,7 +23,7 @@ public sealed partial class SkylineModalDialog
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private Brush? _rustBackground;
-    private DebugRustDialog? _rust;
+    private RustDialog? _rust;
     private Button[] _rustButtons = [];
     private readonly Dictionary<Button, string> _rustLabels = [];
     private bool _rustEnabledHooked;
@@ -73,11 +72,11 @@ public sealed partial class SkylineModalDialog
             _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
             _rustHost.KeyDown += (_, e) =>
             {
-                if (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                if (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown) == RustUi.KeyReply.Handled) e.Handled = true;
             };
             _rustHost.KeyUp += (_, e) =>
             {
-                if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
             };
             _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
             _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -93,7 +92,7 @@ public sealed partial class SkylineModalDialog
         var height = ModalLayer.ActualHeight >= 1 ? ModalLayer.ActualHeight : bounds.Height;
         var compositor = Window.Current.Compositor;
         _rustContainer = compositor.CreateContainerVisual();
-        _rust = DebugRustDialog.Open(compositor, _rustContainer, (float)width, (float)height, PixelScale, OnRustEvent);
+        _rust = RustDialog.Open(compositor, _rustContainer, (float)width, (float)height, PixelScale, OnRustEvent);
         if (_rust is null)
         {
             _rustContainer.Dispose();
@@ -101,7 +100,7 @@ public sealed partial class SkylineModalDialog
             return false;
         }
         _rustButtons = buttons;
-        DebugRustDialog.Host = _rustHost;
+        RustDialog.Host = _rustHost;
         _rustHost.Title = TitleText.Text;
         _rustHost.IsHitTestVisible = _rustReader is null;
         _rustHost.Visibility = Visibility.Visible;
@@ -127,7 +126,7 @@ public sealed partial class SkylineModalDialog
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
         _rust?.Dispose();
         _rust = null;
-        if (ReferenceEquals(DebugRustDialog.Host, _rustHost)) DebugRustDialog.Host = null;
+        if (ReferenceEquals(RustDialog.Host, _rustHost)) RustDialog.Host = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
         _rustHost.Clear();
@@ -156,17 +155,17 @@ public sealed partial class SkylineModalDialog
             (tokens.DialogWidth, tokens.DialogInnerWidth, tokens.DialogButtonWidth(_rustButtons.Length), tokens.ButtonRadius), _rustReader));
     }
 
-    private void OnRustEvent(DebugRustDialog.EventKind kind, int index, string name)
+    private void OnRustEvent(RustDialog.EventKind kind, int index, string name)
     {
         if (!IsOpen || index < 0 || index >= _rustButtons.Length) return;
         var button = _rustButtons[index];
         switch (kind)
         {
-            case DebugRustDialog.EventKind.Focus:
+            case RustDialog.EventKind.Focus:
                 _actions.Remembered = button;
                 _rustHost?.FocusChanged(index, name);
                 break;
-            case DebugRustDialog.EventKind.Choose when button.IsEnabled:
+            case RustDialog.EventKind.Choose when button.IsEnabled:
                 var args = new RoutedEventArgs();
                 if (ReferenceEquals(button, PrimaryButton)) OnPrimaryClick(button, args);
                 else if (ReferenceEquals(button, SecondaryButton)) OnSecondaryClick(button, args);
@@ -175,4 +174,3 @@ public sealed partial class SkylineModalDialog
         }
     }
 }
-#endif

@@ -34,10 +34,8 @@ public sealed partial class ShellPage
         ArtworkTextShadow.Attach(AvatarInitial);
         TopBarChrome.ConfigureWordmark(Wordmark, WordmarkShadow);
         Root.LostFocus += (_, _) => UpdateTopBarFocus();
-#if DEBUG_SERVER
         // The Rust bar (rust-shell) opens once TopBar and its host are laid out.
         TopBar.SizeChanged += (_, _) => SyncRustBar();
-#endif
         Tabs.LayoutUpdated += (_, _) => RepositionTopBarMenu();
     }
 
@@ -125,11 +123,9 @@ public sealed partial class ShellPage
                 chrome.Update(state, animate, cursor);
             }
         }
-#if DEBUG_SERVER
         SyncRustBar();
         SyncRustMenu();
         QueueRustPieces();
-#endif
     }
 
     private sealed class TabChrome(ToggleButton tab, TabView item, Brush mark)

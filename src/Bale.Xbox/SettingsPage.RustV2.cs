@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -24,7 +23,7 @@ public sealed partial class SettingsPage
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     // The open Rust choice panel's options and what a choice does.
     private (Bale.Core.Settings.SettingsPickerModel Model, Action<string> Chosen)? _rustChoice;
 
@@ -96,7 +95,7 @@ public sealed partial class SettingsPage
             _rustHost.KeyDown += OnRustKey;
             _rustHost.KeyUp += (_, e) =>
             {
-                if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
             };
             _rustHost.GotFocus += (_, _) =>
             {
@@ -114,7 +113,7 @@ public sealed partial class SettingsPage
         _rustHost.Visibility = Visibility.Visible;
         var compositor = Window.Current.Compositor;
         _rustContainer = compositor.CreateContainerVisual();
-        _rust = DebugRustUi.OpenSettings(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight, PixelScale,
+        _rust = RustUi.OpenSettings(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight, PixelScale,
             OnRustEvent);
         if (_rust is null)
         {
@@ -253,8 +252,10 @@ public sealed partial class SettingsPage
     }
 
     /// <summary>navlog "focus": the return target Settings has now and why (pending sub-page row, Rust open or not).</summary>
+    [System.Diagnostics.Conditional("DEBUG_SERVER")]
     private void TraceFocus(string why)
     {
+#if DEBUG_SERVER
         static string Name(Control? control) => control switch
         {
             null => "none",
@@ -266,6 +267,7 @@ public sealed partial class SettingsPage
             : _returnTarget is { } t ? RustPlace(t) : null;
         DebugServer.RecordFocus($"Settings {why}: return={Name(_returnTarget)} place={(place is { } p ? $"{(CategoryV2)p.Category}/{p.Row}" : "none")} "
             + $"pending={Name(_subPageReturn)} category={_categoryV2} rust={(_rust is null ? "none" : _rust.IsOpen ? "open" : "closed")}");
+#endif
     }
 
     /// <summary>The hidden list follows Rust's (the same pivot rule), so that a panel anchors on its row where Rust shows it.</summary>
@@ -281,7 +283,7 @@ public sealed partial class SettingsPage
         if (_rust is not { } rust || _rustHost?.FocusState is null or FocusState.Unfocused) return false;
         var reply = rust.Key(VirtualKey.Escape, down: true, repeat: false);
         rust.Key(VirtualKey.Escape, down: false, repeat: false);
-        if (reply == DebugRustUi.KeyReply.LeaveBack && Frame.CanGoBack) Frame.GoBack();
+        if (reply == RustUi.KeyReply.LeaveBack && Frame.CanGoBack) Frame.GoBack();
         return true;
     }
 
@@ -289,58 +291,58 @@ public sealed partial class SettingsPage
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 // Up from the first category: the back bar (TB-9), as MoveFocusV2.
                 BackBar.FocusFrom(_rustHost!);
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveBack:
+            case RustUi.KeyReply.LeaveBack:
                 if (Frame.CanGoBack) Frame.GoBack();
                 e.Handled = true;
                 break;
         }
     }
 
-    private void OnRustEvent(DebugRustUi.SettingsEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.SettingsEventKind kind, int first, int second, string text)
     {
         if (!OwnsSettings || _rust is null) return;
         switch (kind)
         {
-            case DebugRustUi.SettingsEventKind.Chosen:
+            case RustUi.SettingsEventKind.Chosen:
                 if (_rustChoice is { } open && first >= 0 && first < open.Model.Options.Count)
                 {
                     _rustChoice = null;
                     open.Chosen(open.Model.Options[first].Id);
                 }
                 return;
-            case DebugRustUi.SettingsEventKind.ChoiceClosed:
+            case RustUi.SettingsEventKind.ChoiceClosed:
                 CloseRustChoice();
                 return;
-            case DebugRustUi.SettingsEventKind.ChoiceFocus:
-            case DebugRustUi.SettingsEventKind.AccentFocus:
+            case RustUi.SettingsEventKind.ChoiceFocus:
+            case RustUi.SettingsEventKind.AccentFocus:
                 _rustHost?.FocusChanged(-1, text);
                 return;
-            case DebugRustUi.SettingsEventKind.AccentChosen:
+            case RustUi.SettingsEventKind.AccentChosen:
                 // Server (0) clears the override; then the presets in order. The page repaints when the accent changes.
                 if (first == 0) SaveAccentV2(null);
                 else if (first - 1 < Bale.Core.Layout.SettingsAccent.Presets.Count)
                     SaveAccentV2(Bale.Core.Layout.SettingsAccent.Presets[first - 1]);
                 return;
-            case DebugRustUi.SettingsEventKind.AccentCustom:
+            case RustUi.SettingsEventKind.AccentCustom:
                 if (first >= 0 && first < Bale.Core.Layout.SettingsAccent.Custom.Count)
                     SaveAccentV2(Bale.Core.Layout.SettingsAccent.Custom[first]);
                 return;
-            case DebugRustUi.SettingsEventKind.AccentClosed:
+            case RustUi.SettingsEventKind.AccentClosed:
                 return;
         }
         if (first < 0 || first >= _categoriesV2.Count) return;
         var category = (CategoryV2)first;
         switch (kind)
         {
-            case DebugRustUi.SettingsEventKind.CategoryFocus:
+            case RustUi.SettingsEventKind.CategoryFocus:
                 TraceFocus($"rust category {category}");
                 // A page opened again starts on its first category and says so after the return was already asked
                 // for: that report must not replace a sub-page's row as the return target.
@@ -348,7 +350,7 @@ public sealed partial class SettingsPage
                 SelectCategoryV2(category);
                 _rustHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.SettingsEventKind.RowFocus:
+            case RustUi.SettingsEventKind.RowFocus:
                 if (VisibleRowsIn(category) is var rows && second >= 0 && second < rows.Length)
                 {
                     if (category != _categoryV2) SelectCategoryV2(category);
@@ -359,7 +361,7 @@ public sealed partial class SettingsPage
                 }
                 _rustHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.SettingsEventKind.Select:
+            case RustUi.SettingsEventKind.Select:
                 if (VisibleRowsIn(category) is var chosen && second >= 0 && second < chosen.Length
                     && _selectV2.TryGetValue(chosen[second], out var select))
                 {
@@ -370,4 +372,3 @@ public sealed partial class SettingsPage
         }
     }
 }
-#endif

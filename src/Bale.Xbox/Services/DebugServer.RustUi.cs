@@ -35,7 +35,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustProfileEditorStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = DebugRustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         return (status, "rust-profile-editor: " + (DebugRustProfileEditor.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
@@ -44,7 +44,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustPlayerStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = DebugRustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         return (status, "rust-player: " + (DebugRustPlayer.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
@@ -53,7 +53,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustCalendarStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = DebugRustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         return (status, "rust-calendar: " + (DebugRustCalendar.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
@@ -62,7 +62,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustRequestsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = DebugRustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         // Request Detail (RequestDetailPage.RustV2): its state, action row, focus and what is in flight.
         var detail = await OnUiAsync(() => RequestDetailPage.RustStats() is { } line ? "Request detail: " + line + "\n" : string.Empty);
         return (status, "rust-requests: " + (DebugRustRequests.Enabled ? "on" : "off") + "\n" + failure + detail + body);
@@ -72,8 +72,8 @@ internal sealed partial class DebugServer
 
     private static async Task<(string Status, string Body)> RustDialogsStatsAsync()
     {
-        var body = await OnUiAsync(DebugRustDialog.Stats);
-        var failure = DebugRustDialog.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var body = await OnUiAsync(RustDialog.Stats);
+        var failure = RustDialog.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         return ("200 OK", "rust-dialogs: " + (DebugRustDialogs.Enabled ? "on" : "off") + "\n" + failure + body + "\n");
     }
 
@@ -88,16 +88,16 @@ internal sealed partial class DebugServer
             try { return read(); }
             catch (Exception ex) { return $"error {ex.GetType().Name}: {ex.Message}"; }
         }
-        var failure = DebugRustBar.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = RustBar.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         return "rust-shell: " + (DebugRustShell.Enabled ? "on" : "off") + "\n" + failure
-            + "bar open: " + Line(() => DebugRustBar.Current is { IsOpen: true } bar
+            + "bar open: " + Line(() => RustBar.Current is { IsOpen: true } bar
                 ? $"yes\nbar size: {bar.Size.Width:0.#}x{bar.Size.Height:0.#} epx at scale {bar.Size.Scale:0.##}\ntabs: {bar.Tabs}"
                 : "no") + "\n"
-            + "menu open: " + Line(() => DebugRustMenu.Current is { IsOpen: true } menu && ShellPage.Current?.ProfileMenuVisible == true
+            + "menu open: " + Line(() => RustMenu.Current is { IsOpen: true } menu && ShellPage.Current?.ProfileMenuVisible == true
                 ? $"yes\nmenu size: {menu.Size.Width:0.#}x{menu.Size.Height:0.#} epx at scale {menu.Size.Scale:0.##}\nmenu rows: {menu.Rows}" : "no") + "\n"
-            + "cascade: " + Line(() => DebugRustPieces.Current is { IsOpen: true, Menu: not "none" } pieces ? $"{pieces.Menu} (drawn from the model)\ncascade rows: {pieces.Rows}" : "none") + "\n"
+            + "cascade: " + Line(() => RustPieces.Current is { IsOpen: true, Menu: not "none" } pieces ? $"{pieces.Menu} (drawn from the model)\ncascade rows: {pieces.Rows}" : "none") + "\n"
             + "keys: " + Line(() => ShellPage.Current?.RustShellFocusText() ?? "xaml") + "\n"
-            + "drawing: " + Line(() => DebugRustBar.Current is { IsOpen: true } ? DebugRustBar.ShellMemory() : "bar closed") + "\n";
+            + "drawing: " + Line(() => RustBar.Current is { IsOpen: true } ? RustBar.ShellMemory() : "bar closed") + "\n";
     }
 
     private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections or POST /rust-home-sections?mode={on|off}\n";
@@ -105,7 +105,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustHomeSectionsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = DebugRustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         return (status, "rust-home-sections: " + (DebugRustHomeSections.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
@@ -160,7 +160,7 @@ internal sealed partial class DebugServer
     {
         var (json, reason) = await OnFfmpegUiAsync(() =>
         {
-            try { return DebugRustUi.Trueline(); }
+            try { return RustUi.Trueline(); }
             catch (Exception ex) { return (null, $"unavailable ({ex.GetType().Name})"); }
         });
         return json is null ? ("409 Conflict", reason + "\n") : ("200 OK", json + "\n");
@@ -170,7 +170,7 @@ internal sealed partial class DebugServer
     {
         var stats = await OnFfmpegUiAsync(() =>
         {
-            try { return DebugRustUi.Stats(); }
+            try { return RustUi.Stats(); }
             catch (Exception ex) { return $"unavailable ({ex.GetType().Name})"; }
         });
         string memory;
@@ -178,8 +178,8 @@ internal sealed partial class DebugServer
         catch (Exception) { memory = "unavailable"; }
         var panelLine = await OnUiAsync(() =>
         {
-            var failure = DebugRustPanel.LastOpenFailure is { } why ? "\nPanel last open failure: " + why : string.Empty;
-            var open = DebugRustPanel.Current is { IsOpen: true } ? "\nPanel: " + DebugRustPanel.Stats() : string.Empty;
+            var failure = RustPanel.LastOpenFailure is { } why ? "\nPanel last open failure: " + why : string.Empty;
+            var open = RustPanel.Current is { IsOpen: true } ? "\nPanel: " + RustPanel.Stats() : string.Empty;
             return failure + open;
         });
         return ("200 OK", stats + panelLine + "\nApp memory: " + memory

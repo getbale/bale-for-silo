@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -8,7 +7,7 @@ namespace Bale.Xbox.Services;
 /// bale_ui.dll's dialog slot (ABI 29): a modal dialog drawn in Rust beside whatever page is open, Rust or XAML.
 /// One per thread; a newer one ends the older. UI thread only.
 /// </summary>
-internal sealed unsafe partial class DebugRustDialog : IDisposable
+internal sealed unsafe partial class RustDialog : IDisposable
 {
     private const uint ExpectedAbi = 45;
     private const string Library = "bale_ui.dll";
@@ -22,20 +21,24 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_dialog_focus(ulong handle, int focused);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_dialog_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_dialog_power(ulong handle, int resumed);
+#if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_dialog_stats(ulong handle, byte** text, nuint* length);
+#endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_dialog_close(ulong handle);
+#if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
+#endif
 
     private ulong _handle;
     private Action<EventKind, int, string>? _events;
 
-    private DebugRustDialog(ulong handle, Action<EventKind, int, string> events)
+    private RustDialog(ulong handle, Action<EventKind, int, string> events)
     {
         _handle = handle;
         _events = events;
     }
 
-    internal static DebugRustDialog? Current { get; private set; }
+    internal static RustDialog? Current { get; private set; }
 
     internal static string? LastOpenFailure { get; private set; }
 
@@ -48,7 +51,7 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
     internal static bool OwnsKeys(object? source) => Current is { IsOpen: true } && source is not null && ReferenceEquals(source, Host);
 
     /// <summary>Opens an empty dialog (drawn once <see cref="Set"/> says what it is); null (and logged) when it can't.</summary>
-    internal static DebugRustDialog? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustDialog? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<EventKind, int, string> events)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
@@ -68,7 +71,7 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
                     &OnEvent, &handle);
             if (hr < 0 || handle == 0) return Failed($"bale_ui_dialog_open failed 0x{unchecked((uint)hr):X8}");
             LastOpenFailure = null;
-            Current = new DebugRustDialog(handle, events);
+            Current = new RustDialog(handle, events);
             return Current;
         }
         catch (Exception ex)
@@ -83,7 +86,7 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
         }
     }
 
-    private static DebugRustDialog? Failed(string why)
+    private static RustDialog? Failed(string why)
     {
         LastOpenFailure = why;
         Log.Info("Rust dialog: " + why);
@@ -97,12 +100,14 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
             Check("set", bale_ui_dialog_set(_handle, text, (nuint)bytes.Length));
     }
 
-    internal DebugRustUi.KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
+    internal RustUi.KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
     {
         var reply = bale_ui_dialog_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
         // navlog "key": what reached the Rust dialog and what it did (a release from the page before shows here).
+#if DEBUG_SERVER
         if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust dialog {key} {(down ? "down" : "up")} reply={reply}");
-        return reply >= 0 ? (DebugRustUi.KeyReply)reply : DebugRustUi.KeyReply.NotHandled;
+#endif
+        return reply >= 0 ? (RustUi.KeyReply)reply : RustUi.KeyReply.NotHandled;
     }
 
     internal void SetFocused(bool focused) => Check("focus", bale_ui_dialog_focus(_handle, focused ? 1 : 0));
@@ -116,6 +121,7 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
 
     internal void Resume() => Check("resume", bale_ui_dialog_power(_handle, 1));
 
+#if DEBUG_SERVER
     /// <summary>The open dialog's measurements as JSON ({"open":false} with none).</summary>
     internal static string Stats()
     {
@@ -132,6 +138,7 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
             bale_ui_free(text, length);
         }
     }
+#endif
 
     [UnmanagedCallersOnly]
     private static void OnEvent(int kind, int first, int second, byte* text, nuint length)
@@ -161,4 +168,3 @@ internal sealed unsafe partial class DebugRustDialog : IDisposable
         if (hr < 0) Log.Info($"Rust dialog: {what} failed 0x{unchecked((uint)hr):X8}");
     }
 }
-#endif

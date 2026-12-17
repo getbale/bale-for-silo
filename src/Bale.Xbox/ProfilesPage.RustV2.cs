@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Auth;
@@ -24,7 +23,7 @@ public sealed partial class ProfilesPage
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     // The pictures' files by key: the tint pictures from the package, the avatars from their address.
     private readonly Dictionary<string, Uri?> _rustPictures = [];
     private CancellationTokenSource? _rustLife;
@@ -59,7 +58,7 @@ public sealed partial class ProfilesPage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -69,7 +68,7 @@ public sealed partial class ProfilesPage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenProfiles(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
+            _rust = RustUi.OpenProfiles(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -193,10 +192,10 @@ public sealed partial class ProfilesPage
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 BackBar.FocusFrom(_rustHost!);
                 e.Handled = true;
                 break;
@@ -204,18 +203,18 @@ public sealed partial class ProfilesPage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.ProfilesEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.ProfilesEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is not { } rust) return;
         var actions = Actions();
         switch (kind)
         {
-            case DebugRustUi.ProfilesEventKind.WantPictures:
+            case RustUi.ProfilesEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                     foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                         _ = DeliverPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
                 break;
-            case DebugRustUi.ProfilesEventKind.Focus:
+            case RustUi.ProfilesEventKind.Focus:
                 if (first >= 0 && first < _tiles.Count)
                 {
                     _lastProfileIndex = first;
@@ -228,7 +227,7 @@ public sealed partial class ProfilesPage
                 }
                 _rustHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.ProfilesEventKind.Chosen:
+            case RustUi.ProfilesEventKind.Chosen:
                 if (PinPrompt.IsOpen || SignOutPrompt.IsOpen || RememberPrompt.IsOpen || LeavePromptHost.IsOpen) return;
                 if (first >= 0 && first < _tiles.Count)
                 {
@@ -249,7 +248,7 @@ public sealed partial class ProfilesPage
     }
 
     /// <summary>A tint picture from the package, an avatar through the artwork cache; null when it can't be had.</summary>
-    private async Task DeliverPictureAsync(DebugRustUi rust, string key, CancellationToken cancellation)
+    private async Task DeliverPictureAsync(RustUi rust, string key, CancellationToken cancellation)
     {
         string? path = null;
         try
@@ -266,4 +265,3 @@ public sealed partial class ProfilesPage
         if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.ProfilesPicture(key, path);
     }
 }
-#endif

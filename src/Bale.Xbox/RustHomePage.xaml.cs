@@ -25,7 +25,7 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
     private RustPageLayer? _layer;
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
 
@@ -50,7 +50,7 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
         if (Environment.TickCount64 - _usedBackAt < SamePressMs) return true;
         if (_leaving || _rust is null) return false;
         // A Back that came without a key, such as a TV remote's.
-        return _rust.Key(VirtualKey.Escape, down: true, repeat: false) == DebugRustUi.KeyReply.Handled;
+        return _rust.Key(VirtualKey.Escape, down: true, repeat: false) == RustUi.KeyReply.Handled;
     }
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
@@ -60,7 +60,7 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
         if (_rust is not null) return;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = DebugRustUi.Open(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale);
+        _rust = RustUi.Open(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale);
         _layer = RustPageLayer.Attach(Host, _container);
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
@@ -88,15 +88,15 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
         // The key itself: XAML reads a controller's A as Space and its D-pad as arrows.
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) _usedBackAt = Environment.TickCount64;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 // Nothing of Bale's is above this page.
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveBack:
+            case RustUi.KeyReply.LeaveBack:
                 // Unhandled: Bale's own Back takes it (App.GoBack), by way of OnBack.
                 _leaving = true;
                 break;
@@ -106,7 +106,7 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
         // A press that leaves belongs to Bale to its end.
-        if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+        if (!_leaving && _rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
     }
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();

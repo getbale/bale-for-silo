@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -21,7 +20,7 @@ public sealed partial class ServerListPage
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -56,7 +55,7 @@ public sealed partial class ServerListPage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -66,7 +65,7 @@ public sealed partial class ServerListPage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenSettings(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
+            _rust = RustUi.OpenSettings(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -147,26 +146,26 @@ public sealed partial class ServerListPage
         if (Prompt.IsOpen) return;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 BackBar.FocusFrom(_rustHost!);
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveBack:
+            case RustUi.KeyReply.LeaveBack:
                 // Nothing of Rust's to close: the page's own Back (OnBack) takes the key as before.
                 break;
         }
     }
 
-    private void OnRustEvent(DebugRustUi.SettingsEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.SettingsEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is null || first != 0 || second < 0 || second >= _buttons.Count) return;
         var button = _buttons[second].Button;
         switch (kind)
         {
-            case DebugRustUi.SettingsEventKind.RowFocus:
+            case RustUi.SettingsEventKind.RowFocus:
                 if (_lastKey != _buttons[second].Key && _error is not null)
                 {
                     // As the XAML list: moving on clears an error.
@@ -176,7 +175,7 @@ public sealed partial class ServerListPage
                 _lastKey = _buttons[second].Key;
                 _rustHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.SettingsEventKind.Select:
+            case RustUi.SettingsEventKind.Select:
                 if (_busy || Prompt.IsOpen || !_rowLines.TryGetValue(button, out var row)) return;
                 _lastKey = _buttons[second].Key;
                 if (_error is not null)
@@ -189,4 +188,3 @@ public sealed partial class ServerListPage
         }
     }
 }
-#endif

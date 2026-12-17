@@ -25,25 +25,19 @@ public sealed partial class ShellPage
     internal bool RoutesLandingFocus => ContentFrame.Content is BrowsePage or CalendarPage or SearchPage;
 
     internal bool RoutesGridFocus => ContentFrame.Content is CatalogGridPage
-#if DEBUG_SERVER
         or RustGridPage or RustLandingPage or RustSearchPage
-#endif
         ;
 
     internal FocusRoute? RouteGridFocus(DependencyObject? source, XamlFocusRouter.Input input)
     {
-#if DEBUG_SERVER
         if (RustShellOwnsKeys(source)) return null;
-#endif
         // The shell still owns its bar and dropdowns. The binding is an exit from the nested grid.
         var tab = new XamlFocusRouter.Binding(new("shell-tab", 1), _ => null, (_, _, _) => FocusSelectedTab());
         return ContentFrame.Content switch
         {
             CatalogGridPage grid => grid.RouteGridFocus(source, input, tab),
-#if DEBUG_SERVER
             RustGridPage rust => rust.RouteFocus(source, input),
             RustSearchPage search => search.RouteFocus(source, input),
-#endif
             _ => null,
         };
     }
@@ -58,23 +52,19 @@ public sealed partial class ShellPage
         var browse = ContentFrame.Content as BrowsePage;
         var calendar = ContentFrame.Content as CalendarPage;
         var search = ContentFrame.Content as SearchPage;
-#if DEBUG_SERVER
         // The Rust Calendar header (rust-calendar) takes its own keys; it hands focus back through CalendarPage.
         if (calendar?.RustOwnsFocus(source) == true) return null;
         // The Rust Requests page (rust-requests) likewise.
         if ((ContentFrame.Content as RequestsPage)?.RustOwnsFocus(source) == true) return null;
-#endif
         if (calendar?.RouteCalendarOverlay(source, input) is { } calendarOverlay) return calendarOverlay;
         // The reader owns directional input so its synopsis scrolls while Close holds focus.
         if (LandingSynopsisReader.IsOpen && input.Key != FocusInput.Back) return null;
         var tabs = _tabs.Select(ButtonFor).OfType<Control>();
         var topBar = XamlFocusRouter.Controls(FocusMap.TopBar, [.. tabs, AvatarButton],
             selected: CurrentTabButton);
-#if DEBUG_SERVER
         // Under rust-shell the bar's keys are the model's, and entering the bar goes through it.
         if (RustShellOwnsKeys(source)) return null;
         if (RustShellKeys) topBar = ShellRouterBar();
-#endif
         var menuAnchor = FocusManager.GetFocusedElement() as Control;
         var canEnterMenu = ReferenceEquals(menuAnchor, AvatarButton) ||
             menuAnchor?.DataContext is TabView { LibraryTab.Libraries.Count: > 0 } or TabView { Page: "foryou" };

@@ -61,9 +61,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         Unloaded += (_, _) =>
         {
             DetachFocusBoundary();
-#if DEBUG_SERVER
             CloseRust();
-#endif
         };
         SignOutPrompt.SignOutRequested += OnSignOutRequested;
         SignOutPrompt.Dismissed += () => RestoreFocus();
@@ -155,9 +153,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         DetachFocusBoundary();
         _focusRoot = Window.Current.Content;
         if (_focusRoot is not null) _focusRoot.GettingFocus += OnGettingFocus;
-#if DEBUG_SERVER
         SyncRust();
-#endif
         RestoreFocus();
     }
 
@@ -195,9 +191,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     {
         if (_sourceRows.TryGetValue(target, out var v2)) target = v2.Button;
         if (target.Visibility == Visibility.Collapsed) target = _categoriesV2[_categoryV2].Button;
-#if DEBUG_SERVER
         if (FocusRust(target)) return;
-#endif
         _returnTarget = target;
         FocusRetry.Until(this, () => !OwnsSettings || (target.Focus(FocusState.Programmatic) && target.FocusState != FocusState.Unfocused));
     }
@@ -210,10 +204,8 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         // Appearance).
         // It stays pending until focus lands on the row (SubPageRowFocused): the first focus after a Back can come
         // from Windows or the shell before the page is loaded, and must not leave the viewer on Account.
-#if DEBUG_SERVER
         // A Rust page another page closed meanwhile (one per thread) opens again before focus goes anywhere.
         if (_rust is { IsOpen: false }) SyncRust();
-#endif
         if (_subPageReturn is { } row)
         {
             ShowSubPageCategory(row);
@@ -314,11 +306,9 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 
     public bool OnBack()
     {
-#if DEBUG_SERVER
         TraceFocus("back");
         if (CloseRustChoice()) return true;
         if (_rust?.AccentBack() == true) return true;
-#endif
         if (SignOutPrompt.Dismiss()) return true;
         if (ResetPrompt.Dismiss()) return true;
         if (LinkPrompt.Dismiss()) return true;
@@ -379,9 +369,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         {
             // No focus leaves the open sheet: it goes back to the sheet's current option (TVSettingsPickerSheet's claimFocus).
             if (OwnsSettings) PanelV2.HoldFocus(e);
-#if DEBUG_SERVER
             if (HoldRustFocus(e)) return;
-#endif
             if (OwnsSettings && !PanelV2.IsOpen && _accentPanelV2 is { } palette &&
                 !SettingsInput.IsWithin(e.NewFocusedElement, palette))
             {

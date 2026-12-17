@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Layout;
@@ -25,7 +24,7 @@ namespace Bale.Xbox;
 public sealed partial class ShellPage
 {
     private Border? _rustBarHost;
-    private DebugRustBar? _rustBar;
+    private RustBar? _rustBar;
     private readonly Dictionary<string, double> _rustLabelWidths = new(StringComparer.Ordinal);
 
     private static float RustBarScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
@@ -53,7 +52,7 @@ public sealed partial class ShellPage
             if (_rustBarHost.ActualWidth < 1) return;
             var compositor = Window.Current.Compositor;
             var container = compositor.CreateContainerVisual();
-            _rustBar = DebugRustBar.Open(compositor, container, (float)_rustBarHost.ActualWidth, (float)_rustBarHost.ActualHeight, RustBarScale);
+            _rustBar = RustBar.Open(compositor, container, (float)_rustBarHost.ActualWidth, (float)_rustBarHost.ActualHeight, RustBarScale);
             if (_rustBar is null) return;
             ElementCompositionPreview.SetElementChildVisual(_rustBarHost, container);
         }
@@ -255,4 +254,3 @@ public sealed partial class ShellPage
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 }
-#endif

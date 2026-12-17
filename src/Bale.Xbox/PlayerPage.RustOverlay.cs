@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Playback;
@@ -339,4 +338,3 @@ public sealed partial class PlayerPage
         json.WriteEndArray();
     }
 }
-#endif

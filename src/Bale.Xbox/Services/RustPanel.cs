@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -8,7 +7,7 @@ namespace Bale.Xbox.Services;
 /// bale_ui.dll's menu panel slot (ABI 38): a floating menu panel drawn in Rust beside whatever page is open, Rust or XAML.
 /// One per thread; a newer one ends the older. UI thread only.
 /// </summary>
-internal sealed unsafe partial class DebugRustPanel : IDisposable
+internal sealed unsafe partial class RustPanel : IDisposable
 {
     private const uint ExpectedAbi = 45;
     private const string Library = "bale_ui.dll";
@@ -23,20 +22,24 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_focus(ulong handle, int focused);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_power(ulong handle, int resumed);
+#if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_stats(ulong handle, byte** text, nuint* length);
+#endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_panel_close(ulong handle);
+#if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
+#endif
 
     private ulong _handle;
     private Action<EventKind, int, string>? _events;
 
-    private DebugRustPanel(ulong handle, Action<EventKind, int, string> events)
+    private RustPanel(ulong handle, Action<EventKind, int, string> events)
     {
         _handle = handle;
         _events = events;
     }
 
-    internal static DebugRustPanel? Current { get; private set; }
+    internal static RustPanel? Current { get; private set; }
 
     internal static string? LastOpenFailure { get; private set; }
 
@@ -49,7 +52,7 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
     internal static bool OwnsKeys(object? source) => Current is { IsOpen: true } && source is not null && ReferenceEquals(source, Host);
 
     /// <summary>Opens an empty panel (drawn once <see cref="Set"/> says what it is); null (and logged) when it can't.</summary>
-    internal static DebugRustPanel? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
+    internal static RustPanel? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
         float width, float height, float scale, Action<EventKind, int, string> events)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
@@ -69,7 +72,7 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
                     &OnEvent, &handle);
             if (hr < 0 || handle == 0) return Failed($"bale_ui_panel_open failed 0x{unchecked((uint)hr):X8}");
             LastOpenFailure = null;
-            Current = new DebugRustPanel(handle, events);
+            Current = new RustPanel(handle, events);
             return Current;
         }
         catch (Exception ex)
@@ -84,7 +87,7 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
         }
     }
 
-    private static DebugRustPanel? Failed(string why)
+    private static RustPanel? Failed(string why)
     {
         LastOpenFailure = why;
         Log.Info("Rust panel: " + why);
@@ -106,11 +109,13 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
             Check("update", bale_ui_panel_update(_handle, text, (nuint)bytes.Length));
     }
 
-    internal DebugRustUi.KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
+    internal RustUi.KeyReply Key(Windows.System.VirtualKey key, bool down, bool repeat)
     {
         var reply = bale_ui_panel_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
+#if DEBUG_SERVER
         if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust panel {key} {(down ? "down" : "up")} reply={reply}");
-        return reply >= 0 ? (DebugRustUi.KeyReply)reply : DebugRustUi.KeyReply.NotHandled;
+#endif
+        return reply >= 0 ? (RustUi.KeyReply)reply : RustUi.KeyReply.NotHandled;
     }
 
     internal void SetFocused(bool focused) => Check("focus", bale_ui_panel_focus(_handle, focused ? 1 : 0));
@@ -124,6 +129,7 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
 
     internal void Resume() => Check("resume", bale_ui_panel_power(_handle, 1));
 
+#if DEBUG_SERVER
     internal static string Stats()
     {
         if (Current is not { IsOpen: true } panel) return "{\"open\":false}";
@@ -140,6 +146,7 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
             bale_ui_free(ptr, length);
         }
     }
+#endif
 
     public void Dispose()
     {
@@ -172,4 +179,3 @@ internal sealed unsafe partial class DebugRustPanel : IDisposable
         }
     }
 }
-#endif

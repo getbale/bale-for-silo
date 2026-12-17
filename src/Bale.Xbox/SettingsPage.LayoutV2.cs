@@ -70,11 +70,9 @@ public sealed partial class SettingsPage
             _panesV2.Add(category, pane);
             button.GotFocus += (_, _) =>
             {
-#if DEBUG_SERVER
                 // The hidden XAML frame while Rust draws the page (focus can reach it before OnGettingFocus is hooked):
                 // Rust keeps its place, and focus goes to its host.
                 if (RustHoldsHiddenFocus(button)) return;
-#endif
                 SelectCategoryV2(category);
             };
             button.LostFocus += (_, _) => PaintCategoryV2(category);
@@ -196,9 +194,7 @@ public sealed partial class SettingsPage
         _panesV2[category].Children.Add(button);
         button.GotFocus += (_, _) =>
         {
-#if DEBUG_SERVER
             if (RustHoldsHiddenFocus(button)) return;
-#endif
             _returnTarget = _rememberedV2[category] = button;
             SubPageRowFocused(button);
             PaintRowV2(row);
@@ -253,17 +249,13 @@ public sealed partial class SettingsPage
         FrameworkElement? sample = null, Action<string>? preview = null,
         Func<string, Bale.Core.Settings.SubtitleAppearance>? look = null)
     {
-#if DEBUG_SERVER
         if ((sample is null || look is not null) && OpenRustChoice(model, chosen, look)) return;
-#endif
         PanelV2.ShowChoices(row, model, SettingsTextV2.ChoiceHint, chosen, sample, preview);
     }
 
     private bool BackV2()
     {
-#if DEBUG_SERVER
         if (BackRust()) return true;
-#endif
         if (FocusManager.GetFocusedElement() is Control row && _rowsV2.ContainsKey(row)) FocusTarget(_categoriesV2[_categoryV2].Button);
         else if (Frame.CanGoBack) Frame.GoBack();
         return true;

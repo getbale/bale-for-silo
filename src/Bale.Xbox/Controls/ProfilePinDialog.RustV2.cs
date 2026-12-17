@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core.Layout;
 using Bale.Core.Auth;
 using Bale.Xbox.Views;
@@ -24,7 +23,7 @@ public sealed partial class ProfilePinDialog
 {
     private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
-    private DebugRustDialog? _rust;
+    private RustDialog? _rust;
     private Brush? _rustBackground;
     private readonly RustAvatarPicture _rustPicture = new();
     private ProfileView? _rustProfile;
@@ -56,11 +55,11 @@ public sealed partial class ProfilePinDialog
             };
             _rustHost.KeyDown += (_, e) =>
             {
-                if (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                if (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown) == RustUi.KeyReply.Handled) e.Handled = true;
             };
             _rustHost.KeyUp += (_, e) =>
             {
-                if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
             };
             _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
             _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -72,14 +71,14 @@ public sealed partial class ProfilePinDialog
         var height = PinPanel.ActualHeight >= 1 ? PinPanel.ActualHeight : bounds.Height;
         var compositor = Window.Current.Compositor;
         _rustContainer = compositor.CreateContainerVisual();
-        _rust = DebugRustDialog.Open(compositor, _rustContainer, (float)width, (float)height, PixelScale, OnRustEvent);
+        _rust = RustDialog.Open(compositor, _rustContainer, (float)width, (float)height, PixelScale, OnRustEvent);
         if (_rust is null)
         {
             _rustContainer.Dispose();
             _rustContainer = null;
             return false;
         }
-        DebugRustDialog.Host = _rustHost;
+        RustDialog.Host = _rustHost;
         _rustHost.Visibility = Visibility.Visible;
         ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
         _rustBackground = PinPanel.Background;
@@ -111,7 +110,7 @@ public sealed partial class ProfilePinDialog
         ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
         _rust?.Dispose();
         _rust = null;
-        if (ReferenceEquals(DebugRustDialog.Host, _rustHost)) DebugRustDialog.Host = null;
+        if (ReferenceEquals(RustDialog.Host, _rustHost)) RustDialog.Host = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
         _rustHost.Clear();
@@ -163,21 +162,20 @@ public sealed partial class ProfilePinDialog
         }
     }
 
-    private void OnRustEvent(DebugRustDialog.EventKind kind, int key, string name)
+    private void OnRustEvent(RustDialog.EventKind kind, int key, string name)
     {
         if (!IsOpen) return;
         switch (kind)
         {
-            case DebugRustDialog.EventKind.Focus:
+            case RustDialog.EventKind.Focus:
                 _rustHost?.FocusChanged(key, name);
                 break;
-            case DebugRustDialog.EventKind.Choose when key is >= 0 and <= 9:
+            case RustDialog.EventKind.Choose when key is >= 0 and <= 9:
                 EnterDigit((char)('0' + key));
                 break;
-            case DebugRustDialog.EventKind.Choose when key == 10:
+            case RustDialog.EventKind.Choose when key == 10:
                 DeleteDigit();
                 break;
         }
     }
 }
-#endif

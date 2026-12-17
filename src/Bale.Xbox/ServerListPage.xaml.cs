@@ -93,9 +93,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     protected override void OnNavigatedFrom(NavigationEventArgs args)
     {
         _active = false;
-#if DEBUG_SERVER
         CloseRust();
-#endif
         Prompt.Hide();
         ClearPrompt();
         base.OnNavigatedFrom(args);
@@ -177,9 +175,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
         addServer.Margin = LayoutV2.TopGap(groups.Count > 0 ? Tokens.GapMedium : Tokens.FocusReach);
 
         if (!_buttons.Any(row => row.Key == _lastKey)) _lastKey = AccountsSettings.EntryKey(groups);
-#if DEBUG_SERVER
         SyncRust();
-#endif
         RestoreFocus();
     }
 
@@ -259,9 +255,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
 
     public void RestoreFocus()
     {
-#if DEBUG_SERVER
         if (FocusRust()) return;
-#endif
         FocusRetry.Until(_rows, () =>
         {
             if (!_active || Prompt.IsOpen) return true;
@@ -273,9 +267,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (Prompt.IsOpen) return;
-#if DEBUG_SERVER
         if (RustHasFocus) return;
-#endif
         var vertical = SettingsInput.VerticalStep(args.Key);
         if (vertical == 0 && SettingsInput.HorizontalStep(args.Key) == 0) return;
         args.Handled = true;
@@ -477,9 +469,7 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     {
         _error = message;
         _description.Text = message;
-#if DEBUG_SERVER
         SendRust();
-#endif
     }
 
     public bool OnBack()

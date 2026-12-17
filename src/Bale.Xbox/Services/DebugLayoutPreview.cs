@@ -239,7 +239,7 @@ internal static class DebugLayoutPreview
     {
         if (BottomHint == mode) return;
         BottomHint = mode;
-        if (ShellPage.Current?.DebugContentPage is BrowsePage browse) browse.RefreshBottomHint();
+        if (ShellPage.Current?.ContentPage is BrowsePage browse) browse.RefreshBottomHint();
     }
 
     internal static string Describe() =>

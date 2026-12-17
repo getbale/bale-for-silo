@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -28,7 +27,7 @@ public sealed partial class HomeSectionsPage
     private RustGridHost? _rustHost;
     private OverlayMenuPanel? _rustPanel;
     private ContainerVisual? _rustContainer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private bool _rustWaitingForSize;
     private bool _rustRedirectsHooked;
     private readonly Dictionary<string, Uri> _rustPictures = [];
@@ -74,7 +73,7 @@ public sealed partial class HomeSectionsPage
                 _rustHost.KeyDown += OnRustKey;
                 _rustHost.KeyUp += (_, e) =>
                 {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
@@ -101,7 +100,7 @@ public sealed partial class HomeSectionsPage
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenSections(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
+            _rust = RustUi.OpenSections(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -315,7 +314,7 @@ public sealed partial class HomeSectionsPage
         return true;
     }
 
-    private async Task DeliverRustPictureAsync(DebugRustUi rust, string key, CancellationToken cancellation)
+    private async Task DeliverRustPictureAsync(RustUi rust, string key, CancellationToken cancellation)
     {
         string? path = null;
         try
@@ -337,10 +336,10 @@ public sealed partial class HomeSectionsPage
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 BackBar.FocusFrom(_lastPill ?? _donePill);
                 e.Handled = true;
                 break;
@@ -348,12 +347,12 @@ public sealed partial class HomeSectionsPage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.SectionsEventKind kind, int first, int second, string text)
+    private void OnRustEvent(RustUi.SectionsEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is not { } rust) return;
         switch (kind)
         {
-            case DebugRustUi.SectionsEventKind.Focus:
+            case RustUi.SectionsEventKind.Focus:
                 _rustHost?.FocusChanged(first == 1 ? second : -1, text);
                 if (first == 0 && second >= 0 && second < Pills.Length) _lastPill = Pills[second];
                 else if (first == 1 && RustRow(second) is { } focused && focused.Id != _focusedId)
@@ -362,23 +361,23 @@ public sealed partial class HomeSectionsPage
                     ShowHint();
                 }
                 break;
-            case DebugRustUi.SectionsEventKind.Pill when first >= 0 && first < Pills.Length:
+            case RustUi.SectionsEventKind.Pill when first >= 0 && first < Pills.Length:
                 if (ReferenceEquals(Pills[first], _donePill)) OnBack();
                 else if (FrameworkElementAutomationPeer.CreatePeerForElement(Pills[first]) is ButtonAutomationPeer peer) peer.Invoke();
                 break;
-            case DebugRustUi.SectionsEventKind.Select when RustRow(first) is { } card:
+            case RustUi.SectionsEventKind.Select when RustRow(first) is { } card:
                 _focusedId = card.Id;
                 OnCardSelected(card);
                 break;
-            case DebugRustUi.SectionsEventKind.Options when RustRow(first) is { } card:
+            case RustUi.SectionsEventKind.Options when RustRow(first) is { } card:
                 _focusedId = card.Id;
                 if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var top))
                     OpenRowOptions(card, top);
                 break;
-            case DebugRustUi.SectionsEventKind.Step:
+            case RustUi.SectionsEventKind.Step:
                 MoveGrabbed(first);
                 break;
-            case DebugRustUi.SectionsEventKind.WantPictures:
+            case RustUi.SectionsEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                     foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                         _ = DeliverRustPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
@@ -386,4 +385,3 @@ public sealed partial class HomeSectionsPage
         }
     }
 }
-#endif

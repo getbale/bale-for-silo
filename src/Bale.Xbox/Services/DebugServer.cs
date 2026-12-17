@@ -1511,7 +1511,7 @@ internal sealed partial class DebugServer
         // search for the first visual Page, is the navigation journal's current destination.
         var page = Window.Current.Content is Frame frame ? frame.Content as Page : Window.Current.Content as Page;
         shell = page as ShellPage;
-        return shell?.DebugContentPage ?? page;
+        return shell?.ContentPage ?? page;
     }
 
     private static string DescribePage()

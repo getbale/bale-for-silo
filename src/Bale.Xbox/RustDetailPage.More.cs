@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Detail;
@@ -94,7 +93,7 @@ public sealed partial class RustDetailPage
         var more = -1;
         for (var i = 0; i < _actions.Count; i++)
             if (_actions[i].Kind == "more") more = i;
-        if (more < 0 || DebugRustUi.Trueline() is not { Json: { } json }) return false;
+        if (more < 0 || RustUi.Trueline() is not { Json: { } json }) return false;
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -325,4 +324,3 @@ public sealed partial class RustDetailPage
         }
     }
 }
-#endif

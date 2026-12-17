@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Xbox.Controls;
@@ -44,7 +43,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private RustPageLayer? _layer;
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
-    private DebugRustUi? _rust;
+    private RustUi? _rust;
     private CancellationTokenSource? _life;
     private CancellationTokenSource? _search;
     private int _sent;
@@ -219,8 +218,13 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         if (_rust is not null) return;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = DebugRustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
+        _rust = RustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
             "Search", OnGridEvent);
+        if (_rust is null)
+        {
+            PageFrame.FallbackFrom(this, typeof(SearchPage), string.Empty);
+            return;
+        }
         _layer = RustPageLayer.Attach(Host, _container);
         // Rust draws focus only while Host has it (the field usually has it here).
         _rust?.SetFocused(Host.FocusState != FocusState.Unfocused);
@@ -342,7 +346,9 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         _ = SearchPeopleAsync(client.Browse, request, showAudiobooks, cancellation);
         try
         {
+#if DEBUG_SERVER
             DebugServer.ThrowIfSearchFaulted();
+#endif
             var page = await client.Browse.SearchPageAsync(request.Query, SearchArtwork, request.Type,
                 showAudiobooks: showAudiobooks, cancellationToken: cancellation);
             if (life.IsCancellationRequested || cancellation.IsCancellationRequested) return;
@@ -416,7 +422,9 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         Show(reset: false);
         try
         {
+#if DEBUG_SERVER
             DebugServer.ThrowIfSearchFaulted();
+#endif
             var page = await client.Browse.SearchPageAsync(request.Query, SearchArtwork, request.Type,
                 request.Continuation, ShowAudiobooks, cancellationToken: cancellation);
             if (life.IsCancellationRequested || cancellation.IsCancellationRequested) return;
@@ -467,13 +475,13 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         {
             rust.SetAction(null);
             // B.2 item 4: an error is its heading alone, with Retry.
-            if (feedback.ActionLabel is not null) rust.SetState(DebugRustUi.GridState.Error, feedback.Title);
-            else rust.SetState(DebugRustUi.GridState.Empty, feedback.Title, feedback.Body);
+            if (feedback.ActionLabel is not null) rust.SetState(RustUi.GridState.Error, feedback.Title);
+            else rust.SetState(RustUi.GridState.Empty, feedback.Title, feedback.Body);
         }
-        else if (_state.IsSearching && items.Count == 0) rust.SetState(DebugRustUi.GridState.Loading);
-        else rust.SetState(DebugRustUi.GridState.Content);
-        rust.SetMore(_state.IsLoadingMore ? DebugRustUi.GridMore.Loading
-            : items.Count > 0 && _state.Error is not null ? DebugRustUi.GridMore.Failed : DebugRustUi.GridMore.Idle);
+        else if (_state.IsSearching && items.Count == 0) rust.SetState(RustUi.GridState.Loading);
+        else rust.SetState(RustUi.GridState.Content);
+        rust.SetMore(_state.IsLoadingMore ? RustUi.GridMore.Loading
+            : items.Count > 0 && _state.Error is not null ? RustUi.GridMore.Failed : RustUi.GridMore.Idle);
     }
 
     private static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
@@ -487,38 +495,38 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         }).ToList();
     }
 
-    private void OnGridEvent(DebugRustUi.GridEventKind kind, int first, int second, string text)
+    private void OnGridEvent(RustUi.GridEventKind kind, int first, int second, string text)
     {
         if (_rust is not { } rust || _life is not { } life) return;
         var items = _state.Items;
         switch (kind)
         {
-            case DebugRustUi.GridEventKind.Activate:
+            case RustUi.GridEventKind.Activate:
                 if (first < 0 || first >= items.Count || items[first].ContentId != text) return;
                 _focus.RememberResult(text, first);
                 _focus.NoteOpened(FocusMap.SearchResults);
                 var card = items[first];
                 ShellPage.Current?.OpenDetail(card.Type == "episode" && card.SeriesId is { } series ? series : card.ContentId, card.Type);
                 break;
-            case DebugRustUi.GridEventKind.Control:
+            case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < _filters.Count) _ = ApplyFilterAsync(_filters[first]);
                 break;
-            case DebugRustUi.GridEventKind.ControlFocus:
+            case RustUi.GridEventKind.ControlFocus:
                 _focus.NoteZone(FocusMap.SearchFilters);
                 Host.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.GridEventKind.Person:
+            case RustUi.GridEventKind.Person:
                 if (first < 0 || first >= _people.Count) return;
                 _focus.RememberPerson(_people[first].Id, first);
                 _focus.NoteOpened(FocusMap.SearchPeople);
                 var entry = new PersonPageEntry(_people[first].Id);
                 ShellPage.Current?.Frame.Navigate(DebugRustPerson.Enabled ? typeof(RustPersonPage) : typeof(PersonPage), entry);
                 break;
-            case DebugRustUi.GridEventKind.PersonFocus:
+            case RustUi.GridEventKind.PersonFocus:
                 if (first >= 0 && first < _people.Count) _focus.RememberPerson(_people[first].Id, first);
                 Host.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.GridEventKind.WantPictures:
+            case RustUi.GridEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                 foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                 {
@@ -526,7 +534,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                     else rust.Picture(key, null);
                 }
                 break;
-            case DebugRustUi.GridEventKind.Focus:
+            case RustUi.GridEventKind.Focus:
                 _focusedCard = first;
                 if (first >= 0 && first < items.Count) _focus.RememberResult(items[first].ContentId, first);
                 else _focus.NoteZone(FocusMap.SearchRetry);
@@ -537,12 +545,12 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 if (first >= 0 && Host.FocusState != FocusState.Unfocused && SearchResults.IsNearEnd(second, items.Count))
                     _ = LoadMoreAsync(retry: false);
                 break;
-            case DebugRustUi.GridEventKind.Retry:
+            case RustUi.GridEventKind.Retry:
                 // TvSearchViewModel.kt submitSearch: the action goes; focus stays on the selected filter.
                 rust.FocusControl(Math.Max(0, IndexOf(_filters, _filter)));
                 _ = SearchAsync(QueryBox.Text.Trim());
                 break;
-            case DebugRustUi.GridEventKind.RetryMore:
+            case RustUi.GridEventKind.RetryMore:
                 _ = LoadMoreAsync(retry: true);
                 break;
         }
@@ -560,7 +568,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         await SearchAsync(QueryBox.Text.Trim());
     }
 
-    private async Task DeliverPictureAsync(DebugRustUi rust, string key, Uri uri, CancellationToken cancellation)
+    private async Task DeliverPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
     {
         string? path;
         try
@@ -580,16 +588,16 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         if (_cardMenu.KeyDown(e)) return;
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 if (e.OriginalKey is VirtualKey.Escape or VirtualKey.GamepadB) _usedBackAt = Environment.TickCount64;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 // Up from the filters: the field (PM-Search-1), without the keyboard.
                 FocusField();
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveBack:
+            case RustUi.KeyReply.LeaveBack:
                 // BK-4: Back from below the field goes to the field; the next Back leaves Search.
                 FocusField();
                 _usedBackAt = Environment.TickCount64;
@@ -601,7 +609,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private void OnHostKeyUp(object sender, KeyRoutedEventArgs e)
     {
         if (_cardMenu.KeyUp(e)) return;
-        if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+        if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
     }
 
     private readonly RustCardMenuHost _cardMenu;
@@ -627,4 +635,3 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
 
     private void OnResuming(object? sender, object e) => _rust?.Resume();
 }
-#endif

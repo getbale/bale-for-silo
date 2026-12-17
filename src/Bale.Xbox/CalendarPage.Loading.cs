@@ -136,18 +136,14 @@ public sealed partial class CalendarPage
                 ShowReleases(items, artwork, episodeImages.IsCompletedSuccessfully ? episodeImages.Result : null,
                     showTitleArt is { IsCompletedSuccessfully: true } ? showTitleArt.Result : null, logoWidth);
                 var onStrip = XamlFocusRouter.Within(FocusManager.GetFocusedElement() as DependencyObject, DayStrip);
-#if DEBUG_SERVER
                 onStrip |= RustStripFocused;
-#endif
                 if (enterGrid && onStrip) FocusDayGrid();
                 _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop, episodeImages,
                     () => Current() && ReferenceEquals(artwork, client.CalendarArtwork),
                     (index, image) =>
                     {
                         _cards[index].UpdateCalendarArtwork(image);
-#if DEBUG_SERVER
                         SendRustDay();
-#endif
                     }, showTitleArt, logoWidth);
             }
         }

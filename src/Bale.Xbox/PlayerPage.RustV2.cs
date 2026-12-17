@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using System.Text;
 using System.Text.Json;
 using Bale.Xbox.Controls;
@@ -27,7 +26,7 @@ public sealed partial class PlayerPage
 {
     private RustGridHost? _rustControlsHost;
     private ContainerVisual? _rustControlsContainer;
-    private DebugRustUi? _rustControls;
+    private RustUi? _rustControls;
     private string? _rustControlsSent;
     // The track menu Rust draws (TrackMenu stays closed), with the options its rows stand for.
     private IReadOnlyList<Bale.Core.Detail.PlaybackSelectorOption>? _rustTrackMenu;
@@ -78,7 +77,7 @@ public sealed partial class PlayerPage
                 _rustControlsHost.KeyDown += OnRustControlsKey;
                 _rustControlsHost.KeyUp += (_, e) =>
                 {
-                    if (_rustControls?.Key(e.OriginalKey, down: false, repeat: false) == DebugRustUi.KeyReply.Handled) e.Handled = true;
+                    if (_rustControls?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
                 _rustControlsHost.GotFocus += (_, _) => _rustControls?.SetFocused(true);
                 _rustControlsHost.LostFocus += (_, _) => _rustControls?.SetFocused(false);
@@ -90,7 +89,7 @@ public sealed partial class PlayerPage
             }
             var compositor = Window.Current.Compositor;
             _rustControlsContainer = compositor.CreateContainerVisual();
-            _rustControls = DebugRustUi.OpenPlayer(compositor, _rustControlsContainer, (float)parent.ActualWidth, (float)parent.ActualHeight,
+            _rustControls = RustUi.OpenPlayer(compositor, _rustControlsContainer, (float)parent.ActualWidth, (float)parent.ActualHeight,
                 RustPixelScale, OnRustControlsEvent);
             if (_rustControls is null)
             {
@@ -245,10 +244,10 @@ public sealed partial class PlayerPage
     {
         switch (_rustControls?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
-            case DebugRustUi.KeyReply.Handled:
+            case RustUi.KeyReply.Handled:
                 e.Handled = true;
                 break;
-            case DebugRustUi.KeyReply.LeaveUp:
+            case RustUi.KeyReply.LeaveUp:
                 // Up from the bar: the skip pill above its end, if one is up; else focus stays.
                 if (SkipPillVisible) SkipPillButton.Focus(FocusState.Keyboard);
                 e.Handled = true;
@@ -257,13 +256,13 @@ public sealed partial class PlayerPage
         }
     }
 
-    private void OnRustControlsEvent(DebugRustUi.PlayerEventKind kind, int first, int second, string text)
+    private void OnRustControlsEvent(RustUi.PlayerEventKind kind, int first, int second, string text)
     {
         if (!_active || _leaving || _rustControls is null) return;
         var row = RustRow;
         switch (kind)
         {
-            case DebugRustUi.PlayerEventKind.Focus:
+            case RustUi.PlayerEventKind.Focus:
                 // As OnScrubberFocus: leaving the bar ends a scrub preview.
                 if (first >= 0 && _scrub.Active)
                 {
@@ -272,24 +271,23 @@ public sealed partial class PlayerPage
                 }
                 _rustControlsHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.PlayerEventKind.Nudge:
+            case RustUi.PlayerEventKind.Nudge:
                 if (_attempt is { } attempt)
                 {
                     _scrub.Nudge(_skipTarget ?? SourcePosition(attempt), _duration, first == 1);
                     UpdateControls(force: true);
                 }
                 break;
-            case DebugRustUi.PlayerEventKind.MenuFocus:
+            case RustUi.PlayerEventKind.MenuFocus:
                 _rustControlsHost?.FocusChanged(-1, text);
                 break;
-            case DebugRustUi.PlayerEventKind.MenuChosen:
+            case RustUi.PlayerEventKind.MenuChosen:
                 if (_rustTrackMenu is { } options && first >= 0 && first < options.Count) OnTrackChosen(options[first]);
                 break;
-            case DebugRustUi.PlayerEventKind.Chosen:
+            case RustUi.PlayerEventKind.Chosen:
                 if (first < 0) OnScrubberClick(ScrubberButton, new RoutedEventArgs());
                 else if (first < row.Length) new ButtonAutomationPeer(row[first]).Invoke();
                 break;
         }
     }
 }
-#endif

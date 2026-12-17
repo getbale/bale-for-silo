@@ -1,5 +1,6 @@
 #if DEBUG_SERVER
 using Windows.Storage;
+#endif
 
 namespace Bale.Xbox.Services;
 
@@ -10,12 +11,15 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal static class DebugRustPerson
 {
+#if DEBUG_SERVER
     private const string Key = "debug.rustPerson";
 
     internal static bool Enabled
     {
-        get => ApplicationData.Current.LocalSettings.Values.TryGetValue(Key, out var value) && value is true;
+        get => !ApplicationData.Current.LocalSettings.Values.TryGetValue(Key, out var value) || value is not false;
         set => ApplicationData.Current.LocalSettings.Values[Key] = value;
     }
-}
+#else
+    internal static bool Enabled => true;
 #endif
+}

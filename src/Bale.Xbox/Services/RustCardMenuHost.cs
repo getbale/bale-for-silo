@@ -1,4 +1,3 @@
-#if DEBUG_SERVER
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
@@ -25,7 +24,7 @@ internal sealed record RustCardTarget(
 /// <summary>
 /// Shared Menu/Application/hold-Select card menu host for Rust pages (<see cref="CalendarPage"/>, <see cref="RustGridPage"/>,
 /// <see cref="RustSearchPage"/>, <see cref="RustPersonPage"/>, <see cref="RustDetailPage"/>). Draws with the Rust menu
-/// panel (<see cref="DebugRustPanel"/>) anchored to the focused Rust card, with optimistic writes and rollback matching
+/// panel (<see cref="RustPanel"/>) anchored to the focused Rust card, with optimistic writes and rollback matching
 /// <see cref="CardMenuHost"/>.
 /// </summary>
 internal sealed class RustCardMenuHost
@@ -34,7 +33,7 @@ internal sealed class RustCardMenuHost
 
     private readonly Page _page;
     private readonly Control _host;
-    private readonly Func<DebugRustUi?> _rust;
+    private readonly Func<RustUi?> _rust;
     private readonly Func<RustCardTarget?> _focused;
     // The key-up after the menu closed (Back, Menu or the row's Select) belongs to the menu, not the page.
     private long _closedAt; // 0: none
@@ -48,7 +47,7 @@ internal sealed class RustCardMenuHost
     private bool _longPress;
     private int _generation;
 
-    internal RustCardMenuHost(Page page, Grid root, Control host, Func<DebugRustUi?> rust,
+    internal RustCardMenuHost(Page page, Grid root, Control host, Func<RustUi?> rust,
         Func<RustCardTarget?> focused)
     {
         _page = page;
@@ -274,4 +273,3 @@ internal sealed class RustCardMenuHost
         return wasOpen;
     }
 }
-#endif
