@@ -102,7 +102,7 @@ public sealed partial class ShellPage
         var tokens = LayoutV2.Tokens;
         var shadow = LayoutV2.FloatingSurfaceShadow;
         var visible = ProfileRows();
-        var focus = ShellFocusedRow(menu: 2) is ({ } row) && row < visible.Length ? row : -1;
+        var focus = ShellFocusedRow(menu: 2) is { } focused && focused < visible.Length ? focused : -1;
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
