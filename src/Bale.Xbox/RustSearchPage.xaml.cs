@@ -61,6 +61,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     public RustSearchPage()
     {
         InitializeComponent();
+        _fields = new RustTextFields(Host);
         AccentGradient.Attach(Root);
         ConfigureField();
         Loaded += OnLoaded;
@@ -80,7 +81,6 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             // Focus left the page's Rust part (the top bar, Clear): the field no longer types, and its keyboard closes.
             if (Host.FocusState == FocusState.Unfocused) _fields.Focus(null);
         };
-        _fields = new RustTextFields(Host);
         // TvSearchScreen.kt: a search field; Left and Right move the caret, Right at the end reaches Clear.
         _fields.Add(new RustTextFields.Field
         {
