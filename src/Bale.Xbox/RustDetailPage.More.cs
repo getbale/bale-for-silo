@@ -122,8 +122,9 @@ public sealed partial class RustDetailPage
         [
             (PlaybackSelectorKind.Audio, DetailMoreAction.Audio, "Audio", _playback?.Audio),
             (PlaybackSelectorKind.Subtitles, DetailMoreAction.Subtitles, "Subtitles", _playback?.Subtitles),
-            (PlaybackSelectorKind.Version, DetailMoreAction.Version, "Version", _playback?.Version),
+            // Edition before Version, as Silo's web app: an edition holds its versions (decision 38).
             (PlaybackSelectorKind.Edition, DetailMoreAction.Edition, "Edition", edition),
+            (PlaybackSelectorKind.Version, DetailMoreAction.Version, "Version", _playback?.Version),
         ];
         return rows.Where(row => PlaybackFormatting.SelectorIsInteractive(row.Kind, detail, selection))
             .Select(row => (row.Action, row.Label, row.Value)).ToArray();

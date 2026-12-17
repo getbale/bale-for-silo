@@ -275,8 +275,9 @@ public sealed partial class DetailPage
         [
             (PlaybackSelectorKind.Audio, DetailMoreAction.Audio, "Audio", _compactPlayback.Audio),
             (PlaybackSelectorKind.Subtitles, DetailMoreAction.Subtitles, "Subtitles", _compactPlayback.Subtitles),
-            (PlaybackSelectorKind.Version, DetailMoreAction.Version, "Version", _compactPlayback.Version),
+            // Edition before Version, as Silo's web app: an edition holds its versions (decision 38).
             (PlaybackSelectorKind.Edition, DetailMoreAction.Edition, "Edition", edition),
+            (PlaybackSelectorKind.Version, DetailMoreAction.Version, "Version", _compactPlayback.Version),
         ];
         return rows.Where(row => PlaybackFormatting.SelectorIsInteractive(row.Kind, detail, selection))
             .Select(row => (row.Action, row.Label, row.Value)).ToArray();
