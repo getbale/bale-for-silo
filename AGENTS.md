@@ -180,9 +180,10 @@ XAML/CsWinRT warnings only show in the Windows build, but `scripts/check-cswinrt
 CsWinRT analyzer errors such as CsWinRT1028 on Linux in seconds; the pre-push hook runs it when C# inputs changed. FXC-only shader
 errors (e.g. X3571 under `/WX`) likewise show up only in the Windows build: `scripts/check-fxc.sh` (`--self-test`
 proves it fails) runs Microsoft's real fxc.exe, pinned with its SHA256 in `scripts/fxc-tool.json` and cached in
-`~/.cache/bale-fxc`, under Wine in podman (`localhost/bale-fxc`, ~420 MB) through `build.rs` with `FXC=scripts/fxc-wine.sh`
+`~/.cache/bale-fxc`, under a pinned portable host Wine (same file; cached in `~/.cache/bale-wine`, no container, run
+offline via `unshare -rcn`) through `build.rs` with `FXC=scripts/fxc-wine.sh`
 (~30 s warm). The pre-push hook runs it when `native/bale-gpu/shaders/`, `build.rs` or the check's files changed, stops
-on fxc errors and only warns when podman or the download is missing. Shaders stay SM5/FXC; a DXC pass is no evidence. CI prints every error and warning from a normal-verbosity
+on fxc errors and only warns when a download or the Wine setup fails. Shaders stay SM5/FXC; a DXC pass is no evidence. CI prints every error and warning from a normal-verbosity
 file log after each MSIX build (the minimal console once hid a CsWinRT error entirely), and a failed build whose
 log names no error is rebuilt single-process at normal verbosity.
 GitHub CI (`.github/workflows/ci.yml`) has no push or pull-request trigger (owner 2026-12-04). It builds the Windows
