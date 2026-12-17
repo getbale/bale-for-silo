@@ -1,7 +1,7 @@
 //! The shell's Library and For You menus (rust-shell step 3), drawn from the host's model: `crate::cascade` lays them
 //! out, this draws the panels' shadows, chrome, rows and glyphs, and runs the 120 ms open and close (opacity 0 to 1,
-//! scale 0.96 to 1 around the tab, ease-out; TopMenuPanelMotion) as composition animations. The host keeps focus, keys
-//! and actions; it sends the model again on every change.
+//! scale 0.96 to 1 around the tab, ease-out; the XAML menus' TopMenuPanelMotion, gone since step 4b-2) as composition
+//! animations. The host keeps focus, keys and actions (the menus' row data); it sends the model again on every change.
 //!
 //! Cost: nothing per frame; a `set` that changed the layout draws again (a menu is a few dozen pieces).
 
@@ -23,7 +23,7 @@ super::slot::page_slot!(PiecesView);
 const ASCENT: f32 = 1984.0 / 2048.0;
 const DESCENT: f32 = 494.0 / 2048.0;
 
-/// TopMenuPanelMotion: 120 ms, resting scale 0.96.
+/// The menus' motion (TVMainTabView.swift:805-822, SiloTheme.swift:243,247): 120 ms, resting scale 0.96.
 const MOTION_MS: u64 = 120;
 const RESTING: f32 = 0.96;
 

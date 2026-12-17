@@ -1,9 +1,9 @@
 //! The shell's profile menu (ShellPage ProfilePanel, ui-spec B.4 Profile menu), drawn from the host's model
-//! (`crate::profile_menu`): the panel's shadow and surface, the header's avatar circle and initial, the profile and
-//! server names, and the rows' icons, labels and the focused row's pill, in a slot inside the host's panel. The host
-//! keeps focus, keys and actions on its own invisible rows, and the avatar's picture when there is one.
+//! (`crate::profile_menu`): the panel's shadow and surface, the header's avatar circle with the initial or picture, the
+//! profile and server names, and the rows' icons, labels and the focused row's pill, in a slot where the host places
+//! the menu. The host keeps focus, keys and actions (the shell model and the menu's row data).
 //!
-//! Cost: nothing per frame. The menu shows and hides at once with the host's panel, as XAML's does; rows change state
+//! Cost: nothing per frame. The menu shows and hides at once with the host's slot, as XAML's did; rows change state
 //! at once, so a `set` that changed the layout draws again.
 
 use windows::UI::Composition::{Compositor, ContainerVisual};

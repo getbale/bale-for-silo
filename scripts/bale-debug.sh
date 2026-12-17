@@ -83,7 +83,7 @@
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [on|off|stats]  the top bar's Search drawn by native/bale-ui around a XAML text field (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [on|off|stats]  the Calendar's header and day grid drawn by native/bale-ui; picker, filter menu, data and every action stay C# (kept across starts, on by default); stats (default): as rust-search
-#   scripts/bale-debug.sh rust-shell [stats]           the shell's top bar and its menus drawn by native/bale-ui (always; the XAML bar shows only if the Rust bar fails to open): the bar's size, tabs, menus, keys and drawing
+#   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path
 #   scripts/bale-debug.sh rust-dialogs [on|off|stats]  plain dialogs (Sign out, Leave Bale?, other confirmations) drawn by native/bale-ui over any page; buttons' actions, Back and focus boundary stay C# (kept across starts, on by default, applies to the next dialog); stats (default): the switch and the open dialog's JSON
 #   scripts/bale-debug.sh rust-home-sections [on|off|stats]  Customize Home's title, pills, row cards and hint drawn by native/bale-ui; editor, panels, reset prompt, saving and every action stay C# (kept across starts, on by default); stats (default): as rust-search
 #   scripts/bale-debug.sh toast {requests|exit|version|buffering|card|card-status|sample}  show a toast as its caller does (requests on Requests, version/buffering in the player, the rest anywhere; sample: two lines; card-status: the card menu's failed-action line, not a toast); rust-ui stats prints its state
@@ -968,11 +968,14 @@ case "${1:-}" in
     fi
     ;;
   rust-shell)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && "$2" != stats ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-shell [stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats|fail-on|fail-off)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]' >&2
       exit 2
     fi
-    curl --fail-with-body -sS --max-time 5 "$BASE/rust-shell"
+    case "${2-stats}" in
+      stats) curl --fail-with-body -sS --max-time 5 "$BASE/rust-shell" ;;
+      *) curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-shell?fail=${2#fail-}" ;;
+    esac
     ;;
   rust-home-sections)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then

@@ -1,6 +1,7 @@
 //! The shell's profile menu as data (rust-shell step 3, ui-spec B.4 Profile menu): the host sends the profile's name,
 //! its server line, the avatar's initial, the visible rows and the focused one, with the layout tokens and colours its
-//! XAML menu is built from (ShellPage.Profile.cs BuildProfileMenu/ProfileRow); this lays the menu out in the panel's
+//! XAML menu was built from (ShellPage.Profile.cs BuildProfileMenu/ProfileRow, gone since step 4b-2); this lays the
+//! menu out in the panel's
 //! epx and returns the panel and its pieces in paint order. Plain Rust, tested here; `win::profilemenu` draws it.
 
 use crate::cascade::{Laid, Panel, Piece};

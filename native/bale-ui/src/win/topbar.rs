@@ -1,7 +1,7 @@
 //! The shell's top bar (ShellPage TopBar, ui-spec B.4 Top bar): the wordmark and the tab group with its pills, icons,
 //! the focused tab's label and cursor and the current tab's mark, drawn in its own slot over any page. The host keeps
 //! every decision: which tab is current and focused and the opacities of each state (TB-7), the places and widths,
-//! and focus, keys and the menus, which stay on its own invisible tab buttons.
+//! and focus, keys and the menus (the shell model, one focus host). There is no XAML bar behind it (step 4b-2).
 //!
 //! Cost: nothing per frame. A `set` that only changes states animates once: the pill and icon opacities over the fade
 //! (TM-13, 150 ms), the focused tab's width, label, cursor and mark and the group's centring over the focus move

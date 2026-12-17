@@ -1,6 +1,7 @@
 //! The shell's Library and For You menus as data (rust-shell step 3): the host says what is in them (libraries,
 //! sections, rows), which row has focus and where the menu hangs under its tab; this lays them out from the style
-//! values the XAML menus use (Skyline.xaml, ShellPage.xaml, ForYouSelector.xaml) and returns the panels and the
+//! values the XAML menus used (Skyline.xaml, ShellPage.xaml, ForYouSelector.xaml, all gone since step 4b-2; this is
+//! now their only definition) and returns the panels and the
 //! pieces to draw, in paint order, in the host's epx. It also keeps the library list's scroll. Plain Rust, tested here;
 //! `win::pieces` draws the result.
 
