@@ -215,7 +215,7 @@ if [[ $cswinrt -eq 1 ]]; then
 fi
 
 # FXC-only shader diagnostics (e.g. X3571 under /WX) fail CI's Windows build; scripts/check-fxc.sh runs the real
-# fxc.exe under Wine. Exit 1 = fxc errors (stop), 2 = setup problem such as no podman or no download (warn).
+# fxc.exe under Wine. Exit 1 = fxc errors (stop), 2 = setup problem such as a failed download or wineboot (warn).
 if [[ $fxc -eq 1 ]]; then
   echo "pre-push: FXC shader pre-check (scripts/check-fxc.sh)..." >&2
   set +e; scripts/check-fxc.sh >&2; rc=$?; set -e

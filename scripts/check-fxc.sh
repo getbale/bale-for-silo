@@ -3,15 +3,15 @@
 #
 # The shaders are SM5 (ps/vs/cs_5_0, FXC, D3D11) and CI compiles them with /WX, so FXC-only diagnostics such as
 # X3571 "pow(f, e) will not work for negative f" fail the Windows build. This runs Microsoft's own fxc.exe (pinned
-# in scripts/fxc-tool.json) under Wine in a container (scripts/fxc-wine.sh) through native/bale-gpu/build.rs, so
+# in scripts/fxc-tool.json) under a pinned portable host Wine (scripts/fxc-wine.sh, scripts/fxc/setup.sh) through native/bale-gpu/build.rs, so
 # the shader list and flags stay the ones in build.rs. It also compiles the standalone SM5 tone-map math that
 # scripts/test-tonemap-shaders.ps1 checks on CI. Prints only fxc's diagnostics plus a one-line verdict.
 #
 # Usage: scripts/check-fxc.sh [--self-test]
 #   --self-test  plant a pow() of a value FXC cannot prove non-negative in a temp copy and require X3571
-# Exit: 0 = all shaders compile, 1 = fxc errors, 2 = setup problem (no podman/cargo, download, SHA, image build).
-# Needs podman, jq, curl, unzip and the x86_64-pc-windows-msvc Rust target. First run downloads ~160 MB and builds
-# a ~420 MB image (localhost/bale-fxc:<Containerfile hash>); later runs reuse both.
+# Exit: 0 = all shaders compile, 1 = fxc errors, 2 = setup problem (no cargo, download, SHA, wineboot).
+# Needs jq, curl, unzip, tar, flock, unshare and the x86_64-pc-windows-msvc Rust target. First run downloads ~160 MB
+# (fxc) + ~75 MB (Wine) and prepares a Wine prefix (~30 s); later runs reuse all three.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -22,7 +22,7 @@ verdict() { echo "check-fxc: $*" >&2; }
 # shellcheck source=fxc/setup.sh
 source "$root/scripts/fxc/setup.sh"
 bale_fxc_setup || { verdict "setup failed; shaders not checked"; exit 2; }
-rustup target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-msvc ||
+grep -qx x86_64-pc-windows-msvc < <(rustup target list --installed 2>/dev/null) ||
   { verdict "x86_64-pc-windows-msvc Rust target not installed (rustup target add x86_64-pc-windows-msvc)"; exit 2; }
 
 crate=$root/native/bale-gpu
@@ -30,8 +30,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 if (( self_test )); then
   # A copy of the crate (without target/) whose subtitle shader returns pow() of a possibly negative value.
-  mkdir "$tmp/bale-gpu"
-  (cd "$crate" && git ls-files -z -co --exclude-standard) | rsync -a --from0 --files-from=- "$crate/" "$tmp/bale-gpu/"
+  # Sibling path dependencies (e.g. ../bale-gradient) come along so the copy resolves them.
+  for dep in bale-gpu bale-gradient; do
+    mkdir "$tmp/$dep"
+    (cd "$root/native/$dep" && git ls-files -z -co --exclude-standard) | rsync -a --from0 --files-from=- "$root/native/$dep/" "$tmp/$dep/"
+  done
   probe=$tmp/bale-gpu/shaders/sub_ps.hlsl
   sed -i 's/return input\.color \* coverage;/return pow(input.color * (coverage * 2.0 - 1.0), 2.4);/' "$probe"
   grep -q 'return pow(' "$probe" || { verdict "self-test could not plant its probe in shaders/sub_ps.hlsl"; exit 2; }
