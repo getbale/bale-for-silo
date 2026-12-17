@@ -359,19 +359,6 @@
     </Setter>
   </Style>
 
-  <!-- The icon tab's content owns its geometry and focus animation (B.4, TM-1). -->
-  <Style x:Key="SkylineIconTabStyle" TargetType="ToggleButton">
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="ToggleButton">
-          <ContentPresenter Content="{TemplateBinding Content}" Background="Transparent"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-
   <!-- B.4 v2 pill chrome. Inside cursor is independent of the background and does not take layout space. -->
   <ControlTemplate x:Key="SkylineLayoutV2PillTemplate" TargetType="ButtonBase">
     <Grid>
@@ -395,44 +382,6 @@
               CornerRadius="{TemplateBinding CornerRadius}" Visibility="Collapsed" IsHitTestVisible="False" />
     </Grid>
   </ControlTemplate>
-
-  <!-- TvTopMenuBar.kt: the avatar keeps its 18% white fill; only its ring changes on focus. -->
-  <Style x:Key="SkylineAvatarStyle" TargetType="Button">
-    <Setter Property="Width" Value="28" />
-    <Setter Property="Height" Value="28" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Grid>
-            <Ellipse Fill="#2EFFFFFF" />
-            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
-                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
-            <Ellipse x:Name="Ring" Stroke="#2EFFFFFF" StrokeThickness="1" IsHitTestVisible="False" />
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" />
-                <VisualState x:Name="PointerOver" />
-                <VisualState x:Name="Pressed" />
-                <VisualState x:Name="Disabled" />
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="Ring.Stroke" Value="{StaticResource SkylinePrimary}" />
-                    <Setter Target="Ring.StrokeThickness" Value="2" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="PointerFocused" />
-                <VisualState x:Name="Unfocused" />
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
 
   <!-- Buttons on full screens (sign-in): resting white @ 8% with a hairline, inverts on focus. -->
   <Style x:Key="SkylineButtonStyle" TargetType="Button" BasedOn="{StaticResource SkylineCapsuleStyle}">
@@ -2589,67 +2538,10 @@
       </Setter.Value>
     </Setter>
   </Style>
-  <!-- components/TvCascadeSelector.kt: 15/9dp Material row icons and 7/6dp content gaps. -->
-  <Style x:Key="SkylineLibrarySectionContentStyle" TargetType="StackPanel">
-    <Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="7" />
-  </Style>
-  <Style x:Key="SkylineLibraryFlyoutContentStyle" TargetType="StackPanel" BasedOn="{StaticResource SkylineLibrarySectionContentStyle}">
-    <Setter Property="Spacing" Value="6" />
-  </Style>
-  <Style x:Key="SkylineLibrarySectionIconStyle" TargetType="Viewbox">
-    <Setter Property="Width" Value="15" /><Setter Property="Height" Value="15" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineLibraryFlyoutIconStyle" TargetType="Viewbox" BasedOn="{StaticResource SkylineLibrarySectionIconStyle}">
-    <Setter Property="Width" Value="9" /><Setter Property="Height" Value="9" />
-  </Style>
-  <Style x:Key="SkylineLibrarySectionGlyphStyle" TargetType="Path">
-    <Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="Fill" Value="{StaticResource SkylinePrimary}" />
-  </Style>
-  <!-- TvCascadeSelector.kt: 230/150dp columns, 14sp rows and headers, 7/6dp row corners. -->
-  <Style x:Key="SkylineLibrarySectionRowStyle" TargetType="Button" BasedOn="{StaticResource SkylineLibraryBrowseRowStyle}">
-    <Setter Property="Padding" Value="9,8" /><Setter Property="CornerRadius" Value="7" />
-  </Style>
-  <Style x:Key="SkylineLibraryFlyoutRowStyle" TargetType="Button" BasedOn="{StaticResource SkylineLibrarySectionRowStyle}">
-    <Setter Property="Padding" Value="8,6.5" /><Setter Property="CornerRadius" Value="6" />
-  </Style>
-  <Style x:Key="SkylineLibraryTypeIconStyle" TargetType="FontIcon">
-    <Setter Property="FontSize" Value="11" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
   <!-- TVSkylinePanelHeader (TVTopMenuBar.swift:978-994): keep the 14 pt (7 epx) cascade header size. -->
   <Style x:Key="SkylineLibraryCascadeHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineEyebrowStyle}">
     <Setter Property="FontSize" Value="{StaticResource SkylineSmallEyebrowSize}" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="Margin" Value="8,4,8,5" />
-  </Style>
-  <!-- TVTopMenuBar.swift:1251-1257: 20 pt symbol in a 30 pt column, with a 14 pt gap. -->
-  <Style x:Key="SkylineForYouIconStyle" TargetType="Viewbox">
-    <Setter Property="Width" Value="10" /><Setter Property="Height" Value="10" />
-    <Setter Property="Margin" Value="2.5,0" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineForYouPanelStyle" TargetType="controls:SkylinePanel" BasedOn="{StaticResource SkylinePanelChromeStyle}">
-    <Setter Property="Width" Value="230" /><Setter Property="Padding" Value="7" />
-  </Style>
-  <Style x:Key="SkylineForYouRowStyle" TargetType="Button" BasedOn="{StaticResource SkylineLibrarySectionRowStyle}">
-    <Setter Property="Margin" Value="0,2" /><Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="#E6EDEDED" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Border x:Name="Surface" CornerRadius="{TemplateBinding CornerRadius}" Background="Transparent" Padding="{TemplateBinding Padding}">
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Unfocused" /><VisualState x:Name="PointerFocused" />
-                <VisualState x:Name="Focused"><VisualState.Setters>
-                  <Setter Target="Surface.Background" Value="{StaticResource SkylinePrimary}" />
-                  <Setter Target="Content.Foreground" Value="{StaticResource SkylineBackground}" />
-                </VisualState.Setters></VisualState>
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-            <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" FontFamily="{TemplateBinding FontFamily}"
-                              FontWeight="{TemplateBinding FontWeight}" Foreground="{TemplateBinding Foreground}" HorizontalContentAlignment="Stretch" />
-          </Border>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
   </Style>
   <!-- TvMainShell.kt / TvServerOfflinePill: labelLarge (18/22sp), 22x10dp padding, 1.02 focus scale. -->
   <Style x:Key="SkylineOfflinePillTextStyle" TargetType="TextBlock">
