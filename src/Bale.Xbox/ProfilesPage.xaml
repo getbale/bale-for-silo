@@ -5,19 +5,13 @@
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}">
 
-  <!-- ui-pages.md B.2 item 10. Sizes, colors and gaps come from the layout tokens (ProfilesPage.LayoutV2.cs). -->
+  <!-- ui-pages.md B.2 item 10. Rust (native/bale-ui) draws Who's watching and Manage profiles in Host and moves its own
+       focus; Host speaks for it. A failed open shows the error state over Root (RustPageFailure). -->
   <Grid x:Name="Root">
-    <Button x:Name="ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
     <controls:BackBar x:Name="TopBar" />
-    <Grid x:Name="PickerPanel" PreviewKeyDown="OnPickerPreviewKeyDown">
-      <!-- The household primary's Manage profiles, never account-role gated. -->
-      <controls:FlowRow x:Name="PickerActions" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-        <Button x:Name="ManageButton" Content="Manage profiles" Click="OnManageClick" GotFocus="OnPickerActionFocus" Visibility="Collapsed" />
-        <Button x:Name="ChangeAccountButton" Content="Change account" Click="OnChangeAccountClick" GotFocus="OnPickerActionFocus" />
-        <Button x:Name="SignOutButton" Content="Sign out" Click="OnSignOutClick" GotFocus="OnPickerActionFocus" />
-        <Button x:Name="DoneButton" Content="Done" Click="OnDoneClick" GotFocus="OnPickerActionFocus" Visibility="Collapsed" />
-      </controls:FlowRow>
-    </Grid>
+    <controls:RustGridHost x:Name="Host" Visibility="Collapsed"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
 
     <!-- First-load loading/error replace the picker, including its buttons. -->
     <controls:AppStartScreen x:Name="StartScreen" />

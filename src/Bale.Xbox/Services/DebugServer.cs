@@ -155,8 +155,7 @@ namespace Bale.Xbox.Services;
 ///   POST /rust-profile-editor?mode=on|off  New/Edit profile and Choose a picture drawn by native/bale-ui (the page keeps its logic, name box, picture, panels and dialogs); kept across starts, off by default
 ///   GET  /rust-signin     the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-signin?mode=on|off  the sign-in server page drawn by native/bale-ui (MainPage keeps its logic and text boxes); kept across starts, off by default
-///   GET  /rust-profiles   the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-profiles?mode=on|off  Who's watching drawn by native/bale-ui (ProfilesPage keeps its logic, PIN pad and dialogs); kept across starts, off by default
+///   GET  /rust-profiles   bale_ui's measurements (JSON), app memory and handles (Who's watching is drawn by native/bale-ui; no switch)
 ///   GET  /rust-settings   the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-settings?mode=on|off  SettingsPage's title, categories and rows drawn by native/bale-ui (the page keeps its logic and panels); kept across starts, off by default
 ///   GET  /rust-ui-trueline  the open Rust landing, grid, Detail or person page at rest as Trueline screen JSON (epx; 409 with a reason otherwise)
@@ -784,12 +783,6 @@ internal sealed partial class DebugServer
 
             case ("GET", "/rust-profiles"):
                 if (query.Count != 0) return ("400 Bad Request", RustProfilesUsage);
-                return await RustProfilesStatsAsync();
-
-            case ("POST", "/rust-profiles"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", RustProfilesUsage);
-                RustProfilesSwitch.Enabled = query["mode"] == "on";
                 return await RustProfilesStatsAsync();
 
             case ("GET", "/rust-settings"):

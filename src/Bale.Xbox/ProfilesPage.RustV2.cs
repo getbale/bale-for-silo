@@ -8,116 +8,138 @@ using Windows.ApplicationModel;
 using Windows.Graphics.Display;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
+using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-profiles` (RustProfilesSwitch): native/bale-ui draws Who's watching and Manage profiles (the
-/// title, the account line, the pictures with their names, the inline error and the buttons) in a host over the
-/// picker; the XAML picker stays built, invisible, and keeps every action. The full-screen error uses the shared Rust
-/// error state. The loading screen, PIN pad host and dialog hosts live above the picker.
+/// Who's watching and Manage profiles (ui-pages.md B.2 item 10), drawn by native/bale-ui in Host: the title, the account
+/// line, the pictures with their names, the inline error and the buttons. This page keeps the state, the actions and
+/// focus memory; Rust moves focus inside the page. A failed open shows the error state (RustPageFailure, behavior-spec
+/// ST-6). The loading screen, the full-screen error (the shared Rust error state), the PIN pad and the dialogs live
+/// above Host.
 /// </summary>
 public sealed partial class ProfilesPage
 {
-    private RustGridHost? _rustHost;
+    /// <summary>The picker's buttons, in their order on screen.</summary>
+    private enum PickerAction { Manage, ChangeAccount, SignOut, Done }
+
+    private RustPageFailure _failure = null!;
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
     // The pictures' files by key: the tint pictures from the package, the avatars from their address.
     private readonly Dictionary<string, Uri?> _rustPictures = [];
     private CancellationTokenSource? _rustLife;
+    private bool _rustEventsAttached;
+
+    private List<ProfileView> _views = [];
+    private PickerAction[] _actions = [PickerAction.ChangeAccount, PickerAction.SignOut];
+    private string? _accountName;
+    private string _inlineError = string.Empty;
+    private bool _inlineErrorShown;
+    // The picker shows (not the first load or its full-screen error).
+    private bool _pickerShown;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    private bool RustOpen => _rust is not null;
+    private void InitRust()
+    {
+        _failure = new RustPageFailure(Root, Host, () =>
+        {
+            SyncRust();
+            RestoreFocus();
+        });
+        Host.Title = "Who's watching?";
+        Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+        Host.KeyDown += OnRustKey;
+        Host.KeyUp += (_, e) =>
+        {
+            if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
+        };
+        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+    }
 
-    /// <summary>Opens or closes the Rust page as the switch and the picker are now, then sends the page.</summary>
+    /// <summary>Manage first (the household primary's, never account-role gated); managing shows only Done.</summary>
+    private static PickerAction[] PickerActions(bool canManage, bool managing) =>
+        managing ? [PickerAction.Done]
+        : canManage ? [PickerAction.Manage, PickerAction.ChangeAccount, PickerAction.SignOut]
+        : [PickerAction.ChangeAccount, PickerAction.SignOut];
+
+    private static (string Label, string Icon) Describe(PickerAction action) => action switch
+    {
+        PickerAction.Manage => ("Manage profiles", "pencil"),
+        PickerAction.ChangeAccount => ("Change account", "arrow-left-right"),
+        PickerAction.SignOut => ("Sign out", "log-out"),
+        _ => ("Done", "check"),
+    };
+
+    private void ShowHeading(bool managing)
+    {
+        TopBar.ShowBack = managing;
+        SyncRust();
+    }
+
+    /// <summary>Opens or closes the Rust page as the picker is now, then sends the page.</summary>
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!RustProfilesSwitch.Enabled || !_active || PickerPanel.Visibility != Visibility.Visible)
+        if (!_active || !_pickerShown)
         {
             CloseRust();
+            _failure.Hide();
             return;
         }
+        if (_failure.IsShown) return;
         if (_rust is null)
         {
-            if (_rustHost is null)
-            {
-                _rustHost = new RustGridHost
-                {
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    IsTabStop = true,
-                    UseSystemFocusVisuals = false,
-                    XYFocusKeyboardNavigation = Windows.UI.Xaml.Input.XYFocusKeyboardNavigationMode.Disabled,
-                    Title = "Who's watching?",
-                };
-                _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
-                _rustHost.KeyDown += OnRustKey;
-                _rustHost.KeyUp += (_, e) =>
-                {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
-                };
-                _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
-                _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
-                // Over the picker, under the loading screen, the error screen, the PIN pad and the dialogs.
-                Root.Children.Insert(Root.Children.IndexOf(PickerPanel) + 1, _rustHost);
-            }
-            _rustHost.Visibility = Visibility.Visible;
+            Host.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = RustUi.OpenProfiles(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
-                PixelScale, OnRustEvent);
+            var container = _rustContainer;
+            _rust = RustPageFailure.Open(() => RustUi.OpenProfiles(compositor, container, (float)Root.ActualWidth,
+                (float)Root.ActualHeight, PixelScale, OnRustEvent));
             if (_rust is null)
             {
                 CloseRust();
+                _failure.Show();
                 return;
             }
             _rustLife = new CancellationTokenSource();
-            ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
-            PickerPanel.Opacity = 0;
-            PickerPanel.IsHitTestVisible = false;
-            _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            ElementCompositionPreview.SetElementChildVisual(Host, _rustContainer);
+            _rust.SetFocused(Host.FocusState != FocusState.Unfocused);
             Application.Current.Suspending += OnRustSuspending;
             Application.Current.Resuming += OnRustResuming;
+            _rustEventsAttached = true;
         }
         SendRust();
     }
 
     private void CloseRust()
     {
-        if (_rustHost is null) return;
         _rustLife?.Cancel();
         _rustLife = null;
-        Application.Current.Suspending -= OnRustSuspending;
-        Application.Current.Resuming -= OnRustResuming;
-        ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
+        if (_rustEventsAttached)
+        {
+            Application.Current.Suspending -= OnRustSuspending;
+            Application.Current.Resuming -= OnRustResuming;
+            _rustEventsAttached = false;
+        }
+        ElementCompositionPreview.SetElementChildVisual(Host, null);
         _rust?.Dispose();
         _rust = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
-        _rustHost.Clear();
-        _rustHost.Visibility = Visibility.Collapsed;
-        PickerPanel.Opacity = 1;
-        PickerPanel.IsHitTestVisible = true;
+        Host.Clear();
+        Host.Visibility = Visibility.Collapsed;
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 
     private void OnRustResuming(object? sender, object e) => _rust?.Resume();
 
-    private static string Icon(Button button) =>
-        button.Name switch
-        {
-            nameof(ManageButton) => "pencil",
-            nameof(ChangeAccountButton) => "arrow-left-right",
-            nameof(SignOutButton) => "log-out",
-            _ => "check",
-        };
-
-    /// <summary>The page as the XAML picker has it now: its heading, tiles, inline error and visible buttons.</summary>
+    /// <summary>The page now: its heading, tiles, inline error and buttons.</summary>
     private void SendRust()
     {
         if (_rust is not { } rust) return;
@@ -126,14 +148,14 @@ public sealed partial class ProfilesPage
         using (var json = new Utf8JsonWriter(stream))
         {
             json.WriteStartObject();
-            json.WriteString("title", _title.Text);
-            json.WriteString("subtitle", _subtitle.Text);
+            json.WriteString("title", managing ? "Manage profiles" : "Who's watching?");
+            json.WriteString("subtitle", managing ? "Choose a profile to change it."
+                : string.IsNullOrEmpty(_accountName) ? string.Empty : $"Signed in as {_accountName}");
             json.WriteBoolean("subtitle_secondary", managing);
-            json.WriteString("error", _inlineError.Visibility == Visibility.Visible ? _inlineError.Text : string.Empty);
+            json.WriteString("error", _inlineErrorShown ? _inlineError : string.Empty);
             json.WriteStartArray("tiles");
-            foreach (var tile in _tiles)
+            foreach (var view in _views)
             {
-                var view = tile.View;
                 json.WriteStartObject();
                 json.WriteString("name", view.Name);
                 json.WriteString("initial", view.Initial);
@@ -157,12 +179,12 @@ public sealed partial class ProfilesPage
             }
             json.WriteEndArray();
             json.WriteStartArray("buttons");
-            foreach (var button in Actions())
+            foreach (var action in _actions)
             {
+                var (label, icon) = Describe(action);
                 json.WriteStartObject();
-                // PillButton.Labelled moved the label into its own text block; the button's name keeps it.
-                json.WriteString("label", Windows.UI.Xaml.Automation.AutomationProperties.GetName(button));
-                json.WriteString("icon", Icon(button));
+                json.WriteString("label", label);
+                json.WriteString("icon", icon);
                 json.WriteEndObject();
             }
             json.WriteEndArray();
@@ -171,24 +193,22 @@ public sealed partial class ProfilesPage
         rust.SetProfiles(Encoding.UTF8.GetString(stream.ToArray()));
     }
 
-    /// <summary>RestoreFocus's way while the Rust page is open: focus on the remembered tile or button, in Rust.</summary>
-    private bool FocusRust()
+    /// <summary>Focus on the remembered tile or button, in Rust.</summary>
+    private void FocusRust()
     {
-        if (_rust is not { } rust || _rustHost is not { } host) return false;
-        if (_focusInUtilities || _tiles.Count == 0)
+        if (_rust is not { } rust) return;
+        if (_focusInUtilities || _views.Count == 0)
         {
-            var actions = Actions();
-            var index = _lastAction is Button last ? Array.IndexOf(actions, last) : -1;
-            // The last profile goes along: Up from the buttons returns to it, as on the XAML picker.
-            rust.FocusProfiles(_tiles.Count == 0 ? -1 : Math.Clamp(_lastProfileIndex, 0, _tiles.Count - 1), Math.Max(0, index));
+            var index = _lastAction is { } last ? Array.IndexOf(_actions, last) : -1;
+            // The last profile goes along: Up from the buttons returns to it.
+            rust.FocusProfiles(_views.Count == 0 ? -1 : Math.Clamp(_lastProfileIndex, 0, _views.Count - 1), Math.Max(0, index));
         }
-        else rust.FocusProfiles(Math.Clamp(_lastProfileIndex, 0, _tiles.Count - 1), -1);
+        else rust.FocusProfiles(Math.Clamp(_lastProfileIndex, 0, _views.Count - 1), -1);
         FocusRetry.Until(this, () => !_active || PinPrompt.IsOpen || SignOutPrompt.IsOpen || RememberPrompt.IsOpen
-            || LeavePromptHost.IsOpen || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
-        return true;
+            || LeavePromptHost.IsOpen || _rust is null || (Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused));
     }
 
-    private void OnRustKey(object sender, Windows.UI.Xaml.Input.KeyRoutedEventArgs e)
+    private void OnRustKey(object sender, KeyRoutedEventArgs e)
     {
         switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
@@ -196,17 +216,16 @@ public sealed partial class ProfilesPage
                 e.Handled = true;
                 break;
             case RustUi.KeyReply.LeaveUp:
-                BackBar.FocusFrom(_rustHost!);
+                BackBar.FocusFrom(Host);
                 e.Handled = true;
                 break;
-            // LeaveBack: the page's own Back (OnBack) takes the key, as on the XAML picker.
+            // LeaveBack: the page's own Back (OnBack) takes the key.
         }
     }
 
     private void OnRustEvent(RustUi.ProfilesEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is not { } rust) return;
-        var actions = Actions();
         switch (kind)
         {
             case RustUi.ProfilesEventKind.WantPictures:
@@ -215,33 +234,36 @@ public sealed partial class ProfilesPage
                         _ = DeliverPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
                 break;
             case RustUi.ProfilesEventKind.Focus:
-                if (first >= 0 && first < _tiles.Count)
+                if (first >= 0 && first < _views.Count)
                 {
                     _lastProfileIndex = first;
                     _focusInUtilities = false;
                 }
-                else if (second >= 0 && second < actions.Length)
+                else if (second >= 0 && second < _actions.Length)
                 {
                     _focusInUtilities = true;
-                    _lastAction = actions[second];
+                    _lastAction = _actions[second];
                 }
-                _rustHost?.FocusChanged(-1, text);
+                Host.FocusChanged(-1, text);
                 break;
             case RustUi.ProfilesEventKind.Chosen:
                 if (PinPrompt.IsOpen || SignOutPrompt.IsOpen || RememberPrompt.IsOpen || LeavePromptHost.IsOpen) return;
-                if (first >= 0 && first < _tiles.Count)
+                if (first >= 0 && first < _views.Count)
                 {
                     _lastProfileIndex = first;
-                    OnProfileClick(_tiles[first].View);
+                    OnProfileClick(_views[first]);
                 }
-                else if (second >= 0 && second < actions.Length)
+                else if (second >= 0 && second < _actions.Length)
                 {
-                    var button = actions[second];
-                    _lastAction = button;
-                    if (button == ManageButton) OnManageClick(button, new RoutedEventArgs());
-                    else if (button == ChangeAccountButton) OnChangeAccountClick(button, new RoutedEventArgs());
-                    else if (button == SignOutButton) OnSignOutClick(button, new RoutedEventArgs());
-                    else if (button == DoneButton) OnDoneClick(button, new RoutedEventArgs());
+                    var action = _actions[second];
+                    _lastAction = action;
+                    switch (action)
+                    {
+                        case PickerAction.Manage: OnManageClick(); break;
+                        case PickerAction.ChangeAccount: OnChangeAccountClick(); break;
+                        case PickerAction.SignOut: OnSignOutClick(); break;
+                        default: OnDoneClick(); break;
+                    }
                 }
                 break;
         }

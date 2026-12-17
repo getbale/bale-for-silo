@@ -156,12 +156,12 @@ internal sealed partial class DebugServer
         return (status, "rust-signin: " + (RustSignInSwitch.Enabled ? "on" : "off") + "\n" + body);
     }
 
-    private const string RustProfilesUsage = "usage: GET /rust-profiles or POST /rust-profiles?mode={on|off}\n";
+    private const string RustProfilesUsage = "usage: GET /rust-profiles\n";
 
     private static async Task<(string Status, string Body)> RustProfilesStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-profiles: " + (RustProfilesSwitch.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-profiles: Who's watching and Manage profiles are drawn by native/bale-ui (no switch)\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustSettingsStatsAsync()

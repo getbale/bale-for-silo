@@ -6,10 +6,6 @@ namespace Bale.Core.Tests;
 /// render check. The numbers are ProfilesLayoutTests'.</summary>
 public sealed class ProfilePickerLayoutTests
 {
-    private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-    private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static XElement Named(XDocument document, string name) => document.Descendants()
-        .Single(element => (string?)element.Attribute(Xaml + "Name") == name);
     private static XDocument Picker => XDocument.Load(Path.Combine(AppContext.BaseDirectory, "ProfilesPage.xaml"));
     private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
     private static string Method(string source, string signature)
@@ -22,14 +18,11 @@ public sealed class ProfilePickerLayoutTests
     [Fact]
     public void ManagePrecedesTheOtherButtonsAndReusesThePickerPinPrompt()
     {
-        var picker = Picker;
-        var actions = Named(picker, "PickerActions").Elements(Ui + "Button");
-        Assert.Equal(["ManageButton", "ChangeAccountButton", "SignOutButton", "DoneButton"], actions.Select(button => (string?)button.Attribute(Xaml + "Name")));
-        Assert.Equal("Collapsed", (string?)Named(picker, "ManageButton").Attribute("Visibility"));
-        Assert.Equal("Collapsed", (string?)Named(picker, "DoneButton").Attribute("Visibility"));
-        Assert.Single(picker.Descendants(), element => element.Name.LocalName == "ProfilePinDialog");
-        // Translated buttons wrap instead of being cut off.
-        Assert.Equal("FlowRow", Named(picker, "PickerActions").Name.LocalName);
+        var actions = Method(Source("ProfilesPage.RustV2.cs"), "private static PickerAction[] PickerActions(");
+        Assert.Contains("managing ? [PickerAction.Done]", actions);
+        Assert.Contains("canManage ? [PickerAction.Manage, PickerAction.ChangeAccount, PickerAction.SignOut]", actions);
+        Assert.Contains(": [PickerAction.ChangeAccount, PickerAction.SignOut];", actions);
+        Assert.Single(Picker.Descendants(), element => element.Name.LocalName == "ProfilePinDialog");
     }
 
     [Fact]
@@ -37,10 +30,8 @@ public sealed class ProfilePickerLayoutTests
     {
         var rebuild = Method(Source("ProfilesPage.Management.cs"), "private void RebuildProfiles(");
         Assert.Contains("if (canManage && !managing && CanAddProfile) views.Add(", rebuild);
-        Assert.Contains("ManageButton.Visibility = canManage && !managing ?", rebuild);
-        Assert.Contains("ChangeAccountButton.Visibility = SignOutButton.Visibility = managing ?", rebuild);
-        Assert.Contains("DoneButton.Visibility = managing ?", rebuild);
-        Assert.Contains("TopBar.ShowBack = managing;", Method(Source("ProfilesPage.LayoutV2.cs"), "private void ShowHeading("));
+        Assert.Contains("_actions = PickerActions(canManage, managing);", rebuild);
+        Assert.Contains("TopBar.ShowBack = managing;", Method(Source("ProfilesPage.RustV2.cs"), "private void ShowHeading("));
     }
 
     [Fact]
@@ -63,20 +54,13 @@ public sealed class ProfilePickerLayoutTests
     public void ThePickerStaysUpBehindThePinPad()
     {
         var page = Source("ProfilesPage.xaml.cs");
-        Assert.DoesNotContain("PickerPanel", Method(page, "private void OpenPin("));
-        Assert.DoesNotContain("PickerPanel", Method(page, "private void ClosePin("));
+        Assert.DoesNotContain("_pickerShown", Method(page, "private void OpenPin("));
+        Assert.DoesNotContain("_pickerShown", Method(page, "private void ClosePin("));
         var pad = Source(Path.Combine("Controls", "ProfilePinDialog.xaml.cs"));
         Assert.Contains("FocusRetry.Until(this, () => !IsOpen || _five.Focus(FocusState.Programmatic));", pad);
         Assert.Contains("if (digit == 5) _five = key;", pad);
         // The keyboard's Backspace deletes a digit; it never cancels.
         var keys = Method(pad, "private void OnPinPreviewKeyDown(");
         Assert.True(keys.IndexOf("DeleteDigit();", StringComparison.Ordinal) > keys.IndexOf("args.Key == VirtualKey.Back", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void NothingOnThePickerScales()
-    {
-        Assert.DoesNotContain("Scale", Source("ProfilesPage.LayoutV2.cs"));
-        Assert.DoesNotContain("Scale", Source("ProfilesPage.xaml.cs"));
     }
 }

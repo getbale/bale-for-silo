@@ -37,8 +37,10 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     {
         InitializeComponent();
         LayoutV2.CentreError(FullScreenErrorPanel, FullScreenErrorText, RetryButton);
-        BuildLayout();
+        TopBar.Attach(this, tagline: "a client for Silo");
+        TopBar.ShowBack = false;
         AccentGradient.Attach(Root);
+        InitRust();
         NavigationCacheMode = NavigationCacheMode.Required;
         _reverify = new(PinPrompt, ViewFor);
         RetryButton.PreviewKeyDown += OnRetryPreviewKeyDown;
@@ -76,7 +78,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         if (!ReferenceEquals(_household?.Repository, household.Repository))
         {
             _profiles = [];
-            ClearTiles();
+            _views = [];
             _gate = new(household.Repository.Management);
             _lastProfileIndex = 0;
             _focusInUtilities = false;
@@ -106,6 +108,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         _rustError?.Dispose();
         _active = false;
         CloseRust();
+        _failure.Hide();
         _loading?.Cancel();
         _pinVerification?.Cancel();
         _reverify.Deactivate();
@@ -128,7 +131,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         {
             ClosePin();
         }
-        else if (CanUsePicker && PickerPanel.Visibility == Visibility.Visible && _gate?.IsManaging == true)
+        else if (CanUsePicker && _pickerShown && _gate?.IsManaging == true)
         {
             FinishManaging(); // Back does the same as Done.
         }
@@ -222,10 +225,10 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
 
     private void SetLoadState(bool isLoading, string? error = null)
     {
-        var state = new ProfilePickerState(isLoading, _tiles.Count, error);
-        PickerPanel.Visibility = state.ShowPicker ? Visibility.Visible : Visibility.Collapsed;
+        var state = new ProfilePickerState(isLoading, _views.Count, error);
+        _pickerShown = state.ShowPicker;
         StartScreen.Visibility = state.ShowLoading ? Visibility.Visible : Visibility.Collapsed;
-        FullScreenErrorText.Text = _inlineError.Text = error ?? string.Empty;
+        FullScreenErrorText.Text = _inlineError = error ?? string.Empty;
         if (!state.ShowFullScreenError)
         {
             if (_rustError?.Drawing == true && RetryButton.FocusState != FocusState.Unfocused)
@@ -233,9 +236,9 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
             _rustError?.Dispose();
         }
         FullScreenErrorPanel.Visibility = state.ShowFullScreenError ? Visibility.Visible : Visibility.Collapsed;
-        if (state.ShowFullScreenError && RustProfilesSwitch.Enabled)
+        if (state.ShowFullScreenError)
             (_rustError ??= new RustSurface(FullScreenErrorPanel, error: (FullScreenErrorText, RetryButton))).Show();
-        _inlineError.Visibility = state.ShowInlineError ? Visibility.Visible : Visibility.Collapsed;
+        _inlineErrorShown = state.ShowInlineError;
         SyncRust();
     }
 
@@ -402,7 +405,7 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
         Frame.BackStack.Clear();
     }
 
-    private void OnSignOutClick(object sender, RoutedEventArgs e)
+    private void OnSignOutClick()
     {
         if (IsProfilePreview) { ShowError("Profile preview; signed-in session unchanged."); return; }
         if (CanUsePicker) SignOutPrompt.Show();
@@ -413,18 +416,13 @@ public sealed partial class ProfilesPage : Page, IBackHandler, IRestoresFocus, I
     private void RestoreSignOutFocus()
     {
         // TvProfileSelectionScreen.kt keeps the utility row mounted behind the dialog.
-        if (RustOpen)
-        {
-            _focusInUtilities = true;
-            _lastAction = SignOutButton;
-            RestoreFocus();
-            return;
-        }
-        FocusRetry.Until(SignOutButton, () => !_active || _leaving || SignOutPrompt.IsOpen
-            || PickerPanel.Visibility != Visibility.Visible || SignOutButton.Focus(FocusState.Programmatic));
+        if (_leaving) return;
+        _focusInUtilities = true;
+        _lastAction = PickerAction.SignOut;
+        RestoreFocus();
     }
 
-    private void OnChangeAccountClick(object sender, RoutedEventArgs e)
+    private void OnChangeAccountClick()
     {
         if (IsProfilePreview) { ShowError("Profile preview; signed-in server unchanged."); return; }
         if (CanUsePicker) Frame.Navigate(typeof(ChangeAccountPage));
