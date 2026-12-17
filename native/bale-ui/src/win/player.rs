@@ -313,9 +313,39 @@ impl PlayerView {
     pub fn set_overlay(&mut self, parts: Vec<Vec<Piece>>) -> Result<()> {
         let scale = self.scale();
         for (part, pieces) in self.overlay.iter_mut().zip(parts) {
-            part.set(&self.gfx, pieces, scale)?;
+            Self::set_overlay_part(&self.gfx, &self.ui, part, pieces, scale)?;
         }
         Ok(())
+    }
+
+    fn set_overlay_part(
+        gfx: &Graphics,
+        ui: &UiThread,
+        part: &mut OverlayPart,
+        pieces: Vec<Piece>,
+        scale: f32,
+    ) -> Result<()> {
+        if pieces
+            .iter()
+            .any(|piece| matches!(piece, Piece::Picture { .. }))
+        {
+            let notify = ui.clone();
+            part.enable_pictures(move || {
+                notify.post_idle(|| {
+                    with("overlay pictures", |view| {
+                        for part in &mut view.overlay {
+                            part.show_pictures(&view.gfx)?;
+                        }
+                        Ok(())
+                    });
+                });
+            })?;
+        }
+        part.set(gfx, pieces, scale)
+    }
+
+    pub fn up_next_still_loaded(&self) -> bool {
+        self.overlay.iter().any(OverlayPart::picture_loaded)
     }
 
     pub fn overlay_shown(&self) -> bool {
@@ -648,7 +678,7 @@ impl PlayerView {
             let scale = self.scale();
             for part in &mut self.overlay {
                 let pieces = part.reset()?;
-                part.set(&self.gfx, pieces, scale)?;
+                Self::set_overlay_part(&self.gfx, &self.ui, part, pieces, scale)?;
             }
             self.redraw()?;
         }
@@ -679,11 +709,14 @@ impl PlayerView {
         self.root.Children()?.RemoveAll()?;
         self.live = None;
         self.gfx.recreate_device()?;
+        for part in &mut self.overlay {
+            part.clear_picture();
+        }
         // The overlay is drawn again as it was, on the new device.
         let scale = self.scale();
         for part in &mut self.overlay {
             let pieces = part.reset()?;
-            part.set(&self.gfx, pieces, scale)?;
+            Self::set_overlay_part(&self.gfx, &self.ui, part, pieces, scale)?;
         }
         // The shelf's pictures were on the old device: it starts again with plain tiles.
         if let Some(mut view) = self.shelf.take() {

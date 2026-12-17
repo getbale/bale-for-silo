@@ -14,13 +14,13 @@ namespace Bale.Xbox;
 /// The debug switch `rust-player`, second part: native/bale-ui draws the skip pill, the buffering pill and the Up Next
 /// card in the controls' host. The XAML elements stay laid out, invisible, and keep focus, keys and actions; each tick
 /// (and each focus change on them) reads their places, colours and text into pieces, sent only when they changed.
-/// The Up Next still stays a XAML Image over the drawn card.
 /// Countdown fills run as one composition animation each: a fill is sent again only when its timer starts, freezes or
 /// resumes (the skip pill's grows over IntroSkipPrompt.PromptMs, the buffering pill's shrinks over the controller's
 /// 15 s; both freeze while paused, as in XAML), never per tick.
 /// </summary>
 public sealed partial class PlayerPage
 {
+    private readonly RustAvatarPicture _rustUpNextStill = new();
     private string? _rustOverlaySent;
     private bool _rustOverlayShown;
     private bool _rustOverlayHooked;
@@ -42,6 +42,10 @@ public sealed partial class PlayerPage
         }
         if (!EnsureRustPlayer() || _rustControls is not { } rust || _rustControlsHost is not { } host) return;
         HookRustOverlayFocus();
+        _rustUpNextStill.Show(UpNextVisible ? _nextEpisode?.StillUrl : null, RefreshRustStill);
+        _rustOverlayShown = true;
+        host.Visibility = Visibility.Visible;
+        SetXamlOverlayShown(false);
         var parts = new[]
         {
             SkipPillVisible ? SkipPieces(host) : null,
@@ -51,16 +55,19 @@ public sealed partial class PlayerPage
         if (!SkipPillVisible) _skipFill = null;
         if (!BufferingPillVisible) _bufferingFill = null;
         var json = OverlayJson(parts);
-        _rustOverlayShown = true;
-        host.Visibility = Visibility.Visible;
-        SetXamlOverlayShown(false);
         if (json == _rustOverlaySent) return;
         _rustOverlaySent = json;
         rust.PlayerOverlay(json);
     }
 
+    private async void RefreshRustStill()
+    {
+        await Dispatcher.RunIdleAsync(_ => UpdateRustOverlay());
+    }
+
     private void HideRustOverlay()
     {
+        _rustUpNextStill.Show(null, RefreshRustStill);
         _rustOverlayShown = false;
         _skipFill = null;
         _bufferingFill = null;
@@ -73,6 +80,7 @@ public sealed partial class PlayerPage
     /// <summary>CloseRustPlayer: the XAML overlay shows again.</summary>
     private void RustOverlayClosed()
     {
+        _rustUpNextStill.Show(null, RefreshRustStill);
         _rustOverlayShown = false;
         _rustOverlaySent = null;
         _skipFill = null;
@@ -86,7 +94,7 @@ public sealed partial class PlayerPage
         BufferingPill.Opacity = shown ? 1 : 0;
         if (UpNextCard.Child is Panel card)
             foreach (var child in card.Children)
-                if (!ReferenceEquals(child, UpNextStill.Parent)) child.Opacity = shown ? 1 : 0;
+                child.Opacity = shown ? 1 : 0;
         if (!shown && _upNextChrome is null)
         {
             _upNextChrome = (UpNextCard.Background, UpNextCard.BorderBrush);
@@ -160,9 +168,10 @@ public sealed partial class PlayerPage
         if (UpNextCard.Child is Panel card)
             foreach (var child in card.Children.OfType<FrameworkElement>())
             {
-                // The still's frame and Image stay XAML, over the drawn card.
-                if (ReferenceEquals(child, UpNextStill.Parent)) continue;
                 Snapshot(child, host, pieces, child, fills: null);
+                if (child is Border frame && ReferenceEquals(child, UpNextStill.Parent)
+                    && _rustUpNextStill.PathOnDisk is { } path && UpNextStill.ActualWidth > 0 && UpNextStill.ActualHeight > 0)
+                    pieces.Add(new PictureP(Bounds(UpNextStill, host), frame.CornerRadius.TopLeft * DrawnScale(frame, host), path));
             }
         return pieces;
     }
@@ -172,6 +181,7 @@ public sealed partial class PlayerPage
     private abstract record Piece;
     private sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
     private sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered) : Piece;
+    private sealed record PictureP(Rect Rect, double Radius, string Path) : Piece;
     private sealed record FillP(Rect Rect, double Radius, uint Color, Fill Fill) : Piece;
 
     /// <summary>
@@ -285,6 +295,12 @@ public sealed partial class PlayerPage
                     json.WriteNumber("fill", box.Fill);
                     json.WriteNumber("border", box.Border);
                     json.WriteNumber("border_width", Math.Round(box.BorderWidth, 2));
+                    break;
+                case PictureP picture:
+                    json.WriteString("kind", "picture");
+                    WriteRect(json, picture.Rect);
+                    json.WriteNumber("radius", Math.Round(picture.Radius, 2));
+                    json.WriteString("path", picture.Path);
                     break;
                 case TextP text:
                     json.WriteString("kind", "text");

@@ -6,6 +6,7 @@
 //! animation started with its duration: nothing is sent or drawn per tick, and a redraw of the part's other pieces
 //! (a focus move) keeps the running fill, only changing its colour.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use windows::UI::Composition::{
@@ -15,6 +16,7 @@ use windows_core::{HSTRING, Interface, Result};
 use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, argb, point};
+use super::pictures::{Fit, Loader};
 use super::text::{Font, Text};
 
 /// One piece of a part, in epx.
@@ -45,6 +47,11 @@ pub enum Piece {
         fits_in_xaml: bool,
     },
     Fill(Fill),
+    Picture {
+        rect: [f32; 4],
+        radius: f32,
+        path: PathBuf,
+    },
 }
 
 /// A countdown fill: from `from` to `to` (0 to 1 of the box's width) over `ms`, linear; `ms` 0 holds it at `from`.
@@ -89,9 +96,49 @@ pub struct Part {
     pieces: Vec<Piece>,
     drawn: Vec<Drawn>,
     fill: Option<LiveFill>,
+    picture: Option<OverlayPicture>,
+    loader: Option<Loader>,
+}
+
+struct OverlayPicture {
+    path: PathBuf,
+    size: (u32, u32),
+    request: u64,
+    slot: windows::UI::Composition::SpriteVisual,
+    drawn: Option<Drawn>,
 }
 
 impl Part {
+    pub fn clear_picture(&mut self) {
+        self.picture = None;
+        self.loader = None;
+    }
+
+    pub fn show_pictures(&mut self, gfx: &Graphics) -> Result<()> {
+        while let Some((id, result)) = self.loader.as_ref().and_then(Loader::take_finished) {
+            if let Some(picture) = self.picture.as_mut().filter(|p| p.request == id) {
+                match result {
+                    Ok(pixels) => {
+                        let drawn = gfx.picture(&pixels)?;
+                        picture.slot.SetBrush(&drawn.visual.Brush()?)?;
+                        picture.drawn = Some(drawn);
+                    }
+                    Err(error) => crate::log::write(&format!("overlay picture: {error}")),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn enable_pictures(&mut self, notify: impl Fn() + Send + Sync + 'static) -> Result<()> {
+        if self.loader.is_none() {
+            self.loader = Some(Loader::new(notify).map_err(|error| {
+                windows_core::Error::new(windows::Win32::Foundation::E_FAIL, error.to_string())
+            })?);
+        }
+        Ok(())
+    }
+
     pub fn new(gfx: &Graphics, parent: &ContainerVisual) -> Result<Self> {
         let container = gfx.compositor.CreateContainerVisual()?;
         parent.Children()?.InsertAtTop(&container)?;
@@ -100,6 +147,8 @@ impl Part {
             pieces: Vec::new(),
             drawn: Vec::new(),
             fill: None,
+            picture: None,
+            loader: None,
         })
     }
 
@@ -109,6 +158,12 @@ impl Part {
         self.drawn.clear();
         self.fill = None;
         Ok(std::mem::take(&mut self.pieces))
+    }
+
+    pub fn picture_loaded(&self) -> bool {
+        self.picture
+            .as_ref()
+            .is_some_and(|picture| picture.drawn.is_some())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -137,6 +192,12 @@ impl Part {
             }
             (_, Some(spec)) => self.fill = Some(start_fill(gfx, spec, scale)?),
             (_, None) => self.fill = None,
+        }
+        if !pieces
+            .iter()
+            .any(|piece| matches!(piece, Piece::Picture { .. }))
+        {
+            self.clear_picture();
         }
         for piece in &pieces {
             match piece {
@@ -228,6 +289,42 @@ impl Part {
                     drawn.place(x, px(rect[1]))?;
                     children.InsertAtTop(&drawn.visual)?;
                     self.drawn.push(drawn);
+                }
+                Piece::Picture { rect, radius, path } => {
+                    let (w, h) = (px(rect[2]), px(rect[3]));
+                    if w < 1.0 || h < 1.0 {
+                        continue;
+                    }
+                    let size = (w as u32, h as u32);
+                    let Some(loader) = &mut self.loader else {
+                        continue;
+                    };
+                    if !self
+                        .picture
+                        .as_ref()
+                        .is_some_and(|p| p.path == *path && p.size == size)
+                    {
+                        if let Some(previous) = self.picture.take() {
+                            loader.cancel(previous.request);
+                        }
+                        let slot = gfx.compositor.CreateSpriteVisual()?;
+                        slot.SetSize(Vector2 { X: w, Y: h })?;
+                        let request = loader.request(path, size, Fit::Centre, 0);
+                        self.picture = Some(OverlayPicture {
+                            path: path.clone(),
+                            size,
+                            request,
+                            slot,
+                            drawn: None,
+                        });
+                    }
+                    if let Some(picture) = &self.picture {
+                        picture
+                            .slot
+                            .SetClip(&gfx.rounded_clip(w, h, px(*radius))?)?;
+                        picture.slot.SetOffset(point(px(rect[0]), px(rect[1])))?;
+                        children.InsertAtTop(&picture.slot)?;
+                    }
                 }
                 Piece::Fill(_) => {
                     if let Some(live) = &self.fill {

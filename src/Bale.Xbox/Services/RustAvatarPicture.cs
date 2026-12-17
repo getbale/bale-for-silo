@@ -11,6 +11,8 @@ internal sealed class RustAvatarPicture
     private string? _path;
     private int _version;
 
+    internal string? PathOnDisk => _path;
+
     internal async void Show(Uri? uri, Action refresh)
     {
         if (uri == _uri) return;

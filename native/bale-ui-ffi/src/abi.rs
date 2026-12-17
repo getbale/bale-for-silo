@@ -2210,8 +2210,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Player {
-        let (menu, options, at, name, visible, memory, gpu) = player::with("stats", |view| {
-            Ok((
+        let (menu, options, at, name, visible, still_loaded, memory, gpu) =
+            player::with("stats", |view| {
+                Ok((
                 view.menu_open(),
                 view.shelf_stats().map(|shelf| {
                     json!({
@@ -2225,13 +2226,15 @@ fn page_stats(open: &Open) -> Option<Value> {
                 view.at(),
                 view.focus_name(),
                 view.is_visible(),
+                view.up_next_still_loaded(),
                 view.memory(),
                 view.gpu_memory()?,
             ))
-        })?;
+            })?;
         return Some(json!({
             "kind": "player",
             "visible": visible,
+            "up_next_still_loaded": still_loaded,
             "menu_open": menu,
             "options_open": options.is_some(),
             "options": options,
@@ -4146,6 +4149,11 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
             fill: color("fill"),
             border: color("border"),
             border_width: num("border_width"),
+        },
+        "picture" => OverlayPiece::Picture {
+            rect,
+            radius: num("radius"),
+            path: v.get("path")?.as_str()?.into(),
         },
         "text" => OverlayPiece::Text {
             rect,
