@@ -44,6 +44,8 @@ public sealed partial class RequestsPage
     /// <summary>Whether <paramref name="source"/> is the Rust page: its keys are its own, not the focus router's.</summary>
     internal bool RustOwnsFocus(DependencyObject? source) => _rust is not null && ReferenceEquals(source, _rustHost);
 
+    internal bool UsesRustLanding => _rust is { IsOpen: true };
+
     private bool RustFocused => _rust is not null && _rustHost is { FocusState: not FocusState.Unfocused };
 
     /// <summary>Opens or closes the Rust page as the switch and the page are now, then sends it.</summary>
