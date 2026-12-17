@@ -157,7 +157,10 @@ pub fn place(
     let (right, left_limit) = match *anchor {
         Anchor::Bar { control, limit } => (control[0] - m.gap_m, limit),
         // Without a top bar: up to half the content width (B.3 item 6).
-        Anchor::Corner => (m.content_right, m.content_right - (m.content_right - m.content_left) / 2.0),
+        Anchor::Corner => (
+            m.content_right,
+            m.content_right - (m.content_right - m.content_left) / 2.0,
+        ),
     };
     let room = (right - left_limit - m.chrome()).max(m.title.size);
     let title_w = title_width.ceil();
@@ -331,7 +334,10 @@ mod tests {
         assert_eq!(p.rect[1], m.content_top);
         let wide = place(&m, &Anchor::Corner, 5000.0, None, |_| 7);
         // Up to half the content width.
-        assert_eq!(wide.rect[0], m.content_right - (m.content_right - m.content_left) / 2.0);
+        assert_eq!(
+            wide.rect[0],
+            m.content_right - (m.content_right - m.content_left) / 2.0
+        );
         assert_eq!(wide.title_lines, 7);
     }
 
