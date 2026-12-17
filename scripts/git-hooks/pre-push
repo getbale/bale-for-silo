@@ -77,8 +77,10 @@ for link in native/*/target; do
   fi
 done
 
-# Same Rust lint as CI (.github/workflows/ci.yml), for every crate under native/.
-for crate in native/*/; do
+# Same Rust lint as CI (.github/workflows/ci.yml), for every crate under native/, and bale-gpu's fuzz crate (its own
+# workspace and Cargo.lock; stable toolchain, only `cargo fuzz run` needs nightly).
+fuzz_crate=native/bale-gpu/fuzz/
+for crate in native/*/ "$fuzz_crate"; do
   [[ -f "$crate/Cargo.toml" ]] || continue
   echo "pre-push: linting ${crate%/} (fmt, clippy --all-targets)..." >&2
   if ! (cd "$crate" && cargo fmt --check && cargo clippy --all-targets --locked -q -- -D warnings); then
@@ -118,7 +120,7 @@ fi
 # Licences, bans and sources run offline from Cargo.lock; advisories fetch the RustSec database. When that fetch fails
 # (no network) the cached copy is used, and with no cache the advisory check is skipped with a message.
 if cargo deny --version >/dev/null 2>&1; then
-  for crate in native/*/; do
+  for crate in native/*/ "$fuzz_crate"; do
     [[ -f "$crate/Cargo.toml" ]] || continue
     echo "pre-push: cargo deny ${crate%/}..." >&2
     if ! cargo deny --manifest-path "$crate/Cargo.toml" --config deny.toml --frozen -L error check licenses bans sources >&2; then

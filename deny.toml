@@ -44,6 +44,8 @@ exceptions = [
     { crate = "bale-ui-ffi", allow = ["AGPL-3.0-only"] },
     { crate = "bale-ui-test", allow = ["AGPL-3.0-only"] },
     { crate = "bale-gpu-fuzz", allow = ["AGPL-3.0-only"] },
+    # libFuzzer's runtime (LLVM's old NCSA licence, permissive); only the bale-gpu fuzz crate uses it, never a shipped DLL.
+    { crate = "libfuzzer-sys", allow = ["NCSA"] },
 ]
 
 [bans]

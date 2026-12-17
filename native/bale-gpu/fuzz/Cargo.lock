@@ -68,6 +68,7 @@ name = "bale-gpu"
 version = "0.1.0"
 dependencies = [
  "alac",
+ "bale-gradient",
  "claxon",
  "h264-reader",
  "lewton",
@@ -88,6 +89,10 @@ dependencies = [
  "bale-gpu",
  "libfuzzer-sys",
 ]
+
+[[package]]
+name = "bale-gradient"
+version = "0.1.0"
 
 [[package]]
 name = "bitflags"

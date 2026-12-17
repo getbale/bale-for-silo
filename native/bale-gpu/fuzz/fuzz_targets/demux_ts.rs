@@ -7,7 +7,7 @@
 //!
 //! Run from native/bale-gpu/fuzz: `cargo +nightly fuzz run demux_ts -- -rss_limit_mb=512`.
 
-#[allow(dead_code, unused_imports)]
+#[allow(unused_imports)]
 #[path = "../../src/demux_ts/mod.rs"]
 mod demux_ts;
 
@@ -63,7 +63,7 @@ fn crc32_mpeg(d: &[u8]) -> u32 {
 /// Rewrites the CRC of each section that starts and ends inside one 188-byte packet (packets
 /// counted from offset 0, whatever the stream's real packet size).
 fn fix_crcs(b: &mut [u8]) {
-    for p in b.chunks_exact_mut(188) {
+    for p in b.as_chunks_mut::<188>().0 {
         if p[0] != 0x47 || p[1] & 0x40 == 0 {
             continue;
         }
