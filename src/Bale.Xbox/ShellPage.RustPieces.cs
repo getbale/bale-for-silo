@@ -133,7 +133,7 @@ public sealed partial class ShellPage
     private (double Row, double Header, double Trailing) RustMenuMetrics()
     {
         if (_rustMenuMetrics is { } known) return known;
-        var font = (FontFamily)Application.Current.Resources["SkylineFont"];
+        var font = LayoutV2.Inter;
         var row = new TextBlock { Text = "Ag", FontFamily = font, FontSize = 12.04 };
         row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         // The header style's values set directly: a detached TextBlock doesn't resolve the style's StaticResource size,
