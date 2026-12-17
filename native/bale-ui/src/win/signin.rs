@@ -123,9 +123,10 @@ pub struct Card {
     pub text: String,
 }
 
-/// The profile editor's card: the host's picture, the name under it, a button under that (Right of every row).
+/// The profile editor's card: the profile picture, the name under it, a button under that (Right of every row).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Side {
+    pub avatar: crate::profiles::AvatarPicture,
     pub name: String,
     pub button: String,
     /// No name typed: `name` is the placeholder ("Name"), drawn in the caption colour.
@@ -182,6 +183,7 @@ pub struct SignInView {
     row_items: Vec<usize>,
     active: bool,
     rebuilding: bool,
+    pictures: super::round::Pictures,
     _drawn: Vec<Drawn>,
     marks: Vec<Mark>,
     /// The fields' places as last reported.
@@ -212,6 +214,7 @@ impl SignInView {
             row_items: Vec::new(),
             active: true,
             rebuilding: false,
+            pictures: super::round::Pictures::default(),
             _drawn: Vec::new(),
             marks: Vec::new(),
             fields: Vec::new(),
@@ -487,6 +490,7 @@ impl SignInView {
         self.rebuilding = false;
         self.root.Children()?.RemoveAll()?;
         self.gfx.recreate_device()?;
+        self.pictures = super::round::Pictures::default();
         self.draw()
     }
 
@@ -1024,7 +1028,7 @@ impl SignInView {
             drawn.extend(texts);
         }
         if let Some(side) = self.content.side.clone() {
-            // ProfileEditorPage: the card over the last three slots; the picture (the host's), the name M under it,
+            // ProfileEditorPage: the card over the last three slots; the picture, the name M under it,
             // "Change picture" L under that, centred in the card.
             let w = px(slots(3.0));
             let h = px(174.0 * u);
@@ -1085,6 +1089,13 @@ impl SignInView {
                 self.picture = Some(place);
                 self.send(Event::Picture(place));
             }
+            self.pictures.profile(
+                &self.gfx,
+                &panel,
+                &side.avatar,
+                [picture_x, at, picture, picture],
+                &mut drawn,
+            )?;
             at += picture;
             if !side.name.is_empty() {
                 at += px(layout.gap_m);

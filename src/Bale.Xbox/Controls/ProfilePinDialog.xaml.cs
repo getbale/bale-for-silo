@@ -128,7 +128,7 @@ public sealed partial class ProfilePinDialog : UserControl
         SurfaceShadow.Attach(ShadowHost, ShadowMask, LayoutV2.FloatingSurfaceShadow);
         IsHitTestVisible = true;
 #if DEBUG_SERVER
-        if (OpenRust()) return;
+        if (OpenRust(profile)) return;
 #endif
         FocusRetry.Until(this, () => !IsOpen || _five.Focus(FocusState.Programmatic));
     }

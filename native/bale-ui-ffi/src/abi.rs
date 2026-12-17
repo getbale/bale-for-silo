@@ -3432,6 +3432,7 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
         .get("side")
         .filter(|s| s.is_object())
         .map(|s| SignInSide {
+            avatar: crate::dialog_json::parse_avatar(s),
             name: string(s, "name"),
             button: string(s, "button"),
             placeholder: s

@@ -242,3 +242,12 @@ mod tests {
         assert_eq!(p.apply(Action::Up), Move::LeaveUp);
     }
 }
+
+/// The layers of a round XAML ProfilePicture, from back to front.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AvatarPicture {
+    pub tint: u32,
+    pub fill: String,
+    pub initial: String,
+    pub path: String,
+}

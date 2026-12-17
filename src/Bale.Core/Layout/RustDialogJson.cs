@@ -63,7 +63,8 @@ public static class RustDialogJson
 
     public static string Pin(string name, string status, bool error, int digits,
         (double X, double Y, double Width, double Height) card, (double Name, double Status, double Dots, double Keypad) tops,
-        (double Size, double Gap, double Stroke) dot, double keyGap, double radius, uint fill)
+        (double Size, double Gap, double Stroke) dot, double keyGap, double radius, uint fill,
+        Action<Utf8JsonWriter>? writePicture = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -94,6 +95,7 @@ public static class RustDialogJson
             json.WriteNumber("key_gap", keyGap);
             json.WriteNumber("radius", radius);
             json.WriteNumber("key_fill", fill);
+            writePicture?.Invoke(json);
             json.WriteEndObject();
             json.WriteEndObject();
         }

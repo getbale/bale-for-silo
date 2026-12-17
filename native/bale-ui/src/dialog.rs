@@ -36,7 +36,7 @@ pub struct Qr {
 }
 
 /// The PIN pad (ProfilePinDialog) at the places the host's own card measured, in epx from the window's top left: the
-/// card, the name's, the status's, the dots' and the keypad's tops. The profile picture stays the host's, over it.
+/// card, the name's, the status's, the dots' and the keypad's tops. The picture uses the host's measured bounds.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pin {
     pub name: String,
@@ -44,6 +44,8 @@ pub struct Pin {
     pub error: bool,
     pub digits: usize,
     pub card: [f32; 4],
+    pub picture: Option<[f32; 4]>,
+    pub avatar: crate::profiles::AvatarPicture,
     pub name_top: f32,
     pub status_top: f32,
     pub dots_top: f32,

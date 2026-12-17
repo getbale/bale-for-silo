@@ -175,6 +175,9 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         _pictureImage = image;
         _picture.Show(new SolidColorBrush(LayoutV2.FromArgb(tint)),
             string.IsNullOrWhiteSpace(_form.Name) ? string.Empty : _form.Name[..1].ToUpperInvariant(), image);
+#if DEBUG_SERVER
+        SendRust();
+#endif
     }
 
     private void ShowAccess()

@@ -66,6 +66,7 @@ pub struct DialogView {
     keypad: Keypad,
     active: bool,
     rebuilding: bool,
+    pictures: super::round::Pictures,
     _drawn: Vec<Drawn>,
     marks: Vec<(String, String, [f32; 4])>,
 }
@@ -96,6 +97,7 @@ impl DialogView {
             keypad: Keypad::default(),
             active: true,
             rebuilding: false,
+            pictures: super::round::Pictures::default(),
             _drawn: Vec::new(),
             marks: Vec::new(),
         })
@@ -612,6 +614,11 @@ impl DialogView {
         layer.InsertAtTop(&surface)?;
         self.marks
             .push(("card".into(), pin.name.clone(), [cx, cy, cw, ch]));
+        if let Some(rect) = pin.picture {
+            let rect = rect.map(|v| self.px(v));
+            self.pictures
+                .profile(&self.gfx, &self.layer, &pin.avatar, rect, &mut drawn)?;
+        }
         let inner = cw - 2.0 * self.px(layout.gap_l);
         let centred = |drawn: &Drawn, top: f32| -> Result<()> {
             let w = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
@@ -786,6 +793,7 @@ impl DialogView {
     pub fn rebuild(&mut self) -> Result<()> {
         self.rebuilding = false;
         self.gfx.recreate_device()?;
+        self.pictures = super::round::Pictures::default();
         self.draw()
     }
 

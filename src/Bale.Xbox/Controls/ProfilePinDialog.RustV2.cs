@@ -1,5 +1,7 @@
 #if DEBUG_SERVER
 using Bale.Core.Layout;
+using Bale.Core.Auth;
+using Bale.Xbox.Views;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
 using Windows.Foundation;
@@ -15,7 +17,7 @@ namespace Bale.Xbox.Controls;
 /// <summary>
 /// Under the debug switch `rust-dialogs` (DebugRustDialogs), native/bale-ui draws the PIN pad in the dialog slot: the
 /// scrim, the card, the name, the status, the four dots and the keypad, at the places the invisible XAML card laid out.
-/// The profile picture stays XAML, over the Rust card. The dialog keeps the PIN, the number keys and Backspace typed on
+/// The dialog keeps the PIN, the number keys and Backspace typed on
 /// a keyboard, the focus boundary and what a full PIN does; a key chosen on the Rust keypad types its digit here.
 /// </summary>
 public sealed partial class ProfilePinDialog
@@ -24,12 +26,14 @@ public sealed partial class ProfilePinDialog
     private ContainerVisual? _rustContainer;
     private DebugRustDialog? _rust;
     private Brush? _rustBackground;
+    private readonly RustAvatarPicture _rustPicture = new();
+    private ProfileView? _rustProfile;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
     private bool RustShown => _rust is { IsOpen: true };
 
-    private bool OpenRust()
+    private bool OpenRust(ProfileView profile)
     {
         CloseRust();
         if (!DebugRustDialogs.Enabled) return false;
@@ -60,7 +64,7 @@ public sealed partial class ProfilePinDialog
             };
             _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
             _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
-            // Behind the card: the XAML picture stays over the Rust card.
+            // Behind the laid-out XAML card.
             PinPanel.Children.Insert(0, _rustHost);
         }
         var bounds = Window.Current.Bounds;
@@ -81,6 +85,8 @@ public sealed partial class ProfilePinDialog
         _rustBackground = PinPanel.Background;
         PinPanel.Background = null;
         UiShadow.Detach(ShadowHost);
+        _rustProfile = profile;
+        _rustPicture.Show(profile.AvatarUrl, SendRust);
         SetXamlShown(false);
         Application.Current.Suspending += OnRustSuspending;
         Application.Current.Resuming += OnRustResuming;
@@ -92,7 +98,7 @@ public sealed partial class ProfilePinDialog
 
     private void SetXamlShown(bool shown)
     {
-        foreach (var element in new UIElement[] { ShadowHost, Surface, PinName, PinStatus, PinDots, PinKeypad })
+        foreach (var element in new UIElement[] { ShadowHost, Surface, PinName, PinStatus, PinDots, PinKeypad, PictureHost })
             element.Opacity = shown ? 1 : 0;
         PinKeypad.IsHitTestVisible = shown;
     }
@@ -112,6 +118,8 @@ public sealed partial class ProfilePinDialog
         _rustHost.Visibility = Visibility.Collapsed;
         if (_rustBackground is not null) PinPanel.Background = _rustBackground;
         _rustBackground = null;
+        _rustProfile = null;
+        _rustPicture.Show(null, SendRust);
         SetXamlShown(true);
     }
 
@@ -131,10 +139,23 @@ public sealed partial class ProfilePinDialog
             var corner = Card.TransformToVisual(host).TransformPoint(new Point(0, 0));
             var layout = ProfilesLayout.Xbox;
             var fill = ((uint)Math.Round(LayoutColors.PillFillOpacity * 255) << 24) | (LayoutColors.FillOnDark & 0xFFFFFF);
+            if (_rustProfile is not { } profile || PictureHost.ActualWidth <= 0) return;
+            var picture = PictureHost.TransformToVisual(host).TransformPoint(new Point(0, 0));
+            var tint = ProfileTilePalette.Tint(profile.Profile.Id ?? string.Empty);
+            var fillPath = Path.Combine(Package.Current.InstalledLocation.Path, "Assets", $"ProfileAvatar-{tint:X8}.png");
             rust.Set(RustDialogJson.Pin(PinName.Visibility == Visibility.Visible ? PinName.Text : string.Empty,
                 PinStatus.Text, _error, _pin.Digits.Length, (corner.X, corner.Y, Card.ActualWidth, Card.ActualHeight),
                 (Top(PinName), Top(PinStatus), Top(PinDots), Top(PinKeypad)),
-                (layout.PinDotSize, layout.PinDotGap, layout.PinDotStroke), layout.PinKeyGap, LayoutV2.Tokens.PanelRadius, fill));
+                (layout.PinDotSize, layout.PinDotGap, layout.PinDotStroke), layout.PinKeyGap, LayoutV2.Tokens.PanelRadius, fill, json =>
+                {
+                    json.WriteStartArray("picture");
+                    json.WriteNumberValue(picture.X);
+                    json.WriteNumberValue(picture.Y);
+                    json.WriteNumberValue(PictureHost.ActualWidth);
+                    json.WriteNumberValue(PictureHost.ActualHeight);
+                    json.WriteEndArray();
+                    _rustPicture.Write(json, tint, profile.Initial, fillPath);
+                }));
         }
         catch (Exception ex)
         {

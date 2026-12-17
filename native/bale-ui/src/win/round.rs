@@ -1,9 +1,11 @@
 //! Round pictures and retained focus visuals for the two profile pickers.
 //! A surface belongs to its graphics device, so each page owns its own cache.
 
-use super::gfx::{Drawn, Graphics};
+use super::gfx::{Drawn, Graphics, point};
 use super::pictures::decode_now;
+use super::text::{Font, Text};
 use crate::log;
+use crate::profiles::AvatarPicture;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use windows::UI::Composition::{ContainerVisual, SpriteVisual};
@@ -158,5 +160,53 @@ fn from_bytes(gfx: &Graphics, bytes: &[u8], side: f32) -> Option<Drawn> {
             log::write(&format!("profile picture: {error}"));
             None
         }
+    }
+}
+
+impl Pictures {
+    pub fn profile(
+        &mut self,
+        gfx: &Graphics,
+        parent: &ContainerVisual,
+        spec: &AvatarPicture,
+        [x, y, side, _]: [f32; 4],
+        drawn: &mut Vec<Drawn>,
+    ) -> Result<()> {
+        self.begin();
+        let cell = gfx.compositor.CreateContainerVisual()?;
+        cell.SetOffset(point(x, y))?;
+        let children = cell.Children()?;
+        let fill = gfx.fill(spec.tint, side, side)?;
+        fill.SetClip(&gfx.rounded_clip(side, side, side / 2.0)?)?;
+        children.InsertAtTop(&fill)?;
+        let mut files = HashMap::new();
+        for (path, initial) in [(&spec.fill, false), (&spec.path, true)] {
+            if initial && !spec.initial.is_empty() {
+                let letter = gfx.text(&Text {
+                    text: &spec.initial,
+                    font: Font::Bold,
+                    size: side / 3.0,
+                    line: (side / 3.0 * 1.25).round(),
+                    color: 0xFFFF_FFFF,
+                    max_width: side,
+                    max_lines: 1,
+                    spacing: 0.0,
+                })?;
+                let rect = letter.rect()?;
+                letter.place(
+                    ((side - rect[2]) / 2.0).round(),
+                    ((side - rect[3]) / 2.0).round(),
+                )?;
+                children.InsertAtTop(&letter.visual)?;
+                drawn.push(letter);
+            }
+            if !path.is_empty() {
+                self.add(gfx, &cell, Some(path), side, None)?;
+                files.insert(path.clone(), Some(PathBuf::from(path)));
+            }
+        }
+        self.finish(gfx, &files)?;
+        parent.Children()?.InsertAtTop(&cell)?;
+        Ok(())
     }
 }

@@ -31,6 +31,8 @@ pub(crate) fn parse_dialog(json: &str) -> Option<Content> {
                 error: p.get("error").map_or(Some(false), Value::as_bool)?,
                 digits: p.get("digits")?.as_u64()?.min(4) as usize,
                 card: geometry(p.get("card")?)?,
+                picture: p.get("picture").and_then(geometry),
+                avatar: parse_avatar(p),
                 name_top: number(p.get("name_top")?)?,
                 status_top: number(p.get("status_top")?)?,
                 dots_top: number(p.get("dots_top")?)?,
@@ -199,5 +201,25 @@ mod tests {
         assert!(parse_dialog(&format!(r#"{{"title":"x","buttons":[],{PLACES}}}"#)).is_none());
         assert!(parse_dialog(r#"{"title":"x","buttons":[{"label":"a"}]}"#).is_none());
         assert!(parse_dialog("not json").is_none());
+    }
+}
+
+pub(crate) fn parse_avatar(value: &Value) -> ui::profiles::AvatarPicture {
+    let value = &value["avatar"];
+    let string = |key| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    ui::profiles::AvatarPicture {
+        tint: value["tint"]
+            .as_u64()
+            .and_then(|v| v.try_into().ok())
+            .unwrap_or_default(),
+        fill: string("fill"),
+        initial: string("initial"),
+        path: string("path"),
     }
 }

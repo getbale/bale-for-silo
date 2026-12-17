@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json;
 using Bale.Core.Layout;
+using Bale.Core.Profiles;
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -24,7 +25,7 @@ namespace Bale.Xbox;
 /// The debug switch `rust-profile-editor` (DebugRustProfileEditor): native/bale-ui draws New profile and Edit profile
 /// (the title, the PIN / Kids profile / Maximum rating / Libraries rows, Save and Delete profile, the card with the
 /// name and "Change picture", the description) in a host over the page, with the sign-in pages' view. The name box
-/// and the picture stay XAML, moved onto the places Rust leaves for them; the rest of the XAML page stays built,
+/// stays XAML, moved onto the place Rust leaves for it; the rest of the XAML page stays built,
 /// invisible, and keeps every action. Loading, the option panels, the PIN pad and the delete dialog stay XAML.
 /// </summary>
 public sealed partial class ProfileEditorPage
@@ -34,8 +35,9 @@ public sealed partial class ProfileEditorPage
     private DebugRustUi? _rust;
     // What each Rust item is: the XAML control or button row it stands for, null for text.
     private readonly List<object?> _rustItems = [];
-    private readonly TranslateTransform _rustNameShift = new(), _rustPictureShift = new();
-    private Windows.Foundation.Rect? _rustNamePlace, _rustPicturePlace;
+    private readonly TranslateTransform _rustNameShift = new();
+    private readonly RustAvatarPicture _rustPicture = new();
+    private Windows.Foundation.Rect? _rustNamePlace;
     private double? _rustTop;
     private bool _rustWatching, _rustQueued;
 
@@ -73,7 +75,7 @@ public sealed partial class ProfileEditorPage
                 };
                 _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
                 _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
-                // Under the name box and picture's layout root (EditorLayout comes after it), the panels and dialogs.
+                // Under the name box's layout root (EditorLayout comes after it), the panels and dialogs.
                 Root.Children.Insert(Root.Children.IndexOf(EditorLayout), _rustHost);
             }
             _rustHost.Visibility = Visibility.Visible;
@@ -194,14 +196,15 @@ public sealed partial class ProfileEditorPage
         _rustHost.Clear();
         _rustHost.Visibility = Visibility.Collapsed;
         _rustItems.Clear();
-        _rustNamePlace = _rustPicturePlace = null;
+        _rustNamePlace = null;
+        _rustPicture.Show(null, SendRust);
         _rustTop = null;
         ShowXaml(true);
         // Focus that was on the Rust page goes to its XAML twin.
         if (hadFocus && _active && _lastFocus is { Visibility: Visibility.Visible } twin) twin.Focus(FocusState.Programmatic);
     }
 
-    /// <summary>The XAML page shows (Rust closed) or stays laid out but invisible, but for the name box and picture.</summary>
+    /// <summary>The XAML page shows (Rust closed) or stays laid out but invisible, but for the name box.</summary>
     private void ShowXaml(bool show)
     {
         var opacity = show ? 1 : 0;
@@ -209,9 +212,9 @@ public sealed partial class ProfileEditorPage
             if (!ReferenceEquals(child, NameField)) child.Opacity = opacity;
         CardName.Opacity = ChangePictureButton.Opacity = Description.Opacity = opacity;
         Card.Background = show ? PillChrome.Brush(LayoutColors.PanelSurface) : null;
-        _rustNameShift.X = _rustNameShift.Y = _rustPictureShift.X = _rustPictureShift.Y = 0;
+        _rustNameShift.X = _rustNameShift.Y = 0;
         NameField.RenderTransform = show ? null : _rustNameShift;
-        PictureHost.RenderTransform = show ? null : _rustPictureShift;
+        PictureHost.Opacity = opacity;
     }
 
     /// <summary>Sends the page again, once, after the XAML page changed what it shows (a value, the description).</summary>
@@ -250,6 +253,11 @@ public sealed partial class ProfileEditorPage
         row == PinRow ? _pinValue : row == KidsRow ? _kidsValue : row == RatingRow ? _ratingValue : _librariesValue;
 
     /// <summary>The page as the XAML page has it now.</summary>
+    private async void RefreshRustPicture()
+    {
+        await Dispatcher.RunIdleAsync(_ => SendRust());
+    }
+
     private void SendRust()
     {
         if (_rust is not { } rust || _rustHost is not { } host) return;
@@ -295,7 +303,10 @@ public sealed partial class ProfileEditorPage
                 j.WriteEndArray();
             });
             json.WriteEndArray();
+            _rustPicture.Show(_pictureUrl, RefreshRustPicture);
             json.WriteStartObject("side");
+            _rustPicture.Write(json, ProfileAvatarPresets.PreviewTint(_form.Name, _form.EffectiveAvatar),
+                string.IsNullOrWhiteSpace(_form.Name) ? string.Empty : _form.Name[..1].ToUpperInvariant());
             json.WriteString("name", CardName.Text);
             json.WriteString("button", AutomationProperties.GetName(ChangePictureButton));
             if (string.IsNullOrWhiteSpace(_form.Name)) json.WriteBoolean("placeholder", true);
@@ -414,8 +425,7 @@ public sealed partial class ProfileEditorPage
                 {
                     var r = place.RootElement.EnumerateArray().Select(v => v.GetDouble()).ToArray();
                     var rect = new Windows.Foundation.Rect(r[0], r[1], r[2], r[3]);
-                    if (kind == DebugRustUi.SignInEventKind.Picture) _rustPicturePlace = rect;
-                    else _rustNamePlace = rect;
+                    if (kind == DebugRustUi.SignInEventKind.Field) _rustNamePlace = rect;
                 }
                 PlaceRust();
                 break;
@@ -452,20 +462,19 @@ public sealed partial class ProfileEditorPage
         }
     }
 
-    /// <summary>Moves the name box and the picture onto their Rust places; the column follows the XAML form's top.</summary>
+    /// <summary>Moves the name box onto its Rust place; the column follows the XAML form's top.</summary>
     private void PlaceRust()
     {
         if (_rust is null || _rustHost is null) return;
         var before = _rustTop;
         if (RustFormTop() is { } now && (before is null || Math.Abs(now - before.Value) > 0.5)) SendRust();
         Move(NameField, _rustNameShift, _rustNamePlace);
-        Move(PictureHost, _rustPictureShift, _rustPicturePlace);
 
         void Move(FrameworkElement element, TranslateTransform shift, Windows.Foundation.Rect? place)
         {
             if (place is not { } to || element.ActualWidth <= 0) return;
             var at = element.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0));
-            // The picture is centred in its host: line its top-left up with the place's.
+            // Centre the element in its Rust bounds.
             double x = to.X + (to.Width - element.ActualWidth) / 2 - (at.X - shift.X), y = to.Y - (at.Y - shift.Y);
             if (Math.Abs(x - shift.X) > 0.5) shift.X = x;
             if (Math.Abs(y - shift.Y) > 0.5) shift.Y = y;
