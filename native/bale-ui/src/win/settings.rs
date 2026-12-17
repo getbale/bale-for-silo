@@ -197,7 +197,9 @@ pub struct SettingsView {
     window: (f32, f32),
     scene: Option<Scene>,
     offset: f32,
-    told: Option<(usize, Option<usize>)>,
+    /// The place and spoken name last told to the host: a row whose value changes under focus (the page sent again)
+    /// is told again, so Narrator's name for the focused row is never the old value.
+    told: Option<((usize, Option<usize>), String)>,
     /// The focus the categories and the rows were last drawn with.
     drawn: Option<(usize, Option<usize>, bool)>,
     rebuilding: bool,
@@ -906,40 +908,42 @@ impl SettingsView {
             return;
         }
         let now = (self.model.category(), self.model.row());
-        if self.told == Some(now) {
+        let Some(category) = self.content.categories.get(now.0) else {
+            return;
+        };
+        let name = match now.1 {
+            None => category.label.clone(),
+            Some(row) => rows(category)
+                .nth(row)
+                .map(|r| {
+                    if r.value.is_empty() {
+                        r.label.clone()
+                    } else {
+                        format!("{}, {}", r.label, r.value)
+                    }
+                })
+                .unwrap_or_default(),
+        };
+        if self
+            .told
+            .as_ref()
+            .is_some_and(|(place, said)| *place == now && *said == name)
+        {
             return;
         }
         // In the page's stats log: each place reported, and the one before (a report nobody asked for shows here).
         log::write(&format!(
             "settings focus told {now:?} after {:?}",
-            self.told
+            self.told.as_ref().map(|(place, _)| place)
         ));
-        self.told = Some(now);
-        let Some(category) = self.content.categories.get(now.0) else {
-            return;
-        };
+        self.told = Some((now, name.clone()));
         match now.1 {
-            None => self.send(Event::CategoryFocus {
-                index: now.0,
-                name: category.label.clone(),
+            None => self.send(Event::CategoryFocus { index: now.0, name }),
+            Some(row) => self.send(Event::RowFocus {
+                category: now.0,
+                row,
+                name,
             }),
-            Some(row) => {
-                let name = rows(category)
-                    .nth(row)
-                    .map(|r| {
-                        if r.value.is_empty() {
-                            r.label.clone()
-                        } else {
-                            format!("{}, {}", r.label, r.value)
-                        }
-                    })
-                    .unwrap_or_default();
-                self.send(Event::RowFocus {
-                    category: now.0,
-                    row,
-                    name,
-                });
-            }
         }
     }
 
