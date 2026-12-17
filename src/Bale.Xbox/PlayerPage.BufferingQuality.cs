@@ -428,6 +428,10 @@ public sealed partial class PlayerPage
             BufferingNoticeText.Text = _bufferingNotice == BufferingQualityNotice.Lowered
                 ? BufferingQualityController.LoweredNotice : BufferingQualityController.CantLowerNotice;
         BufferingNotice.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (visible && RustPlayerSwitch.Enabled)
+            (_rustBufferingNotice ??= new RustSurface(BufferingNotice, BufferingNoticeIcon)).Show();
+        else
+            _rustBufferingNotice?.Dispose();
     }
 
     private void UpdateBufferingPill(long now)

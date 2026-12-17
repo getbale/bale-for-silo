@@ -112,6 +112,9 @@ REQUIRED = frozenset("""
     bale_ui_signin_focus
     bale_ui_signin_open
     bale_ui_signin_set
+    bale_ui_surface_close
+    bale_ui_surface_open
+    bale_ui_surface_set
     bale_ui_suspend
 """.split())
 

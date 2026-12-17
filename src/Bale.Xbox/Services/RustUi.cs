@@ -10,7 +10,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    private const uint ExpectedAbi = 46;
+    internal const uint ExpectedAbi = 47;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>

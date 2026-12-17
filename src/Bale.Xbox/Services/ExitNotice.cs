@@ -22,7 +22,12 @@ internal static class ExitNotice
     private static Popup? _popup;
     private static Grid? _root;
     private static TextBlock? _text;
+    private static RustSurface? _rustToast;
     private static DispatcherTimer? _timer;
+
+#if DEBUG_SERVER
+    internal static string DebugRustToast => RustSurface.DebugLine("exit_notice", _rustToast, _text?.Text ?? string.Empty);
+#endif
 
     public static void Show(string message) => Show(message, LongDuration);
 
@@ -60,6 +65,7 @@ internal static class ExitNotice
                 };
                 _root = new Grid { IsHitTestVisible = false };
                 _root.Children.Add(pill);
+                _rustToast = new RustSurface(pill);
                 _popup = new Popup { Child = _root, IsHitTestVisible = false };
                 _timer = new DispatcherTimer();
                 _timer.Tick += (_, _) => Hide();
@@ -69,6 +75,7 @@ internal static class ExitNotice
             _root.Height = bounds.Height;
             _text!.Text = message;
             _popup.IsOpen = true;
+            _rustToast!.Show();
             // A second notice restarts the time, as a new toast would.
             _timer!.Stop();
             _timer.Interval = duration;
@@ -82,6 +89,7 @@ internal static class ExitNotice
         try
         {
             _timer?.Stop();
+            _rustToast?.Dispose();
             if (_popup is not null) _popup.IsOpen = false;
         }
         catch (Exception ex) { Log.Error("exit notice", ex); }

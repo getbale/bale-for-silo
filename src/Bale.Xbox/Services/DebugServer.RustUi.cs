@@ -39,6 +39,28 @@ internal sealed partial class DebugServer
         return (status, "rust-profile-editor: " + (RustProfileEditorSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
+    private static string PreviewToast(string kind)
+    {
+        switch (kind, CurrentPage(out _))
+        {
+            case ("requests", RequestsPage requests):
+                requests.DebugShowToast();
+                break;
+            case ("version", PlayerPage player):
+                player.DebugShowVersionNotice();
+                break;
+            case ("buffering", PlayerPage player):
+                player.DebugShowBufferingNotice();
+                break;
+            case ("exit", not null):
+                ExitNotice.Show("Playback ended");
+                break;
+            default:
+                return "open the page that shows this toast\n";
+        }
+        return "toast triggered\n";
+    }
+
     private const string RustPlayerUsage = "usage: GET /rust-player or POST /rust-player?mode={on|off}\n";
 
     private static async Task<(string Status, string Body)> RustPlayerStatsAsync()
@@ -182,7 +204,13 @@ internal sealed partial class DebugServer
             var open = RustPanel.Current is { IsOpen: true } ? "\nPanel: " + RustPanel.Stats() : string.Empty;
             return failure + open;
         });
-        return ("200 OK", stats + panelLine + "\nApp memory: " + memory
+        var overlays = await OnFfmpegUiAsync(() => ExitNotice.DebugRustToast + (CurrentPage(out _) switch
+        {
+            RequestsPage requests => requests.DebugRustToast,
+            PlayerPage player => player.DebugRustNotices,
+            _ => string.Empty,
+        }));
+        return ("200 OK", stats + panelLine + overlays + "\nApp memory: " + memory
             + "\nHandles: " + (DebugProcessCpu.HandleCount()?.ToString(CultureInfo.InvariantCulture) ?? "unavailable") + "\n");
     }
 

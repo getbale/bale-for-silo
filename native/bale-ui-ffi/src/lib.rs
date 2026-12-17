@@ -34,6 +34,7 @@
 //! ABI 44 adds Request Detail to the Detail page's JSON: the action kinds `request`, `requesting`, `request-again`,
 //! `open`, `status` (unfocusable, with `icon` `clock`, `download` or `info`), `cancel` and `follow` (`on`), and the hero's
 //! `alert`.
+//! ABI 47 adds independent passive surfaces drawn from the host overlay model.
 //! ABI 46 adds `bale_ui_detail_action_rect` so the host can anchor a menu without the debug Trueline export.
 
 //! ## The grid pages (ABI 4, unchanged in 5)

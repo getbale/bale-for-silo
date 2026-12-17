@@ -701,6 +701,8 @@ internal sealed partial class DebugServer
                 RustSearchSwitch.Enabled = query["mode"] == "on";
                 return await RustSearchStatsAsync();
 
+            case ("POST", "/toast"):
+                return ("200 OK", await OnFfmpegUiAsync(() => PreviewToast(query.GetValueOrDefault("kind") ?? string.Empty)));
             case ("GET", "/rust-player"):
                 if (query.Count != 0) return ("400 Bad Request", RustPlayerUsage);
                 return await RustPlayerStatsAsync();

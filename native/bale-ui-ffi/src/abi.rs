@@ -101,7 +101,10 @@ mod menu_abi;
 #[path = "pieces_abi.rs"]
 mod pieces_abi;
 
-const ABI_VERSION: u32 = 46;
+#[path = "surface_abi.rs"]
+mod surface_abi;
+
+const ABI_VERSION: u32 = 47;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -4211,6 +4214,7 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
         },
+        "notice_info" => OverlayPiece::NoticeInfo(rect),
         "fill" => OverlayPiece::Fill(OverlayFill {
             rect,
             radius: num("radius"),
