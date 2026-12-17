@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bale pre-push check: the Linux checks (GitHub CI runs only on a manual production dispatch since 2026-12-04). Lints every Rust crate exactly as CI does
-# (cargo fmt --check, cargo clippy --all-targets -D warnings, which also lints test code; bale-gpu, bale-ui and bale-ui-ffi a
-# second time for the Windows target when that target is installed), rebuilds the Rust core the tests load
+# (cargo fmt --check, cargo clippy --all-targets -D warnings, which also lints test code; bale-gpu, bale-ui, bale-ui-ffi,
+# bale-ui-test and, through cargo-xwin, bale-core a second time for the Windows target when that target is installed), rebuilds the Rust core the tests load
 # (a stale libbale_core.so makes tests run old logic), then builds and runs the .NET tests with
 # warnings as errors (Directory.Build.props). The Xbox package itself needs Windows, so CI stays
 # the only check for XAML; scripts/check-cswinrt.sh runs when C# inputs changed and catches CsWinRT errors, scripts/check-fxc.sh when shaders
@@ -98,8 +98,26 @@ if grep -qx x86_64-pc-windows-msvc <<<"$(rustup target list --installed 2>/dev/n
     exit 1
   fi
   (cd native/bale-gpu && cargo clippy --all-targets --locked -q --target x86_64-pc-windows-msvc --features stage-timing,debug-probes -- -D warnings)
+  # bale-core's cfg(windows) code (WinRT streams, the HTTP probe) needs ring, whose C code needs a Windows C compiler:
+  # cargo-xwin with a host LLVM (clang-cl, lld-link) and its cached Windows CRT/SDK. BALE_LLVM_DIR is the LLVM
+  # release folder (default $HOME/.local/opt/llvm). cargo-xwin downloads the CRT/SDK only when its cache
+  # (~/.cache/cargo-xwin/xwin, marked DONE) is missing.
+  llvm_dir=${BALE_LLVM_DIR:-$HOME/.local/opt/llvm}
+  if ! cargo xwin --version >/dev/null 2>&1; then
+    echo "pre-push: cargo-xwin not installed; Windows-target lint of native/bale-core skipped (cargo install --locked cargo-xwin)." >&2
+  elif [[ ! -x "$llvm_dir/bin/clang-cl" ]]; then
+    echo "pre-push: no clang-cl in $llvm_dir/bin (set BALE_LLVM_DIR); Windows-target lint of native/bale-core skipped." >&2
+  else
+    for features in "" debug-probes; do
+      echo "pre-push: linting native/bale-core for x86_64-pc-windows-msvc${features:+ (--features $features)}..." >&2
+      if ! (cd native/bale-core && PATH="$llvm_dir/bin:$PATH" cargo xwin clippy --all-targets --locked -q \
+        --target x86_64-pc-windows-msvc ${features:+--features "$features"} -- -D warnings); then
+        echo "pre-push: Windows-target Rust lint failed in native/bale-core; push stopped." >&2
+        exit 1
+      fi
+    done
+  fi
   # Most of bale-ui, bale-ui-ffi and bale-ui-test is cfg(windows) code that the Linux lint never sees (unsafe blocks included).
-  # bale-core is left out: ring needs a Windows C compiler to build for this target.
   for crate in native/bale-ui native/bale-ui-ffi native/bale-ui-test; do
     echo "pre-push: linting $crate for x86_64-pc-windows-msvc..." >&2
     if ! (cd "$crate" && cargo clippy --all-targets --locked -q --target x86_64-pc-windows-msvc -- -D warnings); then
