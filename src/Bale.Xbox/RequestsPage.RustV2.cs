@@ -1,12 +1,11 @@
 #if DEBUG_SERVER
-using System.Text;
 using System.Text.Json;
 using Bale.Core.Requests;
+using Bale.Core.Browse;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.ApplicationModel;
-using Windows.Foundation;
 using Windows.Graphics.Display;
 using Windows.System;
 using Windows.UI.Composition;
@@ -18,12 +17,8 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// Under the debug switch `rust-requests` (DebugRustRequests), native/bale-ui draws the Requests page's marquee, its
-/// rows of request posters and its loading, empty and error states in a host over the page. The XAML page stays laid
-/// out, invisible, and keeps the data and every action. Rust draws the backdrop and tint behind the rows, with the toast and
-/// the long-press action dialog over it. Select on a card is timed here as on the XAML rows (a short press opens the
-/// card through OpenCard, a 500 ms hold or Menu opens ShowActions); Retry goes through OnRetryClick; the preview
-/// follows the Rust focus through the same 150 ms dwell.
+/// The rust-requests switch feeds request rows into the shared Rust landing. The XAML host owns the feed, timed
+/// Select, navigation, toast and action dialog. The landing owns rail movement, focus and the hero dwell.
 /// </summary>
 public sealed partial class RequestsPage
 {
@@ -39,10 +34,10 @@ public sealed partial class RequestsPage
     private readonly Dictionary<string, Uri> _rustPictures = [];
     private CancellationTokenSource? _rustLife;
 
-    // RequestTint and the XAML brushes: SkylineRequestAmber/Sky/Emerald/Rose; a neutral dot is SkylineSecondary, a
-    // neutral current stage stays at SkylineRequestTrackRest.
-    private const uint Amber = 0xFFF59E0B, Sky = 0xFF38BDF8, Emerald = 0xFF34D399, Rose = 0xFFFB7185;
-    private const uint NeutralDot = 0xBFEDEDED, TrackRest = 0x24FFFFFF;
+    private readonly Dictionary<string, int> _rustSlots = new();
+    private readonly Dictionary<string, RustLandingHero> _rustHeroes = new();
+    private string? _rustRowsJson;
+    private int _rustHeroVersion;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -110,13 +105,11 @@ public sealed partial class RequestsPage
                 StateOwner.GotFocus += (_, _) => FocusRust();
                 RetryButton.GotFocus += (_, _) => FocusRust();
                 Rows.GotFocus += (_, _) => FocusRust();
-                Rows.SizeChanged += (_, _) => SendRust();
-                ArtBox.SizeChanged += (_, _) => SendRust();
             }
             _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = DebugRustUi.OpenRequests(compositor, _rustContainer, (float)root.ActualWidth, (float)root.ActualHeight,
+            _rust = DebugRustUi.OpenLanding(compositor, _rustContainer, (float)root.ActualWidth, (float)root.ActualHeight,
                 PixelScale, OnRustEvent);
             if (_rust is null)
             {
@@ -126,7 +119,6 @@ public sealed partial class RequestsPage
             ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
             SetXamlShown(false);
             _art?.Hide();
-            if (_preview is { } preview) ShowPreview(preview);
             _rustLife = new CancellationTokenSource();
             _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
             Application.Current.Suspending += OnRustSuspending;
@@ -182,6 +174,9 @@ public sealed partial class RequestsPage
         _rustLife?.Cancel();
         _rustLife = null;
         _rustPictures.Clear();
+        _rustHeroes.Clear();
+        _rustRowsJson = null;
+        _rustHeroVersion++;
         _rustFocus = (-1, -1);
         _rustPressed = null;
         SetXamlShown(true);
@@ -193,204 +188,65 @@ public sealed partial class RequestsPage
 
     private void OnRustResuming(object? sender, object e) => _rust?.Resume();
 
-    private static uint TintArgb(RequestTint tint, bool dot) => tint switch
-    {
-        RequestTint.Amber => Amber,
-        RequestTint.Sky => Sky,
-        RequestTint.Emerald => Emerald,
-        RequestTint.Rose => Rose,
-        _ => dot ? NeutralDot : TrackRest,
-    };
-
-    /// <summary>The page as the XAML page has it now: its state, the preview's marquee and the rows with their places.</summary>
-    private async void RefreshRustBackground()
-    {
-        await Dispatcher.RunIdleAsync(_ => SendRust());
-    }
-
     private void SendRust()
     {
-        if (_rust is not { } rust || _rustHost is not { } host) return;
-        var backdrop = _preview?.Item.BackdropUrl;
-        if (backdrop is null) _rustTint = null;
-        _rustBackground.Show(backdrop, RefreshRustBackground);
-        using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream))
+        if (_rust is not { } rust) return;
+        if (ErrorPanel.Visibility == Visibility.Visible)
+            rust.SetLandingState(DebugRustUi.LandingState.Error, ErrorText.Text, button: RetryButton.Content as string);
+        else if (StateOwner.Visibility == Visibility.Visible)
         {
-            json.WriteStartObject();
-            var state = ErrorPanel.Visibility == Visibility.Visible ? "error"
-                : LoadingPanel.Visibility == Visibility.Visible && StateOwner.Visibility == Visibility.Visible ? "loading"
-                : EmptyPanel.Visibility == Visibility.Visible && StateOwner.Visibility == Visibility.Visible ? "empty"
-                : RowsScroller.Visibility == Visibility.Visible ? "rows" : "loading";
-            json.WriteString("state", state);
-            var position = ArtBox.TransformToVisual(host).TransformPoint(default);
-            var mask = GradientBitmap.PixelSize(ArtBox);
-            var wash = GradientBitmap.PixelSize(Wash);
-            json.WriteStartObject("background");
-            json.WriteStartArray("rect");
-            json.WriteNumberValue(position.X);
-            json.WriteNumberValue(position.Y);
-            json.WriteNumberValue(ArtBox.ActualWidth);
-            json.WriteNumberValue(ArtBox.ActualHeight);
-            json.WriteEndArray();
-            json.WriteNumber("mask_w", mask.Width);
-            json.WriteNumber("mask_h", mask.Height);
-            json.WriteNumber("wash_w", wash.Width);
-            json.WriteNumber("wash_h", wash.Height);
-            json.WriteBoolean("expected", backdrop is not null);
-            if (_rustBackground.PathOnDisk is { } path) json.WriteString("path", path);
-            if (_rustTint is { } tint) json.WriteNumber("tint", ((uint)tint.A << 24) | ((uint)tint.R << 16) | ((uint)tint.G << 8) | tint.B);
-            json.WriteEndObject();
-            json.WriteString("loading", "Loading Requests");
-            Pair(json, "empty", "Nothing here yet", "Use Search to find a movie or series to request");
-            Pair(json, "error", ErrorText.Text, RetryButton.Content as string ?? string.Empty);
-            if (_preview?.Item is { } item)
-            {
-                json.WriteStartObject("marquee");
-                json.WriteString("title", item.Title);
-                json.WriteString("facts", item.Facts);
-                json.WriteString("overview", item.Overview ?? string.Empty);
-                var progress = item.Progress is { Display: not RequestDisplay.Unavailable } value ? value : null;
-                if (progress is null)
-                {
-                    json.WriteNull("status");
-                    json.WriteNull("track");
-                }
-                else
-                {
-                    json.WriteStartObject("status");
-                    json.WriteString("label", item.StatusText);
-                    json.WriteNumber("tint", TintArgb(progress.Tint, dot: true));
-                    json.WriteEndObject();
-                    json.WriteStartObject("track");
-                    json.WriteNumber("done", progress.CompletedSteps);
-                    json.WriteNumber("current", progress.CurrentStep ?? -1);
-                    json.WriteNumber("tint", TintArgb(progress.Tint, dot: false));
-                    json.WriteEndObject();
-                }
-                WriteMarqueeTops(json);
-                json.WriteEndObject();
-            }
-            else json.WriteNull("marquee");
-            json.WriteStartArray("rows");
-            double estimate = 0;
-            for (var index = 0; index < _rows.Count; index++)
-            {
-                var row = _rows[index];
-                var (top, art) = RowPlace(index, row, estimate);
-                // An unmeasured row: the header, the rail's inset, the poster, its caption block, the inset and row gap.
-                estimate = top + art + 132 + 11 + 15 + 2 + 15.48 + 13 + 14;
-                json.WriteStartObject();
-                json.WriteString("key", row.Key);
-                // MediaRail shows the eyebrow in capitals.
-                json.WriteString("eyebrow", row.Eyebrow?.ToUpper() ?? string.Empty);
-                json.WriteString("title", row.Title);
-                json.WriteNumber("top", top);
-                json.WriteNumber("art", art);
-                json.WriteStartArray("cards");
-                foreach (var card in row.Cards) WriteCard(json, card.Item);
-                json.WriteEndArray();
-                json.WriteEndObject();
-            }
-            json.WriteEndArray();
-            json.WriteEndObject();
+            if (EmptyPanel.Visibility == Visibility.Visible)
+                rust.SetLandingState(DebugRustUi.LandingState.Empty, "Nothing here yet",
+                    "Use Search to find a movie or series to request");
+            else rust.SetLandingState(DebugRustUi.LandingState.Loading);
         }
-        rust.SetRequests(Encoding.UTF8.GetString(stream.ToArray()));
-
-        static void Pair(Utf8JsonWriter json, string name, string first, string second)
+        else if (_rows.Count > 0)
         {
-            json.WriteStartArray(name);
-            json.WriteStringValue(first);
-            json.WriteStringValue(second);
-            json.WriteEndArray();
+            var rows = _rows.Select(row => new RustLandingRow(row.Title, false,
+                row.Cards.Select(card => RustRequestDetailItems.LandingCard(card.Item, _rustHeroes.GetValueOrDefault(card.Item.Key))).ToArray(),
+                RememberedColumn(row), _rustSlots.GetValueOrDefault(row.Key)));
+            var json = RustLandingItems.Json(rows, null, CardOverlayPreset.Classic,
+                pictureKey: url => DebugRustUi.PictureKey(_rustPictures, url));
+            if (json != _rustRowsJson)
+            {
+                _rustRowsJson = json;
+                var row = _lastRow is { } last && _rows.Contains(last) ? last : _rows[0];
+                rust.SetRows(json, _rows.IndexOf(row), RememberedColumn(row));
+            }
+            rust.SetLandingState(DebugRustUi.LandingState.Content);
         }
     }
 
-    /// <summary>Where the invisible XAML marquee laid out its parts (tops in epx from the page's top): title, facts,
-    /// overview, the status line and the track's bar. Nothing when it isn't laid out yet.</summary>
-    private void WriteMarqueeTops(Utf8JsonWriter json)
+    private static int RememberedColumn(RequestRowView row) =>
+        row.LastFocused is { } remembered ? Math.Max(0, row.Cards.IndexOf(remembered)) : 0;
+
+    private async Task EnrichRustHeroAsync(DebugRustUi rust, RequestTitle item, CancellationToken token)
     {
+        if (Session.Client is not { } client) return;
+        var version = ++_rustHeroVersion;
         try
         {
-            MarqueeRegion.UpdateLayout();
-            if (MarqueeTitle.ActualHeight <= 0)
+            var state = await client.Requests.LoadDetailAsync(item.MediaType, item.TmdbId, cancellationToken: token);
+            var hero = RustRequestDetailItems.LandingHero(item, state);
+            if (item.LibraryItemToOpen is { } id)
             {
-                json.WriteNull("tops");
-                return;
+                try
+                {
+                    var detail = await client.Detail.GetAsync(id);
+                    hero = hero with { Logo = detail.LogoUrl?.AbsoluteUri };
+                }
+                catch (Exception ex) { Log.Error("Rust requests library artwork", ex); }
             }
-            var root = PageRoot;
-            double Top(FrameworkElement element) => element.TransformToVisual(root).TransformPoint(new Point(0, 0)).Y;
-            json.WriteStartArray("tops");
-            json.WriteNumberValue(Top(MarqueeTitle));
-            json.WriteNumberValue(Top(MarqueeFacts));
-            json.WriteNumberValue(Top(MarqueeOverview));
-            json.WriteNumberValue(Top(PreviewStatus.LabelLine));
-            json.WriteNumberValue(Top(PreviewTrack.TrackBar));
-            json.WriteEndArray();
+            if (token.IsCancellationRequested || version != _rustHeroVersion || !ReferenceEquals(rust, _rust)) return;
+            if (_rustHeroes.TryGetValue(item.Key, out var previous)
+                && RustLandingItems.HeroJson(item.Key, previous) == RustLandingItems.HeroJson(item.Key, hero)
+                && previous.Logo == hero.Logo) return;
+            _rustHeroes[item.Key] = hero;
+            if (hero.Logo is { } url) hero = hero with { Logo = DebugRustUi.PictureKey(_rustPictures, url) };
+            rust.SetHero(RustLandingItems.HeroJson(item.Key, hero, includeLogo: true));
         }
-        catch (Exception ex)
-        {
-            Log.Error("Rust requests marquee place", ex);
-            json.WriteNull("tops");
-        }
-    }
-
-    /// <summary>RequestPoster.Render: an own request shows its status and no badge; another title its year and badge.</summary>
-    private void WriteCard(Utf8JsonWriter json, RequestTitle item)
-    {
-        var own = item.Record is not null;
-        json.WriteStartObject();
-        json.WriteString("key", item.Key);
-        json.WriteString("title", item.Title);
-        json.WriteString("year", !own && item.Year is > 0 ? item.Year.Value.ToString() : string.Empty);
-        if (own && item.Progress is { } progress)
-        {
-            json.WriteStartObject("status");
-            json.WriteString("label", progress.ShortLabel);
-            json.WriteNumber("tint", TintArgb(progress.Tint, dot: true));
-            json.WriteEndObject();
-        }
-        else json.WriteNull("status");
-        var (badge, disc) = own ? ("none", 0u) : item.Progress?.Display switch
-        {
-            RequestDisplay.Pending => ("clock", Amber),
-            RequestDisplay.OnTheWay => ("download", Sky),
-            RequestDisplay.InLibrary => ("check", Emerald),
-            RequestDisplay.Declined or RequestDisplay.Failed => ("attention", Rose),
-            _ => ("none", 0u),
-        };
-        json.WriteString("badge", badge);
-        json.WriteNumber("disc", disc);
-        if (item.PosterUrl is { } poster)
-        {
-            _rustPictures[poster.AbsoluteUri] = poster;
-            json.WriteString("poster", poster.AbsoluteUri);
-        }
-        else json.WriteNull("poster");
-        json.WriteString("name", string.Join(", ", new[] { item.Title, item.Year?.ToString(), item.Progress?.ShortLabel }.Where(value => value is not null)));
-        json.WriteEndObject();
-    }
-
-    /// <summary>Row <paramref name="index"/>'s top in the rows' panel and its art's top under it, as the invisible XAML
-    /// rows are laid out; an estimate until they are.</summary>
-    private (double Top, double Art) RowPlace(int index, RequestRowView row, double estimate)
-    {
-        var header = (string.IsNullOrEmpty(row.Eyebrow) ? 0 : 15.48 + 2) + 18.92 + 2 + 13;
-        try
-        {
-            if (Rows.ContainerFromIndex(index) is UIElement container && row.Rail?.List is Control list
-                && container.ActualSize.Y > 0)
-            {
-                var top = container.TransformToVisual(Rows).TransformPoint(new Point(0, 0)).Y;
-                var art = list.TransformToVisual(container).TransformPoint(new Point(0, 0)).Y + list.Padding.Top;
-                return (top, art);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust requests row place", ex);
-        }
-        return (estimate, header);
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex) { Log.Error("Rust requests hero", ex); }
     }
 
     /// <summary>A poster through the artwork cache; null when it can't be had.</summary>
@@ -405,7 +261,7 @@ public sealed partial class RequestsPage
         {
             Log.Error("Rust requests picture", ex);
         }
-        if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.RequestsPicture(key, path);
+        if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.LandingPicture(key, path);
     }
 
     /// <summary>Focus on the Rust page: the remembered card of the remembered row (the first card when
@@ -415,12 +271,12 @@ public sealed partial class RequestsPage
         if (_rust is not { } rust || _rustHost is not { } host) return false;
         if (_rows.Count > 0)
         {
-            if (first) rust.FocusRequests(-1, 0);
+            if (first) rust.FocusCard(0, 0);
             else
             {
                 var row = _lastRow is { } last && _rows.Contains(last) ? last : _rows[0];
                 var card = row.LastFocused is { } remembered ? Math.Max(0, row.Cards.IndexOf(remembered)) : 0;
-                rust.FocusRequests(_rows.IndexOf(row), card);
+                rust.FocusCard(_rows.IndexOf(row), card);
             }
         }
         return host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused;
@@ -499,12 +355,12 @@ public sealed partial class RequestsPage
         }
     }
 
-    private void OnRustEvent(DebugRustUi.RequestsEventKind kind, int first, int second, string text)
+    private void OnRustEvent(DebugRustUi.LandingEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is not { } rust) return;
         switch (kind)
         {
-            case DebugRustUi.RequestsEventKind.Focus:
+            case DebugRustUi.LandingEventKind.Focus:
                 _rustFocus = (first, second);
                 var flat = first >= 0 && first < _rows.Count && second >= 0
                     ? _rows.Take(first).Sum(row => row.Cards.Count) + second : -1;
@@ -514,15 +370,17 @@ public sealed partial class RequestsPage
                 var focusedRow = _rows[first];
                 _lastRow = focusedRow;
                 focusedRow.LastFocused = card;
-                if (ReferenceEquals(card, _pendingPreview) && ReferenceEquals(card, _preview)) break;
-                _pendingPreview = card;
-                _previewTimer.Stop();
-                _previewTimer.Start();
+                _rustSlots[focusedRow.Key] = rust.ReturnSlot;
                 break;
-            case DebugRustUi.RequestsEventKind.Retry:
+            case DebugRustUi.LandingEventKind.Hero:
+                if (first >= 0 && first < _rows.Count && second >= 0 && second < _rows[first].Cards.Count
+                    && _rows[first].Cards[second].Item is { } item && item.Key == text)
+                    _ = EnrichRustHeroAsync(rust, item, _rustLife?.Token ?? CancellationToken.None);
+                break;
+            case DebugRustUi.LandingEventKind.Button:
                 OnRetryClick(this, new RoutedEventArgs());
                 break;
-            case DebugRustUi.RequestsEventKind.WantPictures:
+            case DebugRustUi.LandingEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))
                     foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
                         _ = DeliverRustPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
