@@ -152,7 +152,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-requests  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-requests?mode=on|off  the Requests page's marquee, rows and states drawn by native/bale-ui (art, tint, toast, action dialog, data and all actions stay C#); kept across starts, off by default
 ///   GET  /rust-profile-editor  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-profile-editor?mode=on|off  New/Edit profile and Choose a picture drawn by native/bale-ui (the page keeps its logic, name box, picture, panels and dialogs); kept across starts, off by default
+///   POST /rust-profile-editor?mode=on|off  New/Edit profile drawn by native/bale-ui (Choose a picture always is) (the page keeps its logic, name box, picture, panels and dialogs); kept across starts, off by default
 ///   GET  /rust-signin     the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-signin?mode=on|off  the sign-in server page drawn by native/bale-ui (MainPage keeps its logic and text boxes); kept across starts, off by default
 ///   GET  /rust-profiles   bale_ui's measurements (JSON), app memory and handles (Who's watching is drawn by native/bale-ui; no switch)
