@@ -99,7 +99,6 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    internal bool DebugIsOpen => _rust is not null;
 
     public void RestoreFocus() => Host.Focus(FocusState.Programmatic);
 

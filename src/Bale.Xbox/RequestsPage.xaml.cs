@@ -128,12 +128,11 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
 #if DEBUG_SERVER
             var sample = DebugRequestsSample.Active;
             var empty = !sample && DebugServer.TakeRequestsEmptyOrThrow();
-#else
-            const bool sample = false;
-            var empty = false;
-#endif
             var rows = sample ? DebugRequestsSample.Rows()
                 : empty ? Array.Empty<RequestRow>() : await client.Requests.LoadAsync(cancellation.Token);
+#else
+            var rows = await client.Requests.LoadAsync(cancellation.Token);
+#endif
             if (!IsCurrent()) return;
             UpdateRows(rows);
             ShowState(_rows.Count == 0 ? "Empty" : "Content");

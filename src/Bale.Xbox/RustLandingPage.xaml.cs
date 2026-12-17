@@ -76,12 +76,13 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    internal bool DebugIsOpen => _rust is not null;
 
     internal bool IsHome => _feed == Feed.Home;
 
+#if DEBUG_SERVER
     /// <summary>The debug server's home command is done (ShellPage.DebugHomeReady): Home shown and read.</summary>
     internal bool DebugHomeLoaded => IsHome && _rust is not null && !_home.IsLoading;
+#endif
 
     /// <summary>Focus is in the page (not the shell's top bar).</summary>
     internal bool HasFocus => Host.FocusState != FocusState.Unfocused;

@@ -84,7 +84,6 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
     }
 
-    internal bool DebugIsOpen => _rust is not null;
 
     public void RestoreFocus()
     {

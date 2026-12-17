@@ -656,13 +656,11 @@ internal static class Artwork
 #endif
         );
 
-#if DEBUG_SERVER
     internal static Task<string?> CachedFileAsync(Uri uri, out bool cached)
     {
         cached = false;
         return IsRemote(uri) ? FileAsync(uri, true, out cached) : Task.FromResult<string?>(null);
     }
-#endif
 
     private static Task<string?> FileAsync(Uri uri, bool priority, out bool cached
 #if DEBUG_SERVER
