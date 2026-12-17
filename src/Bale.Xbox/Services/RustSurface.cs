@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using Windows.Graphics.Display;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
@@ -53,11 +54,17 @@ internal sealed unsafe class RustSurface : IDisposable
     internal static string DebugLine(string field, RustSurface? surface, string text)
     {
         if (surface?.Drawing != true) return string.Empty;
-        var entry = new System.Text.Json.Nodes.JsonObject
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
         {
-            [field] = new System.Text.Json.Nodes.JsonObject { ["renderer"] = "rust", ["text"] = text },
-        };
-        return "\n" + entry.ToJsonString();
+            json.WriteStartObject();
+            json.WriteStartObject(field);
+            json.WriteString("renderer", "rust");
+            json.WriteString("text", text);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return "\n" + Encoding.UTF8.GetString(stream.ToArray());
     }
 #endif
 
@@ -135,14 +142,18 @@ internal sealed unsafe class RustSurface : IDisposable
     {
         if (_error is { } error)
         {
-            return new System.Text.Json.Nodes.JsonObject
+            using var stream = new MemoryStream();
+            using (var json = new Utf8JsonWriter(stream))
             {
-                ["width"] = _host.ActualWidth,
-                ["height"] = _host.ActualHeight,
-                ["error"] = error.Message.Text,
-                ["retry"] = error.Retry.Content as string ?? string.Empty,
-                ["focused"] = error.Retry.FocusState != FocusState.Unfocused,
-            }.ToJsonString();
+                json.WriteStartObject();
+                json.WriteNumber("width", _host.ActualWidth);
+                json.WriteNumber("height", _host.ActualHeight);
+                json.WriteString("error", error.Message.Text);
+                json.WriteString("retry", error.Retry.Content as string ?? string.Empty);
+                json.WriteBoolean("focused", error.Retry.FocusState != FocusState.Unfocused);
+                json.WriteEndObject();
+            }
+            return Encoding.UTF8.GetString(stream.ToArray());
         }
         var pieces = new List<Piece>();
         Snapshot(_source, _host, pieces, _source, fills: null, info: _info);
