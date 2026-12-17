@@ -6,7 +6,7 @@
 //! shows whole (wrapping if it must) and an optional caption line (white 70 %) that ends in "…" when it is too long.
 //! Place: in the top bar's row, vertically centred on the bar, its right edge gap M left of the bar's rightmost control,
 //! as wide as needed up to the space between the last tab and that control; without a top bar its top-right corner on
-//! the content edges' top-right corner.
+//! the content edges' top-right corner, up to half the content width.
 
 use crate::layout::{Layout, TextSize};
 
@@ -156,7 +156,8 @@ pub fn place(
 ) -> Place {
     let (right, left_limit) = match *anchor {
         Anchor::Bar { control, limit } => (control[0] - m.gap_m, limit),
-        Anchor::Corner => (m.content_right, m.content_left),
+        // Without a top bar: up to half the content width (B.3 item 6).
+        Anchor::Corner => (m.content_right, m.content_right - (m.content_right - m.content_left) / 2.0),
     };
     let room = (right - left_limit - m.chrome()).max(m.title.size);
     let title_w = title_width.ceil();
@@ -329,7 +330,8 @@ mod tests {
         assert_eq!(p.rect[0] + p.rect[2], m.content_right);
         assert_eq!(p.rect[1], m.content_top);
         let wide = place(&m, &Anchor::Corner, 5000.0, None, |_| 7);
-        assert_eq!(wide.rect[0], m.content_left);
+        // Up to half the content width.
+        assert_eq!(wide.rect[0], m.content_right - (m.content_right - m.content_left) / 2.0);
         assert_eq!(wide.title_lines, 7);
     }
 
