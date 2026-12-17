@@ -591,7 +591,7 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         return CurrentTabButton?.Focus(FocusState.Programmatic) == true;
     }
 
-    /// <summary>Back's way to Home's tab: the button, or the Rust bar's model under rust-shell.</summary>
+    /// <summary>Back's way to Home's tab: the button, or the Rust bar's model.</summary>
     private void FocusHomeTab()
     {
         if (EnterShell(AnchorIndex(HomeTab), quiet: false, "home tab")) return;

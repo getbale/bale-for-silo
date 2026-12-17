@@ -13,7 +13,7 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-shell`, step 3 (menus as data): native/bale-ui lays out and draws the Library menu (both
+/// The Rust shell (`rust-shell` stats), step 3 (menus as data): native/bale-ui lays out and draws the Library menu (both
 /// columns) and the For You menu from a model this sends: the libraries (name, type glyph, check or chevron), the
 /// sections, the For You rows, the open state, the model's focused row and where the menu hangs under its tab. Rust
 /// keeps the library list's scroll, aligns the sections column on the anchored library, draws the panels' shadows and
@@ -33,7 +33,7 @@ public sealed partial class ShellPage
     private void QueueRustPieces()
     {
         if (_rustPiecesQueued) return;
-        if (!RustShellSwitch.Enabled)
+        if (!RustShellOn)
         {
             CloseRustPieces();
             return;
@@ -49,7 +49,7 @@ public sealed partial class ShellPage
 
     private void SyncRustPieces()
     {
-        if (!RustShellSwitch.Enabled)
+        if (!RustShellOn)
         {
             CloseRustPieces();
             return;

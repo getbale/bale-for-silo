@@ -111,7 +111,7 @@ internal sealed partial class DebugServer
         return ("200 OK", "rust-dialogs: " + (RustDialogsSwitch.Enabled ? "on" : "off") + "\n" + failure + body + "\n");
     }
 
-    private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?mode={on|off}\n";
+    private const string RustShellUsage = "usage: GET /rust-shell\n";
 
     /// <summary>Runs on the UI thread: the focus line reads the model's XAML row.</summary>
     private static string RustShellStats()
@@ -123,7 +123,7 @@ internal sealed partial class DebugServer
             catch (Exception ex) { return $"error {ex.GetType().Name}: {ex.Message}"; }
         }
         var failure = RustBar.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return "rust-shell: " + (RustShellSwitch.Enabled ? "on" : "off") + "\n" + failure
+        return "rust-shell: " + (ShellPage.RustBarFailed ? "xaml fallback (the Rust bar failed to open)" : "rust") + "\n" + failure
             + "bar open: " + Line(() => RustBar.Current is { IsOpen: true } bar
                 ? $"yes\nbar size: {bar.Size.Width:0.#}x{bar.Size.Height:0.#} epx at scale {bar.Size.Scale:0.##}\ntabs: {bar.Tabs}"
                 : "no") + "\n"

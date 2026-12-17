@@ -13,7 +13,7 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-shell`, retiring the XAML bar, step 2: the bar's keys and focus run in bale_core's shell model
+/// The Rust shell (`rust-shell` stats), retiring the XAML bar, step 2: the bar's keys and focus run in bale_core's shell model
 /// (shell_model.rs). While focus is in the bar, XAML focus sits on one invisible host, RustShellFocus, across the bar;
 /// its keys go to the model, and C# acts on what comes back: opening and closing the existing menus, painting the
 /// focused row, going to a tab, invoking a row. The XAML tabs, avatar and menu rows stay as they are but take no focus.
@@ -31,7 +31,7 @@ public sealed partial class ShellPage
     private readonly Dictionary<Button, Action<bool>> _profilePaint = [];
 
     /// <summary>The bar's keys and focus are Rust's now.</summary>
-    internal bool RustShellKeys => _shellModel is not null && _shellHost is not null && RustShellSwitch.Enabled;
+    internal bool RustShellKeys => _shellModel is not null && _shellHost is not null && RustShellOn;
 
     /// <summary>App's key routing and the focus routers leave keys on the host to it.</summary>
     internal bool RustShellOwnsKeys(object? source) => RustShellKeys && ReferenceEquals(source, _shellHost);
@@ -42,7 +42,7 @@ public sealed partial class ShellPage
     /// <summary>SyncRustBar: the model and its focus host made once the bar is laid out; the XAML bar takes no focus.</summary>
     private void EnsureRustKeys()
     {
-        if (!RustShellSwitch.Enabled || _tabs.Count == 0) return;
+        if (!RustShellOn || _tabs.Count == 0) return;
         var kinds = _tabs.Select(TabKindOf).ToArray();
         if (_shellModel is null)
         {

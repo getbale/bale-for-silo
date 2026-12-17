@@ -89,7 +89,8 @@ internal sealed unsafe partial class RustBar : IDisposable
 #if DEBUG_SERVER
         LastOpenFailure = why;
 #endif
-        Log.Info("Rust bar: " + why);
+        // No XAML bar to switch back to by hand any more: ShellPage falls back to it on its own (FailRustBar).
+        Log.Error("Rust bar", new InvalidOperationException(why));
         return null;
     }
 

@@ -15,10 +15,10 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-shell`, round A: native/bale-ui draws the top bar's wordmark and tabs (pills, icons, the
-/// focused tab's label and cursor, the current tab's mark) in a host inside TopBar, so the bar's own visibility and
-/// fades apply. The XAML wordmark and tabs stay laid out, invisible, and keep focus, keys, routes, the dwell and the
-/// Library/For You/profile menus anchored to them; the avatar stays XAML. Each UpdateTopBarFocus sends the tabs'
+/// The shell's top bar, drawn by native/bale-ui: the wordmark, tabs (pills, icons, the focused tab's label and cursor,
+/// the current tab's mark) and avatar in a host inside TopBar, so the bar's own visibility and fades apply. The XAML
+/// wordmark, tabs and avatar stay laid out and invisible: the Rust bar reads its places from them, and they are the
+/// fallback when the Rust bar fails to open (<see cref="FailRustBar"/>). Each UpdateTopBarFocus sends the tabs'
 /// states (TopBarTabState, the same rule as XAML) and Rust animates the change: nothing is sent or drawn per frame.
 /// </summary>
 public sealed partial class ShellPage
@@ -27,12 +27,24 @@ public sealed partial class ShellPage
     private RustBar? _rustBar;
     private readonly Dictionary<string, double> _rustLabelWidths = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Set once the Rust bar fails to open in this run: the hidden XAML bar and menus are shown and keyed instead, as the
+    /// old `rust-shell off` did. A stopgap while the XAML tree exists; step 4b-2 deletes it with the XAML bar and retries
+    /// the Rust bar on the next show instead.
+    /// </summary>
+    private static bool s_rustBarFailed;
+
+    /// <summary>Whether the XAML bar replaced a Rust bar that failed to open (`rust-shell` stats).</summary>
+    internal static bool RustBarFailed => s_rustBarFailed;
+
+    private static bool RustShellOn => !s_rustBarFailed;
+
     private static float RustBarScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    /// <summary>UpdateTopBarFocus' last step: the Rust bar opened or closed as the switch is, and sent the states now.</summary>
+    /// <summary>UpdateTopBarFocus' last step: the Rust bar opened (or the XAML fallback kept) and sent the states now.</summary>
     private void SyncRustBar()
     {
-        if (!RustShellSwitch.Enabled)
+        if (!RustShellOn)
         {
             CloseRustBar();
             return;
@@ -53,7 +65,11 @@ public sealed partial class ShellPage
             var compositor = Window.Current.Compositor;
             var container = compositor.CreateContainerVisual();
             _rustBar = RustBar.Open(compositor, container, (float)_rustBarHost.ActualWidth, (float)_rustBarHost.ActualHeight, RustBarScale);
-            if (_rustBar is null) return;
+            if (_rustBar is null)
+            {
+                FailRustBar();
+                return;
+            }
             ElementCompositionPreview.SetElementChildVisual(_rustBarHost, container);
         }
         SetXamlBarShown(false);
@@ -73,6 +89,22 @@ public sealed partial class ShellPage
 #endif
     }
 
+    /// <summary>
+    /// The Rust bar didn't open (RustBar.Open logged why as an error): the XAML bar, its menus and XAML focus take over
+    /// for the rest of the run. Removed in step 4b-2 with the XAML bar.
+    /// </summary>
+    private void FailRustBar()
+    {
+        s_rustBarFailed = true;
+        Log.Info("Rust bar failed to open: showing the XAML bar and menus");
+        var hadFocus = _shellHost is { FocusState: not FocusState.Unfocused };
+        CloseRustBar();
+        CloseRustMenu();
+        CloseRustPieces();
+        UpdateTopBarFocus();
+        if (hadFocus) FocusSelectedTab();
+    }
+
     private void CloseRustBar()
     {
         CloseRustKeys();
@@ -87,7 +119,7 @@ public sealed partial class ShellPage
     /// epx (its slot spans TopBar). Null without the Rust bar.</summary>
     private double? RustTabCenter(Control tab)
     {
-        if (!RustShellSwitch.Enabled || _rustBar is not { IsOpen: true } bar || _rustBarHost is null) return null;
+        if (!RustShellOn || _rustBar is not { IsOpen: true } bar || _rustBarHost is null) return null;
         var index = tab.DataContext is TabView view ? _tabs.IndexOf(view) : -1;
         if (bar.TabCenter(index) is not { } center) return null;
         return _rustBarHost.TransformToVisual(Root).TransformPoint(new Point(center, 0)).X;
@@ -128,7 +160,7 @@ public sealed partial class ShellPage
             else file = await Artwork.CachedFileAsync(avatar);
             if (_rustAvatarFile == file) return;
             _rustAvatarFile = file;
-            if (RustShellSwitch.Enabled)
+            if (RustShellOn)
             {
                 SyncRustBar();
                 SyncRustMenu();

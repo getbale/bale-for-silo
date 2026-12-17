@@ -13,7 +13,7 @@ using Windows.UI.Xaml.Media;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-shell`, step 3 part 2 (the profile menu as data): native/bale-ui lays out and draws the
+/// The Rust shell (`rust-shell` stats), step 3 part 2 (the profile menu as data): native/bale-ui lays out and draws the
 /// profile menu (shadow, surface, avatar circle and initial, profile and server names, rows with their icons, labels and
 /// the focused row's pill) from a model this sends: the names, the initial, the visible rows (Sign out red), the model's
 /// focused row and the layout tokens and colours BuildProfileMenu uses. Nothing reads the panel's layout: the XAML panel
@@ -47,7 +47,7 @@ public sealed partial class ShellPage
 
     private void SyncRustMenu()
     {
-        if (!RustShellSwitch.Enabled)
+        if (!RustShellOn)
         {
             CloseRustMenu();
             return;

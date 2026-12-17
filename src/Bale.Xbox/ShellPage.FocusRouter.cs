@@ -62,7 +62,7 @@ public sealed partial class ShellPage
         var tabs = _tabs.Select(ButtonFor).OfType<Control>();
         var topBar = XamlFocusRouter.Controls(FocusMap.TopBar, [.. tabs, AvatarButton],
             selected: CurrentTabButton);
-        // Under rust-shell the bar's keys are the model's, and entering the bar goes through it.
+        // While the Rust bar runs, the bar's keys are the model's, and entering the bar goes through it.
         if (RustShellOwnsKeys(source)) return null;
         if (RustShellKeys) topBar = ShellRouterBar();
         var menuAnchor = FocusManager.GetFocusedElement() as Control;
