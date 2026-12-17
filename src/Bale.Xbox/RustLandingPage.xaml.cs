@@ -64,6 +64,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     public RustLandingPage()
     {
         InitializeComponent();
+        _failure = new RustPageFailure(Root, () => OnLoaded(this, new RoutedEventArgs()));
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
         Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
@@ -87,7 +88,12 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     /// <summary>Focus is in the page (not the shell's top bar).</summary>
     internal bool HasFocus => Host.FocusState != FocusState.Unfocused;
 
-    public void RestoreFocus() => Host.Focus(FocusState.Programmatic);
+    private readonly RustPageFailure _failure;
+
+    public void RestoreFocus()
+    {
+        if (!_failure.Focus()) Host.Focus(FocusState.Programmatic);
+    }
 
     public bool OnBack()
     {
@@ -98,12 +104,9 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         return false;
     }
 
-    private object? _fallbackParameter;
-
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _fallbackParameter = e.Parameter;
         var parameter = e.Parameter as string ?? BrowsePage.HomeParameter;
         (_feed, _libraryId, _libraryScope, _libraryTitle) = e.Parameter is LibraryRecommendedEntry library
             ? (Feed.Library, library.LibraryId, library.MediaScope, library.Title)
@@ -120,13 +123,17 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         if (_rust is not null) return;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = RustUi.OpenLanding(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
-            OnLandingEvent);
+        var container = _container;
+        _rust = RustPageFailure.Open(() => RustUi.OpenLanding(compositor, container, (float)Host.ActualWidth,
+            (float)Host.ActualHeight, PixelScale, OnLandingEvent));
         if (_rust is null)
         {
-            PageFrame.FallbackFrom(this, typeof(BrowsePage), _fallbackParameter);
+            _container?.Dispose();
+            _container = null;
+            _failure.Show();
             return;
         }
+        _failure.Hide();
         _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = _feed switch { Feed.Library => _libraryTitle ?? "Library", Feed.ForYou => "For You", _ => "Home" };
         Application.Current.Suspending += OnSuspending;

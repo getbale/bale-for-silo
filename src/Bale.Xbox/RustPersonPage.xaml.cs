@@ -35,6 +35,8 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     private PersonPageEntry? _entry;
     private ContainerVisual? _container;
 
+    private readonly RustPageFailure _failure;
+
     private RustPageLayer? _layer;
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
@@ -49,6 +51,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     public RustPersonPage()
     {
         InitializeComponent();
+        _failure = new RustPageFailure(Root, () => OnLoaded(this, new RoutedEventArgs()));
         AccentGradient.Attach(Root);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -63,7 +66,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
 
     public void RestoreFocus()
     {
-        if (BiographyReader.IsOpen) return;
+        if (_failure.Focus() || BiographyReader.IsOpen) return;
         Host.Focus(FocusState.Programmatic);
     }
 
@@ -95,13 +98,17 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         if (_rust is not null || _entry is not { } entry) return;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = RustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
-            RustPersonItems.Heading, OnGridEvent);
+        var container = _container;
+        _rust = RustPageFailure.Open(() => RustUi.OpenGrid(compositor, container, (float)Host.ActualWidth,
+            (float)Host.ActualHeight, PixelScale, RustPersonItems.Heading, OnGridEvent));
         if (_rust is null)
         {
-            PageFrame.FallbackFrom(this, typeof(PersonPage), entry);
+            _container?.Dispose();
+            _container = null;
+            _failure.Show();
             return;
         }
+        _failure.Hide();
         _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = entry.Profile?.Name ?? "Person";
         Application.Current.Suspending += OnSuspending;

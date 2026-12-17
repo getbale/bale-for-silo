@@ -61,6 +61,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     public RustSearchPage()
     {
         InitializeComponent();
+        _failure = new RustPageFailure(Root, () => OnLoaded(this, new RoutedEventArgs()));
         _fields = new RustTextFields(Host);
         AccentGradient.Attach(Root);
         ConfigureField();
@@ -163,9 +164,12 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         Host.Focus(FocusState.Programmatic);
     }
 
+    private readonly RustPageFailure _failure;
+
     /// <summary>RT-3/RT-5/RT-7: back from Detail on the result that opened it, back from a person's page on that person.</summary>
     public void RestoreFocus()
     {
+        if (_failure.Focus()) return;
         _restorePending = true;
         if (_rust is not null) ApplyRestore();
     }
@@ -259,13 +263,20 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         if (_rust is not null) return;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = RustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
-            "Search", OnGridEvent);
+        var container = _container;
+        _rust = RustPageFailure.Open(() => RustUi.OpenGrid(compositor, container, (float)Host.ActualWidth,
+            (float)Host.ActualHeight, PixelScale, "Search", OnGridEvent));
         if (_rust is null)
         {
-            PageFrame.FallbackFrom(this, typeof(SearchPage), string.Empty);
+            _container?.Dispose();
+            _container = null;
+            // The field stays hidden with the page: ST-6 shows the error state alone.
+            FieldGroup.Visibility = Visibility.Collapsed;
+            _failure.Show();
             return;
         }
+        FieldGroup.Visibility = Visibility.Visible;
+        _failure.Hide();
         _layer = RustPageLayer.Attach(Host, _container);
         // Rust draws the field from here on; QueryBox stays laid out, invisible, and keeps the query.
         QueryBox.Opacity = 0;

@@ -60,12 +60,14 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     private int? _control;
     // A Collections list's collections, in card order.
     private IReadOnlyList<LibraryCollection> _collections = [];
+    private readonly RustPageFailure _failure;
     private readonly RustCardMenuHost _cardMenu;
     private int _focusedCard = -1;
 
     public RustGridPage()
     {
         InitializeComponent();
+        _failure = new RustPageFailure(Root, () => OnLoaded(this, new RoutedEventArgs()));
         AccentGradient.Attach(Root);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -87,7 +89,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
 
     public void RestoreFocus()
     {
-        if (_overlay?.IsOpen == true) return;
+        if (_failure.Focus() || _overlay?.IsOpen == true) return;
         Host.Focus(FocusState.Programmatic);
     }
 
@@ -165,13 +167,17 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _navigated = false;
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
-        _rust = RustUi.OpenGrid(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
-            entry.Source.Title, OnGridEvent);
+        var container = _container;
+        _rust = RustPageFailure.Open(() => RustUi.OpenGrid(compositor, container, (float)Host.ActualWidth,
+            (float)Host.ActualHeight, PixelScale, entry.Source.Title, OnGridEvent));
         if (_rust is null)
         {
-            PageFrame.FallbackFrom(this, typeof(CatalogGridPage), entry);
+            _container?.Dispose();
+            _container = null;
+            _failure.Show();
             return;
         }
+        _failure.Hide();
         _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = entry.Source.Title;
         ConfigureOverlay(entry);

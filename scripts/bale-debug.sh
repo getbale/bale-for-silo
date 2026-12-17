@@ -83,6 +83,7 @@
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [on|off|stats]  the top bar's Search drawn by native/bale-ui around a XAML text field (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [on|off|stats]  the Calendar's header and day grid drawn by native/bale-ui; picker, filter menu, data and every action stay C# (kept across starts, on by default); stats (default): as rust-search
+#   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid and landing page open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
 #   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path
 #   scripts/bale-debug.sh rust-dialogs [on|off|stats]  plain dialogs (Sign out, Leave Bale?, other confirmations) drawn by native/bale-ui over any page; buttons' actions, Back and focus boundary stay C# (kept across starts, on by default, applies to the next dialog); stats (default): the switch and the open dialog's JSON
 #   scripts/bale-debug.sh rust-home-sections [on|off|stats]  Customize Home's title, pills, row cards and hint drawn by native/bale-ui; editor, panels, reset prompt, saving and every action stay C# (kept across starts, on by default); stats (default): as rust-search
@@ -975,6 +976,16 @@ case "${1:-}" in
     case "${2-stats}" in
       stats) curl --fail-with-body -sS --max-time 5 "$BASE/rust-shell" ;;
       *) curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-shell?fail=${2#fail-}" ;;
+    esac
+    ;;
+  rust-pages)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats|fail-on|fail-off)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]' >&2
+      exit 2
+    fi
+    case "${2-stats}" in
+      stats) curl --fail-with-body -sS --max-time 5 "$BASE/rust-pages" ;;
+      *) curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-pages?fail=${2#fail-}" ;;
     esac
     ;;
   rust-home-sections)

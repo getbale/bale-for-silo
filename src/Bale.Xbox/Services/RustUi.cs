@@ -544,6 +544,11 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal static string? LastOpenFailure { get; private set; }
 #endif
 
+#if DEBUG_SERVER
+    /// <summary>A page open that a debug switch made fail: logged and kept as the last open failure, as a real one.</summary>
+    internal static RustUi? ForcedOpenFailure(string why) => Failed(why);
+#endif
+
     private static RustUi? Failed(string why)
     {
 #if DEBUG_SERVER

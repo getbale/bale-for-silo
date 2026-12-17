@@ -147,6 +147,9 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-shell         whether the Rust top bar is open (or down after a failed open), its tabs, menus, keys and drawing
 ///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
 ///                            no bar, Back still navigates); off: the bar opens again at once; not kept across starts
+///   GET  /rust-pages         whether Rust page opens are forced to fail, and the last open failure
+///   POST /rust-pages?fail=on|off  on: every Search, person, grid and landing page open fails (ST-6 error state with Retry)
+///                            until off; takes effect on the next open or Retry; not kept across starts
 ///   GET  /rust-dialogs       the switch and the open Rust dialog's JSON (buttons, focus, title, card)
 ///   POST /rust-dialogs?mode=on|off  plain dialogs (Sign out, Leave Bale? and other confirmations) drawn by native/bale-ui in a slot of their own; what the buttons do, Back and the focus boundary stay C#; kept across starts, off by default; applies to the next dialog opened
 ///   GET  /rust-home-sections  the switch, bale_ui's measurements (JSON), app memory and handles
@@ -380,7 +383,7 @@ internal sealed partial class DebugServer
         var target = new Uri("http://bale" + parts[1]);
         var path = target.AbsolutePath.TrimEnd('/');
         var query = ParseQuery(target.Query, out var duplicateQueryKeys);
-        if (duplicateQueryKeys && path is ("/layout" or "/layout-check" or "/scroll-row" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-grid" or "/rust-landing" or "/rust-detail" or "/rust-person" or "/rust-search" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/stream-adapter" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
+        if (duplicateQueryKeys && path is ("/layout" or "/layout-check" or "/scroll-row" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-grid" or "/rust-landing" or "/rust-detail" or "/rust-person" or "/rust-search" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/stream-adapter" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
             return ("400 Bad Request", "query keys must appear at most once\n");
 
         switch (method, path)
@@ -749,6 +752,19 @@ internal sealed partial class DebugServer
                     return RustShellStats();
                 }));
 
+
+            case ("GET", "/rust-pages"):
+                if (query.Count != 0) return ("400 Bad Request", RustPagesUsage);
+                return ("200 OK", await OnUiAsync(RustPagesStats));
+
+            case ("POST", "/rust-pages"):
+                if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
+                    return ("400 Bad Request", RustPagesUsage);
+                return ("200 OK", await OnUiAsync(() =>
+                {
+                    Bale.Xbox.Controls.RustPageFailure.FailOpens = query["fail"] == "on";
+                    return RustPagesStats();
+                }));
 
             case ("GET", "/rust-home-sections"):
                 if (query.Count != 0) return ("400 Bad Request", RustHomeSectionsUsage);

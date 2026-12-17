@@ -111,6 +111,12 @@ internal sealed partial class DebugServer
         return ("200 OK", "rust-dialogs: " + (RustDialogsSwitch.Enabled ? "on" : "off") + "\n" + failure + body + "\n");
     }
 
+    private const string RustPagesUsage = "usage: GET /rust-pages or POST /rust-pages?fail={on|off}\n";
+
+    private static string RustPagesStats() =>
+        "rust-pages: forced failure " + (Bale.Xbox.Controls.RustPageFailure.FailOpens ? "on" : "off") + "\n"
+        + (RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty);
+
     private const string RustShellUsage = "usage: GET /rust-shell or POST /rust-shell?fail={on|off}\n";
 
     /// <summary>Runs on the UI thread: the focus line reads the model's XAML row.</summary>
