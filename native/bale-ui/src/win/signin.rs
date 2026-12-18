@@ -20,7 +20,7 @@ use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for};
 use crate::log;
 use crate::settings::{Choice, ChoiceMove};
-use crate::signin::{Column, Move};
+use crate::signin::{Column, Move, column_top};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(SignInView);
@@ -141,8 +141,13 @@ pub struct Content {
     /// The focused row's description on the safe bottom (ProfileEditorPage.Description), destructive for an error.
     pub description: Option<(String, bool)>,
     /// The title's top in epx as the host's own layout has it (scrolled with the keyboard up, and with whatever space
-    /// the host's column keeps above it); else the column is centred between the top bar and the safe bottom.
+    /// the host's column keeps above it); else the column is placed by `column_top` (centred between the top bar and
+    /// the safe bottom, scrolled to the focused control above the on-screen keyboard).
     pub top: Option<f32>,
+    /// The page waits for what it edits (ProfileEditorPage loading a profile): only the skeleton shows, a placeholder
+    /// in the place and shape of each field, row, the first button, the side picture and its button, and keys but
+    /// Back do nothing.
+    pub loading: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -190,6 +195,12 @@ pub struct SignInView {
     fields: Vec<(usize, [f32; 4])>,
     picture: Option<[f32; 4]>,
     tops: (f32, f32),
+    /// The on-screen keyboard's covered height at the bottom, in epx (0 while it is down).
+    keyboard: f32,
+    /// The column's scroll while it doesn't fit its space, in pixels (`column_top`).
+    offset: f32,
+    /// The skeleton's light while the page loads.
+    _sweep: Option<super::grid::Sweep>,
 }
 
 impl SignInView {
@@ -220,6 +231,9 @@ impl SignInView {
             fields: Vec::new(),
             picture: None,
             tops: (0.0, 0.0),
+            keyboard: 0.0,
+            offset: 0.0,
+            _sweep: None,
         })
     }
 
@@ -369,6 +383,13 @@ impl SignInView {
             }
             return Ok(Move::Nothing);
         }
+        if self.content.loading {
+            return Ok(if action == Action::Back {
+                Move::Back
+            } else {
+                Move::Nothing
+            });
+        }
         let moved = self.model.apply(action);
         match moved {
             Move::Moved => {
@@ -438,6 +459,17 @@ impl SignInView {
     pub fn set_active(&mut self, active: bool) -> Result<()> {
         if active != self.active {
             self.active = active;
+            self.draw()?;
+        }
+        Ok(())
+    }
+
+    /// The on-screen keyboard now covers `occluded` epx of the bottom (0: it is down); the column moves so the focused
+    /// control stays above it.
+    pub fn set_keyboard(&mut self, occluded: f32) -> Result<()> {
+        let occluded = occluded.max(0.0);
+        if (occluded - self.keyboard).abs() > 0.01 {
+            self.keyboard = occluded;
             self.draw()?;
         }
         Ok(())
@@ -568,7 +600,7 @@ impl SignInView {
             Gap::M => layout.gap_m,
             Gap::L => layout.gap_l,
         };
-        let focus = if self.active && self.choice.is_none() {
+        let focus = if self.active && self.choice.is_none() && !self.content.loading {
             self.focused()
         } else {
             None
@@ -907,10 +939,36 @@ impl SignInView {
         let top_bar_bottom = layout.bar_top + layout.bar_height;
         let middle = (px(top_bar_bottom) + px(layout.safe_bottom) - y) / 2.0;
         let centred = middle.max(px(top_bar_bottom)).round();
-        let top = self
-            .content
-            .top
-            .map_or(centred, |t| px(t) - title_y.unwrap_or(0.0));
+        // The focused control's place in the column, for the keyboard's scroll.
+        let focused_place = self.focused().and_then(|(k, j)| {
+            let ids = [
+                format!("item{k}-{j}"),
+                if j == 1 {
+                    format!("item{k}-button")
+                } else {
+                    format!("item{k}")
+                },
+            ];
+            marks
+                .iter()
+                .find(|(id, ..)| ids.contains(id))
+                .map(|(.., r)| (r[1], r[3]))
+        });
+        let top = match self.content.top {
+            Some(t) => px(t) - title_y.unwrap_or(0.0),
+            None => {
+                let (top, offset) = column_top(
+                    (px(top_bar_bottom), px(layout.safe_bottom)),
+                    px(self.keyboard),
+                    reach,
+                    y,
+                    focused_place,
+                    self.offset,
+                );
+                self.offset = offset;
+                top
+            }
+        };
         self.tops = (centred / scale, top / scale);
         let left = px(layout.content_left);
         block.SetOffset(point(left, top))?;
@@ -1178,6 +1236,10 @@ impl SignInView {
             ));
             drawn.push(description);
         }
+        self._sweep = None;
+        if self.content.loading {
+            self.draw_skeleton()?;
+        }
         self._drawn = drawn;
         if let Some(choice) = &mut self.choice {
             let mut scene = draw_choice(&self.gfx, self.window, &choice.data)?;
@@ -1195,6 +1257,28 @@ impl SignInView {
             children.InsertAtTop(&scene.layer)?;
             choice.scene = Some(scene);
         }
+        Ok(())
+    }
+
+    /// While the page loads: the page's own drawing goes, and a placeholder takes the place and shape of each field and
+    /// row, the first button of each button row, the side picture (round) and the side button, all under one light
+    /// (the grid's skeleton, ui-components Loading).
+    fn draw_skeleton(&mut self) -> Result<()> {
+        let scale = scale_for(self.window, &XBOX);
+        let shapes = crate::signin::skeleton_shapes(
+            self.marks
+                .iter()
+                .map(|(id, kind, _, r)| (id.as_str(), *kind, *r)),
+            self.picture
+                .map(|p| [p[0] * scale, p[1] * scale, p[2] * scale, p[3] * scale]),
+        );
+        let root = self.root.Children()?;
+        root.RemoveAll()?;
+        let sweep = super::grid::Sweep::new(&self.gfx, self.window.0)?;
+        for (r, radius) in shapes {
+            root.InsertAtTop(&sweep.tile(&self.gfx, (r[0], r[1]), (r[2], r[3]), radius)?)?;
+        }
+        self._sweep = Some(sweep);
         Ok(())
     }
 

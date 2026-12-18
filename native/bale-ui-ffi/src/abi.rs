@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 50;
+const ABI_VERSION: u32 = 51;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -3411,6 +3411,16 @@ pub unsafe extern "C" fn bale_ui_signin_set(
     on_signin(handle, "signin", |view| view.set(content))
 }
 
+/// The on-screen keyboard covers `occluded` (in the host's units) of the bottom, 0 when it is down (ABI 51): the
+/// column moves so the focused control stays above it.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_ui_signin_keyboard(handle: u64, occluded: f32) -> i32 {
+    if !occluded.is_finite() {
+        return E_INVALIDARG;
+    }
+    on_signin(handle, "keyboard", |view| view.set_keyboard(occluded))
+}
+
 /// Puts focus on item `item`'s control `index`.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_signin_focus(handle: u64, item: i32, index: i32) -> i32 {
@@ -3524,12 +3534,17 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
             d.get("error").and_then(Value::as_bool).unwrap_or(false),
         )
     });
+    let loading = value
+        .get("loading")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     Some(SignInContent {
         items,
         card,
         side,
         description,
         top,
+        loading,
     })
 }
 
@@ -3585,6 +3600,12 @@ mod signin_tests {
             }
         ));
         assert!(password.card.is_none());
+        assert!(!password.loading);
+        assert!(
+            parse_signin(r#"{"items":[],"loading":true}"#)
+                .unwrap()
+                .loading
+        );
         assert!(parse_signin(r#"{"items":[{"kind":"what"}]}"#).is_none());
         assert!(parse_signin("{}").is_none());
     }
