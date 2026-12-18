@@ -1,49 +1,70 @@
+using System.Text;
+using System.Text.Json;
 using Bale.Core.Layout;
 using Bale.Core.Profiles;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
-using Bale.Xbox.Views;
-using Windows.UI.Text;
+using Windows.ApplicationModel;
+using Windows.Graphics.Display;
+using Windows.UI.Composition;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
-using Windows.UI.Xaml.Shapes;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// Choose a picture, over the profile editor. The form is the editor's: only Select on a picture (or on Initials)
-/// changes it; looking at other styles doesn't.
+/// Choose a picture, over the profile editor (ui-pages.md B.2 item 10), drawn by native/bale-ui: the title, the style
+/// pills and Shuffle, the pictures with the current one's check, the big picture and the name. The form is the editor's:
+/// only Select on a picture (or on Initials) changes it; looking at other styles doesn't, and nothing is saved until
+/// the editor's Save. A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFocus
 {
     private const string Initials = "initials";
-    private static readonly SolidColorBrush EmptyFill = PillChrome.Brush(LayoutColors.FillOnDark, LayoutColors.RestFillOpacity);
+    private const string ShuffleLabel = "Shuffle";
 
-    private sealed record Slot(Button Button, ImageBrush Image, Border Check);
-
-    private readonly List<(Button Button, LayoutV2Pill Pill, string Style)> _pills = [];
-    private readonly List<Slot> _slots = [];
-    private readonly ProfilePicture _preview = new(ProfilesLayout.Xbox.PreviewSize);
+    private readonly RustPageFailure _failure;
+    private readonly Dictionary<string, Uri> _rustPictures = [];
     private IReadOnlyList<ProfileAvatarPresets.Preset> _presets = [];
     private ProfileNavigation? _household;
     private ProfileForm _form = new();
     private string _style = ProfileAvatarPresets.DefaultStyleId;
     private int _batch;
     private int _lastSlot;
-    private Control? _lastFocus;
+    // Where focus was: a pill (Shuffle is the pill after the last style) or a picture; -1 for neither.
+    private int _focusPill = -1;
+    private int _focusSlot = -1;
     private bool _active;
+    private ContainerVisual? _rustContainer;
+    private RustUi? _rust;
+    private CancellationTokenSource? _rustLife;
+    private bool _rustWaitingForSize;
+    private bool _rustEventsAttached;
     internal bool IsProfilePreview => _household?.IsPreview == true;
 
     public ProfilePicturePage()
     {
         InitializeComponent();
-        BuildLayout();
+        TopBar.Attach(this, tagline: "a client for Silo");
         AccentGradient.Attach(Root);
+        _failure = new RustPageFailure(Root, Host, RestoreFocus);
+        Host.Title = "Choose a picture";
+        Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+        Host.KeyDown += OnRustKey;
+        Host.KeyUp += (_, e) =>
+        {
+            if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
+        };
+        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
     }
+
+    private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
+
+    private static IReadOnlyList<ProfileAvatarPresets.Style> Styles => ProfileAvatarPresets.Styles;
 
     protected override void OnNavigatedTo(NavigationEventArgs args)
     {
@@ -54,15 +75,10 @@ public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFo
         _form = request.Form;
         _style = _form.AvatarStyleId;
         _batch = _form.AvatarBatch;
-        var named = !string.IsNullOrWhiteSpace(_form.Name);
-        PreviewName.Text = named ? _form.Name : "Name";
-        PreviewName.Foreground = named ? LayoutV2.White : LayoutV2.CaptionColor;
         ShowPresets();
         _lastSlot = Math.Max(0, CurrentSlot());
-        // Until a picture has focus, the big one is the current picture.
-        if (_household.PictureUrl(_form) is { } url)
-            _preview.Show(EmptyFill, string.Empty, ProfileView.AvatarImage(url, (int)ProfilesLayout.Xbox.PreviewSize));
-        _lastFocus = _style == Initials ? ActivePill() : _slots[_lastSlot].Button;
+        if (_style == Initials) _focusPill = ActivePill();
+        else _focusSlot = _lastSlot;
         RestoreFocus();
     }
 
@@ -70,146 +86,29 @@ public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFo
     {
         _active = false;
         CloseRust();
+        _failure.Hide();
         // Only the editor carries the household on.
         if (args.SourcePageType != typeof(ProfileEditorPage)) _household?.Repository.Management.End();
         base.OnNavigatedFrom(args);
     }
 
-    private void BuildLayout()
-    {
-        var tokens = LayoutV2.Tokens;
-        var layout = ProfilesLayout.Xbox;
-        TopBar.Attach(this, tagline: "a client for Silo");
-
-        Title.FontFamily = PreviewName.FontFamily = LayoutV2.Inter;
-        LayoutV2.TextLine(Title, tokens.PageTitle);
-        Title.FontWeight = FontWeights.Bold;
-        Title.Foreground = LayoutV2.White;
-        Title.Margin = new Thickness(tokens.ContentLeft, tokens.SearchHeaderTop, 0, 0);
-
-        PillRow.Margin = new Thickness(tokens.ContentLeft, layout.PicturePillsTop, 0, 0);
-        PillRow.Width = layout.PictureGridRight - tokens.ContentLeft;
-        PillRow.ColumnSpacing = tokens.GapSmall;
-        Pills.Spacing = tokens.GapSmall;
-        var template = PillTemplateSource.Template;
-        foreach (var style in ProfileAvatarPresets.Styles)
-        {
-            var label = new TextBlock { Text = style.Label };
-            var button = new Button { Content = label };
-            AutomationProperties.SetName(button, style.Label);
-            var pill = LayoutV2Pill.Attach(button, template, label);
-            button.GotFocus += (_, _) =>
-            {
-                _lastFocus = button;
-                button.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-            };
-            button.Click += (_, _) => OnStyleChosen(style.Id);
-            _pills.Add((button, pill, style.Id));
-            Pills.Children.Add(button);
-        }
-
-        var shuffleLabel = new TextBlock { Text = "Shuffle" };
-        var shuffleIcon = LucideIcon.Create(LucidePaths.RefreshCw, layout.ShuffleIconSize);
-        shuffleIcon.Opacity = LayoutColors.PillLabelOpacity;
-        var shuffle = new StackPanel { Orientation = Orientation.Horizontal, Spacing = layout.ShuffleGap };
-        shuffle.Children.Add(shuffleIcon);
-        shuffle.Children.Add(shuffleLabel);
-        ShuffleButton.Content = shuffle;
-        LayoutV2Pill.Attach(ShuffleButton, template, shuffleLabel);
-        ShuffleButton.GotFocus += (_, _) =>
-        {
-            _lastFocus = ShuffleButton;
-            shuffleIcon.Opacity = 1;
-        };
-        ShuffleButton.LostFocus += (_, _) => shuffleIcon.Opacity = LayoutColors.PillLabelOpacity;
-
-        for (var index = 0; index < ProfilesLayout.PictureColumns * ProfilesLayout.PictureRows; index++)
-        {
-            var slot = BuildSlot(index);
-            _slots.Add(slot);
-            Pictures.Children.Add(slot.Button);
-        }
-
-        Preview.Margin = new Thickness(layout.PreviewLeft, layout.PictureGridTop, 0, tokens.Platform.Height - tokens.SafeBottom);
-        Preview.Width = layout.PreviewWidth;
-        _preview.Root.HorizontalAlignment = HorizontalAlignment.Center;
-        Preview.Children.Insert(0, _preview.Root);
-        LayoutV2.TextLine(PreviewName, tokens.Heading);
-        PreviewName.FontWeight = FontWeights.SemiBold;
-        PreviewName.Margin = LayoutV2.TopGap(tokens.GapMedium);
-    }
-
-    private Slot BuildSlot(int index)
-    {
-        var tokens = LayoutV2.Tokens;
-        var layout = ProfilesLayout.Xbox;
-        var size = layout.GridPictureSize;
-        var image = new ImageBrush { Stretch = Stretch.UniformToFill };
-        var mark = ProfileAccent.Mark;
-        var check = new Border
-        {
-            Width = layout.PictureCheckSize,
-            Height = layout.PictureCheckSize,
-            CornerRadius = new CornerRadius(layout.PictureCheckSize / 2),
-            Background = PillChrome.Brush(mark),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Visibility = Visibility.Collapsed,
-            Child = Centred(LucideIcon.Create(LucidePaths.Check, SignInLayout.Xbox.IconSize, ProfilesLayout.CheckStroke, PillChrome.Ink(AccentMark.InkOn(mark)))),
-        };
-        var content = new Grid { Children = { new Ellipse { Fill = EmptyFill }, new Ellipse { Fill = image } } };
-        var button = new Button { Width = size, Height = size };
-        LayoutV2.Button(button, ButtonTemplateSource.Template, content, size / 2, null, new Thickness(0));
-        // Over the button's chrome, whose round corners would clip it.
-        if (button.Content is Grid layers) layers.Children.Add(check);
-        Canvas.SetLeft(button, tokens.Poster.LeftPositions[index % ProfilesLayout.PictureColumns]);
-        Canvas.SetTop(button, layout.PictureGridTop + index / ProfilesLayout.PictureColumns * layout.PictureGridPitch);
-        button.GotFocus += (_, _) =>
-        {
-            _lastSlot = index;
-            _lastFocus = button;
-            _preview.Show(EmptyFill, string.Empty, image.ImageSource);
-        };
-        button.Click += (_, _) =>
-        {
-            if (!_active) return;
-            _form.SelectAvatar(_presets[index], _batch);
-            Frame.GoBack();
-        };
-        return new Slot(button, image, check);
-
-        static Viewbox Centred(Viewbox icon)
-        {
-            icon.HorizontalAlignment = HorizontalAlignment.Center;
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            return icon;
-        }
-    }
-
-    private void ShowPresets()
-    {
-        foreach (var (_, pill, style) in _pills) pill.SetActive(style == _style);
-        var shown = _style == Initials ? Visibility.Collapsed : Visibility.Visible;
-        Pictures.Visibility = ShuffleButton.Visibility = shown;
-        _presets = ProfileAvatarPresets.Batch(_style, _batch);
-        if (_style == Initials) return;
-        var current = CurrentSlot();
-        for (var index = 0; index < _slots.Count; index++)
-        {
-            // Decoded for the big picture, which shows the same image.
-            _slots[index].Image.ImageSource = ProfileView.AvatarImage(_presets[index].ImageUrl, (int)ProfilesLayout.Xbox.PreviewSize);
-            _slots[index].Check.Visibility = index == current ? Visibility.Visible : Visibility.Collapsed;
-            AutomationProperties.SetName(_slots[index].Button, index == current ? $"Picture {index + 1}, current" : $"Picture {index + 1}");
-        }
-    }
+    private void ShowPresets() => _presets = ProfileAvatarPresets.Batch(_style, _batch);
 
     /// <summary>The form's picture among those shown, or -1.</summary>
     private int CurrentSlot()
     {
+        if (_style == Initials) return -1;
         var reference = _form.EffectiveAvatar;
         for (var index = 0; index < _presets.Count; index++)
             if (_presets[index].Reference == reference) return index;
         return -1;
+    }
+
+    private int ActivePill()
+    {
+        for (var index = 0; index < Styles.Count; index++)
+            if (Styles[index].Id == _style) return index;
+        return 0;
     }
 
     private void OnStyleChosen(string style)
@@ -228,7 +127,7 @@ public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFo
         _lastSlot = Math.Max(0, CurrentSlot());
     }
 
-    private void OnShuffleClick(object sender, RoutedEventArgs args)
+    private void OnShuffle()
     {
         if (!_active) return;
         _batch++;
@@ -236,7 +135,12 @@ public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFo
         _lastSlot = Math.Max(0, CurrentSlot());
     }
 
-    private Button ActivePill() => _pills.First(pill => pill.Style == _style).Button;
+    private void OnPictureChosen(int index)
+    {
+        if (!_active || index < 0 || index >= _presets.Count) return;
+        _form.SelectAvatar(_presets[index], _batch);
+        Frame.GoBack();
+    }
 
     public bool OnBack()
     {
@@ -244,41 +148,239 @@ public sealed partial class ProfilePicturePage : Page, IBackHandler, IRestoresFo
         return true;
     }
 
+    /// <summary>Focus on the remembered pill or picture, in Rust; Retry while the error state shows.</summary>
     public void RestoreFocus()
     {
-        if (FocusRust()) return;
-        FocusRetry.Until(Body, () => !_active || (_lastFocus ?? ActivePill()).Focus(FocusState.Programmatic));
+        if (_failure.Focus()) return;
+        SyncRust();
+        if (_rust is not { } rust) return;
+        var pill = _focusPill;
+        if (_focusSlot < 0 && pill < 0) pill = ActivePill();
+        rust.FocusPictures(pill, _focusSlot, _lastSlot);
+        FocusRetry.Until(Root, () => !_active || (Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused));
     }
 
-    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
+    /// <summary>Opens the Rust page once the page has a size, then sends the page.</summary>
+    private void SyncRust()
     {
-        int vertical = SettingsInput.VerticalStep(args.Key), horizontal = SettingsInput.HorizontalStep(args.Key);
-        if (vertical == 0 && horizontal == 0) return;
-        args.Handled = true;
-        if (FocusManager.GetFocusedElement() is not Button focused) return;
-        const int columns = ProfilesLayout.PictureColumns;
-        var slot = _slots.FindIndex(candidate => ReferenceEquals(candidate.Button, focused));
-        if (slot >= 0)
+        if (_rust is { IsOpen: false }) CloseRust();
+        if (!_active || _failure.IsShown) return;
+        if (_rust is null && (Root.ActualWidth < 1 || Root.ActualHeight < 1))
         {
-            var target = slot + horizontal + vertical * columns;
-            if (horizontal != 0)
+            // Called from OnNavigatedTo before layout: open on the first real size, then take focus into Rust.
+            if (!_rustWaitingForSize)
             {
-                if (target >= 0 && target / columns == slot / columns) Move(_slots.ElementAtOrDefault(target)?.Button);
+                _rustWaitingForSize = true;
+                Root.SizeChanged += OnRustFirstSize;
             }
-            else if (target < 0) Move(ActivePill());
-            else Move(_slots.ElementAtOrDefault(target)?.Button);
             return;
         }
-        Button[] pills = [.. _pills.Select(pill => pill.Button), ShuffleButton];
-        var index = Array.IndexOf(pills, focused);
-        if (index < 0) RestoreFocus();
-        else if (horizontal != 0)
+        if (_rust is null)
         {
-            if (pills.ElementAtOrDefault(index + horizontal) is { Visibility: Visibility.Visible } pill) Move(pill);
+            var compositor = Window.Current.Compositor;
+            _rustContainer = compositor.CreateContainerVisual();
+            var container = _rustContainer;
+            _rust = RustPageFailure.Open(() => RustUi.OpenPictures(compositor, container, (float)Root.ActualWidth,
+                (float)Root.ActualHeight, PixelScale, OnRustEvent));
+            if (_rust is null)
+            {
+                CloseRust();
+                _failure.Show();
+                return;
+            }
+            _rustLife = new CancellationTokenSource();
+            ElementCompositionPreview.SetElementChildVisual(Host, _rustContainer);
+            _rust.SetFocused(Host.FocusState != FocusState.Unfocused);
+            Application.Current.Suspending += OnRustSuspending;
+            Application.Current.Resuming += OnRustResuming;
+            _rustEventsAttached = true;
         }
-        else if (vertical < 0) BackBar.FocusFrom(focused);
-        else if (Pictures.Visibility == Visibility.Visible) Move(_slots[_lastSlot].Button);
+        SendRust();
+    }
 
-        static void Move(Control? target) => target?.Focus(FocusState.Keyboard);
+    private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
+        Root.SizeChanged -= OnRustFirstSize;
+        _rustWaitingForSize = false;
+        if (_active) RestoreFocus();
+    }
+
+    private void CloseRust()
+    {
+        _rustLife?.Cancel();
+        _rustLife = null;
+        if (_rustEventsAttached)
+        {
+            Application.Current.Suspending -= OnRustSuspending;
+            Application.Current.Resuming -= OnRustResuming;
+            _rustEventsAttached = false;
+        }
+        ElementCompositionPreview.SetElementChildVisual(Host, null);
+        _rust?.Dispose();
+        _rust = null;
+        _rustContainer?.Dispose();
+        _rustContainer = null;
+        _rustPictures.Clear();
+        Host.Clear();
+    }
+
+    private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
+
+    private void OnRustResuming(object? sender, object e) => _rust?.Resume();
+
+    /// <summary>The page now: the pills, Shuffle and the pictures when shown, the big picture and the name.</summary>
+    private void SendRust()
+    {
+        if (_rust is not { } rust) return;
+        var tokens = LayoutV2.Tokens;
+        var layout = ProfilesLayout.Xbox;
+        var shown = _style != Initials;
+        var current = CurrentSlot();
+        var named = !string.IsNullOrWhiteSpace(_form.Name);
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteString("title", Host.Title);
+            json.WriteStartArray("pills");
+            foreach (var style in Styles)
+            {
+                json.WriteStartObject();
+                json.WriteString("label", style.Label);
+                json.WriteBoolean("active", style.Id == _style);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+            if (shown) json.WriteString("shuffle", ShuffleLabel);
+            else json.WriteNull("shuffle");
+            json.WriteStartArray("pictures");
+            if (shown)
+                for (var index = 0; index < ProfilesLayout.PictureColumns * ProfilesLayout.PictureRows && index < _presets.Count; index++)
+                {
+                    var url = _presets[index].ImageUrl;
+                    _rustPictures[url.AbsoluteUri] = url;
+                    json.WriteStartObject();
+                    json.WriteString("key", url.AbsoluteUri);
+                    json.WriteBoolean("current", index == current);
+                    json.WriteString("name", index == current ? $"Picture {index + 1}, current" : $"Picture {index + 1}");
+                    json.WriteEndObject();
+                }
+            json.WriteEndArray();
+            if (_household?.PictureUrl(_form) is { } own)
+            {
+                _rustPictures[own.AbsoluteUri] = own;
+                json.WriteString("preview", own.AbsoluteUri);
+            }
+            else json.WriteNull("preview");
+            json.WriteString("name", named ? _form.Name : "Name");
+            json.WriteBoolean("placeholder", !named);
+            var mark = ProfileAccent.Mark;
+            json.WriteNumber("mark", mark);
+            json.WriteNumber("mark_ink", AccentMark.InkOn(mark));
+            json.WriteStartObject("places");
+            json.WriteStartArray("title");
+            json.WriteNumberValue(tokens.ContentLeft);
+            json.WriteNumberValue(tokens.SearchHeaderTop);
+            json.WriteEndArray();
+            json.WriteStartArray("pills");
+            json.WriteNumberValue(tokens.ContentLeft);
+            json.WriteNumberValue(layout.PicturePillsTop);
+            json.WriteNumberValue(layout.PictureGridRight - tokens.ContentLeft);
+            json.WriteEndArray();
+            json.WriteStartArray("lefts");
+            for (var column = 0; column < ProfilesLayout.PictureColumns; column++) json.WriteNumberValue(tokens.Poster.LeftPositions[column]);
+            json.WriteEndArray();
+            json.WriteNumber("top", layout.PictureGridTop);
+            json.WriteNumber("pitch", layout.PictureGridPitch);
+            json.WriteNumber("size", layout.GridPictureSize);
+            json.WriteStartArray("preview");
+            json.WriteNumberValue(layout.PreviewLeft);
+            json.WriteNumberValue(layout.PreviewWidth);
+            json.WriteNumberValue(layout.PreviewSize);
+            json.WriteEndArray();
+            json.WriteNumber("bottom", tokens.SafeBottom);
+            json.WriteNumber("check", layout.PictureCheckSize);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        rust.SetPictures(Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    private void OnRustKey(object sender, KeyRoutedEventArgs e)
+    {
+        switch (_rust?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
+        {
+            case RustUi.KeyReply.Handled:
+                e.Handled = true;
+                break;
+            case RustUi.KeyReply.LeaveUp:
+                BackBar.FocusFrom(Host);
+                e.Handled = true;
+                break;
+            // LeaveBack: the page's own Back (OnBack) takes the key.
+        }
+    }
+
+    private void OnRustEvent(RustUi.PicturesEventKind kind, int pill, int picture, string text)
+    {
+        if (!_active || _rust is not { } rust) return;
+        var known = picture >= 0 || (pill >= 0 && pill <= Styles.Count);
+        switch (kind)
+        {
+            case RustUi.PicturesEventKind.WantPictures:
+                using (var keys = JsonDocument.Parse(text))
+                    foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
+                        _ = DeliverPictureAsync(rust, key, _rustLife?.Token ?? CancellationToken.None);
+                break;
+            case RustUi.PicturesEventKind.Focus:
+                if (!known) break;
+                Remember(pill, picture);
+                Host.FocusChanged(-1, text);
+                break;
+            case RustUi.PicturesEventKind.Chosen:
+                if (!known) break;
+                Remember(pill, picture);
+                // A picture or Initials sets the editor's draft and goes back; another style or Shuffle shows other
+                // pictures, sent again here.
+                if (picture >= 0) OnPictureChosen(picture);
+                else if (pill < Styles.Count) OnStyleChosen(Styles[pill].Id);
+                else OnShuffle();
+                if (_rust is not null && _active)
+                {
+                    SendRust();
+                    _rust.FocusPictures(pill, picture, _lastSlot);
+                }
+                break;
+        }
+    }
+
+    private void Remember(int pill, int picture)
+    {
+        if (picture >= 0)
+        {
+            _focusSlot = _lastSlot = picture;
+            _focusPill = -1;
+        }
+        else
+        {
+            _focusPill = pill;
+            _focusSlot = -1;
+        }
+    }
+
+    /// <summary>A picture through the artwork cache; null when it can't be had.</summary>
+    private async Task DeliverPictureAsync(RustUi rust, string key, CancellationToken cancellation)
+    {
+        string? path = null;
+        try
+        {
+            if (_rustPictures.GetValueOrDefault(key) is { } uri) path = await Artwork.CachedFileAsync(uri);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust picture", ex);
+        }
+        if (!cancellation.IsCancellationRequested && ReferenceEquals(rust, _rust)) rust.PicturesPicture(key, path);
     }
 }

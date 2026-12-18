@@ -3,8 +3,6 @@ using Bale.Core.Auth;
 using Bale.Core.Profiles;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 
 namespace Bale.Xbox;
 
@@ -14,7 +12,7 @@ public sealed partial class ProfilesPage
     private ProfileNavigation? _household;
     private ProfileManagementGate? _gate;
     private IReadOnlyList<Profile> _profiles = [];
-    private Control? _lastAction;
+    private PickerAction? _lastAction;
     private bool _focusInUtilities;
     private bool _pinForManagement;
     internal bool IsProfilePreview => _household?.IsPreview == true;
@@ -30,17 +28,15 @@ public sealed partial class ProfilesPage
 
     private void RebuildProfiles(bool restoreFocus)
     {
-        var previous = _tiles.ElementAtOrDefault(_lastProfileIndex)?.View;
+        var previous = _views.ElementAtOrDefault(_lastProfileIndex);
         if (!ProfileManagementGate.CanManage(_profiles)) _gate?.Done();
         var managing = _gate?.IsManaging == true;
         var views = _profiles.Select(profile => new ProfileView(profile,
             ProfileAvatars.ImageUrl(profile.AvatarUrl, _household!.ResolveAvatar), managing)).ToList();
         var canManage = ProfileManagementGate.CanManage(_profiles);
         if (canManage && !managing && CanAddProfile) views.Add(new(new Profile(), null, isAdd: true));
-        BuildTiles(views);
-        ManageButton.Visibility = canManage && !managing ? Visibility.Visible : Visibility.Collapsed;
-        ChangeAccountButton.Visibility = SignOutButton.Visibility = managing ? Visibility.Collapsed : Visibility.Visible;
-        DoneButton.Visibility = managing ? Visibility.Visible : Visibility.Collapsed;
+        _views = views;
+        _actions = PickerActions(canManage, managing);
         ShowHeading(managing);
         var selectedId = IsProfilePreview ? null : Session.Client?.ProfileId ?? AppSettings.ProfileId;
         var back = restoreFocus ? _returnTo : null;
@@ -60,7 +56,7 @@ public sealed partial class ProfilesPage
     // manage gate asks for the primary profile's PIN, so that tile, not Manage.
     private void ReturnFocusToProfile(string? id)
     {
-        var index = _tiles.FindIndex(tile => !tile.View.IsAdd && tile.View.Profile.Id == id);
+        var index = _views.FindIndex(view => !view.IsAdd && view.Profile.Id == id);
         if (index < 0) return;
         _lastProfileIndex = index;
         _focusInUtilities = false;
@@ -69,18 +65,16 @@ public sealed partial class ProfilesPage
     public void RestoreFocus()
     {
         if (!_active || PinPrompt.IsOpen || SignOutPrompt.IsOpen || RememberPrompt.IsOpen) return;
-        if (FocusRust()) return;
-        if (_focusInUtilities || _tiles.Count == 0)
-            FocusRetry.Until(PickerActions, () => !_active || PickerPanel.Visibility != Visibility.Visible || FocusAction(FocusState.Programmatic));
-        else RestoreProfileFocus();
+        if (_failure.Focus()) return;
+        FocusRust();
     }
 
-    private void OnManageClick(object sender, RoutedEventArgs args)
+    private void OnManageClick()
     {
         if (CanUsePicker && _gate is not null) ApplyManagementAction(_gate.Request(_profiles));
     }
 
-    private void OnDoneClick(object sender, RoutedEventArgs args)
+    private void OnDoneClick()
     {
         if (CanUsePicker) FinishManaging();
     }

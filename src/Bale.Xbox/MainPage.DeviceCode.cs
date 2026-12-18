@@ -1,11 +1,8 @@
 using Bale.Core.Auth;
 using Bale.Core.Connection;
-using Bale.Core.Layout;
+using Bale.Core.Settings;
 using Bale.Xbox.Services;
-using Bale.Xbox.Views;
-using Windows.Storage.Streams;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Media.Imaging;
 
 namespace Bale.Xbox;
 
@@ -17,43 +14,45 @@ public sealed partial class MainPage
     /// <summary>A line above the code page's title (why the password form closed).</summary>
     private string? _codeNotice;
 
+    // The code card (ui-pages.md B.2 item 9; TvLoginScreen.kt CodeCard): the QR or its wait or its fallback, the code and
+    // where to enter it; or, once the code is gone, an icon in their place; and the pairing line with its wait mark.
+    private string? _qrSvg;
+    private bool _qrWaiting;
+    private bool _qrFallback;
+    private string _codeText = string.Empty;
+    private string _activateText = string.Empty;
+    /// <summary>check or info: the code is gone, the icon says what happened to it.</summary>
+    private string? _codeIcon;
+    private string _pairingStatus = string.Empty;
+    private bool _pairingBusy;
+
     /// <summary>Everything on the sign-in pages that depends on the server, its sign-in options and which page shows.</summary>
     private void UpdatePage()
     {
-        if (_signInServer is not { } server) return;
-        var password = PasswordOpen;
-        var column = SignInLayout.Xbox.ColumnWidth;
-
-        SignInTitle.Text = $"Sign in to {server.Name}";
-        SignInInstructions.Text = password
-            ? _passwordOnly ? "This server only supports password sign-in." : "Enter your username and password, or scan the code with your phone."
-            : _codeDeclined ? "Show a new code to try again." : $"Scan the code with your phone, or go to {_activate} and enter it.";
-        PhoneHint.Visibility = password ? Visibility.Collapsed : Visibility.Visible;
-        Balance(SignInInstructions, column);
-        Balance(PhoneHint, column);
-
-        // tv_signin_session_expired in strings.xml.
-        var notice = _codeNotice ?? (_expiredNotice ? $"You were signed out of {server.Name}. Sign in again." : null);
-        SessionNoticeText.Text = notice ?? string.Empty;
-        SessionNotice.Visibility = notice is null ? Visibility.Collapsed : Visibility.Visible;
-        ServerAddressText.Text = server.Address;
-        SecurityNotice.Visibility = server.IsSecure ? Visibility.Collapsed : Visibility.Visible;
-        Notices.Margin = new Thickness(0, 0, 0, notice is null && server.IsSecure ? 0 : LayoutV2.Tokens.GapSmall);
-
-        ProviderHint.Text = _options.ProviderName is { } provider ? $"If you sign in with {provider}, use the code." : string.Empty;
-        ProviderHint.Visibility = _options.ProviderName is null || _passwordOnly ? Visibility.Collapsed : Visibility.Visible;
-        PasswordButton.Visibility = !password && _options.PasswordAvailable ? Visibility.Visible : Visibility.Collapsed;
-        SignInButton.Visibility = password ? Visibility.Visible : Visibility.Collapsed;
-
-        if (CodePanel.Visibility == Visibility.Visible)
-        {
-            PhoneCard.Visibility = Visibility.Collapsed;
-            CodeCard.Visibility = Visibility.Visible;
-            Card.Visibility = password && _passwordOnly ? Visibility.Collapsed : Visibility.Visible;
-        }
+        if (_signInServer is null) return;
+        // An error that hid the provider hint lasts until the page changes again.
+        _providerHintHidden = false;
         UpdateReady();
         UpdateBack();
     }
+
+    /// <summary>The code page's lines for the server: its title, how to sign in, the notices.</summary>
+    private string SignInTitle => $"Sign in to {_signInServer?.Name}";
+
+    private string SignInInstructions => PasswordOpen
+        ? _passwordOnly ? "This server only supports password sign-in." : "Enter your username and password, or scan the code with your phone."
+        : _codeDeclined ? "Show a new code to try again." : $"Scan the code with your phone, or go to {_activate} and enter it.";
+
+    // tv_signin_session_expired in strings.xml.
+    private string? SessionNotice => _codeNotice ?? (_expiredNotice ? $"You were signed out of {_signInServer?.Name}. Sign in again." : null);
+
+    private string? ProviderHint => _options.ProviderName is { } provider && !_passwordOnly && !_providerHintHidden
+        ? $"If you sign in with {provider}, use the code." : null;
+
+    private bool PasswordButtonShown => !PasswordOpen && _options.PasswordAvailable;
+
+    /// <summary>The code card shows beside both pages, but for a server that only takes passwords.</summary>
+    private bool CodeCardShown => _screen != SignInScreen.Server && !(PasswordOpen && _passwordOnly);
 
     private async Task RefreshServerBrandingAsync(Uri server, CancellationTokenSource pairing)
     {
@@ -66,7 +65,7 @@ public sealed partial class MainPage
 #else
             AppSettings.SetServerBranding(ServerAddress.ToBaseUrl(server), branding);
 #endif
-            if (_loginServer == server && CodePanel.Visibility == Visibility.Visible)
+            if (_loginServer == server && _screen != SignInScreen.Server)
             {
                 _signInServer = new SignInServer(server, branding.ServerName, branding);
                 UpdatePage();
@@ -82,83 +81,62 @@ public sealed partial class MainPage
         }
     }
 
-    private async Task ShowCodeAsync(DeviceLoginTicket ticket, CancellationTokenSource pairing, bool renewed)
+    private Task ShowCodeAsync(DeviceLoginTicket ticket, CancellationTokenSource pairing, bool renewed)
     {
-        _activate = ActivateText.Text = ticket.ActivateText;
+        _activate = _activateText = ticket.ActivateText;
         // TvMarqueeCodeTiles widens the grouping space to an en space; the underlying code is unchanged.
-        CodeText.Text = ticket.DisplayCode.Replace(' ', '\u2002');
+        _codeText = ticket.DisplayCode.Replace(' ', ' ');
         UpdatePage();
-        PairingStatus.Text = renewed ? "New code. Waiting for approval." : "Waiting for approval";
-        QrImage.Source = null;
+        _pairingStatus = renewed ? "New code. Waiting for approval." : "Waiting for approval";
+        _qrSvg = null;
         try
         {
-            var image = await QrImageAsync(ticket);
+            var svg = QrSvg(ticket);
             if (IsCurrent(pairing))
             {
-                QrImage.Source = image;
-                QrFallback.Visibility = Visibility.Collapsed;
+                _qrSvg = svg;
+                _qrFallback = false;
             }
         }
         catch (Exception ex)
         {
             Log.Error("Sign-in QR", ex);
-            if (IsCurrent(pairing))
-            {
-                QrFallback.Visibility = Visibility.Visible;
-            }
+            if (IsCurrent(pairing)) _qrFallback = true;
         }
 
-        if (IsCurrent(pairing))
-        {
-            CodeLoadingRing.IsActive = false;
-            CodeLoadingRing.Visibility = Visibility.Collapsed;
-        }
+        if (IsCurrent(pairing)) _qrWaiting = false;
+        SyncRust();
+        return Task.CompletedTask;
     }
 
-    private static async Task<BitmapImage> QrImageAsync(DeviceLoginTicket ticket)
-    {
-        // PngByteQRCode is managed byte-only rendering; BitmapImage decodes through UWP, not GDI+.
-        var bytes = DeviceLoginQrCode.Png(ticket);
-        using var stream = new InMemoryRandomAccessStream();
-        using (var writer = new DataWriter(stream))
-        {
-            writer.WriteBytes(bytes);
-            await writer.StoreAsync();
-            writer.DetachStream();
-        }
-        stream.Seek(0);
-        var image = new BitmapImage();
-        await image.SetSourceAsync(stream);
-        return image;
-    }
+    /// <summary>The official TvLoginViewModel.kt's QR content (DeviceLoginQrCode.Content) as SVG, which Rust draws.</summary>
+    private static string QrSvg(DeviceLoginTicket ticket) => AboutLinks.QrSvg(DeviceLoginQrCode.Content(ticket));
 
     private void ShowCodeApproved(string? accountName)
     {
         // TvLoginScreen.kt CodeCard / strings.xml: withdraw the QR and confirm the saved account.
-        ShowCodeIcon(LucidePaths.Check);
-        PairingStatus.Text = string.IsNullOrWhiteSpace(accountName) ? "Signed in" : $"Signed in as {accountName}";
+        ShowCodeIcon("check");
+        _pairingStatus = string.IsNullOrWhiteSpace(accountName) ? "Signed in" : $"Signed in as {accountName}";
+        SyncRust();
     }
 
     /// <summary>The card says what happened to its code in place of the code: it is no longer live, nor scannable.</summary>
     private void ShowCodeIcon(string icon)
     {
-        QrImage.Source = null;
-        CodeDetails.Visibility = Visibility.Collapsed;
-        CodeIcon.Child = LucideIcon.Create(icon, SignInLayout.Xbox.CardIconSize);
-        CodeIcon.Visibility = Visibility.Visible;
-        CodeLoadingRing.IsActive = PairingRing.IsActive = false;
-        CodeLoadingRing.Visibility = PairingRing.Visibility = Visibility.Collapsed;
+        _qrSvg = null;
+        _codeIcon = icon;
+        _qrWaiting = _pairingBusy = false;
+        SyncRust();
     }
 
     private void ShowCodeFailure(string message, string action)
     {
-        ShowCodeIcon(LucidePaths.Info);
-        PairingStatus.Text = message;
-        _newCode.Text = action;
-        NewCodeButton.Visibility = Visibility.Visible;
+        ShowCodeIcon("info");
+        _pairingStatus = message;
+        _newCodeText = action;
+        _newCodeShown = true;
         UpdatePage();
         // On the password page the viewer may be typing: only the card and the row of buttons change.
-        if (!PasswordOpen)
-            FocusRetry.Until(CodePanel, () => !_active || CodePanel.Visibility != Visibility.Visible || PasswordOpen || NewCodeButton.Focus(FocusState.Programmatic));
+        if (!PasswordOpen) FocusTarget(SignInTarget.NewCode);
     }
 }

@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use windows::UI::Composition::{Compositor, ContainerVisual};
-use windows_core::Result;
+use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
@@ -20,7 +20,7 @@ use crate::input::Action;
 use crate::layout::{Layout, TextSize, XBOX, color, scale_for};
 use crate::log;
 use crate::settings::{Choice, ChoiceMove};
-use crate::signin::{Column, Move};
+use crate::signin::{Column, Move, column_top};
 use crate::trueline::{Item as Part, Rect, Screen};
 
 super::slot::page_slot!(SignInView);
@@ -35,6 +35,9 @@ const ROW_FILL: f32 = 0.06;
 const FOCUSED_VALUE: u32 = 0xFF55_5555;
 /// A button that can't act yet.
 const NOT_READY: f32 = 0.4;
+/// A toggle pill that is on, and an off pill's label (LayoutColors.PillSelectedOpacity, PillLabelOpacity).
+const PILL_SELECTED: f32 = 0.20;
+const PILL_LABEL_REST: f32 = 0.60;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Gap {
@@ -93,6 +96,8 @@ pub enum Item {
         alert: String,
     },
     Buttons(Vec<Button>),
+    /// Toggle pills in a row, one of them on (Advanced's Auto / HTTPS / HTTP, LayoutV2Pill).
+    Pills(Vec<Pill>),
     /// A caption over rows (FOUND NEARBY).
     Header(String),
     Row {
@@ -101,6 +106,12 @@ pub enum Item {
         /// The row opens something (›); Kids profile doesn't.
         chevron: bool,
     },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pill {
+    pub label: String,
+    pub checked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -123,6 +134,30 @@ pub struct Card {
     pub text: String,
 }
 
+/// The code page's card (MainPage CodeCard): the QR in its white frame (or the wait mark, or a line saying to use the
+/// address), the code and where to enter it under it; or, once the code is gone, an icon in their place; and the
+/// pairing line under all of it, with the small wait mark before it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Code {
+    /// The QR as SVG (dark modules on a clear field).
+    pub qr: Option<String>,
+    /// No QR yet: the dark wait mark in the frame.
+    pub waiting: bool,
+    /// The QR failed: this line in the frame instead.
+    pub fallback: Option<String>,
+    pub code: String,
+    pub activate: String,
+    /// The code is gone (approved, declined, failed): this icon in place of the frame, the code and the address.
+    pub icon: Option<Icon>,
+    pub status: String,
+    /// The small wait mark before the pairing line.
+    pub busy: bool,
+    /// The marks' bands (ProfileAccent.Mark), ARGB.
+    pub mark: u32,
+    /// What Narrator says for the QR.
+    pub qr_name: String,
+}
+
 /// The profile editor's card: the profile picture, the name under it, a button under that (Right of every row).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Side {
@@ -137,12 +172,15 @@ pub struct Side {
 pub struct Content {
     pub items: Vec<Placed>,
     pub card: Option<Card>,
+    /// The code page's card, in the phone card's place.
+    pub code: Option<Code>,
     pub side: Option<Side>,
     /// The focused row's description on the safe bottom (ProfileEditorPage.Description), destructive for an error.
     pub description: Option<(String, bool)>,
-    /// The title's top in epx as the host's own layout has it (scrolled with the keyboard up, and with whatever space
-    /// the host's column keeps above it); else the column is centred between the top bar and the safe bottom.
-    pub top: Option<f32>,
+    /// The page waits for what it edits (ProfileEditorPage loading a profile): only the skeleton shows, a placeholder
+    /// in the place and shape of each field, row, the first button, the side picture and its button, and keys but
+    /// Back do nothing.
+    pub loading: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -190,6 +228,12 @@ pub struct SignInView {
     fields: Vec<(usize, [f32; 4])>,
     picture: Option<[f32; 4]>,
     tops: (f32, f32),
+    /// The on-screen keyboard's covered height at the bottom, in epx (0 while it is down).
+    keyboard: f32,
+    /// The column's scroll while it doesn't fit its space, in pixels (`column_top`).
+    offset: f32,
+    /// The skeleton's light while the page loads.
+    _sweep: Option<super::grid::Sweep>,
 }
 
 impl SignInView {
@@ -220,6 +264,9 @@ impl SignInView {
             fields: Vec::new(),
             picture: None,
             tops: (0.0, 0.0),
+            keyboard: 0.0,
+            offset: 0.0,
+            _sweep: None,
         })
     }
 
@@ -243,6 +290,7 @@ impl SignInView {
                 Item::Field { button, .. } => 1 + usize::from(button.is_some()),
                 Item::Row { .. } => 1,
                 Item::Buttons(buttons) => buttons.len(),
+                Item::Pills(pills) => pills.len(),
                 _ => 0,
             };
             if count > 0 {
@@ -369,6 +417,13 @@ impl SignInView {
             }
             return Ok(Move::Nothing);
         }
+        if self.content.loading {
+            return Ok(if action == Action::Back {
+                Move::Back
+            } else {
+                Move::Nothing
+            });
+        }
         let moved = self.model.apply(action);
         match moved {
             Move::Moved => {
@@ -431,6 +486,10 @@ impl SignInView {
                 .map(|b| b.label.clone())
                 .unwrap_or_default(),
             Item::Row { name, value, .. } => format!("{name}, {value}"),
+            Item::Pills(pills) => pills
+                .get(index)
+                .map(|p| p.label.clone())
+                .unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -438,6 +497,17 @@ impl SignInView {
     pub fn set_active(&mut self, active: bool) -> Result<()> {
         if active != self.active {
             self.active = active;
+            self.draw()?;
+        }
+        Ok(())
+    }
+
+    /// The on-screen keyboard now covers `occluded` epx of the bottom (0: it is down); the column moves so the focused
+    /// control stays above it.
+    pub fn set_keyboard(&mut self, occluded: f32) -> Result<()> {
+        let occluded = occluded.max(0.0);
+        if (occluded - self.keyboard).abs() > 0.01 {
+            self.keyboard = occluded;
             self.draw()?;
         }
         Ok(())
@@ -568,7 +638,7 @@ impl SignInView {
             Gap::M => layout.gap_m,
             Gap::L => layout.gap_l,
         };
-        let focus = if self.active && self.choice.is_none() {
+        let focus = if self.active && self.choice.is_none() && !self.content.loading {
             self.focused()
         } else {
             None
@@ -577,7 +647,6 @@ impl SignInView {
         let height = px(layout.button_height);
 
         // The column, built top down at 0, then moved to its centred place (or to the host's title top).
-        let mut title_y: Option<f32> = None;
         let block = self.gfx.compositor.CreateContainerVisual()?;
         let in_block = block.Children()?;
         let mut y = 0.0_f32;
@@ -596,7 +665,6 @@ impl SignInView {
                         scale,
                     )?;
                     title.place(0.0, y)?;
-                    title_y.get_or_insert(y);
                     in_block.InsertAtTop(&title.visual)?;
                     let r = title.rect()?;
                     marks.push((format!("item{k}"), "text", "page title".to_owned(), r));
@@ -796,6 +864,75 @@ impl SignInView {
                     }
                     y += height;
                 }
+                Item::Pills(pills) => {
+                    // LayoutV2Pill (B.4 selector pills): 14u high, M in, S apart; white 10 %, 20 % when on, the label
+                    // regular, bright when on or focused, else at 60 %; the cursor line inside on focus.
+                    let pill_h =
+                        px((14.0 * u / layout.platform.step + 0.001).floor()
+                            * layout.platform.step);
+                    let radius = (pill_h / 2.0).round();
+                    let pad = px(layout.gap_m);
+                    let mut x = 0.0;
+                    for (j, pill) in pills.iter().enumerate() {
+                        let focused = focus == Some((k, j));
+                        let ink = if pill.checked || focused {
+                            color::PRIMARY
+                        } else {
+                            color::with_alpha(color::PRIMARY, PILL_LABEL_REST)
+                        };
+                        let label = self.gfx.text(&Text {
+                            text: &pill.label,
+                            font: Font::Regular,
+                            size: layout.body.size * scale,
+                            line: px(layout.body.line),
+                            color: ink,
+                            max_width: px(column_w),
+                            max_lines: 1,
+                            spacing: 0.0,
+                        })?;
+                        let w = pad + label.rect()?[2] + pad;
+                        let visual = self.gfx.compositor.CreateContainerVisual()?;
+                        visual.SetOffset(point(x, y))?;
+                        visual.SetSize(Vector2 { X: w, Y: pill_h })?;
+                        let fill = self.gfx.fill(
+                            color::with_alpha(
+                                color::PRIMARY,
+                                if pill.checked {
+                                    PILL_SELECTED
+                                } else {
+                                    BUTTON_FILL
+                                },
+                            ),
+                            w,
+                            pill_h,
+                        )?;
+                        fill.SetClip(&self.gfx.rounded_clip(w, pill_h, radius)?)?;
+                        visual.Children()?.InsertAtTop(&fill)?;
+                        let ly =
+                            ((pill_h - px(layout.body.line)) / 2.0).round() - px(layout.label_lift);
+                        label.place(pad, ly)?;
+                        visual.Children()?.InsertAtTop(&label.visual)?;
+                        if focused {
+                            visual.Children()?.InsertAtTop(&self.gfx.outline_in(
+                                color::PRIMARY,
+                                w,
+                                pill_h,
+                                radius,
+                                px(layout.focus_line),
+                            )?)?;
+                        }
+                        in_block.InsertAtTop(&visual)?;
+                        marks.push((
+                            format!("item{k}-{j}"),
+                            "button",
+                            pill.label.clone(),
+                            [x, y, w, pill_h],
+                        ));
+                        drawn.push(label);
+                        x += w + px(layout.gap_s);
+                    }
+                    y += pill_h;
+                }
                 Item::Header(text) => {
                     let caption = self.gfx.text(&Text {
                         text,
@@ -907,10 +1044,31 @@ impl SignInView {
         let top_bar_bottom = layout.bar_top + layout.bar_height;
         let middle = (px(top_bar_bottom) + px(layout.safe_bottom) - y) / 2.0;
         let centred = middle.max(px(top_bar_bottom)).round();
-        let top = self
-            .content
-            .top
-            .map_or(centred, |t| px(t) - title_y.unwrap_or(0.0));
+        // The focused control's place in the column, for the keyboard's scroll.
+        let focused_place = self.focused().and_then(|(k, j)| {
+            let ids = [
+                format!("item{k}-{j}"),
+                if j == 1 {
+                    format!("item{k}-button")
+                } else {
+                    format!("item{k}")
+                },
+            ];
+            marks
+                .iter()
+                .find(|(id, ..)| ids.contains(id))
+                .map(|(.., r)| (r[1], r[3]))
+        });
+        // Centred between the top bar and the safe bottom, scrolled to the focused control above the on-screen keyboard.
+        let (top, offset) = column_top(
+            (px(top_bar_bottom), px(layout.safe_bottom)),
+            px(self.keyboard),
+            reach,
+            y,
+            focused_place,
+            self.offset,
+        );
+        self.offset = offset;
         self.tops = (centred / scale, top / scale);
         let left = px(layout.content_left);
         block.SetOffset(point(left, top))?;
@@ -1033,6 +1191,182 @@ impl SignInView {
                 .push(("card".into(), "panel", "phone card".into(), [x, cy, w, h]));
             drawn.extend([icon, title]);
             drawn.extend(texts);
+        }
+        if let Some(code) = self.content.code.clone() {
+            // MainPage's card box, as the phone card's; inside it, centred (MainPage.LayoutV2 "Code card").
+            let w = px(slots(3.0));
+            let h = px(174.0 * u);
+            let x = px(layout.content_right) - w;
+            let cy = ((px(top_bar_bottom) + px(layout.safe_bottom) - h) / 2.0).round();
+            let panel = self.gfx.compositor.CreateContainerVisual()?;
+            panel.SetOffset(point(x, cy))?;
+            let plate = self.gfx.fill(color::PANEL, w, h)?;
+            plate.SetClip(&self.gfx.rounded_clip(w, h, px(layout.dialog_radius))?)?;
+            panel.Children()?.InsertAtTop(&plate)?;
+            let pad = px(layout.gap_l);
+            let inner = w - 2.0 * pad;
+            let (body_size, body_line) = (layout.body.size * scale, px(layout.body.line));
+            fn body(text: &str, ink: u32, max: f32, (size, line): (f32, f32)) -> Text<'_> {
+                Text {
+                    text,
+                    font: Font::Regular,
+                    size,
+                    line,
+                    color: ink,
+                    max_width: max.max(1.0),
+                    max_lines: 6,
+                    spacing: 0.0,
+                }
+            }
+            let metrics = (body_size, body_line);
+            // Each part: its visual, width, height and the gap above it; stacked and centred below.
+            let mut parts: Vec<(windows::UI::Composition::Visual, f32, f32, f32)> = Vec::new();
+            let mut qr_at = None;
+            if let Some(icon) = code.icon {
+                let side = px(20.0 * u);
+                let glyph = self.gfx.icon(icon, side, color::PRIMARY)?;
+                parts.push((glyph.visual.cast()?, side, side, 0.0));
+                drawn.push(glyph);
+            } else {
+                // The QR's white frame: SignInLayout.QrSize inside QrPadding, QrRadius corners.
+                let side = px(78.0 * u);
+                let frame_pad = px(7.0 * u);
+                let frame = side + 2.0 * frame_pad;
+                let box_ = self.gfx.compositor.CreateContainerVisual()?;
+                box_.SetSize(Vector2 { X: frame, Y: frame })?;
+                let white = self.gfx.fill(color::PRIMARY, frame, frame)?;
+                white.SetClip(&self.gfx.rounded_clip(frame, frame, px(6.0 * u))?)?;
+                box_.Children()?.InsertAtTop(&white)?;
+                if let Some(svg) = &code.qr {
+                    let image = self.gfx.svg(svg.as_bytes(), side as u32)?;
+                    image.place(frame_pad, frame_pad)?;
+                    box_.Children()?.InsertAtTop(&image.visual)?;
+                    drawn.push(image);
+                }
+                if code.waiting {
+                    // The zone mark (20u, a unit's outline) in the QR's dark ink.
+                    let size = px(20.0 * u);
+                    let mark = super::mark::draw(
+                        &self.gfx,
+                        size,
+                        px(u).max(1.0),
+                        u * scale,
+                        color::FILL_FOCUSED_TEXT,
+                        true,
+                    )?;
+                    let at = ((frame - size) / 2.0).round();
+                    mark.SetOffset(point(at, at))?;
+                    box_.Children()?.InsertAtTop(&mark)?;
+                }
+                if let Some(fallback) = &code.fallback {
+                    let line = self.gfx.text_centered(&body(
+                        fallback,
+                        color::FILL_FOCUSED_TEXT,
+                        side,
+                        metrics,
+                    ))?;
+                    let r = line.rect()?;
+                    line.place(
+                        ((frame - r[2]) / 2.0).round(),
+                        ((frame - r[3]) / 2.0).round(),
+                    )?;
+                    box_.Children()?.InsertAtTop(&line.visual)?;
+                    drawn.push(line);
+                }
+                qr_at = Some(parts.len());
+                parts.push((box_.cast()?, frame, frame, 0.0));
+                // The code: the page title in bold, tracked, on one line; a code too wide shrinks to fit (Viewbox
+                // DownOnly). An empty code still keeps its line.
+                let title_line = px(layout.page_title.line);
+                let digits = self.gfx.text(&Text {
+                    text: &code.code,
+                    font: Font::Bold,
+                    size: layout.page_title.size * scale,
+                    line: title_line,
+                    color: color::PRIMARY,
+                    max_width: 1.0e6,
+                    max_lines: 1,
+                    spacing: px(1.5 * u),
+                })?;
+                let dw = digits.rect()?[2];
+                let shrink = if dw > inner { inner / dw } else { 1.0 };
+                let holder = self.gfx.compositor.CreateContainerVisual()?;
+                holder.SetScale(windows_numerics::Vector3 {
+                    X: shrink,
+                    Y: shrink,
+                    Z: 1.0,
+                })?;
+                digits.place(0.0, 0.0)?;
+                holder.Children()?.InsertAtTop(&digits.visual)?;
+                parts.push((
+                    holder.cast()?,
+                    (dw * shrink).round(),
+                    (title_line * shrink).round(),
+                    px(layout.gap_m),
+                ));
+                drawn.push(digits);
+                // Where to enter it: tertiary, centred, wrapping; a unit under the code.
+                let activate =
+                    self.gfx
+                        .text_centered(&body(&code.activate, TERTIARY, inner, metrics))?;
+                let r = activate.rect()?;
+                let ah = if code.activate.is_empty() {
+                    px(layout.body.line)
+                } else {
+                    r[3]
+                };
+                parts.push((activate.visual.cast()?, r[2], ah, px(u)));
+                drawn.push(activate);
+            }
+            // The pairing line, M under the rest: the small mark S before quaternary text, centred together.
+            let row = self.gfx.compositor.CreateContainerVisual()?;
+            let mark_side = px(8.0 * u);
+            let lead = if code.busy {
+                mark_side + px(layout.gap_s)
+            } else {
+                0.0
+            };
+            let status = self.gfx.text_centered(&body(
+                &code.status,
+                color::QUATERNARY,
+                inner - lead,
+                metrics,
+            ))?;
+            let sr = status.rect()?;
+            let sh = sr[3].max(px(layout.body.line));
+            let row_h = sh.max(if code.busy { mark_side } else { 0.0 });
+            if code.busy {
+                let line = (mark_side / 20.0).max(px(u / 2.0)).round().max(1.0);
+                let mark =
+                    super::mark::draw(&self.gfx, mark_side, line, u * scale, code.mark, false)?;
+                mark.SetOffset(point(0.0, ((row_h - mark_side) / 2.0).round()))?;
+                row.Children()?.InsertAtTop(&mark)?;
+            }
+            status.place(lead, ((row_h - sh) / 2.0).round())?;
+            row.Children()?.InsertAtTop(&status.visual)?;
+            drawn.push(status);
+            parts.push((row.cast()?, lead + sr[2], row_h, px(layout.gap_m)));
+
+            let total: f32 = parts.iter().map(|p| p.3 + p.2).sum();
+            let mut at = ((h - total) / 2.0).max(pad).round();
+            for (k, (visual, pw, ph, gap)) in parts.iter().enumerate() {
+                at += gap;
+                let px_ = ((w - pw) / 2.0).round();
+                visual.SetOffset(point(px_, at))?;
+                panel.Children()?.InsertAtTop(visual)?;
+                if qr_at == Some(k) {
+                    self.marks.push((
+                        "qr".into(),
+                        "image",
+                        code.qr_name.clone(),
+                        [x + px_, cy + at, *pw, *ph],
+                    ));
+                }
+                at += ph;
+            }
+            root.InsertAtTop(&panel)?;
+            self.marks
+                .push(("card".into(), "panel", "code card".into(), [x, cy, w, h]));
         }
         if let Some(side) = self.content.side.clone() {
             // ProfileEditorPage: the card over the last three slots; the picture, the name M under it,
@@ -1178,6 +1512,10 @@ impl SignInView {
             ));
             drawn.push(description);
         }
+        self._sweep = None;
+        if self.content.loading {
+            self.draw_skeleton()?;
+        }
         self._drawn = drawn;
         if let Some(choice) = &mut self.choice {
             let mut scene = draw_choice(&self.gfx, self.window, &choice.data)?;
@@ -1195,6 +1533,28 @@ impl SignInView {
             children.InsertAtTop(&scene.layer)?;
             choice.scene = Some(scene);
         }
+        Ok(())
+    }
+
+    /// While the page loads: the page's own drawing goes, and a placeholder takes the place and shape of each field and
+    /// row, the first button of each button row, the side picture (round) and the side button, all under one light
+    /// (the grid's skeleton, ui-components Loading).
+    fn draw_skeleton(&mut self) -> Result<()> {
+        let scale = scale_for(self.window, &XBOX);
+        let shapes = crate::signin::skeleton_shapes(
+            self.marks
+                .iter()
+                .map(|(id, kind, _, r)| (id.as_str(), *kind, *r)),
+            self.picture
+                .map(|p| [p[0] * scale, p[1] * scale, p[2] * scale, p[3] * scale]),
+        );
+        let root = self.root.Children()?;
+        root.RemoveAll()?;
+        let sweep = super::grid::Sweep::new(&self.gfx, self.window.0)?;
+        for (r, radius) in shapes {
+            root.InsertAtTop(&sweep.tile(&self.gfx, (r[0], r[1]), (r[2], r[3]), radius)?)?;
+        }
+        self._sweep = Some(sweep);
         Ok(())
     }
 

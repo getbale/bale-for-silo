@@ -4,125 +4,24 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}">
-  <!-- ui-pages.md B.2 item 9. Sizes, colors and gaps come from the layout tokens (MainPage.LayoutV2.cs). -->
+  <!-- ui-pages.md B.2 item 9. Rust (native/bale-ui) draws the server page, the code and password pages and their card
+       in Host, and moves its own focus; Host speaks for it. A failed open shows the error state over PageRoot
+       (RustPageFailure). -->
   <Grid x:Name="PageRoot">
-    <Button x:Name="ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
-    <Button x:Name="PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
-
-    <!-- The left column. The on-screen keyboard shortens it; the card beside it stays where it is. -->
-    <Grid x:Name="AuthLayout" PreviewKeyDown="OnAuthPreviewKeyDown">
-      <ScrollViewer x:Name="ServerPanel" Style="{StaticResource SkylineAuthScrollerStyle}" GotFocus="OnPanelFocus"
-                    SizeChanged="OnPanelSizeChanged" BringIntoViewRequested="OnPanelBringIntoViewRequested">
-        <StackPanel x:Name="ServerCopy" VerticalAlignment="Center" SizeChanged="OnPanelSizeChanged">
-          <TextBlock x:Name="ServerTitle" Text="Connect to your server" />
-          <TextBlock x:Name="ServerLead" Text="Type the address you use for Silo. Bale tries a secure connection first." />
-          <Grid x:Name="ServerField" HorizontalAlignment="Left">
-            <TextBox x:Name="ServerBox" PlaceholderText="media.example.com" InputScope="Url" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
-                     PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnServerTextChanged" />
-          </Grid>
-          <TextBlock x:Name="ServerError" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-          <TextBlock x:Name="ServerSecurityHint" Visibility="Collapsed" Text="This address uses unencrypted HTTP. Fine on a trusted home network; avoid it on public Wi-Fi." />
-          <controls:FlowRow x:Name="ServerActions">
-            <Button x:Name="ConnectButton" Content="Connect" Click="OnConnectClick" />
-            <Button x:Name="AdvancedButton" Content="Advanced" Click="OnAdvancedClick" />
-          </controls:FlowRow>
-          <StackPanel x:Name="AdvancedPanel" Visibility="Collapsed">
-            <controls:FlowRow x:Name="SchemeActions">
-              <ToggleButton x:Name="AutoButton" IsChecked="True" Content="Auto" Tag="Auto" Click="OnSchemeClick" />
-              <ToggleButton x:Name="HttpsButton" Content="HTTPS" Tag="Https" Click="OnSchemeClick" />
-              <ToggleButton x:Name="HttpButton" Content="HTTP" Tag="Http" Click="OnSchemeClick" />
-            </controls:FlowRow>
-            <Grid x:Name="PortField" HorizontalAlignment="Left">
-              <TextBox x:Name="PortBox" PlaceholderText="Port: auto" InputScope="Number" PreventKeyboardDisplayOnProgrammaticFocus="True"
-                       Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnServerTextChanged" />
-            </Grid>
-          </StackPanel>
-          <StackPanel x:Name="NearbyPanel" Visibility="Collapsed">
-            <TextBlock x:Name="NearbyTitle" Text="FOUND NEARBY" />
-            <Button x:Name="NearbyFirst" Click="OnNearbyClick" />
-            <Button x:Name="NearbySecond" Click="OnNearbyClick" Visibility="Collapsed" />
-          </StackPanel>
-        </StackPanel>
-      </ScrollViewer>
-
-      <ScrollViewer x:Name="CodePanel" Visibility="Collapsed" Style="{StaticResource SkylineAuthScrollerStyle}" GotFocus="OnPanelFocus"
-                    SizeChanged="OnPanelSizeChanged" BringIntoViewRequested="OnPanelBringIntoViewRequested">
-        <StackPanel x:Name="CodeCopy" VerticalAlignment="Center" SizeChanged="OnPanelSizeChanged">
-          <StackPanel x:Name="Notices">
-            <Grid x:Name="SessionNotice" Visibility="Collapsed">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-              <Border x:Name="SessionNoticeIcon" VerticalAlignment="Top" />
-              <TextBlock x:Name="SessionNoticeText" Grid.Column="1" AutomationProperties.LiveSetting="Polite" />
-            </Grid>
-            <Grid x:Name="SecurityNotice" Visibility="Collapsed">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-              <Border x:Name="SecurityNoticeIcon" VerticalAlignment="Top" />
-              <TextBlock x:Name="SecurityNoticeText" Grid.Column="1"><Run x:Name="ServerAddressText" /><Run Text="&#x2003;" /><Run x:Name="NotEncryptedText" Text="Not encrypted" /></TextBlock>
-            </Grid>
-          </StackPanel>
-          <TextBlock x:Name="SignInTitle" />
-          <TextBlock x:Name="SignInInstructions" />
-          <TextBlock x:Name="PhoneHint" Text="Have Silo on your phone? Open it on the same Wi‑Fi to sign in this Xbox." />
-          <StackPanel x:Name="PasswordPanel" Visibility="Collapsed">
-            <Grid x:Name="UsernameField" HorizontalAlignment="Left">
-              <TextBox x:Name="UsernameBox" PlaceholderText="Username" InputScope="PersonalFullName" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
-                       PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnUsernameChanged" />
-            </Grid>
-            <StackPanel x:Name="PasswordRow" Orientation="Horizontal">
-              <Grid x:Name="PasswordField">
-                <PasswordBox x:Name="PasswordInput" PlaceholderText="Password" PasswordRevealMode="Hidden" PreventKeyboardDisplayOnProgrammaticFocus="True"
-                             Style="{StaticResource SkylineAuthPasswordStyle}" PasswordChanged="OnPasswordChanged" />
-              </Grid>
-              <Button x:Name="RevealButton" AutomationProperties.Name="Show password" Click="OnRevealClick" />
-            </StackPanel>
-            <TextBlock x:Name="PasswordError" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-            <TextBlock x:Name="ProviderHint" Visibility="Collapsed" />
-          </StackPanel>
-          <!-- One row for both pages: the code page's two ways in, or the password page's Sign in. It wraps when a
-               translation doesn't fit. -->
-          <controls:FlowRow x:Name="SignInActions">
-            <Button x:Name="NewCodeButton" Content="Show a new code" Click="OnNewCodeClick" Visibility="Collapsed" />
-            <Button x:Name="PasswordButton" Content="Sign in with a password" Click="OnPasswordClick" />
-            <Button x:Name="SignInButton" Content="Sign in" Click="OnSignInClick" Visibility="Collapsed" />
-            <Button x:Name="ChangeServerButton" Content="Change server" Click="OnChangeServerClick" />
-          </controls:FlowRow>
-        </StackPanel>
-      </ScrollViewer>
-    </Grid>
-
-    <!-- One card box for every page: the phone tip beside the server address, the live code beside both ways to sign in. -->
-    <Border x:Name="Card" HorizontalAlignment="Left" VerticalAlignment="Top">
-      <Grid VerticalAlignment="Center">
-        <StackPanel x:Name="PhoneCard">
-          <Border x:Name="PhoneIcon" HorizontalAlignment="Center" />
-          <TextBlock x:Name="PhoneTitle" Text="Easier with a phone" />
-          <TextBlock x:Name="PhoneText" Text="Open Silo on a phone or tablet on the same Wi‑Fi and tap Set up. It finishes this for you." />
-        </StackPanel>
-        <StackPanel x:Name="CodeCard" Visibility="Collapsed">
-          <StackPanel x:Name="CodeDetails">
-            <Border x:Name="QrFrame" Background="White" HorizontalAlignment="Center">
-              <Grid>
-                <Image x:Name="QrImage" Stretch="Uniform" AutomationProperties.Name="Scan to sign in on your phone" />
-                <controls:BaleLoadingMark x:Name="CodeLoadingRing" Ink="#FF111111" />
-                <TextBlock x:Name="QrFallback" Text="Use the address&#x0A;and code below" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Grid>
-            </Border>
-            <!-- A code longer than eight characters shrinks to fit. -->
-            <Viewbox x:Name="CodeBox" StretchDirection="DownOnly" HorizontalAlignment="Center">
-              <TextBlock x:Name="CodeText" Typography.NumeralAlignment="Tabular" Typography.SlashedZero="True" />
-            </Viewbox>
-            <TextBlock x:Name="ActivateText" />
-          </StackPanel>
-          <Border x:Name="CodeIcon" Visibility="Collapsed" HorizontalAlignment="Center" />
-          <Grid x:Name="PairingRow" HorizontalAlignment="Center">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <controls:BaleLoadingMark x:Name="PairingRing" IsInline="True" />
-            <TextBlock x:Name="PairingStatus" Grid.Column="1" Text="Getting a sign-in code…" AutomationProperties.LiveSetting="Polite" />
-          </Grid>
-        </StackPanel>
-      </Grid>
-    </Border>
-
+    <controls:RustGridHost x:Name="Host"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+    <!-- The fields Rust draws type through these invisible text boxes (RustTextFields), each kept on its field's place. -->
+    <Canvas x:Name="FieldLayer" IsHitTestVisible="False" Opacity="0">
+      <TextBox x:Name="ServerBox" PlaceholderText="media.example.com" InputScope="Url" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+               PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnServerTextChanged" />
+      <TextBox x:Name="PortBox" PlaceholderText="Port: auto" InputScope="Number" PreventKeyboardDisplayOnProgrammaticFocus="True"
+               Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnServerTextChanged" />
+      <TextBox x:Name="UsernameBox" PlaceholderText="Username" InputScope="PersonalFullName" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+               PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnUsernameChanged" />
+      <PasswordBox x:Name="PasswordInput" PlaceholderText="Password" PasswordRevealMode="Hidden" PreventKeyboardDisplayOnProgrammaticFocus="True"
+                   Style="{StaticResource SkylineAuthPasswordStyle}" PasswordChanged="OnPasswordChanged" />
+    </Canvas>
     <controls:BackBar x:Name="TopBar" />
     <controls:ConnectionDialog x:Name="HttpPrompt" />
     <controls:LeaveDialog x:Name="LeavePromptHost" />

@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 50;
+    internal const uint ExpectedAbi = 51;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -96,6 +96,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_focus(ulong handle, int item, int index);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_keyboard(ulong handle, float occluded);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_settings_focus(ulong handle, int category, int row);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_choice(ulong handle, nint overlay, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_signin_choice_close(ulong handle);
@@ -519,6 +520,9 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     /// <summary>Focus on item <paramref name="item"/>'s control <paramref name="index"/>.</summary>
     internal void FocusSignIn(int item, int index) => Check("signin focus", bale_ui_signin_focus(_handle, item, index));
+
+    /// <summary>The on-screen keyboard covers <paramref name="occluded"/> of the bottom (0: it is down); the column moves above it.</summary>
+    internal void SignInKeyboard(double occluded) => Check("signin keyboard", bale_ui_signin_keyboard(_handle, (float)occluded));
 
     [UnmanagedCallersOnly]
     private static void OnSignInEvent(int kind, int first, int second, byte* text, nuint length)

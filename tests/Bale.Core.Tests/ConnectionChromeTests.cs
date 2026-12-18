@@ -51,41 +51,35 @@ public class ConnectionChromeTests
     public void PasswordRowDoesNotUseImplicitReveal()
     {
         var page = Document("MainPage.xaml").Root!;
-        var password = Named(page, "PasswordInput");
-        Assert.Equal("Hidden", Attribute(password, "PasswordRevealMode"));
-        Assert.Equal("Show password", Attribute(Named(page, "RevealButton"), "AutomationProperties.Name"));
-        Assert.Contains(Named(page, "PasswordRow").Descendants(), element => element == password);
+        Assert.Equal("Hidden", Attribute(Named(page, "PasswordInput"), "PasswordRevealMode"));
         foreach (var name in new[] { "ServerBox", "PortBox", "UsernameBox", "PasswordInput" })
             Assert.Equal("True", Attribute(Named(page, name), "PreventKeyboardDisplayOnProgrammaticFocus"));
+        // Rust draws the show-password button beside the password; its name says what it does next.
+        var rust = Source("MainPage.RustV2.cs");
+        Assert.Contains("\"Hide password\" : \"Show password\"", rust, StringComparison.Ordinal);
+        Assert.Contains("[SignInTarget.Password, SignInTarget.Reveal]", rust, StringComparison.Ordinal);
     }
 
     [Fact]
     public void SignInPagesShareOneCardOutsideTheColumnTheKeyboardShortens()
     {
+        // Rust draws both pages and their one card box: the phone tip beside the address, the code beside both ways
+        // to sign in. Only the fields' invisible text boxes stay in XAML.
         var page = Document("MainPage.xaml").Root!;
-        var card = Named(page, "Card");
-        Assert.Contains(card.Descendants(), element => element == Named(page, "CodeCard"));
-        Assert.Contains(card.Descendants(), element => element == Named(page, "PhoneCard"));
-        Assert.DoesNotContain(Named(page, "AuthLayout").Descendants(), element => element == card);
-        Assert.Contains(card.Descendants(Ui + "TextBlock"), text => (string?)text.Attribute("Text") == "Easier with a phone");
-        foreach (var name in new[] { "ServerPanel", "CodePanel" })
-        {
-            var scroller = Named(page, name);
-            Assert.Equal("{StaticResource SkylineAuthScrollerStyle}", Attribute(scroller, "Style"));
-            Assert.Equal("OnPanelFocus", Attribute(scroller, "GotFocus"));
-            Assert.Equal("OnPanelSizeChanged", Attribute(scroller, "SizeChanged"));
-            Assert.Equal("OnPanelBringIntoViewRequested", Attribute(scroller, "BringIntoViewRequested"));
-        }
-        Assert.Equal("Disabled", Value(Style("SkylineAuthScrollerStyle"), "HorizontalScrollMode"));
-        // Translated button labels are never cut off: every row of buttons wraps.
-        foreach (var name in new[] { "ServerActions", "SchemeActions", "SignInActions" })
-            Assert.Equal("FlowRow", Named(page, name).Name.LocalName);
+        Assert.Empty(page.Descendants(Ui + "ScrollViewer"));
+        Assert.Empty(page.Descendants(Ui + "Button"));
+        var rust = Source("MainPage.RustV2.cs");
+        Assert.Contains("json.WriteStartObject(\"card\");", rust, StringComparison.Ordinal);
+        Assert.Contains("json.WriteStartObject(\"code\");", rust, StringComparison.Ordinal);
+        Assert.Contains("\"Easier with a phone\"", rust, StringComparison.Ordinal);
+        // The on-screen keyboard's covered height goes to Rust, which moves only the column above it.
+        Assert.Contains("_keyboard = new(occluded => _rust?.SignInKeyboard(occluded));", Source("MainPage.xaml.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain("\"top\"", rust, StringComparison.Ordinal);
     }
 
     [Fact]
     public void PasswordPageKeepsTheCodeLiveAndAnApprovalWaitsForAPasswordInFlight()
     {
-        static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
         static string Method(string source, string signature)
         {
             var start = source.IndexOf(signature, StringComparison.Ordinal);
@@ -152,6 +146,7 @@ public class ConnectionChromeTests
     public void NewTemplatesHaveNoImplicitTransitions(string key) =>
         Assert.DoesNotContain(Style(key).Descendants(), element => element.Name.LocalName is "BrushTransition" or "ScalarTransition");
 
+    private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
     private static XDocument Document(string file) => XDocument.Load(Path.Combine(AppContext.BaseDirectory, file));
     private static XElement Resource(string key) => Theme.Root!.Elements().Single(element => (string?)element.Attribute(Xaml + "Key") == key);
     private static XElement Style(string key) => Resource(key);
