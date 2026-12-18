@@ -48,7 +48,11 @@ public sealed partial class PlayerPage
     {
         try
         {
-            if (!DebugStatsVisible && !EnsureRustPlayer()) return;
+            if (_layerFailed || !DebugStatsVisible)
+            {
+                if (!EnsureRustPlayer(retry: true)) return;
+                DebugStatsVisible = false;
+            }
             DebugStatsVisible = !DebugStatsVisible;
             _statsOffset = 0;
             _statsPieces = null;

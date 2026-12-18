@@ -53,15 +53,51 @@ public sealed partial class PlayerPage
         rust.SetFocused(host.FocusState != FocusState.Unfocused);
     }
 
-    /// <summary>Opens the Rust player page if the switch is on (for the controls or the overlay); false when it is not open.</summary>
-    private bool EnsureRustPlayer()
+    private bool _layerFailed;
+#if DEBUG_SERVER
+    internal static bool ForcePlayerFailure { get; set; }
+
+    internal void ResetPlayerLayer()
+    {
+        _controls.Hide();
+        _scrub.Cancel();
+        _overlayFocus = OverlayFocus.None;
+        CloseRustPlayer();
+        Focus(FocusState.Programmatic);
+        UpdateSubtitleLift();
+    }
+#endif
+
+    // Automatic refreshes must not repeatedly toast or reopen. A fresh user request may retry.
+    private bool EnsureRustPlayer(bool retry = false)
+    {
+        if (!_active || _leaving || _layerFailed && !retry) return false;
+        try
+        {
+#if DEBUG_SERVER
+            if (!ForcePlayerFailure && OpenPlayerLayer())
+#else
+            if (OpenPlayerLayer())
+#endif
+            {
+                _layerFailed = false;
+                return true;
+            }
+        }
+        catch (Exception ex) { LogFailure("player layer", ex); }
+        _layerFailed = true;
+        _controls.Hide();
+        _overlayFocus = OverlayFocus.None;
+        CloseRustPlayer();
+        UpdateSubtitleLift();
+        Log.Info("player: drawing layer could not open");
+        Toasts.Show("This couldn't open");
+        return false;
+    }
+
+    private bool OpenPlayerLayer()
     {
         if (_rustControls is { IsOpen: false }) CloseRustPlayer();
-        if (!RustPlayerSwitch.Enabled || !_active || _leaving)
-        {
-            CloseRustPlayer();
-            return false;
-        }
         if (VideoHost.Parent is not Panel parent || parent.ActualWidth < 1 || parent.ActualHeight < 1) return _rustControls is not null;
         if (_rustControls is null)
         {
@@ -71,12 +107,16 @@ public sealed partial class PlayerPage
                 {
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     VerticalAlignment = VerticalAlignment.Stretch,
-                    IsTabStop = true,
+                    IsTabStop = false,
                     UseSystemFocusVisuals = false,
                     XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Disabled,
                     Title = "Player controls",
                 };
-                _rustControlsHost.SizeChanged += (_, e) => _rustControls?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, RustPixelScale);
+                _rustControlsHost.SizeChanged += (_, e) =>
+                {
+                    _rustControls?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, RustPixelScale);
+                    UpdateRustOverlay();
+                };
                 _rustControlsHost.KeyDown += OnRustControlsKey;
                 _rustControlsHost.KeyUp += (_, e) =>
                 {

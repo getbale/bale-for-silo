@@ -80,16 +80,17 @@ public sealed partial class PlayerPage
 #if DEBUG_SERVER
         stats = DebugStatsVisible && _renderedStatsRows.Count > 0;
 #endif
-        var wanted = RustPlayerSwitch.Enabled && _active && !_leaving && (stats || SkipPillVisible || BufferingPillVisible || UpNextVisible || _feedback is not null || _buffering || _startVisible);
+        var wanted = _active && !_leaving && (stats || SkipPillVisible || BufferingPillVisible || UpNextVisible || _feedback is not null || _buffering || _startVisible);
         if (!wanted)
         {
             if (_rustOverlayShown) HideRustOverlay();
             return;
         }
-        if (!EnsureRustPlayer() || _rustControls is not { } rust || _rustControlsHost is not { } host) return;
+        if (ActualWidth < 1 || ActualHeight < 1 || !EnsureRustPlayer() || _rustControls is not { } rust || _rustControlsHost is not { } host) return;
         _rustUpNextStill.Show(UpNextVisible ? _nextEpisode?.StillUrl : null, RefreshRustStill);
         _rustOverlayShown = true;
         host.Visibility = Visibility.Visible;
+        if (host.ActualWidth < 1 || host.ActualHeight < 1) return;
         var parts = new[]
         {
             SkipPillVisible ? SkipPieces(host) : null,

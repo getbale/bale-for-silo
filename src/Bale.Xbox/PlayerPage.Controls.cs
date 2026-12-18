@@ -47,11 +47,28 @@ public sealed partial class PlayerPage
             // Releasing a held skip key ends its scan (a scan commits as one seek).
             if (!keyDown && _holdKey == key) EndHold(commit: true);
             var action = PlaybackRemoteKeys.Action((int)key, keyDown, firstDown,
-                cleanPlayback: !ErrorVisible && !_controls.Visible && !UpNextVisible && !OptionsOpen
-                    && !BufferingPillVisible,
+                cleanPlayback: !ErrorVisible && (_layerFailed || !_controls.Visible && !UpNextVisible && !OptionsOpen
+                    && !BufferingPillVisible),
                 modifier: ModifierHeld());
             // Start screen: no controls, transport or Options before the first frame; only leaving acts.
             action = PlayerStartScreen.Gate(action, _playbackHasStarted);
+            if (action is PlaybackKeyAction.Select or PlaybackKeyAction.RevealControls or PlaybackKeyAction.OpenOptions
+                or PlaybackKeyAction.SkipBack or PlaybackKeyAction.SkipForward or PlaybackKeyAction.NextChapter or PlaybackKeyAction.PreviousChapter)
+            {
+                bool retry = _layerFailed;
+                if (!EnsureRustPlayer(retry: true))
+                {
+                    _handledSelectKeys.Add(key);
+                    return true;
+                }
+                if (retry && action is PlaybackKeyAction.Select or PlaybackKeyAction.RevealControls)
+                {
+                    _handledSelectKeys.Add(key);
+                    if (UpNextVisible) FocusOverlay(OverlayFocus.PlayNext);
+                    else if (!FocusBufferingPill()) ShowControls();
+                    return true;
+                }
+            }
             switch (action)
             {
                 case PlaybackKeyAction.None:
@@ -267,7 +284,7 @@ public sealed partial class PlayerPage
     {
         const float lift = 190; // 216 dp reach minus the cues' own bottom margin (~5% of 540).
         var target = _controls.Visible && !OptionsOpen && !UpNextVisible ? -lift : 0f;
-        SubtitleLayer.Opacity = OptionsOpen || _startVisible ? 0 : 1;
+        SubtitleLayer.Opacity = !_layerFailed && (OptionsOpen || _startVisible) ? 0 : 1;
         if (target == _subtitleLift) return;
         _subtitleLift = target;
         SubtitleLayer.TranslationTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(160) };

@@ -846,7 +846,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             return true;
         }
 #endif
-        if (closeControls && BackClosesControls()) return true;
+        if (closeControls && !_layerFailed && BackClosesControls()) return true;
         if (!_leaving) _ = StopAndGoBackAsync();
         return true;
     }
