@@ -73,18 +73,6 @@ public sealed record FocusMap(IReadOnlyList<FocusZone> Zones, FocusBackDestinati
             .. rows.Where(zone => zone.Id != Synopsis).Select(zone => zone.WithVerticalNeighbors())],
             home ? FocusBackDestination.Exit : FocusBackDestination.Home);
 
-    public static FocusMap Calendar(FocusZone topBar, FocusZone header, FocusZone dates, FocusZone grid, FocusZone retry)
-    {
-        var below = grid.Count > 0 ? FocusEdge.Named(grid.Id, item: 0) : FocusEdge.Named(retry.Id);
-        return new([
-            topBar with { Id = TopBar, EntryRule = FocusEntryRule.Selected },
-            header with { Up = FocusEdge.Named(TopBar), Down = FocusEdge.Named(dates.Id) },
-            dates with { Up = FocusEdge.Named(header.Id, item: 0), Down = below },
-            grid with { Up = FocusEdge.Named(dates.Id), UseGridPageEdges = true },
-            retry with { Up = FocusEdge.Named(dates.Id) },
-        ], FocusBackDestination.Home) { DefaultContentZone = dates.Id };
-    }
-
     public static FocusMap Grid(IEnumerable<FocusZone> headers, FocusZone cards, FocusZone? stateActions = null,
         FocusZone? retryFooter = null, FocusZone? alphabet = null, int? alphabetReturn = null)
     {
