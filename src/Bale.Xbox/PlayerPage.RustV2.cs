@@ -214,12 +214,14 @@ public sealed partial class PlayerPage
     private void FocusControl(string glyph)
     {
         if (_rustControlsHost is not { } host || _rustControls is not { } rust) return;
+        _overlayFocus = OverlayFocus.None;
         rust.FocusPlayer(Array.FindIndex(RustRow, button => button.Glyph == glyph));
         FocusRetry.Until(host, () => !_controls.Visible || host.Focus(FocusState.Keyboard));
     }
 
     private void OnRustControlsKey(object sender, KeyRoutedEventArgs e)
     {
+        if (_overlayFocus != OverlayFocus.None) { OverlayKey(sender, e); return; }
         if (OptionsOpen) { OnOptionsKeyDown(sender, e); return; }
         switch (_rustControls?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
@@ -228,7 +230,7 @@ public sealed partial class PlayerPage
                 break;
             case RustUi.KeyReply.LeaveUp:
                 // Up from the bar: the skip pill above its end, if one is up; else focus stays.
-                if (SkipPillVisible) SkipPillButton.Focus(FocusState.Keyboard);
+                if (SkipPillVisible) FocusOverlay(OverlayFocus.Skip);
                 e.Handled = true;
                 break;
             // LeaveBack: the page's Back (OnBack) closes a scrub preview, then the controls.

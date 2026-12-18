@@ -282,7 +282,7 @@ impl PlayerView {
         let overlay_root = compositor.CreateContainerVisual()?;
         root.Children()?.InsertAtTop(&overlay_root)?;
         let gfx = Graphics::new(compositor, fonts)?;
-        let overlay = (0..8)
+        let overlay = (0..9)
             .map(|_| OverlayPart::new(&gfx, &overlay_root))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
@@ -326,6 +326,38 @@ impl PlayerView {
             Self::set_overlay_part(&self.gfx, &self.ui, part, pieces, scale)?;
         }
         Ok(())
+    }
+
+    /// Natural advance or wrapped height, using the overlay's own font and pixel rounding.
+    pub fn measure(
+        &self,
+        text: &str,
+        size: f32,
+        weight: u32,
+        width: f32,
+        line: f32,
+    ) -> Result<f32> {
+        let scale = self.scale();
+        let style = Text {
+            text,
+            size: size * scale,
+            font: match weight {
+                500 => Font::Medium,
+                600 => Font::Semibold,
+                _ => Font::Regular,
+            },
+            max_width: (width * scale).max(1.),
+            line: (line * scale).round(),
+            max_lines: 512,
+            color: PAPER,
+            spacing: 0.,
+        };
+        let pixels = if width > 0. {
+            self.gfx.text_height(&style)?
+        } else {
+            self.gfx.advance(&style)?
+        };
+        Ok(pixels / scale)
     }
 
     fn set_overlay_part(

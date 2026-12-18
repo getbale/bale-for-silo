@@ -14,38 +14,6 @@
     <!-- Bale draws subtitles itself (Services/SubtitleOverlay.cs): above the video, below every player panel.
          Empty and deviceless until a track loads. -->
     <SwapChainPanel x:Name="SubtitleLayer" IsHitTestVisible="False" />
-    <!-- TvPlayerNoticeOverlay.kt TvBufferingQualityPill: "Playback keeps buffering" over Lower quality / Keep quality, or
-         "Quality lowered to stop buffering" over Restore quality, under any notice at the same anchor. It takes focus
-         once when it appears (not mid-scrub); Left/Right stay on the card, Down brings up the controls. Hidden, with its
-         timer frozen, while Options, a track menu or Up Next is up (PlayerPage.BufferingQuality.cs). -->
-    <Border x:Name="BufferingPill" Style="{StaticResource SkylinePlayerBufferingPillStyle}" Visibility="Collapsed"
-            Canvas.ZIndex="1" PreviewKeyDown="OnBufferingPillKeyDown">
-      <Grid>
-        <Border x:Name="BufferingPillFill" Style="{StaticResource SkylinePlayerBufferingPillFillStyle}" />
-        <StackPanel Style="{StaticResource SkylinePlayerBufferingPillContentStyle}">
-          <TextBlock x:Name="BufferingPillTitle" Style="{StaticResource SkylinePlayerBufferingPillTitleStyle}" />
-          <TextBlock x:Name="BufferingPillCaption" Style="{StaticResource SkylinePlayerBufferingPillCaptionStyle}" />
-          <StackPanel Style="{StaticResource SkylinePlayerBufferingActionsStyle}">
-            <Button x:Name="BufferingPrimaryButton" Style="{StaticResource SkylinePlayerPillPrimaryStyle}" Click="OnBufferingPrimaryClick" />
-            <Button x:Name="BufferingSecondaryButton" Style="{StaticResource SkylinePlayerPillSecondaryStyle}" Click="OnBufferingSecondaryClick" />
-          </StackPanel>
-        </StackPanel>
-      </Grid>
-    </Border>
-    <!-- TvPlayerScreen.kt TvPlayerOverlays / TvIntroAutoSkipBanner.kt: the one skip pill, bottom-end, 32 from the edge, 56
-         above the bottom and raised to 200 (clear of the title, bar and buttons) while the controls show. "Skip Intro" (ask),
-         or "Watch Intro" under its "Intro skipped" caption (always), with a fill that lands full as the 5 s timer ends; or the
-         untimed "Skip Recap" / "Skip Credits" (TvMarkerSkipPill). Black 65% capsule, 2dp ring, lit when focused. Hidden
-         while Options, a track menu, Up Next or the error screen covers it (PlayerPage.SkipMarkers.cs). -->
-    <StackPanel x:Name="SkipPillHost" Style="{StaticResource SkylinePlayerSkipPillHostStyle}" Visibility="Collapsed">
-      <TextBlock x:Name="SkipPillCaption" Style="{StaticResource SkylinePlayerSkipPillCaptionStyle}" Visibility="Collapsed" />
-      <Grid HorizontalAlignment="Right">
-        <Border Style="{StaticResource SkylinePlayerSkipPillCapsuleStyle}" />
-        <Border x:Name="SkipPillFill" Style="{StaticResource SkylinePlayerSkipPillFillStyle}" />
-        <Button x:Name="SkipPillButton" Style="{StaticResource SkylinePlayerSkipPillStyle}" Click="OnSkipPillClick"
-                PreviewKeyDown="OnSkipPillKeyDown" GotFocus="OnSkipPillFocus" LostFocus="OnSkipPillFocus" />
-      </Grid>
-    </StackPanel>
     <!-- Only DEBUG_SERVER code makes this visible. Read-only: it must never take player focus. -->
     <Border x:Name="StatsPanel" Style="{StaticResource SkylinePlayerStatsPanelStyle}"
             Visibility="Collapsed" IsHitTestVisible="False">
@@ -71,22 +39,5 @@
       <TextBlock x:Name="ErrorText" Style="{StaticResource SkylineHomeStateTitleStyle}" />
       <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeStateActionStyle}" Click="OnRetryClick" />
     </Grid>
-    <!-- Up Next (TvPlayerViewModel.kt showNextUp): raised at the Show Next Up point before the end or at the end, Play Now focused. -->
-    <Border x:Name="UpNextCard" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,48,26"
-            Width="340" Padding="14" CornerRadius="14" Background="#F3131417" BorderBrush="#1AFFFFFF" BorderThickness="1">
-      <StackPanel Spacing="10">
-        <TextBlock Text="UP NEXT" Style="{StaticResource SkylinePlayerEyebrowStyle}" />
-        <Border CornerRadius="8" Height="176" Background="#14FFFFFF">
-          <Image x:Name="UpNextStill" Stretch="UniformToFill" />
-        </Border>
-        <TextBlock x:Name="UpNextTitle" FontFamily="{StaticResource SkylineFont}" FontSize="14.2" FontWeight="SemiBold"
-                   Foreground="#FFEDEDED" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-        <TextBlock x:Name="UpNextCountdown" FontFamily="{StaticResource SkylineFont}" FontSize="12.04" Foreground="#99EDEDED" />
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <Button x:Name="UpNextPlayButton" Content="Play Now" Style="{StaticResource SkylineButtonStyle}" Click="OnUpNextPlayClick" />
-          <Button x:Name="UpNextHideButton" Content="Hide" Style="{StaticResource SkylineButtonStyle}" Click="OnUpNextHideClick" />
-        </StackPanel>
-      </StackPanel>
-    </Border>
   </Grid>
 </Page>

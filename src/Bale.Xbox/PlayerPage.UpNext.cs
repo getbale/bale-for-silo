@@ -21,7 +21,7 @@ public sealed partial class PlayerPage
     private bool _advancing;
     private double _lastUpNextPosition = double.NaN;
 
-    private bool UpNextVisible => UpNextCard.Visibility == Visibility.Visible;
+    private bool UpNextVisible { get; set; }
 
     /// <summary>Leaving for the series page: land on this episode, or on Up Next's once this one is finished.</summary>
     private void RecordSeriesReturn()
@@ -120,11 +120,8 @@ public sealed partial class PlayerPage
         if (_nextEpisode is not { } next) return;
         Log.Info("player: up next shown");
         HideControls();
-        UpNextTitle.Text = $"{next.Code} · {next.Title}";
-        UpNextStill.Source = next.StillUrl is { } still ? new BitmapImage(still) : null;
-        UpdateUpNextCountdown();
-        UpNextCard.Visibility = Visibility.Visible;
-        FocusRetry.Until(UpNextPlayButton, () => !UpNextVisible || UpNextPlayButton.Focus(FocusState.Keyboard));
+        UpNextVisible = true;
+        FocusOverlay(OverlayFocus.PlayNext);
     }
 
     /// <summary>
@@ -150,14 +147,23 @@ public sealed partial class PlayerPage
         UpdateAutoPlayRow();
     }
 
-    private void UpdateUpNextCountdown() =>
-        UpNextCountdown.Text = _upNext.Countdown is { } seconds ? $"Starts in {seconds}" : string.Empty;
+    private void UpdateUpNextCountdown()
+    {
+        if (UpNextVisible) UpdateRustOverlay();
+    }
+
+    private void HideUpNext()
+    {
+        UpNextVisible = false;
+        if (_overlayFocus is OverlayFocus.PlayNext or OverlayFocus.Hide) _overlayFocus = OverlayFocus.None;
+        UpdateRustOverlay();
+    }
 
     /// <summary>Hide (or Back): no countdown and no automatic advance for this episode.</summary>
     private void DismissUpNext()
     {
         _upNext.Dismiss();
-        UpNextCard.Visibility = Visibility.Collapsed;
+        HideUpNext();
         Focus(FocusState.Programmatic);
         // A card shown at the end has nothing left to play: leave, as without Up Next.
         if (_upNext.VideoEnded) OnBack(closeControls: false);
@@ -212,7 +218,7 @@ public sealed partial class PlayerPage
             // then the profile's settings): a start without a subtitle index means Off.
             var selection = await NextEpisodeSelectionAsync(attempt, detail);
             _leaving = true;
-            UpNextCard.Visibility = Visibility.Collapsed;
+            HideUpNext();
             await ShutdownAsync();
             if (!ReferenceEquals(frame?.Content, this)) return;
             if (frame.Navigate(typeof(PlayerPage), new PlayerRequest(detail, selection)) && frame.BackStack.Count > 0)

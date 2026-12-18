@@ -163,7 +163,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         ResetStats();
 #endif
         InitializeSubtitleLayer();
-        InitializeSkipPill();
         _timer.Tick += OnTick;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;

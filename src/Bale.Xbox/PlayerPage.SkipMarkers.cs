@@ -31,31 +31,15 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class PlayerPage
 {
-    private static readonly SolidColorBrush SkipFillFocused = new(Windows.UI.Color.FromArgb(0x66, 255, 255, 255));
-    private static readonly SolidColorBrush SkipFillResting = new(Windows.UI.Color.FromArgb(0x24, 255, 255, 255));
-
     private readonly PlaybackSkipMarkers _skipMarkers = new();
-    private readonly RectangleGeometry _skipFillClip = new();
     private MarkerTimeline _markers = MarkerTimeline.Empty;
     private Attempt? _markersAttempt;
     private string? _markersFile;
     // A property, not a field: only the debug readout reads it, and a release build would flag an unread field (CS0414).
     private string MarkersSource { get; set; } = "none";
     private (SkipPillKind Kind, int Run)? _skipPillShown;
-    private float _skipPillLift = float.NaN;
-
-    private bool SkipPillVisible => SkipPillHost.Visibility == Visibility.Visible;
-
-    private bool SkipPillHasFocus() => ReferenceEquals(FocusManager.GetFocusedElement(), SkipPillButton);
-
-    private void InitializeSkipPill()
-    {
-        SkipPillFill.Clip = _skipFillClip;
-        SkipPillHost.Opacity = 0;
-        // TvIntroAutoSkipBanner.kt: a 200 ms fade in, no exit animation. Plain elements, not a ControlTemplate.
-        SkipPillHost.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(200) };
-        SkipPillHost.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(220) };
-    }
+    private bool SkipPillVisible { get; set; }
+    private bool SkipPillHasFocus() => _overlayFocus == OverlayFocus.Skip;
 
     /// <summary>A new attempt: every intro and credits decision starts over, and the markers are read again.</summary>
     private void ResetSkipMarkers()
@@ -205,27 +189,13 @@ public sealed partial class PlayerPage
             return;
         }
         var appeared = _skipPillShown != (pill.Kind, pill.Run);
-        if (appeared)
-        {
-            _skipPillShown = (pill.Kind, pill.Run);
-            SkipPillButton.Content = pill.Label;
-            AutomationProperties.SetName(SkipPillButton, pill.Label);
-            SkipPillCaption.Text = pill.Caption ?? string.Empty;
-            SkipPillCaption.Visibility = pill.Caption is null ? Visibility.Collapsed : Visibility.Visible;
-        }
-        if (!SkipPillVisible)
-        {
-            SkipPillHost.Visibility = Visibility.Visible;
-            SkipPillHost.Opacity = 1;
-        }
-        UpdateSkipPillLift();
-        var fill = new Rect(0, 0, pill.Timed ? Math.Max(0, SkipPillButton.ActualWidth * pill.Progress) : 0, Math.Max(0, SkipPillButton.ActualHeight));
-        if (_skipFillClip.Rect != fill) _skipFillClip.Rect = fill;
+        _skipPillShown = (pill.Kind, pill.Run);
+        SkipPillVisible = true;
         if (!appeared) return;
         // TvIntroAutoSkipBanner.kt: the intro pill takes focus as it appears, unless a scrub or a held trigger owns the
         // input (mayTakeFocus). The marker pill never takes focus, nor keeps focus the intro pill had in this slot.
         if (pill.TakesFocus && !_scrub.Active && !_holdScan.Held)
-            FocusRetry.Until(SkipPillButton, () => !SkipPillVisible || SkipPillButton.Focus(FocusState.Keyboard));
+            FocusOverlay(OverlayFocus.Skip);
         else if (!pill.TakesFocus && SkipPillHasFocus()) RefocusAfterSkipPill();
     }
 
@@ -240,8 +210,8 @@ public sealed partial class PlayerPage
     {
         if (!SkipPillVisible) return;
         var hadFocus = SkipPillHasFocus();
-        SkipPillHost.Visibility = Visibility.Collapsed;
-        SkipPillHost.Opacity = 0;
+        SkipPillVisible = false;
+        if (hadFocus) _overlayFocus = OverlayFocus.None;
         if (hadFocus) RefocusAfterSkipPill();
     }
 
@@ -257,14 +227,7 @@ public sealed partial class PlayerPage
         else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);
     }
 
-    /// <summary>TvPlayerOverlays: 56 above the bottom, raised to 200 (clear of the title, bar and buttons) while the controls show.</summary>
-    private void UpdateSkipPillLift()
-    {
-        var target = _controls.Visible ? -(200f - 56f) : 0f;
-        if (target == _skipPillLift) return;
-        _skipPillLift = target;
-        SkipPillHost.Translation = new System.Numerics.Vector3(0, target, 0);
-    }
+    private void UpdateSkipPillLift() => UpdateRustOverlay();
 
     /// <summary>
     /// The pill's action: the intro offer seeks to its end, the undo back to its start, the marker pill to its occurrence's
@@ -299,12 +262,6 @@ public sealed partial class PlayerPage
         HideSkipPill();
         return true;
     }
-
-    private void OnSkipPillClick(object sender, RoutedEventArgs e) => SelectSkipPill();
-
-    /// <summary>TvIntroPromptPill: lit when focused (white ring and label, white 40% fill), dimmed otherwise (14% fill).</summary>
-    private void OnSkipPillFocus(object sender, RoutedEventArgs e) =>
-        SkipPillFill.Background = SkipPillHasFocus() ? SkipFillFocused : SkipFillResting;
 
     /// <summary>
     /// With the controls up: Down goes back to the bar (TvPlayerScreen.kt "where Down from the pill goes"); Up, Left and

@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 54;
+const ABI_VERSION: u32 = 55;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -4006,6 +4006,38 @@ fn on_player(handle: u64, what: &str, work: impl FnOnce(&mut PlayerView) -> Resu
         } else {
             E_UNEXPECTED
         }
+    })
+}
+
+/// ABI 55. Measure an overlay label in epx. A positive width requests wrapped height.
+///
+/// # Safety
+/// `bytes` points to `length` UTF-8 bytes and `out` to one writable float.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_measure(
+    handle: u64,
+    bytes: *const u8,
+    length: usize,
+    size: f32,
+    weight: u32,
+    width: f32,
+    line: f32,
+    out: *mut f32,
+) -> i32 {
+    if out.is_null() {
+        return E_POINTER;
+    }
+    // SAFETY: the caller supplies the UTF-8 slice for this call.
+    let Some(label) = (unsafe { text(bytes, length) }) else {
+        return E_POINTER;
+    };
+    on_player(handle, "measure", |view| {
+        let value = view.measure(label, size, weight, width, line)?;
+        // SAFETY: the caller supplies one writable float and the call is synchronous.
+        unsafe {
+            out.write(value);
+        }
+        Ok(())
     })
 }
 
