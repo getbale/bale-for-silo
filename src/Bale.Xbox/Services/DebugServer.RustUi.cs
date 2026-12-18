@@ -80,13 +80,13 @@ internal sealed partial class DebugServer
         return (status, "rust-player: " + (RustPlayerSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
-    private const string RustCalendarUsage = "usage: GET /rust-calendar or POST /rust-calendar?mode={on|off}\n";
+    private const string RustCalendarUsage = "usage: GET /rust-calendar\n";
 
     private static async Task<(string Status, string Body)> RustCalendarStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-calendar: " + (RustCalendarSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-calendar: the Calendar and its month picker are drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
     private const string RustRequestsUsage = "usage: GET /rust-requests\n";

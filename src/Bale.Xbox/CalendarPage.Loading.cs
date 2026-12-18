@@ -5,7 +5,6 @@ using Bale.Core.Layout;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
@@ -19,7 +18,6 @@ public sealed partial class CalendarPage
     private int _loadVersion;
     private readonly DispatcherTimer _dayDwellTimer = new();
     private long? _dayDwellUntil;
-    private bool _resetDayScroll;
     private Task<EpisodeImagePreference>? _episodeImages;
     private Task<bool>? _showTitleArt;
 
@@ -98,11 +96,6 @@ public sealed partial class CalendarPage
     private async Task LoadDayAsync(IEnumerable<DateOnly>? reload = null, bool enterGrid = false)
     {
         StopDayDwell();
-        if (_resetDayScroll)
-        {
-            _resetDayScroll = false;
-            _grid.Scroller?.ChangeView(null, 0, null, disableAnimation: true);
-        }
         int version = ++_loadVersion;
         var day = _selectedDay;
         if (!PrepareMonths())
@@ -135,14 +128,12 @@ public sealed partial class CalendarPage
                     * (XamlRoot?.RasterizationScale ?? 2));
                 ShowReleases(items, artwork, episodeImages.IsCompletedSuccessfully ? episodeImages.Result : null,
                     showTitleArt is { IsCompletedSuccessfully: true } ? showTitleArt.Result : null, logoWidth);
-                var onStrip = XamlFocusRouter.Within(FocusManager.GetFocusedElement() as DependencyObject, DayStrip);
-                onStrip |= RustStripFocused;
-                if (enterGrid && onStrip) FocusDayGrid();
+                if (enterGrid && RustStripFocused) FocusDayGrid();
                 _ = artwork.LoadDayAsync(items, LayoutV2.LandingArtwork.Backdrop, episodeImages,
                     () => Current() && ReferenceEquals(artwork, client.CalendarArtwork),
                     (index, image) =>
                     {
-                        _cards[index].UpdateCalendarArtwork(image);
+                        _cards[index].UpdateArt(image);
                         SendRustDay();
                     }, showTitleArt, logoWidth);
             }

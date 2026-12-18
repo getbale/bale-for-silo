@@ -34,7 +34,7 @@ public sealed partial class ShellPage
     internal FocusRoute? RouteLandingFocus(DependencyObject? source, XamlFocusRouter.Input input)
     {
         var calendar = ContentFrame.Content as CalendarPage;
-        // The Rust Calendar header (rust-calendar) takes its own keys; it hands focus back through CalendarPage.
+        // The Rust Calendar takes its own keys; it hands focus back through CalendarPage.
         if (calendar?.RustOwnsFocus(source) == true) return null;
         // The Rust Requests page likewise.
         if ((ContentFrame.Content as RequestsPage)?.RustOwnsFocus(source) == true) return null;
@@ -43,41 +43,24 @@ public sealed partial class ShellPage
         if (LandingSynopsisReader.IsOpen && input.Key != FocusInput.Back) return null;
         // The bar's keys are the shell model's, and entering the bar goes through it (nothing while the Rust bar is down).
         if (RustShellOwnsKeys(source)) return null;
-        var topBar = ShellRouterBar();
+        if (calendar is null) return null;
 
-        var overlay = calendar?.RouterCardOverlay;
-        var captures = true;
-        if (overlay is null) (overlay, captures) = RouterShellOverlay(source);
-
-        FocusMap map;
-        IReadOnlyList<XamlFocusRouter.Binding> bindings;
-        Action cancelPendingFocus;
-        if (calendar is not null)
+        var (overlay, captures) = RouterShellOverlay(source);
+        if (overlay is not null)
         {
-            if (overlay is null && input.Key == FocusInput.Down && calendar.TryEnterPendingDay(source))
-                return new(FocusRouteKind.Stop);
-            (map, bindings) = calendar.RouterMap(topBar, source);
-            cancelPendingFocus = calendar.RouterCancelPendingFocus;
-            if (input.Key == FocusInput.Back) cancelPendingFocus();
+            var map = new FocusMap([], FocusBackDestination.Home) { Overlay = new FocusOverlay(overlay.Zone, captures) };
+            return XamlFocusRouter.Apply(map, Array.Empty<XamlFocusRouter.Binding>(), source, input, overlay,
+                closeOverlay: () => { if (!CardMenuHost.CloseActive()) OnBack(); });
         }
-        else return null;
-
-        // The bar's menus open from the shell model's keys, never from a page's focus map.
-        map = map with
+        // The failure state (ST-6): Up leaves for the bar, Back is the shell's, the rest stays on Retry.
+        if (calendar.FailureOwnsFocus(source))
         {
-            MenuAnchorItem = null,
-            Overlay = overlay is null ? null : new FocusOverlay(overlay.Zone, captures),
-        };
-        var result = XamlFocusRouter.Apply(map, bindings, source, input, overlay,
-            closeOverlay: () => { if (!CardMenuHost.CloseActive()) OnBack(); },
-            onDirection: cancelPendingFocus);
-        if (result?.Kind == FocusRouteKind.Home && _rootTabs.Count > 0)
-        {
-            Select(HomeTab);
-            FocusHomeTab();
+            if (input.Key == FocusInput.Back) return null;
+            if (input.Key == FocusInput.Up) FocusSelectedTab();
+            return new(FocusRouteKind.Stop);
         }
-        // Calendar also consumes directions while focus is on a non-item inside its content.
-        return result ?? (calendar is not null && IsWithin(source, calendar) ? new FocusRoute(FocusRouteKind.Stop) : null);
+        // Calendar consumes directions while focus is anywhere else inside it.
+        return IsWithin(source, calendar) ? new FocusRoute(FocusRouteKind.Stop) : null;
     }
 
     /// <summary>The shell's own dialogs over a page (its menus take keys through the shell model, not the router).</summary>

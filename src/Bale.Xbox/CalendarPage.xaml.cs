@@ -1,64 +1,74 @@
-using System.Collections.ObjectModel;
 using System.Globalization;
 using Bale.Core.Browse;
 using Bale.Core.Settings;
 using Bale.Core.Layout;
 using Bale.Xbox.Services;
-using Bale.Xbox.Views;
 using Windows.UI;
-using Windows.UI.Text;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Documents;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Animation;
-using Windows.Foundation;
 using Bale.Xbox.Controls;
 
 namespace Bale.Xbox;
 
-/// <summary>The provisional day-view Calendar (UI spec B.2.6).</summary>
+/// <summary>
+/// The provisional day-view Calendar (UI spec B.2.6). native/bale-ui draws the header, the day strip and the selected
+/// day (CalendarPage.RustV2.cs) and the month picker (CalendarPage.Picker.RustV2.cs); this page keeps the data, the
+/// selection, focus memory and every action.
+/// </summary>
 public sealed partial class CalendarPage : Page, IRestoresFocus
 {
+    /// <summary>What the selected day shows under the strip.</summary>
+    private enum DayState { Loading, Cards, Empty, Error }
+
     private static LayoutTokens Tokens => LayoutV2.Tokens;
     private static CultureInfo UiCulture => CultureInfo.CurrentUICulture;
-    private readonly ObservableCollection<CardView> _cards = new();
-    private readonly List<DayPill> _dayPills = new();
-    private readonly MediaGrid _grid;
-    private readonly CardMenuHost _cardMenu;
+    // The day's grid: the Calendar's wide cards in their slots (MediaGridSpec.Calendar's token rows).
+    private static RailSlotLayout Slots => LayoutV2.Wide;
+    private static int Columns => Slots.VisibleSlots;
+    private readonly List<CalendarCard> _cards = new();
     private readonly FocusMemory _memory = new();
-    private readonly TranslateTransform _stripTranslation = new();
     private readonly UISettings _uiSettings = new();
-    private Storyboard? _stripMotion;
     private Panel? _overlayHome;
     private readonly AccessibilitySettings _accessibility = new();
-    private readonly SolidColorBrush _accentText = new();
-    private readonly TextBlock _month = new();
-    private readonly TextBlock _filterLabel = new();
+    private Color _accentText;
+    private string _month = string.Empty;
+    private string _filterLabel = string.Empty;
     private CalendarFilter _filter = CalendarFilters.FromPreference(AppSettings.CalendarFilter);
     private DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
     private DateOnly _selectedDay;
     private DateOnly? _renderedDay;
+    private DayState _dayState = DayState.Loading;
+    private string _errorText = string.Empty;
     private string? _returnId;
     private bool _active;
     private bool _refreshOnReturn;
 
-    private sealed record DayPill(Button Button, LayoutV2Pill Look, TextBlock Weekday, TextBlock Number, Border Today);
+    /// <summary>One release card of the selected day: its card and the art CalendarArtwork chose so far.</summary>
+    private sealed class CalendarCard(MediaCard card)
+    {
+        public MediaCard Card { get; private set; } = card;
+        public string Key => Card.ContentId;
+        public string Title => Card.Title;
+        public string Subtitle => Card.Subtitle ?? string.Empty;
+        public CalendarArtwork.CardArt? Art { get; private set; }
+        public bool ArtPending { get; private set; }
+
+        public void UpdateCard(MediaCard card) => Card = card;
+
+        public void UpdateArt(CalendarArtwork.CardArt? art, bool pending = false)
+        {
+            Art = art;
+            ArtPending = pending;
+        }
+    }
 
     public CalendarPage()
     {
         InitializeComponent();
         AccentGradient.Attach(Root);
         _selectedDay = _today;
-        ApplyLayout();
-        _grid = MediaGrid.Attach(Releases, _cards, MediaGridSpec.Calendar, routed: true);
-        _grid.UseCalendarRows();
-        _grid.CardFocused += (index, view) =>
-            _memory.RememberRail(CalendarFocus.DayZone(_selectedDay), view.Key, index, index % _grid.Columns, _grid.Slots, focused: true);
-        _cardMenu = new CardMenuHost(this, Releases, OpenRelease);
+        InitRust();
         ConfigureFilter();
         ConfigurePicker();
         UpdateStrip();
@@ -68,118 +78,12 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         Unloaded += OnUnloaded;
     }
 
-    private void ApplyLayout()
-    {
-        HeaderLine.Margin = new Thickness(Tokens.ContentLeft, Tokens.CalendarHeaderTop,
-            Tokens.Platform.Width - Tokens.ContentRight, 0);
-        StripViewport.Margin = LayoutV2.TopGap(Tokens.CalendarStripTop);
-        int count = CalendarDayViewState.StripCount;
-        StripViewport.Width = count * Tokens.CalendarDayWidth + (count - 1) * Tokens.GapSmall;
-        StripViewport.Height = Tokens.CalendarDayHeight;
-        StripViewport.Clip = new RectangleGeometry { Rect = new Rect(0, 0, StripViewport.Width, StripViewport.Height) };
-        DayStrip.RenderTransform = _stripTranslation;
-        DayStrip.Spacing = Tokens.GapSmall;
-        StateArea.Margin = new Thickness(0, Tokens.CalendarGridTop, 0, Tokens.Platform.Height - Tokens.SafeBottom);
-        EmptyDay.Spacing = LoadError.Spacing = Tokens.GapSmall;
-        EmptyIcon.Child = LucideIcon.Create(LucidePaths.CalendarX, Tokens.CalendarEmptyIconSize, stroke: 1.5);
-        EmptyIcon.Opacity = LayoutTokens.CalendarEmptyIconOpacity;
-        StyleText(EmptyLabel, Tokens.Caption);
-        StyleText(ErrorLabel, Tokens.Body);
-        EmptyLabel.Foreground = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.TextSecondary));
-        StylePill(RetryButton);
-        RetryButton.Content = CalendarLocale.Retry(UiCulture);
-        var monthIcon = LucideIcon.Create(LucidePaths.CalendarDays, Tokens.Body.Size);
-        MonthButton.Content = HeaderContent(monthIcon, _month);
-        StylePill(MonthButton, _month);
-        MonthButton.Padding = HeaderPadding;
-        MonthButton.MaxWidth = Tokens.ContentWidth / 2 - Tokens.GapMedium;
-        MonthButton.GotFocus += (_, _) => monthIcon.Opacity = 1;
-        MonthButton.LostFocus += (_, _) => monthIcon.Opacity = LayoutColors.PillLabelOpacity;
-        monthIcon.Opacity = LayoutColors.PillLabelOpacity;
-
-        for (int index = 0; index < CalendarDayViewState.StripCount; index++)
-            AddDayPill(index);
-    }
-
-    private static Thickness HeaderPadding => new(Tokens.GapMedium, 0, Tokens.GapMedium, 0);
-
-    private static StackPanel HeaderContent(params UIElement[] elements)
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.GapSmall,
-            VerticalAlignment = VerticalAlignment.Center };
-        foreach (var element in elements) panel.Children.Add(element);
-        return panel;
-    }
-
-    private static void StyleText(TextBlock text, LayoutText style)
-    {
-        text.FontFamily = LayoutV2.Inter;
-        LayoutV2.TextLine(text, style);
-    }
-
-    private LayoutV2Pill StylePill(Button button, params TextBlock[] labels) =>
-        LayoutV2Pill.Attach(button, PillTemplateSource.Template, labels);
-
-    private void AddDayPill(int index)
-    {
-        var button = new Button { IsTabStop = index == CalendarDayViewState.StripCenter, Padding = new Thickness(0),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-        var look = StylePill(button);
-        button.Height = Tokens.CalendarDayHeight;
-        button.Width = Tokens.CalendarDayWidth;
-        button.CornerRadius = new CornerRadius(button.Height / 2);
-        button.Padding = new Thickness(0);
-        var weekday = new TextBlock { Opacity = LayoutTokens.CalendarWeekdayOpacity, TextAlignment = TextAlignment.Center };
-        var number = new TextBlock { FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center };
-        StyleText(weekday, Tokens.Caption);
-        StyleText(number, Tokens.Body);
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        labels.Children.Add(weekday);
-        labels.Children.Add(number);
-        var mark = new Border { Width = Tokens.CalendarTodayWidth, Height = Tokens.CalendarTodayHeight,
-            CornerRadius = new CornerRadius(Tokens.CalendarTodayHeight / 2), Background = LayoutV2.White,
-            VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, Tokens.CalendarTodayBottom), IsHitTestVisible = false };
-        var content = new Grid { Width = Tokens.CalendarDayWidth, Height = Tokens.CalendarDayHeight };
-        content.Children.Add(labels);
-        content.Children.Add(mark);
-        button.Content = content;
-        button.Click += (_, _) =>
-        {
-            if (index == CalendarDayViewState.StripCenter) EnterGrid();
-            else SelectDay(_selectedDay.AddDays(index - CalendarDayViewState.StripCenter), dwell: true);
-        };
-        button.GotFocus += (_, _) => UpdateStrip();
-        button.LostFocus += (_, _) => UpdateStrip();
-        _dayPills.Add(new(button, look, weekday, number, mark));
-        DayStrip.Children.Add(button);
-    }
-
-    private Brush ReleaseInk() => _accessibility.HighContrast
-        ? new SolidColorBrush(_uiSettings.UIElementColor(UIElementType.WindowText))
-        : _accentText;
+    private Color ReleaseInk() => _accessibility.HighContrast ? _uiSettings.UIElementColor(UIElementType.WindowText) : _accentText;
 
     private void UpdateStrip()
     {
-        _month.Text = CalendarLocale.MonthYear(_selectedDay, UiCulture);
-        AutomationProperties.SetName(MonthButton, _month.Text);
-        var strip = CalendarDayViewState.Strip(_selectedDay);
-        _accentText.Color = LayoutV2.FromArgb(ProfileAccent.Text);
-        var accent = ReleaseInk();
-        for (int index = 0; index < _dayPills.Count; index++)
-        {
-            var (date, opacity) = strip[index];
-            var (button, look, weekday, number, today) = _dayPills[index];
-            look.SetActive(date == _selectedDay);
-            button.Opacity = opacity;
-            button.IsEnabled = CalendarDayViewState.Contains(date);
-            weekday.Text = CalendarLocale.Weekday(date, UiCulture);
-            number.Text = CalendarLocale.Day(date, UiCulture);
-            weekday.Foreground = button.Foreground;
-            number.Foreground = HasRelease(date) ? accent : button.Foreground;
-            today.Visibility = date == _today ? Visibility.Visible : Visibility.Collapsed;
-            AutomationProperties.SetName(button, CalendarLocale.FullDate(date, UiCulture));
-        }
+        _month = CalendarLocale.MonthYear(_selectedDay, UiCulture);
+        _accentText = LayoutV2.FromArgb(ProfileAccent.Text);
         SyncRust();
     }
 
@@ -204,11 +108,11 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     {
         _active = false;
         CloseRust();
+        _failure.Hide();
         StopDayDwell();
         ResetMonths();
         ClosePicker(restore: false);
         FilterMenu.Hide();
-        _stripMotion?.Stop();
         if (_overlayHome is { } home && CalendarOverlays.Parent is Panel panel)
         {
             panel.Children.Remove(CalendarOverlays);
@@ -226,9 +130,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
             _returnId = null;
             _selectedDay = day;
             _rustSlide += distance;
-            _resetDayScroll = true;
             UpdateStrip();
-            SlideStrip(distance);
             if (dwell) BeginDayDwell();
             else _ = LoadDayAsync();
         }
@@ -239,71 +141,42 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         FocusContent();
     }
 
-    private void SlideStrip(int distance)
-    {
-        _stripMotion?.Stop();
-        if (!_uiSettings.AnimationsEnabled || Math.Abs(distance) >= CalendarDayViewState.StripCount) return;
-        var slide = new DoubleAnimation
-        {
-            From = distance * (Tokens.CalendarDayWidth + Tokens.GapSmall),
-            To = 0,
-            Duration = RailView.ScrollDuration,
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        Storyboard.SetTarget(slide, _stripTranslation);
-        Storyboard.SetTargetProperty(slide, nameof(TranslateTransform.X));
-        _stripMotion = new Storyboard();
-        _stripMotion.Children.Add(slide);
-        _stripMotion.Begin();
-    }
-
-    private Button SelectedPill => _dayPills[CalendarDayViewState.StripCenter].Button;
-
     internal void FocusContent()
     {
-        if (FocusRust(RustStrip)) return;
-        FocusRetry.Until(SelectedPill, () => !_active || SelectedPill.Focus(FocusState.Programmatic));
+        if (_failure.Focus()) return;
+        FocusRust(RustStrip);
     }
 
     private void EnterGrid()
     {
-        if (TryEnterPendingDay(SelectedPill)) return;
+        // A day still dwelling: load it now and enter its grid when it shows.
+        if (_dayDwellUntil is not null)
+        {
+            _ = LoadDayAsync(enterGrid: true);
+            return;
+        }
         FocusDayGrid();
     }
 
-    private void FocusDayGrid()
-    {
-        if (FocusRust(RustGrid)) return;
-        if (_grid.Count > 0) _grid.FocusAt(0);
-        else if (LoadError.Visibility == Visibility.Visible && StateArea.Visibility == Visibility.Visible)
-            RetryButton.Focus(FocusState.Programmatic);
-    }
+    private void FocusDayGrid() => FocusRust(RustGrid);
 
-    private void ShowLoading() => SetState(loading: true);
+    private void ShowLoading() => SetState(DayState.Loading);
 
     private void ShowLoadError(string message)
     {
-        ErrorLabel.Text = message;
-        SetState(error: true);
-        if (_active && ReferenceEquals(FocusManager.GetFocusedElement(), SelectedPill))
-            RetryButton.Focus(FocusState.Programmatic);
+        _errorText = message;
+        SetState(DayState.Error);
     }
 
-    private void OnRetry(object sender, RoutedEventArgs e)
+    private void OnRetry()
     {
         FocusContent();
         _ = LoadDayAsync();
     }
 
-    private void SetState(bool loading = false, bool error = false, bool empty = false)
+    private void SetState(DayState state)
     {
-        StateArea.Visibility = loading || error || empty ? Visibility.Visible : Visibility.Collapsed;
-        Releases.Visibility = StateArea.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        LoadingSkeleton.Show(LoadingTiles, loading, tiles =>
-            LoadingSkeleton.Rows(tiles, LayoutV2.Wide, 0, Tokens.CalendarGridPitch,
-                Tokens.CardRadius, bottom: Tokens.SafeBottom - Tokens.CalendarGridTop));
-        LoadError.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
-        EmptyDay.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        _dayState = state;
         SendRustDay();
     }
 
@@ -319,7 +192,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
                 string? caption = item.IsEpisode ? EpisodeCaption(item) : CalendarLocale.Movie(item, UiCulture);
                 var card = new MediaCard(item.ContentId, item.Type, item.Title, caption, null,
                     null, null, null, null, null, null, null, item.SeriesId, [], null, null, null).WithPlayed(item.Watched);
-                var view = _grid.Card(card, string.Empty);
+                var view = new CalendarCard(card);
                 ApplyCachedArtwork(view, item);
                 _cards.Add(view);
             }
@@ -336,15 +209,14 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         }
 
         UpdateStrip();
-        if (_cards.Count == 0) SetEmptyCopy();
-        SetState(empty: _cards.Count == 0);
+        SetState(_cards.Count == 0 ? DayState.Empty : DayState.Cards);
         RestoreRelease();
 
-        void ApplyCachedArtwork(CardView view, CalendarItem item)
+        void ApplyCachedArtwork(CalendarCard view, CalendarItem item)
         {
             bool ready = artwork.TryGetCachedImage(item, LayoutV2.LandingArtwork.Backdrop,
                 episodeImages, showTitleArt, logoWidth, out var art);
-            view.UpdateCalendarArtwork(art, pending: !ready);
+            view.UpdateArt(art, pending: !ready);
         }
     }
 
@@ -356,21 +228,9 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         return string.Join(" · ", new[] { code, item.AirTime }.Where(value => !string.IsNullOrEmpty(value)));
     }
 
-    private void SetEmptyCopy()
+    private void OpenRelease(CalendarCard view)
     {
-        var parts = CalendarLocale.Empty(UiCulture).Split("{date}", StringSplitOptions.None);
-        EmptyLabel.Inlines.Clear();
-        EmptyLabel.Inlines.Add(new Run { Text = parts[0] });
-        EmptyLabel.Inlines.Add(new Run { Text = CalendarLocale.FullDate(_selectedDay, UiCulture),
-            Foreground = LayoutV2.White, FontWeight = FontWeights.SemiBold });
-        if (parts.Length > 1) EmptyLabel.Inlines.Add(new Run { Text = parts[1] });
-    }
-
-    private void OnReleaseClick(object sender, ItemClickEventArgs e) => OpenRelease(e.ClickedItem);
-
-    private void OpenRelease(object item)
-    {
-        if (item is not CardView view || ShellPage.Current is not { } shell) return;
+        if (ShellPage.Current is not { } shell) return;
         var release = LoadedMonth(_selectedDay)?.Releases(_selectedDay).FirstOrDefault(candidate => candidate.ContentId == view.Key);
         if (release is null) return;
         _returnId = view.Key;
@@ -382,21 +242,17 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
     public void RestoreFocus()
     {
         UpdateStrip();
-        if (_returnId is null)
-        {
-            if (_grid.IndexAtSource(FocusManager.GetFocusedElement() as DependencyObject) is null) FocusContent();
-        }
+        if (_returnId is null) FocusContent();
         else if (LoadedMonth(_selectedDay) is not null) RestoreRelease();
     }
 
     private void RestoreRelease()
     {
         if (_returnId is null) return;
-        var index = _memory.ResolveRail(CalendarFocus.DayZone(_selectedDay), _cards.Select(card => card.Key).ToArray(), _grid.Slots)?.Index;
+        var index = _memory.ResolveRail(CalendarFocus.DayZone(_selectedDay), _cards.Select(card => card.Key).ToArray(), Slots)?.Index;
         _returnId = null;
         if (index is { } card && _cards.Count > 0 && FocusRust(RustGrid, card)) return;
-        if (index is { } target && _grid.Count > 0) _grid.FocusAt(target, animate: false);
-        else FocusContent();
+        FocusContent();
     }
 
 #if DEBUG_SERVER

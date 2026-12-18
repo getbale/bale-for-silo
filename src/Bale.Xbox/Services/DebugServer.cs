@@ -137,8 +137,7 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-search     bale_ui's measurements (JSON), app memory and handles
 ///   GET  /rust-player  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-player?mode=on|off  the player's on-screen controls drawn by native/bale-ui (video, pipeline, subtitles, stats and all actions stay C#); kept across starts, off by default
-///   GET  /rust-calendar  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-calendar?mode=on|off  the Calendar's header and day grid drawn by native/bale-ui (picker, filter menu, data and all actions stay C#); kept across starts, off by default
+///   GET  /rust-calendar  bale_ui's measurements (JSON), app memory and handles (the Calendar is drawn by native/bale-ui only)
 ///   GET  /rust-shell         whether the Rust top bar is open (or down after a failed open), its tabs, menus, keys and drawing
 ///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
 ///                            no bar, Back still navigates); off: the bar opens again at once; not kept across starts
@@ -690,12 +689,6 @@ internal sealed partial class DebugServer
 
             case ("GET", "/rust-calendar"):
                 if (query.Count != 0) return ("400 Bad Request", RustCalendarUsage);
-                return await RustCalendarStatsAsync();
-
-            case ("POST", "/rust-calendar"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", RustCalendarUsage);
-                RustCalendarSwitch.Enabled = query["mode"] == "on";
                 return await RustCalendarStatsAsync();
 
             case ("GET", "/rust-dialogs"):
