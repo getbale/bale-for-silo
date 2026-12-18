@@ -157,7 +157,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         InitializeComponent();
         LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
-        ConfigureStartScreen();
+        SizeChanged += (_, _) => UpdateRustOverlay();
 #if DEBUG_SERVER
         StatsPanel.Visibility = Visibility.Visible;
         ResetStats();
@@ -180,7 +180,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         foreach (var text in new[]
         {
-            StartTitle, StartEpisode, StartStatus, ControlsEyebrow, ControlsTitle, ControlsElapsed, ControlsRemaining,
+            ControlsEyebrow, ControlsTitle, ControlsElapsed, ControlsRemaining,
         })
             ArtworkTextShadow.Attach(text);
     }
@@ -771,7 +771,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         // black. Buffering after the first frame keeps the delay.
         bool start = (_loading || _starting) && !_playbackHasStarted && _active && _state != "error";
         if (start) ShowStartScreen();
-        else if (_startFade is null && StartScreen.Visibility == Visibility.Visible) ClearStartScreen();
+        else if (!_startFade && _startVisible) ClearStartScreen();
         if (!visible || _loading && _playbackHasStarted) _finishingStartupSpinner = false;
         bool buffering = visible && !start && !_finishingStartupSpinner;
         _buffering = buffering;

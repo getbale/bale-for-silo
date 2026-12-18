@@ -282,7 +282,7 @@ impl PlayerView {
         let overlay_root = compositor.CreateContainerVisual()?;
         root.Children()?.InsertAtTop(&overlay_root)?;
         let gfx = Graphics::new(compositor, fonts)?;
-        let overlay = (0..5)
+        let overlay = (0..8)
             .map(|_| OverlayPart::new(&gfx, &overlay_root))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
@@ -355,7 +355,7 @@ impl PlayerView {
     }
 
     pub fn up_next_still_loaded(&self) -> bool {
-        self.overlay.iter().any(OverlayPart::picture_loaded)
+        self.overlay[2].picture_loaded()
     }
 
     pub fn overlay_shown(&self) -> bool {

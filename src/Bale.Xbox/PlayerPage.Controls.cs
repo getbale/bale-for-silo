@@ -338,7 +338,7 @@ public sealed partial class PlayerPage
     {
         const float lift = 190; // 216 dp reach minus the cues' own bottom margin (~5% of 540).
         var target = _controls.Visible && !OptionsOpen && !UpNextVisible ? -lift : 0f;
-        SubtitleLayer.Opacity = OptionsOpen || StartScreen.Visibility == Visibility.Visible ? 0 : 1;
+        SubtitleLayer.Opacity = OptionsOpen || _startVisible ? 0 : 1;
         if (target == _subtitleLift) return;
         _subtitleLift = target;
         SubtitleLayer.TranslationTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(160) };

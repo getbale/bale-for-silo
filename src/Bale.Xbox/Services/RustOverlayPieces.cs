@@ -19,7 +19,9 @@ internal static class RustOverlayPieces
     internal sealed record TransportShadeP(Rect Rect) : Piece;
     internal sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
     internal sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered, bool Right, string? SystemFont, double Spacing) : Piece;
-    internal sealed record PictureP(Rect Rect, double Radius, string Path) : Piece;
+    internal sealed record PictureP(Rect Rect, double Radius, string Path, double Blur = 0, bool Logo = false) : Piece;
+    internal sealed record StartShadeP(Rect Rect) : Piece;
+    internal sealed record FadeP(double Ms) : Piece;
     internal sealed record ClipP(Rect Rect) : Piece;
     internal sealed record FillP(Rect Rect, double Radius, uint Color, Fill Fill) : Piece;
 
@@ -156,7 +158,18 @@ internal static class RustOverlayPieces
                     json.WriteNumber("border", box.Border);
                     json.WriteNumber("border_width", Math.Round(box.BorderWidth, 2));
                     break;
+                case StartShadeP start:
+                    json.WriteString("kind", "start_shade");
+                    WriteRect(json, start.Rect);
+                    break;
+                case FadeP fade:
+                    json.WriteString("kind", "fade");
+                    WriteRect(json, default);
+                    json.WriteNumber("ms", fade.Ms);
+                    break;
                 case PictureP picture:
+                    if (picture.Logo) json.WriteBoolean("logo", true);
+                    if (picture.Blur > 0) json.WriteNumber("blur", picture.Blur);
                     json.WriteString("kind", "picture");
                     WriteRect(json, picture.Rect);
                     json.WriteNumber("radius", Math.Round(picture.Radius, 2));

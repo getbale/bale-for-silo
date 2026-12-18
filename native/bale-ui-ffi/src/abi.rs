@@ -4306,6 +4306,8 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
     };
     let rect = parse_overlay_rect(v.get("rect")?)?;
     Some(match v.get("kind")?.as_str()? {
+        "start_shade" => OverlayPiece::StartShade(rect),
+        "fade" => OverlayPiece::Fade(num("ms").clamp(1., 10000.)),
         "buffer_shade" => OverlayPiece::BufferShade(rect),
         "loading_bar" => OverlayPiece::LoadingBar {
             rect,
@@ -4326,6 +4328,8 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
             border_width: num("border_width"),
         },
         "picture" => OverlayPiece::Picture {
+            blur: num("blur"),
+            logo: v.get("logo").and_then(Value::as_bool).unwrap_or(false),
             rect,
             radius: num("radius"),
             path: v.get("path")?.as_str()?.into(),

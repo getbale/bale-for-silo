@@ -22,6 +22,8 @@ use super::text::{Font, Text};
 /// One piece of a part, in epx.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
+    StartShade([f32; 4]),
+    Fade(f32),
     LoadingBar {
         rect: [f32; 4],
         animate: bool,
@@ -64,6 +66,8 @@ pub enum Piece {
         rect: [f32; 4],
         radius: f32,
         path: PathBuf,
+        blur: f32,
+        logo: bool,
     },
 }
 
@@ -175,6 +179,8 @@ struct OverlayPicture {
     request: u64,
     slot: windows::UI::Composition::SpriteVisual,
     drawn: Option<Drawn>,
+    logo: bool,
+    failed: bool,
 }
 
 impl Part {
@@ -188,11 +194,30 @@ impl Part {
             if let Some(picture) = self.picture.as_mut().filter(|p| p.request == id) {
                 match result {
                     Ok(pixels) => {
+                        if picture.logo {
+                            let size = Vector2 {
+                                X: pixels.width as f32,
+                                Y: pixels.height as f32,
+                            };
+                            picture.slot.SetSize(size)?;
+                            picture.slot.SetOffset(point(
+                                picture.slot.Offset()?.X,
+                                picture.slot.Offset()?.Y + picture.size.1 as f32 - size.Y,
+                            ))?;
+                        }
                         let drawn = gfx.picture(&pixels)?;
                         picture.slot.SetBrush(&drawn.visual.Brush()?)?;
                         picture.drawn = Some(drawn);
                     }
-                    Err(error) => crate::log::write(&format!("overlay picture: {error}")),
+                    Err(error) => {
+                        crate::log::write(&format!("overlay picture: {error}"));
+                        if picture.logo {
+                            picture.failed = true;
+                            for fallback in &self.drawn {
+                                fallback.visual.SetIsVisible(true)?;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -244,6 +269,27 @@ impl Part {
         if pieces == self.pieces {
             return Ok(());
         }
+        let fade = |items: &[Piece]| {
+            items.iter().find_map(|p| {
+                if let Piece::Fade(ms) = p {
+                    Some(*ms)
+                } else {
+                    None
+                }
+            })
+        };
+        if fade(&pieces) != fade(&self.pieces) {
+            let opacity = HSTRING::from("Opacity");
+            self.container.StopAnimation(&opacity)?;
+            self.container.SetOpacity(1.)?;
+            if let Some(ms) = fade(&pieces) {
+                let run = gfx.compositor.CreateScalarKeyFrameAnimation()?;
+                run.InsertKeyFrame(0., 1.)?;
+                run.InsertKeyFrame(1., 0.)?;
+                run.SetDuration(Duration::from_secs_f32(ms / 1000.).into())?;
+                self.container.StartAnimation(&opacity, &run)?;
+            }
+        }
         let mut children = self.container.Children()?;
         children.RemoveAll()?;
         self.drawn.clear();
@@ -270,6 +316,16 @@ impl Part {
         }
         for piece in &pieces {
             match piece {
+                Piece::Fade(_) => {}
+                Piece::StartShade(rect) => {
+                    let shade = gfx.gradient(
+                        &[(0., 0x7300_0000), (0.55, 0x8c00_0000), (1., 0xd900_0000)],
+                        true,
+                        px(rect[2]),
+                        px(rect[3]),
+                    )?;
+                    children.InsertAtTop(&shade)?;
+                }
                 Piece::BufferShade(rect) => {
                     let shade = gfx.gradient(
                         &[(0., 0), (1., 0x8c00_0000)],
@@ -439,6 +495,9 @@ impl Part {
                     } else {
                         px(rect[0])
                     };
+                    if self.picture.as_ref().is_some_and(|p| p.logo && !p.failed) {
+                        drawn.visual.SetIsVisible(false)?;
+                    }
                     drawn.place(x, px(rect[1]))?;
                     children.InsertAtTop(&drawn.visual)?;
                     self.drawn.push(drawn);
@@ -458,7 +517,13 @@ impl Part {
                     children.InsertAtTop(&layer)?;
                     children = layer.Children()?;
                 }
-                Piece::Picture { rect, radius, path } => {
+                Piece::Picture {
+                    rect,
+                    radius,
+                    path,
+                    blur,
+                    logo,
+                } => {
                     let (w, h) = (px(rect[2]), px(rect[3]));
                     if w < 1.0 || h < 1.0 {
                         continue;
@@ -477,20 +542,50 @@ impl Part {
                         }
                         let slot = gfx.compositor.CreateSpriteVisual()?;
                         slot.SetSize(Vector2 { X: w, Y: h })?;
-                        let request = loader.request(path, size, Fit::Centre, 0);
+                        let request = if *blur > 0. {
+                            loader.request_title_art(
+                                Some(path),
+                                None,
+                                size,
+                                crate::art::TitleArtLook {
+                                    logo_box: (1., 1.),
+                                    blur: blur * scale,
+                                    brightness: 1.,
+                                    shadow_blur: 0.,
+                                    shadow_opacity: 0.,
+                                },
+                                0,
+                            )
+                        } else {
+                            loader.request(
+                                path,
+                                size,
+                                if *logo { Fit::Inside } else { Fit::Centre },
+                                0,
+                            )
+                        };
                         self.picture = Some(OverlayPicture {
                             path: path.clone(),
                             size,
                             request,
                             slot,
                             drawn: None,
+                            logo: *logo,
+                            failed: false,
                         });
                     }
                     if let Some(picture) = &self.picture {
                         picture
                             .slot
                             .SetClip(&gfx.rounded_clip(w, h, px(*radius))?)?;
-                        picture.slot.SetOffset(point(px(rect[0]), px(rect[1])))?;
+                        let dy = if *logo {
+                            h - picture.slot.Size()?.Y
+                        } else {
+                            0.
+                        };
+                        picture
+                            .slot
+                            .SetOffset(point(px(rect[0]), px(rect[1]) + dy))?;
                         children.InsertAtTop(&picture.slot)?;
                     }
                 }
