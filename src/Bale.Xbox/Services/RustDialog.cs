@@ -42,11 +42,14 @@ internal sealed unsafe partial class RustDialog : IDisposable
 
 #if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
+
+    /// <summary>Debug `rust-dialogs fail-on`: every dialog open fails, so each dialog takes its safe answer (ST-6a).</summary>
+    internal static bool FailOpens { get; set; }
 #endif
 
     internal bool IsOpen => _handle != 0;
 
-    /// <summary>The host element of the open dialog (set by SkylineModalDialog), whose keys are Rust's.</summary>
+    /// <summary>The host element of the open dialog (set by SkylineModalDialog and ProfilePinDialog), whose keys are Rust's.</summary>
     internal static object? Host { get; set; }
 
     /// <summary>Whether <paramref name="source"/> is the open Rust dialog's host: no router moves focus from it.</summary>
@@ -59,6 +62,9 @@ internal sealed unsafe partial class RustDialog : IDisposable
         nint nativeCompositor = 0, nativeContainer = 0;
         try
         {
+#if DEBUG_SERVER
+            if (FailOpens) return Failed("forced by rust-dialogs fail-on");
+#endif
             if (!(width >= 1 && height >= 1)) return Failed($"dialog not opened: host size {width}x{height}");
             var abi = bale_ui_abi_version();
             if (abi != ExpectedAbi) return Failed($"bale_ui ABI {abi}, expected {ExpectedAbi}");

@@ -135,8 +135,8 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-pages         whether Rust page opens are forced to fail, and the last open failure
 ///   POST /rust-pages?fail=on|off  on: every Rust page open (Search, person, grid, landing, profiles, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar, Detail) fails (ST-6 error state with Retry)
 ///                            until off; takes effect on the next open or Retry; not kept across starts
-///   GET  /rust-dialogs       the switch and the open Rust dialog's JSON (buttons, focus, title, card)
-///   POST /rust-dialogs?mode=on|off  plain dialogs (Sign out, Leave Bale? and other confirmations) drawn by native/bale-ui in a slot of their own; what the buttons do, Back and the focus boundary stay C#; kept across starts, off by default; applies to the next dialog opened
+///   GET  /rust-dialogs       whether dialog opens are forced to fail, the last open failure and the open Rust dialog's JSON (buttons, focus, title, card)
+///   POST /rust-dialogs?fail=on|off  on: every dialog open (confirmations, Leave Bale?, readers, the link dialog, the PIN pad) fails, so each takes its safe answer at once with the "This couldn't open" toast (ST-6a) until off
 ///   GET  /rust-home-sections  bale_ui's measurements (JSON), app memory and handles (Customize Home is drawn by native/bale-ui; no switch)
 ///   GET  /rust-requests  bale_ui's measurements (JSON), app memory and handles, and Request detail's line (both pages are drawn by native/bale-ui; no switch)
 ///   GET  /rust-profile-editor  bale_ui's measurements (JSON), app memory and handles; New/Edit profile and Choose a picture are always drawn by native/bale-ui
@@ -662,9 +662,9 @@ internal sealed partial class DebugServer
                 return await RustDialogsStatsAsync();
 
             case ("POST", "/rust-dialogs"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
+                if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
                     return ("400 Bad Request", RustDialogsUsage);
-                RustDialogsSwitch.Enabled = query["mode"] == "on";
+                RustDialog.FailOpens = query["fail"] == "on";
                 return await RustDialogsStatsAsync();
 
             case ("GET", "/rust-shell"):

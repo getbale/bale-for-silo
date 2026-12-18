@@ -100,13 +100,14 @@ internal sealed partial class DebugServer
         return (status, "rust-requests: Requests and Request detail are drawn by native/bale-ui (no switch)\n" + failure + detail + body);
     }
 
-    private const string RustDialogsUsage = "usage: GET /rust-dialogs or POST /rust-dialogs?mode={on|off}\n";
+    private const string RustDialogsUsage = "usage: GET /rust-dialogs or POST /rust-dialogs?fail={on|off}\n";
 
     private static async Task<(string Status, string Body)> RustDialogsStatsAsync()
     {
         var body = await OnUiAsync(RustDialog.Stats);
         var failure = RustDialog.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return ("200 OK", "rust-dialogs: " + (RustDialogsSwitch.Enabled ? "on" : "off") + "\n" + failure + body + "\n");
+        return ("200 OK", "rust-dialogs: drawn by native/bale-ui (no switch); forced failure " + (RustDialog.FailOpens ? "on" : "off")
+            + "\n" + failure + body + "\n");
     }
 
     private const string RustPagesUsage = "usage: GET /rust-pages or POST /rust-pages?fail={on|off}\n";

@@ -85,7 +85,7 @@
 #   scripts/bale-debug.sh rust-calendar [stats]  the Calendar drawn by native/bale-ui (no switch; month picker drawn over the shell, filter menu is the shared menu): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar and Detail open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
 #   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path
-#   scripts/bale-debug.sh rust-dialogs [on|off|stats]  plain dialogs (Sign out, Leave Bale?, other confirmations) drawn by native/bale-ui over any page; buttons' actions, Back and focus boundary stay C# (kept across starts, on by default, applies to the next dialog); stats (default): the switch and the open dialog's JSON
+#   scripts/bale-debug.sh rust-dialogs [stats|fail-on|fail-off]  every dialog (confirmations, Leave Bale?, readers, link dialog, PIN pad) is drawn by native/bale-ui over any page; buttons' actions, Back and focus boundary stay C#; stats (default): forced failure, last open failure and the open dialog's JSON; fail-on: every dialog open fails and takes its safe answer with the "This couldn't open" toast (ST-6a) until fail-off
 #   scripts/bale-debug.sh rust-home-sections [stats]  Customize Home drawn by native/bale-ui (no switch; panels and the reset prompt over it): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh toast {requests|exit|version|buffering|card|card-status|sample}  show a toast as its caller does (requests on Requests, version/buffering in the player, the rest anywhere; sample: two lines; card-status: the card menu's failed-action line, not a toast); rust-ui stats prints its state
 #   scripts/bale-debug.sh rust-requests [stats]  Requests (the shared Rust landing) and Request detail (the Rust Detail page) drawn by native/bale-ui (no switch; request actions handled by C#): the open page's JSON, app memory, handles
@@ -889,14 +889,14 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 5 "$BASE/rust-calendar"
     ;;
   rust-dialogs)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-dialogs [on|off|stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats|fail-on|fail-off)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-dialogs [stats|fail-on|fail-off]' >&2
       exit 2
     fi
     if [[ "${2-stats}" == stats ]]; then
       curl --fail-with-body -sS --max-time 5 "$BASE/rust-dialogs"
     else
-      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-dialogs?mode=$2"
+      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-dialogs?fail=${2#fail-}"
     fi
     ;;
   rust-shell)
