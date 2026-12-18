@@ -511,7 +511,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
                     frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, entry.Client));
                     return;
                 }
-                DetailRoute.Navigate(frame, text, items[first].Type, new DetailLoadingEntry(text, items[first].Type));
+                DetailRoute.Navigate(frame, text);
                 break;
             case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < _controls.Count) _ = UseControlAsync(first, _controls[first]);

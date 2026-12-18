@@ -450,16 +450,10 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
     }
 
     /// <summary>Pushes a title's detail page full screen over the shell (Skyline: detail has no top bar).</summary>
-    internal void OpenDetail(string contentId, string? type = null)
+    internal void OpenDetail(string contentId)
     {
         ClosePanels();
-        DetailRoute.Navigate(Frame, contentId, type, type is null ? contentId : new DetailLoadingEntry(contentId, type));
-    }
-
-    internal void OpenLandingDetail(string contentId, string? type = null)
-    {
-        ClosePanels();
-        DetailRoute.Navigate(Frame, contentId, type, new LandingDetailEntry(contentId, type));
+        DetailRoute.Navigate(Frame, contentId);
     }
 
 

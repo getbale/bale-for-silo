@@ -80,9 +80,10 @@ public sealed partial class RustDetailPage
             WatchedLabel: DetailActions.WatchedLabel(detail.Type, detail.Flags.Played),
             ShowSeasonWatched: episodeShown && season is { EpisodeCount: > 0, ContentId.Length: > 0 },
             SeasonWatchedLabel: season is null ? string.Empty : $"Mark {season.Title} {(season.Played ? "Unwatched" : "Watched")}",
-            ShowGoToSeason: false,
-            GoToSeasonLabel: string.Empty,
-            ShowGoToSeries: false);
+            // A standalone episode or season (its series didn't load in its place): the C# page's Go to rows.
+            ShowGoToSeason: DetailRouting.ShowsGoToSeason(detail),
+            GoToSeasonLabel: $"Go to Season {detail.SeasonNumber}",
+            ShowGoToSeries: DetailRouting.ShowsGoToSeries(detail));
         MorePopover.ShowV2(state, MoreAnchor, PlaybackActions(), preferred);
     }
 
@@ -168,6 +169,16 @@ public sealed partial class RustDetailPage
             case DetailMoreAction.ToggleSeasonWatched:
                 _ = ToggleSeasonWatchedAsync();
                 break;
+            case DetailMoreAction.GoToSeason:
+                if (_detail is { SeriesId: { } seasonSeries, SeasonNumber: { } number })
+                {
+                    var (page, parameter) = DetailRoute.Target(new SeriesDetailEntry(seasonSeries, number, null));
+                    Frame.Navigate(page, parameter);
+                }
+                return;
+            case DetailMoreAction.GoToSeries:
+                if (_detail?.SeriesId is { } series) DetailRoute.Navigate(Frame, series);
+                return;
         }
         GiveFocusBack();
     }

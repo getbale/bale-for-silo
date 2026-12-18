@@ -236,7 +236,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
         _returnId = view.Key;
         _refreshOnReturn = _refreshCards = true;
         if (release.SeriesEntry is { } series) shell.OpenDetail(series);
-        else shell.OpenDetail(release.ContentId, release.Type);
+        else shell.OpenDetail(release.ContentId);
     }
 
     public void RestoreFocus()
