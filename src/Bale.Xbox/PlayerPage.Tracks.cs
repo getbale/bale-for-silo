@@ -66,10 +66,15 @@ public sealed partial class PlayerPage
         if (options.Count == 0) return;
         _trackMenuKind = kind;
         _trackMenuOpener = opener;
-        ShowRustTrackMenu(label, options, opener);
+        if (ShowRustTrackMenu(label, options, opener)) return;
+        // ST-6a/ST-6b: the menu can't draw. Focus stays on the button, playback is untouched; the next press tries again.
+        _trackMenuKind = null;
+        _trackMenuOpener = null;
+        Log.Info("player: track menu could not open");
+        Toasts.Show("This couldn't open");
     }
 
-    private bool TrackMenuOpen => _rustTrackMenu is not null;
+    private bool TrackMenuOpen => _trackMenu is { IsOpen: true };
 
     private void CloseTrackMenu()
     {
