@@ -15,8 +15,6 @@ public sealed class MediaRailWiringTests
     [InlineData("DetailPage", "SkylineDetailExtraRailStyle", "ItemTemplate", "TrailerTemplate")]
     [InlineData("DetailPage", "SkylineDetailRelatedRailStyle", "ItemTemplateSelector", "SkylineBrowseTileTemplates")]
     [InlineData("DetailPage", "SkylineDetailRelatedRailStyle", "ItemTemplate", "SkylineMediaCardTemplate")]
-    [InlineData("RequestsPage", "SkylineRequestRailStyle", "ItemTemplate", "SkylineRequestCardTemplate")]
-    [InlineData("RequestDetailPage", "SkylineRequestDetailRailStyle", "ItemTemplate", "SkylineRequestCardTemplate")]
     public void CardsUseTheSharedRailWithTheCorrectTemplate(string page, string style, string property, string template)
     {
         var document = Document(page + ".xaml");
@@ -27,15 +25,10 @@ public sealed class MediaRailWiringTests
     }
 
     [Fact]
-    public void SharedControlDeclaresItsListAndRequestsUseTheTypedCardTemplate()
+    public void SharedControlDeclaresItsList()
     {
         var list = Document("Controls/MediaRail.xaml").Descendants(Ui + "ListView").Single();
         Assert.Equal(Resource("SkylineCardRailStyle"), (string?)list.Attribute("Style"));
-        var request = Token(Document("Themes/MediaCards.xaml"), "SkylineRequestCardTemplate");
-        Assert.Equal("views:RequestCardView", (string?)request.Attribute(Xaml + "DataType"));
-        var poster = request.Elements().Single();
-        Assert.Equal("{x:Bind Width}", (string?)poster.Attribute("CardWidth"));
-        Assert.Equal("{x:Bind Height}", (string?)poster.Attribute("CardHeight"));
     }
 
     [Fact]
@@ -103,8 +96,6 @@ public sealed class MediaRailWiringTests
         Assert.DoesNotContain("_offset =", park);
     }
 
-    private static XElement Token(XDocument document, string key) =>
-        document.Root!.Elements().Single(element => (string?)element.Attribute(Xaml + "Key") == key);
     private static XDocument Document(string path) => XDocument.Load(Path.Combine(AppContext.BaseDirectory, "xbox-xaml", path));
     private static string Source(string path) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", path));
 }

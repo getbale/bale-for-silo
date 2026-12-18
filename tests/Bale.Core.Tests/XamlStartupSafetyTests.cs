@@ -469,17 +469,10 @@ public sealed class XamlStartupSafetyTests
         var gradientBitmap = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "GradientBitmap.cs"));
         Assert.Contains("enum Mode : uint { Gradient, Opaque, Mask, RadialMask, Radial }", gradientBitmap);
 
-        // The shared Detail hero and Request Detail use SkylineDetailArtBoxStyle.
-        foreach (var page in new[] { "Controls/CompactHeroLayer.xaml", "RequestDetailPage.xaml" })
-        {
-            var xaml = XDocument.Load(Path.Combine(XboxXamlRoot, page));
-            var artBox = xaml.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == "ArtBox");
-            Assert.Equal("{StaticResource SkylineDetailArtBoxStyle}", (string?)artBox.Attribute("Style"));
-        }
-
-        var requestsXaml = XDocument.Load(Path.Combine(XboxXamlRoot, "RequestsPage.xaml"));
-        var requestsArt = requestsXaml.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == "ArtBox");
-        Assert.Equal("{StaticResource SkylineRequestArtBoxStyle}", (string?)requestsArt.Attribute("Style"));
+        // The shared Detail hero uses SkylineDetailArtBoxStyle.
+        var xaml = XDocument.Load(Path.Combine(XboxXamlRoot, "Controls/CompactHeroLayer.xaml"));
+        var artBox = xaml.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == "ArtBox");
+        Assert.Equal("{StaticResource SkylineDetailArtBoxStyle}", (string?)artBox.Attribute("Style"));
     }
 
     [Fact]

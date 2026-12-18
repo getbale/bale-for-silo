@@ -9,23 +9,23 @@ using Windows.Graphics.Display;
 using Windows.System;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// The rust-requests switch feeds request rows into the shared Rust landing. The XAML host owns the feed, timed
-/// Select, navigation, toast and action dialog. The landing owns rail movement, focus and the hero dwell.
+/// Request rows in the shared Rust landing, drawn in Host. This page owns the feed, timed Select, navigation, toast and
+/// action dialog; the landing owns rail movement, focus and the hero dwell. A failed open shows the error state
+/// (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RequestsPage
 {
-    private RustGridHost? _rustHost;
+    private RustPageFailure _failure = null!;
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
     private bool _rustWaitingForSize;
-    private bool _rustRedirectsHooked;
+    private bool _rustEventsAttached;
     private (int Row, int Card) _rustFocus = (-1, -1);
     private RequestCardView? _rustPressed;
     private readonly Dictionary<string, Uri> _rustPictures = [];
@@ -38,136 +38,106 @@ public sealed partial class RequestsPage
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    private Grid PageRoot => (Grid)Content;
-
     /// <summary>Whether <paramref name="source"/> is the Rust page: its keys are its own, not the focus router's.</summary>
-    internal bool RustOwnsFocus(DependencyObject? source) => _rust is not null && ReferenceEquals(source, _rustHost);
+    internal bool RustOwnsFocus(DependencyObject? source) => _rust is not null && ReferenceEquals(source, Host);
 
-    internal bool UsesRustLanding => _rust is { IsOpen: true };
+    private bool RustFocused => _rust is not null && Host.FocusState != FocusState.Unfocused;
 
-    private bool RustFocused => _rust is not null && _rustHost is { FocusState: not FocusState.Unfocused };
+    private void InitRust()
+    {
+        _failure = new RustPageFailure(Root, Host, () =>
+        {
+            SyncRust();
+            FocusContent();
+        });
+        Host.Title = "Requests";
+        Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+        Host.KeyDown += OnRustKey;
+        Host.KeyUp += (_, e) =>
+        {
+            if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
+        };
+        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+    }
 
-    /// <summary>Opens or closes the Rust page as the switch and the page are now, then sends it.</summary>
+    /// <summary>Opens or closes the Rust page as the page is now, then sends it.</summary>
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!RustRequestsSwitch.Enabled || !_active)
+        if (!_active)
         {
             CloseRust();
+            _failure.Hide();
             return;
         }
-        var root = PageRoot;
-        if (_rust is null && (root.ActualWidth < 1 || root.ActualHeight < 1))
+        if (_failure.IsShown) return;
+        if (_rust is null && (Root.ActualWidth < 1 || Root.ActualHeight < 1))
         {
             if (!_rustWaitingForSize)
             {
                 _rustWaitingForSize = true;
-                root.SizeChanged += OnRustFirstSize;
+                Root.SizeChanged += OnRustFirstSize;
             }
             return;
         }
         if (_rust is null)
         {
-            if (_rustHost is null)
-            {
-                _rustHost = new RustGridHost
-                {
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    IsTabStop = true,
-                    UseSystemFocusVisuals = false,
-                    XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Disabled,
-                    Title = "Requests",
-                };
-                _rustHost.SizeChanged += (_, e) =>
-                {
-                    _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
-                };
-                _rustHost.KeyDown += OnRustKey;
-                _rustHost.KeyUp += (_, e) =>
-                {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
-                };
-                _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
-                _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
-                root.Children.Insert(root.Children.IndexOf(ErrorPanel) + 1, _rustHost);
-            }
-            if (!_rustRedirectsHooked)
-            {
-                // XAML focus that lands on the invisible page (a closed dialog, the router) moves to Rust; focus that
-                // would land there from outside the page (the top bar while the switch flips mid-page) stays put.
-                _rustRedirectsHooked = true;
-                StateOwner.GettingFocus += KeepOutsideFocus;
-                RetryButton.GettingFocus += KeepOutsideFocus;
-                Rows.GettingFocus += KeepOutsideFocus;
-                StateOwner.GotFocus += (_, _) => FocusRust();
-                RetryButton.GotFocus += (_, _) => FocusRust();
-                Rows.GotFocus += (_, _) => FocusRust();
-            }
-            _rustHost.Visibility = Visibility.Visible;
+            Host.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = RustUi.OpenLanding(compositor, _rustContainer, (float)root.ActualWidth, (float)root.ActualHeight,
-                PixelScale, OnRustEvent);
+            var container = _rustContainer;
+            _rust = RustPageFailure.Open(() => RustUi.OpenLanding(compositor, container, (float)Root.ActualWidth,
+                (float)Root.ActualHeight, PixelScale, OnRustEvent));
             if (_rust is null)
             {
                 CloseRust();
+                _failure.Show();
                 return;
             }
-            ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
-            SetXamlShown(false);
-            _art?.Hide();
+            ElementCompositionPreview.SetElementChildVisual(Host, _rustContainer);
             _rustLife = new CancellationTokenSource();
-            _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            _rust.SetFocused(Host.FocusState != FocusState.Unfocused);
             Application.Current.Suspending += OnRustSuspending;
             Application.Current.Resuming += OnRustResuming;
+            _rustEventsAttached = true;
         }
         SendRust();
-    }
-
-    private void SetXamlShown(bool shown)
-    {
-        Wash.Opacity = ArtBox.Opacity = shown ? 1 : 0;
-        MarqueeRegion.Opacity = RowsScroller.Opacity = StateOwner.Opacity = ErrorPanel.Opacity = shown ? 1 : 0;
-        MarqueeRegion.IsHitTestVisible = RowsScroller.IsHitTestVisible = StateOwner.IsHitTestVisible = ErrorPanel.IsHitTestVisible = shown;
-    }
-
-    private void KeepOutsideFocus(UIElement sender, GettingFocusEventArgs args)
-    {
-        if (_rust is null || args.OldFocusedElement is not DependencyObject old) return;
-        if (!XamlFocusRouter.Within(old, this)) args.TryCancel();
     }
 
     private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
     {
         if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
-        PageRoot.SizeChanged -= OnRustFirstSize;
+        Root.SizeChanged -= OnRustFirstSize;
         _rustWaitingForSize = false;
+        if (!_active) return;
         SyncRust();
+        // Focus the page when it had focus (or was to take it) before it had a size.
         var focused = FocusManager.GetFocusedElement() as DependencyObject;
-        if (_rust is not null && focused is not null && XamlFocusRouter.Within(focused, this) && !XamlFocusRouter.Within(focused, ActionDialog))
-            FocusRust();
+        if (_entryPending || (focused is not null && XamlFocusRouter.Within(focused, this) && !XamlFocusRouter.Within(focused, ActionDialog)))
+            FocusContent();
     }
 
     private void CloseRust()
     {
         if (_rustWaitingForSize)
         {
-            PageRoot.SizeChanged -= OnRustFirstSize;
+            Root.SizeChanged -= OnRustFirstSize;
             _rustWaitingForSize = false;
         }
-        if (_rustHost is null) return;
-        var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
-        var preview = RustCard() ?? _preview;
-        Application.Current.Suspending -= OnRustSuspending;
-        Application.Current.Resuming -= OnRustResuming;
-        ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
+        if (_rustEventsAttached)
+        {
+            Application.Current.Suspending -= OnRustSuspending;
+            Application.Current.Resuming -= OnRustResuming;
+            _rustEventsAttached = false;
+        }
+        ElementCompositionPreview.SetElementChildVisual(Host, null);
         _rust?.Dispose();
         _rust = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
-        _rustHost.Clear();
-        _rustHost.Visibility = Visibility.Collapsed;
+        Host.Clear();
+        Host.Visibility = Visibility.Collapsed;
         _rustLife?.Cancel();
         _rustLife?.Dispose();
         _rustLife = null;
@@ -177,9 +147,6 @@ public sealed partial class RequestsPage
         _rustHeroVersion++;
         _rustFocus = (-1, -1);
         _rustPressed = null;
-        SetXamlShown(true);
-        if (_active && preview is not null) ShowPreview(preview);
-        if (hadFocus && _active) FocusContent();
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
@@ -189,15 +156,13 @@ public sealed partial class RequestsPage
     private void SendRust()
     {
         if (_rust is not { } rust) return;
-        if (ErrorPanel.Visibility == Visibility.Visible)
-            rust.SetLandingState(RustUi.LandingState.Error, ErrorText.Text, button: RetryButton.Content as string);
-        else if (StateOwner.Visibility == Visibility.Visible)
-        {
-            if (EmptyPanel.Visibility == Visibility.Visible)
-                rust.SetLandingState(RustUi.LandingState.Empty, "Nothing here yet",
-                    "Use Search to find a movie or series to request");
-            else rust.SetLandingState(RustUi.LandingState.Loading);
-        }
+        if (_state == PageState.Error)
+            rust.SetLandingState(RustUi.LandingState.Error, _errorText, button: "Retry");
+        else if (_state == PageState.Empty)
+            rust.SetLandingState(RustUi.LandingState.Empty, "Nothing here yet",
+                "Use Search to find a movie or series to request");
+        else if (_state == PageState.Loading)
+            rust.SetLandingState(RustUi.LandingState.Loading);
         else if (_rows.Count > 0)
         {
             var rows = _rows.Select(row => new RustLandingRow(row.Title, false,
@@ -270,7 +235,7 @@ public sealed partial class RequestsPage
     /// <paramref name="first"/>), or whatever the state has. False until the host takes focus.</summary>
     private bool FocusRust(bool first = false)
     {
-        if (_rust is not { } rust || _rustHost is not { } host) return false;
+        if (_rust is not { } rust) return false;
         if (_rows.Count > 0)
         {
             if (first) rust.FocusCard(0, 0);
@@ -281,7 +246,7 @@ public sealed partial class RequestsPage
                 rust.FocusCard(_rows.IndexOf(row), card);
             }
         }
-        return host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused;
+        return Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused;
     }
 
     private RequestCardView? RustCard() =>
@@ -289,7 +254,7 @@ public sealed partial class RequestsPage
             ? _rows[row].Cards[card] : null;
 
     /// <summary>The page's preview key handler while the Rust page has focus: Select and Menu on a card are timed
-    /// here; directions go to the host. True when the XAML handler must not run.</summary>
+    /// here; directions go to the host. False when the Rust page doesn't have focus.</summary>
     private bool RustPreviewKeyDown(KeyRoutedEventArgs args)
     {
         if (!RustFocused || ActionDialog.IsOpen) return false;
@@ -334,11 +299,10 @@ public sealed partial class RequestsPage
     }
 
     /// <summary>The hold elapsed on a Rust card: the action dialog for it.</summary>
-    private bool RustHoldElapsed()
+    private void RustHoldElapsed()
     {
-        if (_rust is null || _rustPressed is not { } card) return false;
+        if (_rust is null || _rustPressed is not { } card) return;
         if (ReferenceEquals(RustCard(), card)) ShowActions(card);
-        return true;
     }
 
     private void OnRustKey(object sender, KeyRoutedEventArgs e)
@@ -353,7 +317,7 @@ public sealed partial class RequestsPage
                 ShellPage.Current?.FocusRequestsAvatar();
                 e.Handled = true;
                 break;
-            // LeaveBack: the shell's Back takes the key, as from the XAML rows.
+            // LeaveBack: the shell's Back takes the key.
         }
     }
 
@@ -366,7 +330,7 @@ public sealed partial class RequestsPage
                 _rustFocus = (first, second);
                 var flat = first >= 0 && first < _rows.Count && second >= 0
                     ? _rows.Take(first).Sum(row => row.Cards.Count) + second : -1;
-                _rustHost?.FocusChanged(flat, text);
+                Host.FocusChanged(flat, text);
                 // Only a move the viewer made: the page's own sends must not move the remembered card.
                 if (!RustFocused || _updating || _leaving || RustCard() is not { } card) break;
                 var focusedRow = _rows[first];
@@ -380,7 +344,7 @@ public sealed partial class RequestsPage
                     _ = EnrichRustHeroAsync(rust, item, _rustLife?.Token ?? CancellationToken.None);
                 break;
             case RustUi.LandingEventKind.Button:
-                OnRetryClick(this, new RoutedEventArgs());
+                OnRetry();
                 break;
             case RustUi.LandingEventKind.WantPictures:
                 using (var keys = JsonDocument.Parse(text))

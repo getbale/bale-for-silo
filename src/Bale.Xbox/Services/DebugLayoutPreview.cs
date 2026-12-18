@@ -89,14 +89,6 @@ internal static class DebugLayoutPreview
                     typeof(ListView), RailLayout.ContentInsetProperty, "SkylineBrowseRailStyle");
                 OverrideInset("SkylineBrowseHeaderInset", new Thickness(chrome, 0, content, 0),
                     typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineBrowseHeaderLayoutStyle");
-                OverrideInset("SkylineRequestsRailInset", new Thickness(chrome, 13, chrome, 13),
-                    typeof(ListView), RailLayout.ContentInsetProperty, "SkylineRequestRailStyle");
-                OverrideInset("SkylineRequestsHeaderInset", new Thickness(chrome, 0, chrome, 0),
-                    typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineRequestsHeaderLayoutStyle");
-                OverrideInset("SkylineRequestMarqueeInset", new Thickness(chrome, 70, 0, 0),
-                    typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineRequestMarqueeStyle", "SkylineRequestPreviewSkeletonStyle");
-                OverrideInset("SkylineRequestSkeletonRowInset", new Thickness(chrome, 270, 0, 0),
-                    typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineRequestSkeletonRowStyle");
                 OverrideInset("SkylineSettingsLayoutInset", new Thickness(chrome, 40, chrome, 40),
                     typeof(Grid), Grid.PaddingProperty, "SkylineSettingsLayoutStyle");
                 OverrideInset("SkylineMediaRailHeaderInset", new Thickness(content, 0, content, 0),
@@ -125,10 +117,6 @@ internal static class DebugLayoutPreview
                     typeof(ListView), RailLayout.ContentInsetProperty, "SkylineDetailRelatedRailStyle");
                 OverrideInset("SkylineDetailFactsInset", new Thickness(detail - 20, 0, detail - 20, 0),
                     typeof(Button), FrameworkElement.MarginProperty, "SkylineDetailFactsStopStyle");
-                OverrideInset("SkylineRequestHeroInset", new Thickness(detail, 58, detail, 0),
-                    typeof(StackPanel), FrameworkElement.MarginProperty, "SkylineRequestHeroStyle");
-                OverrideInset("SkylineRequestDetailRailInset", new Thickness(detail, 0, detail, 0),
-                    typeof(ListView), RailLayout.ContentInsetProperty, "SkylineRequestDetailRailStyle");
             }
 
             if (text == "floor")
@@ -153,16 +141,14 @@ internal static class DebugLayoutPreview
                 const double gridEmptyBody = 12.04d;
 
                 OverrideDouble("SkylineCaptionTitleSize", captionTitle, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineMediaCardTitleStyle", "SkylineDetailPosterTitleStyle", "SkylineCatalogCardTitleStyle",
-                    "SkylineRequestCardTitleStyle", "SkylineRequestFocusedTitleStyle");
+                    "SkylineMediaCardTitleStyle", "SkylineDetailPosterTitleStyle", "SkylineCatalogCardTitleStyle");
                 OverrideDouble("SkylineCaptionTitleLineHeight", captionTitleLine, typeof(TextBlock), TextBlock.LineHeightProperty,
-                    "SkylineMediaCardTitleStyle", "SkylineCatalogCardTitleStyle",
-                    "SkylineRequestCardTitleStyle", "SkylineRequestFocusedTitleStyle");
+                    "SkylineMediaCardTitleStyle", "SkylineCatalogCardTitleStyle");
                 OverrideDouble("SkylineCaptionSubtitleSize", captionSubtitle, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineMediaCardSubtitleStyle", "SkylineMediaCardFallbackStyle", "SkylineDetailPosterSubtitleStyle",
-                    "SkylineCatalogCardSubtitleStyle", "SkylineRequestCardSubtitleStyle");
+                    "SkylineCatalogCardSubtitleStyle");
                 OverrideDouble("SkylineCaptionSubtitleLineHeight", captionSubtitleLine, typeof(TextBlock), TextBlock.LineHeightProperty,
-                    "SkylineMediaCardSubtitleStyle", "SkylineCatalogCardSubtitleStyle", "SkylineRequestCardSubtitleStyle");
+                    "SkylineMediaCardSubtitleStyle", "SkylineCatalogCardSubtitleStyle");
                 OverrideDouble("SkylineDetailEpisodeTitleSize", episodeTitle, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineDetailEpisodeTitleStyle");
                 OverrideDouble("SkylineDetailEpisodeTitleLineHeight", episodeTitleLine, typeof(TextBlock), TextBlock.LineHeightProperty,

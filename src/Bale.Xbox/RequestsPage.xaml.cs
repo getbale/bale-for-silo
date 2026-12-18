@@ -4,20 +4,23 @@ using Bale.Core.Requests;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
-using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox;
 
-/// <summary>TvRequestsPage.kt: a secondary shell route with passive preview and row-snapped poster shelves.</summary>
+/// <summary>
+/// TvRequestsPage.kt: a secondary shell route with passive preview and row-snapped poster shelves, drawn by the shared
+/// Rust landing (RequestsPage.RustV2.cs). This page keeps the feed, timed Select, navigation, toast and action dialog.
+/// </summary>
 public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
 {
+    /// <summary>What the page shows: the loading skeleton, the empty state, the rows or the error state.</summary>
+    private enum PageState { Loading, Empty, Content, Error }
+
     private readonly ObservableCollection<RequestRowView> _rows = new();
-    private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly DispatcherTimer _holdTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private CancellationTokenSource? _load;
     private SiloClient? _client;
@@ -30,31 +33,23 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     private bool _entryPending = true;
     private bool _loading;
     private RequestRowView? _lastRow;
-    private RequestCardView? _preview;
-    private RequestCardView? _pendingPreview;
     private RequestCardView? _actionTarget;
-    private ContentControl? _pressed;
     private VirtualKey? _heldKey;
     private bool _longPress;
-    private MaskedArt? _art;
-    private AmbientTint.WashAnimation? _wash;
+    private PageState _state = PageState.Loading;
+    private string _errorText = string.Empty;
 
     public RequestsPage()
     {
         InitializeComponent();
-        LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
-        AccentGradient.Attach(ErrorPanel);
-        Rows.ItemsSource = _rows;
-        RowsScroller.BringIntoViewRequested += (_, args) => args.Handled = true;
+        InitRust();
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewKeyUp += OnPreviewKeyUp;
-        _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); ShowPreview(_pendingPreview); };
         _holdTimer.Tick += (_, _) =>
         {
             _holdTimer.Stop();
             _longPress = true;
-            if (RustHoldElapsed()) return;
-            if (ReferenceEquals(FocusedCard(), _pressed) && _pressed?.Content is RequestCardView card) ShowActions(card);
+            RustHoldElapsed();
         };
         ActionDialog.Dismissed += () => { _actionTarget = null; _actionStage = ActionStage.None; FocusContent(); };
         ActionDialog.Confirmed += OnActionConfirmed;
@@ -67,13 +62,6 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         _active = true;
         _leaving = false;
         SyncRust();
-        try
-        {
-            _art = new MaskedArt(ArtBox);
-            _wash = new AmbientTint.WashAnimation(Wash);
-            if (_preview is { } preview) ShowPreview(preview);
-        }
-        catch (Exception ex) { Log.Error("Requests artwork", ex); }
         await LoadAsync();
     }
 
@@ -88,14 +76,10 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         _load?.Cancel();
         _load?.Dispose();
         _load = null;
-        _previewTimer.Stop();
         CancelPress();
         ActionDialog.Hide();
-        _art?.Dispose();
-        _art = null;
-        _wash?.Dispose();
-        _wash = null;
         CloseRust();
+        _failure.Hide();
     }
 
     private async Task LoadAsync()
@@ -105,10 +89,6 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         {
             _rows.Clear();
             _lastRow = null;
-            _preview = _pendingPreview = null;
-            _previewTimer.Stop();
-            _art?.Hide();
-            _wash?.Show(null);
             _entryPending = true;
         }
         _client = client;
@@ -119,7 +99,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         _load = cancellation;
         var version = ++_version;
         _loading = true;
-        if (_rows.Count == 0) ShowState("Loading");
+        if (_rows.Count == 0) ShowState(PageState.Loading);
         try
         {
 #if DEBUG_SERVER
@@ -132,8 +112,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
 #endif
             if (!IsCurrent()) return;
             UpdateRows(rows);
-            ShowState(_rows.Count == 0 ? "Empty" : "Content");
-            if (_rows.Count > 0) ShowPreview((_lastRow ?? _rows[0]).LastFocused ?? _rows[0].Cards[0]);
+            ShowState(_rows.Count == 0 ? PageState.Empty : PageState.Content);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex)
@@ -142,8 +121,8 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
             Log.Error("Requests load", ex);
             if (_rows.Count == 0)
             {
-                ErrorText.Text = RequestsFeed.ErrorMessage(ex);
-                ShowState("Error");
+                _errorText = RequestsFeed.ErrorMessage(ex);
+                ShowState(PageState.Error);
             }
             else ShowToast(RequestsFeed.ErrorMessage(ex));
         }
@@ -152,8 +131,7 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
             if (IsCurrent())
             {
                 _loading = false;
-                if (_entryPending || StateOwner.FocusState != FocusState.Unfocused || RetryButton.FocusState != FocusState.Unfocused)
-                    FocusContent();
+                if (_entryPending) FocusContent();
             }
         }
 
@@ -187,115 +165,32 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         finally { _updating = false; }
     }
 
-    private void ShowState(string state)
+    private void ShowState(PageState state)
     {
-        var content = state == "Content";
-        MarqueeRegion.Visibility = RowsScroller.Visibility = content ? Visibility.Visible : Visibility.Collapsed;
-        StateOwner.Visibility = state is "Loading" or "Empty" ? Visibility.Visible : Visibility.Collapsed;
-        LoadingPanel.Visibility = state == "Loading" ? Visibility.Visible : Visibility.Collapsed;
-        EmptyPanel.Visibility = state == "Empty" ? Visibility.Visible : Visibility.Collapsed;
-        ErrorPanel.Visibility = state == "Error" ? Visibility.Visible : Visibility.Collapsed;
-        Windows.UI.Xaml.Automation.AutomationProperties.SetName(StateOwner, state == "Loading" ? "Loading requests" : "Nothing here yet");
+        _state = state;
         SyncRust();
         if (_active && _entryPending) FocusContent();
     }
 
-    private void OnRailLoaded(object sender, RoutedEventArgs args)
-    {
-        if (sender is not MediaRail { DataContext: RequestRowView row } shelf) return;
-        if (shelf.List.Tag is Rail existing) { row.Rail = existing; return; }
-        var rail = shelf.Attach();
-        rail.EntryItem = () => row.LastFocused ?? row.Cards.FirstOrDefault();
-        rail.Entered += () => PinRow(shelf);
-        row.Rail = rail;
-    }
-
-    private void PinRow(MediaRail shelf)
-    {
-        var top = shelf.TransformToVisual(Rows).TransformPoint(new Point(0, 0)).Y;
-        RowsScroller.ChangeView(null, Math.Max(0, top), null);
-    }
-
-    private void OnCardFocus(object sender, RoutedEventArgs args)
-    {
-        if (args.OriginalSource is not ContentControl { Content: RequestCardView card } container) return;
-        CardFocus.Apply(container, true);
-        if (_updating || _leaving || !_active) return;
-        if (sender is ListView { DataContext: RequestRowView row })
-        {
-            _lastRow = row;
-            row.LastFocused = card;
-        }
-        _pendingPreview = card;
-        _previewTimer.Stop();
-        _previewTimer.Start();
-    }
-
-    private void OnCardBlur(object sender, RoutedEventArgs args)
-    {
-        if (args.OriginalSource is ContentControl { Content: RequestCardView } container) CardFocus.Apply(container, false);
-    }
-
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (RustPreviewKeyDown(args)) return;
         try
         {
-            if (ActionDialog.IsOpen) return;
-            var step = args.Key switch
-            {
-                VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp => -1,
-                VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown => 1,
-                _ => 0,
-            };
-            if (step != 0)
+            if (RustPreviewKeyDown(args) || ActionDialog.IsOpen) return;
+            // Up from the failure state's Retry goes to the top bar, as Up from the page does.
+            if (_failure.IsShown && args.Key is VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp)
             {
                 args.Handled = true;
-                _focusVersion++;
-                CancelPress();
-                if (_rows.Count > 0 && _lastRow is { } row && RowsScroller.Visibility == Visibility.Visible)
-                {
-                    var next = _rows.IndexOf(row) + step;
-                    if (next < 0) { _entryPending = false; ShellPage.Current?.FocusRequestsAvatar(); }
-                    else if (next < _rows.Count) FocusRow(_rows[next]);
-                }
-                else if (step < 0) { _entryPending = false; ShellPage.Current?.FocusRequestsAvatar(); }
-                return;
-            }
-            if (args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadDPadRight
-                or VirtualKey.GamepadLeftThumbstickLeft or VirtualKey.GamepadLeftThumbstickRight) _focusVersion++;
-            if (FocusedCard() is not { Content: RequestCardView card } focused) return;
-            if (args.Key is VirtualKey.Application or VirtualKey.GamepadMenu)
-            {
-                args.Handled = true;
-                if (!args.KeyStatus.WasKeyDown) ShowActions(card);
-            }
-            else if (args.Key is VirtualKey.Enter or VirtualKey.Space or VirtualKey.GamepadA)
-            {
-                args.Handled = true;
-                if (args.KeyStatus.WasKeyDown || _heldKey is not null) return;
-                _pressed = focused;
-                _heldKey = args.Key;
-                _longPress = false;
-                _holdTimer.Start();
+                _entryPending = false;
+                ShellPage.Current?.FocusRequestsAvatar();
             }
         }
         catch (Exception ex) { args.Handled = true; Log.Error("Requests keys", ex); }
     }
 
-    private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs args)
-    {
-        if (RustPreviewKeyUp(args)) return;
-        if (_heldKey != args.Key) return;
-        args.Handled = true;
-        var card = !_longPress && ReferenceEquals(FocusedCard(), _pressed) ? _pressed?.Content as RequestCardView : null;
-        CancelPress();
-        if (card is not null) OpenCard(card);
-    }
+    private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs args) => RustPreviewKeyUp(args);
 
-    private static ContentControl? FocusedCard() => FocusManager.GetFocusedElement() as ContentControl;
-    private void CancelPress() { _holdTimer.Stop(); _heldKey = null; _pressed = null; _longPress = false; }
-    private void OnCardClick(object sender, ItemClickEventArgs args) { if (args.ClickedItem is RequestCardView card) OpenCard(card); }
+    private void CancelPress() { _holdTimer.Stop(); _heldKey = null; _rustPressed = null; _longPress = false; }
 
     private void OpenCard(RequestCardView card)
     {
@@ -426,43 +321,6 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     /// <summary>The shared toast (ui-components B.3 item 6); TvRequestsPage.kt's snackbar messages.</summary>
     private static void ShowToast(string message, ToastKind kind = ToastKind.Info) => Toasts.Show(message, kind: kind);
 
-    private void ShowPreview(RequestCardView? card)
-    {
-        if (card is null) return;
-        _preview = card;
-        var item = card.Item;
-        MarqueeTitle.Text = item.Title;
-        MarqueeFacts.Text = item.Facts;
-        MarqueeOverview.Text = item.Overview ?? string.Empty;
-        var progress = item.Progress is { Display: not RequestDisplay.Unavailable } value ? value : null;
-        PreviewStatus.Show(progress, item.StatusText);
-        PreviewTrack.Show(progress, track: true, label: false);
-        if (_rust is not null) return;
-        if (item.BackdropUrl is { } backdrop)
-        {
-            _art?.Show(backdrop);
-            _ = TintAsync(card, backdrop);
-        }
-        else { _art?.Hide(); _wash?.Show(null); }
-    }
-
-    private Task TintAsync(RequestCardView card, Uri backdrop)
-    {
-        AmbientTint.Apply(Wash, backdrop, tint =>
-        {
-            if (_rust is not null) return;
-            if (_active && ReferenceEquals(_preview, card)) _wash?.Show(tint);
-        });
-        return Task.CompletedTask;
-    }
-
-    private void FocusRow(RequestRowView row)
-    {
-        var version = ++_focusVersion;
-        FocusRetry.Until(Rows, () => !_active || _leaving || version != _focusVersion || ActionDialog.IsOpen
-            || row.Rail?.Focus(FocusState.Keyboard) == true);
-    }
-
     public void FocusContent(bool first = false)
     {
         // A loading placeholder owns focus now, but the completed read must hand it to content.
@@ -472,19 +330,8 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
         FocusRetry.Until(this, () =>
         {
             if (!_active || _leaving || version != _focusVersion || ActionDialog.IsOpen) return true;
-            if (_rust is not null) return FocusRust(first);
-            if (ErrorPanel.Visibility == Visibility.Visible) return RetryButton.Focus(FocusState.Programmatic);
-            if (StateOwner.Visibility == Visibility.Visible) return StateOwner.Focus(FocusState.Programmatic);
-            if (_rows.Count == 0) return false;
-            var row = first ? _rows[0] : _lastRow ?? _rows[0];
-            if (row.Rail is not { } rail) return false;
-            if (first) return rail.FocusFirst();
-            var target = row.LastFocused ?? row.Cards.FirstOrDefault();
-            if (target is null) return false;
-            if (rail.FocusItem(target, preserveHorizontalOffset: true)) return true;
-            // Realize the exact remembered card, never accept a neighbouring realized container.
-            if (rail.List is ListView list) list.ScrollIntoView(target);
-            return false;
+            if (_failure.IsShown) return _failure.Focus();
+            return FocusRust(first);
         });
     }
 
@@ -505,5 +352,5 @@ public sealed partial class RequestsPage : Page, IRestoresFocus, IBackHandler
     }
 
     public bool OnBack() => ActionDialog.Dismiss();
-    private async void OnRetryClick(object sender, RoutedEventArgs args) { _entryPending = true; await LoadAsync(); }
+    private async void OnRetry() { _entryPending = true; await LoadAsync(); }
 }
