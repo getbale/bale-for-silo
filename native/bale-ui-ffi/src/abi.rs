@@ -4548,7 +4548,12 @@ fn deliver_calendar(handle: u64, events: Events, event: CalendarEvent) {
     }
     let int = |i: usize| i32::try_from(i).unwrap_or(i32::MAX);
     let (kind, first, second, text) = match event {
-        CalendarEvent::Chosen(at) => (1, calendar_at_index(at), -1, String::new()),
+        CalendarEvent::Chosen(at, rect) => (
+            1,
+            calendar_at_index(at),
+            -1,
+            format!("{},{},{},{}", rect[0], rect[1], rect[2], rect[3]),
+        ),
         CalendarEvent::Step(days) => (2, days, -1, String::new()),
         CalendarEvent::Focus(at, card, name) => (3, calendar_at_index(at), card, name),
         CalendarEvent::Enter => (4, -1, -1, String::new()),
