@@ -151,8 +151,7 @@ namespace Bale.Xbox.Services;
 ///   POST /rust-home-sections?mode=on|off  Customize Home's title, pills, row cards and hint drawn by native/bale-ui (editor, panels, reset prompt, saving and all actions stay C#); kept across starts, off by default
 ///   GET  /rust-requests  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-requests?mode=on|off  the Requests page's marquee, rows and states drawn by native/bale-ui (art, tint, toast, action dialog, data and all actions stay C#); kept across starts, off by default
-///   GET  /rust-profile-editor  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-profile-editor?mode=on|off  New/Edit profile drawn by native/bale-ui (Choose a picture always is) (the page keeps its logic, name box, picture, panels and dialogs); kept across starts, off by default
+///   GET  /rust-profile-editor  bale_ui's measurements (JSON), app memory and handles; New/Edit profile and Choose a picture are always drawn by native/bale-ui
 ///   GET  /rust-signin     the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-signin?mode=on|off  the sign-in server page drawn by native/bale-ui (MainPage keeps its logic and text boxes); kept across starts, off by default
 ///   GET  /rust-profiles   bale_ui's measurements (JSON), app memory and handles (Who's watching is drawn by native/bale-ui; no switch)
@@ -763,12 +762,6 @@ internal sealed partial class DebugServer
 
             case ("GET", "/rust-profile-editor"):
                 if (query.Count != 0) return ("400 Bad Request", RustProfileEditorUsage);
-                return await RustProfileEditorStatsAsync();
-
-            case ("POST", "/rust-profile-editor"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", RustProfileEditorUsage);
-                RustProfileEditorSwitch.Enabled = query["mode"] == "on";
                 return await RustProfileEditorStatsAsync();
 
             case ("GET", "/rust-signin"):

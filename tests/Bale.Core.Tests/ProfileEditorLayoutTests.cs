@@ -14,47 +14,38 @@ public sealed class ProfileEditorLayoutTests
     private static XElement Named(XElement root, string name) => root.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == name);
 
     [Fact]
-    public void ColumnHoldsTheFieldTheRowsAndTheButtonsInOrder()
+    public void RustDrawsTheFieldTheRowsAndTheButtonsInOrder()
     {
         var page = Load("ProfileEditorPage.xaml");
-        string[] Names(string host) => Named(page, host).Elements().Select(element => element.Attribute(Xaml + "Name")!.Value).ToArray();
-        Assert.Equal(["Title", "NameField", "Rows", "FormActions"], Names("Form"));
-        Assert.Equal(["PinRow", "KidsRow", "RatingRow", "LibrariesRow"], Names("Rows"));
-        // No Cancel: Back leaves without saving. Long labels wrap instead of being cut off.
-        Assert.Equal(["SaveButton", "DeleteButton"], Names("FormActions"));
-        Assert.Equal("FlowRow", Named(page, "FormActions").Name.LocalName);
+        // Only the name's invisible twin stays in XAML; Rust draws everything else, the loading skeleton included.
         var name = page.Descendants(Ui + "TextBox").Single();
         Assert.Equal("True", (string?)name.Attribute("PreventKeyboardDisplayOnProgrammaticFocus"));
         Assert.Equal("200", (string?)name.Attribute("MaxLength"));
         Assert.Empty(page.Descendants(Ui + "PasswordBox"));
-        // The on-screen keyboard shortens only the column.
-        Assert.DoesNotContain(Named(page, "ColumnLayout").Descendants(), element => element == Named(page, "Card"));
-        Assert.Contains("_keyboard = new(ColumnLayout);", Source("ProfileEditorPage.xaml.cs"));
+        Assert.Empty(page.Descendants(Ui + "Button"));
+        var rust = Source("ProfileEditorPage.RustV2.cs");
+        Assert.Contains("[EditorTarget.Pin, EditorTarget.Kids, EditorTarget.Rating, EditorTarget.Libraries]", rust);
+        // No Cancel: Back leaves without saving.
+        Assert.Contains("_canDelete ? [EditorTarget.Save, EditorTarget.Delete] : [EditorTarget.Save]", rust);
+        Assert.Contains("if (_loading) json.WriteBoolean(\"loading\", true);", rust);
+        // The on-screen keyboard's covered height goes to Rust, which keeps the focused control above it.
+        Assert.Contains("_keyboard = new(occluded => _rust?.SignInKeyboard(occluded));", Source("ProfileEditorPage.xaml.cs"));
+        Assert.DoesNotContain("\"top\"", rust);
     }
 
     [Fact]
     public void RowsSayWhatTheyHoldAndOnlyOpeningOnesShowAChevron()
     {
-        var layout = Source("ProfileEditorPage.LayoutV2.cs");
-        Assert.Contains("Row(KidsRow, \"Kids profile\", opens: false)", layout);
-        Assert.Contains("Row(RatingRow, \"Maximum rating\")", layout);
+        var rust = Source("ProfileEditorPage.RustV2.cs");
+        Assert.Contains("EditorTarget.Kids => \"Kids profile\"", rust);
+        Assert.Contains("EditorTarget.Rating => \"Maximum rating\"", rust);
+        Assert.Contains("if (row == EditorTarget.Kids) j.WriteBoolean(\"chevron\", false);", rust);
         var page = Source("ProfileEditorPage.xaml.cs");
         Assert.Contains("access.MaxContentRating ?? \"Any\"", page);
         Assert.Contains("_librariesError is not null && !_loadingLibraries ? \"Try again\"", page);
         Assert.Contains("Limits this profile to kid-friendly ratings and the libraries you choose.", page);
-        Assert.Contains("_options.ShowChecks(LibrariesRow", page);
+        Assert.Contains("OpenRustChoice(EditorTarget.Libraries, model, hint, ToggleLibrary, IsChecked);", page);
         Assert.Contains("PinPrompt.Show(new ProfileView(", page);
-    }
-
-    [Fact]
-    public void FocusStaysInTheColumnAndReachesThePictureAndBack()
-    {
-        var source = Source("ProfileEditorPage.LayoutV2.cs");
-        Assert.Contains("if (next >= row.Length) Move(ChangePictureButton);", source);
-        Assert.Contains("if (horizontal < 0) Move(_lastInColumn ?? NameBox);", source);
-        Assert.Contains("else if (vertical < 0) BackBar.FocusFrom(current);", source);
-        Assert.Contains("if (to < 0) BackBar.FocusFrom(current);", source);
-        Assert.Contains("else if (to < rows.Count) Move(rows[to][0]);", source);
     }
 
     [Fact]

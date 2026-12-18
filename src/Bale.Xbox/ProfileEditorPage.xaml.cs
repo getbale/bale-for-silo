@@ -8,19 +8,21 @@ using Bale.Xbox.Services;
 using Bale.Xbox.Views;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
 
-/// <summary>New profile and Edit profile.</summary>
+/// <summary>
+/// New profile and Edit profile (ui-pages.md B.2 item 10), drawn by native/bale-ui (ProfileEditorPage.RustV2.cs), its
+/// loading skeleton included. This page keeps the form, the actions and focus memory; the PIN pad and the delete dialog
+/// are XAML over the Rust page. A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
+/// </summary>
 public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFocus
 {
     private const string AnyRating = "any";
     private const string AllLibraries = "";
     private readonly ProfileManagementPrompt _reverify;
     private readonly FieldKeyboard _keyboard;
-    private readonly OptionPanel _options;
     // The picture can depend on the name (Initials): load it once typing pauses, not for each letter.
     private readonly DispatcherTimer _pictureDelay = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private ProfileEditorNavigation? _request;
@@ -30,10 +32,15 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     private IReadOnlyList<UserLibrary> _libraries = [];
     private IReadOnlySet<string>? _assignable;
     private CancellationTokenSource? _lifetime;
-    private Control? _lastFocus;
+    private EditorTarget _lastFocus = EditorTarget.Name;
     private Uri? _pictureUrl;
-    private ImageSource? _pictureImage;
     private string? _error;
+    private bool _loading;
+    private bool _canDelete;
+    private string _saveText = "Save";
+    // The rows' values and the description, as ShowAccess and ShowDescription leave them.
+    private readonly Dictionary<EditorTarget, string> _values = [];
+    private string _description = string.Empty;
     private bool _active;
     private bool _filling;
     private bool _saving;
@@ -50,11 +57,11 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     public ProfileEditorPage()
     {
         InitializeComponent();
-        BuildLayout();
-        WatchRust();
+        TopBar.Attach(this, tagline: "a client for Silo");
         AccentGradient.Attach(Root);
-        _keyboard = new(ColumnLayout);
-        _options = new(Root, ButtonTemplateSource.Template, FocusTarget);
+        // The on-screen keyboard's covered height goes to the Rust page, which keeps the focused field above it.
+        _keyboard = new(occluded => _rust?.SignInKeyboard(occluded));
+        InitRust();
         _reverify = new(PinPrompt, profile => new ProfileView(profile, ProfileAvatars.ImageUrl(profile.AvatarUrl, _household!.ResolveAvatar)));
         PinPrompt.PinEntered += OnPinChosen;
         PinPrompt.Dismissed += () => { if (_choosingPin) ClosePinPad(); };
@@ -84,9 +91,9 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         SetupForm();
         _ = LoadLibrariesAsync();
         var loading = request.Profile is not null && draft is null;
-        _lastFocus = draft is null ? NameBox : ChangePictureButton;
-        if (loading) ShowLoadingFields(true);
-        else RestoreFocus();
+        _lastFocus = draft is null ? EditorTarget.Name : EditorTarget.ChangePicture;
+        SetLoading(loading);
+        RestoreFocus();
         try
         {
             _profiles = await _household.Repository.ListAsync(lifetime.Token);
@@ -112,7 +119,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         {
             if (IsCurrent && loading)
             {
-                ShowLoadingFields(false);
+                SetLoading(false);
                 RestoreFocus();
             }
         }
@@ -125,7 +132,6 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         _lifetime?.Cancel();
         _pictureDelay.Stop();
         _keyboard.Detach();
-        _options.Close(restore: false);
         _reverify.Deactivate();
         // The picture page comes back here, so it keeps the household unlocked.
         if (args.SourcePageType != typeof(ProfilesPage) && args.SourcePageType != typeof(ProfilePicturePage))
@@ -133,16 +139,15 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         _choosingPin = false;
         PinPrompt.Hide(restoreFocus: false);
         DeletePrompt.Hide();
-        ShowLoadingFields(false);
+        _loading = false;
+        _failure.Hide();
         base.OnNavigatedFrom(args);
     }
 
     private void SetupForm()
     {
-        Title.Text = _form.IsEditing ? "Edit profile" : "New profile";
-        _save.Text = SaveLabel;
-        DeleteButton.Visibility = _form.IsEditing && _request?.Profile is { } profile && ProfileManagementGate.CanDelete(profile)
-            ? Visibility.Visible : Visibility.Collapsed;
+        _saveText = SaveLabel;
+        _canDelete = _form.IsEditing && _request?.Profile is { } profile && ProfileManagementGate.CanDelete(profile);
         _filling = true;
         NameBox.Text = _form.Name;
         _filling = false;
@@ -153,37 +158,27 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
 
     private string SaveLabel => _form.IsEditing ? "Save" : "Create profile";
 
-    private void ShowName()
-    {
-        var named = !string.IsNullOrWhiteSpace(_form.Name);
-        CardName.Text = named ? _form.Name : "Name";
-        CardName.Foreground = named ? LayoutV2.White : LayoutV2.CaptionColor;
-        _save.Ready = named;
-    }
+    private string Title => _form.IsEditing ? "Edit profile" : "New profile";
+
+    /// <summary>The card's name: the typed name, else the placeholder in the caption colour; Save waits for a name.</summary>
+    private void ShowName() => SendRust();
 
     private void ShowPicture()
     {
-        var tint = ProfileAvatarPresets.PreviewTint(_form.Name, _form.EffectiveAvatar);
-        var url = _household!.PictureUrl(_form);
-        var image = url is null ? null : url == _pictureUrl ? _pictureImage
-            : ProfileView.AvatarImage(url, (int)ProfilesLayout.Xbox.EditorPictureSize);
-        _pictureUrl = url;
-        _pictureImage = image;
-        _picture.Show(new SolidColorBrush(LayoutV2.FromArgb(tint)),
-            string.IsNullOrWhiteSpace(_form.Name) ? string.Empty : _form.Name[..1].ToUpperInvariant(), image);
+        _pictureUrl = _household!.PictureUrl(_form);
         SendRust();
     }
 
     private void ShowAccess()
     {
         var access = _form.Access;
-        SetValue(PinRow, _pinValue, OnOff(_form.PinEnabled));
-        SetValue(KidsRow, _kidsValue, OnOff(access.IsChild));
-        SetValue(RatingRow, _ratingValue, access.MaxContentRating ?? "Any");
-        SetValue(LibrariesRow, _librariesValue, _librariesError is not null && !_loadingLibraries ? "Try again"
+        _values[EditorTarget.Pin] = OnOff(_form.PinEnabled);
+        _values[EditorTarget.Kids] = OnOff(access.IsChild);
+        _values[EditorTarget.Rating] = access.MaxContentRating ?? "Any";
+        _values[EditorTarget.Libraries] = _librariesError is not null && !_loadingLibraries ? "Try again"
             : !_librariesLoaded ? "Loading…"
             : !access.LibraryRestrictionsEnabled ? "All"
-            : $"{_libraries.Count(library => access.AllowedLibraryIds.Contains(library.Id!))} of {_libraries.Count}");
+            : $"{_libraries.Count(library => access.AllowedLibraryIds.Contains(library.Id!))} of {_libraries.Count}";
         ShowDescription();
 
         static string OnOff(bool on) => on ? "On" : "Off";
@@ -192,13 +187,13 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     /// <summary>The focused row's description. An error takes its place until something changes.</summary>
     private void ShowDescription()
     {
-        Description.Foreground = _error is null ? DescriptionInk : ErrorInk;
-        Description.Text = _error
-            ?? (ReferenceEquals(_lastFocus, PinRow) ? "Asks for a 4-digit PIN before this profile opens."
-            : ReferenceEquals(_lastFocus, KidsRow) ? "Limits this profile to kid-friendly ratings and the libraries you choose."
-            : ReferenceEquals(_lastFocus, RatingRow) ? ProfileAccessLimits.RatingCaption(_form.Access.MaxContentRating)
-            : ReferenceEquals(_lastFocus, LibrariesRow) ? LibrariesDescription()
+        _description = _error
+            ?? (_lastFocus == EditorTarget.Pin ? "Asks for a 4-digit PIN before this profile opens."
+            : _lastFocus == EditorTarget.Kids ? "Limits this profile to kid-friendly ratings and the libraries you choose."
+            : _lastFocus == EditorTarget.Rating ? ProfileAccessLimits.RatingCaption(_form.Access.MaxContentRating)
+            : _lastFocus == EditorTarget.Libraries ? LibrariesDescription()
             : string.Empty);
+        SendRust();
 
         string LibrariesDescription() => _librariesError ?? (_librariesLoaded && _libraries.Count == 0
             ? "No libraries are available to assign." : "Choose which libraries this profile can watch.");
@@ -220,7 +215,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         _pictureDelay.Start();
     }
 
-    private void OnPinClick(object sender, RoutedEventArgs args)
+    private void OnPinClick()
     {
         if (IsBusy) return;
         if (!_form.PinEnabled)
@@ -228,7 +223,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
             OpenPinPad();
             return;
         }
-        _options.ShowChoices(PinRow, new("PIN", (SettingsChoice[])[new("change", "Change PIN"), new("remove", "Remove PIN")], null),
+        OpenRustChoice(EditorTarget.Pin, new("PIN", (SettingsChoice[])[new("change", "Change PIN"), new("remove", "Remove PIN")], null),
             SettingsTextV2.ChoiceHint, choice =>
             {
                 if (choice == "change")
@@ -239,7 +234,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
                 _form.TogglePin(false);
                 SetError(null);
                 ShowAccess();
-            });
+            }, isChecked: null);
     }
 
     private void OpenPinPad()
@@ -261,10 +256,10 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     {
         _choosingPin = false;
         PinPrompt.Hide(restoreFocus: false);
-        FocusTarget(PinRow);
+        FocusTarget(EditorTarget.Pin);
     }
 
-    private void OnKidsClick(object sender, RoutedEventArgs args)
+    private void OnKidsClick()
     {
         if (IsBusy) return;
         _form.Access = _form.Access.WithChild(!_form.Access.IsChild);
@@ -272,14 +267,13 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         ShowAccess();
     }
 
-    private void OnRatingClick(object sender, RoutedEventArgs args)
+    private void OnRatingClick()
     {
         if (IsBusy) return;
         var current = _form.Access.MaxContentRating;
         var options = ProfileAccessLimits.RatingOptions(current).Select(rating => new SettingsChoice(rating ?? AnyRating, rating ?? "Any")).ToArray();
         var model = new SettingsPickerModel("Maximum rating", options, current ?? AnyRating);
-        if (OpenRustChoice(RatingRow, model, SettingsTextV2.ChoiceHint, ChooseRating, isChecked: null)) return;
-        _options.ShowChoices(RatingRow, model, SettingsTextV2.ChoiceHint, ChooseRating);
+        OpenRustChoice(EditorTarget.Rating, model, SettingsTextV2.ChoiceHint, ChooseRating, isChecked: null);
 
         void ChooseRating(string choice)
         {
@@ -289,7 +283,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         }
     }
 
-    private async void OnLibrariesClick(object sender, RoutedEventArgs args)
+    private async void OnLibrariesClick()
     {
         if (IsBusy) return;
         if (!_librariesLoaded) // Loading, or failed: "Try again".
@@ -302,8 +296,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         var first = options.FirstOrDefault(option => IsChecked(option.Id));
         var model = new SettingsPickerModel("Libraries", options, first?.Id);
         const string hint = "Press Back when you're done";
-        if (OpenRustChoice(LibrariesRow, model, hint, ToggleLibrary, IsChecked)) return;
-        _options.ShowChecks(LibrariesRow, model, hint, IsChecked, ToggleLibrary);
+        OpenRustChoice(EditorTarget.Libraries, model, hint, ToggleLibrary, IsChecked);
 
         void ToggleLibrary(string id)
         {
@@ -347,7 +340,7 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         }
     }
 
-    private void OnChangePictureClick(object sender, RoutedEventArgs args)
+    private void OnChangePictureClick()
     {
         if (!IsBusy) ChangePicture();
     }
@@ -359,14 +352,15 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         Frame.Navigate(typeof(ProfilePicturePage), new ProfilePictureNavigation(household, _form));
     }
 
-    private async void OnSaveClick(object sender, RoutedEventArgs args)
+    private async void OnSaveClick()
     {
         if (IsBusy || !IsCurrent || _lifetime is not { } lifetime) return;
         var error = string.IsNullOrWhiteSpace(_form.Name) ? "Enter a profile name" : _form.Validate(_profiles, _assignable);
         if (error is not null) { SetError(error); return; }
         _saving = true;
         SetError(null);
-        _save.Text = "Saving…";
+        _saveText = "Saving…";
+        SendRust();
         try
         {
             var repository = _household!.Repository;
@@ -391,11 +385,12 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
         finally
         {
             _saving = false;
-            _save.Text = SaveLabel;
+            _saveText = SaveLabel;
+            SendRust();
         }
     }
 
-    private void OnDeleteClick(object sender, RoutedEventArgs args)
+    private void OnDeleteClick()
     {
         if (!IsBusy && IsCurrent && _request?.Profile is { } profile) DeletePrompt.ShowDeleteProfile(profile.Name ?? string.Empty);
     }
@@ -449,21 +444,34 @@ public sealed partial class ProfileEditorPage : Page, IBackHandler, IRestoresFoc
     {
         if (_keyboard.IsVisible) { _keyboard.Hide(); return true; }
         if (CloseRustChoice()) return true;
-        if (_options.Close() || DeletePrompt.Dismiss()) return true;
+        if (DeletePrompt.Dismiss()) return true;
         if (_choosingPin) return PinPrompt.Dismiss();
         if (_reverify.Dismiss() || _deleting) return true;
         ReturnToPicker();
         return true;
     }
 
+    /// <summary>Focus on the remembered control, in Rust (the name field through its text box); Retry while the error state shows.</summary>
     public void RestoreFocus()
     {
+        if (_failure.Focus()) return;
         SyncRust();
-        if (FocusRust()) return;
-        if (_lastFocus is { Visibility: Visibility.Visible } last) FocusTarget(last);
-        else FocusTarget(NameBox);
+        if (_rust is not { } rust) return;
+        if (_lastFocus == EditorTarget.Name && !_loading)
+        {
+            FocusRetry.Until(Root, () => !IsCurrent || PinPrompt.IsOpen || DeletePrompt.IsOpen || _rustChoice is not null
+                || (_rustFields?.TryFocus(NameBox) ?? false));
+            return;
+        }
+        if (RustPlace(_lastFocus) is { } place) rust.FocusSignIn(place.Item, place.Index);
+        FocusRetry.Until(Root, () => !IsCurrent || PinPrompt.IsOpen || DeletePrompt.IsOpen || _rustChoice is not null
+            || (Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused));
     }
 
-    private void FocusTarget(Control control) => FocusRetry.Until(EditorLayout, () => !IsCurrent || PinPrompt.IsOpen || DeletePrompt.IsOpen
-        || _options.IsOpen || FocusTwin(control));
+    private void FocusTarget(EditorTarget target)
+    {
+        _lastFocus = target;
+        ShowDescription();
+        RestoreFocus();
+    }
 }

@@ -4,44 +4,19 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}">
-  <!-- ui-pages.md B.2 item 10. Sizes, colors and gaps come from the layout tokens (ProfileEditorPage.LayoutV2.cs). -->
-  <Grid x:Name="Root" PreviewKeyDown="OnPreviewKeyDown" GettingFocus="OnGettingFocus">
-    <Button x:Name="ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
+  <!-- ui-pages.md B.2 item 10. Rust (native/bale-ui) draws New profile and Edit profile in Host, its loading skeleton
+       included, and moves its own focus; Host speaks for it. A failed open shows the error state over Root
+       (RustPageFailure). -->
+  <Grid x:Name="Root">
     <controls:BackBar x:Name="TopBar" />
-    <Grid x:Name="EditorLayout" PreviewKeyDown="OnFormPreviewKeyDown" GotFocus="OnFormGotFocus">
-      <!-- The left column. The on-screen keyboard shortens it; the card beside it stays where it is. -->
-      <Grid x:Name="ColumnLayout">
-        <ScrollViewer x:Name="FormScroller" Style="{StaticResource SkylineAuthScrollerStyle}" SizeChanged="OnFormSizeChanged"
-                      BringIntoViewRequested="OnFormBringIntoViewRequested">
-          <StackPanel x:Name="Form" VerticalAlignment="Center" SizeChanged="OnFormSizeChanged">
-            <TextBlock x:Name="Title" />
-            <Grid x:Name="NameField" HorizontalAlignment="Left">
-              <TextBox x:Name="NameBox" PlaceholderText="Name" MaxLength="200" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
-                       PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnNameChanged" />
-            </Grid>
-            <StackPanel x:Name="Rows">
-              <Button x:Name="PinRow" Click="OnPinClick" />
-              <Button x:Name="KidsRow" Click="OnKidsClick" />
-              <Button x:Name="RatingRow" Click="OnRatingClick" />
-              <Button x:Name="LibrariesRow" Click="OnLibrariesClick" />
-            </StackPanel>
-            <controls:FlowRow x:Name="FormActions">
-              <Button x:Name="SaveButton" Content="Save" Click="OnSaveClick" />
-              <Button x:Name="DeleteButton" Content="Delete profile" Click="OnDeleteClick" Visibility="Collapsed" />
-            </controls:FlowRow>
-          </StackPanel>
-        </ScrollViewer>
-      </Grid>
-      <Border x:Name="Card" HorizontalAlignment="Left" VerticalAlignment="Top">
-        <StackPanel VerticalAlignment="Center">
-          <Border x:Name="PictureHost" HorizontalAlignment="Center" />
-          <TextBlock x:Name="CardName" TextAlignment="Center" />
-          <Button x:Name="ChangePictureButton" Content="Change picture" Click="OnChangePictureClick" HorizontalAlignment="Center" />
-        </StackPanel>
-      </Border>
-    </Grid>
-    <TextBlock x:Name="Description" HorizontalAlignment="Left" VerticalAlignment="Bottom" AutomationProperties.LiveSetting="Polite" />
-    <Canvas x:Name="LoadingTiles" IsHitTestVisible="False" Visibility="Collapsed" />
+    <controls:RustGridHost x:Name="Host"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+    <!-- The name field Rust draws types through this invisible text box (RustTextFields), kept on the field's place. -->
+    <Canvas x:Name="FieldLayer" IsHitTestVisible="False" Opacity="0">
+      <TextBox x:Name="NameBox" PlaceholderText="Name" MaxLength="200" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+               PreventKeyboardDisplayOnProgrammaticFocus="True" Style="{StaticResource SkylineAuthFieldStyle}" TextChanged="OnNameChanged" />
+    </Canvas>
     <controls:ProfilePinDialog x:Name="PinPrompt" />
     <controls:ConnectionDialog x:Name="DeletePrompt" />
   </Grid>
