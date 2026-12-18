@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 53;
+const ABI_VERSION: u32 = 54;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -4306,6 +4306,12 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
     };
     let rect = parse_overlay_rect(v.get("rect")?)?;
     Some(match v.get("kind")?.as_str()? {
+        "transport_shade" => OverlayPiece::TransportShade(rect),
+        "skip_chip" => OverlayPiece::SkipChip {
+            rect,
+            change: v.get("change")?.as_str()?.to_owned(),
+            landing: v.get("landing")?.as_str()?.to_owned(),
+        },
         "box" => OverlayPiece::Box {
             rect,
             radius: num("radius"),

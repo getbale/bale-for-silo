@@ -32,7 +32,7 @@ public sealed partial class PlayerPage
     /// <summary>OnTick's last step, and a focus change on a pill or the card: the overlay as XAML has it now.</summary>
     private void UpdateRustOverlay()
     {
-        var wanted = RustPlayerSwitch.Enabled && _active && !_leaving && (SkipPillVisible || BufferingPillVisible || UpNextVisible);
+        var wanted = RustPlayerSwitch.Enabled && _active && !_leaving && (SkipPillVisible || BufferingPillVisible || UpNextVisible || _feedback is not null);
         if (!wanted)
         {
             if (_rustOverlayShown) HideRustOverlay();
@@ -49,6 +49,7 @@ public sealed partial class PlayerPage
             SkipPillVisible ? SkipPieces(host) : null,
             BufferingPillVisible ? BufferingPieces(host) : null,
             UpNextVisible ? UpNextPieces(host) : null,
+            FeedbackPieces(host.ActualWidth, host.ActualHeight),
         };
         if (!SkipPillVisible) _skipFill = null;
         if (!BufferingPillVisible) _bufferingFill = null;
@@ -69,7 +70,7 @@ public sealed partial class PlayerPage
         _rustOverlayShown = false;
         _skipFill = null;
         _bufferingFill = null;
-        if (_rustControls is { IsOpen: true } rust && _rustOverlaySent is not null) rust.PlayerOverlay("""{"parts":[[],[],[]]}""");
+        if (_rustControls is { IsOpen: true } rust && _rustOverlaySent is not null) rust.PlayerOverlay("""{"parts":[[],[],[],[]]}""");
         _rustOverlaySent = null;
         SetXamlOverlayShown(true);
         if (_rustControlsHost is { } host && !_controls.Visible) host.Visibility = Visibility.Collapsed;

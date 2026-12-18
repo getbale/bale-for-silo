@@ -1,5 +1,6 @@
 using Bale.Core.Playback;
-using Windows.UI.Xaml;
+using Windows.Foundation;
+using static Bale.Xbox.Services.RustOverlayPieces;
 
 namespace Bale.Xbox;
 
@@ -16,7 +17,7 @@ public sealed partial class PlayerPage
     private void HideTransport()
     {
         _transportFeedback.Hide();
-        TransportFeedback.Visibility = Visibility.Collapsed;
+        SetFeedback(null);
     }
 
     private void UpdateTransport()
@@ -27,17 +28,16 @@ public sealed partial class PlayerPage
             if (!_active || _leaving || _suspended || _controls.Visible || !_transportFeedback.Visible(Environment.TickCount64)
                 || _attempt is not { } attempt)
             {
-                TransportFeedback.Visibility = Visibility.Collapsed;
+                SetFeedback(null);
                 return;
             }
-            TransportFeedback.Visibility = Visibility.Visible;
             var position = _holdScan.Target ?? _skipTarget ?? SourcePosition(attempt);
             var duration = _duration is > 0 and { } end && double.IsFinite(end) ? end : (double?)null;
-            SkipDelta.Text = _skipLabel ?? PlaybackTransportFeedback.Delta(_transportFeedback.DeltaSeconds);
-            SkipLanding.Text = PlaybackTransportFeedback.Clock(_transportFeedback.TargetSeconds, forceHours: duration >= 3600);
-            TransportElapsed.Text = PlaybackTransportFeedback.Clock(position);
-            TransportPlayed.Width = TransportTrack.ActualWidth * PlaybackTransportFeedback.Progress(position, duration);
-            TransportRemaining.Text = duration is { } total ? PlaybackTransportFeedback.Remaining(position, total) : "—";
+            var change = _skipLabel ?? PlaybackTransportFeedback.Delta(_transportFeedback.DeltaSeconds);
+            var landing = PlaybackTransportFeedback.Clock(_transportFeedback.TargetSeconds, forceHours: duration >= 3600);
+            var elapsed = PlaybackTransportFeedback.Clock(position);
+            var fraction = PlaybackTransportFeedback.Progress(position, duration);
+            var remainingText = duration is { } total ? PlaybackTransportFeedback.Remaining(position, total) : "—";
             if (duration is { } known)
             {
                 var remaining = Math.Max(0, known - position);
@@ -46,11 +46,39 @@ public sealed partial class PlayerPage
                 var now = DateTime.Now;
                 // TvPlayerScrubber.kt: device-local 12/24h finish time, omitted at the end.
                 if (wallRemaining > 0 && wallRemaining < (DateTime.MaxValue - now).TotalSeconds)
-                    TransportRemaining.Text += " · Ends " + now.AddSeconds(wallRemaining).ToString("t");
+                    remainingText += " · Ends " + now.AddSeconds(wallRemaining).ToString("t");
             }
+            SetFeedback(new(change, landing, elapsed, remainingText, fraction));
         }
         catch (Exception ex) { LogFailure("transport", ex); }
     }
 
-    private void OnTransportSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTransport();
+    private sealed record Feedback(string Change, string Landing, string Elapsed, string Remaining, double Fraction);
+    private Feedback? _feedback;
+
+    private void SetFeedback(Feedback? feedback)
+    {
+        if (_feedback == feedback) return;
+        _feedback = feedback;
+        UpdateRustOverlay();
+    }
+
+    // B.3 item 7. Passive, so this part never takes focus or announces a selection.
+    private List<Piece>? FeedbackPieces(double width, double height)
+    {
+        if (_feedback is not { } f || _controls.Visible) return null;
+        double clock = height - 87 - 15.48;
+        double bar = clock - 8 - 28;
+        double span = Math.Max(1, width - 96);
+        var times = new Rect(48, clock, span, 15.48);
+        return new List<Piece>
+        {
+            new TransportShadeP(new Rect(0, height - 270, width, 270)),
+            new SkipChipP(new Rect(48, bar - 48, span, 40), f.Change, f.Landing),
+            new BoxP(new Rect(48, bar + 12, span, 4), 2, 0x38FFFFFF, 0, 0),
+            new BoxP(new Rect(48, bar + 12, span * f.Fraction, 4), 2, 0xFFEDEDED, 0, 0),
+            new TextP(times, f.Elapsed, 600, 12.04, 15.48, 0xFFEDEDED, 1, false, false, null, 0),
+            new TextP(times, f.Remaining, 600, 12.04, 15.48, 0x99EDEDED, 1, false, true, null, 0),
+        };
+    }
 }

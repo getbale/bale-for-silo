@@ -281,7 +281,7 @@ impl PlayerView {
         let overlay_root = compositor.CreateContainerVisual()?;
         root.Children()?.InsertAtTop(&overlay_root)?;
         let gfx = Graphics::new(compositor, fonts)?;
-        let overlay = (0..3)
+        let overlay = (0..4)
             .map(|_| OverlayPart::new(&gfx, &overlay_root))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {

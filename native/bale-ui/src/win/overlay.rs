@@ -22,6 +22,12 @@ use super::text::{Font, Text};
 /// One piece of a part, in epx.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
+    SkipChip {
+        rect: [f32; 4],
+        change: String,
+        landing: String,
+    },
+    TransportShade([f32; 4]),
     /// A rounded box with an optional border inside its edge (a XAML Border).
     Box {
         rect: [f32; 4],
@@ -258,6 +264,54 @@ impl Part {
         }
         for piece in &pieces {
             match piece {
+                Piece::TransportShade(rect) => {
+                    let shade = gfx.gradient(
+                        &[(0., 0), (0.56, 0x8c00_0000), (1., 0xdb00_0000)],
+                        true,
+                        px(rect[2]),
+                        px(rect[3]),
+                    )?;
+                    shade.SetOffset(point(px(rect[0]), px(rect[1])))?;
+                    children.InsertAtTop(&shade)?;
+                }
+                Piece::SkipChip {
+                    rect,
+                    change,
+                    landing,
+                } => {
+                    let label = |text: &str, font, size, color, max_width: f32| {
+                        gfx.text(&Text {
+                            text,
+                            font,
+                            size: size * scale,
+                            line: px(24.),
+                            color,
+                            max_width: max_width.max(1.),
+                            max_lines: 1,
+                            spacing: 0.,
+                        })
+                    };
+                    let time = label(landing, Font::Semibold, 13.76, 0xbfff_ffff, px(rect[2]))?;
+                    let delta = label(
+                        change,
+                        Font::Black,
+                        18.92,
+                        0xffff_ffff,
+                        px(rect[2] - 37.) - time.rect()?[2],
+                    )?;
+                    let width = delta.rect()?[2] + time.rect()?[2] + px(37.);
+                    let x = px(rect[0]) + (px(rect[2]) - width) / 2.;
+                    let y = px(rect[1]);
+                    let chip = gfx.fill(0x6b00_0000, width, px(40.))?;
+                    chip.SetClip(&gfx.rounded_clip(width, px(40.), px(20.))?)?;
+                    chip.SetOffset(point(x, y))?;
+                    children.InsertAtTop(&chip)?;
+                    delta.place(x + px(14.), y + px(8.))?;
+                    time.place(x + px(23.) + delta.rect()?[2], y + px(8.))?;
+                    children.InsertAtTop(&delta.visual)?;
+                    children.InsertAtTop(&time.visual)?;
+                    self.drawn.extend([delta, time]);
+                }
                 Piece::Box {
                     rect,
                     radius,

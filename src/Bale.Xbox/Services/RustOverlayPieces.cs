@@ -13,6 +13,8 @@ internal static class RustOverlayPieces
     internal sealed record Fill(double From, double To, double Ms, bool Grow, double Width = 0);
 
     internal abstract record Piece;
+    internal sealed record SkipChipP(Rect Rect, string Change, string Landing) : Piece;
+    internal sealed record TransportShadeP(Rect Rect) : Piece;
     internal sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
     internal sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered, bool Right, string? SystemFont, double Spacing) : Piece;
     internal sealed record PictureP(Rect Rect, double Radius, string Path) : Piece;
@@ -124,6 +126,16 @@ internal static class RustOverlayPieces
             json.WriteStartObject();
             switch (piece)
             {
+                case TransportShadeP shade:
+                    json.WriteString("kind", "transport_shade");
+                    WriteRect(json, shade.Rect);
+                    break;
+                case SkipChipP chip:
+                    json.WriteString("kind", "skip_chip");
+                    WriteRect(json, chip.Rect);
+                    json.WriteString("change", chip.Change);
+                    json.WriteString("landing", chip.Landing);
+                    break;
                 case BoxP box:
                     json.WriteString("kind", "box");
                     WriteRect(json, box.Rect);

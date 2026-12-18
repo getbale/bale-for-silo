@@ -182,7 +182,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         foreach (var text in new[]
         {
             StartTitle, StartEpisode, StartStatus, ControlsEyebrow, ControlsTitle, ControlsElapsed, ControlsRemaining,
-            TransportElapsed, TransportRemaining,
         })
             ArtworkTextShadow.Attach(text);
     }

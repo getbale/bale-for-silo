@@ -29,6 +29,7 @@ pub enum Font<F = &'static str> {
     Medium,
     Semibold,
     Bold,
+    Black,
     /// Inter Tight Black: a hero title without logo art.
     Title,
     /// A system font family at a weight: the caption sample in Settings (Arial, Times New Roman, Courier New).
@@ -203,6 +204,7 @@ impl TextEngine {
                 Font::Medium => Font::Medium,
                 Font::Semibold => Font::Semibold,
                 Font::Bold => Font::Bold,
+                Font::Black => Font::Black,
                 Font::Title => Font::Title,
                 Font::Badge(weight) => Font::Badge(weight),
                 Font::System(name, weight) => Font::System(name.to_owned(), weight),
@@ -212,7 +214,12 @@ impl TextEngine {
             wraps: text.max_lines > 1,
             right_to_left: right_to_left(text.text),
             opsz: match text.font {
-                Font::Regular | Font::Italic | Font::Medium | Font::Semibold | Font::Bold => {
+                Font::Regular
+                | Font::Italic
+                | Font::Medium
+                | Font::Semibold
+                | Font::Bold
+                | Font::Black => {
                     (crate::layout::optical_size(text.size / crate::layout::last_scale()) * 100.0)
                         .round() as u32
                 }
@@ -227,6 +234,7 @@ impl TextEngine {
             Font::Medium => (&self.inter, 500),
             Font::Semibold => (&self.inter, 600),
             Font::Bold => (&self.inter, 700),
+            Font::Black => (&self.inter, 900),
             Font::Title => (&self.tight, 900),
             Font::Badge(weight) => (self.badge.as_ref().unwrap_or(&self.inter), weight),
             Font::System(_, weight) => (&self.inter, weight),
