@@ -196,7 +196,7 @@ public sealed partial class App : Application
             or VirtualKey.GamepadLeftTrigger or VirtualKey.GamepadRightTrigger
             or VirtualKey.PageUp or VirtualKey.PageDown)
             e.Handled = true;
-        // The Rust dialog (rust-dialogs) and Rust menu panel take their own directions; the routers would move focus to unseen buttons.
+        // The Rust dialog and Rust menu panel take their own directions; the routers would move focus to unseen buttons.
         else if (RustDialog.OwnsKeys(e.OriginalSource)) { }
         else if (RustPanel.OwnsKeys(e.OriginalSource)) { }
         // The Rust bar's model (rust-shell) takes the bar's keys on its host.
