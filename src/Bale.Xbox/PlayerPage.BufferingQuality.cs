@@ -450,7 +450,7 @@ public sealed partial class PlayerPage
         BufferingPill.Visibility = Visibility.Collapsed;
         if (!hadFocus) return;
         // Focus goes back where the player keeps it: the controls if they are up, else the page.
-        if (_controls.Visible) PlayPauseButton.Focus(FocusState.Keyboard);
+        if (_controls.Visible) FocusControl("play-pause");
         else Focus(FocusState.Programmatic);
     }
 

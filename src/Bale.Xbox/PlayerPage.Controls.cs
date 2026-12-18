@@ -170,48 +170,14 @@ public sealed partial class PlayerPage
 
     // ---- On-screen controls (TvPlayerScreen.kt TvPlayerIdleOverlay) ----
 
-    private void InitializeControls()
-    {
-        foreach (var button in TransportRow)
-        {
-            StyleTransportButton(button, false);
-            button.GotFocus += (_, _) => StyleTransportButton(button, true);
-            button.LostFocus += (_, _) => StyleTransportButton(button, false);
-            button.XYFocusUp = ScrubberButton;
-        }
-        ScrubberButton.XYFocusDown = PlayPauseButton;
-        ScrubberButton.XYFocusUp = ScrubberButton;
-        SkipBackButton.XYFocusLeft = SkipBackButton;
-        CloseButton.XYFocusRight = CloseButton;
-        LinkTrackButtons();
-    }
+    private bool _showUpNextButton;
 
-    private Windows.UI.Xaml.Controls.Button[] TransportRow => [SkipBackButton, PlayPauseButton, SkipForwardButton, UpNextButton, AudioButton, SubtitlesButton, OptionsButton, CloseButton];
-
-    /// <summary>
-    /// Left/Right along the visible buttons, across the gap between the two groups (TvPlayerTransportCluster.kt),
-    /// whichever of Up Next and Audio are shown.
-    /// </summary>
-    private void LinkTrackButtons()
-    {
-        var row = TransportRow.Where(button => button.Visibility == Visibility.Visible).ToList();
-        for (var i = 1; i < row.Count; i++)
-        {
-            row[i - 1].XYFocusRight = row[i];
-            row[i].XYFocusLeft = row[i - 1];
-        }
-        SendRustPlayer();
-    }
-
-    /// <summary>The Up Next button: shown when there is a next episode and its card is not already up.</summary>
     private void UpdateUpNextButton()
     {
         var show = _nextEpisode is not null && !_advancing && _upNext.CanShowNow;
-        var visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (UpNextButton.Visibility == visibility) return;
-        if (!show && ReferenceEquals(FocusManager.GetFocusedElement(), UpNextButton)) SkipForwardButton.Focus(FocusState.Keyboard);
-        UpNextButton.Visibility = visibility;
-        LinkTrackButtons();
+        if (_showUpNextButton == show) return;
+        _showUpNextButton = show;
+        SendRustPlayer();
     }
 
     private void OnUpNextButtonClick(object sender, RoutedEventArgs e)
@@ -222,58 +188,17 @@ public sealed partial class PlayerPage
         UpdateUpNextButton();
     }
 
-    private static readonly Windows.UI.Xaml.Media.SolidColorBrush TransportInk = new(Windows.UI.Color.FromArgb(255, 11, 11, 12));
-    private static readonly Windows.UI.Xaml.Media.SolidColorBrush TransportPaper = new(Windows.UI.Color.FromArgb(255, 237, 237, 237));
-
-    /// <summary>
-    /// TvPlayerTransportCluster.kt: Paper disc and Ink glyph on focus (the template recolours text; Paths
-    /// don't inherit Foreground, so they are recoloured here), and a labelled button widens into a pill.
-    /// </summary>
-    private static void StyleTransportButton(Windows.UI.Xaml.Controls.Button button, bool focused)
+    private void ShowControls(string focus = "play-pause")
     {
-        var ink = focused ? TransportInk : TransportPaper;
-        if (button.Content is Windows.UI.Xaml.Controls.StackPanel labelled)
-        {
-            ActionButton.SetLabelSpacing(labelled, focused);
-            VisualStateManager.GoToState(button, focused ? "Expanded" : "Collapsed", useTransitions: true);
-            foreach (var child in labelled.Children)
-            {
-                if (child is Windows.UI.Xaml.Controls.TextBlock label) label.Visibility = focused ? Visibility.Visible : Visibility.Collapsed;
-                else if (child is Windows.UI.Xaml.Controls.Viewbox { Child: Windows.UI.Xaml.Shapes.Path path }) path.Fill = ink;
-            }
-        }
-        else if (button.Content is Windows.UI.Xaml.Controls.Panel glyph)
-        {
-            foreach (var child in glyph.Children)
-                if (child is Windows.UI.Xaml.Controls.Viewbox { Child: Windows.UI.Xaml.Shapes.Path path }) path.Fill = ink;
-        }
-    }
-
-    /// <summary>Show the controls with Play/Pause focused (TvIdleOverlayFocusTarget.Transport), or <paramref name="focus"/>.</summary>
-    private void ShowControls(Windows.UI.Xaml.Controls.Control? focus = null)
-    {
-        if (!_active || _leaving || _attempt is not { Request.Detail: var detail }) return;
-        var wasVisible = _controls.Visible;
+        if (!_active || _leaving || _attempt is null || !EnsureRustPlayer()) return;
         _controls.Show(Environment.TickCount64);
-        if (!wasVisible)
-        {
-            ControlsEyebrow.Text = PlaybackControlsText.Eyebrow(detail) ?? string.Empty;
-            ControlsEyebrow.Visibility = ControlsEyebrow.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ControlsTitle.Text = PlaybackControlsText.Title(detail);
-            TransportControls.Visibility = Visibility.Visible;
-            UpdateBufferingLook();
-            HideTransport();
-            DrawChapterGaps();
-            UpdateTrackValues();
-            UpdateUpNextButton();
-            LinkTrackButtons();
-        }
-        UpdateControls(force: true);
+        HideTransport();
+        UpdateTrackValues();
+        UpdateUpNextButton();
         RustControlsShown();
-        // A skip pill rises clear of the controls (TvPlayerOverlays).
+        FocusControl(focus);
+        UpdateBufferingLook();
         UpdateSkipPillLift();
-        var target = focus is { Visibility: Visibility.Visible } ? focus : PlayPauseButton;
-        if (!wasVisible || focus is not null) FocusRetry.Until(target, () => !_controls.Visible || target.Focus(FocusState.Keyboard));
     }
 
     private void HideControls()
@@ -281,7 +206,6 @@ public sealed partial class PlayerPage
         if (!_controls.Visible) return;
         _scrub.Cancel();
         _controls.Hide();
-        TransportControls.Visibility = Visibility.Collapsed;
         RustControlsHidden();
         UpdateBufferingLook();
         UpdateSkipPillLift();
@@ -364,13 +288,10 @@ public sealed partial class PlayerPage
             if (_attempt is not { } attempt) return;
             var session = attempt.Media?.Player?.PlaybackSession;
             var playing = session?.PlaybackState is MediaPlaybackState.Playing or MediaPlaybackState.Buffering or MediaPlaybackState.Opening;
-            PauseGlyph.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
-            PlayGlyph.Visibility = playing ? Visibility.Collapsed : Visibility.Visible;
-            Windows.UI.Xaml.Automation.AutomationProperties.SetName(PlayPauseButton, playing ? "Pause" : "Play");
             var position = _holdScan.Target ?? _scrub.Preview ?? _skipTarget ?? SourcePosition(attempt);
             var duration = _duration is > 0 and { } end && double.IsFinite(end) ? end : (double?)null;
             var hours = duration >= 3600;
-            ControlsElapsed.Text = PlaybackTransportFeedback.Clock(position, forceHours: hours);
+            var elapsed = PlaybackTransportFeedback.Clock(position, forceHours: hours);
             var remaining = duration is { } total ? PlaybackTransportFeedback.Remaining(position, total) : "—";
             if (duration is { } known && !_scrub.Active)
             {
@@ -380,12 +301,7 @@ public sealed partial class PlayerPage
                 var clock = DateTime.Now;
                 if (wall > 0 && wall < (DateTime.MaxValue - clock).TotalSeconds) remaining += " · Ends " + clock.AddSeconds(wall).ToString("t");
             }
-            ControlsRemaining.Text = remaining;
-            var width = ScrubberTrack.ActualWidth;
-            var fraction = PlaybackTransportFeedback.Progress(position, duration);
-            ScrubberPlayed.Width = width * fraction;
-            ScrubberPuckShift.X = width * fraction - ScrubberPuck.Width / 2;
-            RustProgress(fraction, playing);
+            _rustControls?.PlayerProgress(PlaybackTransportFeedback.Progress(position, duration), playing, _scrub.Active, elapsed, remaining);
         }
         catch (Exception ex) { LogFailure("controls", ex); }
     }
@@ -422,136 +338,10 @@ public sealed partial class PlayerPage
         else QueueSkip(forward);
     }
 
-    private void OnScrubberSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        DrawChapterGaps();
-        UpdateControls(force: true);
-    }
-
-    /// <summary>The playing file's chapter starts as gaps in the bar (none at 0 or at the end).</summary>
-    private void DrawChapterGaps()
-    {
-        try
-        {
-            ScrubberChapters.Children.Clear();
-            if (_attempt is not { } attempt || _duration is not (> 0 and { } duration) || !double.IsFinite(duration)) return;
-            var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.Start?.FileId;
-            var chapters = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.Chapters ?? [];
-            var width = ScrubberTrack.ActualWidth;
-            var height = ScrubberTrack.ActualHeight;
-            foreach (var start in chapters.Select(chapter => chapter.StartSeconds).OfType<double>())
-            {
-                if (!double.IsFinite(start) || start <= 1 || start >= duration - 1) continue;
-                var gap = new Windows.UI.Xaml.Shapes.Rectangle
-                {
-                    Width = 2, Height = height,
-                    Fill = new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xE0, 0, 0, 0)),
-                };
-                Windows.UI.Xaml.Controls.Canvas.SetLeft(gap, width * start / duration - 1);
-                ScrubberChapters.Children.Add(gap);
-            }
-        }
-        catch (Exception ex) { LogFailure("chapter gaps", ex); }
-    }
-
-    /// <summary>TvPlayerScrubber.kt: 4 -> 5 (focused) -> 7 (scrubbing) track, 15 -> 21 puck.</summary>
-    private void OnScrubberFocus(object sender, RoutedEventArgs e)
-    {
-        var focused = ReferenceEquals(FocusManager.GetFocusedElement(), ScrubberButton);
-        if (!focused) _scrub.Cancel();
-        ScrubberTrack.Height = _scrub.Active ? 7 : focused ? 5 : 4;
-        ScrubberPuck.Width = ScrubberPuck.Height = focused ? 21 : 15;
-        UpdateControls(force: true);
-    }
-
-    /// <summary>
-    /// TvPlayerTransportCluster.kt onMoveUpToScrubber / TvPlayerScrubber.kt onMoveDownToTransport: Up from
-    /// the buttons and Down from the bar move focus explicitly instead of trusting directional search.
-    /// </summary>
-    private void OnControlsKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        try
-        {
-#if DEBUG_SERVER
-            Log.Info($"player: controls key={(int)e.Key} focus={(FocusManager.GetFocusedElement() as FrameworkElement)?.Name}");
-#endif
-            var up = e.Key is VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp;
-            var down = e.Key is VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown;
-            var onBar = ReferenceEquals(FocusManager.GetFocusedElement(), ScrubberButton);
-            if (up && !onBar)
-            {
-                e.Handled = true;
-                ScrubberButton.Focus(FocusState.Keyboard);
-            }
-            else if (up && onBar)
-            {
-                // A skip pill sits above the bar's end, as Compose's search finds it from the scrubber; else Up stays.
-                e.Handled = true;
-                if (SkipPillVisible) SkipPillButton.Focus(FocusState.Keyboard);
-            }
-            else if (down && onBar)
-            {
-                e.Handled = true;
-                if (_scrub.Active)
-                {
-                    _scrub.Cancel();
-                    UpdateControls(force: true);
-                }
-                PlayPauseButton.Focus(FocusState.Keyboard);
-            }
-            else if (onBar) OnScrubberKeyDown(sender, e);
-            else if (e.Key is VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft
-                or VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight)
-            {
-                // Along the button row in order, stopping at the ends (vertical-never-horizontal's twin:
-                // no wrap, no jump into another row).
-                var row = TransportRow.Where(button => button.Visibility == Visibility.Visible).ToList();
-                var index = row.FindIndex(button => ReferenceEquals(button, FocusManager.GetFocusedElement()));
-                if (index >= 0)
-                {
-                    e.Handled = true;
-                    var step = e.Key is VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft ? -1 : 1;
-                    row[Math.Clamp(index + step, 0, row.Count - 1)].Focus(FocusState.Keyboard);
-                }
-            }
-        }
-        catch (Exception ex) { LogFailure("controls input", ex); }
-    }
-
-    /// <summary>Left/Right move the preview 10 s; Down cancels it and moves to the buttons.</summary>
-    private void OnScrubberKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        try
-        {
-            var forward = e.Key switch
-            {
-                VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight => true,
-                VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft => (bool?)false,
-                _ => null,
-            };
-            if (forward is { } direction && _attempt is { } attempt)
-            {
-                e.Handled = true;
-                _scrub.Nudge(_skipTarget ?? SourcePosition(attempt), _duration, direction);
-                ScrubberTrack.Height = 7;
-                UpdateControls(force: true);
-            }
-            else if (e.Key is VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown && _scrub.Active)
-            {
-                _scrub.Cancel();
-                ScrubberTrack.Height = 5;
-                UpdateControls(force: true);
-            }
-        }
-        catch (Exception ex) { LogFailure("scrubber input", ex); }
-    }
-
-    /// <summary>Select commits the preview as one seek; with no preview it toggles playback.</summary>
     private void OnScrubberClick(object sender, RoutedEventArgs e)
     {
         if (_scrub.Commit() is { } target)
         {
-            ScrubberTrack.Height = 5;
             QueueSeekTo(target);
         }
         else _ = RunPlaybackControlAsync(PlaybackControlRequest.Toggle, "scrubber");

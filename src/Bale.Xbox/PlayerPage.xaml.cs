@@ -163,26 +163,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
         ResetStats();
 #endif
         InitializeSubtitleLayer();
-        InitializeControls();
-        InitializeTracks();
         InitializeSkipPill();
-        AttachArtworkTextShadows();
         _timer.Tick += OnTick;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-    }
-
-    /// <summary>
-    /// Text on artwork shadow (owner 12-08): the overlay's text drawn straight on the video, and the start screen's
-    /// title, episode and status line over its backdrop. Chips, pills and panels are surfaces and keep none.
-    /// </summary>
-    private void AttachArtworkTextShadows()
-    {
-        foreach (var text in new[]
-        {
-            ControlsEyebrow, ControlsTitle, ControlsElapsed, ControlsRemaining,
-        })
-            ArtworkTextShadow.Attach(text);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -433,7 +417,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         PushSubtitleClock();
         // The pills and Up Next as XAML has them now, drawn by Rust under rust-player.
         UpdateRustOverlay();
-        UpdateRustOptionsMode();
         if (_recording || _seeking) return;
         _recording = true;
         try

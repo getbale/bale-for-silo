@@ -253,7 +253,7 @@ public sealed partial class PlayerPage
     private void RefocusAfterSkipPill()
     {
         if (OptionsOpen || TrackMenuOpen || UpNextVisible || ErrorPanel.Visibility == Visibility.Visible) return;
-        if (_controls.Visible) ScrubberButton.Focus(FocusState.Keyboard);
+        if (_controls.Visible) FocusControl("bar");
         else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);
     }
 
@@ -319,7 +319,7 @@ public sealed partial class PlayerPage
             {
                 case VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown:
                     e.Handled = true;
-                    if (_controls.Visible) ScrubberButton.Focus(FocusState.Keyboard);
+                    if (_controls.Visible) FocusControl("bar");
                     else ShowControls();
                     break;
                 case VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp

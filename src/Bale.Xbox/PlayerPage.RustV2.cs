@@ -1,3 +1,5 @@
+using Bale.Core.Detail;
+using Bale.Core.Playback;
 using System.Text;
 using System.Text.Json;
 using Bale.Xbox.Controls;
@@ -13,15 +15,7 @@ using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
-/// <summary>
-/// The debug switch `rust-player` (RustPlayerSwitch): native/bale-ui draws the on-screen controls (scrim, eyebrow and
-/// title, timeline bar with chapter gaps and puck, times, transport buttons) in a host over the XAML controls, which
-/// stay laid out, invisible, and keep every action: a choice in Rust presses its XAML button. Video, the media pipeline,
-/// subtitles, and playback logic stay in the player. Rust also draws its track menus, pills, Up Next and Options.
-/// Cost: the Rust page is opened when the controls first come up and is hidden (its visuals removed) while they are down;
-/// it draws nothing per frame. While up it gets the position from UpdateControls (at most 4 times a second), which only
-/// moves the bar and the puck and redraws a time whose text changed.
-/// </summary>
+/// <summary>Rust draws and navigates the player. Playback actions stay on the UI thread here.</summary>
 public sealed partial class PlayerPage
 {
     private RustGridHost? _rustControlsHost;
@@ -33,21 +27,30 @@ public sealed partial class PlayerPage
 
     private static float RustPixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    private Button[] RustRow => [.. TransportRow.Where(button => button.Visibility == Visibility.Visible)];
+    private sealed record TransportAction(string Glyph, string Name, Action Invoke, string? Label = null, string? Value = null);
 
-    /// <summary>ShowControls' last step: open the Rust controls if the switch is on, show them and take focus.</summary>
+    private TransportAction[] RustRow =>
+    [
+        new("skip-back", "Skip back 10 seconds", () => QueueSkip(false)),
+        new("play-pause", "Play", () => OnPlayPauseClick(this, new RoutedEventArgs())),
+        new("skip-forward", "Skip forward 30 seconds", () => QueueSkip(true)),
+        .. _showUpNextButton ? new TransportAction[] { new("up-next", "Up Next", () => OnUpNextButtonClick(this, new RoutedEventArgs()), "Up next") } : Array.Empty<TransportAction>(),
+        .. _showAudio ? new TransportAction[] { new("audio", "Audio", () => OpenTrackMenu(PlaybackSelectorKind.Audio, "audio", "Audio"), "Audio", _audioValue) } : Array.Empty<TransportAction>(),
+        new("subtitles", "Subtitles", () => OpenTrackMenu(PlaybackSelectorKind.Subtitles, "subtitles", "Subtitles"), "Subtitles", _subtitlesValue),
+        new("options", "Options", OpenOptions, "Options"),
+        new("close", "Close", () => OnBack(closeControls: false), "Close"),
+    ];
+
     private void RustControlsShown()
     {
         if (!EnsureRustPlayer()) return;
         if (_rustControls is not { } rust || _rustControlsHost is not { } host) return;
-        TransportControls.Opacity = 0;
         host.Visibility = Visibility.Visible;
         host.IsTabStop = true;
         SendRustPlayer();
         UpdateControls(force: true);
         rust.ShowPlayer(true);
         rust.SetFocused(host.FocusState != FocusState.Unfocused);
-        RedirectRustControlsFocus();
     }
 
     /// <summary>Opens the Rust player page if the switch is on (for the controls or the overlay); false when it is not open.</summary>
@@ -59,7 +62,7 @@ public sealed partial class PlayerPage
             CloseRustPlayer();
             return false;
         }
-        if (TransportControls.Parent is not Panel parent || parent.ActualWidth < 1 || parent.ActualHeight < 1) return _rustControls is not null;
+        if (VideoHost.Parent is not Panel parent || parent.ActualWidth < 1 || parent.ActualHeight < 1) return _rustControls is not null;
         if (_rustControls is null)
         {
             if (_rustControlsHost is null)
@@ -81,11 +84,7 @@ public sealed partial class PlayerPage
                 };
                 _rustControlsHost.GotFocus += (_, _) => _rustControls?.SetFocused(true);
                 _rustControlsHost.LostFocus += (_, _) => _rustControls?.SetFocused(false);
-                // XAML focus on the invisible controls (ShowControls' Play/Pause, a closed track menu's return) moves to
-                // the same control in Rust.
-                TransportControls.GotFocus += (_, _) => RedirectRustControlsFocus();
-                // Over the XAML controls, under the notices, pills, stats, Options and menus that follow them.
-                parent.Children.Insert(parent.Children.IndexOf(TransportControls) + 1, _rustControlsHost);
+                parent.Children.Add(_rustControlsHost);
             }
             var compositor = Window.Current.Compositor;
             _rustControlsContainer = compositor.CreateContainerVisual();
@@ -117,10 +116,10 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>OpenTrackMenu's way while the Rust controls are up: the list is drawn by Rust, over them.</summary>
-    private bool ShowRustTrackMenu(string label, IReadOnlyList<Bale.Core.Detail.PlaybackSelectorOption> options, Button opener)
+    private bool ShowRustTrackMenu(string label, IReadOnlyList<Bale.Core.Detail.PlaybackSelectorOption> options, string opener)
     {
         if (_rustControls is not { } rust || _rustControlsHost is not { Visibility: Visibility.Visible } host) return false;
-        var index = Array.IndexOf(RustRow, opener);
+        var index = Array.FindIndex(RustRow, b => b.Glyph == opener);
         if (index < 0) return false;
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -167,41 +166,28 @@ public sealed partial class PlayerPage
         _rustControlsSent = null;
         _rustControlsHost.Clear();
         _rustControlsHost.Visibility = Visibility.Collapsed;
-        TransportControls.Opacity = 1;
         RustOverlayClosed();
     }
 
-    private static string RustGlyph(Button button, PlayerPage page) =>
-        button == page.SkipBackButton ? "skip-back"
-        : button == page.PlayPauseButton ? "play-pause"
-        : button == page.SkipForwardButton ? "skip-forward"
-        : button == page.UpNextButton ? "up-next"
-        : button == page.AudioButton ? "audio"
-        : button == page.SubtitlesButton ? "subtitles"
-        : button == page.OptionsButton ? "options"
-        : "close";
-
-    /// <summary>The controls' content as the XAML controls have it now; sent only when it changed.</summary>
     private void SendRustPlayer()
     {
-        if (_rustControls is not { } rust) return;
+        if (_rustControls is not { } rust || _attempt is not { Request.Detail: var detail }) return;
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
             json.WriteStartObject();
-            json.WriteString("eyebrow", ControlsEyebrow.Visibility == Visibility.Visible ? ControlsEyebrow.Text : string.Empty);
-            json.WriteString("title", ControlsTitle.Text);
+            json.WriteString("eyebrow", PlaybackControlsText.Eyebrow(detail) ?? string.Empty);
+            json.WriteString("title", PlaybackControlsText.Title(detail));
             json.WriteStartArray("buttons");
             foreach (var button in RustRow)
             {
                 json.WriteStartObject();
-                json.WriteString("glyph", RustGlyph(button, this));
-                json.WriteString("name", AutomationProperties.GetName(button));
-                if (button.Content is StackPanel labelled)
+                json.WriteString("glyph", button.Glyph);
+                json.WriteString("name", button.Name);
+                if (button.Label is { } label)
                 {
-                    var texts = labelled.Children.OfType<TextBlock>().ToList();
-                    json.WriteString("label", texts.FirstOrDefault()?.Text ?? string.Empty);
-                    json.WriteString("value", texts.Skip(1).FirstOrDefault()?.Text ?? string.Empty);
+                    json.WriteString("label", label);
+                    json.WriteString("value", button.Value ?? string.Empty);
                     json.WriteBoolean("right", true);
                 }
                 json.WriteEndObject();
@@ -225,23 +211,16 @@ public sealed partial class PlayerPage
         rust.SetPlayer(text);
     }
 
-    /// <summary>UpdateControls' last step: the position, play state and times as the XAML controls show them.</summary>
-    private void RustProgress(double fraction, bool playing) =>
-        _rustControls?.PlayerProgress(fraction, playing, _scrub.Active, ControlsElapsed.Text, ControlsRemaining.Text);
-
-    private void RedirectRustControlsFocus()
+    private void FocusControl(string glyph)
     {
-        if (_rustControls is not { } rust || _rustControlsHost is not { } host || !_controls.Visible) return;
-        var focused = FocusManager.GetFocusedElement();
-        if (ReferenceEquals(focused, host)) return;
-        if (ReferenceEquals(focused, ScrubberButton)) rust.FocusPlayer(-1);
-        else if (focused is Button button && Array.IndexOf(RustRow, button) is >= 0 and var index) rust.FocusPlayer(index);
-        else return;
-        host.Focus(FocusState.Keyboard);
+        if (_rustControlsHost is not { } host || _rustControls is not { } rust) return;
+        rust.FocusPlayer(Array.FindIndex(RustRow, button => button.Glyph == glyph));
+        FocusRetry.Until(host, () => !_controls.Visible || host.Focus(FocusState.Keyboard));
     }
 
     private void OnRustControlsKey(object sender, KeyRoutedEventArgs e)
     {
+        if (OptionsOpen) { OnOptionsKeyDown(sender, e); return; }
         switch (_rustControls?.Key(e.OriginalKey, down: true, e.KeyStatus.WasKeyDown))
         {
             case RustUi.KeyReply.Handled:
@@ -285,8 +264,8 @@ public sealed partial class PlayerPage
                 if (_rustTrackMenu is { } options && first >= 0 && first < options.Count) OnTrackChosen(options[first]);
                 break;
             case RustUi.PlayerEventKind.Chosen:
-                if (first < 0) OnScrubberClick(ScrubberButton, new RoutedEventArgs());
-                else if (first < row.Length) new ButtonAutomationPeer(row[first]).Invoke();
+                if (first < 0) OnScrubberClick(this, new RoutedEventArgs());
+                else if (first < row.Length) row[first].Invoke();
                 break;
         }
     }
