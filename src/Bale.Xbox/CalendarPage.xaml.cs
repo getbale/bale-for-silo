@@ -23,7 +23,7 @@ public sealed partial class CalendarPage : Page, IRestoresFocus
 
     private static LayoutTokens Tokens => LayoutV2.Tokens;
     private static CultureInfo UiCulture => CultureInfo.CurrentUICulture;
-    // The day's grid: the Calendar's wide cards in their slots (MediaGridSpec.Calendar's token rows).
+    // The day's grid: the Calendar's wide cards in their slots (the Wide token rows).
     private static RailSlotLayout Slots => LayoutV2.Wide;
     private static int Columns => Slots.VisibleSlots;
     private readonly List<CalendarCard> _cards = new();

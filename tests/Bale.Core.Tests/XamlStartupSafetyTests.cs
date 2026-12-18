@@ -209,8 +209,7 @@ public sealed class XamlStartupSafetyTests
     public void EveryXboxXamlFileResolvesEveryResourceReferenceWithCompatibleType()
     {
         var skylineTypes = LoadResourceTypes("Skyline.xaml");
-        var appTypes = skylineTypes.Concat(LoadResourceTypes("MediaCards.xaml"))
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var appTypes = skylineTypes;
         var xamlFiles = Directory.GetFiles(XboxXamlRoot, "*.xaml", SearchOption.AllDirectories)
             .OrderBy(path => path, StringComparer.Ordinal)
             .ToArray();
@@ -226,7 +225,6 @@ public sealed class XamlStartupSafetyTests
             var inheritedTypes = rel switch
             {
                 "Themes/Skyline.xaml" => new Dictionary<string, string>(),
-                "Themes/MediaCards.xaml" => skylineTypes,
                 _ => appTypes,
             };
 
@@ -258,52 +256,6 @@ public sealed class XamlStartupSafetyTests
         }
 
         Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
-    }
-
-    [Fact]
-    public void AppInstantiatesCompiledCardDictionaryAfterSkyline()
-    {
-        var app = XDocument.Load(Path.Combine(XboxXamlRoot, "App.xaml")).Root!;
-        var merged = app.Descendants(app.Name.Namespace + "ResourceDictionary.MergedDictionaries").Single();
-        Assert.Collection(merged.Elements(),
-            skyline => Assert.Equal("ms-appx:///Themes/Skyline.xaml", (string?)skyline.Attribute("Source")),
-            cards =>
-            {
-                Assert.Equal(XName.Get("MediaCards", "using:Bale.Xbox.Themes"), cards.Name);
-                Assert.Null(cards.Attribute("Source"));
-            });
-        var dictionary = XDocument.Load(Path.Combine(XboxXamlRoot, "Themes", "MediaCards.xaml")).Root!;
-        Assert.Equal("Bale.Xbox.Themes.MediaCards", (string?)dictionary.Attribute(Xaml + "Class"));
-        var source = File.ReadAllText(Path.Combine(XboxSrcRoot, "Themes", "MediaCards.xaml.cs"));
-        Assert.Contains("InitializeComponent();", ExtractMethodBody(source, "public MediaCards()"));
-    }
-
-    [Fact]
-    public void MediaGridTemplatesMatchTheViewsTheirGridsHold()
-    {
-        // The selector uses the compiled CardView template for cards and a binding-free template for blank slots.
-        var cards = XDocument.Load(Path.Combine(XboxXamlRoot, "Themes", "MediaCards.xaml")).Root!;
-        var resources = cards.Elements().Where(element => element.Attribute(Xaml + "Key") is not null)
-            .ToDictionary(element => (string)element.Attribute(Xaml + "Key")!);
-        XElement Resolve(XAttribute attribute) => resources[ResourceMarkupRegex.Match(attribute.Value).Groups[2].Value];
-        var setter = resources["SkylineMediaGridStyle"].Elements().Single(element => element.Name.LocalName == "Setter"
-            && (string?)element.Attribute("Property") == "ItemTemplateSelector");
-        var selector = Resolve(setter.Attribute("Value")!);
-        var card = Resolve(selector.Attribute("CardTemplate")!);
-        var gap = Resolve(selector.Attribute("GapTemplate")!);
-        Assert.Equal("DataTemplate", card.Name.LocalName);
-        Assert.Equal("views:CardView", (string?)card.Attribute(Xaml + "DataType"));
-        Assert.Equal("DataTemplate", gap.Name.LocalName);
-        Assert.Null(gap.Attribute(Xaml + "DataType"));
-        Assert.DoesNotContain("{x:Bind", gap.ToString());
-
-        var grid = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "MediaGrid.cs"));
-        Assert.Contains("public static MediaGrid Attach(GridView view, ObservableCollection<CardView> items, MediaGridSpec spec, bool routed = false)", grid);
-        Assert.Contains("view.ItemsSource = items;", grid);
-        Assert.Contains("if (!routed) view.PreviewKeyDown += OnPreviewKeyDown;", grid);
-        var templates = File.ReadAllText(Path.Combine(XboxSrcRoot, "Views", "MediaGridTemplates.cs"));
-        Assert.Contains("item is MediaGridGap ? GapTemplate : CardTemplate", templates);
-        Assert.Contains("internal sealed partial class MediaGridGap", templates);
     }
 
     [Fact]
