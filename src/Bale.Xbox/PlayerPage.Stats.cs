@@ -32,7 +32,7 @@ public sealed partial class PlayerPage
             return _statsRows;
         }
     }
-    internal bool DebugStatsVisible { get; private set; } = true;
+    internal bool DebugStatsVisible { get; private set; }
     internal string DebugHdrOutput => DebugHdrPlayback.Output(_attempt?.PretendHdr == true, _attempt?.Plan,
         _attempt is { Media: { } media } attempt && attempt.FfmpegTuning.RequiresToneMapGuard(media.Route));
     internal string DebugLateFrameTrace => _attempt?.Media?.FrameDelivery?.DescribeLateFrameTrace()
