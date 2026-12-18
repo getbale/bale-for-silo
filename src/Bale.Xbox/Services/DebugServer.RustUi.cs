@@ -148,12 +148,13 @@ internal sealed partial class DebugServer
         return (status, "rust-home-sections: " + (RustHomeSectionsSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
-    private const string RustSignInUsage = "usage: GET /rust-signin or POST /rust-signin?mode={on|off}\n";
+    private const string RustSignInUsage = "usage: GET /rust-signin\n";
 
     private static async Task<(string Status, string Body)> RustSignInStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-signin: " + (RustSignInSwitch.Enabled ? "on" : "off") + "\n" + body);
+        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        return (status, "rust-signin: the sign-in pages are drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
     private const string RustProfilesUsage = "usage: GET /rust-profiles\n";
@@ -221,7 +222,6 @@ internal sealed partial class DebugServer
             PlayerPage player => player.DebugRustError + player.DebugRustStatsPane,
             ProfilesPage profiles => profiles.DebugRustError,
             ChangeAccountPage account => account.DebugRustError,
-            MainPage main => main.DebugRustPairingStatus,
             _ => string.Empty,
         }));
         return ("200 OK", stats + panelLine + overlays + "\nApp memory: " + memory

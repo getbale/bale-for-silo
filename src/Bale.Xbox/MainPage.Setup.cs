@@ -1,11 +1,7 @@
 using Bale.Core.Connection;
-using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Controls.Primitives;
-using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
@@ -22,14 +18,10 @@ public sealed partial class MainPage
     private void ShowServerEntry(string? server, string? error = null, bool discover = true)
     {
         _keyboard.Hide();
-        ServerPanel.Visibility = PhoneCard.Visibility = Card.Visibility = Visibility.Visible;
-        CodePanel.Visibility = PasswordPanel.Visibility = CodeCard.Visibility = Visibility.Collapsed;
+        _screen = SignInScreen.Server;
         ServerBox.Text = server ?? string.Empty;
-        ServerError.Text = error ?? string.Empty;
-        ServerError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
+        _serverError = error;
         SetConnecting(false);
-        Balance(ServerLead, SignInLayout.Xbox.ColumnWidth);
-        Balance(PhoneText, SignInLayout.Xbox.CardWidth - 2 * LayoutV2.Tokens.GapLarge);
         UpdateBack();
 #if DEBUG_SERVER
         if (discover && _preview is null)
@@ -51,27 +43,22 @@ public sealed partial class MainPage
 
     private void OnServerTextChanged(object sender, TextChangedEventArgs args)
     {
-        if (ServerError is null || ServerSecurityHint is null || PortBox is null) return;
-        ServerError.Visibility = Visibility.Collapsed;
-        ServerSecurityHint.Visibility = ServerSetupAddress.UsesCleartext(ServerBox.Text, _scheme, PortBox.Text)
-            ? Visibility.Visible : Visibility.Collapsed;
-        SyncRust();
+        if (ServerBox is null || PortBox is null) return;
+        _serverError = null;
+        _cleartext = ServerSetupAddress.UsesCleartext(ServerBox.Text, _scheme, PortBox.Text);
+        UpdateReady();
     }
 
-    private void OnAdvancedClick(object sender, RoutedEventArgs args)
+    private void OnAdvancedClick()
     {
         if (_connecting) return;
-        var visible = AdvancedPanel.Visibility != Visibility.Visible;
-        AdvancedPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        _advanced = !_advanced;
         SyncRust();
     }
 
-    private void OnSchemeClick(object sender, RoutedEventArgs args)
+    private void OnSchemeClick(ServerSetupScheme scheme)
     {
-        if (!_connecting && sender is ToggleButton { Tag: string value } && Enum.TryParse<ServerSetupScheme>(value, out var scheme)) _scheme = scheme;
-        AutoButton.IsChecked = _scheme == ServerSetupScheme.Auto;
-        HttpsButton.IsChecked = _scheme == ServerSetupScheme.Https;
-        HttpButton.IsChecked = _scheme == ServerSetupScheme.Http;
+        if (!_connecting) _scheme = scheme;
         OnServerTextChanged(this, null!);
     }
 
@@ -80,41 +67,40 @@ public sealed partial class MainPage
         _connecting = connecting;
         ServerBox.IsReadOnly = PortBox.IsReadOnly = connecting;
         // Apple 2d7a4011: while a connect runs, Back stops it (CancelConnect).
-        _connect.Text = connecting ? "Connecting…" : "Connect";
         UpdateReady();
     }
 
     /// <summary>Stops a running connect quietly: no error, no HTTP question, no further address (Apple 2d7a4011).</summary>
     private bool CancelConnect()
     {
-        if (!_connecting || ServerPanel.Visibility != Visibility.Visible || _probeLife is not { } probe) return false;
+        if (!_connecting || _screen != SignInScreen.Server || _probeLife is not { } probe) return false;
         Log.Info("Server setup: connect cancelled");
         probe.Cancel();
         SetConnecting(false);
-        ConnectButton.Focus(FocusState.Programmatic);
+        FocusTarget(SignInTarget.Connect);
         return true;
     }
 
-    private async void OnConnectClick(object sender, RoutedEventArgs args)
+    private async void OnConnectClick()
     {
-        if (_connecting || HttpPrompt.IsOpen) return;
+        if (_connecting || _connectBlocked || HttpPrompt.IsOpen) return;
         _keyboard.Hide();
-        try { await ProbeServerAsync(ServerSetupAddress.Candidates(ServerBox.Text, _scheme, PortBox.Text), ConnectButton); }
+        try { await ProbeServerAsync(ServerSetupAddress.Candidates(ServerBox.Text, _scheme, PortBox.Text), SignInTarget.Connect); }
         catch (ArgumentException ex)
         {
-            ServerError.Text = ex.Message;
-            ServerError.Visibility = Visibility.Visible;
+            _serverError = ex.Message;
+            SyncRust();
             if (ex is ServerAddressException { PortField: true })
             {
                 // Apple d1837b92: only the Port field's own value points at Port, with Advanced open so it is in view.
-                if (AdvancedPanel.Visibility != Visibility.Visible) OnAdvancedClick(this, null!);
-                FocusRetry.Until(ServerPanel, () => !_active || ServerPanel.Visibility != Visibility.Visible || PortBox.Focus(FocusState.Programmatic));
+                if (!_advanced) OnAdvancedClick();
+                FocusTarget(SignInTarget.Port);
             }
             else RestoreFocus();
         }
     }
 
-    private async Task ProbeServerAsync(IReadOnlyList<Uri> candidates, Button opener)
+    private async Task ProbeServerAsync(IReadOnlyList<Uri> candidates, SignInTarget opener)
     {
         _probeLife?.Cancel();
         _probeLife?.Dispose();
@@ -218,42 +204,33 @@ public sealed partial class MainPage
 
     private void ShowSetupError(string error)
     {
-        ServerError.Text = error;
-        ServerError.Visibility = Visibility.Visible;
+        _serverError = error;
         SetConnecting(false);
-        ConnectButton.Focus(FocusState.Programmatic);
+        FocusTarget(SignInTarget.Connect);
     }
 
     private void UpdateNearby(IReadOnlyList<DiscoveredServer> servers)
     {
-        if (!_active || ServerPanel.Visibility != Visibility.Visible) return;
-        var focus = FocusManager.GetFocusedElement();
-        var focusedId = ReferenceEquals(focus, NearbyFirst) ? _nearby.ElementAtOrDefault(0)?.ServerId
-            : ReferenceEquals(focus, NearbySecond) ? _nearby.ElementAtOrDefault(1)?.ServerId : null;
+        if (!_active || _screen != SignInScreen.Server) return;
+        var focused = Host.FocusState != FocusState.Unfocused;
+        var focusedId = !focused ? null
+            : _lastFocus == SignInTarget.Nearby0 ? _nearby.ElementAtOrDefault(0)?.ServerId
+            : _lastFocus == SignInTarget.Nearby1 ? _nearby.ElementAtOrDefault(1)?.ServerId : null;
         _nearby = servers.Take(2).ToArray();
-        NearbyPanel.Visibility = _nearby.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        NearbySecond.Visibility = _nearby.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        for (var i = 0; i < _nearby.Count; i++)
-        {
-            _nearbyNames[i].Text = _nearby[i].Name;
-            _nearbyAddresses[i].Text = _nearby[i].Server.Authority;
-            AutomationProperties.SetName(i == 0 ? NearbyFirst : NearbySecond, $"{_nearby[i].Name}, {_nearby[i].Server.Authority}");
-        }
+        SyncRust();
         if (focusedId is not null && !HttpPrompt.IsOpen)
         {
             var index = Array.FindIndex(_nearby.ToArray(), row => row.ServerId == focusedId);
-            (index == 0 ? NearbyFirst : index == 1 ? NearbySecond : ConnectButton).Focus(FocusState.Programmatic);
+            FocusTarget(index == 0 ? SignInTarget.Nearby0 : index == 1 ? SignInTarget.Nearby1 : SignInTarget.Connect);
         }
-        SyncRust();
     }
 
-    private async void OnNearbyClick(object sender, RoutedEventArgs args)
+    private async void OnNearbyClick(int index)
     {
         if (_connecting || HttpPrompt.IsOpen) return;
-        var index = ReferenceEquals(sender, NearbySecond) ? 1 : 0;
         if (_nearby.ElementAtOrDefault(index) is not { } row) return;
         ServerBox.Text = ServerAddress.ToBaseUrl(row.Server);
-        await ProbeServerAsync((Uri[])[row.Server], index == 1 ? NearbySecond : NearbyFirst); // Still run the contract/setup and HTTP gates before saving anything.
+        await ProbeServerAsync((Uri[])[row.Server], index == 1 ? SignInTarget.Nearby1 : SignInTarget.Nearby0); // Still run the contract/setup and HTTP gates before saving anything.
     }
 
     private void ShowNearbyPreview() => UpdateNearby((DiscoveredServer[])[

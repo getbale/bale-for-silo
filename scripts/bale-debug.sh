@@ -91,7 +91,7 @@
 #   scripts/bale-debug.sh rust-requests [on|off|stats]  the Requests hero and poster rails use the shared Rust landing; toast and page drawn by Rust, request actions handled by C# (kept across starts, on by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-player [on|off|stats]  the player's on-screen controls drawn by native/bale-ui; reports Rust notices, errors and the debug stats pane (kept across starts, on by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-profile-editor [stats]  New/Edit profile and Choose a picture are always drawn by native/bale-ui; stats: as rust-search
-#   scripts/bale-debug.sh rust-signin [on|off|stats]  the sign-in server page drawn by native/bale-ui; MainPage keeps its logic and text boxes (kept across starts, on by default); stats (default): as rust-search
+#   scripts/bale-debug.sh rust-signin [stats]  the sign-in pages are always drawn by native/bale-ui; stats: as rust-search
 #   scripts/bale-debug.sh rust-profiles [stats]  Who's watching drawn by native/bale-ui (no switch; the PIN pad and dialogs stay XAML): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-settings [on|off|stats]  Settings' title, categories and rows drawn by native/bale-ui; the page keeps its logic and panels (kept across starts, on by default); stats (default): as rust-search
 #   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing, grid or Detail page at rest as Trueline screen JSON
@@ -1020,15 +1020,11 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 5 "$BASE/rust-profile-editor"
     ;;
   rust-signin)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-signin [on|off|stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && "$2" != stats ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-signin [stats]' >&2
       exit 2
     fi
-    if [[ "${2-stats}" == stats ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/rust-signin"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-signin?mode=$2"
-    fi
+    curl --fail-with-body -sS --max-time 5 "$BASE/rust-signin"
     ;;
   rust-profiles)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats)$ ) ]]; then

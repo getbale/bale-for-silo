@@ -177,10 +177,6 @@ pub struct Content {
     pub side: Option<Side>,
     /// The focused row's description on the safe bottom (ProfileEditorPage.Description), destructive for an error.
     pub description: Option<(String, bool)>,
-    /// The title's top in epx as the host's own layout has it (scrolled with the keyboard up, and with whatever space
-    /// the host's column keeps above it); else the column is placed by `column_top` (centred between the top bar and
-    /// the safe bottom, scrolled to the focused control above the on-screen keyboard).
-    pub top: Option<f32>,
     /// The page waits for what it edits (ProfileEditorPage loading a profile): only the skeleton shows, a placeholder
     /// in the place and shape of each field, row, the first button, the side picture and its button, and keys but
     /// Back do nothing.
@@ -651,7 +647,6 @@ impl SignInView {
         let height = px(layout.button_height);
 
         // The column, built top down at 0, then moved to its centred place (or to the host's title top).
-        let mut title_y: Option<f32> = None;
         let block = self.gfx.compositor.CreateContainerVisual()?;
         let in_block = block.Children()?;
         let mut y = 0.0_f32;
@@ -670,7 +665,6 @@ impl SignInView {
                         scale,
                     )?;
                     title.place(0.0, y)?;
-                    title_y.get_or_insert(y);
                     in_block.InsertAtTop(&title.visual)?;
                     let r = title.rect()?;
                     marks.push((format!("item{k}"), "text", "page title".to_owned(), r));
@@ -1065,21 +1059,16 @@ impl SignInView {
                 .find(|(id, ..)| ids.contains(id))
                 .map(|(.., r)| (r[1], r[3]))
         });
-        let top = match self.content.top {
-            Some(t) => px(t) - title_y.unwrap_or(0.0),
-            None => {
-                let (top, offset) = column_top(
-                    (px(top_bar_bottom), px(layout.safe_bottom)),
-                    px(self.keyboard),
-                    reach,
-                    y,
-                    focused_place,
-                    self.offset,
-                );
-                self.offset = offset;
-                top
-            }
-        };
+        // Centred between the top bar and the safe bottom, scrolled to the focused control above the on-screen keyboard.
+        let (top, offset) = column_top(
+            (px(top_bar_bottom), px(layout.safe_bottom)),
+            px(self.keyboard),
+            reach,
+            y,
+            focused_place,
+            self.offset,
+        );
+        self.offset = offset;
         self.tops = (centred / scale, top / scale);
         let left = px(layout.content_left);
         block.SetOffset(point(left, top))?;

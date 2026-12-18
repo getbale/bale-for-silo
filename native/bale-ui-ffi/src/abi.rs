@@ -3549,7 +3549,6 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
             qr_name: string(c, "qr_name"),
         }
     });
-    let top = value.get("top").and_then(Value::as_f64).map(|t| t as f32);
     let side = value
         .get("side")
         .filter(|s| s.is_object())
@@ -3578,7 +3577,6 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
         code,
         side,
         description,
-        top,
         loading,
     })
 }

@@ -1,359 +1,402 @@
 using System.Text;
 using System.Text.Json;
-using Windows.ApplicationModel;
+using Bale.Core.Auth;
+using Bale.Core.Connection;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Windows.ApplicationModel;
 using Windows.Graphics.Display;
 using Windows.UI.Composition;
-using Windows.UI.Core;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
-using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-signin` (RustSignInSwitch): native/bale-ui draws the server page (the title, the lead line,
-/// the error and HTTP hint, Connect and Advanced, the nearby servers, the phone card) and the password page (the
-/// notices, the title and lines, the show-password button, the errors and hints, the buttons) in a host over the page.
-/// Rust also draws and edits the text fields (RustTextFields) where it leaves room for them; the XAML text boxes stay as
-/// their invisible twins, moved onto those places, and keep the text. The rest of the XAML page stays built,
-/// invisible, and keeps every action. Advanced open, the code page, the code card and the dialogs are XAML as before.
+/// The sign-in pages as native/bale-ui draws them (ui-pages.md B.2 item 9): the server page (the title and lead, the
+/// address, its error and HTTP hint, Connect and Advanced, Advanced's scheme pills and port, the nearby servers, the
+/// phone card) and the code and password pages (the notices, the title and lines, Username and Password with the
+/// show-password button, the errors and hints, the buttons, the code card). Rust draws and edits the text fields
+/// (RustTextFields); the XAML text boxes stay as their invisible twins, kept on their places, and keep the text. Rust
+/// moves focus (rows top to bottom, Left and Right inside one) and places the column, above the on-screen keyboard.
 /// </summary>
 public sealed partial class MainPage
 {
-    private enum RustPage { None, Server, Password, Code }
+    private enum SignInScreen { Server, Code, Password }
 
-    private RustGridHost? _rustHost;
+    /// <summary>What a Rust control stands for.</summary>
+    private enum SignInTarget
+    {
+        Server, Connect, Advanced, Auto, Https, Http, Port, Nearby0, Nearby1,
+        Username, Password, Reveal, NewCode, PasswordButton, SignIn, ChangeServer,
+    }
+
+    private const string ServerTitle = "Connect to your server";
+    private const string ServerLead = "Type the address you use for Silo. Bale tries a secure connection first.";
+    private const string CleartextHint = "This address uses unencrypted HTTP. Fine on a trusted home network; avoid it on public Wi-Fi.";
+    private const string PhoneTitle = "Easier with a phone";
+    private const string PhoneText = "Open Silo on a phone or tablet on the same Wi‑Fi and tap Set up. It finishes this for you.";
+    private const string PhoneHint = "Have Silo on your phone? Open it on the same Wi‑Fi to sign in this Xbox.";
+    private const string QrFallback = "Use the address\nand code below";
+
+    private SignInScreen _screen;
+    private bool _advanced;
+    private bool _cleartext;
+    private string? _serverError;
+    /// <summary>The saved server list couldn't be read: Connect stays off.</summary>
+    private bool _connectBlocked;
+    private string? _passwordError;
+    private bool _providerHintHidden;
+    /// <summary>The server turned passwords off on a password-only page: Sign in stays off.</summary>
+    private bool _signInBlocked;
+    private bool _newCodeShown;
+    private string _newCodeText = "Show a new code";
+    private SignInTarget _lastFocus = SignInTarget.Server;
+    // What each Rust item's controls stand for, by item.
+    private readonly List<SignInTarget[]> _itemTargets = [];
+
+    private RustPageFailure _failure = null!;
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
-    private RustSurface? _rustPairingStatus;
     private RustTextFields? _rustFields;
-
-#if DEBUG_SERVER
-    internal string DebugRustPairingStatus => RustSurface.DebugLine("pairing_status", _rustPairingStatus, PairingStatus.Text);
-#endif
-    private RustPage _rustPage;
-    // What each Rust item is: the XAML control (a field, a row) or button row it stands for, null for text.
-    private readonly List<object?> _rustItems = [];
-    // Each field's place on the Rust page and the shift that moves its XAML host there.
-    private readonly Dictionary<Grid, Windows.Foundation.Rect> _rustFieldPlaces = [];
-    private readonly Dictionary<Grid, TranslateTransform> _rustFieldShifts = [];
-    // The XAML control focus stands for on the Rust page.
-    private Control? _rustFocus;
-    private bool _rustWatching, _rustQueued;
+    private bool _rustEventsAttached;
+    private bool _rustWaitingForSize;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    private bool RustOpen => _rust is not null;
+    private bool PasswordOpen => _screen == SignInScreen.Password;
 
-    private Grid? FieldHost(object? control) =>
-        control == (object)ServerBox ? ServerField
-        : control == (object)UsernameBox ? UsernameField
-        : control == (object)PasswordInput ? PasswordField
-        : null;
-
-    private Grid[] FieldHosts => _rustPage switch
+    private void InitRust()
     {
-        RustPage.Server => [ServerField],
-        RustPage.Password => [UsernameField, PasswordField],
-        _ => [],
-    };
-
-    private RustPage WantedRustPage =>
-        !RustSignInSwitch.Enabled || !_active ? RustPage.None
-        : ServerPanel.Visibility == Visibility.Visible ? AdvancedPanel.Visibility == Visibility.Visible ? RustPage.None : RustPage.Server
-        : PasswordOpen ? RustPage.Password
-        : CodePanel.Visibility == Visibility.Visible ? RustPage.Code
-        : RustPage.None;
-
-    /// <summary>Opens, switches or closes the Rust page as the switch and the page are now, then sends the page.</summary>
-    private void SyncRust()
-    {
-        WatchRust();
-        if (_rust is { IsOpen: false }) CloseRust();
-        var wanted = WantedRustPage;
-        if (wanted != _rustPage) CloseRust();
-        if (wanted == RustPage.None) return;
-        if (_rust is null)
+        _failure = new RustPageFailure(PageRoot, Host, RestoreFocus);
+        Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+        Host.KeyDown += OnRustKey;
+        Host.KeyUp += (_, e) =>
         {
-            if (_rustHost is null)
-            {
-                _rustHost = new RustGridHost
-                {
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    IsTabStop = true,
-                    UseSystemFocusVisuals = false,
-                    XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Disabled,
-                };
-                _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
-                _rustHost.KeyDown += OnRustKey;
-                _rustHost.KeyUp += (_, e) =>
-                {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
-                };
-                _rustHost.GotFocus += (_, _) =>
-                {
-                    _rust?.SetFocused(true);
-                    ActivateRustFocus();
-                };
-                _rustHost.LostFocus += (_, _) =>
-                {
-                    _rust?.SetFocused(false);
-                    // Focus left the Rust page (the top bar, a dialog): no field types, and the keyboard closes.
-                    if (_rustHost.FocusState == FocusState.Unfocused) _rustFields?.Focus(null);
-                };
-                // Under the text boxes' layout root (AuthLayout comes after it), the top bar and the dialogs.
-                PageRoot.Children.Insert(PageRoot.Children.IndexOf(AuthLayout), _rustHost);
-                _rustFields = MakeRustFields(_rustHost);
-                _keyboard.Typing = () => _rustFields?.Active?.Twin;
-            }
-            _rustHost.Visibility = Visibility.Visible;
-            var compositor = Window.Current.Compositor;
-            _rustContainer = compositor.CreateContainerVisual();
-            _rust = RustUi.OpenSignIn(compositor, _rustContainer, (float)PageRoot.ActualWidth, (float)PageRoot.ActualHeight,
-                PixelScale, OnRustEvent);
-            if (_rust is null)
-            {
-                CloseRust();
-                return;
-            }
-            _rustPage = wanted;
-            ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
-            ShowXaml(false);
-            _rustFields?.Attach(_rust);
-            _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
-            // A text box that kept focus from the XAML page (the page before was XAML) hands it to its Rust field.
-            if (FocusManager.GetFocusedElement() is Control focused && _rustFields?.Find(focused) is not null)
-                _rustFields.TryFocus(focused);
-            else ActivateRustFocus();
-            ServerCopy.LayoutUpdated += OnRustLayoutUpdated;
-            CodeCopy.LayoutUpdated += OnRustLayoutUpdated;
-            Application.Current.Suspending += OnRustSuspending;
-            Application.Current.Resuming += OnRustResuming;
-        }
-        SendRust();
-        if (CodeCard.Visibility == Visibility.Visible && Card.Visibility == Visibility.Visible)
-            (_rustPairingStatus ??= new RustSurface(PairingStatus, before: TopBar)).Show();
-        else
-            _rustPairingStatus?.Dispose();
+            if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
+        };
+        Host.GotFocus += (_, _) =>
+        {
+            _rust?.SetFocused(true);
+            ActivateRustFocus();
+        };
+        Host.LostFocus += (_, _) =>
+        {
+            _rust?.SetFocused(false);
+            // Focus left the Rust page (the top bar, a dialog): no field types, and the keyboard closes.
+            if (Host.FocusState == FocusState.Unfocused) _rustFields?.Focus(null);
+        };
+        _rustFields = MakeRustFields(Host);
+        _keyboard.Typing = () => _rustFields?.Active?.Twin;
+        // The fields are drawn where their twins are: the twins' moves go to Rust.
+        FieldLayer.LayoutUpdated += (_, _) => _rustFields?.Sync();
+        // Connect and Sign in are drawn dimmed until they can act.
+        UsernameBox.TextChanged += (_, _) => UpdateReady();
+        PasswordInput.PasswordChanged += (_, _) => UpdateReady();
     }
 
-    private void OnRustLayoutUpdated(object? sender, object e) => PlaceRustFields();
+    /// <summary>Sends the page again: what can act now (Connect, Sign in, Show a new code) is part of it.</summary>
+    private void UpdateReady() => SyncRust();
+
+    /// <summary>The Back button shows only where Back stays inside the app.</summary>
+    private void UpdateBack()
+    {
+        var inside = PasswordOpen && !_passwordOnly
+            || (_fromAccounts || _screen == SignInScreen.Server) && Frame?.CanGoBack == true;
+#if DEBUG_SERVER
+        inside |= IsAuthPreview;
+#endif
+        TopBar.ShowBack = inside;
+        SyncRust();
+    }
+
+    /// <summary>Opens the Rust page once the page has a size, then sends the page.</summary>
+    private void SyncRust()
+    {
+        if (_rust is { IsOpen: false }) CloseRust();
+        if (!_active || _failure.IsShown) return;
+        if (_rust is not null)
+        {
+            SendRust();
+            return;
+        }
+        if (PageRoot.ActualWidth < 1 || PageRoot.ActualHeight < 1)
+        {
+            // Called from OnNavigatedTo before layout: open on the first real size; only a real open failure shows
+            // the failure state.
+            if (!_rustWaitingForSize)
+            {
+                _rustWaitingForSize = true;
+                PageRoot.SizeChanged += OnRustFirstSize;
+            }
+            return;
+        }
+        var compositor = Window.Current.Compositor;
+        _rustContainer = compositor.CreateContainerVisual();
+        var container = _rustContainer;
+        _rust = RustPageFailure.Open(() => RustUi.OpenSignIn(compositor, container, (float)PageRoot.ActualWidth,
+            (float)PageRoot.ActualHeight, PixelScale, OnRustEvent));
+        if (_rust is null)
+        {
+            CloseRust();
+            _failure.Show();
+            return;
+        }
+        ElementCompositionPreview.SetElementChildVisual(Host, _rustContainer);
+        _rustFields?.Attach(_rust);
+        _rust.SetFocused(Host.FocusState != FocusState.Unfocused);
+        if (_keyboard.IsVisible) _keyboard.Hide();
+        Application.Current.Suspending += OnRustSuspending;
+        Application.Current.Resuming += OnRustResuming;
+        _rustEventsAttached = true;
+        SendRust();
+        if (RustPlace(_lastFocus) is { } place) _rust.FocusSignIn(place.Item, place.Index);
+    }
+
+    private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
+        PageRoot.SizeChanged -= OnRustFirstSize;
+        _rustWaitingForSize = false;
+        if (!_active) return;
+        SyncRust();
+        // Focus asked for before the page opened (a field, the code page's button) goes there now.
+        if (IsShown(_lastFocus)) FocusTarget(_lastFocus);
+        else RestoreFocus();
+    }
 
     private void CloseRust()
     {
-        _rustPairingStatus?.Dispose();
-        if (_rustHost is null) return;
-        var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
-        ServerCopy.LayoutUpdated -= OnRustLayoutUpdated;
-        CodeCopy.LayoutUpdated -= OnRustLayoutUpdated;
-        Application.Current.Suspending -= OnRustSuspending;
-        Application.Current.Resuming -= OnRustResuming;
+        if (_rustEventsAttached)
+        {
+            Application.Current.Suspending -= OnRustSuspending;
+            Application.Current.Resuming -= OnRustResuming;
+            _rustEventsAttached = false;
+        }
         _rustFields?.Detach();
-        ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
+        ElementCompositionPreview.SetElementChildVisual(Host, null);
         _rust?.Dispose();
         _rust = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
-        _rustHost.Clear();
-        _rustHost.Visibility = Visibility.Collapsed;
-        ShowXaml(true);
-        _rustPage = RustPage.None;
-        _rustItems.Clear();
-        _rustFieldPlaces.Clear();
-        _rustTop = null;
-        // Focus that was on the Rust page goes to its XAML twin (Advanced opening keeps focus on Advanced).
-        if (hadFocus && _active && _rustFocus is { Visibility: Visibility.Visible } twin)
-            twin.Focus(FocusState.Programmatic);
-    }
-
-    /// <summary>The XAML page shows (Rust closed) or stays laid out but invisible, but for its text boxes.</summary>
-    private void ShowXaml(bool show)
-    {
-        if (_rustPage == RustPage.None) return;
-        var hosts = FieldHosts;
-        void Walk(Panel panel)
-        {
-            foreach (var child in panel.Children)
-            {
-                if (child is Grid grid && hosts.Contains(grid))
-                {
-                    if (!_rustFieldShifts.TryGetValue(grid, out var shift)) _rustFieldShifts[grid] = shift = new TranslateTransform();
-                    shift.X = shift.Y = 0;
-                    grid.RenderTransform = show ? null : shift;
-                    // Rust draws the field there: its pill, ring and icon here stay invisible with the text box.
-                    grid.Opacity = show ? 1 : 0;
-                }
-                else if (child is Panel inner && hosts.Any(host => IsInside(host, inner))) Walk(inner);
-                else child.Opacity = show ? 1 : 0;
-            }
-        }
-        Walk(_rustPage == RustPage.Server ? ServerCopy : CodeCopy);
-        // The phone card is Rust's; the code card stays XAML.
-        if (_rustPage == RustPage.Server) Card.Opacity = show ? 1 : 0;
-
-        static bool IsInside(DependencyObject element, DependencyObject panel)
-        {
-            for (var at = element; at is not null; at = VisualTreeHelper.GetParent(at))
-                if (ReferenceEquals(at, panel)) return true;
-            return false;
-        }
-    }
-
-    /// <summary>Sends the page again, once, after the XAML page changed what it shows (an error, a hint, a name).</summary>
-    private void WatchRust()
-    {
-        if (_rustWatching) return;
-        _rustWatching = true;
-        void Queue(DependencyObject sender, DependencyProperty property)
-        {
-            if (_rustQueued || _rust is null) return;
-            _rustQueued = true;
-            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-            {
-                _rustQueued = false;
-                SyncRust();
-            });
-        }
-        foreach (var text in new[] { ServerError, ServerSecurityHint, PasswordError, ProviderHint, SignInTitle, SignInInstructions, SessionNoticeText })
-            text.RegisterPropertyChangedCallback(TextBlock.TextProperty, Queue);
-        foreach (var element in new UIElement[] { ServerError, ServerSecurityHint, PasswordError, ProviderHint, SessionNotice, SecurityNotice,
-            NearbyPanel, AdvancedPanel, ServerPanel, CodePanel, PasswordPanel, Card, CodeCard, PhoneHint, NewCodeButton, PasswordButton, SignInButton, ChangeServerButton })
-            element.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, Queue);
-        foreach (var button in new[] { RevealButton, SignInButton, NewCodeButton, ConnectButton })
-            button.RegisterPropertyChangedCallback(AutomationProperties.NameProperty, Queue);
+        _itemTargets.Clear();
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 
     private void OnRustResuming(object? sender, object e) => _rust?.Resume();
 
-    private static Button[] Visible(Panel row) => row.Children.OfType<Button>().Where(b => b.Visibility == Visibility.Visible).ToArray();
+    private Control? TwinOf(SignInTarget target) => target switch
+    {
+        SignInTarget.Server => ServerBox,
+        SignInTarget.Port => PortBox,
+        SignInTarget.Username => UsernameBox,
+        SignInTarget.Password => PasswordInput,
+        _ => null,
+    };
 
-    /// <summary>Whether a button can act now (MainPage.UpdateReady): the others are drawn at 40%.</summary>
-    private bool RustReady(Button button) =>
-        button == ConnectButton ? !_connecting && !string.IsNullOrWhiteSpace(ServerBox.Text)
-        : button == SignInButton ? _options.PasswordAvailable && Bale.Core.Auth.AuthInputRules.CanSubmit(UsernameBox.Text, PasswordInput.Password, _passwordBusy)
-        : button != NewCodeButton || !_passwordBusy;
+    private SignInTarget? TargetOf(Control twin) =>
+        ReferenceEquals(twin, ServerBox) ? SignInTarget.Server
+        : ReferenceEquals(twin, PortBox) ? SignInTarget.Port
+        : ReferenceEquals(twin, UsernameBox) ? SignInTarget.Username
+        : ReferenceEquals(twin, PasswordInput) ? SignInTarget.Password
+        : null;
 
-    /// <summary>The page as the XAML page has it now: its visible copy, the text boxes, the buttons and rows.</summary>
+    private string Label(SignInTarget target) => target switch
+    {
+        // Apple 2d7a4011: while a connect runs, Back stops it (CancelConnect).
+        SignInTarget.Connect => _connecting ? "Connecting…" : "Connect",
+        SignInTarget.Advanced => "Advanced",
+        SignInTarget.Auto => "Auto",
+        SignInTarget.Https => "HTTPS",
+        SignInTarget.Http => "HTTP",
+        SignInTarget.NewCode => _newCodeText,
+        SignInTarget.PasswordButton => "Sign in with a password",
+        SignInTarget.SignIn => _passwordBusy ? "Signing in…" : "Sign in",
+        SignInTarget.ChangeServer => "Change server",
+        SignInTarget.Reveal => PasswordInput.PasswordRevealMode == PasswordRevealMode.Visible ? "Hide password" : "Show password",
+        _ => string.Empty,
+    };
+
+    /// <summary>Whether a button can act now: the others are drawn at 40%.</summary>
+    private bool Ready(SignInTarget target) => target switch
+    {
+        SignInTarget.Connect => !_connecting && !_connectBlocked && !string.IsNullOrWhiteSpace(ServerBox.Text),
+        SignInTarget.SignIn => _options.PasswordAvailable && !_signInBlocked
+            && AuthInputRules.CanSubmit(UsernameBox.Text, PasswordInput.Password, _passwordBusy),
+        SignInTarget.NewCode => !_passwordBusy,
+        _ => true,
+    };
+
+    /// <summary>The code and password pages' row of buttons, as they show now.</summary>
+    private SignInTarget[] SignInActions
+    {
+        get
+        {
+            var actions = new List<SignInTarget>(4);
+            if (_newCodeShown) actions.Add(SignInTarget.NewCode);
+            if (PasswordButtonShown) actions.Add(SignInTarget.PasswordButton);
+            if (PasswordOpen) actions.Add(SignInTarget.SignIn);
+            actions.Add(SignInTarget.ChangeServer);
+            return actions.ToArray();
+        }
+    }
+
+    /// <summary>The page as it is now: its copy, the fields, the buttons and rows, the card.</summary>
     private void SendRust()
     {
-        if (_rust is not { } rust || _rustHost is not { } host) return;
-        _rustItems.Clear();
+        if (_rust is not { } rust) return;
+        _itemTargets.Clear();
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
             json.WriteStartObject();
             json.WriteStartArray("items");
-            void Item(string kind, string gap, object? control, Action<Utf8JsonWriter>? more = null)
+            void Item(string kind, string gap, SignInTarget[] targets, Action<Utf8JsonWriter>? more = null)
             {
                 json.WriteStartObject();
                 json.WriteString("kind", kind);
                 json.WriteString("gap", gap);
                 more?.Invoke(json);
                 json.WriteEndObject();
-                _rustItems.Add(control);
+                _itemTargets.Add(targets);
             }
-            void Text(TextBlock block, string ink, string gap)
+            void Text(string? text, string ink, string gap)
             {
-                if (block.Visibility == Visibility.Visible && !string.IsNullOrEmpty(block.Text))
-                    Item("text", gap, null, j => { j.WriteString("text", block.Text); j.WriteString("ink", ink); });
+                if (!string.IsNullOrEmpty(text))
+                    Item("text", gap, [], j => { j.WriteString("text", text); j.WriteString("ink", ink); });
             }
-            void Buttons(Panel row, string gap, Button? entry = null)
+            void Buttons(string gap, SignInTarget[] buttons, SignInTarget? entry = null)
             {
-                var buttons = Visible(row);
-                Item("buttons", gap, row, j =>
+                Item("buttons", gap, buttons, j =>
                 {
-                    if (entry is not null && Array.IndexOf(buttons, entry) is var at and >= 0) j.WriteNumber("entry", at);
+                    // FR-4: a move into the row lands on its main control.
+                    if (entry is { } main && Array.IndexOf(buttons, main) is var at and >= 0) j.WriteNumber("entry", at);
                     j.WriteStartArray("buttons");
                     foreach (var button in buttons)
                     {
                         j.WriteStartObject();
-                        // PillButton.Labelled moved the label into its own text block; the button's name keeps it.
-                        j.WriteString("label", AutomationProperties.GetName(button));
-                        j.WriteBoolean("ready", RustReady(button));
+                        j.WriteString("label", Label(button));
+                        j.WriteBoolean("ready", Ready(button));
                         j.WriteEndObject();
                     }
                     j.WriteEndArray();
                 });
             }
-
-            if (_rustPage == RustPage.Server)
-            {
-                host.Title = ServerTitle.Text;
-                Item("title", "", null, j => j.WriteString("text", ServerTitle.Text));
-                Text(ServerLead, "secondary", "s");
-                Item("field", "l", ServerBox, j => j.WriteString("name", ServerBox.PlaceholderText));
-                Text(ServerError, "destructive", "s");
-                Text(ServerSecurityHint, "quaternary", "s");
-                Buttons(ServerActions, "l");
-                if (NearbyPanel.Visibility == Visibility.Visible)
+            void Field(string gap, SignInTarget[] targets, string name, string? width = null, Action<Utf8JsonWriter>? more = null) =>
+                Item("field", gap, targets, j =>
                 {
-                    Item("header", "l", null, j => j.WriteString("text", NearbyTitle.Text));
+                    j.WriteString("name", name);
+                    if (width is not null) j.WriteString("width", width);
+                    more?.Invoke(j);
+                });
+
+            if (_screen == SignInScreen.Server)
+            {
+                Host.Title = ServerTitle;
+                Item("title", "", [], j => j.WriteString("text", ServerTitle));
+                Text(ServerLead, "secondary", "s");
+                Field("l", [SignInTarget.Server], ServerBox.PlaceholderText);
+                Text(_serverError, "destructive", "s");
+                Text(_cleartext ? CleartextHint : null, "quaternary", "s");
+                Buttons("l", [SignInTarget.Connect, SignInTarget.Advanced]);
+                if (_advanced)
+                {
+                    SignInTarget[] schemes = [SignInTarget.Auto, SignInTarget.Https, SignInTarget.Http];
+                    var on = Array.IndexOf(schemes, _scheme switch
+                    {
+                        ServerSetupScheme.Https => SignInTarget.Https,
+                        ServerSetupScheme.Http => SignInTarget.Http,
+                        _ => SignInTarget.Auto,
+                    });
+                    Item("pills", "m", schemes, j =>
+                    {
+                        // MainPage.Entry: a move into the scheme row lands on the scheme that is on.
+                        j.WriteNumber("entry", on);
+                        j.WriteStartArray("pills");
+                        for (var i = 0; i < schemes.Length; i++)
+                        {
+                            j.WriteStartObject();
+                            j.WriteString("label", Label(schemes[i]));
+                            j.WriteBoolean("checked", i == on);
+                            j.WriteEndObject();
+                        }
+                        j.WriteEndArray();
+                    });
+                    Field("s", [SignInTarget.Port], PortBox.PlaceholderText, "port");
+                }
+                if (_nearby.Count > 0)
+                {
+                    Item("header", "l", [], j => j.WriteString("text", "FOUND NEARBY"));
                     for (var i = 0; i < _nearby.Count; i++)
                     {
-                        var row = i == 0 ? NearbyFirst : NearbySecond;
-                        var (name, value) = (_nearbyNames[i].Text, _nearbyAddresses[i].Text);
-                        Item("row", "s", row, j => { j.WriteString("name", name); j.WriteString("value", value); });
+                        var (name, value) = (_nearby[i].Name, _nearby[i].Server.Authority);
+                        Item("row", "s", [i == 0 ? SignInTarget.Nearby0 : SignInTarget.Nearby1],
+                            j => { j.WriteString("name", name); j.WriteString("value", value); });
                     }
                 }
             }
             else
             {
-                host.Title = SignInTitle.Text;
+                Host.Title = SignInTitle;
                 var gap = "";
-                if (SessionNotice.Visibility == Visibility.Visible)
+                if (SessionNotice is { } notice)
                 {
-                    Item("notice", gap, null, j => j.WriteString("text", SessionNoticeText.Text));
+                    Item("notice", gap, [], j => j.WriteString("text", notice));
                     gap = "s";
                 }
-                if (SecurityNotice.Visibility == Visibility.Visible)
+                if (_signInServer is { IsSecure: false } server)
                 {
-                    Item("notice", gap, null, j => { j.WriteString("text", ServerAddressText.Text); j.WriteString("alert", NotEncryptedText.Text); });
+                    Item("notice", gap, [], j => { j.WriteString("text", server.Address); j.WriteString("alert", "Not encrypted"); });
                     gap = "s";
                 }
-                Item("title", gap, null, j => j.WriteString("text", SignInTitle.Text));
+                Item("title", gap, [], j => j.WriteString("text", SignInTitle));
                 Text(SignInInstructions, "secondary", "s");
-                Text(PhoneHint, "quaternary", "s");
-                if (_rustPage == RustPage.Code)
+                if (!PasswordOpen) Text(PhoneHint, "quaternary", "s");
+                if (PasswordOpen)
                 {
-                    // The code page: the buttons L under the copy; the code card beside it stays XAML.
-                    Buttons(SignInActions, "l");
-                    goto done;
+                    Field("l", [SignInTarget.Username], UsernameBox.PlaceholderText);
+                    var revealed = PasswordInput.PasswordRevealMode == PasswordRevealMode.Visible;
+                    Field("s", [SignInTarget.Password, SignInTarget.Reveal], PasswordInput.PlaceholderText, "password", j =>
+                    {
+                        // MainPage.Entry: a move into the row lands on the password, never the button beside it.
+                        j.WriteNumber("entry", 0);
+                        j.WriteStartObject("button");
+                        j.WriteString("icon", revealed ? "eye-off" : "eye");
+                        j.WriteString("name", Label(SignInTarget.Reveal));
+                        j.WriteEndObject();
+                    });
+                    Text(_passwordError, "destructive", "s");
+                    Text(ProviderHint, "quaternary", "s");
                 }
-                Item("field", "l", UsernameBox, j => j.WriteString("name", UsernameBox.PlaceholderText));
-                var revealed = PasswordInput.PasswordRevealMode == PasswordRevealMode.Visible;
-                Item("field", "s", PasswordInput, j =>
-                {
-                    j.WriteString("name", PasswordInput.PlaceholderText);
-                    j.WriteString("width", "password");
-                    // MainPage.Entry: a move into the row lands on the password, never the button beside it.
-                    j.WriteNumber("entry", 0);
-                    j.WriteStartObject("button");
-                    j.WriteString("icon", revealed ? "eye-off" : "eye");
-                    j.WriteString("name", AutomationProperties.GetName(RevealButton));
-                    j.WriteEndObject();
-                });
-                Text(PasswordError, "destructive", "s");
-                Text(ProviderHint, "quaternary", "s");
-                Buttons(SignInActions, "l", SignInButton);
+                Buttons("l", SignInActions, PasswordOpen ? SignInTarget.SignIn : null);
             }
-        done:
             json.WriteEndArray();
-            // Where the XAML copy starts: the same centring (and keyboard scroll) as the XAML page.
-            if (RustColumnTop() is { } top) json.WriteNumber("top", top);
-            if (_rustPage == RustPage.Server)
+            if (_screen == SignInScreen.Server)
             {
                 json.WriteStartObject("card");
-                json.WriteString("title", PhoneTitle.Text);
-                json.WriteString("text", PhoneText.Text);
+                json.WriteString("title", PhoneTitle);
+                json.WriteString("text", PhoneText);
+                json.WriteEndObject();
+            }
+            else if (CodeCardShown)
+            {
+                json.WriteStartObject("code");
+                if (_codeIcon is { } icon) json.WriteString("icon", icon);
+                else
+                {
+                    if (_qrSvg is { } svg) json.WriteString("qr", svg);
+                    if (_qrWaiting) json.WriteBoolean("waiting", true);
+                    if (_qrFallback) json.WriteString("fallback", QrFallback);
+                    json.WriteString("code", _codeText);
+                    json.WriteString("activate", _activateText);
+                }
+                json.WriteString("status", _pairingStatus);
+                if (_pairingBusy) json.WriteBoolean("busy", true);
+                json.WriteNumber("mark", ProfileAccent.Mark);
+                json.WriteString("qr_name", "Scan to sign in on your phone");
                 json.WriteEndObject();
             }
             json.WriteEndObject();
@@ -363,81 +406,93 @@ public sealed partial class MainPage
         _rustFields?.Sync();
     }
 
+    private (int Item, int Index)? RustPlace(SignInTarget target)
+    {
+        for (var k = 0; k < _itemTargets.Count; k++)
+            if (Array.IndexOf(_itemTargets[k], target) is var j and >= 0) return (k, j);
+        return null;
+    }
+
+    private SignInTarget? RustTarget(int item, int index) =>
+        _itemTargets.ElementAtOrDefault(item) is { } targets && index >= 0 && index < targets.Length ? targets[index] : null;
+
+    /// <summary>Whether a control is on the page that shows now.</summary>
+    private bool IsShown(SignInTarget target)
+    {
+        if (_rust is not null) return RustPlace(target) is not null;
+        return _screen switch
+        {
+            SignInScreen.Server => target is SignInTarget.Server or SignInTarget.Connect or SignInTarget.Advanced
+                || _advanced && target is SignInTarget.Auto or SignInTarget.Https or SignInTarget.Http or SignInTarget.Port
+                || target == SignInTarget.Nearby0 && _nearby.Count > 0 || target == SignInTarget.Nearby1 && _nearby.Count > 1,
+            SignInScreen.Password => target is SignInTarget.Username or SignInTarget.Password or SignInTarget.Reveal
+                || Array.IndexOf(SignInActions, target) >= 0,
+            _ => Array.IndexOf(SignInActions, target) >= 0,
+        };
+    }
+
+    /// <summary>Focus on a control of the Rust page: a field through its text box, a button by Rust's focus.</summary>
+    private void FocusTarget(SignInTarget target)
+    {
+        _lastFocus = target;
+        SyncRust();
+        // Not open yet: the first size opens it and focuses this then.
+        if (_rust is not { } rust) return;
+        if (TwinOf(target) is { } twin)
+        {
+            FocusRetry.Until(PageRoot, () => !_active || HttpPrompt.IsOpen || _lastFocus != target || _rust is null
+                || FocusTwin(twin));
+            return;
+        }
+        _rustFields?.Focus(null);
+        if (RustPlace(target) is { } place) rust.FocusSignIn(place.Item, place.Index);
+        FocusRetry.Until(PageRoot, () => !_active || HttpPrompt.IsOpen || LeavePromptHost.IsOpen || _lastFocus != target
+            || _rust is null || (Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused));
+    }
+
     /// <summary>
-    /// The sign-in fields as Rust draws them (ui-pages.md B.2 item 9; SkylineAuthFieldStyle and PillChrome.Field): the
-    /// address (no icon, URL keyboard), Username (`user`), Password (`lock`). Left and Right move the caret only while
-    /// the keyboard is up, as OnAuthPreviewKeyDown left them to the text box; otherwise they move on the page.
+    /// The sign-in fields as Rust draws them (ui-pages.md B.2 item 9; SkylineAuthFieldStyle): the address (no icon, URL
+    /// keyboard), the port (number keyboard), Username (`user`), Password (`lock`). Left and Right move the caret only
+    /// while the keyboard is up; otherwise they move on the page.
     /// </summary>
     private RustTextFields MakeRustFields(RustGridHost host)
     {
         var fields = new RustTextFields(host);
         bool Opens() => !_connecting && !_passwordBusy;
         fields.Add(new RustTextFields.Field { Id = "server", Twin = ServerBox, Scope = "url", Caret = "keyboard", Opens = Opens });
+        fields.Add(new RustTextFields.Field { Id = "port", Twin = PortBox, Scope = "number", Caret = "keyboard", Opens = Opens });
         fields.Add(new RustTextFields.Field { Id = "username", Twin = UsernameBox, Icon = "user", Scope = "name", Caret = "keyboard", Opens = Opens });
         fields.Add(new RustTextFields.Field { Id = "password", Twin = PasswordInput, Icon = "lock", Scope = "password", Caret = "keyboard", Opens = Opens });
         fields.Activating += field =>
         {
             // Focus asked for on a text box (RestoreFocus, an error, Enter from Username): the same field on the Rust page.
-            if (_rust is { } rust && RustPlace(field.Twin) is { } place) rust.FocusSignIn(place.Item, place.Index);
-            _rustFocus = field.Twin;
+            if (TargetOf(field.Twin) is { } target)
+            {
+                _lastFocus = target;
+                if (_rust is { } rust && RustPlace(target) is { } place) rust.FocusSignIn(place.Item, place.Index);
+            }
             fields.Focus(field);
         };
-        // OnAuthPreviewKeyDown's Enter with the keyboard up: Username goes on to Password, Password signs in when it
-        // can, the address connects.
+        // Enter with the keyboard up: Username goes on to Password, Password signs in when it can, the address and the
+        // port connect.
         fields.Submitted += field =>
         {
             if (ReferenceEquals(field.Twin, UsernameBox))
             {
                 _keyboard.Hide();
-                FocusTwin(PasswordInput);
+                FocusTarget(SignInTarget.Password);
             }
             else if (ReferenceEquals(field.Twin, PasswordInput))
             {
-                if (Bale.Core.Auth.AuthInputRules.CanSubmit(UsernameBox.Text, PasswordInput.Password, _passwordBusy))
-                    OnSignInClick(PasswordInput, new RoutedEventArgs());
+                if (AuthInputRules.CanSubmit(UsernameBox.Text, PasswordInput.Password, _passwordBusy)) OnSignInClick();
             }
-            else OnConnectClick(ServerBox, new RoutedEventArgs());
+            else OnConnectClick();
         };
         return fields;
     }
 
-    /// <summary>A text box's focus: the Rust field while Rust draws it, else the text box itself.</summary>
-    private bool FocusTwin(Control twin) => _rustFields?.TryFocus(twin) ?? twin.Focus(FocusState.Programmatic);
-
-    private (int Item, int Index)? RustPlace(Control control)
-    {
-        for (var k = 0; k < _rustItems.Count; k++)
-        {
-            if (ReferenceEquals(_rustItems[k], control)) return (k, 0);
-            if (_rustItems[k] == (object)PasswordInput && control == RevealButton) return (k, 1);
-            if (_rustItems[k] is Panel row and not Grid && control is Button button && Array.IndexOf(Visible(row), button) is var j and >= 0)
-                return (k, j);
-        }
-        return null;
-    }
-
-    private Control? RustControl(int item, int index) =>
-        _rustItems.ElementAtOrDefault(item) switch
-        {
-            PasswordBox when index == 1 => RevealButton,
-            Control control => control,
-            Panel row => Visible(row).ElementAtOrDefault(index),
-            _ => null,
-        };
-
-    /// <summary>
-    /// Focus that lands on an invisible XAML control while the Rust page is open (a restored opener, Connect after an
-    /// error) moves to the same control on the Rust page. Called from the panels' GotFocus.
-    /// </summary>
-    private void RedirectRustFocus()
-    {
-        if (_rust is not { } rust || _rustHost is not { } host) return;
-        if (FocusManager.GetFocusedElement() is not Control control || FieldHost(control) is not null) return;
-        if (RustPlace(control) is not { } place) return;
-        _rustFocus = control;
-        rust.FocusSignIn(place.Item, place.Index);
-        host.Focus(FocusState.Programmatic);
-    }
+    /// <summary>A text box's focus: its Rust field while the Rust page is open.</summary>
+    private bool FocusTwin(Control twin) => _rustFields?.TryFocus(twin) ?? false;
 
     /// <summary>
     /// The host has focus and Rust's focus is on a field (the page opened there, or focus came back to the host):
@@ -445,36 +500,9 @@ public sealed partial class MainPage
     /// </summary>
     private void ActivateRustFocus()
     {
-        if (_rust is null || _rustFields is not { Active: null } fields || _rustHost is not { } host
-            || host.FocusState == FocusState.Unfocused || _rustFocus is not { } control || FieldHost(control) is null) return;
-        fields.Focus(fields.Find(control));
-    }
-
-    /// <summary>RestoreFocus's way while the Rust page is open: the first text box, as on the XAML page.</summary>
-    private bool FocusRust()
-    {
-        SyncRust();
-        // The code page keeps FocusActions: its primary button's focus is moved onto the Rust page (RedirectRustFocus).
-        if (_rust is not { } rust || _rustPage == RustPage.Code) return false;
-        var (field, panel) = _rustPage == RustPage.Server ? ((Control)ServerBox, (FrameworkElement)ServerPanel) : (UsernameBox, CodePanel);
-        if (RustPlace(field) is { } place) rust.FocusSignIn(place.Item, place.Index);
-        _rustFocus = field;
-        ActivateRustFocus();
-        FocusRetry.Until(panel, () => !_active || HttpPrompt.IsOpen || panel.Visibility != Visibility.Visible
-            || FocusTwin(field));
-        return true;
-    }
-
-    /// <summary>OnAuthPreviewKeyDown's first step: arrows in a text box move on the Rust page.</summary>
-    private bool RustFieldKey(KeyRoutedEventArgs args)
-    {
-        if (_rust is not { } rust || _keyboard.IsVisible || FocusManager.GetFocusedElement() is not Control field
-            || FieldHost(field) is null) return false;
-        if (SettingsInput.VerticalStep(args.Key) == 0 && SettingsInput.HorizontalStep(args.Key) == 0) return false;
-        args.Handled = true;
-        if (rust.Key(args.OriginalKey, down: true, args.KeyStatus.WasKeyDown) == RustUi.KeyReply.LeaveUp)
-            BackBar.FocusFrom(field);
-        return true;
+        if (_rust is null || _rustFields is not { Active: null } fields || Host.FocusState == FocusState.Unfocused
+            || TwinOf(_lastFocus) is not { } twin) return;
+        fields.Focus(fields.Find(twin));
     }
 
     private void OnRustKey(object sender, KeyRoutedEventArgs e)
@@ -485,7 +513,7 @@ public sealed partial class MainPage
                 e.Handled = true;
                 break;
             case RustUi.KeyReply.LeaveUp:
-                BackBar.FocusFrom(_rustHost!);
+                BackBar.FocusFrom(Host);
                 e.Handled = true;
                 break;
             // LeaveBack: the page's own Back (OnBack) takes the key.
@@ -495,83 +523,65 @@ public sealed partial class MainPage
     private void OnRustEvent(RustUi.SignInEventKind kind, int first, int second, string text)
     {
         if (!_active || _rust is null) return;
-        var control = RustControl(first, second);
+        var target = RustTarget(first, second);
         switch (kind)
         {
             case RustUi.SignInEventKind.Field:
-                if (FieldHost(_rustItems.ElementAtOrDefault(first)) is not { } fieldHost) return;
+                if (RustTarget(first, 0) is not { } fieldTarget || TwinOf(fieldTarget) is not { } twin) return;
                 using (var place = JsonDocument.Parse(text))
                 {
                     var r = place.RootElement.EnumerateArray().Select(v => v.GetDouble()).ToArray();
-                    _rustFieldPlaces[fieldHost] = new Windows.Foundation.Rect(r[0], r[1], r[2], r[3]);
+                    // The twin sits on the field's place, so the keyboard and RustTextFields find it there.
+                    Canvas.SetLeft(twin, r[0]);
+                    Canvas.SetTop(twin, r[1]);
+                    twin.Width = r[2];
+                    twin.Height = r[3];
                 }
-                PlaceRustFields();
                 break;
             case RustUi.SignInEventKind.Focus:
-                _rustFocus = control;
-                if (FieldHost(control) is not null)
+                if (target is not { } focused) return;
+                _lastFocus = focused;
+                var free = !HttpPrompt.IsOpen && !LeavePromptHost.IsOpen;
+                if (TwinOf(focused) is { } field)
                 {
                     // Rust's focus reached a field: typing goes there; the host keeps focus.
-                    if (_rustHost is { FocusState: FocusState.Unfocused } focusHost && !HttpPrompt.IsOpen && !LeavePromptHost.IsOpen)
-                        focusHost.Focus(FocusState.Programmatic);
-                    _rustFields?.Focus(_rustFields.Find(control!));
+                    if (Host.FocusState == FocusState.Unfocused && free) Host.Focus(FocusState.Programmatic);
+                    _rustFields?.Focus(_rustFields.Find(field));
                 }
                 else
                 {
                     _rustFields?.Focus(null);
-                    if (_rustHost is { FocusState: FocusState.Unfocused } host && !HttpPrompt.IsOpen && !LeavePromptHost.IsOpen)
-                        host.Focus(FocusState.Programmatic);
-                    _rustHost?.FocusChanged(-1, text);
+                    if (Host.FocusState == FocusState.Unfocused && free) Host.Focus(FocusState.Programmatic);
+                    Host.FocusChanged(-1, text);
                 }
                 break;
             case RustUi.SignInEventKind.Chosen:
-                if (HttpPrompt.IsOpen || LeavePromptHost.IsOpen || control is null) return;
-                _rustFocus = control;
-                if (FieldHost(control) is not null && control is not null)
+                if (HttpPrompt.IsOpen || LeavePromptHost.IsOpen || target is not { } chosen) return;
+                _lastFocus = chosen;
+                if (TwinOf(chosen) is { } box)
                 {
                     // Select reaches the page only when the field can't open the keyboard (connecting, busy).
-                    FocusTwin(control);
+                    FocusTwin(box);
                     if (!_connecting && !_passwordBusy) _rustFields?.ShowKeyboard();
+                    break;
                 }
-                else if (control is Button button && button.IsEnabled)
+                switch (chosen)
                 {
-                    // The button's own Click, as a press on the XAML page would raise it.
-                    new ButtonAutomationPeer(button).Invoke();
-                    SyncRust();
+                    case SignInTarget.Connect: OnConnectClick(); break;
+                    case SignInTarget.Advanced: OnAdvancedClick(); break;
+                    case SignInTarget.Auto: OnSchemeClick(ServerSetupScheme.Auto); break;
+                    case SignInTarget.Https: OnSchemeClick(ServerSetupScheme.Https); break;
+                    case SignInTarget.Http: OnSchemeClick(ServerSetupScheme.Http); break;
+                    case SignInTarget.Nearby0: OnNearbyClick(0); break;
+                    case SignInTarget.Nearby1: OnNearbyClick(1); break;
+                    case SignInTarget.Reveal: OnRevealClick(); break;
+                    case SignInTarget.NewCode: OnNewCodeClick(); break;
+                    case SignInTarget.PasswordButton: OnPasswordClick(); break;
+                    case SignInTarget.SignIn: OnSignInClick(); break;
+                    case SignInTarget.ChangeServer: OnChangeServerClick(); break;
                 }
+                SyncRust();
                 break;
         }
-    }
-
-    private double? _rustTop;
-
-    /// <summary>The XAML copy's first line, in the host's units (null before layout).</summary>
-    private double? RustColumnTop()
-    {
-        var copy = _rustPage == RustPage.Server ? ServerCopy : CodeCopy;
-        if (_rustHost is null || copy.ActualHeight <= 0) return null;
-        // The title's own top: the XAML column keeps space above it that the Rust items don't carry.
-        TextBlock title = _rustPage == RustPage.Server ? ServerTitle : SignInTitle;
-        _rustTop = Math.Round(title.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0)).Y, 2);
-        return _rustTop;
-    }
-
-    /// <summary>Moves each text box from its XAML place onto the place the Rust page left for it.</summary>
-    private void PlaceRustFields()
-    {
-        if (_rust is null || _rustHost is null) return;
-        // The XAML copy moved (laid out again, scrolled with the keyboard): the Rust column follows it.
-        var before = _rustTop;
-        if (RustColumnTop() is { } now && (before is null || Math.Abs(now - before.Value) > 0.5)) SendRust();
-        foreach (var (host, place) in _rustFieldPlaces)
-        {
-            if (host.ActualWidth <= 0 || !_rustFieldShifts.TryGetValue(host, out var shift)) continue;
-            var at = host.TransformToVisual(_rustHost).TransformPoint(new Windows.Foundation.Point(0, 0));
-            double x = place.X - (at.X - shift.X), y = place.Y - (at.Y - shift.Y);
-            if (Math.Abs(x - shift.X) > 0.5) shift.X = x;
-            if (Math.Abs(y - shift.Y) > 0.5) shift.Y = y;
-        }
-        // The fields are drawn where their twins now are.
-        _rustFields?.Sync();
     }
 }
