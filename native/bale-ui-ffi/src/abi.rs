@@ -58,9 +58,9 @@ use ui::win::landing::{
 };
 use ui::win::overlay::{Fill as OverlayFill, Piece as OverlayPiece};
 use ui::win::player::{
-    self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent,
-    Menu as PlayerMenu, MenuRow as PlayerMenuRow, PlayerView, Progress as PlayerProgress, Shelf,
-    ShelfContent, ShelfInfo, ShelfPill, ShelfPills, ShelfStats, ShelfTile,
+    self, Button as PlayerButton, Content as PlayerContent, Event as PlayerEvent, PlayerView,
+    Progress as PlayerProgress, Shelf, ShelfContent, ShelfInfo, ShelfPill, ShelfPills, ShelfStats,
+    ShelfTile,
 };
 use ui::win::profiles::{
     self, Button as ProfileButton, Content as ProfilesContent, Event as ProfilesEvent,
@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 55;
+const ABI_VERSION: u32 = 56;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -2309,10 +2309,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         }));
     }
     if open.kind == Kind::Player {
-        let (menu, options, at, name, visible, still_loaded, memory, gpu) =
+        let (options, at, name, visible, still_loaded, memory, gpu) =
             player::with("stats", |view| {
                 Ok((
-                view.menu_open(),
                 view.shelf_stats().map(|shelf| {
                     json!({
                         "tab": shelf.tab,
@@ -2334,7 +2333,6 @@ fn page_stats(open: &Open) -> Option<Value> {
             "kind": "player",
             "visible": visible,
             "up_next_still_loaded": still_loaded,
-            "menu_open": menu,
             "options_open": options.is_some(),
             "options": options,
             "focus_button": match at { PlayerAt::Bar => None, PlayerAt::Button(i) => Some(i) },
@@ -3928,8 +3926,8 @@ mod pictures_tests {
 
 /// Opens the player controls (ABI 19) in `container`, hidden until `bale_ui_player_show`. `events(kind, first, second,
 /// text, length)` on the UI thread: 1 chosen (`first` a button, or -1 the timeline bar); 3 focus (as 1, `text` its name);
-/// 4 the scrub preview moves (`first` 1 forward, 0 back); ABI 20: 5 a track menu row chosen (`first` the row); 6 focus
-/// on a menu row (`first` the row, `text` its title).
+/// 4 the scrub preview moves (`first` 1 forward, 0 back). (ABI 20-55 also sent 5 and 6 for the player's own track menu;
+/// since ABI 56 the host opens those menus in the shared panel.)
 ///
 /// # Safety
 /// As `bale_ui_open`; `events` stays callable until the page is closed.
@@ -3990,8 +3988,6 @@ fn deliver_player(handle: u64, events: Events, event: PlayerEvent) {
         PlayerEvent::Chosen(at) => (1, player_place(at), String::new()),
         PlayerEvent::Focus(at, name) => (3, player_place(at), name),
         PlayerEvent::Nudge(forward) => (4, i32::from(forward), String::new()),
-        PlayerEvent::MenuChosen(row) => (5, i32::try_from(row).unwrap_or(i32::MAX), String::new()),
-        PlayerEvent::MenuFocus(row, name) => (6, i32::try_from(row).unwrap_or(i32::MAX), name),
     };
     events(kind, first, -1, text.as_ptr(), text.len());
 }
@@ -4101,52 +4097,35 @@ pub unsafe extern "C" fn bale_ui_player_progress(
     on_player(handle, "progress", |view| view.progress(progress))
 }
 
-/// Opens a track menu (UTF-8 JSON `{"label", "opener": button, "rows": [{"title", "detail", "selected", "enabled"}]}`), or
-/// closes it (`json_length` 0); focus returns to its button.
+/// Button `index`'s rect as drawn (left, top, width, height), each a fraction of the page width (ABI 56): the host hangs
+/// the Audio and Subtitles menus from it in the shared menu panel (ui-components §B.3 item 3). S_FALSE without writing
+/// while the controls are hidden or for a button not drawn.
 ///
 /// # Safety
-/// `json` points to `json_length` bytes.
+/// `rect` points to four writable floats.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_player_menu(
+pub unsafe extern "C" fn bale_ui_player_button_rect(
     handle: u64,
-    json: *const u8,
-    json_length: usize,
+    index: u32,
+    rect: *mut f32,
 ) -> i32 {
-    if json_length == 0 {
-        return on_player(handle, "menu", PlayerView::hide_menu);
-    }
-    // SAFETY: the caller's promise.
-    let Some(json) = (unsafe { text(json, json_length) }) else {
+    if rect.is_null() {
         return E_POINTER;
+    }
+    let mut found = None;
+    let result = on_player(handle, "button rect", |view| {
+        found = view.button_rect(index as usize);
+        Ok(())
+    });
+    if result != OK {
+        return result;
+    }
+    let Some(found) = found else {
+        return S_FALSE;
     };
-    let Some(menu) = parse_player_menu(json) else {
-        return E_INVALIDARG;
-    };
-    on_player(handle, "menu", |view| view.show_menu(menu))
-}
-
-fn parse_player_menu(json: &str) -> Option<PlayerMenu> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    let string = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
-    let flag = |v: &Value, key: &str, default: bool| {
-        v.get(key).and_then(Value::as_bool).unwrap_or(default)
-    };
-    let rows = value
-        .get("rows")?
-        .as_array()?
-        .iter()
-        .map(|r| PlayerMenuRow {
-            title: string(r, "title"),
-            detail: string(r, "detail"),
-            selected: flag(r, "selected", false),
-            enabled: flag(r, "enabled", true),
-        })
-        .collect();
-    Some(PlayerMenu {
-        label: string(&value, "label"),
-        rows,
-        opener: usize::try_from(value.get("opener")?.as_u64()?).ok()?,
-    })
+    // SAFETY: `rect` has space for four floats, as the caller promises.
+    unsafe { std::ptr::copy_nonoverlapping(found.as_ptr(), rect, found.len()) };
+    OK
 }
 
 /// The player's overlay parts (UTF-8 JSON `{"parts": [skip, buffering, up_next]}`, each a list of pieces in epx from
@@ -4502,14 +4481,6 @@ mod player_tests {
         assert_eq!(content.buttons[1].value, "English");
         assert_eq!(content.chapters, [0.25]);
         assert!(parse_player("{}").is_none());
-        let menu = parse_player_menu(
-            r#"{"label":"AUDIO","opener":3,"rows":[{"title":"English","selected":true},{"title":"x","enabled":false}]}"#,
-        )
-        .unwrap();
-        assert_eq!(menu.opener, 3);
-        assert!(menu.rows[0].selected && menu.rows[0].enabled);
-        assert!(!menu.rows[1].enabled);
-        assert!(parse_player_menu(r#"{"rows":[]}"#).is_none());
     }
 }
 

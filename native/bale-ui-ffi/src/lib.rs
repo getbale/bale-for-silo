@@ -42,6 +42,9 @@
 //! and `bale_ui_bar_toast_room`, where the toast goes in the Rust top bar.
 //! ABI 50 adds the Detail action `"coming-soon"` (ui-pages B.1, decisions #41): the white, labelled pill in Play's
 //! place with no icon, progress or time left; it takes focus and Select does nothing.
+//! ABI 56: `bale_ui_player_menu` and the player's menu events (5, 6) are gone; the host opens Audio and Subtitles in
+//! the shared menu panel (`panel_abi.rs`, ui-components §B.3 item 3), hung from `bale_ui_player_button_rect`. The
+//! player's stats no longer carry `menu_open`.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!

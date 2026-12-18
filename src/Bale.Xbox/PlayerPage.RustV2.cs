@@ -22,8 +22,8 @@ public sealed partial class PlayerPage
     private ContainerVisual? _rustControlsContainer;
     private RustUi? _rustControls;
     private string? _rustControlsSent;
-    // The track menu Rust draws (TrackMenu stays closed), with the options its rows stand for.
-    private IReadOnlyList<Bale.Core.Detail.PlaybackSelectorOption>? _rustTrackMenu;
+    // The Audio or Subtitles menu: the shared §B.3 menu panel drawn in Rust, hung from its button.
+    private OverlayMenuPanel? _trackMenu;
 
     private static float RustPixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -145,7 +145,13 @@ public sealed partial class PlayerPage
     /// <summary>Hide the controls without hiding any independent overlay.</summary>
     private void RustControlsHidden()
     {
-        _rustTrackMenu = null;
+        // A track menu goes with the controls it hangs from (the caller places focus).
+        if (TrackMenuOpen)
+        {
+            _trackMenu!.Hide();
+            _trackMenuKind = null;
+            _trackMenuOpener = null;
+        }
         _rustControls?.ShowPlayer(false);
         if (_rustControlsHost is not null)
         {
@@ -155,47 +161,66 @@ public sealed partial class PlayerPage
         }
     }
 
-    /// <summary>OpenTrackMenu's way while the Rust controls are up: the list is drawn by Rust, over them.</summary>
-    private bool ShowRustTrackMenu(string label, IReadOnlyList<Bale.Core.Detail.PlaybackSelectorOption> options, string opener)
+    /// <summary>
+    /// OpenTrackMenu's way while the Rust controls are up: the shared menu panel (ui-components §B.3 item 3, the same
+    /// <see cref="OverlayMenuPanel"/> as every other menu), 128u wide, right edge on the content edge, bottom level with
+    /// the opener's bottom (<see cref="Bale.Core.Layout.OverlayMenuLayout.ForDetail"/>), capped at the safe top. False
+    /// (nothing open) when the controls aren't drawn or the panel's drawing layer can't open; no XAML copy stands in.
+    /// </summary>
+    private bool ShowRustTrackMenu(string label, IReadOnlyList<PlaybackSelectorOption> options, string opener)
     {
         if (_rustControls is not { } rust || _rustControlsHost is not { Visibility: Visibility.Visible } host) return false;
         var index = Array.FindIndex(RustRow, b => b.Glyph == opener);
-        if (index < 0) return false;
-        using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream))
+        if (rust.PlayerButtonRect(index) is not { } button || EnsureTrackMenu() is not { } menu) return false;
+        var rows = new OverlayMenuRow[options.Count];
+        for (var i = 0; i < options.Count; i++)
         {
-            json.WriteStartObject();
-            json.WriteString("label", label.ToUpperInvariant());
-            json.WriteNumber("opener", index);
-            json.WriteStartArray("rows");
-            foreach (var option in options)
-            {
-                json.WriteStartObject();
-                json.WriteString("title", option.Title);
-                json.WriteString("detail", option.Detail);
-                json.WriteBoolean("selected", option.IsSelected);
-                json.WriteBoolean("enabled", option.IsEnabled);
-                json.WriteEndObject();
-            }
-            json.WriteEndArray();
-            json.WriteEndObject();
+            var option = options[i];
+            rows[i] = new OverlayMenuRow(option.Title, () => OnTrackChosen(option),
+                Value: string.IsNullOrWhiteSpace(option.Detail) ? null : option.Detail,
+                Selected: option.IsSelected, Enabled: option.IsEnabled);
         }
-        _rustTrackMenu = options;
-        rust.PlayerMenu(Encoding.UTF8.GetString(stream.ToArray()));
-        host.Focus(FocusState.Keyboard);
-        return true;
+        // Focus opens on the selected enabled row, else the first enabled one (the panel skips a disabled initial row).
+        var initial = Math.Max(0, options.ToList().FindIndex(option => option.IsSelected && option.IsEnabled));
+        // The button's rect as drawn, in the controls host's pixels, then in the menu's own coordinates.
+        menu.Show(label, rows, () =>
+        {
+            var width = host.ActualWidth;
+            return host.TransformToVisual(menu).TransformBounds(
+                new Windows.Foundation.Rect(button.X * width, button.Y * width, button.Width * width, button.Height * width));
+        }, initialRow: initial);
+        if (menu.RustShown) return true;
+        // ST-6a/ST-6b: the panel's drawing layer didn't open. Nothing stands in for it; the caller toasts.
+        menu.Hide();
+        return false;
+    }
+
+    private OverlayMenuPanel? EnsureTrackMenu()
+    {
+        if (_trackMenu is not null) return _trackMenu;
+        if (Content is not Grid root) return null;
+        var menu = new OverlayMenuPanel { UseRust = true, Visibility = Visibility.Collapsed };
+        // The panel's Back (and an outside tap): close, focus back on the opener.
+        menu.Dismissed += () =>
+        {
+            if (TrackMenuOpen) CloseTrackMenu();
+        };
+        // Over the controls host (added to the same grid before any menu can open).
+        root.Children.Add(menu);
+        _trackMenu = menu;
+        return menu;
     }
 
     private void HideRustTrackMenu()
     {
-        if (_rustTrackMenu is null) return;
-        _rustTrackMenu = null;
-        _rustControls?.PlayerMenu(null);
+        if (_trackMenu is not { IsOpen: true } menu) return;
+        // Focus goes to the controls host before the panel's host collapses (FocusControl then puts it on the opener).
+        menu.Hide(_controls.Visible ? _rustControlsHost : null);
     }
 
     private void CloseRustPlayer()
     {
-        _rustTrackMenu = null;
+        _trackMenu?.Hide();
         StopRustOptions();
         if (_rustControlsHost is null) return;
         ElementCompositionPreview.SetElementChildVisual(_rustControlsHost, null);
@@ -301,12 +326,6 @@ public sealed partial class PlayerPage
                     _scrub.Nudge(_skipTarget ?? SourcePosition(attempt), _duration, first == 1);
                     UpdateControls(force: true);
                 }
-                break;
-            case RustUi.PlayerEventKind.MenuFocus:
-                _rustControlsHost?.FocusChanged(-1, text);
-                break;
-            case RustUi.PlayerEventKind.MenuChosen:
-                if (_rustTrackMenu is { } options && first >= 0 && first < options.Count) OnTrackChosen(options[first]);
                 break;
             case RustUi.PlayerEventKind.Chosen:
                 if (first < 0) OnScrubberClick(this, new RoutedEventArgs());
