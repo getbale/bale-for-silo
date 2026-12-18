@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `6e1a13ceb69a` | 2026-12-17 |
-| silo-apple | `9246929664e1` | 2026-12-17 |
-| silo-server | `c7bd80b27d71` | 2026-12-17 |
-| silo-roku | `cce958a9f102` | 2026-12-17 |
+| silo-android | `974c4b4771e0` | 2026-12-18 |
+| silo-apple | `85acefc6e43c` | 2026-12-18 |
+| silo-server | `c010f9d0b48c` | 2026-12-18 |
+| silo-roku | `c508bc9aff87` | 2026-12-18 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -398,7 +398,119 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   while a request is in flight). Android `759a22c04`, Apple `600d45a3`, Roku `d30fd8d`, server `4511242a6`. Bale's
   season rail lists only the server's episodes (`DetailFeed`); needs the contract bump.
 
+- **Library Recommended card actions (2026-12-18):** a library's Recommended rows offer Home's card menu: Play/Resume
+  on Continue Watching, Remove from Continue Watching / Next Up on progress rows (a video episode dismissal removes
+  the show from every progress row), watched, favourite, watchlist; the rows are read again after a watched change,
+  a confirmed dismissal and each return to the tab from playback or Detail (Android `8310b9425`). Bale's
+  `CardMenu.ForCard` offers Play and Remove only on Home (`RustLandingPage.Menu.cs`).
+
+- **Detail Resume per edition (2026-12-18):** Resume and its progress fill apply only when the selected version is in
+  the saved point's edition (last played file's edition, else `last_edition_key`; no clue keeps it); another part of a
+  multi-part title never shares it; otherwise Play from 0 (Android `5ce69b33a`). Bale's `DetailFeed` uses
+  `PlayLabel.ResumePosition` from position and duration only.
+
+- **Server setup, Jellyfin compatibility address (2026-12-18):** a 404 problem+json `jellyfin_compat_endpoint` on
+  `/api/v2/system/info` (server `e95214f83`), else on a 404 an unauthenticated `/Branding/Configuration` whose login
+  disclaimer names Silo's Jellyfin-compatible support, shows "This address is for Jellyfin-compatible apps. Use your
+  main Silo server address instead." and never Update required; transient or 401/403 branding reads are inconclusive
+  (Android `765358ac2`, Apple `904d45cd`, Roku `6d469df`). Bale's `ServerSetupProbe.ClassifyContract` reads every
+  plain 404 as `UpdateRequired`.
+
+- **Next episode Off (2026-12-18):** Android TV now offers it (`e18c119fa`: Auto-play / Ask / Off, Off only when the
+  server knows `playback.next_up_enabled`; with Off an episode plays to the end and the player closes, shuffle still
+  advances), as do tvOS (`aa238dcf`) and Roku (`5e7f86c`). The held Show Next Up Off item's condition is met.
+
+- **Advisory age on Detail (2026-12-18):** with `catalog.show_advisory_age` on (profile, default off), the Detail hero
+  shows the advisory-age chip beside the rating (tvOS `TVDetailHero`, now Android TV `e18c119fa`), with the toggle in
+  Appearance settings. Bale shows `advisory_age` only as a card badge and has no toggle.
+
+- **Show Audiobooks on by default (2026-12-18):** settings revision 37 makes `nav.show_audiobooks` default true
+  (server `dc70f2a05`, Android `e18c119fa`); navigation still hides it with no audiobook library. Bale's
+  `ShowAudiobooksSetting.Default` is false; Bale has no audiobook player yet, so decide whether to follow now.
+
 ## Reviews
+
+### 2026-12-18
+
+Six act items. Android TV's library Recommended rows get Home's card menu (Play/Resume on Continue Watching, Remove
+from Continue Watching / Next Up on progress rows). Detail resumes only the edition the saved point belongs to. Server
+setup explains an address that is Silo's Jellyfin compatibility API instead of asking for a server update (all four
+clients and the server). Android TV now offers Next episode Off (`playback.next_up_enabled`), which was held for it.
+Android TV shows the advisory-age chip on Detail as tvOS does. Show Audiobooks is on by default (settings revision 37).
+Held: tvOS's missing and upcoming seasons in the season picker (needs the server's unavailable-seasons route, not on
+server main yet). The Settings redesigns ("Theatre Glass") on all three TV apps and Roku's player menus are
+look-only for Bale, so the spec decides.
+
+#### silo-android (`6e1a13ceb69a..974c4b4771e0`, 16 commits, 4 act, 1 later, 1 consider, 10 none)
+
+- `8310b9425` act: a library's Recommended rows offer Home's card actions: Play/Resume on Continue Watching, Remove
+  from Continue Watching / Next Up on progress rows (a video episode dismissal removes the show from every progress
+  row), watched, favourite and watchlist; the rows are read again after a watched change or a confirmed dismissal and
+  on each return to the tab from playback or Detail. Bale's `CardMenu.ForCard` gives Play and Remove only when
+  `home` is true (`RustLandingPage.Menu.cs` passes `_feed == Feed.Home`). See Open items.
+- `5ce69b33a` act: Detail's Resume (and its progress fill) applies only when the selected version is in the edition
+  the saved point belongs to (the last played file's edition, else `user_data.last_edition_key`; with no clue it
+  stays); a file of another part of a multi-part title never shares the point; otherwise Play starts at 0. A rewatch
+  with the played flag set still resumes. Bale's `DetailFeed` takes `PlayLabel.ResumePosition` from position and
+  duration alone. See Open items.
+- `765358ac2` act: server setup recognises Silo's Jellyfin compatibility listener: a 404
+  `application/problem+json` with code `jellyfin_compat_endpoint` on `GET /api/v2/system/info` (server `e95214f83`),
+  else on a 404 an unauthenticated `GET /Branding/Configuration` whose login disclaimer contains "Silo provides
+  Jellyfin-compatible app support" (older servers, proxies; 401/403/408/429/5xx/timeouts are inconclusive, never
+  Update required). The message: "This address is for Jellyfin-compatible apps. Use your main Silo server address
+  instead." Bale's `ServerSetupProbe.ClassifyContract` reads any plain 404 as `UpdateRequired`. See Open items.
+- `e18c119fa` act: the TV app's Settings redesign carries three behaviour changes. (1) A "Next episode" picker
+  (Auto-play / Ask / Off; Off only when the server knows `playback.next_up_enabled`): with Off a regular episode plays
+  to the end with no Next Up or auto-advance and the player closes at the end; shuffle still advances. This is the
+  held Show Next Up Off item (tvOS `aa238dcf`), now on Android TV. (2) Detail's hero shows the advisory-age chip
+  beside the rating when `catalog.show_advisory_age` is on (profile, default off), as tvOS's `TVDetailHero` already
+  does; Bale shows `advisory_age` only as a card badge. (3) Show Audiobooks defaults to on (server `dc70f2a05`);
+  Bale's `ShowAudiobooksSetting.Default` is false. Look (Theatre Glass rows and tokens) is consider; per-library
+  Recommended row editing goes with the held Home row editor. See Open items.
+- `3a9f71b39` later (held): the TV Cast receiver keeps its standby cover and focus until the player registers and
+  sends state at first frame, launches fenced to the latest handoff and the accepting account and profile. Joins the
+  held Silo Control receiver item.
+- `550368a13` consider: Detail's synopsis takes D-pad focus only when its text is cut off; the reader sizes to the
+  text. Bale's spec (PM-Movie-1/2) makes it focusable whenever it has text; the spec's call.
+- None for Bale: a failed title logo falls back to the text title (`89c3a90be`; Bale already keeps the text title,
+  `Artwork.cs`), phone and cast-sender changes (`4c9607caa`, `9a7e10399`, `84710279d`, `bb86ceeb1`, `47fea593f`,
+  `022f3ed65`, `6b7bf8fb2` (Not interested on phone only; the held item waits for Android TV), `2ca6321d4`), docs
+  (`974c4b477`).
+
+#### silo-apple (`9246929664e1..85acefc6e43c`, 7 commits, 1 act, 1 later, 1 consider, 4 none)
+
+- `904d45cd` act: the same Jellyfin compatibility setup message on iOS and tvOS. See Open items.
+- `bfa6f760` later (held): the season picker lists seasons no library has a file for, in season order: missing ones
+  outlined, upcoming ones dashed with their premiere date, runs of two or more missing seasons folded into one entry;
+  picking one shows its episodes as gap cards without Play; the tvOS episode rail marks where it skips missing
+  seasons; re-read on a new local day. Reads `GET /api/v2/catalog/items/{series}/unavailable-seasons` when the
+  unavailable-episodes capability reports `unavailable_seasons`; that route is not on server main yet.
+- `cb9996e4` consider: Theatre Glass Settings on tvOS (look); title-art scope grouped, device download limits.
+- None for Bale: iPhone loading posters (`50e24e7a`), CarPlay (`6be80825`, `75df573b`), docs (`85acefc6`).
+
+#### silo-server (`c7bd80b27d71..c010f9d0b48c`, 12 commits, 2 act, 10 none)
+
+- `e95214f83` act: unmatched `/api/v2` paths on the Jellyfin compatibility listener answer 404 problem+json
+  `jellyfin_compat_endpoint` (`Cache-Control: no-store`). The server side of the setup act item.
+- `dc70f2a05` act: settings manifest revision 37: `nav.show_audiobooks` defaults to true (Audiobooks left
+  Experimental; navigation still hides it with no audiobook library), shorter descriptions, an Audiobooks onboarding
+  card. Goes with Android `e18c119fa`.
+- None for Bale: an Auto start over Direct no longer capped by one playback sample (`35d3599c7`) and a recovery onto
+  the direct path keeping its recipe (`19284053d`), Direct-only subtitle and font fetches (docs, `5d38fb430`) and
+  `playback.connection_path` listed for tvOS (revision 36, `811b87e53`): Bale has no direct path; catalog query
+  plans (`0b6a8a0ff`, `3f7750c22`; server-side, Bale benefits as is), web (`569a261a0`, `4e54a4172`), CI and docs
+  (`bdd7783cd`, `c010f9d0b`).
+
+#### silo-roku (`cce958a9f102..c508bc9aff87`, 5 commits, 2 act, 1 consider, 2 none)
+
+- `6d469df` act: the same Jellyfin compatibility setup message. See Open items.
+- `5e7f86c` act: Next episode Off (`next_up_enabled`) in Roku's settings and player, with the Theatre Glass look
+  (consider). Goes with the Android TV item.
+- `1cffa0d` consider: Audio, Subtitles and Playback beside the timeline, after tvOS `c4c744f9` (Info under Down,
+  chapter cards cut from seek-preview sheets within a memory budget, a menu drops a pending seek). Bale already has
+  Audio, Subtitles and Options on its row.
+- None for Bale: title art kept local unless sharing is on, readability (`dfa13b0`; Bale has no title art row yet,
+  Settings parity), docs (`c508bc9`).
 
 ### 2026-12-17
 
