@@ -77,6 +77,11 @@ pub fn loading_mark(size: f32, line: f32, unit: f32) -> MarkShape {
     }
 }
 
+/// How far in from each side of the mark its bands are clipped: the outline's width.
+pub fn mark_inset(line: f32) -> f32 {
+    line.max(0.0)
+}
+
 /// When band `i` starts and is full, as fractions of the loop.
 pub fn mark_band_keys(i: usize) -> (f32, f32) {
     let start = i as f32 * MARK_STAGGER_MS / MARK_MS as f32;
@@ -381,6 +386,12 @@ mod tests {
         // The last band ends a space above the outline's inner edge.
         let last = mark.bands[2];
         assert!((80.0 - 4.0 - (last[1] + last[3]) - space).abs() < 1e-3);
+        // Every band lies inside the outline, so the clip to the square less the outline cuts none of it.
+        let inset = mark_inset(4.0);
+        for b in mark.bands {
+            assert!(b[0] >= inset && b[1] >= inset);
+            assert!(b[0] + b[2] <= 80.0 - inset + 1e-4 && b[1] + b[3] <= 80.0 - inset + 1e-4);
+        }
         // A small mark keeps its bands half a unit high.
         assert_eq!(loading_mark(3.0, 0.5, 4.0).bands[0][3], 2.0);
         // Each band starts 180 ms after the one above it and is full 45 % of the loop later, before the fade.
