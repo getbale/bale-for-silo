@@ -71,10 +71,10 @@ use ui::win::settings::{
     Row as SettingsRow, SettingsView,
 };
 use ui::win::signin::{
-    self, Button as SignInButton, Card as SignInCard, Content as SignInContent,
+    self, Button as SignInButton, Card as SignInCard, Code as SignInCode, Content as SignInContent,
     Event as SignInEvent, Gap as SignInGap, Ink as SignInInk, Item as SignInItem,
-    Placed as SignInPlaced, Round as SignInRound, Side as SignInSide, SignInView,
-    Width as SignInWidth,
+    Pill as SignInPill, Placed as SignInPlaced, Round as SignInRound, Side as SignInSide,
+    SignInView, Width as SignInWidth,
 };
 use ui::win::{UiThread, ms_since_process_start};
 #[cfg(feature = "debug-probes")]
@@ -3488,6 +3488,16 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
                     })
                     .collect(),
             ),
+            "pills" => SignInItem::Pills(
+                v.get("pills")?
+                    .as_array()?
+                    .iter()
+                    .map(|p| SignInPill {
+                        label: string(p, "label"),
+                        checked: p.get("checked").and_then(Value::as_bool).unwrap_or(false),
+                    })
+                    .collect(),
+            ),
             "header" => SignInItem::Header(string(v, "text")),
             "row" => SignInItem::Row {
                 name: string(v, "name"),
@@ -3515,6 +3525,30 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
             title: string(c, "title"),
             text: string(c, "text"),
         });
+    let code = value.get("code").filter(|c| c.is_object()).map(|c| {
+        let flag = |key: &str| c.get(key).and_then(Value::as_bool).unwrap_or(false);
+        let text = |key: &str| c.get(key).and_then(Value::as_str).map(str::to_owned);
+        SignInCode {
+            qr: text("qr").filter(|q| !q.is_empty()),
+            waiting: flag("waiting"),
+            fallback: text("fallback").filter(|f| !f.is_empty()),
+            code: string(c, "code"),
+            activate: string(c, "activate"),
+            icon: match c.get("icon").and_then(Value::as_str) {
+                Some("check") => Some(Icon::Check),
+                Some("info") => Some(Icon::Info),
+                _ => None,
+            },
+            status: string(c, "status"),
+            busy: flag("busy"),
+            mark: c
+                .get("mark")
+                .and_then(Value::as_u64)
+                .and_then(|m| u32::try_from(m).ok())
+                .unwrap_or(0xFFFF_FFFF),
+            qr_name: string(c, "qr_name"),
+        }
+    });
     let top = value.get("top").and_then(Value::as_f64).map(|t| t as f32);
     let side = value
         .get("side")
@@ -3541,6 +3575,7 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
     Some(SignInContent {
         items,
         card,
+        code,
         side,
         description,
         top,
@@ -3551,6 +3586,40 @@ fn parse_signin(json: &str) -> Option<SignInContent> {
 #[cfg(test)]
 mod signin_tests {
     use super::*;
+
+    #[test]
+    fn signin_json_reads_pills_and_the_code_card() {
+        let content = parse_signin(
+            r#"{"items":[{"kind":"pills","gap":"m","entry":1,"pills":[{"label":"Auto"},{"label":"HTTPS","checked":true}]}],
+                "code":{"qr":"<svg/>","code":"K7Q2","activate":"example.com/activate","status":"Waiting for approval",
+                        "busy":true,"mark":4294901760,"qr_name":"Scan to sign in on your phone"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            content.items[0].item,
+            SignInItem::Pills(vec![
+                SignInPill {
+                    label: "Auto".into(),
+                    checked: false
+                },
+                SignInPill {
+                    label: "HTTPS".into(),
+                    checked: true
+                }
+            ])
+        );
+        let code = content.code.unwrap();
+        assert_eq!(code.qr.as_deref(), Some("<svg/>"));
+        assert!(code.busy && !code.waiting && code.icon.is_none() && code.fallback.is_none());
+        assert_eq!(code.mark, 0xFFFF_0000);
+        let gone =
+            parse_signin(r#"{"items":[],"code":{"icon":"check","status":"Signed in","qr":""}}"#)
+                .unwrap()
+                .code
+                .unwrap();
+        assert_eq!(gone.icon, Some(Icon::Check));
+        assert!(gone.qr.is_none() && !gone.busy);
+    }
 
     #[test]
     fn signin_json_reads_items_and_card() {

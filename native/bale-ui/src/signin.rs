@@ -39,6 +39,50 @@ pub fn column_top(
     ((bar_bottom + reach - o).round(), o)
 }
 
+/// BaleLoadingMark (the sign-in code card's waits): an outlined rounded square with three bands that fill from the
+/// left one after another, then fade, again and again. Its look as the XAML control draws it, in pixels, from its side
+/// `size`, its outline `line` and the layout unit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkShape {
+    pub corner: f32,
+    /// Each band's `[x, y, width, height]` inside the square.
+    pub bands: [[f32; 4]; 3],
+}
+
+/// One loop of the mark, in milliseconds, and how far each band starts after the one above it.
+pub const MARK_MS: u64 = 1500;
+pub const MARK_STAGGER_MS: f32 = 180.0;
+/// Of the loop: when a band is full (after its start), and when the bands fade out and are gone.
+pub const MARK_FILL: f32 = 0.45;
+pub const MARK_FADE: (f32, f32) = (0.70, 0.80);
+/// The outline's opacity: white, or the mark's own ink when it has one (the dark mark on the QR's white).
+pub const MARK_OUTLINE: f32 = 0.35;
+pub const MARK_INK_OUTLINE: f32 = 0.45;
+
+/// The mark's shape (BaleLoadingMark.Configure): a corner of 0.24 of the side; bands a ninth of the side high (at
+/// least half a unit), 0.20 of the side in from each end, and spaced evenly inside the outline.
+pub fn loading_mark(size: f32, line: f32, unit: f32) -> MarkShape {
+    let band = (size / 9.0).max(unit / 2.0);
+    let pad = size * 0.20;
+    let space = ((size - 2.0 * line - 3.0 * band) / 4.0).max(0.0);
+    let width = (size - 2.0 * line - 2.0 * pad).max(0.0);
+    let mut bands = [[0.0; 4]; 3];
+    for (i, b) in bands.iter_mut().enumerate() {
+        let i = i as f32;
+        *b = [line + pad, line + space * (i + 1.0) + band * i, width, band];
+    }
+    MarkShape {
+        corner: size * 0.24,
+        bands,
+    }
+}
+
+/// When band `i` starts and is full, as fractions of the loop.
+pub fn mark_band_keys(i: usize) -> (f32, f32) {
+    let start = i as f32 * MARK_STAGGER_MS / MARK_MS as f32;
+    (start, start + MARK_FILL)
+}
+
 /// The profile editor's skeleton while it loads (ProfileEditorPage.DrawLoadingFields): from the loaded page's drawn
 /// parts (`id`, `kind`, `[x, y, width, height]`), a placeholder over each field and row, the first button of each
 /// button row and the side card's button, pill-round; and the side picture, round. Each `(rect, corner radius)`.
@@ -319,5 +363,29 @@ mod tests {
         assert_eq!(c.at(), (2, 1));
         assert_eq!(c.apply(Action::Up), Move::Moved);
         assert_eq!(c.at(), (1, 0));
+    }
+    #[test]
+    fn the_loading_mark_spaces_its_bands_evenly_inside_the_outline() {
+        // The zone mark: 20u at 4 px a unit, a 4 px outline.
+        let mark = loading_mark(80.0, 4.0, 4.0);
+        let band = 80.0 / 9.0;
+        let space = (80.0 - 8.0 - 3.0 * band) / 4.0;
+        assert!((mark.corner - 19.2).abs() < 1e-4);
+        for (i, b) in mark.bands.iter().enumerate() {
+            assert!((b[0] - 20.0).abs() < 1e-4);
+            assert!((b[2] - 40.0).abs() < 1e-4);
+            assert!((b[3] - band).abs() < 1e-4);
+            let i = i as f32;
+            assert!((b[1] - (4.0 + space * (i + 1.0) + band * i)).abs() < 1e-4);
+        }
+        // The last band ends a space above the outline's inner edge.
+        let last = mark.bands[2];
+        assert!((80.0 - 4.0 - (last[1] + last[3]) - space).abs() < 1e-3);
+        // A small mark keeps its bands half a unit high.
+        assert_eq!(loading_mark(3.0, 0.5, 4.0).bands[0][3], 2.0);
+        // Each band starts 180 ms after the one above it and is full 45 % of the loop later, before the fade.
+        assert_eq!(mark_band_keys(0), (0.0, 0.45));
+        let (start, full) = mark_band_keys(2);
+        assert!((start - 0.24).abs() < 1e-6 && (full - 0.69).abs() < 1e-6 && full < MARK_FADE.0);
     }
 }

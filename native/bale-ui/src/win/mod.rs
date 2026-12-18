@@ -17,6 +17,7 @@ pub mod grid;
 pub mod home;
 pub mod home_sections;
 pub mod landing;
+mod mark;
 mod motion;
 #[cfg(feature = "debug-probes")]
 pub mod narrator;
