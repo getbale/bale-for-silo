@@ -219,7 +219,6 @@ public sealed partial class PlayerPage
         UpdateUpNextButton();
         RustControlsShown();
         FocusControl(focus);
-        UpdateBufferingLook();
         UpdateSkipPillLift();
     }
 
@@ -229,7 +228,6 @@ public sealed partial class PlayerPage
         _scrub.Cancel();
         _controls.Hide();
         RustControlsHidden();
-        UpdateBufferingLook();
         UpdateSkipPillLift();
         // A focused skip pill keeps focus (it is not part of the controls); a buffering pill on screen takes focus back;
         // otherwise, clean playback: the page holds focus so the next key reaches the player again.

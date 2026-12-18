@@ -70,7 +70,7 @@ internal sealed unsafe partial class RustSurface : IDisposable
         if (_watching) return;
         if ((_before?.Parent ?? _source.Parent) is not Panel parent) return;
         _opacity = _source.Opacity;
-        Canvas.SetZIndex(_host, Canvas.GetZIndex(_source));
+        Canvas.SetZIndex(_host, _playerError is null ? Canvas.GetZIndex(_source) : 1);
         parent.Children.Insert(_before is null ? parent.Children.IndexOf(_source) + 1 : parent.Children.IndexOf(_before), _host);
         _source.LayoutUpdated += OnLayout;
         _source.Unloaded += OnUnloaded;

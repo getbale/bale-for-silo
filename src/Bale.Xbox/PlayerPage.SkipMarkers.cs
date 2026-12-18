@@ -191,6 +191,7 @@ public sealed partial class PlayerPage
         var appeared = _skipPillShown != (pill.Kind, pill.Run);
         _skipPillShown = (pill.Kind, pill.Run);
         SkipPillVisible = true;
+        SampleSkipFill();
         if (!appeared) return;
         // TvIntroAutoSkipBanner.kt: the intro pill takes focus as it appears, unless a scrub or a held trigger owns the
         // input (mayTakeFocus). The marker pill never takes focus, nor keeps focus the intro pill had in this slot.

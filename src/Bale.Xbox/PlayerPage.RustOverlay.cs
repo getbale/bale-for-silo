@@ -142,11 +142,9 @@ public sealed partial class PlayerPage
         bool right = false, int lines = 1, double? line = null) =>
         new(rect, text, weight, size, line ?? size * 1.21, color, lines, centered, right, null, 0);
 
-    private List<Piece> SkipPieces(FrameworkElement host)
+    // Sample once per marker update. Focus, artwork and stats repaints are not timer ticks.
+    private void SampleSkipFill()
     {
-        var pieces = new List<Piece>();
-        if (_skipMarkers.Pill is not { } current || _rustControls is not { } rust) return pieces;
-        Fill? fill = null;
         if (_skipMarkers.Pill is { Timed: true } pill)
         {
             // The model gives the progress only; a change since the last tick means it runs.
@@ -156,10 +154,17 @@ public sealed partial class PlayerPage
                 _skipFill = (pill.Run, pill.Progress, running, pill.Progress);
             else
                 _skipFill = sent with { SeenProgress = pill.Progress };
-            var (_, from, run, _) = _skipFill.Value;
-            fill = new Fill(from, 1, run ? (1 - from) * IntroSkipPrompt.PromptMs : 0, Grow: false);
         }
         else _skipFill = null;
+    }
+
+    private List<Piece> SkipPieces(FrameworkElement host)
+    {
+        var pieces = new List<Piece>();
+        if (_skipMarkers.Pill is not { } current || _rustControls is not { } rust) return pieces;
+        Fill? fill = _skipFill is { } timerState
+            ? new Fill(timerState.Progress, 1, timerState.Running ? (1 - timerState.Progress) * IntroSkipPrompt.PromptMs : 0, Grow: false)
+            : null;
         double width = rust.MeasurePlayer(current.Label, 15.48, 500) + 68;
         pieces.Add(new SkipLiftP(_controls.Visible ? 56 - 200 : 0, _startMotion.AnimationsEnabled));
         double top = host.ActualHeight - 56 - 56;

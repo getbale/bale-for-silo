@@ -92,7 +92,6 @@ public sealed partial class PlayerPage
                 _ = AdvanceToNextAsync();
                 return;
             }
-            UpdateUpNextCountdown();
         }
         catch (Exception ex) { LogFailure("up next tick", ex); }
     }
@@ -143,13 +142,8 @@ public sealed partial class PlayerPage
     {
         var position = _attempt is { } attempt ? SourcePosition(attempt) : 0;
         _upNext.SetAutoPlay(value, Environment.TickCount64, position, _duration);
-        if (UpNextVisible) UpdateUpNextCountdown();
-        UpdateAutoPlayRow();
-    }
-
-    private void UpdateUpNextCountdown()
-    {
         if (UpNextVisible) UpdateRustOverlay();
+        UpdateAutoPlayRow();
     }
 
     private void HideUpNext()

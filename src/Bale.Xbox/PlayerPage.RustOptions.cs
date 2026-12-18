@@ -45,6 +45,7 @@ public sealed partial class PlayerPage
         host.Visibility = Visibility.Visible;
         host.IsTabStop = true;
         SendRustPlayer();
+        rust.SetFocused(true);
         rust.ShowPlayer(true);
         UpdateControls(force: true);
         FocusRetry.Until(host, () => !OptionsOpen || host.Focus(FocusState.Keyboard));

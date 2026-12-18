@@ -23,6 +23,7 @@ public sealed partial class PlayerPage
     private void OpenOptions()
     {
         if (!_active || _leaving || _attempt is not { Plan: not null } attempt || !EnsureRustPlayer()) return;
+        if (TrackMenuOpen) CloseTrackMenu();
         _overlayFocus = OverlayFocus.None;
         _scrub.Cancel();
         _controls.Hide();

@@ -205,6 +205,7 @@ public sealed partial class PlayerPage
         _rustControlsContainer = null;
         _rustControlsSent = null;
         _rustControlsHost.Clear();
+        _rustControlsHost.IsTabStop = false;
         _rustControlsHost.Visibility = Visibility.Collapsed;
         RustOverlayClosed();
     }

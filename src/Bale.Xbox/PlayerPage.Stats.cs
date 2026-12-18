@@ -237,7 +237,9 @@ public sealed partial class PlayerPage
 
     private void RenderStatsRows()
     {
-        _renderedStatsRows = _statsRows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray();
+        var rows = _statsRows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray();
+        if (_statsPieces is not null && _renderedStatsRows.SequenceEqual(rows)) return;
+        _renderedStatsRows = rows;
         _statsPieces = null;
         UpdateRustOverlay();
     }

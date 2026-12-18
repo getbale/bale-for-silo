@@ -85,6 +85,29 @@ public class PlaybackTransportFeedbackTests
     }
 
     [Fact]
+    public void FailedLayerOpensConsumeTheRequestButLeaveBackAndPlaybackAlone()
+    {
+        var page = Read("PlayerPage.cs.txt");
+        var controls = Read("PlayerPage.Controls.cs.txt");
+        var rust = Read("xbox-src/PlayerPage.RustV2.cs");
+        var open = rust[rust.IndexOf("private bool EnsureRustPlayer(", StringComparison.Ordinal)..
+            rust.IndexOf("private bool OpenPlayerLayer()", StringComparison.Ordinal)];
+        Assert.Contains("_layerFailed && !retry", open);
+        Assert.Contains("Toasts.Show(\"This couldn't open\")", open);
+        Assert.Contains("Log.Info(", open);
+        foreach (var action in new[] { "Pause(", "QueueSeekTo(", "StopAttemptAsync(", "RunPlaybackControlAsync(" })
+            Assert.DoesNotContain(action, open);
+        int request = controls.IndexOf("if (!EnsureRustPlayer(retry: true))", StringComparison.Ordinal);
+        int dispatch = controls.IndexOf("switch (action)", StringComparison.Ordinal);
+        Assert.True(request >= 0 && request < dispatch);
+        Assert.Contains("_handledSelectKeys.Add(key);", controls[request..dispatch]);
+        Assert.Contains("return true;", controls[request..dispatch]);
+        Assert.Contains("if (closeControls && !_layerFailed && BackClosesControls())", page);
+        Assert.Contains("new RustSurface(SubtitleLayer, playerError: message)", page);
+        Assert.Contains("await ShutdownAsync()", page);
+    }
+
+    [Fact]
     public void ThemeUsesTitleSafeInsetsAndPreservesThePlayerPalette()
     {
         Assert.Equal("48,0,48,27", Setter("SkylinePlayerControlsStyle", "Margin"));

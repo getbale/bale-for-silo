@@ -754,8 +754,11 @@ public sealed partial class PlayerPage : Page, IBackHandler
         else if (!_startFade && _startVisible) ClearStartScreen();
         if (!visible || _loading && _playbackHasStarted) _finishingStartupSpinner = false;
         bool buffering = visible && !start && !_finishingStartupSpinner;
-        _buffering = buffering;
-        UpdateBufferingLook();
+        if (_buffering != buffering)
+        {
+            _buffering = buffering;
+            UpdateBufferingLook();
+        }
     }
 
     private void SetDisplayActive(bool active)
