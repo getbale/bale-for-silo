@@ -12,14 +12,6 @@ public class AboutLinksTests
     }
 
     [Fact]
-    public void RendersTheQrCodeAsAPng()
-    {
-        var png = AboutLinks.QrPng(AboutLinks.SourceUrl);
-        Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, png[..8]);
-        Assert.True(png.Length > 100);
-    }
-
-    [Fact]
     public void RendersTheSameCodeAsAnSvgSquareGrid()
     {
         var svg = AboutLinks.QrSvg(AboutLinks.SourceUrl);

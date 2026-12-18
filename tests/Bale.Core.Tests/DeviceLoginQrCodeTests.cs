@@ -14,12 +14,4 @@ public class DeviceLoginQrCodeTests
     [Fact]
     public void FallsBackToTheVerificationUriForAnOlderServer() =>
         Assert.Equal("https://silo.example/activate", DeviceLoginQrCode.Content(Ticket(complete: "")));
-
-    [Fact]
-    public void RendersAPngWithoutPlatformDrawingApis()
-    {
-        var png = DeviceLoginQrCode.Png(Ticket());
-        Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, png[..8]);
-        Assert.True(png.Length > 100);
-    }
 }

@@ -1,8 +1,6 @@
-using QRCoder;
-
 namespace Bale.Core.Auth;
 
-/// <summary>Portable PNG rendering: no System.Drawing, reflection or platform image encoder.</summary>
+/// <summary>What the sign-in QR code encodes; AboutLinks.QrSvg draws it.</summary>
 public static class DeviceLoginQrCode
 {
     /// <summary>
@@ -11,11 +9,4 @@ public static class DeviceLoginQrCode
     /// </summary>
     public static string Content(DeviceLoginTicket ticket) =>
         string.IsNullOrWhiteSpace(ticket.VerificationUriComplete) ? ticket.VerificationUri : ticket.VerificationUriComplete;
-
-    public static byte[] Png(DeviceLoginTicket ticket)
-    {
-        using var data = QRCodeGenerator.GenerateQrCode(Content(ticket), QRCodeGenerator.ECCLevel.M);
-        using var png = new PngByteQRCode(data);
-        return png.GetGraphic(6);
-    }
 }

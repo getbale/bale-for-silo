@@ -12,15 +12,7 @@ public static class AboutLinks
     public const string PrivacyPolicyUrl = "https://github.com/getbale/bale-for-silo/blob/main/PRIVACY.md";
     public const string SourceUrl = "https://github.com/getbale/bale-for-silo";
 
-    /// <summary>Managed PNG bytes (DeviceLoginQrCode's renderer), decoded by the platform's image source.</summary>
-    public static byte[] QrPng(string url)
-    {
-        using var data = QRCodeGenerator.GenerateQrCode(url, QRCodeGenerator.ECCLevel.M);
-        using var png = new PngByteQRCode(data);
-        return png.GetGraphic(6);
-    }
-
-    /// <summary>The same code as an SVG: one square per dark module (quiet zone included) on a clear field, for a
+    /// <summary>The link as a QR code in SVG: one square per dark module (quiet zone included) on a clear field, for a
     /// renderer that draws vector art (the Rust dialog).</summary>
     public static string QrSvg(string url)
     {
