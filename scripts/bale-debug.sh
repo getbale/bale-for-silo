@@ -89,7 +89,7 @@
 #   scripts/bale-debug.sh rust-home-sections [stats]  Customize Home drawn by native/bale-ui (no switch; panels and the reset prompt over it): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh toast {requests|exit|version|buffering|card|card-status|sample}  show a toast as its caller does (requests on Requests, version/buffering in the player, the rest anywhere; sample: two lines; card-status: the card menu's failed-action line, not a toast); rust-ui stats prints its state
 #   scripts/bale-debug.sh rust-requests [stats]  Requests (the shared Rust landing) and Request detail (the Rust Detail page) drawn by native/bale-ui (no switch; request actions handled by C#): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-player [on|off|stats]  the player's on-screen controls drawn by native/bale-ui; reports Rust notices, errors and the debug stats pane (kept across starts, on by default); stats (default): as rust-search
+#   scripts/bale-debug.sh rust-player [fail-on|fail-off|stats]  force player layer opens to fail or report status
 #   scripts/bale-debug.sh rust-profile-editor [stats]  New/Edit profile and Choose a picture are always drawn by native/bale-ui; stats: as rust-search
 #   scripts/bale-debug.sh rust-signin [stats]  the sign-in pages are always drawn by native/bale-ui; stats: as rust-search
 #   scripts/bale-debug.sh rust-profiles [stats]  Who's watching drawn by native/bale-ui (no switch; the PIN pad and dialogs stay XAML): the open page's JSON, app memory, handles
@@ -934,8 +934,8 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 5 "$BASE/rust-requests"
     ;;
   rust-player)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-player [on|off|stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(fail-on|fail-off|stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-player [fail-on|fail-off|stats]' >&2
       exit 2
     fi
     if [[ "${2-stats}" == stats ]]; then

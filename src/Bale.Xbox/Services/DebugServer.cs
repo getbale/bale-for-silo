@@ -126,8 +126,8 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-landing    bale_ui's measurements (JSON), app memory and handles
 ///   GET  /rust-detail     bale_ui's measurements (JSON), app memory and handles; every title's Detail is RustDetailPage
 ///   GET  /rust-search     bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-player  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-player?mode=on|off  the player's on-screen controls drawn by native/bale-ui (video, pipeline, subtitles, stats and all actions stay C#); kept across starts, off by default
+///   GET  /rust-player  player drawing status and memory
+///   POST /rust-player?mode=fail-on|fail-off  force player layer opens to fail until cleared
 ///   GET  /rust-calendar  bale_ui's measurements (JSON), app memory and handles (the Calendar is drawn by native/bale-ui only)
 ///   GET  /rust-shell         whether the Rust top bar is open (or down after a failed open), its tabs, menus, keys and drawing
 ///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
@@ -648,9 +648,14 @@ internal sealed partial class DebugServer
                 return await RustPlayerStatsAsync();
 
             case ("POST", "/rust-player"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
+                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("fail-on" or "fail-off"))
                     return ("400 Bad Request", RustPlayerUsage);
-                RustPlayerSwitch.Enabled = query["mode"] == "on";
+                await OnFfmpegUiAsync(() =>
+                {
+                    PlayerPage.ForcePlayerFailure = query["mode"] == "fail-on";
+                    if (PlayerPage.ForcePlayerFailure && CurrentPage(out _) is PlayerPage player) player.ResetPlayerLayer();
+                    return true;
+                });
                 return await RustPlayerStatsAsync();
 
             case ("GET", "/rust-calendar"):

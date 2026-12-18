@@ -71,13 +71,13 @@ internal sealed partial class DebugServer
         return "toast triggered\n";
     }
 
-    private const string RustPlayerUsage = "usage: GET /rust-player or POST /rust-player?mode={on|off}\n";
+    private const string RustPlayerUsage = "usage: GET /rust-player or POST /rust-player?mode={fail-on|fail-off}\n";
 
     private static async Task<(string Status, string Body)> RustPlayerStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-player: " + (RustPlayerSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-player: " + (PlayerPage.ForcePlayerFailure ? "fail-on" : "fail-off") + "\n" + failure + body);
     }
 
     private const string RustCalendarUsage = "usage: GET /rust-calendar\n";

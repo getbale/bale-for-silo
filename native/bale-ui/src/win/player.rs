@@ -258,6 +258,7 @@ pub struct PlayerView {
     button_rects: Vec<[f32; 4]>,
     /// Over the controls, shown whether or not they are: the skip pill, the buffering pill and the Up Next card.
     overlay: Vec<OverlayPart>,
+    buffering: bool,
     /// The Options shelf, while open (it takes the title block's place over the controls).
     shelf: Option<ShelfView>,
     shelf_loader: Option<Loader>,
@@ -281,7 +282,7 @@ impl PlayerView {
         let overlay_root = compositor.CreateContainerVisual()?;
         root.Children()?.InsertAtTop(&overlay_root)?;
         let gfx = Graphics::new(compositor, fonts)?;
-        let overlay = (0..3)
+        let overlay = (0..9)
             .map(|_| OverlayPart::new(&gfx, &overlay_root))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
@@ -302,6 +303,7 @@ impl PlayerView {
             menu: None,
             button_rects: Vec::new(),
             overlay,
+            buffering: false,
             shelf: None,
             shelf_loader: None,
             bar_top: 0.0,
@@ -312,10 +314,50 @@ impl PlayerView {
     /// part is not shown.
     pub fn set_overlay(&mut self, parts: Vec<Vec<Piece>>) -> Result<()> {
         let scale = self.scale();
+        let buffering = parts
+            .iter()
+            .flatten()
+            .any(|p| matches!(p, Piece::LoadingBar { timeline: true, .. }));
+        if buffering != self.buffering {
+            self.buffering = buffering;
+            self.redraw()?;
+        }
         for (part, pieces) in self.overlay.iter_mut().zip(parts) {
             Self::set_overlay_part(&self.gfx, &self.ui, part, pieces, scale)?;
         }
         Ok(())
+    }
+
+    /// Natural advance or wrapped height, using the overlay's own font and pixel rounding.
+    pub fn measure(
+        &self,
+        text: &str,
+        size: f32,
+        weight: u32,
+        width: f32,
+        line: f32,
+    ) -> Result<f32> {
+        let scale = self.scale();
+        let style = Text {
+            text,
+            size: size * scale,
+            font: match weight {
+                500 => Font::Medium,
+                600 => Font::Semibold,
+                _ => Font::Regular,
+            },
+            max_width: (width * scale).max(1.),
+            line: (line * scale).round(),
+            max_lines: 512,
+            color: PAPER,
+            spacing: 0.,
+        };
+        let pixels = if width > 0. {
+            self.gfx.text_height(&style)?
+        } else {
+            self.gfx.advance(&style)?
+        };
+        Ok(pixels / scale)
     }
 
     fn set_overlay_part(
@@ -345,7 +387,7 @@ impl PlayerView {
     }
 
     pub fn up_next_still_loaded(&self) -> bool {
-        self.overlay.iter().any(OverlayPart::picture_loaded)
+        self.overlay[2].picture_loaded()
     }
 
     pub fn overlay_shown(&self) -> bool {
@@ -776,6 +818,16 @@ impl PlayerView {
         Ok(())
     }
 
+    fn shadow(&self, line: &Drawn) -> Result<()> {
+        self.gfx.shadowed(
+            line,
+            &super::landing::art_shades(
+                &crate::layout::Layout::new(crate::layout::XBOX),
+                self.scale(),
+            ),
+        )
+    }
+
     fn draw_times(&mut self, elapsed: bool, remaining: bool) -> Result<()> {
         let scale = self.scale();
         let px = |epx: f32| (epx * scale).round();
@@ -804,6 +856,9 @@ impl PlayerView {
                 None
             },
         );
+        for line in [made.0.as_ref(), made.1.as_ref()].into_iter().flatten() {
+            self.shadow(line)?;
+        }
         let Some(live) = &mut self.live else {
             return Ok(());
         };
@@ -900,6 +955,7 @@ impl PlayerView {
                 max_lines: 1,
                 spacing: EYEBROW_TRACKING * EYEBROW_SIZE * scale,
             })?;
+            self.shadow(&eyebrow)?;
             eyebrow.place(left, px(eyebrow_top))?;
             root.InsertAtTop(&eyebrow.visual)?;
             self.marks
@@ -914,6 +970,7 @@ impl PlayerView {
                 TITLE_LINE,
                 PAPER,
             )?;
+            self.shadow(&title)?;
             title.place(left, px(title_top))?;
             root.InsertAtTop(&title.visual)?;
             self.marks
@@ -937,14 +994,18 @@ impl PlayerView {
         let back = self.gfx.fill(TRACK, track_w, track_h)?;
         back.SetClip(&self.gfx.rounded_clip(track_w, track_h, radius)?)?;
         back.SetOffset(point(left, track_y))?;
-        root.InsertAtTop(&back)?;
+        if !self.buffering {
+            root.InsertAtTop(&back)?;
+        }
         let fraction = self.progress.fraction.clamp(0.0, 1.0);
         let played = self
             .gfx
             .fill(PAPER, (track_w * fraction).round(), track_h)?;
         played.SetClip(&self.gfx.rounded_clip(track_w, track_h, radius)?)?;
         played.SetOffset(point(left, track_y))?;
-        root.InsertAtTop(&played)?;
+        if !self.buffering {
+            root.InsertAtTop(&played)?;
+        }
         let gap_w = px(2.0);
         for &start in &self.content.chapters {
             let gap = self.gfx.fill(GAP, gap_w, track_h)?;
@@ -952,7 +1013,9 @@ impl PlayerView {
                 (left + track_w * start - gap_w / 2.0).round(),
                 track_y,
             ))?;
-            root.InsertAtTop(&gap)?;
+            if !self.buffering {
+                root.InsertAtTop(&gap)?;
+            }
         }
         let puck_side = px(if on_bar { 21.0 } else { 15.0 });
         let puck = self.gfx.fill(PAPER | 0xFF00_0000, puck_side, puck_side)?;
@@ -965,7 +1028,9 @@ impl PlayerView {
             (left + (track_w * fraction).round() - puck_side / 2.0).round(),
             (centre - puck_side / 2.0).round(),
         ))?;
-        root.InsertAtTop(&puck)?;
+        if !self.buffering {
+            root.InsertAtTop(&puck)?;
+        }
         self.marks.push((
             "bar".into(),
             "button",
@@ -983,6 +1048,7 @@ impl PlayerView {
             CLOCK_LINE,
             PAPER,
         )?;
+        self.shadow(&elapsed)?;
         elapsed.place(left, clock_y)?;
         let remaining = self.line(
             &self.progress.remaining,
@@ -992,6 +1058,7 @@ impl PlayerView {
             QUIET,
         )?;
         let w = remaining.rect()?[2];
+        self.shadow(&remaining)?;
         remaining.place(right - w, clock_y)?;
         clock.Children()?.InsertAtTop(&elapsed.visual)?;
         clock.Children()?.InsertAtTop(&remaining.visual)?;

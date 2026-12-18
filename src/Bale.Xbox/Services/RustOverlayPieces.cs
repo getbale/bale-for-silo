@@ -13,9 +13,17 @@ internal static class RustOverlayPieces
     internal sealed record Fill(double From, double To, double Ms, bool Grow, double Width = 0);
 
     internal abstract record Piece;
+    internal sealed record SkipLiftP(double Y, bool Animate) : Piece;
+    internal sealed record ArtworkTextP : Piece;
+    internal sealed record LoadingBarP(Rect Rect, bool Animate, bool Timeline) : Piece;
+    internal sealed record BufferShadeP(Rect Rect) : Piece;
+    internal sealed record SkipChipP(Rect Rect, string Change, string Landing) : Piece;
+    internal sealed record TransportShadeP(Rect Rect) : Piece;
     internal sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
     internal sealed record TextP(Rect Rect, string Text, int Weight, double Size, double Line, uint Color, int Lines, bool Centered, bool Right, string? SystemFont, double Spacing) : Piece;
-    internal sealed record PictureP(Rect Rect, double Radius, string Path) : Piece;
+    internal sealed record PictureP(Rect Rect, double Radius, string Path, double Blur = 0, bool Logo = false) : Piece;
+    internal sealed record StartShadeP(Rect Rect) : Piece;
+    internal sealed record FadeP(double Ms) : Piece;
     internal sealed record ClipP(Rect Rect) : Piece;
     internal sealed record FillP(Rect Rect, double Radius, uint Color, Fill Fill) : Piece;
 
@@ -124,6 +132,35 @@ internal static class RustOverlayPieces
             json.WriteStartObject();
             switch (piece)
             {
+                case ArtworkTextP:
+                    json.WriteString("kind", "artwork_text");
+                    WriteRect(json, default);
+                    break;
+                case SkipLiftP lift:
+                    json.WriteString("kind", "skip_lift");
+                    WriteRect(json, new Rect(0, lift.Y, 0, 0));
+                    json.WriteBoolean("animate", lift.Animate);
+                    break;
+                case LoadingBarP bar:
+                    json.WriteString("kind", "loading_bar");
+                    WriteRect(json, bar.Rect);
+                    json.WriteBoolean("animate", bar.Animate);
+                    json.WriteBoolean("timeline", bar.Timeline);
+                    break;
+                case BufferShadeP buffer:
+                    json.WriteString("kind", "buffer_shade");
+                    WriteRect(json, buffer.Rect);
+                    break;
+                case TransportShadeP shade:
+                    json.WriteString("kind", "transport_shade");
+                    WriteRect(json, shade.Rect);
+                    break;
+                case SkipChipP chip:
+                    json.WriteString("kind", "skip_chip");
+                    WriteRect(json, chip.Rect);
+                    json.WriteString("change", chip.Change);
+                    json.WriteString("landing", chip.Landing);
+                    break;
                 case BoxP box:
                     json.WriteString("kind", "box");
                     WriteRect(json, box.Rect);
@@ -132,7 +169,18 @@ internal static class RustOverlayPieces
                     json.WriteNumber("border", box.Border);
                     json.WriteNumber("border_width", Math.Round(box.BorderWidth, 2));
                     break;
+                case StartShadeP start:
+                    json.WriteString("kind", "start_shade");
+                    WriteRect(json, start.Rect);
+                    break;
+                case FadeP fade:
+                    json.WriteString("kind", "fade");
+                    WriteRect(json, default);
+                    json.WriteNumber("ms", fade.Ms);
+                    break;
                 case PictureP picture:
+                    if (picture.Logo) json.WriteBoolean("logo", true);
+                    if (picture.Blur > 0) json.WriteNumber("blur", picture.Blur);
                     json.WriteString("kind", "picture");
                     WriteRect(json, picture.Rect);
                     json.WriteNumber("radius", Math.Round(picture.Radius, 2));

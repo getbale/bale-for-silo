@@ -17,14 +17,10 @@ namespace Bale.Xbox;
 public sealed partial class PlayerPage
 {
     private PlaybackSelectorKind? _trackMenuKind;
-    private Button? _trackMenuOpener;
+    private string? _trackMenuOpener;
+    private string _audioValue = "", _subtitlesValue = "Off";
+    private bool _showAudio;
     private readonly PlayerTrackPreferences _trackPicks = new();
-
-    private void InitializeTracks()
-    {
-        TrackMenu.Chosen += OnTrackChosen;
-        TrackMenu.Dismissed += CloseTrackMenu;
-    }
 
     /// <summary>What plays now, as a Detail selection of the playing file: the plan's tracks.</summary>
     private PlaybackSelection? PlayingSelection(out ItemDetail? detail)
@@ -56,39 +52,33 @@ public sealed partial class PlayerPage
     {
         try
         {
-            AudioValue.Text = TrackOptions(PlaybackSelectorKind.Audio).FirstOrDefault(option => option.IsSelected)?.Title ?? string.Empty;
-            SubtitlesValue.Text = TrackOptions(PlaybackSelectorKind.Subtitles).FirstOrDefault(option => option.IsSelected)?.Title ?? "Off";
-            AudioButton.Visibility = TrackOptions(PlaybackSelectorKind.Audio).Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            _audioValue = TrackOptions(PlaybackSelectorKind.Audio).FirstOrDefault(option => option.IsSelected)?.Title ?? string.Empty;
+            _subtitlesValue = TrackOptions(PlaybackSelectorKind.Subtitles).FirstOrDefault(option => option.IsSelected)?.Title ?? "Off";
+            _showAudio = TrackOptions(PlaybackSelectorKind.Audio).Count > 1;
             SendRustPlayer();
         }
         catch (Exception ex) { LogFailure("track values", ex); }
     }
 
-    private void OnAudioClick(object sender, RoutedEventArgs e) => OpenTrackMenu(PlaybackSelectorKind.Audio, AudioButton, "Audio");
-
-    private void OnSubtitlesClick(object sender, RoutedEventArgs e) => OpenTrackMenu(PlaybackSelectorKind.Subtitles, SubtitlesButton, "Subtitles");
-
-    private void OpenTrackMenu(PlaybackSelectorKind kind, Button opener, string label)
+    private void OpenTrackMenu(PlaybackSelectorKind kind, string opener, string label)
     {
         var options = TrackOptions(kind);
         if (options.Count == 0) return;
         _trackMenuKind = kind;
         _trackMenuOpener = opener;
-        if (ShowRustTrackMenu(label, options, opener)) return;
-        TrackMenu.Show(label, options, opener);
+        ShowRustTrackMenu(label, options, opener);
     }
 
-    private bool TrackMenuOpen => TrackMenu.IsOpen || _rustTrackMenu is not null;
+    private bool TrackMenuOpen => _rustTrackMenu is not null;
 
     private void CloseTrackMenu()
     {
-        TrackMenu.Hide();
         HideRustTrackMenu();
         var opener = _trackMenuOpener;
         _trackMenuKind = null;
         _trackMenuOpener = null;
         _controls.Input(Environment.TickCount64);
-        if (opener is not null && _controls.Visible) FocusRetry.Until(opener, () => !_controls.Visible || opener.Focus(FocusState.Keyboard));
+        if (opener is not null && _controls.Visible) FocusControl(opener);
     }
 
     private void OnTrackChosen(PlaybackSelectorOption option)

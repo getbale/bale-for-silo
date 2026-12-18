@@ -54,7 +54,7 @@ public sealed partial class PlayerPage
         MeasuredThroughputKbps = MeasuredPlanThroughput,
     };
 
-    private bool BufferingPillVisible => BufferingPill.Visibility == Visibility.Visible;
+    private bool BufferingPillVisible => _bufferingPillShown is not null;
 
     /// <summary>
     /// The playing plan's media rate so far, or null (a network change, or too little to measure): the controller's
@@ -136,7 +136,7 @@ public sealed partial class PlayerPage
             if (_bufferingController is not { } controller) return;
             // Options, a track menu, Up Next or the error screen covers the pill (TvPlayerScreen.kt hudOpen || showNextUp), and
             // the intro, recap and credits skip pills outrank it (bufferingPillBlocked).
-            controller.SetCompetingPillVisible(OptionsOpen || TrackMenuOpen || UpNextVisible || ErrorPanel.Visibility == Visibility.Visible
+            controller.SetCompetingPillVisible(OptionsOpen || TrackMenuOpen || UpNextVisible || ErrorVisible
                 || SkipPillVisible);
             if (_active && !_leaving && !_suspended && _attempt is { } attempt) UpdateBufferingSignals(attempt);
             _bufferingClock.Fire();
@@ -407,7 +407,7 @@ public sealed partial class PlayerPage
     private void UpdateBufferingNotice()
     {
         if (_bufferingNotice is not { } notice || !_active || _leaving || VersionToastShowing
-            || ErrorPanel.Visibility == Visibility.Visible || OptionsOpen || UpNextVisible) return;
+            || ErrorVisible || OptionsOpen || UpNextVisible) return;
         _bufferingNotice = null;
         Toasts.Show(notice == BufferingQualityNotice.Lowered
             ? BufferingQualityController.LoweredNotice : BufferingQualityController.CantLowerNotice);
@@ -421,50 +421,28 @@ public sealed partial class PlayerPage
             HideBufferingPill();
             return;
         }
-        if (_bufferingPillShown != pill.Kind)
-        {
-            var prompt = pill.Kind == BufferingPillKind.Prompt;
-            // A caption and its action, or two actions, are separate elements (the spec's presentation rules).
-            BufferingPillTitle.Text = prompt ? BufferingQualityController.PromptTitle : string.Empty;
-            BufferingPillTitle.Visibility = prompt ? Visibility.Visible : Visibility.Collapsed;
-            BufferingPillCaption.Text = prompt ? string.Empty : BufferingQualityController.UndoCaption;
-            BufferingPillCaption.Visibility = prompt ? Visibility.Collapsed : Visibility.Visible;
-            BufferingPrimaryButton.Content = prompt ? BufferingQualityController.LowerAction : BufferingQualityController.UndoAction;
-            BufferingSecondaryButton.Content = BufferingQualityController.KeepAction;
-            BufferingSecondaryButton.Visibility = prompt ? Visibility.Visible : Visibility.Collapsed;
-            _bufferingPillShown = pill.Kind;
-        }
-        BufferingPill.Visibility = Visibility.Visible;
-        // TvPlayerNoticeOverlay.kt's top-start anchor; the notices it sat under are toasts at the top right now.
-        if (BufferingPill.Margin.Top != 32) BufferingPill.Margin = new Thickness(32, 32, 32, 0);
-        // The countdown fill: the time left of the 15 s timer, frozen while paused.
-        var left = pill.DeadlineMs is { } deadline ? Math.Max(0, deadline - now) : pill.RemainingMs;
-        BufferingPillFill.Width = Math.Max(0, BufferingPill.ActualWidth * Math.Clamp(left / (double)BufferingQualityController.PromptMs, 0, 1));
+        _bufferingPillShown = pill.Kind;
     }
 
     private void HideBufferingPill()
     {
-        _bufferingPillShown = null;
         if (!BufferingPillVisible) return;
         var hadFocus = BufferingPillHasFocus();
-        BufferingPill.Visibility = Visibility.Collapsed;
+        _bufferingPillShown = null;
         if (!hadFocus) return;
+        _overlayFocus = OverlayFocus.None;
         // Focus goes back where the player keeps it: the controls if they are up, else the page.
-        if (_controls.Visible) PlayPauseButton.Focus(FocusState.Keyboard);
+        if (_controls.Visible) FocusControl("play-pause");
         else Focus(FocusState.Programmatic);
     }
 
-    private bool BufferingPillHasFocus()
-    {
-        var focused = FocusManager.GetFocusedElement();
-        return ReferenceEquals(focused, BufferingPrimaryButton) || ReferenceEquals(focused, BufferingSecondaryButton);
-    }
+    private bool BufferingPillHasFocus() => _overlayFocus is OverlayFocus.Primary or OverlayFocus.Keep;
 
     /// <summary>Focus on the pill's primary action; false when no pill is showing.</summary>
     private bool FocusBufferingPill()
     {
         if (!BufferingPillVisible) return false;
-        FocusRetry.Until(BufferingPrimaryButton, () => !BufferingPillVisible || BufferingPrimaryButton.Focus(FocusState.Keyboard));
+        FocusOverlay(OverlayFocus.Primary);
         return true;
     }
 
@@ -505,11 +483,11 @@ public sealed partial class PlayerPage
             {
                 case VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft:
                     e.Handled = true;
-                    BufferingPrimaryButton.Focus(FocusState.Keyboard);
+                    FocusOverlay(OverlayFocus.Primary);
                     break;
                 case VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight:
                     e.Handled = true;
-                    if (BufferingSecondaryButton.Visibility == Visibility.Visible) BufferingSecondaryButton.Focus(FocusState.Keyboard);
+                    if (_bufferingPillShown == BufferingPillKind.Prompt) FocusOverlay(OverlayFocus.Keep);
                     break;
                 case VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp:
                     e.Handled = true;

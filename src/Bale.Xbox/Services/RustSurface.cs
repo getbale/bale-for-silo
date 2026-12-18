@@ -24,9 +24,7 @@ internal sealed unsafe partial class RustSurface : IDisposable
     private readonly FrameworkElement _source;
     private readonly FrameworkElement? _before;
     private readonly (TextBlock Message, Button Retry)? _error;
-#if DEBUG_SERVER
-    internal ScrollViewer? Viewport { private get; init; }
-#endif
+    private readonly string? _playerError;
     private readonly Grid _host = new() { IsHitTestVisible = false };
     private ContainerVisual? _visual;
     private ulong _handle;
@@ -36,9 +34,10 @@ internal sealed unsafe partial class RustSurface : IDisposable
     private double _opacity = 1;
 
     internal RustSurface(FrameworkElement source, FrameworkElement? before = null,
-        (TextBlock Message, Button Retry)? error = null)
+        (TextBlock Message, Button Retry)? error = null, string? playerError = null)
     {
         _source = source;
+        _playerError = playerError;
         _before = before;
         _error = error;
     }
@@ -46,9 +45,12 @@ internal sealed unsafe partial class RustSurface : IDisposable
     internal bool Drawing => _sent is not null;
 
 #if DEBUG_SERVER
-    internal static string DebugLine(string field, RustSurface? surface, string text)
+    internal static string DebugLine(string field, RustSurface? surface, string text) =>
+        DebugLine(field, surface?.Drawing == true, text);
+
+    internal static string DebugLine(string field, bool drawing, string text)
     {
-        if (surface?.Drawing != true) return string.Empty;
+        if (!drawing) return string.Empty;
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
@@ -68,7 +70,7 @@ internal sealed unsafe partial class RustSurface : IDisposable
         if (_watching) return;
         if ((_before?.Parent ?? _source.Parent) is not Panel parent) return;
         _opacity = _source.Opacity;
-        Canvas.SetZIndex(_host, Canvas.GetZIndex(_source));
+        Canvas.SetZIndex(_host, _playerError is null ? Canvas.GetZIndex(_source) : 1);
         parent.Children.Insert(_before is null ? parent.Children.IndexOf(_source) + 1 : parent.Children.IndexOf(_before), _host);
         _source.LayoutUpdated += OnLayout;
         _source.Unloaded += OnUnloaded;
@@ -77,16 +79,9 @@ internal sealed unsafe partial class RustSurface : IDisposable
             error.Retry.GotFocus += OnErrorFocus;
             error.Retry.LostFocus += OnErrorFocus;
         }
-#if DEBUG_SERVER
-        if (Viewport is { } viewport) viewport.ViewChanged += OnScroll;
-#endif
         _watching = true;
         Draw();
     }
-
-#if DEBUG_SERVER
-    private void OnScroll(object? sender, ScrollViewerViewChangedEventArgs e) => Draw();
-#endif
 
     private void OnErrorFocus(object sender, RoutedEventArgs e) => Draw();
     private void OnLayout(object? sender, object e) => Draw();
@@ -114,7 +109,7 @@ internal sealed unsafe partial class RustSurface : IDisposable
                 var bytes = Encoding.UTF8.GetBytes(json);
                 fixed (byte* data = bytes)
                     Marshal.ThrowExceptionForHR(bale_ui_surface_set(_handle, scale, data, (nuint)bytes.Length));
-                _source.Opacity = 0;
+                if (_playerError is null) _source.Opacity = 0;
                 _sent = json;
                 _scale = scale;
             }
@@ -128,7 +123,7 @@ internal sealed unsafe partial class RustSurface : IDisposable
 
     private string Model()
     {
-        if (_error is { } error)
+        if (_playerError is not null || _error is not null)
         {
             using var stream = new MemoryStream();
             using (var json = new Utf8JsonWriter(stream))
@@ -136,24 +131,15 @@ internal sealed unsafe partial class RustSurface : IDisposable
                 json.WriteStartObject();
                 json.WriteNumber("width", _host.ActualWidth);
                 json.WriteNumber("height", _host.ActualHeight);
-                json.WriteString("error", error.Message.Text);
-                json.WriteString("retry", error.Retry.Content as string ?? string.Empty);
-                json.WriteBoolean("focused", error.Retry.FocusState != FocusState.Unfocused);
+                json.WriteString("error", _playerError ?? _error?.Message.Text);
+                json.WriteString("retry", _error?.Retry.Content as string ?? "Retry");
+                json.WriteBoolean("focused", _error?.Retry.FocusState != FocusState.Unfocused);
                 json.WriteEndObject();
             }
             return Encoding.UTF8.GetString(stream.ToArray());
         }
         var pieces = new List<Piece>();
         Snapshot(_source, _host, pieces, _source, fills: null);
-#if DEBUG_SERVER
-        if (Viewport is { } viewport)
-        {
-            var clip = Bounds(viewport, _host);
-            // The pane's outer box stays fixed. The rows scroll inside its viewport.
-            pieces.RemoveAll(piece => piece is TextP text && (text.Rect.Bottom <= clip.Top || text.Rect.Top >= clip.Bottom));
-            pieces.Insert(pieces.Count > 0 && pieces[0] is BoxP ? 1 : 0, new ClipP(clip));
-        }
-#endif
         return OverlayJson(new[] { pieces });
     }
 
@@ -188,15 +174,12 @@ internal sealed unsafe partial class RustSurface : IDisposable
         _watching = false;
         _source.LayoutUpdated -= OnLayout;
         _source.Unloaded -= OnUnloaded;
-#if DEBUG_SERVER
-        if (Viewport is { } viewport) viewport.ViewChanged -= OnScroll;
-#endif
         if (_error is { } error)
         {
             error.Retry.GotFocus -= OnErrorFocus;
             error.Retry.LostFocus -= OnErrorFocus;
         }
-        _source.Opacity = _opacity;
+        if (_playerError is null) _source.Opacity = _opacity;
         ElementCompositionPreview.SetElementChildVisual(_host, null);
         if (_handle != 0) bale_ui_surface_close(_handle);
         _handle = 0;

@@ -67,12 +67,14 @@ public class PlaybackTransportFeedbackTests
     {
         var page = XDocument.Parse(Read("PlayerPage.xaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var transport = page.Descendants().Single(element => element.Attribute(x + "Name")?.Value == "TransportFeedback");
-        Assert.Equal("False", transport.Attribute("IsHitTestVisible")?.Value);
-        Assert.Equal("Collapsed", transport.Attribute("Visibility")?.Value);
-        Assert.DoesNotContain(transport.Descendants(), element => element.Name.LocalName is "Button" or "Slider" or "ListView");
-        Assert.DoesNotContain(transport.Descendants(), element => element.Attribute("IsTabStop")?.Value == "True");
+        Assert.Equal(["VideoHost", "SubtitleLayer"], page.Descendants().Attributes(x + "Name").Select(a => a.Value));
         var code = Read("PlayerPage.Transport.cs.txt");
+        Assert.Contains("if (_feedback is not { } f || _controls.Visible) return null;", code);
+        Assert.Contains("new SkipChipP(", code);
+        Assert.Contains("new TransportShadeP(", code);
+        Assert.DoesNotContain("IsTabStop", code);
+        Assert.DoesNotContain("Button", code);
+        Assert.Contains("FeedbackPieces(host.ActualWidth, host.ActualHeight)", Read("xbox-src/PlayerPage.RustOverlay.cs"));
         Assert.DoesNotContain(".Focus(", code);
         Assert.Contains("_transportFeedback.Visible(Environment.TickCount64)", code);
         Assert.Contains("now.AddSeconds(wallRemaining).ToString(\"t\")", code);
@@ -80,6 +82,29 @@ public class PlaybackTransportFeedbackTests
         Assert.Contains("UpdateTransport();", lifecycle);
         Assert.Contains("if (!_leaving) _ = StopAndGoBackAsync();", lifecycle);
         Assert.Contains("player.ToggleDebugStats()", Read("App.cs.txt"));
+    }
+
+    [Fact]
+    public void FailedLayerOpensConsumeTheRequestButLeaveBackAndPlaybackAlone()
+    {
+        var page = Read("PlayerPage.cs.txt");
+        var controls = Read("PlayerPage.Controls.cs.txt");
+        var rust = Read("xbox-src/PlayerPage.RustV2.cs");
+        var open = rust[rust.IndexOf("private bool EnsureRustPlayer(", StringComparison.Ordinal)..
+            rust.IndexOf("private bool OpenPlayerLayer()", StringComparison.Ordinal)];
+        Assert.Contains("_layerFailed && !retry", open);
+        Assert.Contains("Toasts.Show(\"This couldn't open\")", open);
+        Assert.Contains("Log.Info(", open);
+        foreach (var action in new[] { "Pause(", "QueueSeekTo(", "StopAttemptAsync(", "RunPlaybackControlAsync(" })
+            Assert.DoesNotContain(action, open);
+        int request = controls.IndexOf("if (!EnsureRustPlayer(retry: true))", StringComparison.Ordinal);
+        int dispatch = controls.IndexOf("switch (action)", StringComparison.Ordinal);
+        Assert.True(request >= 0 && request < dispatch);
+        Assert.Contains("_handledSelectKeys.Add(key);", controls[request..dispatch]);
+        Assert.Contains("return true;", controls[request..dispatch]);
+        Assert.Contains("if (closeControls && !_layerFailed && BackClosesControls())", page);
+        Assert.Contains("new RustSurface(SubtitleLayer, playerError: message)", page);
+        Assert.Contains("await ShutdownAsync()", page);
     }
 
     [Fact]

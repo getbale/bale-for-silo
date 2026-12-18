@@ -10,58 +10,47 @@ using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox;
 
-/// <summary>
-/// The Options shelf under rust-player (ui-components.md §B.3 item 5, decision 33): native/bale-ui draws it along the
-/// bottom over the controls, which stay up with the Options disc focused. The XAML Options panel stays laid out and
-/// invisible and keeps focus, keys and every action (the tabs and rows are its buttons); this sends Rust the model on
-/// each change. Stats focus and paging live here (the grid has no XAML row). Cost: one small JSON per change, coalesced
-/// to one a frame, and once a second while open (Stats values, "Ends at").
-/// </summary>
+/// <summary>B.3 item 5. The shelf keeps its own tab, item and Stats page while Rust draws it over the controls.</summary>
 public sealed partial class PlayerPage
 {
     private bool _rustShelfOpen;
     private bool _rustShelfQueued;
     private string? _rustShelfSent;
-    /// <summary>Focus is on the Stats grid (XAML focus stays on the Stats tab), and its page.</summary>
+    private bool AutoPlayEnabled
+    {
+        get
+        {
+#if DEBUG_SERVER
+            return _attempt?.DebugUrl is null;
+#else
+            return true;
+#endif
+        }
+    }
     private bool _shelfOnStats;
     private int _shelfStatsPage;
     private IReadOnlyList<(string Label, string Value)[]> _shelfStatsPages = [];
     private bool _shelfPicturesAsked;
 
-    private void UpdateRustOptionsMode()
-    {
-        var wanted = OptionsOpen && RustPlayerSwitch.Enabled && _active && !_leaving;
-        if (_rustShelfOpen == wanted) return;
-        if (wanted) StartRustShelf();
-        else StopRustOptions();
-    }
-
     private void StartRustShelf()
     {
         if (!EnsureRustPlayer() || _rustControls is not { } rust || _rustControlsHost is not { } host
-            || _attempt is not { Request.Detail: var detail }) return;
+            || _attempt is null) return;
         _rustShelfOpen = true;
         _rustShelfSent = null;
         _shelfOnStats = false;
         _shelfStatsPage = 0;
         _shelfPicturesAsked = false;
         RefreshShelfStats();
-        // The controls stay up under the shelf (title, timeline, buttons); the host takes no focus while it is open.
-        ControlsEyebrow.Text = PlaybackControlsText.Eyebrow(detail) ?? string.Empty;
-        ControlsEyebrow.Visibility = ControlsEyebrow.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        ControlsTitle.Text = PlaybackControlsText.Title(detail);
-        TransportControls.Opacity = 0;
         host.Visibility = Visibility.Visible;
-        host.IsTabStop = false;
+        host.IsTabStop = true;
         SendRustPlayer();
+        rust.SetFocused(true);
         rust.ShowPlayer(true);
         UpdateControls(force: true);
-        OptionsPanel.Opacity = 0;
-        OptionsPanel.GotFocus += OnRustOptionsChanged;
+        FocusRetry.Until(host, () => !OptionsOpen || host.Focus(FocusState.Keyboard));
         QueueRustOptions();
     }
-
-    private void OnRustOptionsChanged(object? sender, object args) => QueueRustOptions();
 
     private void QueueRustOptions()
     {
@@ -103,9 +92,11 @@ public sealed partial class PlayerPage
     /// </summary>
     private void OnRustShelfKey(ShelfKey key)
     {
-        var focused = FocusManager.GetFocusedElement();
-        var rows = OptionsPaneRows(_optionsTab);
-        if (ReferenceEquals(focused, OptionsTabButton(_optionsTab)))
+        var tracks = ShelfTracks;
+        int count = tracks?.Count ?? (_optionsTab == PlaybackOptionsTab.Chapters ? PlayingChapters().Count
+            : _optionsTab == PlaybackOptionsTab.Video && AutoPlayEnabled ? 1 : 0);
+        var enabled = tracks?.Select(row => row.IsEnabled).ToArray() ?? Enumerable.Repeat(true, count).ToArray();
+        if (_shelfItem < 0)
         {
             if (_optionsTab == PlaybackOptionsTab.Stats && _shelfOnStats)
             {
@@ -119,22 +110,19 @@ public sealed partial class PlayerPage
             if (key is ShelfKey.Left or ShelfKey.Right)
             {
                 if (PlaybackOptionsTabs.NextTab(_optionsTabs, _optionsTab, forward: key == ShelfKey.Right) is { } next)
-                    OptionsTabButton(next).Focus(FocusState.Keyboard);
+                    _optionsTab = next;
             }
             else if (key == ShelfKey.Down)
             {
                 if (_optionsTab == PlaybackOptionsTab.Stats && _shelfStatsPages.Count > 0) _shelfOnStats = true;
-                else if (PlaybackOptionsTabs.EntryRow(RowSelection(_optionsTab, rows.Count), RowsEnabled(rows)) is >= 0 and var entry)
-                    rows[entry].Focus(FocusState.Keyboard);
+                else if (PlaybackOptionsTabs.EntryRow(tracks?.Select(row => row.IsSelected).ToArray() ?? new bool[count], enabled) is >= 0 and var entry)
+                    _shelfItem = entry;
             }
             QueueRustOptions();
             return;
         }
-        var index = rows.FindIndex(row => ReferenceEquals(row, focused));
-        if (index < 0) return;
-        var target = PlaybackOptionsShelf.MoveInRow(index, rows.Count, key, RowsEnabled(rows));
-        if (target == -1) OptionsTabButton(_optionsTab).Focus(FocusState.Keyboard);
-        else if (target is { } row) rows[row].Focus(FocusState.Keyboard);
+        if (PlaybackOptionsShelf.MoveInRow(_shelfItem, count, key, enabled) is { } row) _shelfItem = row;
+        QueueRustOptions();
     }
 
     private static string ShelfTabName(PlaybackOptionsTab tab) => tab.ToString().ToUpperInvariant();
@@ -143,7 +131,7 @@ public sealed partial class PlayerPage
     {
         CompositionTarget.Rendering -= DrawRustShelf;
         _rustShelfQueued = false;
-        if (!_rustShelfOpen || !OptionsOpen || _rustControls is not { IsOpen: true } rust || !RustPlayerSwitch.Enabled)
+        if (!_rustShelfOpen || !OptionsOpen || _rustControls is not { IsOpen: true } rust)
         {
             StopRustOptions();
             return;
@@ -151,8 +139,7 @@ public sealed partial class PlayerPage
         try
         {
             if (_optionsTab != PlaybackOptionsTab.Stats) _shelfOnStats = false;
-            var focused = FocusManager.GetFocusedElement();
-            var item = OptionsPaneRows(_optionsTab).FindIndex(row => ReferenceEquals(row, focused));
+            var item = _shelfItem;
             var onStats = _optionsTab == PlaybackOptionsTab.Stats && _shelfOnStats;
             using var stream = new MemoryStream();
             using (var json = new Utf8JsonWriter(stream))
@@ -171,6 +158,11 @@ public sealed partial class PlayerPage
             var model = Encoding.UTF8.GetString(stream.ToArray());
             if (model == _rustShelfSent) return;
             rust.PlayerShelf(model);
+            string name = onStats ? PlaybackOptionsShelf.PageLabel(_shelfStatsPage, _shelfStatsPages.Count)
+                : item < 0 ? _optionsTab.ToString()
+                : _optionsTab == PlaybackOptionsTab.Video ? "Auto-play next " + (_upNext.AutoPlay ? "On" : "Off")
+                : ShelfTracks?.ElementAtOrDefault(item)?.Name ?? PlayingChapters().ElementAtOrDefault(item)?.Title ?? $"Chapter {item + 1}";
+            if (_rustControlsHost is { } host && host.FocusedName != name) host.FocusChanged(-1, name);
             _rustShelfSent = model;
             if (_optionsTab == PlaybackOptionsTab.Chapters && !_shelfPicturesAsked) _ = SendShelfPicturesAsync();
         }
@@ -193,8 +185,8 @@ public sealed partial class PlayerPage
         {
             case PlaybackOptionsTab.Info when _attempt is { Plan: { } plan } attempt:
                 json.WriteStartObject("info");
-                json.WriteString("eyebrow", OptionsEpisode.Visibility == Visibility.Visible ? OptionsEpisode.Text : string.Empty);
-                json.WriteString("title", OptionsTitle.Text);
+                json.WriteString("eyebrow", PlaybackControlsText.Eyebrow(attempt.Request.Detail) ?? string.Empty);
+                json.WriteString("title", PlaybackControlsText.Title(attempt.Request.Detail));
                 var subtitles = _subtitleRows.FirstOrDefault(row => row.IsSelected)?.Name;
                 json.WriteString("facts", PlaybackOptionsInfo.Facts(plan, _duration, subtitles, PlayingAudioTrack()));
                 json.WriteString("ends", EndsAt(attempt) is { } ends ? "Ends at " + ends : string.Empty);
@@ -224,8 +216,9 @@ public sealed partial class PlayerPage
                 json.WriteStartObject("pills");
                 json.WriteStartArray("items");
                 json.WriteStartObject();
-                json.WriteString("label", "Auto-play next · " + AutoPlayRowValue.Text);
+                json.WriteString("label", "Auto-play next · " + (_upNext.AutoPlay ? "On" : "Off"));
                 json.WriteBoolean("selected", true);
+                json.WriteBoolean("enabled", AutoPlayEnabled);
                 json.WriteEndObject();
                 json.WriteEndArray();
                 json.WriteString("hint", "Plays the next episode when this one ends");
@@ -234,8 +227,6 @@ public sealed partial class PlayerPage
             case PlaybackOptionsTab.Audio or PlaybackOptionsTab.Subtitles:
                 json.WriteStartObject("pills");
                 json.WriteStartArray("items");
-                // The pill is enabled as its XAML row is: focus and the D-pad follow the rows, so the two never disagree.
-                var buttons = OptionsPaneRows(_optionsTab);
                 var tracks = _optionsTab == PlaybackOptionsTab.Audio ? _audioRows : _subtitleRows;
                 for (var i = 0; i < tracks.Count; i++)
                 {
@@ -243,7 +234,7 @@ public sealed partial class PlayerPage
                     json.WriteStartObject();
                     json.WriteString("label", track.Attributes is { Length: > 0 } attributes ? $"{track.Name} \u00B7 {attributes}" : track.Name);
                     json.WriteBoolean("selected", track.IsSelected);
-                    json.WriteBoolean("enabled", i < buttons.Count ? buttons[i].IsEnabled : track.IsEnabled);
+                    json.WriteBoolean("enabled", track.IsEnabled);
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();
@@ -306,8 +297,6 @@ public sealed partial class PlayerPage
         if (!_rustShelfOpen) return;
         _rustShelfOpen = false;
         _rustShelfSent = null;
-        OptionsPanel.GotFocus -= OnRustOptionsChanged;
-        OptionsPanel.Opacity = 1;
         if (_rustControls is { IsOpen: true } rust) rust.PlayerShelf(null);
         // Closed without the controls coming back (the player is leaving): they go with the shelf.
         if (!_controls.Visible) RustControlsHidden();

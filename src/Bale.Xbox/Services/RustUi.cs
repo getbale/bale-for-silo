@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 53;
+    internal const uint ExpectedAbi = 55;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -303,7 +303,20 @@ internal sealed unsafe partial class RustUi : IDisposable
                 pe, (nuint)e.Length, pr, (nuint)r.Length));
     }
 
-    /// <summary>Focus on button <paramref name="button"/> (0 or more) or the timeline bar (-1).</summary>
+    [DllImport(Library, ExactSpelling = true)]
+    private static extern int bale_ui_player_measure(ulong handle, byte* text, nuint length, float size, uint weight, float width, float line, float* result);
+
+    internal double MeasurePlayer(string label, double size, uint weight, double width = 0, double line = 0)
+    {
+        if (label.Length == 0) return 0;
+        var bytes = Encoding.UTF8.GetBytes(label);
+        float result = 0;
+        fixed (byte* text = bytes)
+            Check("player measure", bale_ui_player_measure(_handle, text, (nuint)bytes.Length, (float)size, weight,
+                (float)width, (float)(line > 0 ? line : size * 1.21), &result));
+        return result;
+    }
+
     /// <summary>Opens a track menu (JSON), or closes it (null).</summary>
     internal void PlayerMenu(string? json)
     {

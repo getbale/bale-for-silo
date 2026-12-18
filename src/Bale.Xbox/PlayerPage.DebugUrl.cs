@@ -25,7 +25,6 @@ public sealed partial class PlayerPage
             attempt.Position = _sourcePosition = attempt.Request.OverridePosition ?? 0;
             // Attached means the local pipeline is active too; no reporter, journal, session id or Silo call exists.
             attempt.Attached = true;
-            AutoPlayRow.IsEnabled = false;
             _debugUrlDiagnostics = $"Debug file: [redacted-url]; no Silo session; av1-claim={attempt.Av1ClaimMaxHeight}; server claim limits are not negotiated\n";
             Log.Info("player: debug file [redacted-url]; no Silo session; probing through the normal range reader");
             await MountPlanAsync(attempt, attempt.Position);

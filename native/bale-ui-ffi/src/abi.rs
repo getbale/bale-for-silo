@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 53;
+const ABI_VERSION: u32 = 55;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -4009,6 +4009,38 @@ fn on_player(handle: u64, what: &str, work: impl FnOnce(&mut PlayerView) -> Resu
     })
 }
 
+/// ABI 55. Measure an overlay label in epx. A positive width requests wrapped height.
+///
+/// # Safety
+/// `bytes` points to `length` UTF-8 bytes and `out` to one writable float.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_ui_player_measure(
+    handle: u64,
+    bytes: *const u8,
+    length: usize,
+    size: f32,
+    weight: u32,
+    width: f32,
+    line: f32,
+    out: *mut f32,
+) -> i32 {
+    if out.is_null() {
+        return E_POINTER;
+    }
+    // SAFETY: the caller supplies the UTF-8 slice for this call.
+    let Some(label) = (unsafe { text(bytes, length) }) else {
+        return E_POINTER;
+    };
+    on_player(handle, "measure", |view| {
+        let value = view.measure(label, size, weight, width, line)?;
+        // SAFETY: the caller supplies one writable float and the call is synchronous.
+        unsafe {
+            out.write(value);
+        }
+        Ok(())
+    })
+}
+
 /// The controls' content (UTF-8 JSON): `{"eyebrow", "title", "buttons": [{"glyph", "label", "value", "name",
 /// "right"}], "chapters": [fractions]}`.
 ///
@@ -4306,6 +4338,25 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
     };
     let rect = parse_overlay_rect(v.get("rect")?)?;
     Some(match v.get("kind")?.as_str()? {
+        "skip_lift" => OverlayPiece::SkipLift {
+            y: rect[1],
+            animate: v.get("animate")?.as_bool()?,
+        },
+        "artwork_text" => OverlayPiece::ArtworkText,
+        "start_shade" => OverlayPiece::StartShade(rect),
+        "fade" => OverlayPiece::Fade(num("ms").clamp(1., 10000.)),
+        "buffer_shade" => OverlayPiece::BufferShade(rect),
+        "loading_bar" => OverlayPiece::LoadingBar {
+            rect,
+            animate: v.get("animate")?.as_bool()?,
+            timeline: v.get("timeline")?.as_bool()?,
+        },
+        "transport_shade" => OverlayPiece::TransportShade(rect),
+        "skip_chip" => OverlayPiece::SkipChip {
+            rect,
+            change: v.get("change")?.as_str()?.to_owned(),
+            landing: v.get("landing")?.as_str()?.to_owned(),
+        },
         "box" => OverlayPiece::Box {
             rect,
             radius: num("radius"),
@@ -4314,6 +4365,8 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
             border_width: num("border_width"),
         },
         "picture" => OverlayPiece::Picture {
+            blur: num("blur"),
+            logo: v.get("logo").and_then(Value::as_bool).unwrap_or(false),
             rect,
             radius: num("radius"),
             path: v.get("path")?.as_str()?.into(),
@@ -5262,6 +5315,28 @@ mod calendar_tests {
 #[cfg(test)]
 mod overlay_tests {
     use super::*;
+
+    #[test]
+    fn reads_player_loading_and_transport() {
+        let parts=parse_overlay(r#"{"parts":[[{"kind":"loading_bar","rect":[48,400,864,4],"animate":false,"timeline":true}],
+            [{"kind":"skip_chip","rect":[48,330,864,40],"change":"+30s","landing":"0:45"}],
+            [{"kind":"picture","rect":[48,200,160,80],"path":"logo","logo":true}]]}"#).unwrap();
+        assert!(matches!(
+            parts[0][0],
+            OverlayPiece::LoadingBar {
+                animate: false,
+                timeline: true,
+                ..
+            }
+        ));
+        assert!(
+            matches!(&parts[1][0],OverlayPiece::SkipChip{change,landing,..} if change=="+30s" && landing=="0:45")
+        );
+        assert!(matches!(
+            parts[2][0],
+            OverlayPiece::Picture { logo: true, .. }
+        ));
+    }
 
     #[test]
     fn parses_the_overlay_parts() {
