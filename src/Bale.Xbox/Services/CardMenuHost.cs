@@ -201,7 +201,6 @@ internal sealed class CardMenuHost
             // TvCollectionRow.kt: collection cards have no card menu; TvItemCollectionsRow.kt gives its titles none either.
             CardView { Card.IsCollection: true } or CardView { HasCardMenu: false } => string.Empty,
             CardView card => card.Card.ContentId,
-            EpisodeView episode => episode.Episode.ContentId,
             _ => string.Empty,
         };
         if (id.Length == 0 || _pending.Contains(id)) return;
@@ -279,18 +278,6 @@ internal sealed class CardMenuHost
                         Changed?.Invoke(view);
                     },
                     () => { view.UpdateCard(before); Changed?.Invoke(view); }, row is not null ? before : null);
-            }
-            case EpisodeView view:
-            {
-                var before = view.Episode;
-                var favorite = await client.Detail.IsFavoriteAsync(before.ContentId, cancellationToken);
-                return new(before.ContentId, item, new(false, favorite, before.Played), CardMenu.ForEpisode(before.Played, favorite),
-                    (flags, action) =>
-                    {
-                        if (action == CardAction.Watched) view.Update(before.WithPlayed(flags.Played));
-                        Changed?.Invoke(view);
-                    },
-                    () => { view.Update(before); Changed?.Invoke(view); });
             }
             default:
                 throw new ArgumentException("Not a media card.", nameof(item));
@@ -454,7 +441,7 @@ internal sealed class CardMenuHost
     {
         for (var node = element; node is not null && !ReferenceEquals(node, _page); node = VisualTreeHelper.GetParent(node))
         {
-            if (node is ContentControl { Content: CardView or EpisodeView } card) return card;
+            if (node is ContentControl { Content: CardView } card) return card;
         }
 
         return null;

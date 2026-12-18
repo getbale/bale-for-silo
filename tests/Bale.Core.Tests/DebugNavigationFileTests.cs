@@ -31,7 +31,7 @@ public class DebugNavigationFileTests
         using var client = Create(handler);
         Session.Client = client;
         var cached = await client.Detail.GetAsync("movie-1");
-        var page = new DetailPage(cached);
+        var page = new RustDetailPage(cached);
         page.Selections.Select(cached, PlaybackSelectorKind.Audio, new("", "", false, TrackIndex: 1));
         var request = new DebugNavigationRequest("movie-1", "file-uhd", 0);
 
@@ -73,7 +73,7 @@ public class DebugNavigationFileTests
         var handler = new StubHandler().Enqueue(Cached).Enqueue(Fresh.Replace("file-hd", "file-replaced"));
         using var client = Create(handler);
         Session.Client = client;
-        var page = new DetailPage(await client.Detail.GetAsync("movie-1"));
+        var page = new RustDetailPage(await client.Detail.GetAsync("movie-1"));
 
         var result = await page.DebugSelectPlaybackAsync(new("movie-1", file, null), CancellationToken.None);
 
@@ -92,11 +92,24 @@ public class DebugNavigationFileTests
         using var client = Create(handler);
         Session.Client = client;
         var cached = await client.Detail.GetAsync("movie-1");
-        var page = new DetailPage(cached);
+        var page = new RustDetailPage(cached);
         Assert.Equal("200 OK", (await page.DebugSelectPlaybackAsync(new("movie-1", null, null), CancellationToken.None)).Status);
         Assert.Single(handler.Requests);
         Assert.Same(cached, page.Inventory);
         Assert.Equal(PlaybackSelection.Auto, page.Selection);
+        Assert.Equal(0, page.FocusedAction); // Play has focus, ready for `play`.
+    }
+
+    [Fact]
+    public async Task ATitleWithoutPlayIsAConflict()
+    {
+        var handler = new StubHandler().Enqueue(Cached);
+        using var client = Create(handler);
+        Session.Client = client;
+        var page = new RustDetailPage(await client.Detail.GetAsync("movie-1")) { HasPlay = false };
+        var result = await page.DebugSelectPlaybackAsync(new("movie-1", null, null), CancellationToken.None);
+        Assert.Equal("409 Conflict", result.Status);
+        Assert.Equal(-1, page.FocusedAction);
     }
 
     [Fact]
@@ -105,7 +118,7 @@ public class DebugNavigationFileTests
         var handler = new StubHandler().Enqueue(Cached).Enqueue(HttpStatusCode.NotFound, "{}");
         using var client = Create(handler);
         Session.Client = client;
-        var page = new DetailPage(await client.Detail.GetAsync("movie-1"));
+        var page = new RustDetailPage(await client.Detail.GetAsync("movie-1"));
         var result = await page.DebugSelectPlaybackAsync(new("movie-1", "file-uhd", null), CancellationToken.None);
         Assert.Equal("404 Not Found", result.Status);
         Assert.Contains("target no longer exists", result.Body);
@@ -122,7 +135,7 @@ public class DebugNavigationFileTests
         var handler = new StubHandler().Enqueue(Cached).Enqueue(response);
         using var client = Create(handler);
         Session.Client = client;
-        var page = new DetailPage(await client.Detail.GetAsync("movie-1"));
+        var page = new RustDetailPage(await client.Detail.GetAsync("movie-1"));
         var result = await page.DebugSelectPlaybackAsync(new("movie-1", "file-uhd", null), CancellationToken.None);
         Assert.Equal("409 Conflict", result.Status);
         Assert.Equal(PlaybackSelection.Auto, page.Selection);
@@ -139,7 +152,7 @@ public class DebugNavigationFileTests
         Session.Client = client;
         var model = await client.Detail.LoadAsync("movie-1");
         var owner = model with { ContentId = "series-1", Type = "series", PlayTargetId = "episode-1" };
-        var page = new DetailPage(owner, model with { ContentId = "episode-1", Type = "episode" });
+        var page = new RustDetailPage(owner, model with { ContentId = "episode-1", Type = "episode" });
 
         var result = await page.DebugSelectPlaybackAsync(new(requestedId, "file-uhd", null), CancellationToken.None);
 
@@ -161,7 +174,7 @@ public class DebugNavigationFileTests
         using var client = Create(handler);
         Session.Client = client;
         var detail = await client.Detail.GetAsync("movie-1");
-        var page = new DetailPage(detail);
+        var page = new RustDetailPage(detail);
         page.Selections.Select(detail, PlaybackSelectorKind.Version, new("", "", false, FileId: "file-hd"));
         Assert.DoesNotContain(PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Version, detail, page.Selection),
             option => option.FileId == "file-uhd"); // Normal Version is deliberately scoped to Standard.
@@ -196,7 +209,7 @@ public class DebugNavigationFileTests
         Session.Client = client;
         var owner = new ItemDetail("movie-1", "movie", "", null, null, null, null, null, [], null, [], [], null, [], null,
             "movie-1", null, null, new(false, false, false), []);
-        var page = new DetailPage(owner);
+        var page = new RustDetailPage(owner);
         using var cancel = new CancellationTokenSource();
         var pending = page.DebugSelectPlaybackAsync(new("movie-1", "file-uhd", null), cancel.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));

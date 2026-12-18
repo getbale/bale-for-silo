@@ -22,7 +22,7 @@ internal sealed partial class DebugServer
 
     private const string RustLandingUsage = "usage: GET /rust-landing\n";
 
-    private const string RustDetailUsage = "usage: GET /rust-detail or POST /rust-detail?mode={on|off}\n";
+    private const string RustDetailUsage = "usage: GET /rust-detail\n";
 
     private const string RustSearchUsage = "usage: GET /rust-search\n";
 
@@ -181,7 +181,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustDetailStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-detail: " + (RustDetailSwitch.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-detail: every title's Detail is RustDetailPage (the only Detail page)\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustLandingStatsAsync()

@@ -36,7 +36,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/RailScrollState.cs" Link="RailScrollState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/UiResidencyState.cs" Link="UiResidencyState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/PlaybackMenuState.cs" Link="PlaybackMenuState.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DetailTreeView.cs" Link="DetailTreeView.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugHomeReturnTiming.cs" Link="DebugHomeReturnTiming.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugDetailOpenTiming.cs" Link="DebugDetailOpenTiming.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/UiResourceOwner.cs" Link="UiResourceOwner.cs" />
@@ -72,10 +71,10 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationRequest.cs" Link="DebugNavigationRequest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationHistory.cs" Link="DebugNavigationHistory.cs" />
     <!-- Execute debug file refresh/selection with a minimal page/session stand-in, without UWP. -->
-    <Compile Include="../../src/Bale.Xbox/DetailPage.DebugNavigation.cs" Link="DetailPage.DebugNavigation.cs" />
+    <Compile Include="../../src/Bale.Xbox/RustDetailPage.DebugNavigation.cs" Link="RustDetailPage.DebugNavigation.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Navigation.cs" Link="DebugServer.Navigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/DetailPage.DebugNavigation.cs" Link="DetailPage.DebugNavigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/DetailPage.Player.cs" Link="DetailPage.Player.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/RustDetailPage.DebugNavigation.cs" Link="RustDetailPage.DebugNavigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/RustDetailPage.xaml.cs" Link="RustDetailPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.DebugNavigation.cs" Link="PlayerPage.DebugNavigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/PageFrame.xaml.cs" Link="PageFrame.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/Log.cs" Link="Log.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -120,7 +119,6 @@
     <None Include="../../src/Bale.Xbox/Controls/DetailActionPopover.xaml.cs" Link="DetailActionPopover.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- How the Settings pane and picker sheet scroll to a focused row (SettingsFocusScroll's pivot), pinned by source. -->
     <None Include="../../src/Bale.Xbox/Services/SettingsScroll.cs" Link="SettingsScroll.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/DetailPage.AutomaticAudio.cs" Link="DetailPage.AutomaticAudio.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/SystemCaptions.cs" Link="SystemCaptions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- In-band closed captions: the wrapper compiles here; the caption ABI's Rust side and CI's export list are compared by source. -->
     <Compile Include="../../src/Bale.Xbox/Services/ClosedCaptions.cs" Link="ClosedCaptions.cs" />
@@ -246,7 +244,6 @@
     <None Include="../../src/Bale.Xbox/Services/DebugDisplayMatch.cs" Link="DebugDisplayMatch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/PlaybackClaims.cs" Link="PlaybackClaims.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/HardwareDecodeProbe.cs" Link="HardwareDecodeProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/DetailPage.xaml.cs" Link="DetailPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFrameDeliverySwitch.cs" Link="DebugFrameDeliverySwitch.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugFrameDeliverySwitch.cs" Link="DebugFrameDeliverySwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFrameLogSwitch.cs" Link="DebugFrameLogSwitch.cs" />
@@ -280,7 +277,6 @@
     <None Include="../../src/Bale.Xbox/MainPage.xaml" Link="MainPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ServerListPage.xaml" Link="ServerListPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ProfilesPage.xaml" Link="ProfilesPage.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/DetailPage.xaml" Link="DetailPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ProfileEditorPage.xaml" Link="ProfileEditorPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/ConnectionDialog.xaml" Link="ConnectionDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ChangeAccountPage.xaml" Link="ChangeAccountPage.xaml" CopyToOutputDirectory="PreserveNewest" />

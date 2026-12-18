@@ -127,42 +127,6 @@ public sealed class PlaybackMenuTests
         keys.Select(key => new MediaCard(key, "movie", key, null, null, null, null, null, null, null, null, null, null, [], null, null, null)).ToList());
 
     [Fact]
-    public void DetailReceiptRecordsActualTeardownAndItsIdentityBasedRailMemoryIsDataOnly_RT_3_RT_7()
-    {
-        var receipt = new PlaybackTreeReturn();
-        Assert.False(receipt.TakeRebuild());
-        receipt.TornDown = true;
-        Assert.True(receipt.TakeRebuild());
-        Assert.False(receipt.TakeRebuild());
-        var memory = new FocusMemory();
-        var layout = RailSlotLayout.HomeLandscape;
-        memory.RememberRail("episodes", "ep-c", 4, 1, layout, focused: true);
-        memory.RememberRail("cast", "person-c", 3, 1, layout, focused: false);
-        var saved = new DetailTreeView(120, 32, memory);
-        Assert.Equal("episodes", saved.Cards.FocusedZone);
-        Assert.Equal(new FocusMemoryPosition(3, 1, 2 * layout.Pitch),
-            saved.Cards.ResolveRail("episodes", ["ep-x", "ep-a", "ep-b", "ep-c", "ep-d", "ep-e"], layout));
-        Assert.Equal(new FocusMemoryPosition(3, 2, layout.Pitch),
-            saved.Cards.ResolveRail("cast", ["person-a", "person-b", "person-d", "person-e", "person-f"], layout));
-        Assert.Equal(120, saved.VerticalOffset);
-        Assert.Equal(32, saved.SeasonOffset);
-    }
-
-    [Fact]
-    public void DetailStartsPlaybackProgressRefreshBeforeTheReturnFade()
-    {
-        static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
-        var detail = Source("DetailPage.Player.cs");
-        var frame = Source("Services/PageFrame.xaml.cs");
-        Assert.Contains("var refresh = RefreshAfterPlaybackAsync(playback, owner, client, Current);", detail);
-        Assert.Contains("refresh = Task.WhenAll(refresh, RefreshEpisodesAfterPlaybackAsync(", detail);
-        Assert.Contains("await refresh.WaitAsync(refreshBudget, cancellation);", detail);
-        Assert.DoesNotContain("WhenTransitionSettledAsync()", detail);
-        Assert.Contains("await returningDetail.PreparePlaybackReturnAsync(Fade, cancellation);", frame);
-        Assert.DoesNotContain("RefreshAfterPlaybackAsync(playback)", Source("DetailPage.Sections.cs"));
-    }
-
-    [Fact]
     public void ProductionWiringTearsDownAfterFadeBeforePlayerAllocationAndRebuildsOnReturn()
     {
         static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
@@ -178,15 +142,6 @@ public sealed class PlaybackMenuTests
         var frame = Source("Services/PageFrame.xaml.cs");
         Assert.True(frame.IndexOf("await FocusRetry.WhenSettledAsync(page, cancellation);", StringComparison.Ordinal)
             < frame.IndexOf("DebugServer.RecordDetailReturn(", StringComparison.Ordinal));
-        var detail = Source("DetailPage.Memory.cs");
-        Assert.Contains("RetireDetail(); // Also handles a deferred Unloaded", detail);
-        Assert.Contains("PageContent.Children.Clear();", detail);
-        Assert.Contains("Content = null;", detail);
-        var detailSections = Source("DetailPage.Sections.cs");
-        Assert.Contains("_pendingDetailReturn = saved.TreeView;", detailSections);
-        Assert.Contains("RestoreDetailRailPositions(saved.TreeView.Cards);", detailSections);
-        var preparePlaybackReturn = frame.IndexOf("await returningDetail.PreparePlaybackReturnAsync(Fade, cancellation);", StringComparison.Ordinal);
-        Assert.True(preparePlaybackReturn >= 0 && preparePlaybackReturn < frame.IndexOf("restores.RestoreFocus();", StringComparison.Ordinal));
         var switches = new DebugReentrySwitches();
         Assert.True(switches.Enabled("playback-teardown"));
         Assert.Contains("const bool teardown = true;", Source("Services/PlaybackMenus.cs"));

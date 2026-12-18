@@ -2,7 +2,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The two playback entries that used to show a placeholder: an episode card's A press on Detail, and Continue Watching's
-/// Play/Resume on Home. Both start playback through the path a Detail page uses (DetailPage.cs.txt), and Home's Play
+/// Play/Resume on Home. Both start playback through the path a Detail page uses (RustDetailPage.cs.txt), and Home's Play
 /// pushes the player over the shell without a Detail page (RustLandingPage.Menu.cs, ShellPage.cs.txt). The Xbox pages compile
 /// only on Windows, so these read their sources, as the other wiring tests do.
 /// </summary>
@@ -26,13 +26,11 @@ public sealed class PlaybackEntryWiringTests
     [Fact]
     public void AnEpisodeCardsAPressAndAClickPlayTheSameEpisodePath()
     {
-        var detail = Read("DetailPage.cs.txt");
-        // Keyboard and gamepad A can use CardMenuHost. A pointer tap invokes the same action through RailView.
-        Assert.Contains("if (item is EpisodeView episode) _ = PlayEpisodeAsync(episode);", detail);
-        Assert.Contains("_episodesRail = AttachDetailRail(", detail);
-        Assert.Contains("item => { if (item is EpisodeView episode) _ = PlayEpisodeAsync(episode); }", detail);
-        Assert.Contains("rail.ItemInvoked += invoke;", Read("xbox-src/DetailPage.Memory.cs"));
-        Assert.Contains("private Task PlayEpisodeAsync(EpisodeView view) => OpenPlayerAsync(view.Episode.ContentId, null, fromEpisode: true);", detail);
+        // Rust's episode rail sends one card event for Select and for a tap: it plays that episode.
+        var detail = Read("RustDetailPage.cs.txt");
+        var episodes = Section(detail, "case \"episodes\":", "break;");
+        Assert.Contains("_ = PlayEpisodeAsync(client, id);", episodes);
+        Assert.Contains("private async Task PlayEpisodeAsync(SiloClient client, string id)", detail);
     }
 
     [Fact]

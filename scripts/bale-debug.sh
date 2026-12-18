@@ -80,10 +80,10 @@
 #   scripts/bale-debug.sh fetchbench [blocks]     Rust HTTP spike: while an original plays, 1 MiB range fetches (3 in flight) via C# then Rust then Rust then C#; latency summary
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [stats]        Home, a library's Recommended and For You (drawn by native/bale-ui): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is RustDetailPage, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (drawn by native/bale-ui around a XAML text field; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [stats]  the Calendar drawn by native/bale-ui (no switch; month picker drawn over the shell, filter menu is the shared menu): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail and Calendar open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
+#   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar and Detail open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
 #   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path
 #   scripts/bale-debug.sh rust-dialogs [on|off|stats]  plain dialogs (Sign out, Leave Bale?, other confirmations) drawn by native/bale-ui over any page; buttons' actions, Back and focus boundary stay C# (kept across starts, on by default, applies to the next dialog); stats (default): the switch and the open dialog's JSON
 #   scripts/bale-debug.sh rust-home-sections [stats]  Customize Home drawn by native/bale-ui (no switch; panels and the reset prompt over it): the open page's JSON, app memory, handles
@@ -115,10 +115,6 @@
 #   scripts/bale-debug.sh layout reset         clear the bottom hint now and restore remaining defaults on next launch
 #   scripts/bale-debug.sh overlays             card overlays as Silo's settings say: source (profile|server-default|built-in), preset,
 #                                               the document, computed badge sizes for poster and wide cards, the focused card's badges per position
-#   scripts/bale-debug.sh layout-check [page=auto|home|library|foryou|detail-movie|detail-series|grid] [tolerance=0..4]
-#                                               compare the resting page's layout v2 positions with LayoutTokens (info box, first-row line,
-#                                               card slots, content edges, button centre lines, nothing of the next section above 540);
-#                                               PASS/FAIL/MISS per check; exits 1 on any failure (docs/debug-tools.md)
 #   scripts/bale-debug.sh scroll-row [offset=-4..4|slow=1..60|reset]
 #                                               the focused row or grid: no args describes it (offset, card pitch, offset in cards);
 #                                               offset=0.5 parks it half a card past its resting offset until the next key press or reset;
@@ -760,26 +756,6 @@ case "${1:-}" in
     fi
     curl --fail-with-body -sS --max-time 5 "$BASE/overlays"
     ;;
-  layout-check)
-    layout_check_usage='usage: scripts/bale-debug.sh layout-check [page=auto|home|library|foryou|detail-movie|detail-series|grid] [tolerance=0..4]'
-    layout_check_args=()
-    declare -A layout_check_seen=()
-    for option in "${@:2}"; do
-      name=${option%%=*}
-      if [[ ! "$option" =~ ^(page=(auto|home|library|foryou|detail-movie|detail-series|grid)|tolerance=([0-3](\.[0-9]{1,3})?|4(\.0{1,3})?))$ || -n "${layout_check_seen[$name]+seen}" ]]; then
-        echo "$layout_check_usage" >&2
-        exit 2
-      fi
-      layout_check_seen[$name]=1
-      layout_check_args+=(--data-urlencode "$option")
-    done
-    layout_check_status=0
-    layout_check_out="$(curl --fail-with-body -sS --max-time 10 -G "$BASE/layout-check" "${layout_check_args[@]}")" \
-      || layout_check_status=$?
-    printf '%s\n' "$layout_check_out"
-    (( layout_check_status == 0 )) || exit "$layout_check_status"
-    [[ "$(tail -n 1 <<<"$layout_check_out")" == 'result: PASS'* ]] || exit 1
-    ;;
   scroll-row)
     scroll_row_usage='usage: scripts/bale-debug.sh scroll-row [offset=-4..4|slow=1..60|reset]'
     if [[ $# -eq 1 ]]; then
@@ -920,15 +896,11 @@ case "${1:-}" in
     fi
     ;;
   rust-detail)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-detail [on|off|stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-detail [stats]' >&2
       exit 2
     fi
-    if [[ "${2-stats}" == stats ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/rust-detail"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-detail?mode=$2"
-    fi
+    curl --fail-with-body -sS --max-time 5 "$BASE/rust-detail"
     ;;
   rust-search)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats)$ ) ]]; then

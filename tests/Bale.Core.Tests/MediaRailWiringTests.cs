@@ -9,21 +9,6 @@ public sealed class MediaRailWiringTests
     private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XName RailControl = XName.Get("MediaRail", "using:Bale.Xbox.Controls");
 
-    [Theory]
-    [InlineData("DetailPage", "SkylineDetailEpisodeRailStyle", "ItemTemplate", "SkylineEpisodeCardTemplate")]
-    [InlineData("DetailPage", "SkylineDetailCastRailStyle", "ItemTemplate", "CastTemplate")]
-    [InlineData("DetailPage", "SkylineDetailExtraRailStyle", "ItemTemplate", "TrailerTemplate")]
-    [InlineData("DetailPage", "SkylineDetailRelatedRailStyle", "ItemTemplateSelector", "SkylineBrowseTileTemplates")]
-    [InlineData("DetailPage", "SkylineDetailRelatedRailStyle", "ItemTemplate", "SkylineMediaCardTemplate")]
-    public void CardsUseTheSharedRailWithTheCorrectTemplate(string page, string style, string property, string template)
-    {
-        var document = Document(page + ".xaml");
-        Assert.Contains(document.Descendants(RailControl), rail =>
-            (string?)rail.Attribute("ListStyle") == Resource(style) &&
-            (string?)rail.Attribute(property) == Resource(template));
-        Assert.Empty(document.Descendants(Ui + "ListView"));
-    }
-
     [Fact]
     public void SharedControlDeclaresItsList()
     {
@@ -49,20 +34,6 @@ public sealed class MediaRailWiringTests
     [Fact]
     public void MediaRailKeepsItsOwnNavigation() =>
         Assert.Contains("if (_navigation is { } navigation) return navigation;", Source("Controls/MediaRail.xaml.cs"));
-
-    [Fact]
-    public void MovieOrderMatchesTheVisualTreeAndNavigation()
-    {
-        var sections = Document("DetailPage.xaml").Descendants(Ui + "StackPanel")
-            .Single(panel => (string?)panel.Attribute(Xaml + "Name") == "SupportingSections");
-        Assert.Equal(["CastSection", "TrailersSection", "CollectionsSection", "SimilarSection"],
-            sections.Elements(RailControl).Select(section => (string?)section.Attribute(Xaml + "Name")));
-        var code = Source("DetailPage.Sections.cs");
-        var trailers = code.IndexOf("stops.Add((_trailersRail,", StringComparison.Ordinal);
-        var movieCollections = code.IndexOf("if (_collectionsShown && !series)", StringComparison.Ordinal);
-        var similar = code.IndexOf("stops.Add((_similarRail,", StringComparison.Ordinal);
-        Assert.True(trailers >= 0 && trailers < movieCollections && movieCollections < similar);
-    }
 
     private static string Resource(string name) => $"{{StaticResource {name}}}";
     [Fact]

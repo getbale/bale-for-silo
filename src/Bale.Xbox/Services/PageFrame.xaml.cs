@@ -118,14 +118,6 @@ public sealed partial class PageFrame : Frame
             return;
         }
 
-        var oldHost = _heroHost;
-        _heroHost = GetTemplateChild("HeroLayerHost") as Border;
-        if (!ReferenceEquals(oldHost, _heroHost) && _heroLayer is { } hero)
-        {
-            if (oldHost is not null) oldHost.Child = null;
-            if (_heroHost is not null) _heroHost.Child = hero;
-        }
-
         _current = firstSlot;
         _spare = secondSlot;
         _current.Child = Content as UIElement;
@@ -158,7 +150,7 @@ public sealed partial class PageFrame : Frame
             else DebugHomeReturnTiming.Shared.Cancel();
             // DetailOpen breakdown: a new Detail from here to its first screen; any other navigation ends an unfinished one.
             DebugDetailOpenTiming.Shared.Abandon();
-            if (e.NavigationMode == NavigationMode.New && e.SourcePageType == typeof(DetailPage)) DebugDetailOpenTiming.Shared.Begin();
+            if (e.NavigationMode == NavigationMode.New && e.SourcePageType == typeof(RustDetailPage)) DebugDetailOpenTiming.Shared.Begin();
         }
 #endif
         if (!e.Cancel && _current?.Child is not null)
@@ -182,7 +174,7 @@ public sealed partial class PageFrame : Frame
         DebugServer.RecordNavigation(e);
         DebugUiMemory.State.Track(e.Content, e.Content switch
         {
-            DetailPage => DebugUiObjectKind.DetailPage,
+            RustDetailPage => DebugUiObjectKind.DetailPage,
             ShellPage => DebugUiObjectKind.ShellPage,
             RustLandingPage => DebugUiObjectKind.LandingPage,
             _ => DebugUiObjectKind.Page,
@@ -191,7 +183,7 @@ public sealed partial class PageFrame : Frame
         if (ReferenceEquals(Window.Current?.Content, this)) Bale.Xbox.Controls.BackBar.Install(this, e.Content);
         UiResidency.NavigationChanged(this, e.Content);
         ApplyTemplate();
-        PrepareCompactHero(e);
+        if (ReferenceEquals(Window.Current?.Content, this)) Background ??= LayoutV2.Surface;
         if (_current is null || _spare is null || ReferenceEquals(_current.Child, e.Content))
         {
             // The initial destination has no outgoing page, as with a NavHost's start destination.
@@ -230,7 +222,6 @@ public sealed partial class PageFrame : Frame
         try
         {
             await WhenLoadedAsync(page, cancellation);
-            if (restoreFocus && page is DetailPage returningDetail) await returningDetail.PreparePlaybackReturnAsync(Fade, cancellation);
 #if DEBUG_SERVER
             // The Home return breakdown's phases (docs/ui-memory.md); no-ops unless a root Back to the shell is timed.
             var timing = restoreFocus && page is ShellPage ? DebugHomeReturnTiming.Shared : null;
@@ -239,13 +230,13 @@ public sealed partial class PageFrame : Frame
             // Let Windows make its initial focus pick before restoring the remembered card. Nothing
             // in the incoming page is visible yet, including focus rings and focus-driven scrolling.
 #if DEBUG_SERVER
-            if (page is DetailPage) DebugDetailOpenTiming.Shared.At("frameLoaded");
+            if (page is RustDetailPage) DebugDetailOpenTiming.Shared.At("frameLoaded");
 #endif
             await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
             {
                 if (cancellation.IsCancellationRequested) return;
 #if DEBUG_SERVER
-                if (page is DetailPage) DebugDetailOpenTiming.Shared.At("prepare");
+                if (page is RustDetailPage) DebugDetailOpenTiming.Shared.At("prepare");
                 timing?.MarkPrepareStart();
                 var layout = DebugHomeReturnTiming.Shared.Now();
 #endif
@@ -278,10 +269,9 @@ public sealed partial class PageFrame : Frame
                     pending = returning.ArtworkPending;
                 }
             }
-            if (page is DetailPage artworkDetail) await artworkDetail.PrepareEntryArtworkAsync(cancellation);
             cancellation.ThrowIfCancellationRequested();
 #if DEBUG_SERVER
-            if (page is DetailPage && generation == _generation)
+            if (page is RustDetailPage && generation == _generation)
             {
                 DebugDetailOpenTiming.Shared.At("fadeStart");
                 _debugFadeStarted = DebugDetailOpenTiming.Shared.Now();
@@ -289,7 +279,7 @@ public sealed partial class PageFrame : Frame
             // Back until the returning shell is ready to fade in, cached or built anew ("shell-cache", docs/ui-memory.md).
             if (generation == _generation && restoreFocus && page is ShellPage shell)
                 DebugServer.RecordShellReturn(fresh: !shell.DebugIsReentry, Environment.TickCount64 - _debugNavigatingAt);
-            if (generation == _generation && restoreFocus && page is DetailPage)
+            if (generation == _generation && restoreFocus && page is RustDetailPage)
                 DebugServer.RecordDetailReturn(Environment.TickCount64 - _debugNavigatingAt);
             if (generation == _generation && _debugCut)
             {
@@ -336,7 +326,7 @@ public sealed partial class PageFrame : Frame
         using var enter = compositor.CreateScalarKeyFrameAnimation();
         enter.InsertKeyFrame(0, 0);
         enter.InsertKeyFrame(1, 1, easing);
-        var duration = _compactFade ? TimeSpan.FromMilliseconds(240) : Fade;
+        var duration = Fade;
         enter.Duration = duration;
         using var exit = compositor.CreateScalarKeyFrameAnimation();
         exit.InsertKeyFrame(0, 1);
@@ -362,8 +352,6 @@ public sealed partial class PageFrame : Frame
         _preparing = null;
         _batch?.Dispose();
         _batch = null;
-        _compactFade = false;
-        if (_releaseHeroAfterFade) ReleaseCompactHero();
         if (_current is not null) SetOpacity(_current, 1);
         if (_spare is not null)
         {
@@ -380,7 +368,7 @@ public sealed partial class PageFrame : Frame
         _transitionFinished?.TrySetResult(true);
         _transitionFinished = null;
 #if DEBUG_SERVER
-        if (_current?.Child is DetailPage)
+        if (_current?.Child is RustDetailPage)
         {
             if (_debugFadeStarted != 0) DebugDetailOpenTiming.Shared.Span("fade", _debugFadeStarted);
             _debugFadeStarted = 0;

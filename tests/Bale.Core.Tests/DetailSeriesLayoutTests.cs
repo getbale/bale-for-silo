@@ -15,7 +15,6 @@ public class DetailSeriesLayoutTests
 {
     private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static readonly XDocument Page = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "DetailPage.xaml"));
     private static readonly XDocument Theme = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "Skyline.xaml"));
 
     [Fact]
@@ -26,32 +25,18 @@ public class DetailSeriesLayoutTests
     }
 
     [Fact]
-    public void ThePrimaryViewportStaysPinnedWhileSupportingSectionsCentre()
+    public void DetailSectionsFollowCastTrailersCollectionsRelatedThenDetails()
     {
-        // TVSeriesDetailView enterPrimary and TvItemDetailScreen.kt's fixed first viewport: the hero, season tabs and
-        // episodes never move the page; supporting sections rest on the first-row line (PM-Detail-Scroll).
-        var code = Source("DetailPage.xaml.cs");
-        Assert.Contains("_seasonsRail.Entered += () => ScrollTo(0);", code);
-        Assert.Contains("_episodesRail = AttachDetailRail(EpisodeShelf, FocusMap.Episodes", code);
-        Assert.Contains("PlayEpisodeAsync(episode); }, () => ScrollTo(0));", code);
-        Assert.Contains("if (enter is null) AnchorSection(section);", Source("DetailPage.Memory.cs"));
-        Assert.Contains("ScrollTo(DetailFocusScroll.Target(", code);
-    }
-
-    [Fact]
-    public void CompactDetailOpensOnCastThenTrailersAndPostersComeAfter()
-    {
-        // Owner, 2026-12-02: a leaf page's first row is cast if present, else trailers; Collections and More Like This (posters)
-        // follow them, and the Details facts come last. A series page opens on its episodes (CompactHeadingLines...).
-        var sections = Page.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == "SupportingSections").Elements().Select(element => (string?)element.Attribute(Xaml + "Name")).ToList();
-        Assert.Equal(["CastSection", "TrailersSection", "CollectionsSection", "SimilarSection", "DetailsSection"], sections);
-        // Collections joins only once it has a row: on a movie just before More Like This, after the trailers.
-        Assert.Contains("var target = afterCast ? children.IndexOf(CastSection) + 1 : children.IndexOf(SimilarSection);",
-            Source("DetailPage.Collections.cs"));
-        Assert.Contains("var afterCast = _detail?.IsSeries == true;", Source("DetailPage.Collections.cs"));
-        var gaps = Source("DetailPage.LayoutV2.cs");
-        Assert.Contains("var episodesFirst = _detail?.PlaysEpisodes == true;", gaps);
-        Assert.Contains("rail.MinHeight = visible && first && !episodesFirst ? tokens.PinnedRowMinimumHeight : 0;", gaps);
+        // Owner, 2026-12-02: a leaf page's first row is cast if present, else trailers; Collections and More Like This
+        // (posters) follow them, and the Details facts come last. A series page opens on its episodes.
+        var code = Source("RustDetailPage.xaml.cs");
+        var show = code[code.IndexOf("private void Show(RustUi rust)", StringComparison.Ordinal)..];
+        var order = new[] { "sections.Add((\"episodes\"", "sections.Add((\"cast\"", "sections.Add((\"trailers\"",
+            "sections.Add((\"collections\"", "sections.Add((\"related\"", "sections.Add((\"details\"" }
+            .Select(call => show.IndexOf(call, StringComparison.Ordinal)).ToArray();
+        Assert.All(order, index => Assert.True(index >= 0));
+        Assert.Equal(order.Order(), order);
+        Assert.Contains("if (DetailRouting.ShowsDetailSupportingSections(detail))", show);
     }
 
     private static string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));

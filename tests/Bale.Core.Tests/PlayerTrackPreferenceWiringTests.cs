@@ -108,17 +108,17 @@ public class PlayerTrackPreferenceWiringTests
     [Fact]
     public void DetailPutsTheSavedKindsBackOnAutoAndReadsAfterThePlayersWrites()
     {
-        var refresh = Section(Read("DetailPage.Player.cs.txt"), "private async Task RefreshAfterPlaybackAsync(", "private async Task RefreshSeasonsAsync(");
-        InOrder(refresh,
-            "var tracks = TrackChoiceReturn.Take(PlaybackTrackChoices.OwnerId(owner));",
-            "var trackRevision = _trackChoiceRevision;",
-            "_playbackSelections.ForgetTrackPicks(tracks);",
-            "if (tracks is not null) await client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout);",
-            "var refreshed = await client.Detail.GetAsync(owner.ContentId);",
-            "if (tracks is not null && !owner.PlaysEpisodes && trackRevision == _trackChoiceRevision)",
-            "Versions = refreshed.Versions,",
-            "EffectiveSubtitleTrackSignature = refreshed.EffectiveSubtitleTrackSignature,",
-            "_nextUpPlaybackTargetId = null;\n            ShowPlayback();");
+        // A Back to Detail builds the page again (new picks, Auto), so the reads after the player's writes bring the
+        // choices the server now holds.
+        var page = Read("RustDetailPage.cs.txt");
+        InOrder(page, "_returning = e.NavigationMode == NavigationMode.Back;", "private async Task LoadAsync(");
+        var load = Section(page, "private async Task LoadAsync(", "private bool Owns(");
+        InOrder(load,
+            "if (_returning)",
+            "if (TrackChoiceReturn.Take(_entry.ContentId) is not null)",
+            "await client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout).WaitAsync(token);",
+            "client.Detail.Forget(_entry.ContentId);",
+            "client.Detail.GetAsync(_entry.ContentId)");
     }
 
     [Fact]

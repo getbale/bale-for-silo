@@ -12,8 +12,6 @@ public sealed class FocusRouterAllBuildsTests
     [InlineData("CalendarPage.FocusRouter.cs", "internal bool RouteShoulder(int direction)")]
     [InlineData("ShellPage.FocusRouter.cs", "RoutesLandingFocus => ContentFrame.Content is CalendarPage;")]
     [InlineData("ShellPage.FocusRouter.cs", "calendar?.RouteCalendarOverlay(source, input)")]
-    [InlineData("DetailPage.FocusRouter.cs", "internal FocusRoute? RouteFocus(")]
-    [InlineData("DetailPage.FocusRouter.cs", "XamlFocusRouter.RailZone(FocusMap.Episodes, _episodesRail")]
     [InlineData("ShellPage.FocusRouter.cs", "internal FocusRoute? RouteLandingFocus(")]
     [InlineData("App.xaml.cs", "XamlFocusRouter.TryDirection(frame, e)")]
     [InlineData("App.xaml.cs", "var route = XamlFocusRouter.TryBack(frame);")]

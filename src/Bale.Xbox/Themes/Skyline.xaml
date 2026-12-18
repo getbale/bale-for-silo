@@ -15,7 +15,6 @@
   <!-- App.xaml merges this dictionary. The platform control styles resolve this key
        for their default FontFamily in every theme. -->
   <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="SkylineFont" />
-  <FontFamily x:Key="SkylineHeroTitleFont">ms-appx:///Assets/Fonts/InterTight-Black.ttf#Inter Tight</FontFamily>
 
   <!-- Colors (Color.kt). Monochrome white-at-opacity; the page tint comes from the focused art. -->
   <!-- ui-tokens.md §2.2, Page background (LayoutColors.PageBackground). -->
@@ -39,7 +38,7 @@
   <SolidColorBrush x:Key="SkylineProgressTrack" Color="#33FFFFFF" />
   <!-- WatchProgressBar.kt (f65fe6917): a 4 dp capsule inset 10 dp from the sides and 8 dp from the bottom, a dark
        track with a keyline and soft shadow, a near-white fill with a hairline, so it reads on bright art.
-       Fill widths subtract the 20 dp inset (CardView / EpisodeView ProgressFillWidth). -->
+       Fill widths subtract the 20 dp inset (CardView ProgressFillWidth). -->
   <Style x:Key="SkylineWatchProgressStyle" TargetType="Grid">
     <Setter Property="VerticalAlignment" Value="Bottom" /><Setter Property="Height" Value="4" /><Setter Property="Margin" Value="10,0,10,8" />
   </Style>
@@ -74,7 +73,6 @@
   <x:Double x:Key="SkylineTrailerGap">24</x:Double>
   <x:Double x:Key="SkylineRequestRecGap">16</x:Double>
   <x:Double x:Key="SkylineDetailHeaderGap">7</x:Double>
-  <x:Double x:Key="SkylineDetailSectionGap">32</x:Double>
   <x:Double x:Key="SkylineDetailRailPadding">6</x:Double>
   <x:Double x:Key="SkylineCardFocusScale">1.05</x:Double>
   <x:Double x:Key="SkylineTrailerFocusScale">1.0</x:Double>
@@ -129,7 +127,6 @@
   <Thickness x:Key="SkylineDialogInset">24,21,24,21</Thickness>
   <Thickness x:Key="SkylinePickerHeaderInset">18,16,14,12</Thickness>
   <CornerRadius x:Key="SkylineCardRadius">6</CornerRadius>
-  <CornerRadius x:Key="SkylineDetailCardRadius">9</CornerRadius>
   <CornerRadius x:Key="SkylineDialogRadius">15</CornerRadius>
   <CornerRadius x:Key="SkylinePickerRadius">15</CornerRadius>
 
@@ -332,29 +329,6 @@
     </Setter>
   </Style>
 
-  <!-- B.4 v2 pill chrome. Inside cursor is independent of the background and does not take layout space. -->
-  <ControlTemplate x:Key="SkylineLayoutV2PillTemplate" TargetType="ButtonBase">
-    <Grid>
-      <VisualStateManager.VisualStateGroups>
-        <VisualStateGroup x:Name="FocusStates">
-          <VisualState x:Name="Focused">
-            <VisualState.Setters><Setter Target="Cursor.Visibility" Value="Visible" /></VisualState.Setters>
-          </VisualState>
-          <VisualState x:Name="PointerFocused">
-            <VisualState.Setters><Setter Target="Cursor.Visibility" Value="Visible" /></VisualState.Setters>
-          </VisualState>
-          <VisualState x:Name="Unfocused" />
-        </VisualStateGroup>
-      </VisualStateManager.VisualStateGroups>
-      <Border x:Name="Pill" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" />
-      <ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
-                        Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"
-                        FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
-                        HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" />
-      <Border x:Name="Cursor" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-              CornerRadius="{TemplateBinding CornerRadius}" Visibility="Collapsed" IsHitTestVisible="False" />
-    </Grid>
-  </ControlTemplate>
 
   <!-- Buttons on full screens (sign-in): resting white @ 8% with a hairline, inverts on focus. -->
   <Style x:Key="SkylineButtonStyle" TargetType="Button" BasedOn="{StaticResource SkylineCapsuleStyle}">
@@ -469,21 +443,11 @@
        including the rounded 16:9 still, so loading never changes the caption positions. -->
   <x:Double x:Key="SkylineDetailEpisodeWidth">180</x:Double>
   <x:Double x:Key="SkylineDetailEpisodeHeight">101</x:Double>
-  <x:Double x:Key="SkylineDetailEpisodeRailHeight">155</x:Double>
-  <x:Double x:Key="SkylineDetailEpisodeCaptionGap">7</x:Double>
-  <x:Double x:Key="SkylineDetailEpisodeCaptionLineGap">3</x:Double>
   <x:Double x:Key="SkylineDetailEpisodeTitleLineHeight">12</x:Double>
   <x:Double x:Key="SkylineDetailEpisodeMetadataLineHeight">11</x:Double>
   <!-- TvSeriesEpisodeRailSkeleton uses 65% / 45% of the 180dp card width. -->
   <x:Double x:Key="SkylineDetailEpisodeSkeletonTitleWidth">117</x:Double>
   <x:Double x:Key="SkylineDetailEpisodeSkeletonMetadataWidth">81</x:Double>
-  <Style x:Key="SkylineDetailEpisodeCardStyle" TargetType="StackPanel">
-    <Setter Property="Width" Value="{StaticResource SkylineDetailEpisodeWidth}" />
-    <Setter Property="Spacing" Value="{StaticResource SkylineDetailEpisodeCaptionGap}" />
-  </Style>
-  <Style x:Key="SkylineDetailEpisodeCaptionStyle" TargetType="StackPanel">
-    <Setter Property="Spacing" Value="{StaticResource SkylineDetailEpisodeCaptionLineGap}" />
-  </Style>
   <Style x:Key="SkylineDetailEpisodeTitleStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="{StaticResource SkylineDetailEpisodeTitleSize}" />
     <Setter Property="LineHeight" Value="{StaticResource SkylineDetailEpisodeTitleLineHeight}" />
@@ -548,11 +512,6 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
 
-  <!-- Library Browse uses the same panel surface and radius before the card feed arrives (ui-spec §B.4). -->
-  <Style x:Key="SkylineMediaGridSkeletonStyle" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource SkylineCardPlaceholder}" /><Setter Property="CornerRadius" Value="{StaticResource SkylineCardRadius}" />
-    <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="VerticalAlignment" Value="Top" />
-  </Style>
 
   <!-- Library Collections: the state's frame starts where the first group would (130 epx, TVLibraryCollectionsView.swift:139-151). -->
   <Thickness x:Key="SkylineCollectionsEmptyMargin">0,5,20,0</Thickness>
@@ -789,50 +748,6 @@
     </Setter>
   </Style>
 
-  <!-- Detail-only type: TvDetailHero.kt / TvDetailSectionHeader.kt / TvCastCrewSection.kt.
-       Bundle TvDetailHero.kt's Inter Tight Black for the hero; keep Home's Inter type unchanged. -->
-  <x:Double x:Key="SkylineDetailSynopsisLineHeight">15.1</x:Double>
-  <x:Double x:Key="SkylineDetailCreditSize">10.3</x:Double>
-  <x:Double x:Key="SkylineDetailTitleLineHeight">39.6</x:Double>
-  <Style x:Key="SkylineDetailTitleStyle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineHeroTitleFont}" />
-    <Setter Property="FontSize" Value="36" />
-    <Setter Property="FontWeight" Value="Black" />
-    <Setter Property="LineHeight" Value="{StaticResource SkylineDetailTitleLineHeight}" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="MaxLines" Value="2" />
-  </Style>
-  <!-- TvDetailHero.kt's heroCondensedFamily maps ExtraBold to the same Black font file. -->
-  <Style x:Key="SkylineDetailSubtitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDetailTitleStyle}">
-    <Setter Property="FontSize" Value="17.2" />
-    <Setter Property="FontWeight" Value="Black" />
-    <Setter Property="LineHeight" Value="18.9" />
-    <Setter Property="CharacterSpacing" Value="38" />
-    <Setter Property="Foreground" Value="#F2FFFFFF" />
-  </Style>
-  <x:Double x:Key="SkylineDetailCastLineHeight">15.5</x:Double>
-  <Style x:Key="SkylineDetailCastNameStyle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="LineHeight" Value="{StaticResource SkylineDetailCastLineHeight}" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="#E0FFFFFF" />
-    <Setter Property="Height" Value="31" />
-    <Setter Property="MaxLines" Value="2" />
-    <Setter Property="TextAlignment" Value="Center" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
-  <Style x:Key="SkylineDetailCastCardNameStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDetailCastNameStyle}" />
-  <Style x:Key="SkylineDetailCastRoleStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDetailCastNameStyle}">
-    <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="Foreground" Value="#B3FFFFFF" />
-    <Setter Property="Height" Value="{StaticResource SkylineDetailCastLineHeight}" />
-    <Setter Property="MaxLines" Value="1" />
-    <Setter Property="TextWrapping" Value="NoWrap" />
-  </Style>
 
   <!-- TvExpandableSynopsis.kt: the hero's only text focus stop. No border or system halo. -->
   <Style x:Key="SkylineDetailSynopsisStyle" TargetType="Button">
@@ -873,12 +788,7 @@
     </Setter>
   </Style>
 
-  <!-- TvItemDetailScreen.kt / TvSquaredButtons.kt: dp maps 1:1; 13sp labels use the TV 0.86 font scale. -->
-  <x:Double x:Key="SkylineDetailActionGap">9</x:Double>
   <x:Double x:Key="SkylineMaterialIconCanvas">24</x:Double>
-  <x:Double x:Key="SkylineDetailActionHeight">38</x:Double>
-  <x:Double x:Key="SkylineDetailActionFontSize">11.18</x:Double>
-  <Thickness x:Key="SkylineDetailActionExpandedPadding">14,0</Thickness>
 
   <!-- TvAnchoredSelectorMenu.kt: 300–400dp anchored Skyline panel, 6dp gap, pinned eyebrow,
        270dp scrolling list, 28dp check slot, 19dp check and 10dp row corners.
@@ -1016,51 +926,6 @@
     </Setter>
   </Style>
 
-  <!--
-    Detail page Play pill (TvSquaredButtons.TvPrimaryPillButton, stableHero = true): a 38 high
-    capsule, white @ 10% with a white label at rest, solid white with a black label on focus, no
-    lift. Series pages fix its width at 170 so the round actions keep their places.
-  -->
-  <Style x:Key="SkylinePlayButtonStyle" TargetType="Button">
-    <Setter Property="Height" Value="38" />
-    <Setter Property="Padding" Value="27,0" />
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Border x:Name="Pill" Background="#1AFFFFFF" CornerRadius="19" Padding="{TemplateBinding Padding}">
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" />
-                <VisualState x:Name="PointerOver" />
-                <VisualState x:Name="Pressed" />
-                <VisualState x:Name="Disabled">
-                  <VisualState.Setters>
-                    <Setter Target="Pill.Opacity" Value="0.5" />
-                  </VisualState.Setters>
-                </VisualState>
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="Pill.Background" Value="#FFFFFFFF" />
-                    <Setter Target="Content.Foreground" Value="#FF000000" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="PointerFocused" />
-                <VisualState x:Name="Unfocused" />
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-            <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}"
-                              FontWeight="{TemplateBinding FontWeight}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
 
   <!--
     Round action beside Play (TvSquaredButtons.TvSquareToggleButton with titleOnFocus): a 38 circle,
@@ -1073,53 +938,6 @@
                       HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
   </ControlTemplate>
 
-  <Style x:Key="SkylineActionButtonStyle" TargetType="Button">
-    <Setter Property="Height" Value="{StaticResource SkylineDetailActionHeight}" />
-    <Setter Property="MinWidth" Value="{StaticResource SkylineDetailActionHeight}" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
-    <Setter Property="FontSize" Value="{StaticResource SkylineDetailActionFontSize}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Border x:Name="Pill" Background="#1AFFFFFF" CornerRadius="19" Padding="{TemplateBinding Padding}">
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="ActionExpansionStates">
-                <VisualState x:Name="Expanded"><VisualState.Setters>
-                  <Setter Target="Pill.Padding" Value="{StaticResource SkylineDetailActionExpandedPadding}" />
-                </VisualState.Setters></VisualState>
-                <VisualState x:Name="Collapsed" />
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" />
-                <VisualState x:Name="PointerOver" />
-                <VisualState x:Name="Pressed" />
-                <VisualState x:Name="Disabled">
-                  <VisualState.Setters>
-                    <Setter Target="Pill.Opacity" Value="0.4" />
-                  </VisualState.Setters>
-                </VisualState>
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="Pill.Background" Value="#FFFFFFFF" />
-                    <Setter Target="Content.Foreground" Value="#FF000000" />
-                  </VisualState.Setters>
-                </VisualState>
-                <VisualState x:Name="PointerFocused" />
-                <VisualState x:Name="Unfocused" />
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-            <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}"
-                              FontWeight="{TemplateBinding FontWeight}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
 
   <!--
     Show / Season tab (TvSeasonPicker.TvSeriesModeTab): 26 high pill; white @ 5% with a white @ 30%
@@ -1804,7 +1622,6 @@
        (still, both caption lines and its 6 epx bottom inset) ends at Xbox's 513 epx bottom title-safe line.
        Arithmetic: DetailSeriesLayoutTests. -->
   <Thickness x:Key="SkylineDetailSeriesHeroInset">48,37,48,0</Thickness>
-  <Thickness x:Key="SkylineDetailLeafBodyInset">0,10,0,0</Thickness>
   <Thickness x:Key="SkylineDetailRailGap">0,0,22,0</Thickness>
   <Thickness x:Key="SkylineDetailTrailerGap">0,0,24,0</Thickness>
   <x:Double x:Key="SkylineDetailTrailerWidth">235</x:Double>
@@ -1812,8 +1629,6 @@
   <!-- TVSimilarRail.swift:33-35 and TVItemCollectionsRow.swift:25-27 use 220 pt posters. -->
   <x:Double x:Key="SkylineDetailRelatedWidth">110</x:Double>
   <x:Double x:Key="SkylineDetailRelatedHeight">165</x:Double>
-  <SolidColorBrush x:Key="SkylineDetailTrailerRing" Color="#F0FFFFFF" />
-  <SolidColorBrush x:Key="SkylineDetailFactDivider" Color="#14FFFFFF" />
   <Style x:Key="SkylineDetailExtraRailStyle" TargetType="ListView" BasedOn="{StaticResource SkylineCardRailStyle}">
     <Setter Property="services:RailLayout.CardWidth" Value="{StaticResource SkylineDetailTrailerWidth}" />
     <!-- Trailers scale the whole card: 132 art + up to 48 for two single-line captions/gaps. -->
@@ -1838,13 +1653,6 @@
       </Style></Setter.Value>
     </Setter>
   </Style>
-  <Style x:Key="SkylineDetailTrailerRingStyle" TargetType="Border">
-    <Setter Property="CornerRadius" Value="{StaticResource SkylineDetailCardRadius}" />
-    <Setter Property="BorderThickness" Value="2" />
-    <Setter Property="BorderBrush" Value="{StaticResource SkylineDetailTrailerRing}" />
-    <Setter Property="Opacity" Value="0" />
-    <Setter Property="IsHitTestVisible" Value="False" />
-  </Style>
   <Style x:Key="SkylineDetailTrailerTitleStyle" TargetType="TextBlock">
     <Setter Property="FontSize" Value="{StaticResource SkylineDetailTrailerTitleSize}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -1859,23 +1667,6 @@
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" />
     <Setter Property="Opacity" Value="1" />
-  </Style>
-  <Style x:Key="SkylineDetailTrailerPlayStyle" TargetType="Border">
-    <Setter Property="Width" Value="30" />
-    <Setter Property="Height" Value="30" />
-    <Setter Property="CornerRadius" Value="15" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Background" Value="#FF000000" />
-    <Setter Property="Opacity" Value="0.55" />
-  </Style>
-  <Style x:Key="SkylineDetailTrailerPlayIconStyle" TargetType="FontIcon">
-    <Setter Property="FontSize" Value="18" />
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
-  </Style>
-  <Style x:Key="SkylineDetailTrailerPlaceholderStyle" TargetType="FontIcon">
-    <Setter Property="FontSize" Value="30" />
-    <Setter Property="Foreground" Value="{StaticResource SkylineSecondary}" />
   </Style>
   <Style x:Key="SkylineDetailFactsStopStyle" TargetType="Button">
     <Setter Property="Margin" Value="{StaticResource SkylineDetailFactsInset}" />
@@ -1900,45 +1691,6 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
-  </Style>
-  <!-- Use the Detail facts focus surface without padding the synopsis or shifting its text. A Button doesn't inherit
-       the page's font, so the synopsis names Inter itself (the system font set it narrower and rewrapped it). -->
-  <Style x:Key="SkylineDetailSynopsisButtonStyle" TargetType="Button" BasedOn="{StaticResource SkylineDetailFactsStopStyle}">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="Margin" Value="0" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="MinWidth" Value="0" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="HorizontalAlignment" Value="Left" />
-  </Style>
-  <x:Double x:Key="SkylineDetailFactsGap">28</x:Double>
-  <x:Double x:Key="SkylineDetailFactsWidth">700</x:Double>
-  <Style x:Key="SkylineDetailFactRowStyle" TargetType="Grid">
-    <Setter Property="Padding" Value="0,11" />
-  </Style>
-  <Style x:Key="SkylineDetailFactLabelStyle" TargetType="TextBlock">
-    <Setter Property="Width" Value="140" />
-    <Setter Property="Margin" Value="0,0,32,0" />
-    <Setter Property="FontSize" Value="12.04" />
-    <Setter Property="LineHeight" Value="15.48" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="CharacterSpacing" Value="71" />
-    <Setter Property="Foreground" Value="#B3FFFFFF" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-  </Style>
-  <Style x:Key="SkylineDetailFactValueStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDetailFactLabelStyle}">
-    <Setter Property="Width" Value="Auto" />
-    <Setter Property="Margin" Value="0" />
-    <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="CharacterSpacing" Value="0" />
-    <Setter Property="Foreground" Value="#FFFFFFFF" />
-    <Setter Property="MaxLines" Value="4" />
-    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
-  <Style x:Key="SkylineDetailFactDividerStyle" TargetType="Border">
-    <Setter Property="Height" Value="1" />
-    <Setter Property="Background" Value="{StaticResource SkylineDetailFactDivider}" />
   </Style>
 
   <Style x:Key="SkylinePersonBioButtonStyle" TargetType="Button" BasedOn="{StaticResource SkylineDetailSynopsisStyle}">
@@ -2016,43 +1768,6 @@
   </Style>
   <!-- End Wave 2 detail extras + people. -->
 
-  <!-- SectionExploreAllCard.swift:39: shared card radius (6 epx), 44 epx arrow circle, 10 epx gap. -->
-  <Style x:Key="SkylineExploreAllCardStyle" TargetType="ContentControl">
-    <Setter Property="IsTabStop" Value="False" />
-    <Setter Property="IsHitTestVisible" Value="False" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="VerticalContentAlignment" Value="Stretch" />
-    <!-- Layout v2 sets the row's card radius here (LayoutV2.PrepareCard), so the card matches its row and fills the ring. -->
-    <Setter Property="CornerRadius" Value="{StaticResource SkylineCardRadius}" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="ContentControl">
-          <Border x:Name="Surface" Background="#14FFFFFF" CornerRadius="{TemplateBinding CornerRadius}">
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CardStates">
-                <VisualState x:Name="Resting" />
-                <VisualState x:Name="Focused">
-                  <VisualState.Setters>
-                    <Setter Target="Surface.Background" Value="#29FFFFFF" />
-                    <Setter Target="Circle.Background" Value="#3DFFFFFF" />
-                    <Setter Target="Label.Foreground" Value="#FFFFFFFF" />
-                  </VisualState.Setters>
-                </VisualState>
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-            <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-              <Border x:Name="Circle" Width="44" Height="44" CornerRadius="22" Background="#24FFFFFF" HorizontalAlignment="Center">
-                <Path Width="24" Height="24" Fill="#FFFFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
-                      Data="M12,4 L10.59,5.41 L16.17,11 L4,11 L4,13 L16.17,13 L10.59,18.59 L12,20 L20,12 Z" />
-              </Border>
-              <TextBlock x:Name="Label" Text="Explore all" FontFamily="{StaticResource SkylineFont}" FontSize="13.33" LineHeight="15.91"
-                         LineStackingStrategy="BlockLineHeight" FontWeight="SemiBold" Foreground="#D9FFFFFF" TextAlignment="Center" />
-            </StackPanel>
-          </Border>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
 
   <!-- TvSectionBrowseScreen.kt: safe-area sides, 30dp top, 40dp bottom. A pushed page's title or controls sit 24 epx above
        its grid (SiloTheme.padding 48 pt: SectionCatalogView.swift:75, HistoryView.swift:44, CollectionsView.swift:839), less
