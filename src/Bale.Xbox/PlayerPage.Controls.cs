@@ -297,7 +297,7 @@ public sealed partial class PlayerPage
         try
         {
             UpdateSubtitleLift();
-            // The Options shelf keeps the Rust controls' timeline and times moving while the XAML controls are down.
+            // The timeline and clocks stay live beneath the Options shelf.
             if (!_controls.Visible && !_rustShelfOpen) return;
             var now = Environment.TickCount64;
             if (_controls.Visible && _controls.ShouldHide(now, _scrub.Active || TrackMenuOpen))

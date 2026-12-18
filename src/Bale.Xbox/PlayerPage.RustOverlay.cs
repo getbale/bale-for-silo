@@ -73,7 +73,7 @@ public sealed partial class PlayerPage
     // The buffering fill as sent: the pill's deadline and remaining time it was computed from, and the result.
     private (long? Deadline, long Remaining, double From, double Ms)? _bufferingFill;
 
-    /// <summary>OnTick's last step, and a focus change on a pill or the card: the overlay as XAML has it now.</summary>
+    /// <summary>Send changed layers on ticks and focus changes.</summary>
     private void UpdateRustOverlay()
     {
         bool stats = false;
@@ -127,7 +127,7 @@ public sealed partial class PlayerPage
         if (_rustControlsHost is { } host && !_controls.Visible && !OptionsOpen) host.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>CloseRustPlayer: the XAML overlay shows again.</summary>
+    /// <summary>Release images and invalidate the sent model on close.</summary>
     private void RustOverlayClosed()
     {
         _rustUpNextStill.Show(null, RefreshRustStill);

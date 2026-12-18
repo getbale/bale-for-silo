@@ -142,7 +142,7 @@ public sealed partial class PlayerPage
         return true;
     }
 
-    /// <summary>HideControls: the Rust controls go away with the XAML ones; focus goes back to the page there.</summary>
+    /// <summary>Hide the controls without hiding any independent overlay.</summary>
     private void RustControlsHidden()
     {
         _rustTrackMenu = null;

@@ -16,7 +16,17 @@ public sealed partial class PlayerPage
     private bool _rustShelfOpen;
     private bool _rustShelfQueued;
     private string? _rustShelfSent;
-    /// <summary>Focus is on the Stats grid (XAML focus stays on the Stats tab), and its page.</summary>
+    private bool AutoPlayEnabled
+    {
+        get
+        {
+#if DEBUG_SERVER
+            return _attempt?.DebugUrl is null;
+#else
+            return true;
+#endif
+        }
+    }
     private bool _shelfOnStats;
     private int _shelfStatsPage;
     private IReadOnlyList<(string Label, string Value)[]> _shelfStatsPages = [];
@@ -83,7 +93,7 @@ public sealed partial class PlayerPage
     {
         var tracks = ShelfTracks;
         int count = tracks?.Count ?? (_optionsTab == PlaybackOptionsTab.Chapters ? PlayingChapters().Count
-            : _optionsTab == PlaybackOptionsTab.Video ? 1 : 0);
+            : _optionsTab == PlaybackOptionsTab.Video && AutoPlayEnabled ? 1 : 0);
         var enabled = tracks?.Select(row => row.IsEnabled).ToArray() ?? Enumerable.Repeat(true, count).ToArray();
         if (_shelfItem < 0)
         {
@@ -207,6 +217,7 @@ public sealed partial class PlayerPage
                 json.WriteStartObject();
                 json.WriteString("label", "Auto-play next · " + (_upNext.AutoPlay ? "On" : "Off"));
                 json.WriteBoolean("selected", true);
+                json.WriteBoolean("enabled", AutoPlayEnabled);
                 json.WriteEndObject();
                 json.WriteEndArray();
                 json.WriteString("hint", "Plays the next episode when this one ends");
