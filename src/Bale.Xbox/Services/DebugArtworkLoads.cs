@@ -10,7 +10,7 @@ internal sealed class DebugArtworkLoads(string page, int sequence)
     internal enum Counter
     {
         DiskHit, DiskMiss, JoinedDownload, HttpGet, HttpCache, Network, UnknownHttpSource,
-        DecodeStart, DecodeComplete, XamlUri, KeptLogo, CardCacheHit,
+        DecodeStart, DecodeComplete, XamlUri, KeptLogo,
     }
 
     private const int HistoryLimit = 8;
@@ -48,7 +48,7 @@ internal sealed class DebugArtworkLoads(string page, int sequence)
                 + $" joined={scope.Read(Counter.JoinedDownload)} http-get={scope.Read(Counter.HttpGet)} http-cache={scope.Read(Counter.HttpCache)}"
                 + $" network={scope.Read(Counter.Network)} http-unknown={scope.Read(Counter.UnknownHttpSource)}"
                 + $" decode-start={scope.Read(Counter.DecodeStart)} decode-complete={scope.Read(Counter.DecodeComplete)}"
-                + $" xaml-uri={scope.Read(Counter.XamlUri)} kept-logo={scope.Read(Counter.KeptLogo)} card-cache-hit={scope.Read(Counter.CardCacheHit)}");
+                + $" xaml-uri={scope.Read(Counter.XamlUri)} kept-logo={scope.Read(Counter.KeptLogo)}");
             foreach (var kind in scope._kinds.OrderBy(entry => entry.Key.Kind).ThenBy(entry => entry.Key.Row))
                 output.AppendLine($"  kind={kind.Key.Kind} row={kind.Key.Row} decode-start={kind.Value}");
         }

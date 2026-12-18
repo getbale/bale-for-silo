@@ -119,7 +119,6 @@
 #                                               the focused row or grid: no args describes it (offset, card pitch, offset in cards);
 #                                               offset=0.5 parks it half a card past its resting offset until the next key press or reset;
 #                                               slow=10 walks it one card over 10 s in 50 ms steps; reset returns to rest (docs/debug-tools.md)
-#   scripts/bale-debug.sh image-cache [on|off]       inspect or switch the decoded Home card cache
 #   scripts/bale-debug.sh artwork-loads               image I/O and stream decode counts for recent page loads
 #   scripts/bale-debug.sh focus-memory                show the open XAML Detail or Calendar page's remembered card ids and hints
 #   scripts/bale-debug.sh reentry [reset|<name>=on|off ...]   Home re-entry memory ablations (cached shell coming back on Back): each name=off drops one piece of the return work; art-reuse=off brings back the old signed-URL art comparison everywhere; shell-cache=off builds a fresh shell and Home on every Back instead of putting the cached one back; playback-teardown=off keeps cached menu trees during video; memory only, all on after a restart; reset = production defaults; no args = status; names: art-reuse fade overlap residency shell-cache playback-teardown (docs/ui-memory.md, "Home re-entry bisect", "Fresh shell and Home tree")
@@ -766,16 +765,6 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/scroll-row" --data-urlencode "$2"
     else
       echo "$scroll_row_usage" >&2
-      exit 2
-    fi
-    ;;
-  image-cache)
-    if [[ $# -eq 1 ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/image-cache"
-    elif [[ $# -eq 2 && ( "$2" == on || "$2" == off ) ]]; then
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/image-cache" --data-urlencode "mode=$2"
-    else
-      echo 'usage: scripts/bale-debug.sh image-cache [on|off]' >&2
       exit 2
     fi
     ;;

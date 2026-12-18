@@ -113,8 +113,6 @@ namespace Bale.Xbox.Services;
 ///   POST /scroll-row?offset=-4..4  park it that many cards from its resting offset (non-animated; focus stays) until the next
 ///                         key press or action=reset; slow=1..60 walks it one card pitch in 50 ms steps over that many seconds;
 ///                         action=reset cancels a slow walk and returns to the resting offset
-///   GET  /image-cache    show the decoded Home card cache and its byte budget
-///   POST /image-cache?mode=on|off  switch the cache live
 ///   GET  /artwork-loads   image I/O and stream decode counts for recent page loads
 ///   GET  /focus-memory    show the open XAML Detail or Calendar page's card memory
 ///   GET  /reentry         re-entry memory ablations, each on|off (docs/ui-memory.md, "Home re-entry bisect")
@@ -572,19 +570,6 @@ internal sealed partial class DebugServer
 
             case ("GET" or "POST", "/scroll-row"):
                 return await OnUiScrollRowAsync(method, query);
-
-            case ("GET", "/image-cache"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /image-cache\n");
-                return ("200 OK", await OnUiAsync(Artwork.DescribeCardCache));
-
-            case ("POST", "/image-cache"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", "usage: POST /image-cache?mode=on|off\n");
-                return ("200 OK", await OnUiAsync(() =>
-                {
-                    Artwork.SetCardCacheEnabled(query["mode"] == "on");
-                    return Artwork.DescribeCardCache();
-                }));
 
             case ("GET", "/artwork-loads"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /artwork-loads\n");

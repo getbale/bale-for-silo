@@ -111,59 +111,6 @@ internal static class Artwork
         return image.PixelWidth > 0 ? image : null;
     }
 
-    internal readonly record struct HomeCardKey(string Identity, int Width, int Height, double Scale)
-    {
-        internal static HomeCardKey From(Uri uri, int width, int height, double scale) =>
-            new(ArtworkIdentity.Of(uri), width, height, scale);
-    }
-    private static readonly DecodedArtworkCache<HomeCardKey, BitmapImage> CardCache =
-        new(0, image => Track(image)?.Release());
-    private static CoreDispatcher? _memoryDispatcher;
-    private static long _lastLimit;
-    private static bool _limitDropped;
-    private static int _cardCacheGeneration;
-    internal static bool CardCacheEnabled { get; private set; } = true;
-
-    internal static void WatchCardMemory(CoreDispatcher dispatcher)
-    {
-        if (_memoryDispatcher is not null) return;
-        _memoryDispatcher = dispatcher;
-        MemoryManager.AppMemoryUsageIncreased += OnCardMemoryLevelChanged;
-        MemoryManager.AppMemoryUsageDecreased += OnCardMemoryLevelChanged;
-        MemoryManager.AppMemoryUsageLimitChanging += OnCardLimitChanging;
-        UpdateCardBudget();
-    }
-
-    private static void OnCardMemoryLevelChanged(object? sender, object args) =>
-        _ = _memoryDispatcher?.RunAsync(CoreDispatcherPriority.Normal, () => UpdateCardBudget());
-
-    private static void OnCardLimitChanging(object? sender, AppMemoryUsageLimitChangingEventArgs args)
-    {
-        var limit = (long)Math.Min((ulong)long.MaxValue, args.NewLimit);
-        _ = _memoryDispatcher?.RunAsync(CoreDispatcherPriority.Normal, () => UpdateCardBudget(limit));
-    }
-
-    private static long UpdateCardBudget(long? newLimit = null)
-    {
-        var limit = newLimit ?? (long)Math.Min((ulong)long.MaxValue, MemoryManager.AppMemoryUsageLimit);
-        if (_lastLimit != 0 && _lastLimit != limit) _limitDropped = limit < _lastLimit;
-        _lastLimit = limit;
-        var pressure = MemoryManager.AppMemoryUsageLevel switch
-        {
-            AppMemoryUsageLevel.OverLimit => MenuArtworkPressure.OverLimit,
-            AppMemoryUsageLevel.High => MenuArtworkPressure.High,
-            _ => _limitDropped ? MenuArtworkPressure.High : MenuArtworkPressure.Normal,
-        };
-        var usage = (long)Math.Min((ulong)long.MaxValue, MemoryManager.AppMemoryUsage);
-        var room = MenuArtworkBudget.Headroom(limit, usage);
-        // Existing parked bytes are already in app usage. Evict only the parked cache under pressure.
-        var ceiling = Math.Max(0, limit - MenuArtworkBudget.Reserve);
-        var over = Math.Max(0, usage - ceiling);
-        var cap = MenuArtworkBudget.Capacity(limit, pressure);
-        CardCache.Resize(over > 0 ? Math.Min(cap, Math.Max(0, CardCache.Bytes - over)) : cap);
-        return room;
-    }
-
     internal static bool HasDiskCopy(Uri uri) => IsRemote(uri) && File.Exists(Path.Combine(Folder, Key(uri)));
 
     internal static Task CardReady(BitmapImage image) => Images.TryGetValue(image, out var resource)
@@ -172,30 +119,6 @@ internal static class Artwork
     internal static Task WaitForVisibleDisk(IEnumerable<IUiResource> resources) =>
         Task.WhenAll(resources.OfType<BitmapResource>().Where(resource => resource.HasVisibleDiskArtwork)
             .Select(resource => resource.Pending));
-
-    internal static string DescribeCardCache()
-    {
-        UpdateCardBudget();
-        return $"image-cache={(CardCacheEnabled ? "on" : "off")} entries={CardCache.Count} bytes={CardCache.Bytes}"
-            + $" cap={CardCache.Budget} limit={_lastLimit} source=AppMemoryUsageLimit\n";
-    }
-
-    internal static void SetCardCacheEnabled(bool enabled)
-    {
-        CardCacheEnabled = enabled;
-        if (!enabled) ClearCardCache();
-    }
-
-    internal static void CardCachePlayback(bool playback)
-    {
-        if (playback) ClearCardCache();
-    }
-
-    internal static void ClearCardCache()
-    {
-        _cardCacheGeneration++;
-        CardCache.Clear();
-    }
 
     private static readonly ConditionalWeakTable<BitmapImage, BitmapResource> Images = new();
 
@@ -243,8 +166,6 @@ internal static class Artwork
         public UiResourceCounts Resident => new(Images: _resident ? 1 : 0);
         private bool _streamDecoded;
         internal bool IsDecoded => _streamDecoded && _resident && _decode is null;
-        internal HomeCardKey? CacheKey { get; set; }
-        internal int CacheGeneration { get; private set; }
         internal Task Pending => _pending;
         internal bool WaitingForVisibleDisk => cardArt && owner?.PreparingFromDisk == true;
         internal bool HasVisibleDiskArtwork => cardArt && HasDiskCopy(uri);
@@ -334,7 +255,6 @@ internal static class Artwork
             if (_resident || UiResidency.IsSuppressed || owner?.IsClosed == true
                 || WaitingForVisibleDisk && !HasDiskCopy(uri)) return default;
             _resident = true;
-            CacheGeneration = _cardCacheGeneration;
 #if DEBUG_SERVER
             DebugUiMemory.State.Count(DebugUiCounter.BitmapFill);
 #endif
@@ -434,7 +354,6 @@ internal static class Artwork
     internal static int ReleaseMemoryCache()
     {
         var count = Kept.Count;
-        ClearCardCache();
         _memoryGeneration++;
         Kept.Clear();
         KeptOrder.Clear();
