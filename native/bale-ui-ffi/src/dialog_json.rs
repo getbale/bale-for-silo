@@ -30,13 +30,10 @@ pub(crate) fn parse_dialog(json: &str) -> Option<Content> {
                 status: p.get("status")?.as_str()?.to_owned(),
                 error: p.get("error").map_or(Some(false), Value::as_bool)?,
                 digits: p.get("digits")?.as_u64()?.min(4) as usize,
-                card: geometry(p.get("card")?)?,
-                picture: p.get("picture").and_then(geometry),
+                width: number(p.get("width")?)?,
+                picture: number(p.get("picture")?)?,
+                unit: number(p.get("unit")?)?,
                 avatar: parse_avatar(p),
-                name_top: number(p.get("name_top")?)?,
-                status_top: number(p.get("status_top")?)?,
-                dots_top: number(p.get("dots_top")?)?,
-                keypad_top: number(p.get("keypad_top")?)?,
                 dot: (size, gap, stroke),
                 key_gap: number(p.get("key_gap")?)?,
                 radius: number(p.get("radius")?)?,
@@ -94,6 +91,7 @@ pub(crate) fn parse_dialog(json: &str) -> Option<Content> {
     Some(Content {
         qr,
         reader,
+        scroll: value.get("scroll").map_or(Some(false), Value::as_bool)?,
         pin: None,
         title: value
             .get("title")
@@ -173,12 +171,23 @@ mod tests {
         let content = parse_dialog(PIN).expect("pin parses");
         let pad = content.pin.expect("pin");
         assert_eq!(pad.digits, 2);
-        assert_eq!(pad.card, [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!((pad.width, pad.picture, pad.unit), (200.0, 14.0, 0.5));
         let qr = include_str!("../tests/data/qr.json");
         assert_eq!(
             parse_dialog(qr).and_then(|c| c.qr).map(|q| q.frame),
             Some(160.0)
         );
+    }
+
+    #[test]
+    fn a_message_scrolls_only_when_asked() {
+        let plain =
+            format!(r#"{{"title":"x","message":"m","buttons":[{{"label":"a"}}],{PLACES}}}"#);
+        assert!(!parse_dialog(&plain).expect("plain").scroll);
+        let scrolled = plain.replace(r#""message":"m","#, r#""message":"m","scroll":true,"#);
+        assert!(parse_dialog(&scrolled).expect("scrolled").scroll);
+        let bad = plain.replace(r#""message":"m","#, r#""message":"m","scroll":1,"#);
+        assert!(parse_dialog(&bad).is_none());
     }
 
     #[test]
@@ -207,9 +216,10 @@ mod tests {
     #[test]
     fn pin_geometry_has_exactly_the_declared_numeric_elements() {
         for (valid, invalid) in [
-            ("[1,2,3,4]", "[1,2,null,3,4]"),
+            (r#""width":200"#, r#""width":null"#),
+            (r#""picture":14"#, r#""picture":"x""#),
+            (r#""unit":0.5,"#, ""),
             ("[10,8,1]", r#"[10,"x",8,1]"#),
-            ("[1,2,3,4]", "[1,2,3]"),
             ("[10,8,1]", "[10,8,1,0]"),
         ] {
             assert!(parse_dialog(&PIN.replace(valid, invalid)).is_none());

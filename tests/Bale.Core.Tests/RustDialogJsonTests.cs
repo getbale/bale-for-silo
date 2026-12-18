@@ -37,5 +37,16 @@ public class RustDialogJsonTests
 
     [Fact]
     public void Pin() => Matches("pin.json", RustDialogJson.Pin("Kid", "Enter your PIN", false, 2,
-        (1, 2, 3, 4), (5, 6, 7, 8), (10, 8, 1), 6, 12, 436207615));
+        200, 14, 0.5, (10, 8, 1), 6, 12, 436207615));
+
+    [Fact]
+    public void ScrollingMessageIsMarkedOnlyWhenAsked()
+    {
+        using var plain = JsonDocument.Parse(RustDialogJson.Modal("Remove?", "Long", new[] { ("Cancel", false, true) }, 0, null,
+            (280, 232, 110, 7)));
+        Assert.False(plain.RootElement.TryGetProperty("scroll", out _));
+        using var scrolled = JsonDocument.Parse(RustDialogJson.Modal("Remove?", "Long", new[] { ("Cancel", false, true) }, 0, null,
+            (280, 232, 110, 7), scrollMessage: true));
+        Assert.True(scrolled.RootElement.GetProperty("scroll").GetBoolean());
+    }
 }

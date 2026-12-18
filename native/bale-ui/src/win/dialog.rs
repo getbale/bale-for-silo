@@ -15,7 +15,7 @@ use super::gfx::{Drawn, Graphics, Shade, point};
 use super::motion::Motion;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
-use crate::dialog::{BACKSPACE, Buttons, Keypad, Move, Reader, ReaderScroll};
+use crate::dialog::{BACKSPACE, Buttons, Keypad, Move, Reader, ReaderScroll, pin_places};
 use crate::input::Action;
 use crate::layout::timing;
 use crate::layout::{Layout, XBOX, color, scale_for};
@@ -133,6 +133,8 @@ impl DialogView {
                 .reader
                 .as_ref()
                 .and_then(|body| body.synopsis.as_ref())
+            || content.scroll != self.content.scroll
+            || (content.scroll && content.message != self.content.message)
         {
             self.reader_scroll = ReaderScroll::default();
         }
@@ -238,7 +240,7 @@ impl DialogView {
 
     pub fn avatar_status(&self) -> Option<bool> {
         let pin = self.content.pin.as_ref()?;
-        pin.picture.map(|_| self.pictures.loaded(&pin.avatar.path))
+        Some(self.pictures.loaded(&pin.avatar.path))
     }
 
     pub fn kind(&self) -> &'static str {
@@ -334,8 +336,22 @@ impl DialogView {
             - self.px(layout.gap_s)
             - self.px(layout.gap_l)
             - self.px(layout.button_height);
+        let scrolled = match self.content.message.clone() {
+            Some(message)
+                if self.content.scroll
+                    && self.content.reader.is_none()
+                    && !message.trim().is_empty() =>
+            {
+                Some(self.draw_scrolled_message(&message, &mut y, inner, &layout, &mut drawn)?)
+            }
+            _ => None,
+        };
         let message = match &self.content.message {
-            Some(message) if self.content.reader.is_none() && !message.trim().is_empty() => {
+            Some(message)
+                if !self.content.scroll
+                    && self.content.reader.is_none()
+                    && !message.trim().is_empty() =>
+            {
                 let line = self.px(layout.body.line).max(1.0);
                 let lines = ((most / line).floor() as u32).clamp(1, MESSAGE_LINES);
                 let text = Text {
@@ -426,6 +442,9 @@ impl DialogView {
         ));
         drawn.push(title);
         if let Some(body) = reader {
+            card.Children()?.InsertAtTop(&body)?;
+        }
+        if let Some(body) = scrolled {
             card.Children()?.InsertAtTop(&body)?;
         }
         if let Some((text, w, top)) = message {
@@ -528,6 +547,53 @@ impl DialogView {
         Ok(())
     }
 
+    /// A message that scrolls: S under the title, tertiary and left-aligned in the inner width, in a viewport that ends
+    /// where the buttons need their room; Up/Down move it three lines (`ReaderScroll`).
+    fn draw_scrolled_message(
+        &mut self,
+        message: &str,
+        y: &mut f32,
+        inner: f32,
+        layout: &Layout,
+        drawn: &mut Vec<Drawn>,
+    ) -> Result<ContainerVisual> {
+        let pad = self.px(layout.dialog_padding);
+        let line = self.px(layout.body.line).max(1.0);
+        let text = Text {
+            text: message,
+            ..self.style(
+                Font::Regular,
+                layout.body,
+                TERTIARY,
+                inner,
+                whole_text_lines(message),
+            )
+        };
+        let (tiles, height) = self.gfx.text_tiles(&text)?;
+        *y += self.px(layout.gap_s);
+        let inner_bottom = self.px(layout.dialog_inner_max_height) + pad;
+        let reserved = self.px(layout.gap_l) + self.px(layout.button_height);
+        let visible = height.min((inner_bottom - reserved - *y).max(line));
+        self.reader_scroll.resize(height, visible);
+        let clip = self.gfx.compositor.CreateContainerVisual()?;
+        clip.SetOffset(point(pad, *y))?;
+        clip.SetSize(Vector2 {
+            X: inner,
+            Y: visible,
+        })?;
+        clip.SetClip(&self.gfx.compositor.CreateInsetClip()?)?;
+        let lines = self.gfx.compositor.CreateContainerVisual()?;
+        lines.SetOffset(point(0.0, -self.reader_scroll.target()))?;
+        for tile in &tiles {
+            lines.Children()?.InsertAtTop(&tile.visual)?;
+        }
+        clip.Children()?.InsertAtTop(&lines)?;
+        self.reader_lines = Some(lines);
+        drawn.extend(tiles);
+        *y += visible;
+        Ok(clip)
+    }
+
     /// Keep metadata and Close outside the synopsis viewport. Only the text layer translates.
     fn draw_reader(
         &mut self,
@@ -612,32 +678,7 @@ impl DialogView {
             width,
             height,
         )?)?;
-        let [cx, cy, cw, ch] = pin.card.map(|v| self.px(v));
-        let surface = self.gfx.fill(SURFACE, cw, ch)?;
-        surface.SetClip(&self.gfx.rounded_clip(cw, ch, self.px(pin.radius))?)?;
-        surface.SetOffset(point(cx, cy))?;
-        layer.InsertAtTop(&surface)?;
-        self.marks
-            .push(("card".into(), pin.name.clone(), [cx, cy, cw, ch]));
-        if let Some(rect) = pin.picture {
-            let rect = rect.map(|v| self.px(v));
-            self.pictures
-                .profile(&self.gfx, &self.layer, &pin.avatar, rect, &mut drawn)?;
-        }
-        let inner = cw - 2.0 * self.px(layout.gap_l);
-        let centred = |drawn: &Drawn, top: f32| -> Result<()> {
-            let w = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
-            drawn.place(cx + ((cw - w) / 2.0).round(), self.px(top))
-        };
-        if !pin.name.is_empty() {
-            let name = self.gfx.text(&Text {
-                text: &pin.name,
-                ..self.style(Font::Semibold, layout.heading, color::PRIMARY, inner, 1)
-            })?;
-            centred(&name, pin.name_top)?;
-            layer.InsertAtTop(&name.visual)?;
-            drawn.push(name);
-        }
+        let inner = self.px(pin.width) - 2.0 * self.px(layout.gap_l);
         let status = self.gfx.text(&Text {
             text: &pin.status,
             ..self.style(
@@ -648,7 +689,36 @@ impl DialogView {
                 3,
             )
         })?;
-        centred(&status, pin.status_top)?;
+        let status_height = self.gfx.text_height(&Text {
+            text: &pin.status,
+            ..self.style(Font::Regular, layout.body, TERTIARY, inner, 3)
+        })? / self.scale();
+        let window = (width / self.scale(), height / self.scale());
+        let places = pin_places(&layout, window, pin, status_height);
+        let [cx, cy, cw, ch] = places.card.map(|v| self.px(v));
+        let surface = self.gfx.fill(SURFACE, cw, ch)?;
+        surface.SetClip(&self.gfx.rounded_clip(cw, ch, self.px(pin.radius))?)?;
+        surface.SetOffset(point(cx, cy))?;
+        layer.InsertAtTop(&surface)?;
+        self.marks
+            .push(("card".into(), pin.name.clone(), [cx, cy, cw, ch]));
+        let rect = places.picture.map(|v| self.px(v));
+        self.pictures
+            .profile(&self.gfx, &self.layer, &pin.avatar, rect, &mut drawn)?;
+        let centred = |drawn: &Drawn, top: f32| -> Result<()> {
+            let w = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
+            drawn.place(cx + ((cw - w) / 2.0).round(), self.px(top))
+        };
+        if !pin.name.is_empty() {
+            let name = self.gfx.text(&Text {
+                text: &pin.name,
+                ..self.style(Font::Semibold, layout.heading, color::PRIMARY, inner, 1)
+            })?;
+            centred(&name, places.name_top)?;
+            layer.InsertAtTop(&name.visual)?;
+            drawn.push(name);
+        }
+        centred(&status, places.status_top)?;
         layer.InsertAtTop(&status.visual)?;
         drawn.push(status);
         // The dots.
@@ -661,7 +731,7 @@ impl DialogView {
         let left = cx + ((cw - dots_w) / 2.0).round();
         for k in 0..4 {
             let x = left + k as f32 * (size + gap);
-            let y = self.px(pin.dots_top);
+            let y = self.px(places.dots_top);
             let dot = if k < pin.digits {
                 let fill = self.gfx.fill(color::PRIMARY, size, size)?;
                 fill.SetClip(&self.gfx.rounded_clip(size, size, size / 2.0)?)?;
@@ -696,7 +766,7 @@ impl DialogView {
                 let visual = compositor.CreateContainerVisual()?;
                 let (x, y) = (
                     pad_left + column as f32 * (key + key_gap),
-                    self.px(pin.keypad_top) + row as f32 * (key + key_gap),
+                    self.px(places.keypad_top) + row as f32 * (key + key_gap),
                 );
                 visual.SetOffset(point(x, y))?;
                 let fill = self.gfx.fill(
