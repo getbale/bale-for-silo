@@ -40,6 +40,8 @@ public sealed partial class ProfilesPage
     private bool _inlineErrorShown;
     // The picker shows (not the first load or its full-screen error).
     private bool _pickerShown;
+    // SyncRust came before the page had a size: the first SizeChanged opens the page.
+    private bool _rustWaitingForSize;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -92,6 +94,17 @@ public sealed partial class ProfilesPage
             return;
         }
         if (_failure.IsShown) return;
+        if (_rust is null && (Root.ActualWidth < 1 || Root.ActualHeight < 1))
+        {
+            // Called before layout (Switch profile opens the page with no size yet): open on the first real size.
+            // Only a real open failure shows the failure state.
+            if (!_rustWaitingForSize)
+            {
+                _rustWaitingForSize = true;
+                Root.SizeChanged += OnRustFirstSize;
+            }
+            return;
+        }
         if (_rust is null)
         {
             Host.Visibility = Visibility.Visible;
@@ -114,6 +127,16 @@ public sealed partial class ProfilesPage
             _rustEventsAttached = true;
         }
         SendRust();
+    }
+
+    private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
+        Root.SizeChanged -= OnRustFirstSize;
+        _rustWaitingForSize = false;
+        if (!_active) return;
+        SyncRust();
+        RestoreFocus();
     }
 
     private void CloseRust()
