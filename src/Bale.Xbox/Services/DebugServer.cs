@@ -142,7 +142,7 @@ namespace Bale.Xbox.Services;
 ///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
 ///                            no bar, Back still navigates); off: the bar opens again at once; not kept across starts
 ///   GET  /rust-pages         whether Rust page opens are forced to fail, and the last open failure
-///   POST /rust-pages?fail=on|off  on: every Search, person, grid and landing page open fails (ST-6 error state with Retry)
+///   POST /rust-pages?fail=on|off  on: every Search, person, grid, landing, Customize Home, Requests, Request detail and Calendar open fails (ST-6 error state with Retry)
 ///                            until off; takes effect on the next open or Retry; not kept across starts
 ///   GET  /rust-dialogs       the switch and the open Rust dialog's JSON (buttons, focus, title, card)
 ///   POST /rust-dialogs?mode=on|off  plain dialogs (Sign out, Leave Bale? and other confirmations) drawn by native/bale-ui in a slot of their own; what the buttons do, Back and the focus boundary stay C#; kept across starts, off by default; applies to the next dialog opened
