@@ -81,7 +81,7 @@ public class SubtitleSettingsWiringTests
         var code = Read("SettingsPage.cs.txt");
         foreach (var row in Rows[..^1]) Assert.Contains(row + ".Value = ", Section(code, "private void UpdateSubtitles()", "private static string OnOff("));
         Assert.Contains("TextOpacityButton.Visibility = Shown(setting.TextOpacitySupported);", code);
-        Assert.Contains("_updateSampleV2?.Invoke(effective);", code);
+        Assert.Contains("_sampleLookV2 = effective;", code);
     }
 
     [Fact]

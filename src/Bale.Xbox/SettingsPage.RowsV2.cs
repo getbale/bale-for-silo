@@ -4,7 +4,6 @@ using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox;
 
@@ -60,23 +59,9 @@ public sealed partial class SettingsPage
     private readonly SettingsValueRow LicensesButton = new() { Label = "Licenses" };
 
     private readonly Dictionary<Control, RowV2> _sourceRows = [];
-    private readonly List<Action> _refreshRowsV2 = [];
     private bool _speedResetV2;
-    private Action<SubtitleAppearance>? _updateSampleV2;
     // The look the sample line shows (the Rust page draws it from this).
     private SubtitleAppearance? _sampleLookV2;
-
-    private bool _frameBuilt;
-
-    private void SetLayoutV2()
-    {
-        if (_frameBuilt) return;
-        BuildFrameV2();
-        BuildRowsV2();
-        Root.Background = BrushV2(LayoutColors.PageBackground);
-        AccentGradient.Attach(Root);
-        _frameBuilt = true;
-    }
 
     private void BuildRowsV2()
     {
@@ -93,19 +78,15 @@ public sealed partial class SettingsPage
         AddValueRow(account, SettingsTextV2.ProfileLaunch, ProfileSelectionButton, OnProfileSelectionClick);
         Add(account, SettingsTextV2.SignOut, RowKindV2.Destructive, SignOutButton, () => OnSignOutClick(SignOutButton, new()));
 
-        var quality = _panesV2[playback];
-        AddHeaderV2(playback, SettingsTextV2.Quality);
-        var qualityHeader = (FrameworkElement)quality.Children[^1];
+        AddHeaderV2(playback, SettingsTextV2.Quality, () => BufferingQualityButton.Visibility == Visibility.Visible ||
+            LearnedLimitButton.Visibility == Visibility.Visible || _speedResetV2);
         AddValueRow(playback, SettingsTextV2.BufferingQuality, BufferingQualityButton, OnBufferingQualityClick, visible: () => BufferingQualityButton.Visibility);
         AddValueRow(playback, SettingsTextV2.ResetSpeed, LearnedLimitButton, OnLearnedLimitResetClick, RowKindV2.Action,
             visible: () => LearnedLimitButton.Visibility, value: () => LearnedLimitButton.Label);
         AddResult(playback, () => _speedResetV2 ? (SettingsTextV2.SpeedResetResult, Visibility.Visible) :
             (LearnedLimitError.Text, LearnedLimitError.Visibility));
-        _refreshRowsV2.Add(() => qualityHeader.Visibility = Shown(BufferingQualityButton.Visibility == Visibility.Visible ||
-            LearnedLimitButton.Visibility == Visibility.Visible || _speedResetV2));
 
-        AddHeaderV2(playback, SettingsTextV2.Connection);
-        var connectionHeader = (FrameworkElement)quality.Children[^1];
+        AddHeaderV2(playback, SettingsTextV2.Connection, () => ConnectionGroup.Visibility == Visibility.Visible);
         AddValueRow(playback, SettingsTextV2.TestSpeed, ConnectionSpeedButton, OnTestSpeedClick, RowKindV2.Action,
             value: () => string.Empty, visible: () => ConnectionSpeedButton.Visibility);
         Add(playback, SettingsTextV2.TestSpeed, RowKindV2.Info, value: () => ConnectionSkipped.Text,
@@ -113,7 +94,6 @@ public sealed partial class SettingsPage
         AddResult(playback, () => (ConnectionSettings.Testing, Shown(_testing)));
         foreach (var result in new[] { ConnectionSpeedLine, ConnectionNotice, ConnectionBudget })
             AddResult(playback, () => (result.Text, result.Visibility));
-        _refreshRowsV2.Add(() => connectionHeader.Visibility = ConnectionGroup.Visibility);
 
         AddHeaderV2(playback, SettingsTextV2.Video);
         AddValueRow(playback, SettingsTextV2.HardwareDecoding, HardwareDecodingButton, OnHardwareDecodingClick);
@@ -137,10 +117,7 @@ public sealed partial class SettingsPage
         AddValueRow(subtitles, SettingsTextV2.SubtitleLanguage, SubtitleLanguageButton, OnSubtitlePickerClick);
         AddValueRow(subtitles, SettingsTextV2.ForcedSubtitles, ForcedSubtitlesButton, OnForcedSubtitlesClick, RowKindV2.Toggle);
         AddHeaderV2(subtitles, SettingsTextV2.Look);
-        var sample = CreateSampleV2(out var updateSample);
-        _updateSampleV2 = updateSample;
-        sample.Margin = new Thickness(0, 0, 0, Metrics.GapSmall);
-        _panesV2[subtitles].Children.Add(sample);
+        _linesV2[subtitles].Add(new LineV2(Sample: true));
         AddValueRow(subtitles, SettingsTextV2.XboxCaptions, MatchDeviceButton, OnMatchDeviceClick, RowKindV2.Toggle);
         AddValueRow(subtitles, SettingsTextV2.DeviceOnly, DeviceOnlyButton, OnDeviceOnlyClick, RowKindV2.Toggle, lockReason: CaptionLock);
         AddValueRow(subtitles, SettingsTextV2.FontSize, FontSizeButton, OnSubtitlePickerClick, lockReason: CaptionLock);
@@ -175,17 +152,21 @@ public sealed partial class SettingsPage
         string? CaptionLock() => _client?.SubtitleSettings.MatchDevice == true ? SettingsTextV2.CaptionLock : null;
     }
 
+    private void AddHeaderV2(CategoryV2 category, string title, Func<bool>? shown = null) =>
+        _linesV2[category].Add(new LineV2(Header: title.ToUpperInvariant(), HeaderShown: shown));
+
     private RowV2 Add(CategoryV2 category, string title, RowKindV2 kind, Control? source = null, Action? select = null,
         Func<string>? value = null, Func<Visibility>? visible = null, Func<string?>? lockReason = null)
     {
-        var row = AddRowV2(category, title, SettingsTextV2.Description(title), kind, select, lockReason);
+        RowV2? row = null;
+        row = new RowV2(title, SettingsTextV2.Description(title), kind, () => value?.Invoke() ?? string.Empty,
+            () => (visible?.Invoke() ?? Visibility.Visible) == Visibility.Visible, lockReason, () =>
+            {
+                // A locked row says why and does nothing, as the XAML row did.
+                if (OwnsSettings && row!.LockReason is null) select?.Invoke();
+            });
         if (source is not null) _sourceRows.Add(source, row);
-        _refreshRowsV2.Add(() =>
-        {
-            row.Button.Visibility = visible?.Invoke() ?? Visibility.Visible;
-            row.Value.Text = value?.Invoke() ?? string.Empty;
-            PaintRowV2(row);
-        });
+        _linesV2[category].Add(new LineV2(Row: row));
         return row;
     }
 
@@ -194,24 +175,19 @@ public sealed partial class SettingsPage
         Func<string?>? lockReason = null) =>
         Add(category, title, kind, source, () => select(source, new RoutedEventArgs()), value ?? (() => source.Value), visible, lockReason);
 
-    private void AddResult(CategoryV2 category, Func<(string Text, Visibility Visibility)> result)
-    {
-        var text = TextV2(string.Empty, Metrics.Caption, LayoutColors.TextSecondary);
-        text.Margin = new Thickness(Metrics.GapMedium, 0, 0, Metrics.GapSmall);
-        text.TextWrapping = TextWrapping.Wrap;
-        _panesV2[category].Children.Add(text);
-        _refreshRowsV2.Add(() => (text.Text, text.Visibility) = result());
-    }
+    private void AddResult(CategoryV2 category, Func<(string Text, Visibility Visibility)> result) =>
+        _linesV2[category].Add(new LineV2(Result: () =>
+        {
+            var (text, visibility) = result();
+            return (text, visibility == Visibility.Visible);
+        }));
 
+    /// <summary>Sends the lines as they are now; a focused row that went away gives focus to the first row, or its category.</summary>
     private void RefreshRowsV2()
     {
-        foreach (var refresh in _refreshRowsV2) refresh();
         SendRust();
-        if (_returnTarget is Button button && _rowsV2.ContainsKey(button) && button.Visibility == Visibility.Collapsed)
-        {
-            var target = VisibleRowsV2().FirstOrDefault() ?? _categoriesV2[_categoryV2].Button;
-            FocusTarget(target);
-        }
+        if (RowOf(_returnTarget) is { Visible: false })
+            FocusTarget((object?)VisibleRowsIn(_categoryV2).FirstOrDefault() ?? _categoryV2);
     }
 
     private void AddBooleanPicker(string title, Control source, Func<BooleanSetting> read, Func<Bale.Core.SiloClient, string, Task> save)
@@ -222,7 +198,7 @@ public sealed partial class SettingsPage
             var current = read();
             var id = current.DeviceOverride ? current.Value ? "on" : "off" : SettingsChoice.UseProfileId;
             SettingsChoice[] choices = [SettingsChoice.UseProfile, new("on", SettingsTextV2.On), new("off", SettingsTextV2.Off)];
-            ShowChoicesV2(_sourceRows[source].Button, new(title, choices, id), async chosen => await save(client, chosen));
+            OpenRustChoice(new(title, choices, id), async chosen => await save(client, chosen), null);
         }, () =>
         {
             var current = read();
@@ -232,49 +208,14 @@ public sealed partial class SettingsPage
 
     private void ShowAudioLanguageV2()
     {
-        if (_returnTarget is not { } row) return;
         var current = AppSettings.AudioLanguage;
         SettingsChoice[] choices =
             [new(SettingsLanguages.Unset, SettingsTextV2.ProfileSetting), .. SettingsLanguages.SubtitleOptions(current, null).Skip(1)];
-        ShowChoicesV2(row, new(SettingsTextV2.AudioLanguage, choices, current ?? SettingsLanguages.Unset), id =>
+        OpenRustChoice(new(SettingsTextV2.AudioLanguage, choices, current ?? SettingsLanguages.Unset), id =>
             {
                 try { AppSettings.AudioLanguage = id == SettingsLanguages.Unset ? null : id; }
                 catch (Exception error) { Log.Error("Settings audio language", error); }
                 RefreshRowsV2();
-            });
-    }
-
-    private Border CreateSampleV2(out Action<SubtitleAppearance> update)
-    {
-        var sample = new Border
-        {
-            Height = Metrics.SettingsSubtitlePreviewHeight,
-            CornerRadius = new CornerRadius(Metrics.ButtonRadius),
-            Background = SubtitlePreview.Background,
-            IsHitTestVisible = false,
-        };
-        var box = new Border { HorizontalAlignment = HorizontalAlignment.Center };
-        var letters = new Grid();
-        TextBlock[] outlines = [MakeOutline(-1, -1), MakeOutline(-1, 1), MakeOutline(1, -1), MakeOutline(1, 1)];
-        var text = SampleText();
-        foreach (var outline in outlines) letters.Children.Add(outline);
-        letters.Children.Add(text);
-        box.Child = letters;
-        sample.Child = box;
-        update = appearance => PaintSubtitlePreview(appearance, text, outlines, box);
-        return sample;
-
-        TextBlock SampleText() => new()
-        {
-            Text = SettingsTextV2.Sample,
-            FontWeight = Windows.UI.Text.FontWeights.SemiBold,
-        };
-
-        TextBlock MakeOutline(double x, double y)
-        {
-            var outline = SampleText();
-            outline.RenderTransform = new TranslateTransform { X = x, Y = y };
-            return outline;
-        }
+            }, null);
     }
 }

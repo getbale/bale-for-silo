@@ -97,7 +97,7 @@ public sealed class Dav1dGpuGrainTests
     public void SettingsPlaybackPaneHasNoExperimentalGroup()
     {
         var rows = Read("SettingsRowsV2.txt");
-        var groups = System.Text.RegularExpressions.Regex.Matches(rows, @"AddHeaderV2\(playback, SettingsTextV2\.(\w+)\)")
+        var groups = System.Text.RegularExpressions.Regex.Matches(rows, @"AddHeaderV2\(playback, SettingsTextV2\.(\w+)[,)]")
             .Select(match => match.Groups[1].Value);
         Assert.Equal(["Quality", "Connection", "Video", "Episodes"], groups);
         Assert.DoesNotContain("Dav1dGpuFilmGrain", rows);
