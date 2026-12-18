@@ -8,15 +8,17 @@ ported where it makes sense, GPU work in D3D11 by default (D3D12 only where D3D1
 Everything Bale draws itself already runs on the GPU, most of it from Rust (`native/bale-gpu`):
 tone mapping, AV1 film grain and the subtitle
 overlay (D3D11 swap chain over the video; libass rasterises glyphs on the CPU, which is inherent).
-The XAML UI is drawn by the system compositor on the GPU; only layout and C# logic use the CPU.
+The UI is drawn by Bale's own Rust UI (`native/bale-ui`, loaded as `bale_ui.dll`) on the system compositor, on the
+GPU; XAML is left only as the page frames and the video and subtitle surfaces it hosts.
 No page does hand-written CPU drawing.
 
 What stays CPU-bound and is **not** part of this port:
 
 - Software video decode (dav1d AV1, FFmpeg MPEG-4 Part 2). GPU AV1 decode is rav1g's job.
-- Poster/backdrop JPEG decode by XAML. Memory, not CPU, is the issue there (`docs/ui-memory.md`, 0.2.x).
-- The XAML UI itself. A Rust D3D11 UI would have to rebuild text, controller focus navigation, the
-  on-screen keyboard and accessibility for little gain, since XAML already composites on the GPU.
+- Poster/backdrop JPEG decode (the Rust UI decodes through the system image decoder, `win/pictures.rs`). Memory, not CPU, is the issue there (`docs/ui-memory.md`, 0.2.x).
+- The UI. It already moved to Rust in its own rewrite (owner 2026-12-11: Rust on the system compositor, not
+  D3D11, not FerroUI; every page, dialog and the player draw through `native/bale-ui` since 2026-12-18), so it
+  is not a slice of this port. Its look and behaviour follow `docs/ui`.
 
 ## What gets ported
 
@@ -408,8 +410,8 @@ is a thin rail control: it asks the model for positions and the offset, places a
 there, animates the offset, and reports input and focus. It reads no size back from XAML. It replaces the
 stock ListView in Home rows first, then the other pages, and deletes the wrappers built around the stock
 list (measured panel swap, extent waits, drift repair, slot-offset retries). The C# `RailSlotLayout` and
-`FocusMemory` tests become the port's differential tests. This is the first UI-logic slice; the XAML layer
-stays until a Rust UI (FerroUI) is proven on the console.
+`FocusMemory` tests become the port's differential tests. This was the first UI-logic slice, from before the
+Rust UI rewrite (12-11) replaced the XAML layer.
 
 Focus memory on Xbox (moved from ui-spec §6.7 rules 7–9 (old numbering) when behavior-spec.md took over, 12-03):
 `bale-debug.sh focus-memory` prints the store (page entries, zones, item ids, hints), so a wrong return shows
@@ -726,7 +728,7 @@ originals.
 
 ### Stays in C#
 
-- The XAML app (`src/Bale.Xbox`) and anything that drives XAML objects.
+- The app shell (`src/Bale.Xbox`): page frames, navigation, playback, and the C# that feeds the Rust UI.
 - The Kiota-generated Silo API client (`src/Bale.Core/Api`) and the feeds built on it.
 - `DebugServer` (debug-only, mostly drives C# objects).
 - Logic that is only glue between C# objects.
