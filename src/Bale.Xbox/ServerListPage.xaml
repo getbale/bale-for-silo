@@ -5,8 +5,12 @@
     xmlns:controls="using:Bale.Xbox.Controls"
     NavigationCacheMode="Required"
     FontFamily="{StaticResource SkylineFont}">
-  <Grid x:Name="Root" PreviewKeyDown="OnPreviewKeyDown">
-    <Button x:Name="RowTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
+  <!-- ui-pages.md B.2 item 8, Settings › Accounts. Rust (native/bale-ui) draws the page in Host and moves its own
+       focus; Host speaks for it. A failed open shows the error state over Root (RustPageFailure). -->
+  <Grid x:Name="Root">
+    <controls:RustGridHost x:Name="Host"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
     <controls:SkylineModalDialog x:Name="Prompt" />
   </Grid>
 </Page>

@@ -26,7 +26,7 @@ internal sealed partial class DebugServer
 
     private const string RustSearchUsage = "usage: GET /rust-search\n";
 
-    private const string RustSettingsUsage = "usage: GET /rust-settings or POST /rust-settings?mode={on|off}\n";
+    private const string RustSettingsUsage = "usage: GET /rust-settings\n";
 
     private const string RustProfileEditorUsage = "usage: GET /rust-profile-editor\n";
 
@@ -168,7 +168,8 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustSettingsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-settings: " + (RustSettingsSwitch.Enabled ? "on" : "off") + "\n" + body);
+        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        return (status, "rust-settings: Settings, Accounts and Change account are drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
     private static async Task<(string Status, string Body)> RustSearchStatsAsync()

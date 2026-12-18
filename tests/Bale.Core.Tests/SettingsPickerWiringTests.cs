@@ -120,7 +120,7 @@ public class SettingsPickerWiringTests
         Assert.Equal(["ProfileLaunch", "BufferingQuality", "NextUp", "IntroSkip", "HardwareDecoding", "SdrBrightness", "Subtitles"], sheets);
         // Show: remember the row (also as the page's return target), then open the sheet on the model.
         InOrder(Section(code, "private void ShowPicker(", "private void ClosePicker("),
-            "_returnTarget = _sheetRow = row;", "_sheet = sheet;", "_subtitlePicker = subtitle;", "ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, OnPickerChosen, sample, preview, look);");
+            "_returnTarget = _sheetRow = row;", "_sheet = sheet;", "_subtitlePicker = subtitle;", "OpenRustChoice(model with { Title = shown.Label }, OnPickerChosen, look);");
         // Close: hide, forget the sheet, focus the row that opened it (TVSettingsView.swift restorePickerFocus).
         InOrder(Section(code, "private void ClosePicker(", "private async void OnPickerChosen("),
             "_sheet = null;", "_subtitlePicker = null;", "if (_sheetRow is { } row) FocusTarget(row);");
@@ -153,14 +153,11 @@ public class SettingsPickerWiringTests
     public void BackKeysAndFocusStayInsideTheOpenSheet()
     {
         var code = Read("SettingsPage.cs.txt");
+        // The open sheet is Rust's choice panel: Back closes it before anything else; its keys and focus are Rust's.
         InOrder(Section(code, "public bool OnBack()", "private void OnPreviewKeyDown("),
-            "SignOutPrompt.Dismiss()", "ResetPrompt.Dismiss()", "LinkPrompt.Dismiss()", "if (PanelV2.Close())", "return BackV2();");
+            "if (CloseRustChoice()) return true;", "SignOutPrompt.Dismiss()", "ResetPrompt.Dismiss()", "LinkPrompt.Dismiss()", "return BackV2();");
         InOrder(Section(code, "private void OnPreviewKeyDown(", "private void OnPreviewKeyUp("),
-            "if (PanelV2.IsOpen)", "PanelV2.Move(vertical);",
-            "e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;", "return;", "MoveFocusV2(e, vertical, horizontal);");
-        Assert.Contains("if (OwnsSettings) PanelV2.HoldFocus(e);", code);
-        Assert.Contains("if (_layer is not { } layer || SettingsInput.IsWithin(args.NewFocusedElement, layer)) return;", Read("OptionPanel.txt"));
-        InOrder(Section(code, "protected override void OnNavigatedFrom(", "private void OnLoaded("), "PanelV2.Close(restore: false);", "_sheet = null;");
-        Assert.Contains("Math.Clamp(_index + step, 0, _choices.Length - 1)", Read("OptionPanel.txt"));
+            "if (SettingsInput.IsBack(e.Key))", "_backPressed = true;", "e.Handled = true;");
+        InOrder(Section(code, "protected override void OnNavigatedFrom(", "private void OnLoaded("), "_failure.Hide();", "_sheet = null;");
     }
 }

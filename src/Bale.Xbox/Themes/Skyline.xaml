@@ -2376,17 +2376,6 @@
       </Border>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <!-- TvSettingsSubtitlePreview: a 76dp card (7dp of it below the 9dp-radius #55575A to #101113 gradient), 12/7dp padding.
-       The sample's font, size, colours, box and position follow the effective appearance from code. -->
-  <Style x:Key="SkylineSettingsSubtitlePreviewStyle" TargetType="Border">
-    <Setter Property="Height" Value="69" /><Setter Property="Margin" Value="0,0,0,7" /><Setter Property="MaxWidth" Value="540" />
-    <Setter Property="CornerRadius" Value="9" /><Setter Property="Padding" Value="12,7" />
-    <Setter Property="Background">
-      <Setter.Value>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF55575A" Offset="0" /><GradientStop Color="#FF101113" Offset="1" /></LinearGradientBrush>
-      </Setter.Value>
-    </Setter>
-  </Style>
   <!-- Requests: TvRequestsPage.kt, TvRequestComponents.kt and TvRequestDetailScreen.kt.
        Geometry is dp 1:1; 14/15.5/18.5sp text is multiplied by TvUiFontScale (.86). -->
   <SolidColorBrush x:Key="SkylineRequestAmber" Color="#FFF59E0B" />

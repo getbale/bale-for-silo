@@ -2,12 +2,8 @@ using Bale.Core.Connection;
 using Bale.Core.Layout;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
-using Windows.UI.Text;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
-using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Navigation;
 
@@ -19,27 +15,13 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
 {
-    private static LayoutTokens Tokens => LayoutV2.Tokens;
-    private static double RowPadding => 8 * Tokens.Unit;
-    private static readonly SolidColorBrush RestFill = new(LayoutV2.FromArgb(LayoutColors.FillOnDark))
-        { Opacity = LayoutColors.RestFillOpacity };
-    private static readonly SolidColorBrush FocusedFill = Brush(LayoutColors.FocusedFill);
-    private static readonly SolidColorBrush PrimaryText = Brush(LayoutColors.TextPrimary);
-    private static readonly SolidColorBrush FocusedText = Brush(LayoutColors.FocusedText);
-    private static readonly SolidColorBrush ValueText = Brush(LayoutColors.TextQuaternary);
-    private static readonly SolidColorBrush FocusedValueText = Brush(0xFF555555); // x-accounts focused value
-    private static readonly SolidColorBrush DestructiveText = Brush(LayoutColors.DestructiveOnDark);
-    private static readonly SolidColorBrush FocusedDestructiveText = Brush(LayoutColors.DestructiveOnLight);
+    /// <summary>One row: its key for focus memory, its words and its action.</summary>
+    private sealed record Row(string Key, string Label, string Value, bool Destructive, string Description, Action Select);
 
-    private readonly List<(Button Button, string Key)> _buttons = [];
-    private readonly StackPanel _rows = new();
-    private readonly ScrollViewer _scroller = new();
-    private readonly TextBlock _description = new();
+    // The page's lines top to bottom: a server's header (Row null) or a row.
+    private readonly List<(string? Header, Row? Row)> _lines = [];
+    private readonly List<Row> _rows = [];
     private const string PageTitle = "Accounts";
-    // The title, the list and the description: what the Rust page draws instead.
-    private FrameworkElement[] _xamlParts = [];
-    // Each row's words and action, for the Rust page (debug switch rust-settings).
-    private readonly Dictionary<Button, (string Label, string Value, bool Destructive, string Description, Action Select)> _rowLines = [];
     private Action? _confirm;
     private Action? _signInAgain;
     private string? _lastKey;
@@ -58,8 +40,9 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     public ServerListPage()
     {
         InitializeComponent();
-        Build();
+        Root.Background = new SolidColorBrush(LayoutV2.FromArgb(LayoutColors.PageBackground));
         AccentGradient.Attach(Root);
+        InitRust();
         Prompt.Confirmed += () =>
         {
             var confirm = _confirm;
@@ -94,70 +77,23 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     {
         _active = false;
         CloseRust();
+        _failure.Hide();
         Prompt.Hide();
         ClearPrompt();
         base.OnNavigatedFrom(args);
     }
 
-    private void Build()
-    {
-        UseLayoutRounding = false;
-        Root.Background = Brush(LayoutColors.PageBackground);
-        var width = Tokens.Snap(Tokens.ContentWidth * 0.6); // x-accounts: 60% of the content span.
-        var rightInset = Tokens.Platform.Width - Tokens.ContentLeft - width;
-        var title = Text(PageTitle, Tokens.PageTitle, PrimaryText);
-        title.FontWeight = FontWeights.Bold;
-        title.VerticalAlignment = VerticalAlignment.Top;
-        title.Margin = new Thickness(Tokens.ContentLeft, Tokens.GridTitleLine.Top, rightInset, 0);
-        Root.Children.Insert(0, title);
-
-        var reach = Tokens.FocusReach;
-        var descriptionTop = Tokens.SafeBottom - Tokens.SettingsDescriptionHeight;
-        _scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
-        _scroller.HorizontalScrollMode = ScrollMode.Disabled;
-        _scroller.IsTabStop = false;
-        _scroller.Width = width + 2 * reach;
-        _scroller.Content = _rows;
-        _rows.Spacing = Tokens.GapSmall;
-        _rows.Padding = new Thickness(reach, Tokens.GapSmall, reach, reach);
-        SettingsScroll.OwnBringIntoView(_rows);
-        var viewport = VerticalListFadeHost.Wrap(_scroller, Tokens.ButtonHeight + Tokens.GapSmall,
-            new Thickness(Tokens.ContentLeft - reach, Tokens.GridFirstArtTop - Tokens.GapSmall, 0,
-                Tokens.Platform.Height - descriptionTop + Tokens.GapSmall));
-        viewport.HorizontalAlignment = HorizontalAlignment.Left;
-        Root.Children.Insert(1, viewport);
-
-        _description.FontFamily = LayoutV2.Inter;
-        _description.FontSize = Tokens.Caption.Size;
-        _description.LineHeight = Tokens.Caption.LineHeight;
-        _description.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-        _description.Foreground = Brush(LayoutColors.TextSecondary);
-        _description.VerticalAlignment = VerticalAlignment.Top;
-        _description.TextWrapping = TextWrapping.Wrap;
-        _description.TextTrimming = TextTrimming.WordEllipsis;
-        _description.MaxLines = LayoutTokens.SettingsDescriptionLines;
-        _description.Margin = new Thickness(Tokens.ContentLeft, descriptionTop, rightInset, 0);
-        AutomationProperties.SetLiveSetting(_description, AutomationLiveSetting.Polite);
-        Root.Children.Insert(2, _description);
-        _xamlParts = [title, viewport, _description];
-    }
-
     private void Populate()
     {
         _error = null;
-        _description.Text = string.Empty;
-        _rows.Children.Clear();
-        _buttons.Clear();
-        _rowLines.Clear();
+        _lines.Clear();
+        _rows.Clear();
 
         var groups = Servers.Groups;
         foreach (var group in groups)
         {
             var server = group.Server;
-            var header = Text(server.DisplayName.ToUpperInvariant(), Tokens.Caption, Brush(LayoutColors.TextTertiary));
-            header.CharacterSpacing = 60; // .06 em in x-accounts.
-            header.Margin = new Thickness(RowPadding, _buttons.Count > 0 ? Tokens.GapMedium : 0, 0, 0);
-            _rows.Children.Add(header);
+            _lines.Add((server.DisplayName.ToUpperInvariant(), null));
 
             foreach (var account in group.Accounts)
                 Add(AccountsSettings.AccountKey(account), account.DisplayName, AccountsSettings.AccountValue(account),
@@ -169,121 +105,31 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
                 AccountsSettings.RemoveServerDescription, () => ConfirmRemove(server), destructive: true);
         }
 
-        var addServer = Add(AccountsSettings.AddServerKey, AccountsSettings.AddServer, string.Empty,
+        Add(AccountsSettings.AddServerKey, AccountsSettings.AddServer, string.Empty,
             AccountsSettings.AddServerDescription, OnAddServer);
-        // With no header, leave room for the only row's focus ring at the top of the clip.
-        addServer.Margin = LayoutV2.TopGap(groups.Count > 0 ? Tokens.GapMedium : Tokens.FocusReach);
 
-        if (!_buttons.Any(row => row.Key == _lastKey)) _lastKey = AccountsSettings.EntryKey(groups);
+        if (!_rows.Any(row => row.Key == _lastKey)) _lastKey = AccountsSettings.EntryKey(groups);
         SyncRust();
         RestoreFocus();
     }
 
-    private Button Add(string key, string label, string value, string description, Action select, bool destructive = false)
+    private void Add(string key, string label, string value, string description, Action select, bool destructive = false)
     {
-        var content = new Grid();
-        content.ColumnDefinitions.Add(new ColumnDefinition());
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var labelText = RowText(label, 0);
-        if (value.Length != 0) labelText.Margin = new Thickness(0, 0, Tokens.GapSmall, 0);
-        var valueText = RowText(value, 1);
-        var chevron = RowText(destructive ? string.Empty : "›", 2);
-        if (value.Length != 0) chevron.Margin = new Thickness(Tokens.GapSmall, 0, 0, 0);
-
-        var button = new Button
-        {
-            Height = Tokens.ButtonHeight,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            FontFamily = LayoutV2.Inter,
-        };
-        var surface = LayoutV2.Button(button, RowTemplateSource.Template, content, Tokens.ButtonRadius,
-            RestFill, new Thickness(RowPadding, 0, RowPadding, 0));
-        AutomationProperties.SetName(button, value.Length == 0 ? label : $"{label}, {value}");
-        AutomationProperties.SetHelpText(button, description);
-
-        Paint(false);
-        button.GotFocus += (_, _) =>
-        {
-            _lastKey = key;
-            _description.Text = _error ?? description;
-            Paint(true);
-            FocusRetry.Until(this, () => !_active || button.FocusState == FocusState.Unfocused ||
-                SettingsScroll.Reveal(_scroller, _rows, button, animate: true));
-        };
-        button.LostFocus += (_, _) => Paint(false);
-        button.Click += (_, _) =>
-        {
-            if (!_active || _busy || Prompt.IsOpen) return;
-            _error = null;
-            _description.Text = description;
-            select();
-        };
-        _buttons.Add((button, key));
-        _rowLines[button] = (label, value, destructive, description, select);
-        _rows.Children.Add(button);
-        return button;
-
-        TextBlock RowText(string text, int column)
-        {
-            var block = Text(text, Tokens.Body, ValueText);
-            block.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(block, column);
-            content.Children.Add(block);
-            return block;
-        }
-
-        void Paint(bool focused)
-        {
-            surface.Background = focused ? FocusedFill : RestFill;
-            labelText.FontWeight = focused ? FontWeights.SemiBold : FontWeights.Medium;
-            labelText.Foreground = destructive
-                ? focused ? FocusedDestructiveText : DestructiveText
-                : focused ? FocusedText : PrimaryText;
-            chevron.Foreground = valueText.Foreground = focused ? FocusedValueText : ValueText;
-        }
+        var row = new Row(key, label, value, destructive, description, select);
+        _rows.Add(row);
+        _lines.Add((null, row));
     }
 
-    private static TextBlock Text(string text, LayoutText font, Brush foreground)
-    {
-        var block = new TextBlock { Text = text, FontFamily = LayoutV2.Inter, Foreground = foreground };
-        LayoutV2.TextLine(block, font);
-        return block;
-    }
-
-    private static SolidColorBrush Brush(uint color) => new(LayoutV2.FromArgb(color));
-
+    /// <summary>Focus on the remembered row, in Rust; Retry while the error state shows.</summary>
     public void RestoreFocus()
     {
-        if (FocusRust()) return;
-        FocusRetry.Until(_rows, () =>
-        {
-            if (!_active || Prompt.IsOpen) return true;
-            var button = _buttons.FirstOrDefault(row => row.Key == _lastKey).Button;
-            return button is null || button.Focus(FocusState.Programmatic);
-        });
-    }
-
-    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
-    {
-        if (Prompt.IsOpen) return;
-        if (RustHasFocus) return;
-        var vertical = SettingsInput.VerticalStep(args.Key);
-        if (vertical == 0 && SettingsInput.HorizontalStep(args.Key) == 0) return;
-        args.Handled = true;
-        if (_busy || vertical == 0) return;
-        var focused = FocusManager.GetFocusedElement() as Button;
-        var index = _buttons.FindIndex(row => ReferenceEquals(row.Button, focused));
-        if (index < 0) { RestoreFocus(); return; }
-        if (index == 0 && vertical < 0 && BackBar.FocusFrom(_buttons[index].Button))
-        {
-            _description.Text = string.Empty;
-            return;
-        }
-        var next = Math.Clamp(index + vertical, 0, _buttons.Count - 1);
-        if (next == index) return;
-        _error = null;
-        _buttons[next].Button.Focus(FocusState.Keyboard);
+        if (_failure.Focus()) return;
+        SyncRust();
+        if (_rust is not { } rust || !_active || Prompt.IsOpen) return;
+        var index = _rows.FindIndex(row => row.Key == _lastKey);
+        if (index >= 0) rust.FocusSettings(0, index);
+        FocusRetry.Until(Root, () => !_active || Prompt.IsOpen
+            || (Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused));
     }
 
     private void SelectAccount(SavedAccount account)
@@ -468,7 +314,6 @@ public sealed partial class ServerListPage : Page, IBackHandler, IRestoresFocus
     private void ShowError(string message)
     {
         _error = message;
-        _description.Text = message;
         SendRust();
     }
 

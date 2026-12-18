@@ -12,21 +12,19 @@ public class ConnectionChromeTests
     [Fact]
     public void ChangeAccountDrawsTheSpecsRowsAndListsWithSharedParts()
     {
-        // ui-pages.md B.2 item 10: code-built rows; the shared list fade instead of arrows; no server mark or badge.
+        // ui-pages.md B.2 item 10: Rust draws the servers and the shown server's accounts (Settings' accounts mode); the
+        // page has no XAML rows of its own.
         string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
-        var layout = Source("ChangeAccountPage.LayoutV2.cs");
+        var rust = Source("ChangeAccountPage.RustV2.cs");
         var page = Source("ChangeAccountPage.xaml.cs");
-        Assert.Contains("VerticalListFadeHost.Wrap(scroller, rowHeight + tokens.GapSmall", layout);
-        Assert.Contains("SettingsScroll.Reveal(scroller, rows, button, animate: true)", layout);
-        Assert.Contains("layout.AccountRowHeight / 2, RestFill", layout);
-        Assert.Contains("LucidePaths.Check", layout);
-        Assert.Contains("RailRow(\"Add a server\", null, OnAddServer)", page);
+        Assert.Empty(Document("ChangeAccountPage.xaml").Descendants(Ui + "Button"));
+        Assert.Contains("RustSettingsRows.Line.AccountRow(account.DisplayName, DetailLine(account) ?? string.Empty,", rust);
+        Assert.Contains("RustSettingsRows.Line.AccountRow(\"Add an account\", string.Empty, null, current: false)", rust);
+        Assert.Contains("categories.Add(new(\"Add a server\", new List<RustSettingsRows.Line>(), Plus: true));", rust);
         Assert.Contains("account.NeedsSignIn ? \"Sign in again\"", page);
         // No Back button as the root page; Up from the first row goes to it otherwise.
         Assert.Contains("TopBar.ShowBack = !IsRoot;", page);
-        Assert.Equal(2, page.Split("BackBar.FocusFrom(focused)").Length - 1);
-        // Both names hold one line of any length.
-        Assert.Contains("LayoutV2.TextLine(block, font);", layout);
+        Assert.Contains("BackBar.FocusFrom(Host);", rust);
     }
 
     [Theory]

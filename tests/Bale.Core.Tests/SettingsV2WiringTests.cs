@@ -2,34 +2,29 @@ namespace Bale.Core.Tests;
 
 public class SettingsV2WiringTests
 {
-    // PM-Settings-5 / RT-1: hand off focus before removing the focused dialog.
+    // PM-Settings-5 / RT-1: Back closes the open choice panel (Rust's) before it leaves anything else.
     [Fact]
-    public void BackFromAChoiceReturnsToItsOpeningRowBeforeRemovingTheLayer()
+    public void BackFromAChoiceClosesThePanelFirst()
     {
-        var choice = Read("OptionPanel");
-        InOrder(choice, "var origin = _origin;", "focusOrigin(origin);", "root.Children.Remove(layer);");
-
         var page = Read("SettingsPage.cs");
-        InOrder(page, "if (PanelV2.Close())", "_sheetRow = null;", "return BackV2();");
+        InOrder(page, "public bool OnBack()", "if (CloseRustChoice()) return true;", "return BackV2();");
     }
 
-    // PM-Settings-5 / RT-1: the swatch picker leaves the opening row attached.
+    // PM-Settings-5 / RT-1: the swatch chooser is Rust's; a choice saves the accent, then the rows are sent again.
     [Fact]
-    public void AccentKeepsThePaneAttachedAndRestoresItsOpeningRow()
+    public void AccentOpensInRustAndSavesThenRefreshes()
     {
         var accent = Read("SettingsAccentV2");
-        Assert.DoesNotContain("scroll.Content =", accent);
-        InOrder(accent, "host.Children.Add(panel);", "FocusTarget(_swatchesV2[selected]);", "scroll.Opacity = 0;");
-        InOrder(accent, "scroll.Opacity = 1;", "FocusTarget(origin);", "_contentV2?.Children.Remove(panel);");
-        InOrder(accent, "CloseCustomAccentV2();", "SaveAccentV2(color);");
-        InOrder(accent, "ProfileAccent.Save(value);", "CloseAccentV2();", "RefreshRowsV2();");
+        Assert.Contains("private void ShowAccentV2() => OpenRustAccent();", accent);
+        InOrder(accent, "ProfileAccent.Save(value);", "RefreshRowsV2();");
     }
 
     [Fact]
     public void SettingsV2UsesAnOpaqueFullPageBackground()
     {
-        Assert.DoesNotContain("Background = BrushV2(LayoutColors.PageBackground)", Read("SettingsLayoutV2"));
-        Assert.Contains("Root.Background = BrushV2(LayoutColors.PageBackground);", Read("SettingsRowsV2"));
+        Assert.DoesNotContain("Background =", Read("SettingsLayoutV2"));
+        Assert.Contains("Root.Background = new SolidColorBrush(LayoutV2.FromArgb(Bale.Core.Layout.LayoutColors.PageBackground));",
+            Read("SettingsPage.cs"));
         InOrder(Read("SettingsPageFrame"), "incoming.Child = e.Content as UIElement;",
             "if (e.Content is SettingsPage)", "FinishTransition();", "_ = PrepareFadeAsync(");
     }

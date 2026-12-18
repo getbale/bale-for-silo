@@ -83,7 +83,7 @@
 #   scripts/bale-debug.sh rust-detail [on|off|stats]  a movie's Detail drawn by native/bale-ui (kept across starts, on by default); stats (default): the switch, the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (drawn by native/bale-ui around a XAML text field; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [on|off|stats]  the Calendar's header and day grid drawn by native/bale-ui; picker, filter menu, data and every action stay C# (kept across starts, on by default); stats (default): as rust-search
-#   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching and Choose a picture open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
+#   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts and Change account open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
 #   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path
 #   scripts/bale-debug.sh rust-dialogs [on|off|stats]  plain dialogs (Sign out, Leave Bale?, other confirmations) drawn by native/bale-ui over any page; buttons' actions, Back and focus boundary stay C# (kept across starts, on by default, applies to the next dialog); stats (default): the switch and the open dialog's JSON
 #   scripts/bale-debug.sh rust-home-sections [on|off|stats]  Customize Home's title, pills, row cards and hint drawn by native/bale-ui; editor, panels, reset prompt, saving and every action stay C# (kept across starts, on by default); stats (default): as rust-search
@@ -93,7 +93,7 @@
 #   scripts/bale-debug.sh rust-profile-editor [stats]  New/Edit profile and Choose a picture are always drawn by native/bale-ui; stats: as rust-search
 #   scripts/bale-debug.sh rust-signin [stats]  the sign-in pages are always drawn by native/bale-ui; stats: as rust-search
 #   scripts/bale-debug.sh rust-profiles [stats]  Who's watching drawn by native/bale-ui (no switch; the PIN pad and dialogs stay XAML): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-settings [on|off|stats]  Settings' title, categories and rows drawn by native/bale-ui; the page keeps its logic and panels (kept across starts, on by default); stats (default): as rust-search
+#   scripts/bale-debug.sh rust-settings [stats]  Settings, Accounts and Change account drawn by native/bale-ui (no switch; the dialogs stay XAML): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing, grid or Detail page at rest as Trueline screen JSON
 #                                                   (epx; stdout, or saved to out.json). For Trueline's "picture", take
 #                                                   scripts/xbox-screenshot.sh at the same moment; its "scale" is the
@@ -1034,15 +1034,11 @@ case "${1:-}" in
     curl --fail-with-body -sS --max-time 5 "$BASE/rust-profiles"
     ;;
   rust-settings)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-settings [on|off|stats]' >&2
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && "$2" != stats ) ]]; then
+      echo 'usage: scripts/bale-debug.sh rust-settings [stats]' >&2
       exit 2
     fi
-    if [[ "${2-stats}" == stats ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/rust-settings"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/rust-settings?mode=$2"
-    fi
+    curl --fail-with-body -sS --max-time 5 "$BASE/rust-settings"
     ;;
   rust-landing)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && "$2" != stats ) ]]; then

@@ -17,12 +17,12 @@ namespace Bale.Xbox;
 /// <summary>TvSettingsScreen.kt: focus-selected category rail, detail pane, then Back to Home.</summary>
 public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 {
-    private Control? _returnTarget;
+    // Focus memory: a CategoryV2, a row, or a row's source control (SettingsPage.LayoutV2.cs RowOf).
+    private object? _returnTarget;
     private Control? _subPageReturn;
     private SiloClient? _client;
     private string? _profileId;
     private CancellationTokenSource? _accountRead;
-    private UIElement? _focusRoot;
     private bool _active;
     private bool _backPressed;
     private bool _signingOut;
@@ -37,7 +37,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     // The open picker tracks what a choice writes, a Subtitles sheet's picker, and the row Back or a choice returns to.
     private SettingsSheet? _sheet;
     private SubtitlePicker? _subtitlePicker;
-    private Control? _sheetRow;
+    private object? _sheetRow;
     // Settings → Playback → Streaming / Connection (TvSettingsScreen.kt, TvConnectionSettings.kt).
     private readonly DispatcherTimer _connectionClock = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _testing;
@@ -49,6 +49,10 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     public SettingsPage()
     {
         InitializeComponent();
+        Root.Background = new SolidColorBrush(LayoutV2.FromArgb(Bale.Core.Layout.LayoutColors.PageBackground));
+        AccentGradient.Attach(Root);
+        InitRust();
+        BuildRowsV2();
         LearnedLimitButton.Value = ConnectionSettings.Reset;
         LearnedLimitError.Text = ConnectionSettings.ResetFailed;
         ConnectionSkipped.Text = ConnectionSettings.SkippedMetered;
@@ -58,11 +62,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             if (OwnsSettings && _categoryV2 == CategoryV2.Playback) UpdateConnection();
         };
         Loaded += OnLoaded;
-        Unloaded += (_, _) =>
-        {
-            DetachFocusBoundary();
-            CloseRust();
-        };
+        Unloaded += (_, _) => CloseRust();
         SignOutPrompt.SignOutRequested += OnSignOutRequested;
         SignOutPrompt.Dismissed += () => RestoreFocus();
         ResetPrompt.Confirmed += OnResetAppearanceConfirmed;
@@ -82,7 +82,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _backPressed = _signingOut = false;
         _client = Session.Client;
         _profileId = _client?.ProfileId;
-        SetLayoutV2();
         if (e.NavigationMode != NavigationMode.Back)
         {
             _subPageReturn = null;
@@ -134,10 +133,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _subtitleRead?.Cancel();
         ConnectionSpeedService.Changed -= OnConnectionChanged;
         _connectionClock.Stop();
-        DetachFocusBoundary();
-        CloseCustomAccentV2(restore: false);
-        CloseAccentV2(restore: false);
-        PanelV2.Close(restore: false);
+        _failure.Hide();
         _sheet = null;
         _subtitlePicker = null;
         ResetPrompt.Hide();
@@ -150,17 +146,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (!_active) return;
-        DetachFocusBoundary();
-        _focusRoot = Window.Current.Content;
-        if (_focusRoot is not null) _focusRoot.GettingFocus += OnGettingFocus;
-        SyncRust();
         RestoreFocus();
-    }
-
-    private void DetachFocusBoundary()
-    {
-        if (_focusRoot is not null) _focusRoot.GettingFocus -= OnGettingFocus;
-        _focusRoot = null;
     }
 
     private bool OwnsSettings => _active && ReferenceEquals(Frame?.Content, this)
@@ -187,25 +173,16 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         RefreshRowsV2();
     }
 
-    private void FocusTarget(Control target)
-    {
-        if (_sourceRows.TryGetValue(target, out var v2)) target = v2.Button;
-        if (target.Visibility == Visibility.Collapsed) target = _categoriesV2[_categoryV2].Button;
-        if (FocusRust(target)) return;
-        _returnTarget = target;
-        FocusRetry.Until(this, () => !OwnsSettings || (target.Focus(FocusState.Programmatic) && target.FocusState != FocusState.Unfocused));
-    }
-
     public void RestoreFocus()
     {
-        if (!OwnsSettings) return;
+        if (!OwnsSettings || _failure.Focus()) return;
         // A sub-page's row lives in its own category's pane. Coming back, Windows first focuses the top category,
         // which shows Account's pane; show the row's category again before focusing it (Home sections is under
         // Appearance).
         // It stays pending until focus lands on the row (SubPageRowFocused): the first focus after a Back can come
         // from Windows or the shell before the page is loaded, and must not leave the viewer on Account.
         // A Rust page another page closed meanwhile (one per thread) opens again before focus goes anywhere.
-        if (_rust is { IsOpen: false }) SyncRust();
+        SyncRust();
         if (_subPageReturn is { } row)
         {
             ShowSubPageCategory(row);
@@ -214,26 +191,18 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
 #if DEBUG_SERVER
         TraceFocus("restore");
 #endif
-        FocusTarget(_returnTarget ?? _categoriesV2[_categoryV2].Button);
+        FocusTarget(_returnTarget ?? _categoryV2);
     }
 
     private void ShowSubPageCategory(Control row)
     {
-        var source = _sourceRows.TryGetValue(row, out var v2) ? v2.Button : row;
-        foreach (var (category, pane) in _panesV2)
-        {
-            if (!pane.Children.Contains(source)) continue;
-            if (category != _categoryV2) SelectCategoryV2(category);
-            return;
-        }
+        if (RowOf(row) is { } shown && CategoryOf(shown) is { } category && category != _categoryV2) SelectCategoryV2(category);
     }
 
     /// <summary>Focus reached a row: a pending sub-page return is done once it is that row.</summary>
-    private void SubPageRowFocused(Control row)
+    private void SubPageRowFocused(RowV2 row)
     {
-        if (_subPageReturn is { } pending
-            && (ReferenceEquals(pending, row) || _sourceRows.TryGetValue(pending, out var v2) && ReferenceEquals(v2.Button, row)))
-            _subPageReturn = null;
+        if (_subPageReturn is { } pending && ReferenceEquals(RowOf(pending), row)) _subPageReturn = null;
     }
 
     /// <summary>What the open sheet changes; a Subtitles sheet also names its <see cref="SubtitlePicker"/>.</summary>
@@ -249,21 +218,17 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         _returnTarget = _sheetRow = row;
         _sheet = sheet;
         _subtitlePicker = subtitle;
-        if (_sourceRows.TryGetValue(row, out var v2))
+        if (RowOf(row) is { } shown)
         {
-            FrameworkElement? sample = null;
-            Action<string>? preview = null;
             Func<string, SubtitleAppearance>? look = null;
             if (subtitle is { } picker && picker is not (SubtitlePicker.Language or SubtitlePicker.Behavior)
                 && _client?.SubtitleSettings is { } settings)
             {
-                sample = CreateSampleV2(out var update);
+                // A look picker: the sample previews each option in the panel.
                 var current = settings.Appearance.Value;
-                Func<string, SubtitleAppearance> apply = id => SubtitleSettingsPickers.Apply(picker, id, current) ?? current;
-                look = apply;
-                preview = id => update(apply(id));
+                look = id => SubtitleSettingsPickers.Apply(picker, id, current) ?? current;
             }
-            ShowChoicesV2(v2.Button, model with { Title = v2.Label.Text }, OnPickerChosen, sample, preview, look);
+            OpenRustChoice(model with { Title = shown.Label }, OnPickerChosen, look);
         }
     }
 
@@ -312,14 +277,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         if (SignOutPrompt.Dismiss()) return true;
         if (ResetPrompt.Dismiss()) return true;
         if (LinkPrompt.Dismiss()) return true;
-        if (CloseCustomAccentV2() || CloseAccentV2()) return true;
-        if (PanelV2.Close())
-        {
-            _sheet = null;
-            _subtitlePicker = null;
-            _sheetRow = null;
-            return true;
-        }
         return BackV2();
     }
 
@@ -332,26 +289,7 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
             e.Handled = true;
             return;
         }
-        var vertical = SettingsInput.VerticalStep(e.Key);
-        var horizontal = SettingsInput.HorizontalStep(e.Key);
-        if (PanelV2.IsOpen)
-        {
-            if (_customSwatchesV2.Length > 0 && (vertical != 0 || horizontal != 0)) MoveCustomAccentV2(horizontal, vertical);
-            else if (vertical != 0) PanelV2.Move(vertical);
-            e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;
-            return;
-        }
-        if (_swatchesV2.Length > 0)
-        {
-            if (horizontal != 0)
-            {
-                int index = Math.Clamp(_swatchIndexV2 + horizontal, 0, _swatchesV2.Length - 1);
-                FocusTarget(_swatchesV2[index]);
-            }
-            e.Handled = vertical != 0 || horizontal != 0 || e.Key == VirtualKey.Tab;
-            return;
-        }
-        MoveFocusV2(e, vertical, horizontal);
+        // Every other key is Rust's (Host.KeyDown).
     }
 
     private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
@@ -361,22 +299,6 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         if (!_backPressed) return;
         _backPressed = false;
         OnBack();
-    }
-
-    private void OnGettingFocus(UIElement sender, GettingFocusEventArgs e)
-    {
-        try
-        {
-            // No focus leaves the open sheet: it goes back to the sheet's current option (TVSettingsPickerSheet's claimFocus).
-            if (OwnsSettings) PanelV2.HoldFocus(e);
-            if (HoldRustFocus(e)) return;
-            if (OwnsSettings && !PanelV2.IsOpen && _accentPanelV2 is { } palette &&
-                !SettingsInput.IsWithin(e.NewFocusedElement, palette))
-            {
-                if (!e.TrySetNewFocusedElement(_swatchesV2[_swatchIndexV2])) e.Cancel = true;
-            }
-        }
-        catch (Exception error) { Log.Error("Settings picker focus", error); }
     }
 
     private void OnAccountClick(object sender, RoutedEventArgs e)
@@ -668,48 +590,10 @@ public sealed partial class SettingsPage : Page, IBackHandler, IRestoresFocus
         // settings_subtitles_scopeDevice / settings_subtitles_scopeProfile.
         var effective = settings?.EffectiveAppearance(settings.MatchDevice ? SystemCaptions.Read() : null) ?? appearance;
         _sampleLookV2 = effective;
-        _updateSampleV2?.Invoke(effective);
         RefreshRowsV2();
     }
 
     private static string OnOff(bool on) => on ? "On" : "Off";
-
-    /// <summary>
-    /// TvSettingsSubtitlePreview: the sample in the effective appearance's font (the faces the player draws with), size,
-    /// colour and text opacity; a four-way 1px outline for Text Outline or the Outline style; the box only for Box; at the
-    /// top, or 7 (18 for Lower Third) above the bottom.
-    /// </summary>
-    private static void PaintSubtitlePreview(SubtitleAppearance appearance, TextBlock sample,
-        TextBlock[] outlines, Border sampleBox)
-    {
-        var safe = appearance.Sanitized();
-        var family = new Windows.UI.Xaml.Media.FontFamily(SubtitleTextStyle.FontNameOf(safe.FontFamily));
-        var size = SubtitleAppearanceOptions.PreviewFontSize(safe.FontSize);
-        var outline = safe.TextOutline || safe.BackgroundStyle == SubtitleBackgroundStyle.Outline;
-        var outlineBrush = PreviewBrush(safe.TextOutlineColor, 100);
-        foreach (var text in outlines)
-        {
-            text.FontFamily = family;
-            text.FontSize = size;
-            text.Foreground = outlineBrush;
-            text.Visibility = Shown(outline);
-        }
-        sample.FontFamily = family;
-        sample.FontSize = size;
-        sample.Foreground = PreviewBrush(safe.FontColor, safe.TextOpacity);
-        var box = safe.BackgroundStyle == SubtitleBackgroundStyle.Box;
-        sampleBox.Background = box ? PreviewBrush(safe.BackgroundColor, safe.BackgroundOpacity) : null;
-        sampleBox.Padding = box ? new Thickness(7, 2, 7, 2) : new Thickness(0);
-        sampleBox.VerticalAlignment = safe.Position == SubtitlePosition.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-        sampleBox.Margin = new Thickness(0, 0, 0, safe.Position == SubtitlePosition.LowerThird ? 18 : 7);
-    }
-
-    /// <summary>A #rrggbb colour at a percentage opacity (a literal: code never reads XAML resources).</summary>
-    private static SolidColorBrush PreviewBrush(string hex, int opacityPercent)
-    {
-        var (red, green, blue) = SubtitleAppearance.Rgb(hex);
-        return new SolidColorBrush(Windows.UI.Color.FromArgb((byte)(Math.Clamp(opacityPercent, 0, 100) * 255 / 100), red, green, blue));
-    }
 
     /// <summary>A picker row (its Tag names the SubtitlePicker): its sheet, the checked row focused (TvSettingsPickerSheet).</summary>
     private void OnSubtitlePickerClick(object sender, RoutedEventArgs e)

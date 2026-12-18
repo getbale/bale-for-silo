@@ -3,9 +3,7 @@ using Bale.Core.Connection;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
@@ -19,13 +17,11 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFocus, ILeaveHost
 {
-    private readonly List<(Button Row, AccountServerGroup Group)> _rail = [];
-    private readonly List<Button> _pane = [];
-    private readonly Dictionary<string, (Button Card, TextBlock Detail, string? Status)> _cards = [];
     private CancellationTokenSource? _refresh;
     private IReadOnlyList<AccountServerGroup> _groups = [];
-    private string? _shownServerId;
-    private Button? _lastFocused;
+    // Focus memory in the Rust page: a server (Row -1; Category = the server count for "Add a server") or a row of the
+    // shown server's accounts ("Add an account" after them).
+    private (int Category, int Row) _place;
     private bool _active;
     private bool _changing;
 #if DEBUG_SERVER
@@ -40,8 +36,9 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
     public ChangeAccountPage()
     {
         InitializeComponent();
-        BuildLayout();
+        TopBar.Attach(this, tagline: "a client for Silo");
         AccentGradient.Attach(PageRoot);
+        InitRust();
         // Loaded, not OnNavigatedTo: a launch clears the back stack after navigating here.
         Loaded += (_, _) => TopBar.ShowBack = !IsRoot;
     }
@@ -68,6 +65,7 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
     {
         _active = false;
         CloseRust();
+        _failure.Hide();
         _refresh?.Cancel();
         _refresh = null;
         base.OnNavigatedFrom(args);
@@ -106,134 +104,51 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         }
     }
 
-    /// <summary>New counts land on the shown cards in place, so focus and scrolling stay where they are.</summary>
+    /// <summary>New counts land on the shown rows in place, so focus and scrolling stay where they are.</summary>
     private void ShowCounts()
     {
         _groups = Servers.Groups;
-        foreach (var account in _groups.SelectMany(g => g.Accounts))
-        {
-            if (!_cards.TryGetValue(account.Id, out var card)) continue;
-            var detail = DetailLine(account);
-            card.Detail.Text = detail ?? string.Empty;
-            card.Detail.Visibility = detail is null ? Visibility.Collapsed : Visibility.Visible;
-            AutomationProperties.SetName(card.Card, AccessibleName(account, card.Status));
-        }
         SendRust();
     }
 
     private static string? DetailLine(SavedAccount account) => account.NeedsSignIn ? "Sign in again"
         : account.ProfileCount is int count and > 0 ? $"{count} {(count == 1 ? "profile" : "profiles")}" : null;
 
-    private static string AccessibleName(SavedAccount account, string? status) =>
-        string.Join(", ", new[] { account.DisplayName, DetailLine(account), status }.Where(part => part is not null));
-
     private void Populate(string? addAccountOn)
     {
         _groups = Servers.Groups;
-        _railRows.Children.Clear();
-        _rail.Clear();
-        _paintRail.Clear();
-        foreach (var group in _groups)
-        {
-            var row = RailRow(group.Server.DisplayName, group.Server.Id, FocusPaneEntry);
-            _rail.Add((row, group));
-            _railRows.Children.Add(row);
-        }
-        _addServer = RailRow("Add a server", null, OnAddServer);
-        _railRows.Children.Add(_addServer);
         // Focus starts on the open account, or with addAccountOn on that server's "Add an account".
         var shown = _groups.FirstOrDefault(g => g.Server.Id == addAccountOn) ?? _groups.FirstOrDefault();
-        ShowServer(shown?.Server.Id);
-        _lastFocused = shown is null ? _addServer : addAccountOn is not null && shown.Server.Id == addAccountOn ? _pane[^1] : PaneEntry();
+        if (shown is null) _place = (_groups.Count, -1);
+        else
+        {
+            var category = _groups.ToList().IndexOf(shown);
+            _place = (category, addAccountOn is not null && shown.Server.Id == addAccountOn ? shown.Accounts.Count : PaneEntry(shown));
+        }
         SyncRust();
         RestoreFocus();
     }
 
-    private void ShowServer(string? serverId)
-    {
-        _shownServerId = serverId;
-        foreach (var paint in _paintRail.Values) paint();
-        _paneRows.Children.Clear();
-        _pane.Clear();
-        _cards.Clear();
-        // Another server's accounts start at the top.
-        _paneScroller.ChangeView(null, 0, null, disableAnimation: true);
-        if (_groups.FirstOrDefault(g => g.Server.Id == serverId) is not { } shown) return;
-        var openId = Servers.ActiveAccount?.Id;
-        foreach (var account in shown.Accounts)
-        {
-            var current = account.Id == openId;
-            var status = current && !account.NeedsSignIn ? "Current" : null;
-            var row = AccountRow(account.DisplayName, DetailLine(account), AccountsSettings.AccountInitial(account.DisplayName),
-                current, () => OnAccountChosen(account), out var detail);
-            AutomationProperties.SetName(row, AccessibleName(account, status));
-            _cards[account.Id] = (row, detail, status);
-            _pane.Add(row);
-        }
-        var add = AccountRow("Add an account", null, null, false, () => OnAddAccount(shown.Server), out _);
-        AutomationProperties.SetName(add, $"Add an account on {shown.Server.DisplayName}");
-        _pane.Add(add);
-        foreach (var row in _pane) _paneRows.Children.Add(row);
-    }
-
     /// <summary>Where Right from the rail lands: the open account, else the first one, else "Add an account".</summary>
-    private Button PaneEntry()
+    private int PaneEntry(AccountServerGroup group)
     {
-        var accounts = _groups.FirstOrDefault(g => g.Server.Id == _shownServerId)?.Accounts ?? [];
         var openId = Servers.ActiveAccount?.Id;
-        for (var index = 0; index < accounts.Count; index++)
+        for (var index = 0; index < group.Accounts.Count; index++)
         {
-            if (accounts[index].Id == openId) return _pane[index];
+            if (group.Accounts[index].Id == openId) return index;
         }
-        return _pane[0];
+        return 0;
     }
 
-    private void FocusPaneEntry()
-    {
-        if (_pane.Count > 0) PaneEntry().Focus(FocusState.Keyboard);
-    }
-
-    private Button? ShownRailRow() => _rail.FirstOrDefault(pair => pair.Group.Server.Id == _shownServerId).Row;
-
+    /// <summary>Focus on the remembered server or row, in Rust; Retry while the error state shows.</summary>
     public void RestoreFocus()
     {
-        if (FocusRust()) return;
-        FocusRetry.Until(Root, () => !_active || (_lastFocused ?? _addServer).Focus(FocusState.Programmatic));
-    }
-
-    private void OnRowGotFocus(Button button)
-    {
-        _lastFocused = button;
-        // Focusing a server on the rail shows its accounts.
-        if (_rail.FirstOrDefault(pair => ReferenceEquals(pair.Row, button)).Group is { } group && group.Server.Id != _shownServerId)
-            ShowServer(group.Server.Id);
-    }
-
-    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs args)
-    {
-        var vertical = SettingsInput.VerticalStep(args.Key);
-        var horizontal = SettingsInput.HorizontalStep(args.Key);
-        if (vertical == 0 && horizontal == 0) return;
-        args.Handled = true;
-        var focused = FocusManager.GetFocusedElement() as Button;
-        List<Button> rail = [.. _rail.Select(pair => pair.Row), _addServer];
-        if (focused is not null && rail.IndexOf(focused) is var r and >= 0)
-        {
-            // Up/Down stay in the rail and stop at its ends; Right enters the shown server's accounts.
-            if (vertical < 0 && r == 0) BackBar.FocusFrom(focused);
-            else if (vertical != 0) rail[Math.Clamp(r + vertical, 0, rail.Count - 1)].Focus(FocusState.Keyboard);
-            else if (horizontal > 0) FocusPaneEntry();
-        }
-        else if (focused is not null && _pane.IndexOf(focused) is var p and >= 0)
-        {
-            if (vertical < 0 && p == 0) BackBar.FocusFrom(focused);
-            else if (vertical != 0) _pane[Math.Clamp(p + vertical, 0, _pane.Count - 1)].Focus(FocusState.Keyboard);
-            else if (horizontal < 0) (ShownRailRow() ?? _addServer).Focus(FocusState.Keyboard);
-        }
-        else
-        {
-            RestoreFocus();
-        }
+        if (_failure.Focus()) return;
+        SyncRust();
+        if (_rust is not { } rust || !_active) return;
+        rust.FocusSettings(_place.Category, _place.Row);
+        FocusRetry.Until(PageRoot, () => !_active || LeavePromptHost.IsOpen
+            || (Host.Focus(FocusState.Programmatic) && Host.FocusState != FocusState.Unfocused));
     }
 
     private void OnAccountChosen(SavedAccount account)
@@ -344,12 +259,6 @@ public sealed partial class ChangeAccountPage : Page, IBackHandler, IRestoresFoc
         }
         // Root: Back steps from the accounts to the rail first (Roku), and leaves Silo from the rail.
         if (BackRust()) return true;
-        var focused = FocusManager.GetFocusedElement() as Button;
-        if (focused is not null && _pane.Contains(focused) && ShownRailRow() is { } rail)
-        {
-            rail.Focus(FocusState.Keyboard);
-            return true;
-        }
         LeavePromptHost.Show();
         return true;
     }
