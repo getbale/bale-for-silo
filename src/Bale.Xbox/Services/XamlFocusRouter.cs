@@ -3,6 +3,7 @@ using System.Text;
 #endif
 using Bale.Core.Browse;
 using Bale.Xbox.Controls;
+using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -36,7 +37,7 @@ internal static class XamlFocusRouter
 
     internal static bool TryDirection(Frame frame, KeyRoutedEventArgs e)
     {
-        if (MediaGrid.Direction(e.Key) is not { } direction || !Applies(frame)) return false;
+        if (Direction(e.Key) is not { } direction || !Applies(frame)) return false;
         var input = direction switch
         {
             GridDirection.Left => FocusInput.Left,
@@ -54,6 +55,16 @@ internal static class XamlFocusRouter
             return true;
         }
     }
+
+    /// <summary>The grid direction of a D-pad, arrow or left-stick key; null for any other key.</summary>
+    internal static GridDirection? Direction(VirtualKey key) => key switch
+    {
+        VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft => GridDirection.Left,
+        VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight => GridDirection.Right,
+        VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp => GridDirection.Up,
+        VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown => GridDirection.Down,
+        _ => null,
+    };
 
     internal static FocusRouteKind? TryBack(Frame frame)
     {
@@ -129,70 +140,6 @@ internal static class XamlFocusRouter
     internal static bool IsFocusable(Control control) =>
         control is { Visibility: Visibility.Visible, IsEnabled: true, IsTabStop: true };
 
-    internal static Binding RailZone(string id, Rail rail, object? selected = null, object? named = null)
-    {
-        var items = rail.List.Items;
-        var zone = new FocusZone(id, items.Count, FocusEntryRule.Remembered)
-        {
-            Remembered = ItemIndex(rail, rail.Remembered),
-            Selected = ItemIndex(rail, selected),
-            NamedItem = ItemIndex(rail, named),
-        };
-        return new Binding(zone, source => ItemIndex(rail, rail.ItemAtSource(source)),
-            (index, sameZone, input) => FocusRail(rail, index, sameZone, input));
-    }
-
-    internal static Binding RailZone(string id, RailView rail, object? named = null, int first = 0, int? count = null)
-    {
-        var size = count ?? rail.Count;
-        int? Local(int? index) => index is { } item && item >= first && item - first < size ? item - first : null;
-        var zone = new FocusZone(id, size, FocusEntryRule.Remembered)
-        {
-            Remembered = Local(rail.IndexOf(rail.Remembered)),
-            NamedItem = Local(rail.IndexOf(named)),
-        };
-        return new Binding(zone, source => Local(rail.IndexAtSource(source)),
-            (index, sameZone, input) => rail.RouteTo(index + first,
-                sameZone && input.Horizontal ? input.Key == FocusInput.Left ? -1 : 1 : 0, input.Repeat));
-    }
-
-    internal static Binding GridZone(string id, MediaGrid grid, int? remembered) =>
-        new(new FocusZone(id, grid.Count, FocusEntryRule.Remembered, FocusZoneLayout.Grid, grid.Columns)
-            {
-                Remembered = remembered,
-                GridRowStarts = grid.SectionRowStarts,
-            },
-            grid.IndexAtSource, (index, _, input) => grid.FocusAt(index, () => input.StillCurrent));
-
-    internal static FocusRoute? ApplyGrid(FocusMap map, IReadOnlyList<Binding> bindings,
-        DependencyObject? source, Input input, CardMenuHost cardMenu, FocusAddress opener,
-        Action cancelPendingFocus)
-    {
-        var overlay = cardMenu.RouterOverlay();
-        if (overlay is not null)
-        {
-            var target = FocusRouter.Route(map, opener, FocusInput.ItemRemoved).Target;
-            map = map with { Overlay = new FocusOverlay(overlay.Zone) { ReturnTo = target } };
-        }
-        return Apply(map, bindings, source, input, overlay, closeOverlay: () => CardMenuHost.CloseActive(),
-            onDirection: cancelPendingFocus, closeForRestore: cardMenu.CloseForRouter);
-    }
-
-    internal static void FocusRail(Rail rail, int index, bool sameZone, Input input)
-    {
-        if (index < 0 || index >= rail.List.Items.Count) return;
-        if (sameZone && input.Horizontal &&
-            !rail.PrepareHorizontalStep(input.Key == FocusInput.Left ? -1 : 1, input.Repeat)) return;
-
-        var item = rail.List.Items[index];
-        var origin = FocusManager.GetFocusedElement();
-        bool FocusItem() => !input.StillCurrent || !ReferenceEquals(origin, FocusManager.GetFocusedElement())
-            || !rail.List.Items.Contains(item) || rail.FocusRoutedItem(item);
-        if (FocusItem()) return;
-        rail.Reveal(item);
-        FocusRetry.Until(rail.List, FocusItem);
-    }
-
     internal static FocusRoute? Apply(FocusMap map, IReadOnlyList<Binding> bindings, DependencyObject? source, Input input,
         Binding? overlay = null, Action? closeOverlay = null, Action? enterMenu = null, Action? onDirection = null,
         Action<string>? namedEdge = null, Action? closeForRestore = null, Func<FocusAddress, bool>? allowMove = null,
@@ -241,7 +188,6 @@ internal static class XamlFocusRouter
         return route;
     }
 
-    internal static int? ItemIndex(Rail rail, object? item) => item is null ? null : Index(rail.List.Items.IndexOf(item));
     internal static int? Index(int index) => index < 0 ? null : index;
 
     internal static bool Within(DependencyObject? source, DependencyObject region)

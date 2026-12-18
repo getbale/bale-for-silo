@@ -75,7 +75,7 @@ public sealed class XamlStartupSafetyTests
         Assert.StartsWith("#if DEBUG_SERVER", previewSource.TrimStart());
         Assert.EndsWith("#endif", previewSource.TrimEnd());
         Assert.Matches(@"#if DEBUG_SERVER\s*(?://[^\r\n]*\s*)?DebugLayoutPreview\.ApplySaved\(\(\) => Resources\);\s*#endif", onLaunched);
-        Assert.Matches(@"if \(margin != ""tvos"" && text != ""floor"" && detailScrim != ""art""\)\s*return;\s*try\s*\{\s*(?://[^\r\n]*\s*)*var resources = getResources\(\);", previewSource);
+        Assert.Matches(@"if \(margin != ""tvos"" && text != ""floor""\)\s*return;\s*try\s*\{\s*(?://[^\r\n]*\s*)*var resources = getResources\(\);", previewSource);
     }
 
     [Fact]
@@ -209,8 +209,7 @@ public sealed class XamlStartupSafetyTests
     public void EveryXboxXamlFileResolvesEveryResourceReferenceWithCompatibleType()
     {
         var skylineTypes = LoadResourceTypes("Skyline.xaml");
-        var appTypes = skylineTypes.Concat(LoadResourceTypes("MediaCards.xaml"))
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var appTypes = skylineTypes;
         var xamlFiles = Directory.GetFiles(XboxXamlRoot, "*.xaml", SearchOption.AllDirectories)
             .OrderBy(path => path, StringComparer.Ordinal)
             .ToArray();
@@ -226,7 +225,6 @@ public sealed class XamlStartupSafetyTests
             var inheritedTypes = rel switch
             {
                 "Themes/Skyline.xaml" => new Dictionary<string, string>(),
-                "Themes/MediaCards.xaml" => skylineTypes,
                 _ => appTypes,
             };
 
@@ -258,52 +256,6 @@ public sealed class XamlStartupSafetyTests
         }
 
         Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
-    }
-
-    [Fact]
-    public void AppInstantiatesCompiledCardDictionaryAfterSkyline()
-    {
-        var app = XDocument.Load(Path.Combine(XboxXamlRoot, "App.xaml")).Root!;
-        var merged = app.Descendants(app.Name.Namespace + "ResourceDictionary.MergedDictionaries").Single();
-        Assert.Collection(merged.Elements(),
-            skyline => Assert.Equal("ms-appx:///Themes/Skyline.xaml", (string?)skyline.Attribute("Source")),
-            cards =>
-            {
-                Assert.Equal(XName.Get("MediaCards", "using:Bale.Xbox.Themes"), cards.Name);
-                Assert.Null(cards.Attribute("Source"));
-            });
-        var dictionary = XDocument.Load(Path.Combine(XboxXamlRoot, "Themes", "MediaCards.xaml")).Root!;
-        Assert.Equal("Bale.Xbox.Themes.MediaCards", (string?)dictionary.Attribute(Xaml + "Class"));
-        var source = File.ReadAllText(Path.Combine(XboxSrcRoot, "Themes", "MediaCards.xaml.cs"));
-        Assert.Contains("InitializeComponent();", ExtractMethodBody(source, "public MediaCards()"));
-    }
-
-    [Fact]
-    public void MediaGridTemplatesMatchTheViewsTheirGridsHold()
-    {
-        // The selector uses the compiled CardView template for cards and a binding-free template for blank slots.
-        var cards = XDocument.Load(Path.Combine(XboxXamlRoot, "Themes", "MediaCards.xaml")).Root!;
-        var resources = cards.Elements().Where(element => element.Attribute(Xaml + "Key") is not null)
-            .ToDictionary(element => (string)element.Attribute(Xaml + "Key")!);
-        XElement Resolve(XAttribute attribute) => resources[ResourceMarkupRegex.Match(attribute.Value).Groups[2].Value];
-        var setter = resources["SkylineMediaGridStyle"].Elements().Single(element => element.Name.LocalName == "Setter"
-            && (string?)element.Attribute("Property") == "ItemTemplateSelector");
-        var selector = Resolve(setter.Attribute("Value")!);
-        var card = Resolve(selector.Attribute("CardTemplate")!);
-        var gap = Resolve(selector.Attribute("GapTemplate")!);
-        Assert.Equal("DataTemplate", card.Name.LocalName);
-        Assert.Equal("views:CardView", (string?)card.Attribute(Xaml + "DataType"));
-        Assert.Equal("DataTemplate", gap.Name.LocalName);
-        Assert.Null(gap.Attribute(Xaml + "DataType"));
-        Assert.DoesNotContain("{x:Bind", gap.ToString());
-
-        var grid = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "MediaGrid.cs"));
-        Assert.Contains("public static MediaGrid Attach(GridView view, ObservableCollection<CardView> items, MediaGridSpec spec, bool routed = false)", grid);
-        Assert.Contains("view.ItemsSource = items;", grid);
-        Assert.Contains("if (!routed) view.PreviewKeyDown += OnPreviewKeyDown;", grid);
-        var templates = File.ReadAllText(Path.Combine(XboxSrcRoot, "Views", "MediaGridTemplates.cs"));
-        Assert.Contains("item is MediaGridGap ? GapTemplate : CardTemplate", templates);
-        Assert.Contains("internal sealed partial class MediaGridGap", templates);
     }
 
     [Fact]
@@ -382,102 +334,6 @@ public sealed class XamlStartupSafetyTests
         var restore = ExtractMethodBody(source, "public UiResourceCounts Restore()");
         Assert.True(restore.IndexOf("_clipped.Clip = clip;", StringComparison.Ordinal)
             > restore.IndexOf("ElementCompositionPreview.SetElementChildVisual(_host, root);", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void DetailScrimPreviewWiresOnlyDetailHeroesAndKeepsDefaultUnchanged()
-    {
-        var previewSource = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "DebugLayoutPreview.cs"));
-        Assert.Contains("\"detail-scrim\" => option.Value is not (\"default\" or \"art\")", previewSource);
-        Assert.Contains("values.Remove(DetailScrimKey);", previewSource);
-        Assert.Contains("internal static bool UseArtDetailScrim => _activeDetailScrim == \"art\";", previewSource);
-
-        var serverSource = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "DebugServer.cs"));
-        Assert.Contains("detail-scrim=default|art", serverSource);
-
-        var debugScript = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
-        Assert.Contains("detail-scrim=(default|art)", debugScript);
-
-        var maskedArt = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "MaskedArt.cs"));
-        Assert.Contains("if (detail && DebugLayoutPreview.UseArtDetailScrim)", maskedArt);
-        Assert.Contains("GradientBitmap.Mode.RadialMask", maskedArt);
-        var gradientBitmap = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "GradientBitmap.cs"));
-        Assert.Contains("enum Mode : uint { Gradient, Opaque, Mask, RadialMask, Radial }", gradientBitmap);
-    }
-
-    [Fact]
-    public void DetailArtScrimStopsPreserveTopBandArtworkAndHeroTextContrast()
-    {
-        var maskedArt = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "MaskedArt.cs"));
-        var ellipseMatch = Regex.Match(maskedArt,
-            @"DetailArtEllipse\s*=\s*new\(new Vector2\((?<cx>[0-9.]+)f,\s*(?<cy>[0-9.]+)f\),\s*new Vector2\((?<rx>[0-9.]+)f,\s*(?<ry>[0-9.]+)f\),\s*\[(?<stops>[^\]]+)\]\);");
-        Assert.True(ellipseMatch.Success, "Expected DetailArtEllipse ramp definition.");
-        var bottomMatch = Regex.Match(maskedArt,
-            @"DetailArtBottomFade\s*=\s*new\(Vector2\.Zero,\s*Vector2\.UnitY,\s*\[(?<stops>[^\]]+)\]\);");
-        Assert.True(bottomMatch.Success, "Expected DetailArtBottomFade ramp definition.");
-
-        static (double Offset, double Alpha)[] ParseStops(string raw)
-        {
-            var matches = Regex.Matches(raw, @"Alpha\((?<offset>[0-9.]+)f,\s*(?<alpha>\d+)\)");
-            Assert.True(matches.Count >= 2);
-            var stops = matches.Select(m => (
-                Offset: double.Parse(m.Groups["offset"].Value, System.Globalization.CultureInfo.InvariantCulture),
-                Alpha: int.Parse(m.Groups["alpha"].Value, System.Globalization.CultureInfo.InvariantCulture) / 255.0)).ToArray();
-            for (var i = 0; i < stops.Length; i++)
-            {
-                Assert.InRange(stops[i].Offset, 0.0, 1.0);
-                Assert.InRange(stops[i].Alpha, 0.0, 1.0);
-                if (i > 0) Assert.True(stops[i].Offset > stops[i - 1].Offset);
-            }
-            return stops;
-        }
-
-        static double Sample((double Offset, double Alpha)[] stops, double t)
-        {
-            if (t <= stops[0].Offset) return stops[0].Alpha;
-            for (var i = 1; i < stops.Length; i++)
-            {
-                if (t <= stops[i].Offset)
-                {
-                    var frac = (t - stops[i - 1].Offset) / (stops[i].Offset - stops[i - 1].Offset);
-                    return stops[i - 1].Alpha + frac * (stops[i].Alpha - stops[i - 1].Alpha);
-                }
-            }
-            return stops[^1].Alpha;
-        }
-
-        var cx = double.Parse(ellipseMatch.Groups["cx"].Value, System.Globalization.CultureInfo.InvariantCulture);
-        var cy = double.Parse(ellipseMatch.Groups["cy"].Value, System.Globalization.CultureInfo.InvariantCulture);
-        var rx = double.Parse(ellipseMatch.Groups["rx"].Value, System.Globalization.CultureInfo.InvariantCulture);
-        var ry = double.Parse(ellipseMatch.Groups["ry"].Value, System.Globalization.CultureInfo.InvariantCulture);
-        var ellipseStops = ParseStops(ellipseMatch.Groups["stops"].Value);
-        var bottomStops = ParseStops(bottomMatch.Groups["stops"].Value);
-
-        double MaskAlpha(double x, double y)
-        {
-            var u = x / 960.0;
-            var v = y / 540.0;
-            var t = Math.Sqrt(Math.Pow((u - cx) / rx, 2) + Math.Pow((v - cy) / ry, 2));
-            return Sample(ellipseStops, t) * Sample(bottomStops, v);
-        }
-
-        // Top band and upper-right show artwork instead of a dark top-left slab.
-        Assert.True(MaskAlpha(48, 24) >= 0.70, $"Top-left band alpha {MaskAlpha(48, 24):F2}");
-        Assert.True(MaskAlpha(300, 24) >= 0.70, $"Top-mid band alpha {MaskAlpha(300, 24):F2}");
-        Assert.True(MaskAlpha(760, 24) >= 0.95, $"Top-right band alpha {MaskAlpha(760, 24):F2}");
-        Assert.True(MaskAlpha(760, 140) >= 0.85, $"Upper-right artwork alpha {MaskAlpha(760, 140):F2}");
-
-        // Hero text block stays dark enough for readable text even over a bright sky.
-        Assert.True(MaskAlpha(48, 64) <= 0.45, $"Movie title top alpha {MaskAlpha(48, 64):F2}");
-        Assert.True(MaskAlpha(250, 110) <= 0.15, $"Movie title mid alpha {MaskAlpha(250, 110):F2}");
-        Assert.True(MaskAlpha(48, 154) <= 0.10, $"Metadata left alpha {MaskAlpha(48, 154):F2}");
-        Assert.True(MaskAlpha(580, 195) <= 0.20, $"Synopsis right alpha {MaskAlpha(580, 195):F2}");
-        Assert.True(MaskAlpha(500, 242) <= 0.10, $"Credit line right alpha {MaskAlpha(500, 242):F2}");
-        Assert.True(MaskAlpha(540, 264) <= 0.15, $"Playback row right alpha {MaskAlpha(540, 264):F2}");
-        Assert.True(MaskAlpha(500, 305) <= 0.10, $"Actions row alpha {MaskAlpha(500, 305):F2}");
-
-        // Bottom fade finishes before the rails start.
-        Assert.Equal(0.0, MaskAlpha(48, 345), precision: 4);
     }
 
     [Fact]

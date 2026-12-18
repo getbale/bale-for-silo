@@ -47,7 +47,6 @@ internal static class UiResidency
     {
         if (_root is not null) _root.LayoutUpdated -= OnLayoutUpdated;
         _root = root;
-        Artwork.WatchCardMemory(root.Dispatcher);
         root.LayoutUpdated += OnLayoutUpdated;
     }
 
@@ -64,7 +63,6 @@ internal static class UiResidency
         if (content is FrameworkElement page) TrackPage(page);
         if (ReferenceEquals(frame, _root))
         {
-            Artwork.CardCachePlayback(content is PlayerPage);
             PlaybackMenus.NavigationChanged(content is PlayerPage);
             if (content is not PlayerPage) Resume(UiResidencyReason.Playback);
         }

@@ -22,12 +22,11 @@ public class RustPortFocusRouterDifferentialTests
 
         for (var m = 0; m < 400; m++)
         {
-            var map = (m % 5) switch
+            var map = (m % 4) switch
             {
                 0 => RandomLanding(rng),
-                1 => RandomCalendar(rng),
-                2 => RandomGrid(rng),
-                3 => RandomDetailOrSearch(rng),
+                1 => RandomGrid(rng),
+                2 => RandomDetailOrSearch(rng),
                 _ => RandomArbitraryMap(rng),
             };
 
@@ -71,19 +70,6 @@ public class RustPortFocusRouterDifferentialTests
             });
         }
         return AttachOptionalMapFields(rng, FocusMap.Landing(topBar, rows, home: rng.Next(2) == 0));
-    }
-
-    private static FocusMap RandomCalendar(Random rng)
-    {
-        var topBar = new FocusZone("bar", rng.Next(1, 5)) { Selected = OptIndex(rng, 5) };
-        var header = new FocusZone("calendar-header", rng.Next(1, 4));
-        var dates = new FocusZone(FocusMap.CalendarDates, rng.Next(1, 8), FocusEntryRule.Selected) { Selected = OptIndex(rng, 8) };
-        var grid = new FocusZone("day-grid", rng.Next(0, 15), FocusEntryRule.Remembered, FocusZoneLayout.Grid, Columns: rng.Next(1, 7))
-        {
-            Remembered = OptIndex(rng, 15),
-        };
-        var retry = new FocusZone(FocusMap.CalendarStateActions, rng.Next(0, 3));
-        return AttachOptionalMapFields(rng, FocusMap.Calendar(topBar, header, dates, grid, retry));
     }
 
     private static FocusMap RandomGrid(Random rng)

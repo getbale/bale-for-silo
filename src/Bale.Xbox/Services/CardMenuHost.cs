@@ -212,7 +212,7 @@ internal sealed class CardMenuHost
         _opening = opening;
         try
         {
-            var target = await CreateTargetAsync(client, item, opening.Token);
+            var target = await CreateTargetAsync(item);
             if (generation != _generation || !_loaded || !ReferenceEquals(client, Session.Client) || client.ProfileId != profile
                 || !ReferenceEquals(origin.Content, item)) return;
             _target = target;
@@ -257,7 +257,7 @@ internal sealed class CardMenuHost
         }
     }
 
-    private async Task<Target> CreateTargetAsync(SiloClient client, object item, CancellationToken cancellationToken)
+    private Task<Target> CreateTargetAsync(object item)
     {
         switch (item)
         {
@@ -265,19 +265,16 @@ internal sealed class CardMenuHost
             {
                 var before = view.Card;
                 var row = _homeRow?.Invoke(view);
-                var flags = view.Kind == MediaCardKind.CalendarWide
-                    ? (await client.Detail.GetAsync(before.ContentId).WaitAsync(cancellationToken)).Flags with { Played = before.Flags.Played }
-                    : before.Flags;
-                var entries = view.Kind == MediaCardKind.CalendarWide ? CardMenu.ForFlags(flags)
-                    : CardMenu.ForCard(before, row is not null, row?.SectionType ?? string.Empty,
-                        landing: _landingReader?.Invoke() is not null);
-                return new(before.ContentId, item, flags, entries,
+                var flags = before.Flags;
+                var entries = CardMenu.ForCard(before, row is not null, row?.SectionType ?? string.Empty,
+                    landing: _landingReader?.Invoke() is not null);
+                return Task.FromResult(new Target(before.ContentId, item, flags, entries,
                     (updated, action) =>
                     {
                         view.UpdateCard((action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated });
                         Changed?.Invoke(view);
                     },
-                    () => { view.UpdateCard(before); Changed?.Invoke(view); }, row is not null ? before : null);
+                    () => { view.UpdateCard(before); Changed?.Invoke(view); }, row is not null ? before : null));
             }
             default:
                 throw new ArgumentException("Not a media card.", nameof(item));

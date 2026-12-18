@@ -106,15 +106,9 @@ namespace Bale.Xbox.Services;
 ///                         wins over Settings › SDR Brightness; default returns to the setting)
 ///                         grain=dav1d|d3d11|off|on|default (production default=GPU, on/dav1d=dav1d; off=export-only; wrapper 2.1.0-bale.10+)
 ///   GET  /layout          active and saved layout previews
-///   POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art  options apply next launch; reset=1 restores defaults
+///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
 ///   GET  /overlays        card overlays: source (profile|server-default|built-in), enabled, preset, the source document,
 ///                         computed badge sizes for poster and wide cards (and the displayed card), and the focused card's badges per position
-///   GET  /scroll-row      the focused row or grid: title, offset (epx), card pitch, offset in cards (DebugServer.ScrollRow.cs)
-///   POST /scroll-row?offset=-4..4  park it that many cards from its resting offset (non-animated; focus stays) until the next
-///                         key press or action=reset; slow=1..60 walks it one card pitch in 50 ms steps over that many seconds;
-///                         action=reset cancels a slow walk and returns to the resting offset
-///   GET  /image-cache    show the decoded Home card cache and its byte budget
-///   POST /image-cache?mode=on|off  switch the cache live
 ///   GET  /artwork-loads   image I/O and stream decode counts for recent page loads
 ///   GET  /focus-memory    show the open XAML Detail or Calendar page's card memory
 ///   GET  /reentry         re-entry memory ablations, each on|off (docs/ui-memory.md, "Home re-entry bisect")
@@ -368,7 +362,7 @@ internal sealed partial class DebugServer
         var target = new Uri("http://bale" + parts[1]);
         var path = target.AbsolutePath.TrimEnd('/');
         var query = ParseQuery(target.Query, out var duplicateQueryKeys);
-        if (duplicateQueryKeys && path is ("/layout" or "/scroll-row" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/stream-adapter" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
+        if (duplicateQueryKeys && path is ("/layout" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/stream-adapter" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
             return ("400 Bad Request", "query keys must appear at most once\n");
 
         switch (method, path)
@@ -394,7 +388,7 @@ internal sealed partial class DebugServer
                 return ("200 OK", typed + "; " + await OnUiAsync(DescribeFocus) + "\n");
 
             case ("GET", "/focus"):
-                return ("200 OK", await OnUiAsync(() => DescribeFocus() + "\n" + DescribeFocusedCard()));
+                return ("200 OK", await OnUiAsync(() => DescribeFocus() + "\n"));
 
             case ("GET", "/where"):
                 return ("200 OK", await OnUiAsync(DescribeWhere));
@@ -561,7 +555,7 @@ internal sealed partial class DebugServer
                 return ("200 OK", await OnUiAsync(DebugLayoutPreview.Describe));
 
             case ("POST", "/layout"):
-                const string layoutUsage = "usage: POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art (any combination) or reset=1\n";
+                const string layoutUsage = "usage: POST /layout?margin=tvos|48&text=tvos|floor|default (any combination) or reset=1\n";
                 var layout = await OnUiAsync(() => DebugLayoutPreview.TrySet(query) ? DebugLayoutPreview.Describe() : layoutUsage);
                 return (layout == layoutUsage ? "400 Bad Request" : "200 OK", layout);
 
@@ -569,22 +563,6 @@ internal sealed partial class DebugServer
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
                 return ("200 OK", await OnUiAsync(Controls.CardOverlayLayer.Describe));
 
-
-            case ("GET" or "POST", "/scroll-row"):
-                return await OnUiScrollRowAsync(method, query);
-
-            case ("GET", "/image-cache"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /image-cache\n");
-                return ("200 OK", await OnUiAsync(Artwork.DescribeCardCache));
-
-            case ("POST", "/image-cache"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", "usage: POST /image-cache?mode=on|off\n");
-                return ("200 OK", await OnUiAsync(() =>
-                {
-                    Artwork.SetCardCacheEnabled(query["mode"] == "on");
-                    return Artwork.DescribeCardCache();
-                }));
 
             case ("GET", "/artwork-loads"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /artwork-loads\n");
@@ -1174,7 +1152,7 @@ internal sealed partial class DebugServer
                 return (showStatus, showBody);
 
             default:
-                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default&detail-scrim=default|art (or reset=1), GET /scroll-row, POST /scroll-row?offset=-4..4|slow=1..60|action=reset, GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /present-engine, POST /present-engine?seconds=0..120, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-delivery, POST /frame-delivery?mode={native|managed|off}, GET /frame-log, POST /frame-log?mode={on|off}, GET /stream-adapter, POST /stream-adapter?mode={pooled|builtin|rust}, GET /player-backend, POST /player-backend?mode={mediaplayer|engine}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /idle-test, POST /idle-test?action={display-pulse|smtc-playing|smtc-stopped}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, GET /rust-home, POST /rust-home?action={open|close}, GET /rust-grid, GET /rust-landing, GET /rust-detail, GET /rust-search, GET /rust-settings, GET /rust-ui-trueline, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}\n");
+                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default (or reset=1), GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /present-engine, POST /present-engine?seconds=0..120, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-delivery, POST /frame-delivery?mode={native|managed|off}, GET /frame-log, POST /frame-log?mode={on|off}, GET /stream-adapter, POST /stream-adapter?mode={pooled|builtin|rust}, GET /player-backend, POST /player-backend?mode={mediaplayer|engine}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /idle-test, POST /idle-test?action={display-pulse|smtc-playing|smtc-stopped}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, GET /rust-home, POST /rust-home?action={open|close}, GET /rust-grid, GET /rust-landing, GET /rust-detail, GET /rust-search, GET /rust-settings, GET /rust-ui-trueline, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}\n");
         }
     }
 
@@ -1388,25 +1366,6 @@ internal sealed partial class DebugServer
             + (string.IsNullOrEmpty(name) ? string.Empty : $" name=\"{EscapeText(name)}\"");
     }
 
-    private static string DescribeFocusedCard()
-    {
-        if (FocusManager.GetFocusedElement() is not DependencyObject focused
-            || Ancestors(focused).OfType<RailItem>().FirstOrDefault() is not
-                { ContentTemplateRoot: FrameworkElement root } item
-            || !CardFocus.IsLandingRailCard(item)
-            || root.FindName("Art") is not FrameworkElement art
-            || root.FindName("CardSurface") is not FrameworkElement surface
-            || root.FindName("FocusRing") is not Border ring
-            || root.FindName("CaptionTitle") is not TextBlock title) return string.Empty;
-
-        static string SizeOf(FrameworkElement element) => $"{Rail.Epx(element.ActualWidth)}x{Rail.Epx(element.ActualHeight)}";
-        var color = title.Foreground is SolidColorBrush brush ? brush.Color.ToString() : "unknown";
-        return $"card={item.Index} art={SizeOf(art)} surface={SizeOf(surface)}"
-            + $" scale={Rail.Epx(art.Scale.X)}x{Rail.Epx(art.Scale.Y)} ring={SizeOf(ring)}"
-            + $" ring-margin={Rail.Epx(ring.Margin.Left)} ring-opacity={Rail.Epx(ring.Opacity)}"
-            + $" caption={color} marquee={CardCaptionScroll.DebugState(title)}\n";
-    }
-
     private static async Task<(string Status, string Body)> WaitAsync(DebugWaitCondition condition)
     {
         var elapsed = Stopwatch.StartNew();
@@ -1540,7 +1499,6 @@ internal sealed partial class DebugServer
 
     private static string ControlGroup(Control control)
     {
-        if (Controls.RailView.Of(control) is { } rail) return ElementName(rail);
         if (ContainingList(control) is { } list) return ElementName(list);
         var panel = Ancestors(control).Skip(1).OfType<FrameworkElement>()
             .FirstOrDefault(element => element is Panel or Border or UserControl && !string.IsNullOrEmpty(element.Name));
@@ -1558,9 +1516,8 @@ internal sealed partial class DebugServer
         var text = TextOf(control, 3, visibleOnly: true);
         if (string.IsNullOrWhiteSpace(text)) text = AutomationProperties.GetName(control) ?? string.Empty;
         if (string.IsNullOrWhiteSpace(text) && control is ContentControl { Content: string content }) text = content;
-        var rail = Controls.RailView.Of(control);
-        var list = rail is null ? ContainingList(control) : null;
-        var index = rail is not null ? rail.IndexAtSource(control) ?? -1 : list is null ? -1 : IndexIn(control, list);
+        var list = ContainingList(control);
+        var index = list is null ? -1 : IndexIn(control, list);
         var selected = index >= 0 && list is ListViewBase selection && selection.SelectedItems.Contains(list.Items[index]);
         return new DebugVisibleControl(scope + ControlGroup(control),
             ElementName(control) + (text.Length == 0 ? string.Empty : $" \"{EscapeText(DebugScreenText.Compact(text, 100))}\""),
@@ -1615,12 +1572,6 @@ internal sealed partial class DebugServer
             // A Rust page's focus is inside its host: its name, as Narrator hears it.
             if (focus is Controls.RustGridHost { FocusedName: { Length: > 0 } rustName })
                 builder.Append(" rust=\"").Append(EscapeText(DebugScreenText.Compact(rustName))).Append('"');
-            // A rail view's card (Home rows on the rail model) is item i of its row, not of the page's Rows list around it.
-            else if (Controls.RailView.Of(focus) is { } rail)
-            {
-                var index = rail.IndexAtSource(focus) ?? -1;
-                builder.Append($" in {ElementName(rail)} {(index < 0 ? "?" : (index + 1).ToString())}/{rail.Count}");
-            }
             else if (ContainingList(focus) is { } list)
             {
                 var index = IndexIn(focus, list);

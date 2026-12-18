@@ -115,7 +115,7 @@ public sealed partial class BackBar : UserControl
     internal static bool TryDirection(Frame frame, KeyRoutedEventArgs args)
     {
         if (frame.Content is not Page page || !Installed.TryGetValue(page, out var bar)
-            || !Rail.HasFocusWithin(bar.BackButton) || MediaGrid.Direction(args.Key) is not { } direction)
+            || !Rail.HasFocusWithin(bar.BackButton) || XamlFocusRouter.Direction(args.Key) is not { } direction)
             return false;
 
         if (direction == GridDirection.Down)

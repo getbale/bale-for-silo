@@ -202,7 +202,7 @@ public sealed partial class CalendarPage
         }
         var slide = _rustSlide;
         _rustSlide = 0;
-        var ms = _uiSettings.AnimationsEnabled ? (uint)RailView.ScrollDuration.TotalMilliseconds : 0;
+        var ms = _uiSettings.AnimationsEnabled ? (uint)RailScrollState.DefaultPaceMs : 0;
         rust.SetCalendar(Encoding.UTF8.GetString(stream.ToArray()), slide, ms);
 
         static void Numbers(Utf8JsonWriter json, string name, params double[] values)

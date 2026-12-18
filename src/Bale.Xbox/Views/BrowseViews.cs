@@ -26,13 +26,10 @@ public enum MediaCardKind
     GridHomePoster,
     /// <summary>Detail poster rail (Similar, Collections preview, Also in, box sets): 8 epx gap, centred (TVMediaCard.swift:67,271).</summary>
     DetailPoster,
-    CalendarWide,
 }
 
 public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 {
-    private CalendarArtwork.CardArt? _calendarArtwork;
-    private bool _calendarArtworkPending;
     private readonly Services.UiResourceOwner? _artworkOwner;
     private readonly bool _deferArtwork;
     private readonly string? _artworkRow;
@@ -70,7 +67,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 
     private void Update(MediaCard card, string rowTitle, double width, double height, MediaCardKind kind, bool reloadArtwork)
     {
-        var landscape = kind is MediaCardKind.HomeLandscape or MediaCardKind.CalendarWide;
+        var landscape = kind is MediaCardKind.HomeLandscape;
         Kind = kind;
         // A quiet refresh re-signs unchanged art (ArtworkIdentity): keep the decoded bitmap, update only its URL.
         var sameImage = Services.ArtworkIdentity.SameSource(Card?.ImageUrl, card.ImageUrl);
@@ -100,7 +97,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
         if (IsGridKind(kind))
         {
             var headroom = _layout?.FocusReach ?? Services.MediaGridLayout.Headroom(height);
-            var rowGap = kind == MediaCardKind.CalendarWide ? _layout!.GapMedium : _layout?.GridRowGap ?? Services.MediaGridLayout.RowGap;
+            var rowGap = _layout?.GridRowGap ?? Services.MediaGridLayout.RowGap;
             CardMargin = new Thickness(0, headroom, 0, Math.Max(0, rowGap - headroom));
         }
         else
@@ -114,7 +111,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
         CollectionFallbackVisibility = card.ImageUrl is null && card.IsCollection ? Visibility.Visible : Visibility.Collapsed;
         OverlayCode = landscape ? card.EpisodeCode?.Replace(" ", " · ") ?? string.Empty : string.Empty;
         OverlayVisibility = OverlayCode.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        SubtitleVisibility = (_layout is not null && kind != MediaCardKind.CalendarWide) || string.IsNullOrEmpty(card.Subtitle) ? Visibility.Collapsed : Visibility.Visible;
+        SubtitleVisibility = _layout is not null || string.IsNullOrEmpty(card.Subtitle) ? Visibility.Collapsed : Visibility.Visible;
 
         if (_layout is not null) CaptionAlignment = TextAlignment.Left;
 
@@ -144,7 +141,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
     /// <summary>A personal-state write keeps the view/container, artwork and rail position intact.</summary>
     public void UpdateCard(MediaCard card) => Update(card, RowTitle, Width, Height, Kind);
 
-    private static bool IsGridKind(MediaCardKind kind) => kind is MediaCardKind.GridPoster or MediaCardKind.GridHomePoster or MediaCardKind.CalendarWide;
+    private static bool IsGridKind(MediaCardKind kind) => kind is MediaCardKind.GridPoster or MediaCardKind.GridHomePoster;
 
     public MediaCard Card { get; private set; } = null!;
 
@@ -161,15 +158,7 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 
     public BitmapImage? Image { get; private set; }
 
-    private bool HasCalendarLayer => Kind == MediaCardKind.CalendarWide
-        && _calendarArtwork?.Kind is CalendarArtwork.ArtKind.Poster or CalendarArtwork.ArtKind.Logo;
-
-    private CalendarArtwork.CardArt? WideArt => Kind switch
-    {
-        MediaCardKind.CalendarWide => _calendarArtwork,
-        MediaCardKind.HomeLandscape => Card.LandscapeArt,
-        _ => null,
-    };
+    private CalendarArtwork.CardArt? WideArt => Kind == MediaCardKind.HomeLandscape ? Card.LandscapeArt : null;
 
     public Uri? ArtPosterUrl => WideArt switch
     {
@@ -180,40 +169,13 @@ public sealed partial class CardView : BrowseTileView, INotifyPropertyChanged
 
     public Uri? ArtLogoUrl => WideArt is { Kind: CalendarArtwork.ArtKind.Logo } art ? art.Url : null;
 
-    public bool ShowArtworkSkeleton => Kind == MediaCardKind.CalendarWide
-        && (_calendarArtworkPending || Image is { } bitmap && !Services.Artwork.CardReady(bitmap).IsCompleted);
+    public bool ShowArtworkSkeleton => false;
 
     public double ArtworkSkeletonRadius => (_layout ?? LayoutTokens.Xbox).CardRadius;
 
-    /// <summary>The Calendar art this card shows, and whether it is still on its way (the Rust Calendar reads them).</summary>
-    internal CalendarArtwork.CardArt? CalendarArt => _calendarArtwork;
-    internal bool CalendarArtPending => _calendarArtworkPending;
-
-    internal void UpdateCalendarArtwork(CalendarArtwork.CardArt? artwork, bool pending = false)
-    {
-        if (_calendarArtworkPending == pending && _calendarArtwork?.Kind == artwork?.Kind
-            && _calendarArtwork?.Url.OriginalString == artwork?.Url.OriginalString
-            && _calendarArtwork?.PosterUrl?.OriginalString == artwork?.PosterUrl?.OriginalString) return;
-
-        var hadCalendarLayer = HasCalendarLayer;
-        _calendarArtworkPending = pending;
-        _calendarArtwork = artwork;
-        var url = artwork?.Url;
-        Update(Card with { ImageUrl = url, BackdropUrl = HasCalendarLayer ? null : url },
-            RowTitle, Width, Height, Kind, reloadArtwork: hadCalendarLayer != HasCalendarLayer);
-        if (Image is { } bitmap && !Services.Artwork.CardReady(bitmap).IsCompleted) _ = FinishCalendarDecodeAsync(bitmap);
-    }
-
-    private async Task FinishCalendarDecodeAsync(BitmapImage bitmap)
-    {
-        await Services.Artwork.CardReady(bitmap);
-        if (ReferenceEquals(Image, bitmap))
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowArtworkSkeleton)));
-    }
-
-    private BitmapImage? LoadArtwork() => !HasCalendarLayer && Card.ImageUrl is { } image
+    private BitmapImage? LoadArtwork() => Card.ImageUrl is { } image
         ? Services.Artwork.Load(image, width: (int)Math.Ceiling(Width), owner: _artworkOwner,
-            kind: Kind is MediaCardKind.HomeLandscape or MediaCardKind.CalendarWide ? "wide" : "poster", row: _artworkRow)
+            kind: Kind is MediaCardKind.HomeLandscape ? "wide" : "poster", row: _artworkRow)
         : null;
 
     public double Width { get; private set; }

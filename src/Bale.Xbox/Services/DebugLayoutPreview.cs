@@ -14,15 +14,11 @@ internal static class DebugLayoutPreview
 {
     private const string MarginKey = "debug.layout.margin";
     private const string TextKey = "debug.layout.text";
-    private const string DetailScrimKey = "debug.layout.detailScrim";
 
     private static string _activeMargin = "48";
     private static string _activeText = "default";
-    private static string _activeDetailScrim = "default";
-    internal static bool UseArtDetailScrim => _activeDetailScrim == "art";
     private static string SavedMargin => ReadSaved(MarginKey, "default");
     private static string SavedText => ReadSaved(TextKey, "default");
-    private static string SavedDetailScrim => ReadSaved(DetailScrimKey, "default");
 
     private static string ReadSaved(string key, string fallback) =>
         ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out var value) && value is string saved ? saved : fallback;
@@ -31,8 +27,7 @@ internal static class DebugLayoutPreview
     {
         var margin = SavedMargin;
         var text = SavedText;
-        var detailScrim = SavedDetailScrim;
-        if (margin != "tvos" && text != "floor" && detailScrim != "art")
+        if (margin != "tvos" && text != "floor")
             return;
 
         try
@@ -183,23 +178,10 @@ internal static class DebugLayoutPreview
                     "SkylineGridEmptyBodyStyle");
             }
 
-            if (detailScrim == "art")
-            {
-                // Art-forward Detail top band preview (owner 2026-12-01): expand Detail/RequestDetail ArtBox
-                // to the full 960x540 canvas so MaskedArt's elliptical scrim reveals artwork across the top band.
-                const double detailArtWidth = 960d;
-                const double detailArtHeight = 540d;
-                OverrideDouble("SkylineDetailArtBoxWidth", detailArtWidth, typeof(Grid), FrameworkElement.WidthProperty,
-                    "SkylineDetailArtBoxStyle");
-                OverrideDouble("SkylineDetailArtBoxHeight", detailArtHeight, typeof(Grid), FrameworkElement.HeightProperty,
-                    "SkylineDetailArtBoxStyle");
-            }
-
             resources.MergedDictionaries.Add(preview);
             _activeMargin = margin == "tvos" ? "tvos" : "48";
             _activeText = text == "floor" ? "floor" : "default";
-            _activeDetailScrim = detailScrim == "art" ? "art" : "default";
-            Log.Info($"Debug layout preview applied: margin={_activeMargin} text={_activeText} detail-scrim={_activeDetailScrim}");
+            Log.Info($"Debug layout preview applied: margin={_activeMargin} text={_activeText}");
         }
         catch (Exception ex)
         {
@@ -208,8 +190,8 @@ internal static class DebugLayoutPreview
     }
 
     internal static string Describe() =>
-        $"layout active: margin={_activeMargin} text={_activeText} detail-scrim={_activeDetailScrim}\n" +
-        $"layout next launch: margin={SavedMargin} text={SavedText} detail-scrim={SavedDetailScrim}\n";
+        $"layout active: margin={_activeMargin} text={_activeText}\n" +
+        $"layout next launch: margin={SavedMargin} text={SavedText}\n";
 
     internal static bool TrySet(IReadOnlyDictionary<string, string> query)
     {
@@ -218,7 +200,6 @@ internal static class DebugLayoutPreview
         {
             values.Remove(MarginKey);
             values.Remove(TextKey);
-            values.Remove(DetailScrimKey);
             return true;
         }
 
@@ -226,14 +207,12 @@ internal static class DebugLayoutPreview
         {
             "margin" => option.Value is not ("tvos" or "48"),
             "text" => option.Value is not ("tvos" or "floor" or "default"),
-            "detail-scrim" => option.Value is not ("default" or "art"),
             _ => true,
         }))
             return false;
 
         if (query.TryGetValue("margin", out var margin)) values[MarginKey] = margin;
         if (query.TryGetValue("text", out var text)) values[TextKey] = text;
-        if (query.TryGetValue("detail-scrim", out var detailScrim)) values[DetailScrimKey] = detailScrim;
         return true;
     }
 }

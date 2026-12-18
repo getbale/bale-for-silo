@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Bale.Core.Browse;
 using Bale.Core.Layout;
@@ -11,9 +9,8 @@ using Windows.UI.Xaml;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Stage 4's shared MediaGrid (docs/ui-structure-audit.md): one grid definition (Themes/MediaCards.xaml), one layout
-/// (MediaGridLayout over RailSlotLayout) and one helper (Services/MediaGrid) behind every media grid page. Declarative
-/// guards over the XAML and code plus the real layout math; nothing here renders UWP.
+/// Stage 4's media grid layout (docs/ui-structure-audit.md): MediaGridLayout over RailSlotLayout, the grid card margins,
+/// and the grid sources' empty states. Declarative guards plus the real layout math; nothing here renders UWP.
 /// </summary>
 public sealed class MediaGridTests
 {
@@ -22,7 +19,6 @@ public sealed class MediaGridTests
     private static readonly string XamlRoot = Path.Combine(AppContext.BaseDirectory, "xbox-xaml");
     private static readonly string SrcRoot = Path.Combine(AppContext.BaseDirectory, "xbox-src");
     private static readonly XDocument Skyline = XDocument.Load(Path.Combine(XamlRoot, "Themes", "Skyline.xaml"));
-    private static readonly XDocument Cards = XDocument.Load(Path.Combine(XamlRoot, "Themes", "MediaCards.xaml"));
 
 
     [Fact]
@@ -95,37 +91,6 @@ public sealed class MediaGridTests
     }
 
     [Fact]
-    public void TheSharedGridStyleCarriesTheCardTemplateGapsAndWrapPanel()
-    {
-        var grid = Resource(Cards, "SkylineMediaGridStyle");
-        Assert.Equal("GridView", (string?)grid.Attribute("TargetType"));
-        Assert.Equal("{StaticResource SkylineMediaGridTemplates}", Setter(grid, "ItemTemplateSelector"));
-        var templates = Resource(Cards, "SkylineMediaGridTemplates");
-        Assert.Equal("{StaticResource SkylineMediaCardTemplate}", (string?)templates.Attribute("CardTemplate"));
-        Assert.Equal("{StaticResource SkylineMediaGridGapTemplate}", (string?)templates.Attribute("GapTemplate"));
-        Assert.Equal("views:CardView", (string?)Resource(Cards, "SkylineMediaCardTemplate").Attribute(Xaml + "DataType"));
-        Assert.Equal("{StaticResource SkylineMediaGridItemStyle}", Setter(grid, "ItemContainerStyle"));
-        Assert.Equal("False", Setter(grid, "IsTabStop"));
-        Assert.Equal("None", Setter(grid, "SelectionMode"));
-        Assert.Equal("True", Setter(grid, "IsItemClickEnabled"));
-        Assert.Equal("Disabled", Setter(grid, "ScrollViewer.HorizontalScrollMode"));
-        var panel = grid.Elements(Ui + "Setter").Single(setter => (string?)setter.Attribute("Property") == "ItemsPanel")
-            .Descendants(Ui + "ItemsWrapGrid").Single();
-        Assert.Equal("Horizontal", (string?)panel.Attribute("Orientation"));
-        // MediaGrid sets the column count from the page's preset.
-        Assert.Null(panel.Attribute("MaximumRowsOrColumns"));
-
-        var item = Resource(Cards, "SkylineMediaGridItemStyle");
-        Assert.Equal("{StaticResource SkylineGridItemStyle}", (string?)item.Attribute("BasedOn"));
-        Assert.Equal("{StaticResource SkylineMediaGridItemMargin}", Setter(item, "Margin"));
-        Assert.Equal((0d, 0d, MediaGridLayout.ColumnGap, 0d), Thickness("SkylineMediaGridItemMargin"));
-        // TVCatalogGrid.swift:110: rows align their cards at the top.
-        Assert.Equal("Top", Setter(item, "VerticalContentAlignment"));
-
-        Assert.Equal("Border", Resource(Cards, "SkylineMediaGridGapTemplate").Elements().Single().Name.LocalName);
-    }
-
-    [Fact]
     public void LibraryCollectionsUseTheSharedCatalogWithAnInterShelfLabel()
     {
         var shell = File.ReadAllText(Path.Combine(SrcRoot, "ShellPage.Library.cs"));
@@ -192,12 +157,4 @@ public sealed class MediaGridTests
 
     private static string? Setter(XElement style, string property) =>
         (string?)style.Elements(Ui + "Setter").SingleOrDefault(setter => (string?)setter.Attribute("Property") == property)?.Attribute("Value");
-
-    private static (double Left, double Top, double Right, double Bottom) Thickness(string key) => ThicknessValue(Resource(Skyline, key).Value);
-
-    private static (double Left, double Top, double Right, double Bottom) ThicknessValue(string value)
-    {
-        var parts = value.Split(',').Select(part => double.Parse(part, CultureInfo.InvariantCulture)).ToArray();
-        return parts.Length == 1 ? (parts[0], parts[0], parts[0], parts[0]) : (parts[0], parts[1], parts[2], parts[3]);
-    }
 }

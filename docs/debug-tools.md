@@ -86,8 +86,8 @@ a rail redirects entry to its remembered item, and exits non-zero on no match or
 elsewhere, so chain the next keys with `&&`. Drive the behavior under test with real `key`/`press` input,
 not `goto`.
 
-`layout` shows the active and saved preview settings. `margin=tvos|48`, `text=tvos|floor|default`
-and `detail-scrim=default|art` apply on the next launch.
+`layout` shows the active and saved preview settings. `margin=tvos|48` and `text=tvos|floor|default`
+apply on the next launch.
 `layout reset` restores the preview defaults.
 
 Card badges have no layout previews: they follow the server's card-overlays settings (see `overlays` below).
@@ -96,23 +96,3 @@ Card badges have no layout previews: they follow the server's card-overlays sett
 `server-default` or `built-in` Classic), whether badges are enabled, the preset, the document itself, the computed
 badge sizes for a poster and a wide card (scale, font, padding, border, gap, inset, radius in epx) and, for the focused
 card, its badges per position. Kinds the renderer cannot draw yet are listed in `CardOverlayLayer`.
-
-`scroll-row [offset=-4..4|slow=1..60|reset]` holds the focused row between cards so the layout v2 edge fade can be
-checked in a console screenshot (~1 s) instead of mid-scroll (`DebugServer.ScrollRow.cs`, geometry in
-`Bale.Core.Layout.ScrollRowProbe`, through `GET`/`POST /scroll-row`). The row is the MediaRail that holds focus
-(scrolled sideways) or a MediaGrid's GridView (scrolled vertically). A ListView rail (Detail, Calendar, Search) or a grid
-moves only its ScrollViewer, with a non-animated `ChangeView`; a rail view on the Rust rail model (Home, landings, compact
-For You) moves only its card strip (`RailView.DebugPark`), never the model's offset, so the next Left/Right slides from
-the parked spot to the model's next slot. Focus and the edge fade are left alone, so the fade is seen as it really behaves.
-
-- No args: the row's title, offset and scroll range in epx, card pitch (a rail's layout v2 slot pitch; a grid's
-  row pitch as its wrap panel lays out the realized rows) and the offset in cards.
-- `offset=0.5`: park the row that many card pitches past its resting offset (`-0.25` goes back), clamped to the
-  scroll range. Further `offset=` calls measure from the same resting offset. It stays there until the next key
-  press (real or `press`/`key`), after which the page scrolls as usual.
-- `slow=10`: walk the row forward by exactly one card pitch in 50 ms steps over that many seconds, then rest there
-  (less than a card at the row's end). The call returns at once; a second call, a key press or `reset` cancels it.
-- `reset`: cancel a slow walk and return a parked row to its resting offset.
-
-Layout v2 off, no focus, or focus outside a row or grid answers HTTP 409. Screenshot with the console tools while
-the row is parked, then `scroll-row reset`.
