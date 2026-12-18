@@ -101,7 +101,8 @@ pub enum Event {
     /// Focus moved: 0 a pill, 1 a row; its index; its name.
     Focus(i32, i32, String),
     Pill(usize),
-    Select(usize),
+    /// A row's Select, with the row's top on the page (epx) for a panel that hangs from it.
+    Select(usize, f32),
     Options(usize, f32),
     Step(i32),
     Want(String),
@@ -247,16 +248,27 @@ impl HomeSectionsView {
                 self.tell();
             }
             Move::Pill(p) => self.send(Event::Pill(p)),
-            Move::Select(i) => self.send(Event::Select(i)),
+            Move::Select(i) => {
+                let top = self.row_top(i).unwrap_or(self.viewport().0);
+                self.send(Event::Select(i, top));
+            }
             Move::Options(i) => {
-                if let Some(top) = self.rows_layout().0.get(i) {
-                    self.send(Event::Options(i, self.viewport().0 + top - self.offset));
+                if let Some(top) = self.row_top(i) {
+                    self.send(Event::Options(i, top));
                 }
             }
             Move::Step(s) => self.send(Event::Step(s)),
             _ => {}
         }
         Ok(moved)
+    }
+
+    /// Row <i>'s top on the page as drawn now (the list's top plus its place, less the scroll).
+    fn row_top(&self, i: usize) -> Option<f32> {
+        self.rows_layout()
+            .0
+            .get(i)
+            .map(|top| self.viewport().0 + top - self.offset)
     }
 
     fn tell(&self) {

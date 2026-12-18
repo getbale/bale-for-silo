@@ -4995,7 +4995,7 @@ fn deliver_sections(handle: u64, events: Events, event: SectionsEvent) {
     let (kind, first, second, text) = match event {
         SectionsEvent::Focus(kind, index, name) => (1, kind, index, name),
         SectionsEvent::Pill(p) => (2, int(p), -1, String::new()),
-        SectionsEvent::Select(i) => (3, int(i), -1, String::new()),
+        SectionsEvent::Select(i, top) => (3, int(i), -1, top.to_string()),
         SectionsEvent::Options(i, top) => (4, int(i), -1, top.to_string()),
         SectionsEvent::Step(step) => (5, step, -1, String::new()),
         SectionsEvent::Want(keys) => (6, -1, -1, keys),
