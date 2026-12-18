@@ -6,6 +6,8 @@ namespace Bale.Xbox.Controls;
 /// <summary>Connection/HTTP consent and profile deletion over the shared SkylineModalDialog.</summary>
 public sealed partial class ConnectionDialog : UserControl
 {
+    private readonly SkylineModalDialog Dialog = new();
+
     private enum Mode { None, Http, DeleteProfile }
 
     private Mode _mode;
@@ -16,7 +18,9 @@ public sealed partial class ConnectionDialog : UserControl
 
     public ConnectionDialog()
     {
-        InitializeComponent();
+        IsTabStop = false;
+        IsHitTestVisible = false;
+        Content = Dialog;
         Dialog.PrimaryClicked += () =>
         {
             if (_mode == Mode.Http) { ResetMode(); Confirmed?.Invoke(); }

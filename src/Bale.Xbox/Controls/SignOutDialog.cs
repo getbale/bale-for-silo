@@ -10,9 +10,13 @@ namespace Bale.Xbox.Controls;
 /// </summary>
 public sealed partial class SignOutDialog : UserControl
 {
+    private readonly SkylineModalDialog Dialog = new();
+
     public SignOutDialog()
     {
-        InitializeComponent();
+        IsTabStop = false;
+        IsHitTestVisible = false;
+        Content = Dialog;
         Dialog.DestructiveClicked += () => { IsHitTestVisible = false; SignOutRequested?.Invoke(RemovesServer); };
         Dialog.Dismissed += () => { IsHitTestVisible = false; Dismissed?.Invoke(); };
         Unloaded += (_, _) => Hide();

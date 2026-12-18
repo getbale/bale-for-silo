@@ -1,26 +1,26 @@
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
-using Windows.Storage.Streams;
 using Windows.System;
-using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Imaging;
 
 namespace Bale.Xbox.Controls;
 
 /// <summary>
-/// Settings › Server › About QR handoff (privacy policy and licenses) inside the shared SkylineModalDialog frame:
+/// Settings › Server › About QR handoff (privacy policy and licenses) in the shared SkylineModalDialog, drawn by Rust:
 /// title, hint, QR code + address body, Done (focused) and Open in Edge. Back (on release) or outside tap dismisses.
 /// </summary>
 public sealed partial class LinkQrDialog : UserControl
 {
-    private string? _qrUrl;
+    private readonly SkylineModalDialog Dialog = new();
+
     private string? _url;
     private bool _launching;
 
     public LinkQrDialog()
     {
-        InitializeComponent();
+        IsTabStop = false;
+        IsHitTestVisible = false;
+        Content = Dialog;
         Dialog.Dismissing += () => Dismissing?.Invoke();
         Dialog.Dismissed += () => IsHitTestVisible = false;
         Dialog.SecondaryClicked += OpenInBrowser;
@@ -30,17 +30,15 @@ public sealed partial class LinkQrDialog : UserControl
     internal event Action? Dismissing;
     public bool IsOpen => Dialog.IsOpen;
 
+    /// <param name="qrName">What the code is called. Narrator reads the dialog's title and buttons; the code itself is
+    /// Rust's drawing, so the name has no element to go on.</param>
     public void Show(string title, string message, string url, string qrName)
     {
         if (IsOpen) return;
         _url = url;
-        AddressText.Text = url;
-        AutomationProperties.SetName(QrImage, qrName);
         IsHitTestVisible = true;
-        LoadQr(url);
-        // Where XAML wraps the address: its widest line under the style's MaxWidth.
-        AddressText.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        Dialog.RustQr = (AboutLinks.QrSvg(url), url, AddressText.DesiredSize.Width);
+        // Rust draws the QR code and the address under it (the address wraps at 320 epx).
+        Dialog.RustQr = (AboutLinks.QrSvg(url), url);
         Dialog.ShowModal(
             title: title,
             message: message,
@@ -79,34 +77,6 @@ public sealed partial class LinkQrDialog : UserControl
         finally
         {
             _launching = false;
-        }
-    }
-
-    private async void LoadQr(string url)
-    {
-        if (_qrUrl == url) return;
-        _qrUrl = url;
-        QrImage.Source = null;
-        try
-        {
-            // The sign-in QR's path: managed PNG bytes, decoded by BitmapImage through UWP, not GDI+.
-            using var stream = new InMemoryRandomAccessStream();
-            using (var writer = new DataWriter(stream))
-            {
-                writer.WriteBytes(AboutLinks.QrPng(url));
-                await writer.StoreAsync();
-                writer.DetachStream();
-            }
-            stream.Seek(0);
-            var image = new BitmapImage();
-            await image.SetSourceAsync(stream);
-            if (_qrUrl == url) QrImage.Source = image;
-        }
-        catch (Exception ex)
-        {
-            // The address below the code still reads; the next open tries again.
-            if (_qrUrl == url) _qrUrl = null;
-            Log.Error("About link QR", ex);
         }
     }
 }

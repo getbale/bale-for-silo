@@ -17,9 +17,14 @@ public interface ILeaveHost
 /// </summary>
 public sealed partial class LeaveDialog : UserControl
 {
+    private readonly SkylineModalDialog Dialog = new();
+
     public LeaveDialog()
     {
-        InitializeComponent();
+        IsTabStop = false;
+        IsHitTestVisible = false;
+        Content = Dialog;
+        Dialog.Kind = Bale.Core.Layout.DialogKind.Leave;
         Dialog.SecondaryClicked += () =>
         {
             Log.Info("back: leave confirmed");

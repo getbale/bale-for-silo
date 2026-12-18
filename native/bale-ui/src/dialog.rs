@@ -35,26 +35,82 @@ pub struct Qr {
     pub gap: f32,
 }
 
-/// The PIN pad (ProfilePinDialog) at the places the host's own card measured, in epx from the window's top left: the
-/// card, the name's, the status's, the dots' and the keypad's tops. The picture uses the host's measured bounds.
+/// The PIN pad (ProfilePinDialog). The pad lays itself out (`pin_places`): the card `width` across, centred in the
+/// window, the picture `picture` square at its top, then the name, the status, the dots and the keypad.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pin {
     pub name: String,
     pub status: String,
     pub error: bool,
     pub digits: usize,
-    pub card: [f32; 4],
-    pub picture: Option<[f32; 4]>,
+    /// ProfilesLayout: the card's width, the picture's side; LayoutTokens.Unit (the gap above the status).
+    pub width: f32,
+    pub picture: f32,
+    pub unit: f32,
     pub avatar: crate::profiles::AvatarPicture,
-    pub name_top: f32,
-    pub status_top: f32,
-    pub dots_top: f32,
-    pub keypad_top: f32,
     /// ProfilesLayout: the dot's size, gap and stroke, the keys' gap; the panel's radius; the keys' rest fill.
     pub dot: (f32, f32, f32),
     pub key_gap: f32,
     pub radius: f32,
     pub key_fill: u32,
+}
+
+/// Where the PIN pad's parts go, in epx from the window's top left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PinPlaces {
+    pub card: [f32; 4],
+    pub picture: [f32; 4],
+    pub name_top: f32,
+    pub status_top: f32,
+    pub dots_top: f32,
+    pub keypad_top: f32,
+}
+
+/// The PIN pad's stack (ui-pages.md B.2 item 10): L padding all round; the picture; S, the name (a heading line,
+/// left out with its gap when empty); a unit, the status (`status_height` high, its wrapped lines); M, the dots; L,
+/// four rows of round keys a button high, `key_gap` apart. The card is centred in the `window`; all in epx.
+pub fn pin_places(
+    layout: &crate::layout::Layout,
+    window: (f32, f32),
+    pin: &Pin,
+    status_height: f32,
+) -> PinPlaces {
+    let pad = layout.gap_l;
+    let mut y = pad;
+    let picture_top = y;
+    y += pin.picture;
+    if !pin.name.is_empty() {
+        y += layout.gap_s;
+    }
+    let name_top = y;
+    if !pin.name.is_empty() {
+        y += layout.heading.line;
+    }
+    y += pin.unit;
+    let status_top = y;
+    y += status_height;
+    y += layout.gap_m;
+    let dots_top = y;
+    y += pin.dot.0 + layout.gap_l;
+    let keypad_top = y;
+    y += 4.0 * layout.button_height + 3.0 * pin.key_gap + pad;
+    let (x0, y0) = (
+        ((window.0 - pin.width) / 2.0).round(),
+        ((window.1 - y) / 2.0).round(),
+    );
+    PinPlaces {
+        card: [x0, y0, pin.width, y],
+        picture: [
+            x0 + ((pin.width - pin.picture) / 2.0).round(),
+            y0 + picture_top,
+            pin.picture,
+            pin.picture,
+        ],
+        name_top: y0 + name_top,
+        status_top: y0 + status_top,
+        dots_top: y0 + dots_top,
+        keypad_top: y0 + keypad_top,
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -110,6 +166,9 @@ pub struct Content {
     pub places: Places,
     pub qr: Option<Qr>,
     pub reader: Option<Reader>,
+    /// The message scrolls with Up/Down in a viewport bounded by the dialog's inner height, as the reader's
+    /// synopsis does, instead of stopping at its last line that fits (a long list, e.g. Remove server's accounts).
+    pub scroll: bool,
     /// The PIN pad instead of a dialog: no title, message or buttons.
     pub pin: Option<Pin>,
 }
@@ -265,6 +324,70 @@ mod tests {
         assert_eq!(b.at(), 0);
         b.set(0, 0);
         assert_eq!(b.apply(Action::Select), Move::Nothing);
+    }
+}
+
+#[cfg(test)]
+mod pin_tests {
+    use super::*;
+    use crate::layout::{Layout, XBOX};
+
+    fn pad(name: &str) -> Pin {
+        Pin {
+            name: name.into(),
+            width: 200.0,
+            picture: 14.0,
+            unit: 0.5,
+            dot: (3.0, 3.5, 0.5),
+            key_gap: 5.0,
+            ..Pin::default()
+        }
+    }
+
+    #[test]
+    fn pin_pad_stacks_its_parts_and_centres_the_card() {
+        let layout = Layout::new(XBOX);
+        let places = pin_places(&layout, (960.0, 540.0), &pad("Kid"), 10.0);
+        let [x, y, w, h] = places.card;
+        assert_eq!(w, 200.0);
+        assert_eq!(x, 380.0);
+        assert_eq!(y, ((540.0 - h) / 2.0_f32).round());
+        assert_eq!(places.picture, [x + 93.0, y + layout.gap_l, 14.0, 14.0]);
+        assert_eq!(places.name_top, y + layout.gap_l + 14.0 + layout.gap_s);
+        assert_eq!(
+            places.status_top,
+            places.name_top + layout.heading.line + 0.5
+        );
+        assert_eq!(places.dots_top, places.status_top + 10.0 + layout.gap_m);
+        assert_eq!(places.keypad_top, places.dots_top + 3.0 + layout.gap_l);
+        assert_eq!(
+            y + h,
+            places.keypad_top + 4.0 * layout.button_height + 15.0 + layout.gap_l
+        );
+    }
+
+    #[test]
+    fn pin_pad_without_a_name_drops_its_line_and_gap() {
+        let layout = Layout::new(XBOX);
+        let named = pin_places(&layout, (960.0, 540.0), &pad("Kid"), 10.0);
+        let plain = pin_places(&layout, (960.0, 540.0), &pad(""), 10.0);
+        assert_eq!(
+            named.card[3] - plain.card[3],
+            layout.gap_s + layout.heading.line
+        );
+        assert_eq!(plain.status_top - plain.picture[1], 14.0 + 0.5);
+    }
+
+    #[test]
+    fn a_wrapped_status_pushes_the_dots_and_keys_down() {
+        let layout = Layout::new(XBOX);
+        let one = pin_places(&layout, (960.0, 540.0), &pad("Kid"), 10.0);
+        let two = pin_places(&layout, (960.0, 540.0), &pad("Kid"), 20.0);
+        assert_eq!(two.card[3] - one.card[3], 10.0);
+        assert_eq!(
+            (two.keypad_top - two.card[1]) - (one.keypad_top - one.card[1]),
+            10.0
+        );
     }
 }
 

@@ -88,15 +88,10 @@
   <x:Double x:Key="SkylineDetailTrailerTitleSize">10.5</x:Double>
   <x:Double x:Key="SkylineDetailTrailerSecondarySize">8.5</x:Double>
   <x:Double x:Key="SkylineSettingsGroupHeaderSize">9.5</x:Double>
-  <x:Double x:Key="SkylineDialogMessageSize">11</x:Double>
-  <x:Double x:Key="SkylineDialogMessageLineHeight">15</x:Double>
   <x:Double x:Key="SkylineSmallEyebrowSize">7</x:Double>
   <!-- EmptyStateView.swift:27-41: 28 pt title, 22 pt body (14 / 11 epx). -->
   <x:Double x:Key="SkylineGridEmptyTitleSize">14</x:Double>
   <x:Double x:Key="SkylineGridEmptyBodySize">11</x:Double>
-  <!-- TVSettingsComponents.swift:501-583: content-sized overlay, 130/160 epx buttons, 8 gap, 410 max text, 24/21 pad, radius 15. -->
-  <x:Double x:Key="SkylineDialogButtonWidth">130</x:Double>
-  <x:Double x:Key="SkylineDialogMessageMaxWidth">410</x:Double>
   <x:Double x:Key="SkylinePickerWidth">380</x:Double>
   <x:Double x:Key="SkylinePickerMaxHeight">460</x:Double>
   <Thickness x:Key="SkylineTopBarInset">48,28,48,0</Thickness>
@@ -124,10 +119,8 @@
   <Thickness x:Key="SkylineDetailFactsInset">28,0,28,0</Thickness>
   <Thickness x:Key="SkylineAuthLayoutInset">48,30,48,30</Thickness>
   <Thickness x:Key="SkylineLibraryRefillWarningInset">48,16,48,16</Thickness>
-  <Thickness x:Key="SkylineDialogInset">24,21,24,21</Thickness>
   <Thickness x:Key="SkylinePickerHeaderInset">18,16,14,12</Thickness>
   <CornerRadius x:Key="SkylineCardRadius">6</CornerRadius>
-  <CornerRadius x:Key="SkylineDialogRadius">15</CornerRadius>
   <CornerRadius x:Key="SkylinePickerRadius">15</CornerRadius>
 
   <!-- TVSectionHeader.swift:10, Typography.swift:14 (36 pt); RequestCardRail.swift:110-115 (30 pt). -->
@@ -1432,161 +1425,6 @@
   <!-- Profile picker utilities: TvProfileSelectionScreen.kt uses TvMarquee.kt Glass + compact.
        38dp * 0.8 height, 20dp * 0.7 padding, 14.5sp * 0.85 * 0.86 text; 14dp icon with 7dp gap.
        MarqueeBackdrop.kt supplies GlassFill (white 8%), Hairline (white 14%) and Ink (#EDEDED). -->
-
-  <!-- Shared modal dialog: TVSettingsConfirmationOverlay (TVSettingsComponents.swift:488-583) and
-       TVSettingsPaneRowStyle (:249-299). Scrim 62% black, radius 15, padding 24/21, content-sized card,
-       title 19 SemiBold, message 11 (22 pt) max 410 wide, 130 epx row-style buttons (160 with three), gap 8. -->
-  <SolidColorBrush x:Key="SkylineDialogScrim" Color="#9E000000" />
-  <Style x:Key="SkylineDialogCardStyle" TargetType="Grid">
-    <Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineLinkQrFrameStyle" TargetType="Border">
-    <Setter Property="Width" Value="160" /><Setter Property="Height" Value="160" />
-    <Setter Property="Background" Value="White" /><Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="8" /><Setter Property="HorizontalAlignment" Value="Center" />
-  </Style>
-  <Style x:Key="SkylineLinkQrImageStyle" TargetType="Image">
-    <Setter Property="Stretch" Value="Uniform" />
-  </Style>
-  <Style x:Key="SkylineDialogShadowMaskStyle" TargetType="Rectangle">
-    <Setter Property="RadiusX" Value="15" /><Setter Property="RadiusY" Value="15" />
-    <Setter Property="Fill" Value="Black" />
-  </Style>
-  <Style x:Key="SkylineDialogSurfaceStyle" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource SkylineSurfaceElevated}" />
-    <Setter Property="BorderBrush" Value="#1AFFFFFF" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource SkylineDialogRadius}" />
-  </Style>
-  <Style x:Key="SkylineDialogContentStyle" TargetType="StackPanel">
-    <Setter Property="Margin" Value="{StaticResource SkylineDialogInset}" />
-    <Setter Property="Spacing" Value="14" />
-  </Style>
-  <Style x:Key="SkylineDialogHeaderStyle" TargetType="StackPanel">
-    <Setter Property="Spacing" Value="6" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
-  </Style>
-  <!-- TVSettingsComponents.swift:508-509: 38 pt SemiBold = 19 epx, centred. -->
-  <Style x:Key="SkylineDialogTitleStyle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="FontSize" Value="19" /><Setter Property="LineHeight" Value="24" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="TextAlignment" Value="Center" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="MaxWidth" Value="{StaticResource SkylineDialogMessageMaxWidth}" />
-  </Style>
-  <!-- TVSettingsComponents.swift:513-517: 22 pt (11 epx), secondary, centred, max 410 wide. -->
-  <Style x:Key="SkylineDialogMessageStyle" TargetType="TextBlock">
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="FontSize" Value="{StaticResource SkylineDialogMessageSize}" /><Setter Property="LineHeight" Value="{StaticResource SkylineDialogMessageLineHeight}" />
-    <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-    <Setter Property="FontWeight" Value="Normal" /><Setter Property="Foreground" Value="#99EDEDED" />
-    <Setter Property="TextAlignment" Value="Center" /><Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="MaxWidth" Value="{StaticResource SkylineDialogMessageMaxWidth}" />
-  </Style>
-  <Style x:Key="SkylineDialogMessageScrollerStyle" TargetType="ScrollViewer">
-    <Setter Property="MaxHeight" Value="260" />
-    <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
-    <Setter Property="HorizontalScrollMode" Value="Disabled" />
-    <Setter Property="IsTabStop" Value="False" />
-  </Style>
-  <!-- The address in onSurface; it has no spaces, so it breaks where it must. -->
-  <Style x:Key="SkylineLinkQrAddressStyle" TargetType="TextBlock" BasedOn="{StaticResource SkylineDialogMessageStyle}">
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="MaxWidth" Value="320" />
-  </Style>
-  <Style x:Key="SkylineDialogActionsStyle" TargetType="ItemsControl">
-    <Setter Property="HorizontalAlignment" Value="Center" />
-  </Style>
-  <!-- TVSettingsComponents.swift:249-299,521-555: TVSettingsPaneRowStyle, 130 epx wide (160 with three),
-       radius 7, 12/8.5 pad from edge (1px border + 11/7.5), 12 epx SemiBold, 1.012 focus scale. -->
-  <Style x:Key="SkylineDialogButtonStyle" TargetType="Button">
-    <Setter Property="Width" Value="{StaticResource SkylineDialogButtonWidth}" />
-    <Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="34" />
-    <Setter Property="CornerRadius" Value="7" /><Setter Property="Padding" Value="11,7.5" />
-    <Setter Property="FontFamily" Value="{StaticResource SkylineFont}" />
-    <Setter Property="FontSize" Value="12" /><Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Background" Value="#14FFFFFF" /><Setter Property="BorderBrush" Value="#1AFFFFFF" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{StaticResource SkylinePrimary}" />
-    <Setter Property="UseSystemFocusVisuals" Value="False" />
-    <Setter Property="services:SurfaceShadow.Elevation" Value="12" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Grid RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-            <Border x:Name="ShadowHost" Opacity="0" IsHitTestVisible="False">
-              <Rectangle x:Name="ShadowMask" RadiusX="7" RadiusY="7" Fill="Black" />
-            </Border>
-            <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
-            <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Margin="{TemplateBinding Padding}" FontFamily="{TemplateBinding FontFamily}"
-                       FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" Foreground="{TemplateBinding Foreground}"
-                       LineHeight="16" LineStackingStrategy="BlockLineHeight" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       MaxLines="1" TextTrimming="CharacterEllipsis" />
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" />
-                <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Label.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Focused"><VisualState.Setters>
-                  <Setter Target="Surface.Background" Value="{StaticResource SkylinePrimary}" />
-                  <Setter Target="Surface.BorderBrush" Value="Transparent" />
-                  <Setter Target="Label.Foreground" Value="{StaticResource SkylineBackground}" />
-                  <Setter Target="Lift.ScaleX" Value="1.012" /><Setter Target="Lift.ScaleY" Value="1.012" />
-                  <Setter Target="ShadowHost.Opacity" Value="1" />
-                </VisualState.Setters></VisualState>
-                <VisualState x:Name="PointerFocused" /><VisualState x:Name="Unfocused" />
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-  <!-- TVSettingsComponents.swift:283-298: destructive rests red on chrome fill; focus flips to onSurface with #D22F3F text. -->
-  <Style x:Key="SkylineDialogDestructiveButtonStyle" TargetType="Button" BasedOn="{StaticResource SkylineDialogButtonStyle}">
-    <Setter Property="Foreground" Value="#FFFF6961" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Grid RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform><ScaleTransform x:Name="Lift" /></Grid.RenderTransform>
-            <Border x:Name="ShadowHost" Opacity="0" IsHitTestVisible="False">
-              <Rectangle x:Name="ShadowMask" RadiusX="7" RadiusY="7" Fill="Black" />
-            </Border>
-            <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
-            <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Margin="{TemplateBinding Padding}" FontFamily="{TemplateBinding FontFamily}"
-                       FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" Foreground="{TemplateBinding Foreground}"
-                       LineHeight="16" LineStackingStrategy="BlockLineHeight" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       MaxLines="1" TextTrimming="CharacterEllipsis" />
-            <VisualStateManager.VisualStateGroups>
-              <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" /><VisualState x:Name="Pressed" />
-                <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Label.Opacity" Value="0.4" /></VisualState.Setters></VisualState>
-              </VisualStateGroup>
-              <VisualStateGroup x:Name="FocusStates">
-                <VisualState x:Name="Focused"><VisualState.Setters>
-                  <Setter Target="Surface.Background" Value="{StaticResource SkylinePrimary}" />
-                  <Setter Target="Surface.BorderBrush" Value="Transparent" />
-                  <Setter Target="Label.Foreground" Value="#FFD22F3F" />
-                  <Setter Target="Lift.ScaleX" Value="1.012" /><Setter Target="Lift.ScaleY" Value="1.012" />
-                  <Setter Target="ShadowHost.Opacity" Value="1" />
-                </VisualState.Setters></VisualState>
-                <VisualState x:Name="PointerFocused" /><VisualState x:Name="Unfocused" />
-              </VisualStateGroup>
-            </VisualStateManager.VisualStateGroups>
-          </Grid>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
 
   <!-- Auth/profile-only metrics: TvProfileSelectionScreen.kt, TvPinEntryDialog.kt, TvMarquee.kt.
        Geometry is dp 1:1; type is sp x 0.86. Keep this group independent of shared browse styles. -->

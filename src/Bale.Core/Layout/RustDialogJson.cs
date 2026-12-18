@@ -9,7 +9,8 @@ public static class RustDialogJson
 {
     public static string Modal(string title, string? message, IEnumerable<(string Label, bool Destructive, bool Enabled)> buttons,
         int focus, (string Svg, string Address, double Width)? link,
-        (double Width, double Inner, double ButtonWidth, double ButtonRadius) places, SynopsisReaderContent? reader = null)
+        (double Width, double Inner, double ButtonWidth, double ButtonRadius) places, SynopsisReaderContent? reader = null,
+        bool scrollMessage = false)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -17,6 +18,8 @@ public static class RustDialogJson
             json.WriteStartObject();
             json.WriteString("title", title);
             json.WriteString("message", message);
+            // A long message (Remove server's accounts) scrolls with Up/Down instead of stopping at what fits.
+            if (scrollMessage) json.WriteBoolean("scroll", true);
             json.WriteStartArray("buttons");
             foreach (var button in buttons)
             {
@@ -30,8 +33,8 @@ public static class RustDialogJson
             json.WriteNumber("focus", focus);
             if (link is { } qr)
             {
-                // SkylineLinkQrFrameStyle (160 square, radius 12, padding 8), the address as wide as XAML's wrapped
-                // lines (320 at most, SkylineLinkQrAddressStyle), the body's 10.
+                // The QR frame (160 square, radius 12, padding 8), the address as wide as its wrapped
+                // lines (320 at most), the body's 10.
                 json.WriteStartObject("qr");
                 json.WriteString("svg", qr.Svg);
                 json.WriteString("address", qr.Address);
@@ -61,10 +64,11 @@ public static class RustDialogJson
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    public static string Pin(string name, string status, bool error, int digits,
-        (double X, double Y, double Width, double Height) card, (double Name, double Status, double Dots, double Keypad) tops,
+    /// <summary>The PIN pad: Rust lays it out from the card's width, the picture's side and the unit gap above the
+    /// status (ProfilesLayout, LayoutTokens.Unit); <paramref name="writeAvatar"/> adds the picture's "avatar".</summary>
+    public static string Pin(string name, string status, bool error, int digits, double width, double picture, double unit,
         (double Size, double Gap, double Stroke) dot, double keyGap, double radius, uint fill,
-        Action<Utf8JsonWriter>? writePicture = null)
+        Action<Utf8JsonWriter>? writeAvatar = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -77,16 +81,9 @@ public static class RustDialogJson
             json.WriteString("status", status);
             json.WriteBoolean("error", error);
             json.WriteNumber("digits", digits);
-            json.WriteStartArray("card");
-            json.WriteNumberValue(card.X);
-            json.WriteNumberValue(card.Y);
-            json.WriteNumberValue(card.Width);
-            json.WriteNumberValue(card.Height);
-            json.WriteEndArray();
-            json.WriteNumber("name_top", tops.Name);
-            json.WriteNumber("status_top", tops.Status);
-            json.WriteNumber("dots_top", tops.Dots);
-            json.WriteNumber("keypad_top", tops.Keypad);
+            json.WriteNumber("width", width);
+            json.WriteNumber("picture", picture);
+            json.WriteNumber("unit", unit);
             json.WriteStartArray("dot");
             json.WriteNumberValue(dot.Size);
             json.WriteNumberValue(dot.Gap);
@@ -95,7 +92,7 @@ public static class RustDialogJson
             json.WriteNumber("key_gap", keyGap);
             json.WriteNumber("radius", radius);
             json.WriteNumber("key_fill", fill);
-            writePicture?.Invoke(json);
+            writeAvatar?.Invoke(json);
             json.WriteEndObject();
             json.WriteEndObject();
         }
