@@ -4306,6 +4306,12 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
     };
     let rect = parse_overlay_rect(v.get("rect")?)?;
     Some(match v.get("kind")?.as_str()? {
+        "buffer_shade" => OverlayPiece::BufferShade(rect),
+        "loading_bar" => OverlayPiece::LoadingBar {
+            rect,
+            animate: v.get("animate")?.as_bool()?,
+            timeline: v.get("timeline")?.as_bool()?,
+        },
         "transport_shade" => OverlayPiece::TransportShade(rect),
         "skip_chip" => OverlayPiece::SkipChip {
             rect,

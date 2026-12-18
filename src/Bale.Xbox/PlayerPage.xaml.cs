@@ -158,7 +158,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         InitializeComponent();
         LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
         ConfigureStartScreen();
-        ConfigureBufferingLook();
 #if DEBUG_SERVER
         StatsPanel.Visibility = Visibility.Visible;
         ResetStats();

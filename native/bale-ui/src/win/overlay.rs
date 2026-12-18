@@ -22,6 +22,12 @@ use super::text::{Font, Text};
 /// One piece of a part, in epx.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
+    LoadingBar {
+        rect: [f32; 4],
+        animate: bool,
+        timeline: bool,
+    },
+    BufferShade([f32; 4]),
     SkipChip {
         rect: [f32; 4],
         change: String,
@@ -264,6 +270,40 @@ impl Part {
         }
         for piece in &pieces {
             match piece {
+                Piece::BufferShade(rect) => {
+                    let shade = gfx.gradient(
+                        &[(0., 0), (1., 0x8c00_0000)],
+                        true,
+                        px(rect[2]),
+                        px(rect[3]),
+                    )?;
+                    shade.SetOffset(point(px(rect[0]), px(rect[1])))?;
+                    children.InsertAtTop(&shade)?;
+                }
+                Piece::LoadingBar { rect, animate, .. } => {
+                    let (w, h) = (px(rect[2]), px(rect[3]).max(1.));
+                    let track = gfx.fill(0x33ff_ffff, w, h)?;
+                    track.SetOffset(point(px(rect[0]), px(rect[1])))?;
+                    track.SetClip(&gfx.rounded_clip(w, h, h / 2.)?)?;
+                    let segment = gfx.fill(0xffed_eded, w * 0.3, h)?;
+                    segment.SetClip(&gfx.rounded_clip(w * 0.3, h, h / 2.)?)?;
+                    track.Children()?.InsertAtTop(&segment)?;
+                    children.InsertAtTop(&track)?;
+                    if *animate {
+                        let run = gfx.compositor.CreateScalarKeyFrameAnimation()?;
+                        let ease = gfx.compositor.CreateCubicBezierEasingFunction(
+                            Vector2 { X: 0.37, Y: 0. },
+                            Vector2 { X: 0.63, Y: 1. },
+                        )?;
+                        run.InsertKeyFrame(0., -w * 0.3)?;
+                        run.InsertKeyFrameWithEasingFunction(1., w, &ease)?;
+                        run.SetDuration(Duration::from_millis(1400).into())?;
+                        run.SetIterationBehavior(
+                            windows::UI::Composition::AnimationIterationBehavior::Forever,
+                        )?;
+                        segment.StartAnimation(&HSTRING::from("Offset.X"), &run)?;
+                    }
+                }
                 Piece::TransportShade(rect) => {
                     let shade = gfx.gradient(
                         &[(0., 0), (0.56, 0x8c00_0000), (1., 0xdb00_0000)],

@@ -258,6 +258,7 @@ pub struct PlayerView {
     button_rects: Vec<[f32; 4]>,
     /// Over the controls, shown whether or not they are: the skip pill, the buffering pill and the Up Next card.
     overlay: Vec<OverlayPart>,
+    buffering: bool,
     /// The Options shelf, while open (it takes the title block's place over the controls).
     shelf: Option<ShelfView>,
     shelf_loader: Option<Loader>,
@@ -281,7 +282,7 @@ impl PlayerView {
         let overlay_root = compositor.CreateContainerVisual()?;
         root.Children()?.InsertAtTop(&overlay_root)?;
         let gfx = Graphics::new(compositor, fonts)?;
-        let overlay = (0..4)
+        let overlay = (0..5)
             .map(|_| OverlayPart::new(&gfx, &overlay_root))
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
@@ -302,6 +303,7 @@ impl PlayerView {
             menu: None,
             button_rects: Vec::new(),
             overlay,
+            buffering: false,
             shelf: None,
             shelf_loader: None,
             bar_top: 0.0,
@@ -312,6 +314,14 @@ impl PlayerView {
     /// part is not shown.
     pub fn set_overlay(&mut self, parts: Vec<Vec<Piece>>) -> Result<()> {
         let scale = self.scale();
+        let buffering = parts
+            .iter()
+            .flatten()
+            .any(|p| matches!(p, Piece::LoadingBar { timeline: true, .. }));
+        if buffering != self.buffering {
+            self.buffering = buffering;
+            self.redraw()?;
+        }
         for (part, pieces) in self.overlay.iter_mut().zip(parts) {
             Self::set_overlay_part(&self.gfx, &self.ui, part, pieces, scale)?;
         }
@@ -937,14 +947,18 @@ impl PlayerView {
         let back = self.gfx.fill(TRACK, track_w, track_h)?;
         back.SetClip(&self.gfx.rounded_clip(track_w, track_h, radius)?)?;
         back.SetOffset(point(left, track_y))?;
-        root.InsertAtTop(&back)?;
+        if !self.buffering {
+            root.InsertAtTop(&back)?;
+        }
         let fraction = self.progress.fraction.clamp(0.0, 1.0);
         let played = self
             .gfx
             .fill(PAPER, (track_w * fraction).round(), track_h)?;
         played.SetClip(&self.gfx.rounded_clip(track_w, track_h, radius)?)?;
         played.SetOffset(point(left, track_y))?;
-        root.InsertAtTop(&played)?;
+        if !self.buffering {
+            root.InsertAtTop(&played)?;
+        }
         let gap_w = px(2.0);
         for &start in &self.content.chapters {
             let gap = self.gfx.fill(GAP, gap_w, track_h)?;
@@ -952,7 +966,9 @@ impl PlayerView {
                 (left + track_w * start - gap_w / 2.0).round(),
                 track_y,
             ))?;
-            root.InsertAtTop(&gap)?;
+            if !self.buffering {
+                root.InsertAtTop(&gap)?;
+            }
         }
         let puck_side = px(if on_bar { 21.0 } else { 15.0 });
         let puck = self.gfx.fill(PAPER | 0xFF00_0000, puck_side, puck_side)?;
@@ -965,7 +981,9 @@ impl PlayerView {
             (left + (track_w * fraction).round() - puck_side / 2.0).round(),
             (centre - puck_side / 2.0).round(),
         ))?;
-        root.InsertAtTop(&puck)?;
+        if !self.buffering {
+            root.InsertAtTop(&puck)?;
+        }
         self.marks.push((
             "bar".into(),
             "button",

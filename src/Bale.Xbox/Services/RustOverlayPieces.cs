@@ -13,6 +13,8 @@ internal static class RustOverlayPieces
     internal sealed record Fill(double From, double To, double Ms, bool Grow, double Width = 0);
 
     internal abstract record Piece;
+    internal sealed record LoadingBarP(Rect Rect, bool Animate, bool Timeline) : Piece;
+    internal sealed record BufferShadeP(Rect Rect) : Piece;
     internal sealed record SkipChipP(Rect Rect, string Change, string Landing) : Piece;
     internal sealed record TransportShadeP(Rect Rect) : Piece;
     internal sealed record BoxP(Rect Rect, double Radius, uint Fill, uint Border, double BorderWidth) : Piece;
@@ -126,6 +128,16 @@ internal static class RustOverlayPieces
             json.WriteStartObject();
             switch (piece)
             {
+                case LoadingBarP bar:
+                    json.WriteString("kind", "loading_bar");
+                    WriteRect(json, bar.Rect);
+                    json.WriteBoolean("animate", bar.Animate);
+                    json.WriteBoolean("timeline", bar.Timeline);
+                    break;
+                case BufferShadeP buffer:
+                    json.WriteString("kind", "buffer_shade");
+                    WriteRect(json, buffer.Rect);
+                    break;
                 case TransportShadeP shade:
                     json.WriteString("kind", "transport_shade");
                     WriteRect(json, shade.Rect);

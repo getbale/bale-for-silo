@@ -1,4 +1,6 @@
 using System.Globalization;
+using Windows.Foundation;
+using static Bale.Xbox.Services.RustOverlayPieces;
 using Bale.Core.Detail;
 using Bale.Core.Layout;
 using Bale.Core.Playback;
@@ -20,8 +22,6 @@ public sealed partial class PlayerPage
     private bool _playbackHasStarted;
     private readonly PlayerStartScreen _startScreen = new();
     private bool _finishingStartupSpinner;
-    private LoadingSweepBar? _bufferingBar;
-    private LoadingSweepBar? _scrubberBufferingBar;
     private bool _buffering;
 
     private void ConfigureStartScreen()
@@ -49,40 +49,28 @@ public sealed partial class PlayerPage
         StartBarSlot.Margin = new Thickness(t.ContentLeft, 0, t.Platform.Width - t.ContentRight, t.Platform.Height - t.SafeBottom);
     }
 
-    /// <summary>B.4 Loading, player buffering (owner 12-07): the start screen's bar on the same line, over a bottom
-    /// shade (black 55 % at the bottom edge to clear 30u above the bar); a second bar stands in for the timeline's
-    /// track while the controls are up.</summary>
-    private void ConfigureBufferingLook()
-    {
-        var t = LayoutV2.Tokens;
-        var paper = new SolidColorBrush(LayoutV2.FromArgb(0xFFEDEDED));
-        _bufferingBar = new LoadingSweepBar(t.ContentWidth, t.PlayerStartBarHeight, LayoutTokens.PlayerStartSegmentFraction,
-            LayoutTokens.PlayerStartTrackOpacity, paper);
-        BufferingBarSlot.Child = _bufferingBar;
-        BufferingBarSlot.Margin = StartBarSlot.Margin;
-        double barTop = t.SafeBottom - t.PlayerStartBarHeight;
-        BufferingShade.Height = t.Platform.Height - barTop + t.PlayerBufferingShadeRise;
-        var shade = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 1), EndPoint = new Windows.Foundation.Point(0, 0) };
-        byte alpha = (byte)Math.Round(255 * LayoutTokens.PlayerBufferingShadeOpacity);
-        shade.GradientStops.Add(new GradientStop { Offset = 0, Color = Windows.UI.Color.FromArgb(alpha, 0, 0, 0) });
-        shade.GradientStops.Add(new GradientStop { Offset = 1, Color = Windows.UI.Color.FromArgb(0, 0, 0, 0) });
-        BufferingShade.Background = shade;
-        _scrubberBufferingBar = new LoadingSweepBar(Math.Max(1, ScrubberTrack.ActualWidth), t.PlayerStartBarHeight,
-            LayoutTokens.PlayerStartSegmentFraction, LayoutTokens.PlayerStartTrackOpacity, paper);
-        ScrubberBufferingSlot.Child = _scrubberBufferingBar;
-    }
+    private void UpdateBufferingLook() => UpdateRustOverlay();
 
-    private void UpdateBufferingLook()
+    private List<Piece>? BufferingPieces(double width, double height)
     {
-        bool underControls = _buffering && TransportControls.Visibility == Visibility.Visible;
-        bool onScreen = _buffering && !underControls;
-        BufferingScreen.Visibility = onScreen ? Visibility.Visible : Visibility.Collapsed;
-        _bufferingBar?.SetActive(onScreen);
-        if (underControls) _scrubberBufferingBar?.SetWidth(ScrubberTrack.ActualWidth);
-        ScrubberBufferingSlot.Visibility = underControls ? Visibility.Visible : Visibility.Collapsed;
-        _scrubberBufferingBar?.SetActive(underControls);
-        // The bar takes the track's place; the track keeps its layout so its width stays known.
-        ScrubberTrack.Opacity = underControls ? 0 : 1;
+        if (!_buffering) return null;
+        var t = LayoutV2.Tokens;
+        var pieces = new List<Piece>();
+        double h = t.PlayerStartBarHeight;
+        double y = t.SafeBottom - h;
+        if (_controls.Visible)
+        {
+            // Centre of the 28 epx row above the clocks and button row.
+            y = height - 87 - 15.48 - 8 - 14 - h / 2;
+            pieces.Add(new LoadingBarP(new Rect(48, y, Math.Max(1, width - 96), h), _startMotion.AnimationsEnabled, true));
+        }
+        else
+        {
+            double top = y - t.PlayerBufferingShadeRise;
+            pieces.Add(new BufferShadeP(new Rect(0, top, width, Math.Max(1, height - top))));
+            pieces.Add(new LoadingBarP(new Rect(t.ContentLeft, y, t.ContentWidth, h), _startMotion.AnimationsEnabled, false));
+        }
+        return pieces;
     }
 
     private void ShowStartScreen()

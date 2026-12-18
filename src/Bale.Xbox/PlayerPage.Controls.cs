@@ -425,7 +425,6 @@ public sealed partial class PlayerPage
     private void OnScrubberSizeChanged(object sender, SizeChangedEventArgs e)
     {
         DrawChapterGaps();
-        _scrubberBufferingBar?.SetWidth(ScrubberTrack.ActualWidth);
         UpdateControls(force: true);
     }
 
