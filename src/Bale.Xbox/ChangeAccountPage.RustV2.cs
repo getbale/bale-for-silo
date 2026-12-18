@@ -1,4 +1,5 @@
 using Bale.Core.Connection;
+using Bale.Core.Layout;
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -7,28 +8,59 @@ using Windows.Graphics.Display;
 using Windows.System;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-settings` (RustSettingsSwitch) on Change account (slice 5b): native/bale-ui draws the title, the
-/// server pills and the shown server's account rows as Settings' page in its accounts mode; the XAML columns stay built,
-/// invisible, and keep every action. The error line stays in XAML for its assertive live announcement.
+/// Change account drawn by native/bale-ui in Host as Settings' page in its accounts mode: the title, the server pills and
+/// the shown server's account rows. This page keeps the servers, the actions and focus memory; Rust moves focus inside
+/// the page. The error line stays in XAML for its assertive live announcement and Rust draws it over its slot. A failed
+/// open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class ChangeAccountPage
 {
-    private RustGridHost? _rustHost;
+    private const string PageTitle = "Change account";
+
+    private RustPageFailure _failure = null!;
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
     private RustSurface? _rustError;
+    private bool _rustEventsAttached;
+    // SyncRust came before the page had a size: the first SizeChanged opens the page.
+    private bool _rustWaitingForSize;
 
 #if DEBUG_SERVER
     internal string DebugRustError => RustSurface.DebugLine("error", _rustError, ErrorText.Text);
 
     internal void DebugShowAccountError() => ShowAccountError();
 #endif
+
+    private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
+
+    private void InitRust()
+    {
+        var tokens = LayoutV2.Tokens;
+        var layout = ProfilesLayout.Xbox;
+        ErrorText.FontFamily = LayoutV2.Inter;
+        LayoutV2.TextLine(ErrorText, tokens.Caption);
+        ErrorText.Foreground = PillChrome.Brush(LayoutColors.DestructiveOnDark);
+        // In the gap over the accounts, clear of both columns.
+        ErrorText.VerticalAlignment = VerticalAlignment.Top;
+        ErrorText.Margin = new Thickness(layout.AccountsLeft, layout.AccountsTop - tokens.GapLarge, 0, 0);
+        ErrorText.Width = tokens.ContentRight - layout.AccountsLeft;
+
+        _failure = new RustPageFailure(PageRoot, Host, RestoreFocus);
+        Host.Title = PageTitle;
+        Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+        Host.KeyDown += OnRustKey;
+        Host.KeyUp += (_, e) =>
+        {
+            if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
+        };
+        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+    }
 
     private void ShowAccountError()
     {
@@ -37,85 +69,68 @@ public sealed partial class ChangeAccountPage
             (_rustError ??= new RustSurface(ErrorText, before: LeavePromptHost)).Show();
     }
 
-    private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
-
-    private IEnumerable<FrameworkElement> XamlParts => _columnHosts.Append(Title);
-
-    /// <summary>Opens or closes the Rust page as the switch is now, then sends the servers and accounts.</summary>
+    /// <summary>Opens the Rust page once the page has a size, then sends the servers and accounts.</summary>
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!RustSettingsSwitch.Enabled || !_active)
+        if (!_active || _failure.IsShown) return;
+        if (_rust is null && (PageRoot.ActualWidth < 1 || PageRoot.ActualHeight < 1))
         {
-            CloseRust();
+            // Called from OnNavigatedTo before layout: open on the first real size, then take focus into Rust.
+            if (!_rustWaitingForSize)
+            {
+                _rustWaitingForSize = true;
+                PageRoot.SizeChanged += OnRustFirstSize;
+            }
             return;
         }
         if (_rust is null)
         {
-            if (_rustHost is null)
-            {
-                _rustHost = new RustGridHost
-                {
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    IsTabStop = true,
-                    UseSystemFocusVisuals = false,
-                    XYFocusKeyboardNavigation = Windows.UI.Xaml.Input.XYFocusKeyboardNavigationMode.Disabled,
-                    Title = Title.Text,
-                };
-                _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
-                _rustHost.KeyDown += OnRustKey;
-                _rustHost.KeyUp += (_, e) =>
-                {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
-                };
-                _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
-                _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
-                // Outside Root (its PreviewKeyDown moves the XAML focus), under the leave dialog.
-                PageRoot.Children.Insert(PageRoot.Children.IndexOf(LeavePromptHost), _rustHost);
-            }
-            _rustHost.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = RustUi.OpenSettings(compositor, _rustContainer, (float)PageRoot.ActualWidth, (float)PageRoot.ActualHeight,
-                PixelScale, OnRustEvent);
+            var container = _rustContainer;
+            _rust = RustPageFailure.Open(() => RustUi.OpenSettings(compositor, container, (float)PageRoot.ActualWidth,
+                (float)PageRoot.ActualHeight, PixelScale, OnRustEvent));
             if (_rust is null)
             {
                 CloseRust();
+                _failure.Show();
                 return;
             }
-            ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
-            foreach (var part in XamlParts)
-            {
-                part.Opacity = 0;
-                part.IsHitTestVisible = false;
-            }
-            _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            ElementCompositionPreview.SetElementChildVisual(Host, _rustContainer);
+            _rust.SetFocused(Host.FocusState != FocusState.Unfocused);
             Application.Current.Suspending += OnRustSuspending;
             Application.Current.Resuming += OnRustResuming;
+            _rustEventsAttached = true;
         }
         SendRust();
         if (ErrorText.Visibility == Visibility.Visible) ShowAccountError();
     }
 
+    private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
+        PageRoot.SizeChanged -= OnRustFirstSize;
+        _rustWaitingForSize = false;
+        if (_active) RestoreFocus();
+    }
+
     private void CloseRust()
     {
         _rustError?.Dispose();
-        if (_rustHost is null) return;
-        Application.Current.Suspending -= OnRustSuspending;
-        Application.Current.Resuming -= OnRustResuming;
-        ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
+        _rustError = null;
+        if (_rustEventsAttached)
+        {
+            Application.Current.Suspending -= OnRustSuspending;
+            Application.Current.Resuming -= OnRustResuming;
+            _rustEventsAttached = false;
+        }
+        ElementCompositionPreview.SetElementChildVisual(Host, null);
         _rust?.Dispose();
         _rust = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
-        _rustHost.Clear();
-        _rustHost.Visibility = Visibility.Collapsed;
-        foreach (var part in XamlParts)
-        {
-            part.Opacity = 1;
-            part.IsHitTestVisible = true;
-        }
+        Host.Clear();
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
@@ -138,35 +153,13 @@ public sealed partial class ChangeAccountPage
             categories.Add(new(group.Server.DisplayName, lines));
         }
         categories.Add(new("Add a server", new List<RustSettingsRows.Line>(), Plus: true));
-        rust.SetSettings(RustSettingsRows.Json(Title.Text, categories, accounts: true));
-    }
-
-    /// <summary>Where <see cref="_lastFocused"/> is in the Rust page: a server (row -1) or one of the shown server's rows.</summary>
-    private (int Category, int Row)? RustPlace()
-    {
-        if (_lastFocused is not { } focused) return null;
-        if (ReferenceEquals(focused, _addServer)) return (_groups.Count, -1);
-        var rail = _rail.FindIndex(pair => ReferenceEquals(pair.Row, focused));
-        if (rail >= 0) return (rail, -1);
-        var pane = _pane.IndexOf(focused);
-        var shown = _groups.ToList().FindIndex(g => g.Server.Id == _shownServerId);
-        return pane >= 0 && shown >= 0 ? (shown, pane) : null;
-    }
-
-    /// <summary>RestoreFocus's way while the Rust page is open.</summary>
-    private bool FocusRust()
-    {
-        if (_rust is not { } rust || _rustHost is not { } host) return false;
-        if (RustPlace() is { } place) rust.FocusSettings(place.Category, place.Row);
-        FocusRetry.Until(this, () => !_active || LeavePromptHost.IsOpen
-            || (host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
-        return true;
+        rust.SetSettings(RustSettingsRows.Json(PageTitle, categories, accounts: true));
     }
 
     /// <summary>OnBack's way at the root while Rust has focus: a row returns to its server, a server asks to leave.</summary>
     private bool BackRust()
     {
-        if (_rust is not { } rust || _rustHost?.FocusState is null or FocusState.Unfocused) return false;
+        if (_rust is not { } rust || Host.FocusState == FocusState.Unfocused) return false;
         var reply = rust.Key(VirtualKey.Escape, down: true, repeat: false);
         rust.Key(VirtualKey.Escape, down: false, repeat: false);
         if (reply == RustUi.KeyReply.LeaveBack) LeavePromptHost.Show();
@@ -184,7 +177,7 @@ public sealed partial class ChangeAccountPage
                 e.Handled = true;
                 break;
             case RustUi.KeyReply.LeaveUp:
-                BackBar.FocusFrom(_rustHost!);
+                BackBar.FocusFrom(Host);
                 e.Handled = true;
                 break;
         }
@@ -197,18 +190,13 @@ public sealed partial class ChangeAccountPage
         switch (kind)
         {
             case RustUi.SettingsEventKind.CategoryFocus:
-                if (group is null) _lastFocused = _addServer;
-                else
-                {
-                    if (group.Server.Id != _shownServerId) ShowServer(group.Server.Id);
-                    _lastFocused = ShownRailRow();
-                }
-                _rustHost?.FocusChanged(-1, text);
+                _place = (first, -1);
+                Host.FocusChanged(-1, text);
                 break;
             case RustUi.SettingsEventKind.RowFocus:
-                if (group is not null && group.Server.Id != _shownServerId) ShowServer(group.Server.Id);
-                if (second >= 0 && second < _pane.Count) _lastFocused = _pane[second];
-                _rustHost?.FocusChanged(-1, text);
+                if (group is null || second < 0 || second > group.Accounts.Count) return;
+                _place = (first, second);
+                Host.FocusChanged(-1, text);
                 break;
             case RustUi.SettingsEventKind.Select:
                 if (group is null)

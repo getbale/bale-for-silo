@@ -4,16 +4,17 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}">
-  <!-- ui-pages.md B.2 item 10, "Change account": the saved servers, and the shown server's accounts beside them.
-       Sizes, colors and gaps come from the layout tokens (ChangeAccountPage.LayoutV2.cs). -->
+  <!-- ui-pages.md B.2 item 10, "Change account": the saved servers, and the shown server's accounts beside them. Rust
+       (native/bale-ui) draws the page in Host and moves its own focus; Host speaks for it. The error line is drawn by
+       Rust over its own slot (RustSurface) and stays here for its assertive announcement. A failed open shows the error
+       state over PageRoot (RustPageFailure). -->
   <Grid x:Name="PageRoot">
-    <Button x:Name="ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
     <controls:BackBar x:Name="TopBar" />
-    <Grid x:Name="Root" PreviewKeyDown="OnPreviewKeyDown">
-      <TextBlock x:Name="Title" Text="Change account" HorizontalAlignment="Left" VerticalAlignment="Top" />
-      <TextBlock x:Name="ErrorText" Text="Couldn't change to that account. Try again." HorizontalAlignment="Left"
-                 TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed" />
-    </Grid>
+    <controls:RustGridHost x:Name="Host"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
+    <TextBlock x:Name="ErrorText" Text="Couldn't change to that account. Try again." HorizontalAlignment="Left"
+               TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed" />
     <controls:LeaveDialog x:Name="LeavePromptHost" />
   </Grid>
 </Page>
