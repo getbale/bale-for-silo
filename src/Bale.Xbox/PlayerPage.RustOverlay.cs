@@ -23,6 +23,7 @@ public sealed partial class PlayerPage
     {
         if (!EnsureRustPlayer() || _rustControlsHost is not { } host) return;
         _overlayFocus = target;
+        _rustControls?.SetFocused(false);
         UpdateRustOverlay();
         host.IsTabStop = true;
         FocusRetry.Until(host, () => _overlayFocus != target || host.Focus(FocusState.Keyboard));
@@ -160,7 +161,8 @@ public sealed partial class PlayerPage
         }
         else _skipFill = null;
         double width = rust.MeasurePlayer(current.Label, 15.48, 500) + 68;
-        double top = host.ActualHeight - (_controls.Visible ? 200 : 56) - 56;
+        pieces.Add(new SkipLiftP(_controls.Visible ? 56 - 200 : 0, _startMotion.AnimationsEnabled));
+        double top = host.ActualHeight - 56 - 56;
         double end = host.ActualWidth - 32;
         var box = new Rect(end - width, top, width, 56);
         bool focused = SkipPillHasFocus();
@@ -208,10 +210,10 @@ public sealed partial class PlayerPage
         bool card = action is OverlayFocus.PlayNext or OverlayFocus.Hide;
         bool keep = action == OverlayFocus.Keep;
         double size = card ? 13 : 15.48;
-        pieces.Add(new BoxP(box, box.Height / 2, focused ? 0xFFFFFFFFu : card ? 0x14FFFFFFu : keep ? 0 : 0x3DFFFFFFu,
+        pieces.Add(new BoxP(box, box.Height / 2, focused ? 0xFFEDEDEDu : card ? 0x14FFFFFFu : keep ? 0 : 0x3DFFFFFFu,
             focused ? 0 : card ? 0x1FFFFFFFu : keep ? 0x59FFFFFFu : 0, card ? 0.5 : keep ? 2 : 0));
         pieces.Add(Label(new Rect(box.X, box.Y + (box.Height - size * 1.21) / 2, box.Width, size * 1.21),
-            label, keep ? 500 : 600, size, focused ? 0xFF0B0B0Cu : keep ? 0xCCFFFFFFu : 0xFFFFFFFFu, centered: true));
+            label, keep ? 500 : 600, size, focused ? 0xFF000000u : keep ? 0xCCFFFFFFu : card ? 0xFFEDEDEDu : 0xFFFFFFFFu, centered: true));
     }
 
     private List<Piece> UpNextPieces(FrameworkElement host)

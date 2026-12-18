@@ -73,6 +73,7 @@ public sealed partial class PlayerPage
         var times = new Rect(48, clock, span, 15.48);
         return new List<Piece>
         {
+            new ArtworkTextP(),
             new TransportShadeP(new Rect(0, height - 270, width, 270)),
             new SkipChipP(new Rect(48, bar - 48, span, 40), f.Change, f.Landing),
             new BoxP(new Rect(48, bar + 12, span, 4), 2, 0x38FFFFFF, 0, 0),

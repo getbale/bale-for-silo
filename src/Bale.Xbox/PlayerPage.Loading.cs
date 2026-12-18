@@ -59,6 +59,7 @@ public sealed partial class PlayerPage
             pieces.Add(new LoadingBarP(new Rect(t.ContentLeft, bar, t.ContentWidth, t.PlayerStartBarHeight),
                 _startMotion.AnimationsEnabled, false));
         }
+        if (layer != 0) pieces.Add(new ArtworkTextP());
         if (_startFade) pieces.Add(new FadeP(LayoutTokens.TopBarFadeMilliseconds));
         return pieces;
     }
@@ -72,7 +73,7 @@ public sealed partial class PlayerPage
         var pieces = new List<Piece>();
         double h = t.PlayerStartBarHeight;
         double y = t.SafeBottom - h;
-        if (_controls.Visible)
+        if (_controls.Visible || OptionsOpen)
         {
             // Centre of the 28 epx row above the clocks and button row.
             y = height - 87 - 15.48 - 8 - 14 - h / 2;

@@ -4338,6 +4338,11 @@ fn parse_piece(v: &Value) -> Option<OverlayPiece> {
     };
     let rect = parse_overlay_rect(v.get("rect")?)?;
     Some(match v.get("kind")?.as_str()? {
+        "skip_lift" => OverlayPiece::SkipLift {
+            y: rect[1],
+            animate: v.get("animate")?.as_bool()?,
+        },
+        "artwork_text" => OverlayPiece::ArtworkText,
         "start_shade" => OverlayPiece::StartShade(rect),
         "fade" => OverlayPiece::Fade(num("ms").clamp(1., 10000.)),
         "buffer_shade" => OverlayPiece::BufferShade(rect),
@@ -5310,6 +5315,28 @@ mod calendar_tests {
 #[cfg(test)]
 mod overlay_tests {
     use super::*;
+
+    #[test]
+    fn reads_player_loading_and_transport() {
+        let parts=parse_overlay(r#"{"parts":[[{"kind":"loading_bar","rect":[48,400,864,4],"animate":false,"timeline":true}],
+            [{"kind":"skip_chip","rect":[48,330,864,40],"change":"+30s","landing":"0:45"}],
+            [{"kind":"picture","rect":[48,200,160,80],"path":"logo","logo":true}]]}"#).unwrap();
+        assert!(matches!(
+            parts[0][0],
+            OverlayPiece::LoadingBar {
+                animate: false,
+                timeline: true,
+                ..
+            }
+        ));
+        assert!(
+            matches!(&parts[1][0],OverlayPiece::SkipChip{change,landing,..} if change=="+30s" && landing=="0:45")
+        );
+        assert!(matches!(
+            parts[2][0],
+            OverlayPiece::Picture { logo: true, .. }
+        ));
+    }
 
     #[test]
     fn parses_the_overlay_parts() {

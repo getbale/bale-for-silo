@@ -303,8 +303,6 @@ internal sealed unsafe partial class RustUi : IDisposable
                 pe, (nuint)e.Length, pr, (nuint)r.Length));
     }
 
-    /// <summary>Focus on button <paramref name="button"/> (0 or more) or the timeline bar (-1).</summary>
-    /// <summary>Opens a track menu (JSON), or closes it (null).</summary>
     [DllImport(Library, ExactSpelling = true)]
     private static extern int bale_ui_player_measure(ulong handle, byte* text, nuint length, float size, uint weight, float width, float line, float* result);
 
@@ -319,6 +317,7 @@ internal sealed unsafe partial class RustUi : IDisposable
         return result;
     }
 
+    /// <summary>Opens a track menu (JSON), or closes it (null).</summary>
     internal void PlayerMenu(string? json)
     {
         byte[] bytes = json is null ? [] : Encoding.UTF8.GetBytes(json);

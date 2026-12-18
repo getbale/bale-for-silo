@@ -85,7 +85,8 @@ public class SkipMarkersWiringTests
         Assert.Contains("focused ? 0x66FFFFFFu : 0x24FFFFFFu", code);
         Assert.Contains("focused ? 0xFFFFFFFFu : 0x40FFFFFFu, 2", code);
         Assert.Contains("focused ? 0xFFFFFFFFu : 0x8CFFFFFFu", code);
-        Assert.Contains("host.ActualHeight - (_controls.Visible ? 200 : 56) - 56", code);
+        Assert.Contains("host.ActualHeight - 56 - 56", code);
+        Assert.Contains("new SkipLiftP(_controls.Visible ? 56 - 200 : 0", code);
         Assert.Contains("rust.MeasurePlayer(current.Label, 15.48, 500) + 68", code);
     }
 

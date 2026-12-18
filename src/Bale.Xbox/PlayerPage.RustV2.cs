@@ -122,7 +122,7 @@ public sealed partial class PlayerPage
                 {
                     if (_rustControls?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
                 };
-                _rustControlsHost.GotFocus += (_, _) => _rustControls?.SetFocused(true);
+                _rustControlsHost.GotFocus += (_, _) => _rustControls?.SetFocused(_overlayFocus == OverlayFocus.None);
                 _rustControlsHost.LostFocus += (_, _) => _rustControls?.SetFocused(false);
                 parent.Children.Add(_rustControlsHost);
             }
@@ -150,7 +150,7 @@ public sealed partial class PlayerPage
         if (_rustControlsHost is not null)
         {
             // The overlay (pills, Up Next) stays drawn in the same host; the host takes no focus without the controls.
-            _rustControlsHost.IsTabStop = false;
+            _rustControlsHost.IsTabStop = _overlayFocus != OverlayFocus.None;
             if (!_rustOverlayShown) _rustControlsHost.Visibility = Visibility.Collapsed;
         }
     }
@@ -255,6 +255,7 @@ public sealed partial class PlayerPage
     {
         if (_rustControlsHost is not { } host || _rustControls is not { } rust) return;
         _overlayFocus = OverlayFocus.None;
+        rust.SetFocused(true);
         rust.FocusPlayer(Array.FindIndex(RustRow, button => button.Glyph == glyph));
         FocusRetry.Until(host, () => !_controls.Visible || host.Focus(FocusState.Keyboard));
     }
@@ -280,6 +281,7 @@ public sealed partial class PlayerPage
     private void OnRustControlsEvent(RustUi.PlayerEventKind kind, int first, int second, string text)
     {
         if (!_active || _leaving || _rustControls is null) return;
+        if (OptionsOpen || _overlayFocus != OverlayFocus.None || !_controls.Visible) return;
         var row = RustRow;
         switch (kind)
         {

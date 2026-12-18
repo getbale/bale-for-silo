@@ -22,6 +22,11 @@ use super::text::{Font, Text};
 /// One piece of a part, in epx.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
+    SkipLift {
+        y: f32,
+        animate: bool,
+    },
+    ArtworkText,
     StartShade([f32; 4]),
     Fade(f32),
     LoadingBar {
@@ -269,6 +274,34 @@ impl Part {
         if pieces == self.pieces {
             return Ok(());
         }
+        let lift = |items: &[Piece]| {
+            items.iter().find_map(|p| match p {
+                Piece::SkipLift { y, animate } => Some((*y, *animate)),
+                _ => None,
+            })
+        };
+        if let Some((y, animate)) = lift(&pieces) {
+            let old = lift(&self.pieces);
+            if old != Some((y, animate)) {
+                let visual = self.container.cast::<Visual>()?;
+                let motion = super::motion::Motion::new(&gfx.compositor)?;
+                if animate && old.is_some() {
+                    motion.slide_y(&visual, y * scale, 220)?;
+                } else {
+                    visual.SetOffset(point(0., y * scale))?;
+                    visual.SetOpacity(if animate { 0. } else { 1. })?;
+                    if animate {
+                        motion.fade(&visual, 1., 200)?;
+                    }
+                }
+            }
+        }
+        let shadow = pieces
+            .iter()
+            .any(|p| matches!(p, Piece::ArtworkText))
+            .then(|| {
+                super::landing::art_shades(&crate::layout::Layout::new(crate::layout::XBOX), scale)
+            });
         let fade = |items: &[Piece]| {
             items.iter().find_map(|p| {
                 if let Piece::Fade(ms) = p {
@@ -316,7 +349,7 @@ impl Part {
         }
         for piece in &pieces {
             match piece {
-                Piece::Fade(_) => {}
+                Piece::Fade(_) | Piece::SkipLift { .. } | Piece::ArtworkText => {}
                 Piece::StartShade(rect) => {
                     let shade = gfx.gradient(
                         &[(0., 0x7300_0000), (0.55, 0x8c00_0000), (1., 0xd900_0000)],
@@ -497,6 +530,9 @@ impl Part {
                     };
                     if self.picture.as_ref().is_some_and(|p| p.logo && !p.failed) {
                         drawn.visual.SetIsVisible(false)?;
+                    }
+                    if let Some(shade) = &shadow {
+                        gfx.shadowed(&drawn, shade)?;
                     }
                     drawn.place(x, px(rect[1]))?;
                     children.InsertAtTop(&drawn.visual)?;

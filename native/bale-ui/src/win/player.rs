@@ -818,6 +818,16 @@ impl PlayerView {
         Ok(())
     }
 
+    fn shadow(&self, line: &Drawn) -> Result<()> {
+        self.gfx.shadowed(
+            line,
+            &super::landing::art_shades(
+                &crate::layout::Layout::new(crate::layout::XBOX),
+                self.scale(),
+            ),
+        )
+    }
+
     fn draw_times(&mut self, elapsed: bool, remaining: bool) -> Result<()> {
         let scale = self.scale();
         let px = |epx: f32| (epx * scale).round();
@@ -846,6 +856,9 @@ impl PlayerView {
                 None
             },
         );
+        for line in [made.0.as_ref(), made.1.as_ref()].into_iter().flatten() {
+            self.shadow(line)?;
+        }
         let Some(live) = &mut self.live else {
             return Ok(());
         };
@@ -942,6 +955,7 @@ impl PlayerView {
                 max_lines: 1,
                 spacing: EYEBROW_TRACKING * EYEBROW_SIZE * scale,
             })?;
+            self.shadow(&eyebrow)?;
             eyebrow.place(left, px(eyebrow_top))?;
             root.InsertAtTop(&eyebrow.visual)?;
             self.marks
@@ -956,6 +970,7 @@ impl PlayerView {
                 TITLE_LINE,
                 PAPER,
             )?;
+            self.shadow(&title)?;
             title.place(left, px(title_top))?;
             root.InsertAtTop(&title.visual)?;
             self.marks
@@ -1033,6 +1048,7 @@ impl PlayerView {
             CLOCK_LINE,
             PAPER,
         )?;
+        self.shadow(&elapsed)?;
         elapsed.place(left, clock_y)?;
         let remaining = self.line(
             &self.progress.remaining,
@@ -1042,6 +1058,7 @@ impl PlayerView {
             QUIET,
         )?;
         let w = remaining.rect()?[2];
+        self.shadow(&remaining)?;
         remaining.place(right - w, clock_y)?;
         clock.Children()?.InsertAtTop(&elapsed.visual)?;
         clock.Children()?.InsertAtTop(&remaining.visual)?;
