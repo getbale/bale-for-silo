@@ -45,16 +45,3 @@ internal sealed class PlaybackMenuState(Action<Exception>? failure = null)
         if (!IsPlayback) rebuild();
     }
 }
-
-/// <summary>A tiny journal receipt: counts a return only if its old Detail tree was actually torn down.</summary>
-internal sealed class PlaybackTreeReturn
-{
-    internal bool TornDown { get; set; }
-
-    internal bool TakeRebuild()
-    {
-        if (!TornDown) return false;
-        TornDown = false;
-        return true;
-    }
-}

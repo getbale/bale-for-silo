@@ -148,11 +148,11 @@ public class DisplayHdrOutputTests : IDisposable
         var app = Read("App.cs.txt");
         Assert.True(app.IndexOf("Window.Current.Activate();", StringComparison.Ordinal)
             < app.IndexOf("PlaybackClaims.RefreshVersionMatch();", StringComparison.Ordinal));
-        var detail = Read("DetailPage.cs.txt");
-        var navigated = detail[detail.IndexOf("protected override async void OnNavigatedTo", StringComparison.Ordinal)..];
-        var refresh = navigated.IndexOf("PlaybackClaims.RefreshVersionMatch();", StringComparison.Ordinal);
-        Assert.True(refresh >= 0 && refresh < navigated.IndexOf("RestoreEntry(saved)", StringComparison.Ordinal));
-        Assert.True(refresh < navigated.IndexOf("await LoadAsync()", StringComparison.Ordinal));
+        var detail = Read("RustDetailPage.cs.txt");
+        var navigated = detail[detail.IndexOf("protected override void OnNavigatedTo", StringComparison.Ordinal)..];
+        navigated = navigated[..navigated.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        // The page loads in OnLoaded, after OnNavigatedTo, so the refresh comes before any readout.
+        Assert.Contains("PlaybackClaims.RefreshVersionMatch();", navigated);
     }
 
     [Fact]

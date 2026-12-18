@@ -514,7 +514,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             shell.Frame.Navigate(GridPages.For(source), new CatalogGridEntry(source, client));
             return;
         }
-        shell.OpenLandingDetail(card.ContentId, card.Type);
+        shell.OpenDetail(card.ContentId);
     }
 
     /// <summary>

@@ -295,7 +295,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         var card = _rustCards[column];
         _rustCard = card.Key;
         _focusArea = "recommendations";
-        if (card.LibraryItemToOpen is { } library) DetailRoute.Navigate(Frame, library, card.MediaType, library);
+        if (card.LibraryItemToOpen is { } library) DetailRoute.Navigate(Frame, library);
         else Frame.Navigate(typeof(RequestDetailPage), new RequestDetailEntry(card.MediaType, card.TmdbId));
     }
 

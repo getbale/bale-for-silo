@@ -30,15 +30,6 @@ public partial class ExploreAllView : BrowseTileView, INotifyPropertyChanged
     }
 }
 
-/// <summary>A media card, or the end card of its row (Home's Explore all, a title page's collection Explore all).</summary>
-public sealed partial class BrowseTileTemplateSelector : DataTemplateSelector
-{
-    public DataTemplate MediaTemplate { get; set; } = null!;
-    public DataTemplate ExploreTemplate { get; set; } = null!;
-    protected override DataTemplate SelectTemplateCore(object item) => item is CardView ? MediaTemplate : ExploreTemplate;
-    protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
-}
-
 /// <summary>
 /// Navigation parameter for RustGridPage. Create one per grid visit; the normal Frame journal
 /// retains its pages and return-card identity across details. A source may own mutable query state

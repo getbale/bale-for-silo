@@ -147,7 +147,7 @@ public class DebugNavigationTests
     public void NavigationUsesNormalPlayAndShutdownAndCannotPickAProfileOrInjectInput()
     {
         var server = Read("DebugServer.Navigation.cs.txt");
-        var page = Read("DetailPage.DebugNavigation.cs.txt");
+        var page = Read("RustDetailPage.DebugNavigation.cs.txt");
         var player = Read("PlayerPage.DebugNavigation.cs.txt");
         foreach (var source in new[] { server, page, player }) Assert.StartsWith("#if DEBUG_SERVER", source);
         Assert.Contains("no profile selected", server);
@@ -168,8 +168,8 @@ public class DebugNavigationTests
         Assert.Equal(2, lifecycle.Split("DebugRecordPlaybackDecision(decision);").Length - 1); // Start and recovery.
         Assert.Contains("_debugNavigationFailure = null", lifecycle); // Retry cannot retain a prior refusal.
         Assert.Contains("DebugNavigationRequest.PlaybackFailure(decision)", player);
-        Assert.Contains("OpenPlayerAsync(target, request.StartSeconds, fromEpisode: false)", page);
-        Assert.Contains("SuppressResumeRewind = true", Read("DetailPage.Player.cs.txt"));
+        Assert.Contains("OpenPlayerAsync(detail, client, request.StartSeconds, exactStart: request.StartSeconds is not null)", page);
+        Assert.Contains("if (exactStart) request = request with { SuppressResumeRewind = true };", Read("RustDetailPage.cs.txt"));
         Assert.Contains("DebugServer.RecordNavigation(e)", Read("PageFrame.cs.txt"));
         Assert.Contains("DebugNavigationHistory.PlayerEvent(message)", Read("Log.cs.txt"));
         Assert.DoesNotContain("ex.Message", server + page + player);

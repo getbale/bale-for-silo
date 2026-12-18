@@ -67,20 +67,7 @@
     </StackPanel>
   </DataTemplate>
 
-  <!-- SectionExploreAllCard.swift:39: shared Explore-All end card for Home/library rows and Detail collection rows. -->
-  <DataTemplate x:Key="SkylineExploreAllCardTemplate" x:DataType="views:ExploreAllView">
-    <StackPanel Width="{x:Bind Width, Mode=OneWay}" AutomationProperties.Name="Explore all">
-      <Grid x:Name="Art" Width="{x:Bind Width, Mode=OneWay}" Height="{x:Bind Height, Mode=OneWay}">
-        <ContentControl x:Name="ExploreAll" Style="{StaticResource SkylineExploreAllCardStyle}" />
-        <Border x:Name="FocusGlow" Style="{StaticResource SkylineDetailPosterGlowStyle}" />
-        <Border x:Name="FocusRing" Style="{StaticResource SkylineDetailPosterRingStyle}" />
-      </Grid>
-    </StackPanel>
-  </DataTemplate>
 
-  <views:BrowseTileTemplateSelector x:Key="SkylineBrowseTileTemplates"
-      MediaTemplate="{StaticResource SkylineMediaCardTemplate}"
-      ExploreTemplate="{StaticResource SkylineExploreAllCardTemplate}" />
 
   <DataTemplate x:Key="SkylineMediaGridGapTemplate"><Border /></DataTemplate>
   <views:MediaGridTemplateSelector x:Key="SkylineMediaGridTemplates"
@@ -115,44 +102,5 @@
   </Style>
   <!-- PosterSkeletons.swift:5-12: first-load placeholders in the grid's geometry, a quiet static fill without captions. -->
 
-  <!-- TVEpisodeRail.swift:579,750-778: 180x101 still, 9 epx radius, shared caption focus treatment. -->
-  <DataTemplate x:Key="SkylineEpisodeCardTemplate" x:DataType="views:EpisodeView">
-    <StackPanel Width="{x:Bind CardWidth}" Style="{StaticResource SkylineDetailEpisodeCardStyle}">
-      <Grid x:Name="Art" Width="{x:Bind CardWidth}" Height="{x:Bind CardHeight}">
-        <Grid x:Name="CardSurface" CornerRadius="{StaticResource SkylineDetailCardRadius}" Background="{StaticResource SkylineCardPlaceholder}"
-              controls:WideCardArt.LogoOnly="True"
-              controls:WideCardArt.PosterUrl="{x:Bind ArtPosterUrl, Mode=OneWay}"
-              controls:WideCardArt.LogoUrl="{x:Bind ArtLogoUrl, Mode=OneWay}"
-              controls:WideCardArt.WideUrl="{x:Bind ArtWideUrl, Mode=OneWay}">
-          <Image Source="{x:Bind Still, Mode=OneWay}" Stretch="UniformToFill" />
-          <!-- TvDetailEpisodeRail.kt dims only the watched still, not its badge or caption. -->
-          <Border Background="#59000000" Visibility="{x:Bind WatchedStillVisibility, Mode=OneWay}" />
-          <Border x:Name="EpisodeWatched" Visibility="{x:Bind WatchedVisibility, Mode=OneWay}" Width="20" Height="20" CornerRadius="10" Background="#FF00BC7D"
-                  BorderBrush="#59FFFFFF" BorderThickness="1" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6">
-            <FontIcon Glyph="&#xE73E;" FontSize="9" Foreground="#FFFFFFFF" />
-          </Border>
-          <Grid x:Name="ProgressTrack" Visibility="{x:Bind ProgressVisibility, Mode=OneWay}" Style="{StaticResource SkylineWatchProgressStyle}">
-            <Border Margin="-1,-1,-1,-2" CornerRadius="3" Background="#26000000" />
-            <Border Margin="-1" CornerRadius="3" BorderBrush="#59000000" BorderThickness="1" />
-            <Border CornerRadius="2" Background="#8C000000" />
-            <Border CornerRadius="2" Background="#FFEDEDED" BorderBrush="#66000000" BorderThickness="0.5" HorizontalAlignment="Left" Width="{x:Bind ProgressFillWidth, Mode=OneWay}" />
-          </Grid>
-        </Grid>
-        <Border Visibility="{x:Bind CurrentVisibility, Mode=OneWay}" CornerRadius="{StaticResource SkylineDetailCardRadius}" BorderThickness="2" BorderBrush="#B3FFFFFF" IsHitTestVisible="False" />
-        <Border x:Name="EpisodeFocusRing" CornerRadius="{StaticResource SkylineDetailCardRadius}" BorderThickness="2" BorderBrush="{StaticResource SkylineCardFocusOutline}"
-                Opacity="0" IsHitTestVisible="False" />
-      </Grid>
-      <StackPanel x:Name="CaptionBlock" Style="{StaticResource SkylineDetailEpisodeCaptionStyle}">
-        <Grid>
-          <Grid x:Name="CaptionTitleGlow" IsHitTestVisible="False" />
-          <TextBlock x:Name="CaptionTitle" Text="{x:Bind Caption}" Style="{StaticResource SkylineDetailEpisodeTitleStyle}" />
-        </Grid>
-        <Grid x:Name="SecondaryCaption">
-          <Grid x:Name="CaptionSubtitleGlow" IsHitTestVisible="False" />
-          <TextBlock x:Name="CaptionSubtitle" Text="{x:Bind CaptionMeta}" Style="{StaticResource SkylineDetailEpisodeMetadataStyle}" />
-        </Grid>
-      </StackPanel>
-    </StackPanel>
-  </DataTemplate>
 
 </ResourceDictionary>

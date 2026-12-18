@@ -22,7 +22,7 @@ internal sealed partial class DebugServer
 
     private const string RustLandingUsage = "usage: GET /rust-landing\n";
 
-    private const string RustDetailUsage = "usage: GET /rust-detail or POST /rust-detail?mode={on|off}\n";
+    private const string RustDetailUsage = "usage: GET /rust-detail\n";
 
     private const string RustSearchUsage = "usage: GET /rust-search\n";
 
@@ -181,7 +181,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustDetailStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        return (status, "rust-detail: " + (RustDetailSwitch.Enabled ? "on" : "off") + "\n" + body);
+        return (status, "rust-detail: every title's Detail is RustDetailPage (the only Detail page)\n" + body);
     }
 
     private static async Task<(string Status, string Body)> RustLandingStatsAsync()
@@ -269,6 +269,17 @@ internal sealed partial class DebugServer
         if (!open) return null;
         if (frame.Content is not RustHomePage page) return ("409 Conflict", "navigation was superseded\n");
         return page.DebugIsOpen ? null : ("500 Internal Server Error", "bale_ui opened no page (see /log)\n");
+    }
+
+    /// <summary>Every element under <paramref name="root"/> in the visual tree, depth first.</summary>
+    internal static IEnumerable<FrameworkElement> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < Windows.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = Windows.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement element) yield return element;
+            foreach (var descendant in Descendants(child)) yield return descendant;
+        }
     }
 }
 #endif

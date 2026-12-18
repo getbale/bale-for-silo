@@ -68,21 +68,14 @@ public sealed class Stage6DialogsAndPopoverTests
     [Fact]
     public void DetailAndPersonUseTheSharedReader()
     {
-        var detail = LoadXaml("DetailPage.xaml");
-        Assert.DoesNotContain(detail.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "SynopsisButton" or "SynopsisPanel" or "FullSynopsis");
-        Assert.Equal("TitleBlock", Named(LoadXaml("Controls/CompactHeroLayer.xaml"), "Editorial").Name.LocalName);
+        var detail = LoadXaml("RustDetailPage.xaml");
         Assert.Equal("SkylineModalDialog", Named(detail, "SynopsisReader").Name.LocalName);
-        var titleBlock = LoadXaml("Controls/TitleBlock.xaml");
-        Assert.Equal("False", Named(titleBlock, "SynopsisButton").Attribute("IsTabStop")?.Value);
-        var detailSynopsis = Named(titleBlock, "Synopsis");
-        Assert.Equal("TextBlock", detailSynopsis.Name.LocalName);
-        Assert.Equal("3", detailSynopsis.Attribute("MaxLines")?.Value);
     }
 
     [Fact]
     public void DetailMoreActionsUseSideAnchoredPopoverWithoutDarkScrim()
     {
-        var detail = LoadXaml("DetailPage.xaml");
+        var detail = LoadXaml("RustDetailPage.xaml");
         Assert.DoesNotContain(detail.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "DialogLayer" or "MorePanel");
         Assert.Equal("DetailActionPopover", Named(detail, "MorePopover").Name.LocalName);
 
@@ -92,10 +85,9 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.Contains("V2Menu.Show(\"More\", actions.Select(entry => entry.Row).ToArray(),", code);
         Assert.Contains("dividerBefore: playbackActions.Count", code);
 
-        var detailSrc = File.ReadAllText(Path.Combine(XboxSrcRoot, "DetailPage.xaml.cs"));
-        Assert.Contains("MorePopover.ShowV2(state, MoreButton, V2PlaybackActions(), preferred);", detailSrc);
+        var detailSrc = File.ReadAllText(Path.Combine(XboxSrcRoot, "RustDetailPage.More.cs"));
+        Assert.Contains("MorePopover.ShowV2(state, MoreAnchor, PlaybackActions(), preferred);", detailSrc);
         Assert.Contains("return MorePopover.Dismiss();", detailSrc);
-        Assert.Contains("FocusAction(MoreButton)", detailSrc);
     }
 
     private static XDocument LoadXaml(string rel) => XDocument.Load(Path.Combine(XboxXamlRoot, rel));

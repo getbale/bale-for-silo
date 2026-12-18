@@ -89,11 +89,6 @@ public sealed class RailSlotLayoutTests
         Assert.Equal(end, layout.RestoreOffset(end, total - 1, total, end));
         Assert.Equal(0, layout.ScrollOffset(0, total, end));
 
-        string Source(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file));
-        Assert.Contains($"{rail} = AttachDetailRail(", Source("DetailPage.xaml.cs"));
-        Assert.Contains("var rail = section.UseModelView(slots)!;", Source("DetailPage.Memory.cs"));
-        Assert.Contains("rail.PlaceAt(position", Source("DetailPage.Memory.cs"));
-        Assert.Contains("rail.FocusItem(target, FocusState.Programmatic)", Source("DetailPage.Sections.cs"));
     }
 
     [Theory]

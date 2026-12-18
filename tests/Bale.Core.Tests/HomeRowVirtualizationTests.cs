@@ -97,10 +97,6 @@ public sealed class HomeRowVirtualizationTests
         var gotFocus = Section(rail, "private void OnGotFocus(", "private void OnLostFocus(");
         Assert.Contains("if (Pin) PinToStart(element);", gotFocus);
         Assert.Contains("else if (Center) CenterOn(element);", gotFocus);
-        // Detail's rails are rail views: their offsets are the model's, so nothing departs per row.
-        Assert.DoesNotContain(".Depart();", Source("DetailPage.Sections.cs"));
-        Assert.Contains("RestoreDetailRailPositions(saved.TreeView.Cards);", Source("DetailPage.Sections.cs"));
-        Assert.Contains("rail.PlaceAt(position", Source("DetailPage.Memory.cs"));
         // The return's numbers reach navlog ("rail") in debug-server builds only.
         var railView = Source("Controls/RailView.cs");
         Assert.Contains("DebugNote(", railView);

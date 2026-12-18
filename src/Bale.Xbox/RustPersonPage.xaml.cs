@@ -399,7 +399,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     /// <summary>Detail for the title (DetailRoute picks the page).</summary>
     private void OpenWork(MediaCard card)
     {
-        DetailRoute.Navigate(Frame, card.ContentId, card.Type, new DetailLoadingEntry(card.ContentId, card.Type));
+        DetailRoute.Navigate(Frame, card.ContentId);
     }
 
     private async Task DeliverPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)

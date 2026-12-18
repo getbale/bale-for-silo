@@ -123,7 +123,7 @@ public sealed partial class RequestDetailPage : Page, IRestoresFocus, IBackHandl
         if (_submitting || _state is not { } state || _client is not { } client) return;
         if (state.LibraryItemToOpen is { } library)
         {
-            DetailRoute.Navigate(Frame, library, state.Detail.MediaType, library);
+            DetailRoute.Navigate(Frame, library);
             return;
         }
         if (state.PrimaryAction != RequestPrimaryAction.Request || !client.Requests.Capability.Enabled) return;

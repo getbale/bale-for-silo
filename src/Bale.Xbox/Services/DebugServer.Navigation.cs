@@ -22,8 +22,7 @@ internal sealed partial class DebugServer
             LibraryRecommendedEntry library => $"library={DebugNavigationHistory.Identity(library.LibraryId)}",
             PersonPageEntry person => $"person={DebugNavigationHistory.Identity(person.PersonId)}",
             RequestDetailEntry item => $"type={DebugNavigationHistory.Identity(item.MediaType)} tmdb={item.TmdbId}",
-            string id when e.SourcePageType == typeof(DetailPage) => $"content={DebugNavigationHistory.Identity(id)}",
-            _ when e.SourcePageType == typeof(DetailPage) => DetailPage.DebugHistoryParameters(e.Parameter),
+            _ when e.SourcePageType == typeof(RustDetailPage) => RustDetailPage.DebugHistoryParameters(e.Parameter),
             string root when e.SourcePageType == typeof(RustLandingPage) && root is "home" or "foryou" => root,
             _ => string.Empty,
         };
@@ -66,7 +65,7 @@ internal sealed partial class DebugServer
 
     internal static void RecordDetailReturn(long elapsedMs)
     {
-        DebugNavigationHistory.Shared.Add("page", $"DetailPage return prepared ms={elapsedMs}");
+        DebugNavigationHistory.Shared.Add("page", $"Detail return prepared ms={elapsedMs}");
         Log.Info($"Detail: return prepared in {elapsedMs} ms");
     }
 
@@ -210,43 +209,9 @@ internal sealed partial class DebugServer
         }
 
         var wasPlayer = frame.Content is PlayerPage;
-        // rust-detail: open (without a file) shows Detail as the app would, on RustDetailPage when DetailRoute routes it there.
-        if (!play && request.FileId is null && RustDetailSwitch.Enabled)
-        {
-            ItemDetail item;
-            try
-            {
-                item = await client.Detail.GetAsync(request.ContentId).WaitAsync(cancellation);
-            }
-            catch (Microsoft.Kiota.Abstractions.ApiException ex) when (ex.ResponseStatusCode == 404)
-            {
-                return ("404 Not Found", "unknown content id\n");
-            }
-            cancellation.ThrowIfCancellationRequested();
-            if (!SameProfile()) return ("409 Conflict", "profile changed during navigation\n");
-            if (DetailRoute.IsRust(item.Type))
-            {
-                var (page, parameter) = item.SeriesEntry is { } series
-                    ? DetailRoute.Target(series)
-                    : DetailRoute.Target(request.ContentId, item.Type, request.ContentId);
-                if (!frame.Navigate(page, parameter) || frame.Content is not RustDetailPage rust)
-                    return ("500 Internal Server Error", "Detail navigation failed\n");
-                if (wasPlayer && frame.BackStack.Count > 0) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
-                while (SameProfile() && ReferenceEquals(frame.Content, rust))
-                {
-                    cancellation.ThrowIfCancellationRequested();
-                    if (rust.IsLoaded && !PageFrame.IsTransitioning)
-                    {
-                        var route = item.SeriesEntry is not null ? item.Type + " -> series" : item.Type;
-                        return ("200 OK", NavigationSummary() + "Status: rust-detail (" + route + ")\n");
-                    }
-                    await Task.Delay(50, cancellation);
-                }
-                return ("409 Conflict", "navigation or profile changed\n");
-            }
-        }
-        // Same full-screen root Frame and content-id parameter as ShellPage.OpenDetail(card.ContentId).
-        if (!frame.Navigate(typeof(DetailPage), request.ContentId) || frame.Content is not DetailPage detail)
+        // Detail as the app opens it (ShellPage.OpenDetail, DetailRoute): episodes and seasons open their series in place.
+        var (detailPage, detailParameter) = DetailRoute.Target(request.ContentId);
+        if (!frame.Navigate(detailPage, detailParameter) || frame.Content is not RustDetailPage detail)
             return ("500 Internal Server Error", "Detail navigation failed\n");
         // A stopped player must never become a Back destination that starts itself again.
         if (wasPlayer && frame.BackStack.Count > 0) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);

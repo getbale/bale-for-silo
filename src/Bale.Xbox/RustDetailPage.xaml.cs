@@ -21,13 +21,15 @@ using Windows.UI.Xaml.Navigation;
 namespace Bale.Xbox;
 
 /// <summary>
-/// A movie's or a series' Detail page drawn by native/bale-ui (ui-pages.md B.1 Detail), for the debug switch `rust-detail`
-/// (docs/debug-tools.md); DetailPage otherwise. The hero (with DetailPage's playback summary on its details line), the
-/// action row, and DetailPage's movie sections in its order: Cast &amp; Crew, Trailers &amp; More, the collections row,
-/// Related. This page loads the title, fetches artwork, keeps the back bar (BackBar), Play, Start Over, Trailer,
-/// Watchlist and Back; Rust draws the page and moves focus. Not there yet: the synopsis reader, More, the playback
-/// selectors, the person page, and Explore all on a collection preview. A series adds its season tabs and the
-/// episode rail (DetailPage.Episodes and SeasonTabs: PM-Series-1 to 7) over the same sections.
+/// Every title's Detail page, drawn by native/bale-ui (ui-pages B.1 Detail; "Other item types", decisions #42): the
+/// only Detail page since the C# DetailPage was deleted. It opens by content id, shows Detail's loading skeleton while
+/// the title loads, then lays it out by the loaded type (DetailRouting): a series with its season tabs and episode rail
+/// (episodes and seasons open their series in place), every other type as a movie. The hero (with the playback summary
+/// on its details line), the action row and the supporting sections: Cast &amp; Crew, Trailers &amp; More, the
+/// collections row, Related and Details. This page loads the title, fetches artwork, keeps the back bar (BackBar), runs
+/// the actions, More, the playback selectors and the synopsis reader; Rust draws the page and moves focus. A failed
+/// load shows the error state with Retry (Rust draws it); a failed open of the Rust page shows ST-6's "This page
+/// couldn't open" with Retry (RustPageFailure).
 /// </summary>
 public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -50,6 +52,9 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private ContainerVisual? _container;
 
     private RustPageLayer? _layer;
+    private readonly RustPageFailure _failure;
+    // The Rust page opens only once the page has a size (its first Root.SizeChanged).
+    private bool _waitingForSize;
 
     RustPageLayer? IRustSurface.RustLayer => _layer;
     private RustUi? _rust;
@@ -57,6 +62,11 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
     private bool _opening;
+    // The title's load: loading, loaded, not-found or failed (the debug open waits on it); a series' seasons read.
+    internal string LoadState { get; private set; } = "loading";
+    // A Back to this page (from the player, or a page opened from it): the next load reads the title fresh.
+    private bool _returning;
+    internal bool SeasonsRead { get; private set; }
     // A return's card, put back once its section is there (sections arrive one by one).
     private (string Kind, int Column)? _restore;
 
@@ -85,6 +95,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     public RustDetailPage()
     {
         InitializeComponent();
+        _failure = new RustPageFailure(Root, Host, () => OnLoaded(this, new RoutedEventArgs()));
         Loaded += OnLoaded;
         Unloaded += (_, _) => Close();
         Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
@@ -100,13 +111,23 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
 
-    public void RestoreFocus() => Host.Focus(FocusState.Programmatic);
+    public void RestoreFocus()
+    {
+        if (_failure.Focus()) return;
+        Host.Focus(FocusState.Programmatic);
+    }
 
     public bool OnBack() => PanelBack() || Environment.TickCount64 - _usedBackAt < SamePressMs;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+#if DEBUG_SERVER
+        DebugDetailOpenTiming.Shared.At("navigatedTo");
+#endif
+        // The TV may have changed since launch: refresh before any selector or readout picks a version.
+        PlaybackClaims.RefreshVersionMatch();
+        _returning = e.NavigationMode == NavigationMode.Back;
         // The frame keeps the entry object: Back brings this page's own one, with the card it left from.
         _entry = e.Parameter switch
         {
@@ -132,16 +153,28 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (_rust is { IsOpen: false }) Close();
-        if (_rust is not null) return;
-        var compositor = Window.Current.Compositor;
-        _container = compositor.CreateContainerVisual();
-        _rust = RustUi.OpenDetail(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale,
-            OnDetailEvent);
-        if (_rust is null)
+        if (_rust is not null || _waitingForSize) return;
+        if (Root.ActualWidth < 1 || Root.ActualHeight < 1)
         {
-            PageFrame.FallbackFrom(this, typeof(DetailPage), _entry.XamlParameter ?? _entry.ContentId);
+            // Never open the Rust page before the page has a size: it would lay out at 0 x 0.
+            _waitingForSize = true;
+            Root.SizeChanged += OnFirstSize;
             return;
         }
+        var compositor = Window.Current.Compositor;
+        _container = compositor.CreateContainerVisual();
+        var container = _container;
+        _rust = RustPageFailure.Open(() => RustUi.OpenDetail(compositor, container, (float)Host.ActualWidth,
+            (float)Host.ActualHeight, PixelScale, OnDetailEvent));
+        if (_rust is null)
+        {
+            // behavior-spec ST-6: "This page couldn't open" with Retry, which opens the Rust page again in place.
+            _container?.Dispose();
+            _container = null;
+            _failure.Show();
+            return;
+        }
+        _failure.Hide();
         _layer = RustPageLayer.Attach(Host, _container);
         Host.Title = "Detail";
         Application.Current.Suspending += OnSuspending;
@@ -154,8 +187,23 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         if (Session.Client is { } client) _ = LoadAudioPolicyAsync(_rust, client, _life.Token);
     }
 
+    private void OnFirstSize(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
+        Root.SizeChanged -= OnFirstSize;
+        _waitingForSize = false;
+        if (!IsLoaded) return;
+        OnLoaded(this, new RoutedEventArgs());
+    }
+
     private void Close()
     {
+        if (_waitingForSize)
+        {
+            Root.SizeChanged -= OnFirstSize;
+            _waitingForSize = false;
+        }
+        _failure.Hide();
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
         _dwellTimer.Stop();
@@ -180,9 +228,31 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private async Task LoadAsync(RustUi rust, CancellationToken token)
     {
         if (Session.Client is not { } client || _entry.ContentId.Length == 0) return;
+        LoadState = "loading";
+        SeasonsRead = false;
+#if DEBUG_SERVER
+        DebugDetailOpenTiming.Shared.At("loadStart");
+#endif
         try
         {
+            if (_returning)
+            {
+                // After playback (silo-roku 3ae62aa, tvOS settlePendingWrites): the player's saved track choices land
+                // before the page reads its choices again, and progress, flags and choices are read fresh.
+                _returning = false;
+                if (TrackChoiceReturn.Take(_entry.ContentId) is not null)
+                    await client.Detail.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout).WaitAsync(token);
+                client.Detail.Forget(_entry.ContentId);
+                if (_entry.EpisodeId is { } episode) client.Detail.Forget(episode);
+            }
+#if DEBUG_SERVER
+            var read = client.Detail.GetAsync(_entry.ContentId);
+            DebugDetailOpenTiming.Shared.MarkDataStart(preloaded: read.IsCompleted);
+            var detail = await read.WaitAsync(token);
+            DebugDetailOpenTiming.Shared.MarkDataReady();
+#else
             var detail = await client.Detail.GetAsync(_entry.ContentId).WaitAsync(token);
+#endif
             if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
             if (detail.SeriesEntry is { } redirect)
             {
@@ -214,8 +284,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
                 }
             }
             _detail = detail;
+            LoadState = "loaded";
             Show(rust);
             if (detail.IsSeries) _ = LoadSeasonsAsync(rust, client, detail, token);
+            else SeasonsRead = true;
             if (!DetailRouting.ShowsDetailSupportingSections(detail)) return;
             _ = LoadCollectionsAsync(rust, client, detail, token);
             var similar = await client.Detail.SimilarAsync(detail.ContentId, token);
@@ -228,12 +300,20 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         }
         catch (ApiException ex) when (ex.ResponseStatusCode == 404)
         {
-            if (_detail is null && ReferenceEquals(rust, _rust)) ShowError(rust, "This title isn't available anymore.");
+            if (_detail is null && ReferenceEquals(rust, _rust))
+            {
+                LoadState = "not-found";
+                ShowError(rust, "This title isn't available anymore.");
+            }
         }
         catch (Exception ex)
         {
             Log.Error($"Rust detail {_entry.ContentId} load", ex);
-            if (_detail is null && ReferenceEquals(rust, _rust)) ShowError(rust, $"Couldn't load this title. {ex.Message}");
+            if (_detail is null && ReferenceEquals(rust, _rust))
+            {
+                LoadState = "failed";
+                ShowError(rust, $"Couldn't load this title. {ex.Message}");
+            }
         }
     }
 
@@ -274,6 +354,10 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         catch (Exception ex)
         {
             Log.Error("Rust detail seasons", ex);
+        }
+        finally
+        {
+            if (Owns(rust, detail, token)) SeasonsRead = true;
         }
     }
 
@@ -439,6 +523,9 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         var playback = PlaybackDetail;
         var selection = _selections.For(playback);
         var version = playback is null ? null : PlaybackFormatting.SelectDisplayVersion(playback, selection);
+        // An AV1 version the viewer may play warms rav1g while they read this page, once per process and off the UI
+        // thread (owner, 2026-11-26; Rav1gPrewarm).
+        if (_rust is not null) Rav1gPrewarm.ForDetail(version);
         var automaticAudio = PlaybackAudioSelection.AutomaticAudioOrdinal(version, _preferredAudioLanguage, _audioCapabilities,
             _selections.PendingAudioChoiceFor(playback));
         var values = _summary.Update(detail, detail.PlaysEpisodes ? _episodeId : null, detail.PlaysEpisodes ? _playDetail : null,
@@ -516,6 +603,16 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             rust.FocusAction(_entry.Action);
         rust.SetDetailState(RustUi.DetailState.Content);
         Host.SetItems(Array.Empty<string>(), append: false);
+#if DEBUG_SERVER
+        // The DetailOpen breakdown (PageFrame starts it): Rust lays the page out and draws it in this call.
+        var timing = DebugDetailOpenTiming.Shared;
+        if (timing.IsActive)
+        {
+            timing.MarkHero();
+            timing.RecordLayoutPass();
+            timing.MarkCastRail(none: !_kinds.Contains("cast"));
+        }
+#endif
     }
 
     /// <summary>
@@ -664,26 +761,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         {
             case "play":
             case "restart":
-                // An audiobook shows the coming-soon pill instead (bale_ui sends no event for it); never play one.
-                if (_opening || !Playability.CanPlay(detail.Type)) return;
-                _opening = true;
-                try
-                {
-                    var target = detail.PlaysEpisodes ? PlayEpisode?.ContentId : detail.PlayTargetId;
-                    if (target is null) return;
-                    // DetailPage.OpenPlayerAsync: the selector inventory when it is this target's, else its detail.
-                    var playable = PlaybackDetail is { } current && current.ContentId == target ? current : await client.Detail.GetAsync(target);
-                    if (_rust is null || playable.PlaysEpisodes) return;
-                    Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, LaunchSelection(playable), kind == "restart" ? 0.0 : null));
-                }
-                catch (Exception ex)
-                {
-                    Log.Error("Rust detail: player handoff", ex);
-                }
-                finally
-                {
-                    _opening = false;
-                }
+                await OpenPlayerAsync(detail, client, kind == "restart" ? 0.0 : null);
                 break;
             case "trailer":
                 if (HeroTrailer(detail) is { } trailer) await PlayTrailerAsync(trailer);
@@ -711,6 +789,38 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             default:
                 Log.Info($"Rust detail: {kind} is not built yet");
                 break;
+        }
+    }
+
+    /// <summary>The title Play plays: a series' remembered episode, else the title's play target.</summary>
+    private string? PlayTarget => _detail is not { } detail ? null : detail.PlaysEpisodes ? PlayEpisode?.ContentId : detail.PlayTargetId;
+
+    /// <summary>
+    /// Play and Start Over (<paramref name="start"/> 0): the selector inventory when it is the target's, else its detail,
+    /// to the player on the picks the details line shows.
+    /// </summary>
+    private async Task OpenPlayerAsync(ItemDetail detail, SiloClient client, double? start, bool exactStart = false)
+    {
+        // An audiobook shows the coming-soon pill instead (bale_ui sends no event for it); never play one.
+        if (_opening || !Playability.CanPlay(detail.Type)) return;
+        _opening = true;
+        try
+        {
+            if (PlayTarget is not { } target) return;
+            var playable = PlaybackDetail is { } current && current.ContentId == target ? current : await client.Detail.GetAsync(target);
+            if (_rust is null || playable.PlaysEpisodes) return;
+            // An explicit debug start= is a source-time command, like seek, with no resume rewind.
+            var request = new PlayerRequest(playable, LaunchSelection(playable), start);
+            if (exactStart) request = request with { SuppressResumeRewind = true };
+            Frame.Navigate(typeof(PlayerPage), request);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Rust detail: player handoff", ex);
+        }
+        finally
+        {
+            _opening = false;
         }
     }
 
@@ -833,8 +943,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     private void OpenTitle(MediaCard card)
     {
         if (card.ContentId == _entry.ContentId) return;
-        DetailRoute.Navigate(Frame, card.ContentId, card.Type,
-            card.Type is null ? card.ContentId : new DetailLoadingEntry(card.ContentId, card.Type));
+        DetailRoute.Navigate(Frame, card.ContentId);
     }
 
     private async Task DeliverPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
@@ -958,7 +1067,6 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
 internal sealed class RustDetailEntry(string contentId)
 {
     public string ContentId { get; private set; } = contentId;
-    public object? XamlParameter { get; set; }
 
     /// <summary>The focused card: its section's kind (cast, trailers, collections, related) and column.</summary>
     public (string Kind, int Column)? Card { get; set; }
@@ -975,7 +1083,6 @@ internal sealed class RustDetailEntry(string contentId)
     /// <summary>Re-targets an episode or season entry to its parent series in place.</summary>
     public void Retarget(SeriesDetailEntry redirect)
     {
-        XamlParameter = redirect;
         ContentId = redirect.SeriesId;
         EpisodeId = redirect.EpisodeId;
         EpisodeSeason = redirect.SeasonNumber;
