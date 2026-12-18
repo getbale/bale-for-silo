@@ -56,9 +56,10 @@ public sealed class ProfilePickerLayoutTests
         var page = Source("ProfilesPage.xaml.cs");
         Assert.DoesNotContain("_pickerShown", Method(page, "private void OpenPin("));
         Assert.DoesNotContain("_pickerShown", Method(page, "private void ClosePin("));
-        var pad = Source(Path.Combine("Controls", "ProfilePinDialog.xaml.cs"));
-        Assert.Contains("FocusRetry.Until(this, () => !IsOpen || _five.Focus(FocusState.Programmatic));", pad);
-        Assert.Contains("if (digit == 5) _five = key;", pad);
+        var pad = Source(Path.Combine("Controls", "ProfilePinDialog.cs"));
+        // The Rust keypad takes focus (its 5 first, native/bale-ui Keypad) once the pad has a size.
+        Assert.Contains("FocusRetry.Until(this, () => !IsOpen || !RustShown || (host.Focus(FocusState.Programmatic)", pad);
+        Assert.Contains("else _waitingForSize = true;", pad);
         // The keyboard's Backspace deletes a digit; it never cancels.
         var keys = Method(pad, "private void OnPinPreviewKeyDown(");
         Assert.True(keys.IndexOf("DeleteDigit();", StringComparison.Ordinal) > keys.IndexOf("args.Key == VirtualKey.Back", StringComparison.Ordinal));

@@ -53,7 +53,6 @@ public class SubtitleSettingsWiringTests
 
     [Theory]
     [InlineData("SettingsPage.xaml", "SettingsPage.cs.txt")]
-    [InlineData("SkylineModalDialog.xaml", "SkylineModalDialog.cs.txt")]
     public void EveryResourceAndHandlerTheXamlNamesExists(string xaml, string code)
     {
         var page = XDocument.Parse(Read(xaml));
@@ -110,16 +109,12 @@ public class SubtitleSettingsWiringTests
     [Fact]
     public void TheResetDialogUsesTheSharedModal()
     {
-        var dialog = XDocument.Parse(Read("SkylineModalDialog.xaml"));
-        Assert.Equal(["PrimaryButton", "SecondaryButton", "DestructiveButton"],
-            Named(dialog, "Actions").Elements(Ui + "Button").Select(element => (string?)element.Attribute(Xaml + "Name")));
-        Assert.Equal("{StaticResource SkylineDialogDestructiveButtonStyle}", Named(dialog, "DestructiveButton").Attribute("Style")?.Value);
-        Assert.Equal("Rectangle", Named(dialog, "ShadowMask").Name.LocalName);
-        Assert.Equal("ShadowHost", Named(dialog, "ShadowMask").Parent!.Attribute(Xaml + "Name")?.Value);
-        Assert.Contains("focusTarget.Focus(FocusState.Programmatic)", Read("SkylineModalDialog.cs.txt"));
-        var theme = XDocument.Parse(Read("Skyline.xaml"));
-        var card = theme.Root!.Elements().Single(element => (string?)element.Attribute(Xaml + "Key") == "SkylineDialogCardStyle");
-        Assert.DoesNotContain(card.Elements(Ui + "Setter"), setter => setter.Attribute("Property")?.Value == "Width");
+        Assert.Contains("ResetPrompt.Show(\"Reset subtitle appearance?\"", Read("SettingsPage.cs.txt"));
+        var dialog = Read("SkylineModalDialog.cs.txt");
+        // Cancel, the secondary and the destructive button, in that order; the destructive one is drawn red by Rust.
+        Assert.Contains("var slots = new List<Slot>(3) { new(SkylineModalDialogAction.Primary, primaryLabel) };", dialog);
+        Assert.Contains("slot.Action == SkylineModalDialogAction.Destructive", dialog);
+        Assert.Contains("host.Focus(FocusState.Programmatic)", dialog);
     }
 
     [Fact]

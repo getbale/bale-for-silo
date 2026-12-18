@@ -9,37 +9,38 @@ namespace Bale.Core.Tests;
 /// </summary>
 public sealed class Stage6DialogsAndPopoverTests
 {
-    private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly string XboxXamlRoot = Path.Combine(AppContext.BaseDirectory, "xbox-xaml");
     private static readonly string XboxSrcRoot = Path.Combine(AppContext.BaseDirectory, "xbox-src");
 
     [Fact]
-    public void SkylineModalDialogMatchesTvosConfirmationOverlayValues()
+    public void TheSharedDialogIsDrawnByRustWithNoXamlCopy()
     {
-        var theme = LoadXaml("Themes/Skyline.xaml");
-        Assert.Equal("#9E000000", Resource(theme, "SkylineDialogScrim").Attribute("Color")?.Value);
-        Assert.Equal("15", Resource(theme, "SkylineDialogRadius").Value);
-        Assert.Equal("24,21,24,21", Resource(theme, "SkylineDialogInset").Value);
-        Assert.Equal("130", Resource(theme, "SkylineDialogButtonWidth").Value);
-        Assert.Equal("410", Resource(theme, "SkylineDialogMessageMaxWidth").Value);
-        Assert.Equal("11", Resource(theme, "SkylineDialogMessageSize").Value);
+        // ST-6a: no second copy of the dialogs is kept; the scrim, card and buttons are native/bale-ui's.
+        foreach (var name in new[] { "SkylineModalDialog", "ProfilePinDialog", "LeaveDialog", "SignOutDialog", "ConnectionDialog", "LinkQrDialog" })
+        {
+            Assert.False(File.Exists(Path.Combine(XboxXamlRoot, "Controls", name + ".xaml")), name);
+            Assert.True(File.Exists(Path.Combine(XboxSrcRoot, "Controls", name + ".cs")), name);
+        }
+        var modal = File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SkylineModalDialog.cs"));
+        Assert.Contains("RustDialog.Open(", modal, StringComparison.Ordinal);
+        Assert.Contains("tokens.DialogButtonWidth(_slots.Length)", modal, StringComparison.Ordinal);
+        Assert.DoesNotContain("SkylineDialog", File.ReadAllText(Path.Combine(XboxXamlRoot, "Themes", "Skyline.xaml")), StringComparison.Ordinal);
+    }
 
-        var card = Resource(theme, "SkylineDialogCardStyle");
-        Assert.DoesNotContain(card.Elements(Ui + "Setter"), s => s.Attribute("Property")?.Value == "Width");
-
-        var button = Resource(theme, "SkylineDialogButtonStyle");
-        Assert.Equal("{StaticResource SkylineDialogButtonWidth}", Setter(button, "Width"));
-        Assert.Equal("7", Setter(button, "CornerRadius"));
-        Assert.Equal("12", Setter(button, "FontSize"));
-
-        var destructive = Resource(theme, "SkylineDialogDestructiveButtonStyle");
-        Assert.Contains("#FFD22F3F", destructive.ToString());
-
-        var modal = LoadXaml("Controls/SkylineModalDialog.xaml");
-        Assert.Equal("{StaticResource SkylineDialogScrim}", Named(modal, "ModalLayer").Attribute("Background")?.Value);
-        Assert.Equal("{StaticResource SkylineDialogCardStyle}", Named(modal, "DialogCard").Attribute("Style")?.Value);
-        Assert.Equal("Collapsed", Named(modal, "ModalLayer").Attribute("Visibility")?.Value);
+    [Fact]
+    public void ADialogThatCannotDrawTakesItsSafeAnswer()
+    {
+        foreach (var name in new[] { "SkylineModalDialog", "ProfilePinDialog" })
+        {
+            var source = File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", name + ".cs"));
+            var answer = source[source.IndexOf("private void AnswerSafely()", StringComparison.Ordinal)..];
+            answer = answer[..answer.IndexOf("\n    }", StringComparison.Ordinal)];
+            // The toast, then Back's answer once the opener's Show has returned, unless the dialog moved on meanwhile.
+            Assert.Contains("Toasts.Show(DialogSafeAnswer.CouldNotOpen);", answer, StringComparison.Ordinal);
+            Assert.Contains("if (opening == _opening && IsOpen && !RustShown) Dismiss();", answer, StringComparison.Ordinal);
+            Assert.Contains("AnswerSafely();", source[..source.IndexOf("private void AnswerSafely()", StringComparison.Ordinal)], StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -47,9 +48,9 @@ public sealed class Stage6DialogsAndPopoverTests
     {
         Assert.Equal("SkylineModalDialog", Named(LoadXaml("SettingsPage.xaml"), "ResetPrompt").Name.LocalName);
         Assert.Equal("SkylineModalDialog", Named(LoadXaml("RequestsPage.xaml"), "ActionDialog").Name.LocalName);
-        Assert.Equal("SkylineModalDialog", Named(LoadXaml("Controls/SignOutDialog.xaml"), "Dialog").Name.LocalName);
-        Assert.Equal("SkylineModalDialog", Named(LoadXaml("Controls/ConnectionDialog.xaml"), "Dialog").Name.LocalName);
-        Assert.Equal("SkylineModalDialog", Named(LoadXaml("Controls/LinkQrDialog.xaml"), "Dialog").Name.LocalName);
+        foreach (var name in new[] { "SignOutDialog", "ConnectionDialog", "LinkQrDialog", "LeaveDialog" })
+            Assert.Contains("private readonly SkylineModalDialog Dialog = new();",
+                File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", name + ".cs")), StringComparison.Ordinal);
 
         Assert.False(File.Exists(Path.Combine(XboxXamlRoot, "Controls", "SettingsConfirmDialog.xaml")));
         Assert.False(File.Exists(Path.Combine(XboxXamlRoot, "Controls", "RequestDialog.xaml")));
@@ -58,11 +59,11 @@ public sealed class Stage6DialogsAndPopoverTests
     [Fact]
     public void SigningOutIsOneTwoButtonDialogThatDecidesTheServersFateWhenConfirmed()
     {
-        var dialog = File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SignOutDialog.xaml.cs"));
+        var dialog = File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SignOutDialog.cs"));
         Assert.Contains("AccountsSettings.SignOutTitle(account)", dialog, StringComparison.Ordinal);
         Assert.Contains("Dialog.Show(title, AccountsSettings.SignOutMessage(RemovesServer), AccountsSettings.SignOut);", dialog, StringComparison.Ordinal);
         Assert.Contains("SignOutRequested?.Invoke(RemovesServer);", dialog, StringComparison.Ordinal);
-        Assert.DoesNotContain("AdditionalDestructive", File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SkylineModalDialog.xaml.cs")), StringComparison.Ordinal);
+        Assert.DoesNotContain("AdditionalDestructive", File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "SkylineModalDialog.cs")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -92,6 +93,4 @@ public sealed class Stage6DialogsAndPopoverTests
 
     private static XDocument LoadXaml(string rel) => XDocument.Load(Path.Combine(XboxXamlRoot, rel));
     private static XElement Named(XDocument doc, string name) => doc.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == name);
-    private static XElement Resource(XDocument theme, string key) => theme.Root!.Elements().Single(e => (string?)e.Attribute(Xaml + "Key") == key);
-    private static string? Setter(XElement style, string property) => style.Elements(Ui + "Setter").Single(s => (string?)s.Attribute("Property") == property).Attribute("Value")?.Value;
 }

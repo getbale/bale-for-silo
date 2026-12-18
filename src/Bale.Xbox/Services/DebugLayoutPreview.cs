@@ -128,8 +128,6 @@ internal static class DebugLayoutPreview
                 const double trailerTitle = 15d;
                 const double trailerSecondary = 12d;
                 const double settingsHeader = 12.04d;
-                const double dialogMessage = 12.04d;
-                const double dialogMessageLine = 17d;
                 const double smallEyebrow = 12.04d;
                 const double requestEyebrow = 12.04d;
                 const double gridEmptyTitle = 15.48d;
@@ -164,10 +162,6 @@ internal static class DebugLayoutPreview
 
                 OverrideDouble("SkylineSettingsGroupHeaderSize", settingsHeader, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineSettingsGroupHeaderStyle");
-                OverrideDouble("SkylineDialogMessageSize", dialogMessage, typeof(TextBlock), TextBlock.FontSizeProperty,
-                    "SkylineDialogMessageStyle", "SkylineLinkQrAddressStyle");
-                OverrideDouble("SkylineDialogMessageLineHeight", dialogMessageLine, typeof(TextBlock), TextBlock.LineHeightProperty,
-                    "SkylineDialogMessageStyle", "SkylineLinkQrAddressStyle");
                 OverrideDouble("SkylineSmallEyebrowSize", smallEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,
                     "SkylineSmallEyebrowStyle", "SkylineLibraryCascadeHeaderStyle");
                 OverrideDouble("SkylineRequestEyebrowSize", requestEyebrow, typeof(TextBlock), TextBlock.FontSizeProperty,

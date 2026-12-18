@@ -33,8 +33,8 @@ public static class RustDialogJson
             json.WriteNumber("focus", focus);
             if (link is { } qr)
             {
-                // SkylineLinkQrFrameStyle (160 square, radius 12, padding 8), the address as wide as XAML's wrapped
-                // lines (320 at most, SkylineLinkQrAddressStyle), the body's 10.
+                // The QR frame (160 square, radius 12, padding 8), the address as wide as its wrapped
+                // lines (320 at most), the body's 10.
                 json.WriteStartObject("qr");
                 json.WriteString("svg", qr.Svg);
                 json.WriteString("address", qr.Address);

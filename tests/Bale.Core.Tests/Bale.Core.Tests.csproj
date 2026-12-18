@@ -112,9 +112,8 @@
     <None Include="../../src/Bale.Xbox/Services/PageFrame.xaml.cs" Link="SettingsPageFrame.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/SettingsPage.xaml.cs" Link="SettingsPage.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
-    <None Include="../../src/Bale.Xbox/Controls/LinkQrDialog.xaml.cs" Link="LinkQrDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.xaml" Link="SkylineModalDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.xaml.cs" Link="SkylineModalDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/Controls/LinkQrDialog.cs" Link="LinkQrDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.cs" Link="SkylineModalDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/DetailActionPopover.xaml" Link="DetailActionPopover.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/DetailActionPopover.xaml.cs" Link="DetailActionPopover.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- How the Settings pane and picker sheet scroll to a focused row (SettingsFocusScroll's pivot), pinned by source. -->
@@ -278,9 +277,7 @@
     <None Include="../../src/Bale.Xbox/ServerListPage.xaml" Link="ServerListPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ProfilesPage.xaml" Link="ProfilesPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ProfileEditorPage.xaml" Link="ProfileEditorPage.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/ConnectionDialog.xaml" Link="ConnectionDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/ChangeAccountPage.xaml" Link="ChangeAccountPage.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/SignOutDialog.xaml" Link="SignOutDialog.xaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="../../src/Bale.Xbox/Build/FfmpegWrapperVersion.targets" />
