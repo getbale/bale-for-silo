@@ -270,5 +270,16 @@ internal sealed partial class DebugServer
         if (frame.Content is not RustHomePage page) return ("409 Conflict", "navigation was superseded\n");
         return page.DebugIsOpen ? null : ("500 Internal Server Error", "bale_ui opened no page (see /log)\n");
     }
+
+    /// <summary>Every element under <paramref name="root"/> in the visual tree, depth first.</summary>
+    internal static IEnumerable<FrameworkElement> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < Windows.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = Windows.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is FrameworkElement element) yield return element;
+            foreach (var descendant in Descendants(child)) yield return descendant;
+        }
+    }
 }
 #endif
