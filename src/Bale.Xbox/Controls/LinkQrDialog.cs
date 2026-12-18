@@ -7,7 +7,7 @@ namespace Bale.Xbox.Controls;
 
 /// <summary>
 /// Settings › Server › About QR handoff (privacy policy and licenses) in the shared SkylineModalDialog, drawn by Rust:
-/// title, hint, QR code + address body, Done (focused) and Open in Edge. Back (on release) or outside tap dismisses.
+/// title, hint, QR code + address body, Done (focused) and Open in Edge. Back (on release) dismisses.
 /// </summary>
 public sealed partial class LinkQrDialog : UserControl
 {
