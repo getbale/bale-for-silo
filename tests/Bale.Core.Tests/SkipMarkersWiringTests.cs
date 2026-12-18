@@ -13,9 +13,6 @@ public class SkipMarkersWiringTests
 
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings("\n");
 
-    private static XElement Named(XDocument document, string name) =>
-        document.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == name);
-
     private static string? Setter(string key, string property)
     {
         var theme = XDocument.Parse(Read("Skyline.xaml"));
@@ -46,24 +43,15 @@ public class SkipMarkersWiringTests
     [Fact]
     public void ThePillIsOneButtonInTheBottomEndSlotWithItsCaptionAbove()
     {
-        var page = XDocument.Parse(Read("PlayerPage.xaml"));
-        var host = Named(page, "SkipPillHost");
-        Assert.Equal("Collapsed", host.Attribute("Visibility")?.Value);
-        Assert.Equal("{StaticResource SkylinePlayerSkipPillHostStyle}", host.Attribute("Style")?.Value);
-        var button = Assert.Single(host.Descendants(), element => element.Name.LocalName == "Button");
-        Assert.Equal("SkipPillButton", button.Attribute(Xaml + "Name")?.Value);
-        Assert.Equal("OnSkipPillClick", button.Attribute("Click")?.Value);
-        // The caption sits above the capsule; the fill under the button, over the black capsule.
-        var children = host.Elements().ToList();
-        Assert.Equal("SkipPillCaption", children[0].Attribute(Xaml + "Name")?.Value);
-        var capsule = children[1].Elements().Select(element => element.Attribute(Xaml + "Name")?.Value ?? element.Attribute("Style")?.Value).ToList();
-        Assert.Equal(["{StaticResource SkylinePlayerSkipPillCapsuleStyle}", "SkipPillFill", "SkipPillButton"], capsule);
-        // Above the controls in z-order, under Options and Up Next (which cover it anyway).
-        var order = page.Root!.Element(page.Root.Name.Namespace + "Grid")!.Elements()
-            .Select(element => element.Attribute(Xaml + "Name")?.Value).ToList();
-        Assert.True(order.IndexOf("TransportControls") < order.IndexOf("SkipPillHost"));
-        Assert.True(order.IndexOf("SkipPillHost") < order.IndexOf("OptionsPanel"));
-        Assert.True(order.IndexOf("SkipPillHost") < order.IndexOf("UpNextCard"));
+        var overlay = Read("xbox-src/PlayerPage.RustOverlay.cs");
+        Assert.DoesNotContain("SkipPillHost", Read("PlayerPage.xaml"));
+        Assert.Contains("case OverlayFocus.Skip: SelectSkipPill(); break;", overlay);
+        InOrder(overlay, "SkipPillVisible ? SkipPieces(host)", "UpNextVisible ? UpNextPieces(host)");
+        var pill = Section(overlay, "private List<Piece> SkipPieces", "private List<Piece> BufferingPieces");
+        InOrder(pill, "current.Caption", "new BoxP(box, 28, 0xA6000000", "new FillP(box, 28",
+            "new BoxP(box, 28, 0, focused", "current.Label, 500, 15.48");
+        Assert.Contains("host.ActualWidth - 32", pill);
+        Assert.Contains("top - 21, end - 12", pill);
     }
 
     [Fact]
@@ -93,10 +81,12 @@ public class SkipMarkersWiringTests
             "<Setter Target=\"Content.Foreground\" Value=\"White\" />");
         // No implicit transitions inside the template (AGENTS.md: the first layout crashed natively).
         Assert.DoesNotContain("Transition", template);
-        var code = Read("PlayerPage.SkipMarkers.cs.txt");
-        Assert.Contains("FromArgb(0x66, 255, 255, 255)", code);
-        Assert.Contains("FromArgb(0x24, 255, 255, 255)", code);
-        Assert.Contains("var target = _controls.Visible ? -(200f - 56f) : 0f;", code);
+        var code = Read("xbox-src/PlayerPage.RustOverlay.cs");
+        Assert.Contains("focused ? 0x66FFFFFFu : 0x24FFFFFFu", code);
+        Assert.Contains("focused ? 0xFFFFFFFFu : 0x40FFFFFFu, 2", code);
+        Assert.Contains("focused ? 0xFFFFFFFFu : 0x8CFFFFFFu", code);
+        Assert.Contains("host.ActualHeight - (_controls.Visible ? 200 : 56) - 56", code);
+        Assert.Contains("rust.MeasurePlayer(current.Label, 15.48, 500) + 68", code);
     }
 
     [Fact]
@@ -111,11 +101,11 @@ public class SkipMarkersWiringTests
         // Options, Up Next and the error screen take the pill down (a new pill when it returns); the track menu only hides
         // it, so the same pill does not claim focus again (TvQuickSubtitlePicker leaves it composed).
         InOrder(Section(code, "private void ShowSkipPill()", "private void HideSkipPill()"),
-            "OptionsOpen || UpNextVisible || ErrorPanel.Visibility == Visibility.Visible", "HideSkipPill();",
+            "OptionsOpen || UpNextVisible || ErrorVisible", "HideSkipPill();",
             "if (TrackMenuOpen)", "CollapseSkipPill();", "var appeared = _skipPillShown != (pill.Kind, pill.Run);",
             "if (pill.TakesFocus && !_scrub.Active && !_holdScan.Held)");
         InOrder(Section(code, "private void RefocusAfterSkipPill()", "private void UpdateSkipPillLift()"),
-            "if (_controls.Visible) ScrubberButton.Focus(FocusState.Keyboard);", "else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);");
+            "if (_controls.Visible) FocusControl(\"bar\");", "else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);");
 
         var lifecycle = Read("PlayerPage.cs.txt");
         InOrder(lifecycle, "_bufferingController?.NewAttempt();", "ResetSkipMarkers();", "Log.Info(\"player: start\");");
@@ -174,7 +164,7 @@ public class SkipMarkersWiringTests
             "if (_controls.Visible && _scrub.Active)", "if (BackDismissesSkipPill()) return true;",
             "if (BackClosesBufferingPill()) return true;", "HideControls();");
         // Up from the bar reaches the pill; a focused pill keeps its focus when the controls hide.
-        Assert.Contains("if (SkipPillVisible) SkipPillButton.Focus(FocusState.Keyboard);", controls);
+        Assert.Contains("if (SkipPillVisible) FocusOverlay(OverlayFocus.Skip);", Read("xbox-src/PlayerPage.RustV2.cs"));
         InOrder(Section(controls, "private void HideControls()", "/// <summary>Back: a scrub preview first"),
             "UpdateSkipPillLift();", "if (SkipPillHasFocus()) return;", "if (!FocusBufferingPill()) Focus(FocusState.Programmatic);");
     }

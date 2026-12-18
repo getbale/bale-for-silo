@@ -181,7 +181,7 @@ public class DebugStatsRowFilterTests
         var render = source.IndexOf("private void RenderStatsRows()", StringComparison.Ordinal);
         Assert.DoesNotContain("StatsRowFilter.IsHidden", source[..render]);
         Assert.Contains("_statsRows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray()", source[render..]);
-        Assert.Contains("var split = (rows.Length + 1) / 2", source[render..]);
+        Assert.Contains("var split = (_renderedStatsRows.Count + 1) / 2", source[render..]);
         Assert.Contains("if (DebugStatsVisible) RenderStatsRows()", source);
         Assert.Contains("foreach (var (label, value) in player.DebugStatsRows)", Read("DebugServer.cs.txt"));
     }

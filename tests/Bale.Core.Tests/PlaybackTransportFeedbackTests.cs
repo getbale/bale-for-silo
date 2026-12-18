@@ -67,12 +67,14 @@ public class PlaybackTransportFeedbackTests
     {
         var page = XDocument.Parse(Read("PlayerPage.xaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var transport = page.Descendants().Single(element => element.Attribute(x + "Name")?.Value == "TransportFeedback");
-        Assert.Equal("False", transport.Attribute("IsHitTestVisible")?.Value);
-        Assert.Equal("Collapsed", transport.Attribute("Visibility")?.Value);
-        Assert.DoesNotContain(transport.Descendants(), element => element.Name.LocalName is "Button" or "Slider" or "ListView");
-        Assert.DoesNotContain(transport.Descendants(), element => element.Attribute("IsTabStop")?.Value == "True");
+        Assert.Equal(["VideoHost", "SubtitleLayer"], page.Descendants().Attributes(x + "Name").Select(a => a.Value));
         var code = Read("PlayerPage.Transport.cs.txt");
+        Assert.Contains("if (_feedback is not { } f || _controls.Visible) return null;", code);
+        Assert.Contains("new SkipChipP(", code);
+        Assert.Contains("new TransportShadeP(", code);
+        Assert.DoesNotContain("IsTabStop", code);
+        Assert.DoesNotContain("Button", code);
+        Assert.Contains("FeedbackPieces(host.ActualWidth, host.ActualHeight)", Read("xbox-src/PlayerPage.RustOverlay.cs"));
         Assert.DoesNotContain(".Focus(", code);
         Assert.Contains("_transportFeedback.Visible(Environment.TickCount64)", code);
         Assert.Contains("now.AddSeconds(wallRemaining).ToString(\"t\")", code);
