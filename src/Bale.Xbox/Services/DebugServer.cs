@@ -137,20 +137,17 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-search     bale_ui's measurements (JSON), app memory and handles
 ///   GET  /rust-player  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-player?mode=on|off  the player's on-screen controls drawn by native/bale-ui (video, pipeline, subtitles, stats and all actions stay C#); kept across starts, off by default
-///   GET  /rust-calendar  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-calendar?mode=on|off  the Calendar's header and day grid drawn by native/bale-ui (picker, filter menu, data and all actions stay C#); kept across starts, off by default
+///   GET  /rust-calendar  bale_ui's measurements (JSON), app memory and handles (the Calendar is drawn by native/bale-ui only)
 ///   GET  /rust-shell         whether the Rust top bar is open (or down after a failed open), its tabs, menus, keys and drawing
 ///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
 ///                            no bar, Back still navigates); off: the bar opens again at once; not kept across starts
 ///   GET  /rust-pages         whether Rust page opens are forced to fail, and the last open failure
-///   POST /rust-pages?fail=on|off  on: every Search, person, grid and landing page open fails (ST-6 error state with Retry)
+///   POST /rust-pages?fail=on|off  on: every Rust page open (Search, person, grid, landing, profiles, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar) fails (ST-6 error state with Retry)
 ///                            until off; takes effect on the next open or Retry; not kept across starts
 ///   GET  /rust-dialogs       the switch and the open Rust dialog's JSON (buttons, focus, title, card)
 ///   POST /rust-dialogs?mode=on|off  plain dialogs (Sign out, Leave Bale? and other confirmations) drawn by native/bale-ui in a slot of their own; what the buttons do, Back and the focus boundary stay C#; kept across starts, off by default; applies to the next dialog opened
-///   GET  /rust-home-sections  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-home-sections?mode=on|off  Customize Home's title, pills, row cards and hint drawn by native/bale-ui (editor, panels, reset prompt, saving and all actions stay C#); kept across starts, off by default
-///   GET  /rust-requests  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-requests?mode=on|off  the Requests page's marquee, rows and states drawn by native/bale-ui (art, tint, toast, action dialog, data and all actions stay C#); kept across starts, off by default
+///   GET  /rust-home-sections  bale_ui's measurements (JSON), app memory and handles (Customize Home is drawn by native/bale-ui; no switch)
+///   GET  /rust-requests  bale_ui's measurements (JSON), app memory and handles, and Request detail's line (both pages are drawn by native/bale-ui; no switch)
 ///   GET  /rust-profile-editor  bale_ui's measurements (JSON), app memory and handles; New/Edit profile and Choose a picture are always drawn by native/bale-ui
 ///   GET  /rust-signin     bale_ui's measurements (JSON), app memory and handles; the sign-in pages are always drawn by native/bale-ui
 ///   GET  /rust-profiles   bale_ui's measurements (JSON), app memory and handles (Who's watching is drawn by native/bale-ui; no switch)
@@ -693,12 +690,6 @@ internal sealed partial class DebugServer
                 if (query.Count != 0) return ("400 Bad Request", RustCalendarUsage);
                 return await RustCalendarStatsAsync();
 
-            case ("POST", "/rust-calendar"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", RustCalendarUsage);
-                RustCalendarSwitch.Enabled = query["mode"] == "on";
-                return await RustCalendarStatsAsync();
-
             case ("GET", "/rust-dialogs"):
                 if (query.Count != 0) return ("400 Bad Request", RustDialogsUsage);
                 return await RustDialogsStatsAsync();
@@ -742,20 +733,8 @@ internal sealed partial class DebugServer
                 if (query.Count != 0) return ("400 Bad Request", RustHomeSectionsUsage);
                 return await RustHomeSectionsStatsAsync();
 
-            case ("POST", "/rust-home-sections"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", RustHomeSectionsUsage);
-                RustHomeSectionsSwitch.Enabled = query["mode"] == "on";
-                return await RustHomeSectionsStatsAsync();
-
             case ("GET", "/rust-requests"):
                 if (query.Count != 0) return ("400 Bad Request", RustRequestsUsage);
-                return await RustRequestsStatsAsync();
-
-            case ("POST", "/rust-requests"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", RustRequestsUsage);
-                RustRequestsSwitch.Enabled = query["mode"] == "on";
                 return await RustRequestsStatsAsync();
 
             case ("GET", "/rust-profile-editor"):

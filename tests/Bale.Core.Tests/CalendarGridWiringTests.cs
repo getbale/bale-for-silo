@@ -43,16 +43,13 @@ public class CalendarGridWiringTests
     }
 
     [Fact]
-    public void CalendarUsesTheSharedWideMediaGridAndRecordsFocusByDay()
+    public void CalendarUsesTheWideSlotsAndRecordsFocusByDay()
     {
         Assert.Equal((201d, 113d, 4), (Slots.CardWidth, Slots.CardHeight, Slots.VisibleSlots));
-        var page = Source("CalendarPage.xaml.cs");
-        Assert.Contains("MediaGrid.Attach(Releases, _cards, MediaGridSpec.Calendar, routed: true)", page);
+        var page = Source("CalendarPage.xaml.cs") + Source("CalendarPage.RustV2.cs");
+        Assert.Contains("private static RailSlotLayout Slots => LayoutV2.Wide;", page);
         Assert.Contains("_memory.RememberRail(CalendarFocus.DayZone(_selectedDay)", page);
         Assert.Contains("_memory.ResolveRail(CalendarFocus.DayZone(_selectedDay)", page);
-        Assert.Contains("_grid.FocusAt(target, animate: false)", page);
-        var xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-xaml", "CalendarPage.xaml"));
-        Assert.Contains("Style=\"{StaticResource SkylineMediaGridStyle}\"", xaml);
     }
 
     [Fact]
@@ -60,8 +57,8 @@ public class CalendarGridWiringTests
     {
         var shell = Source("ShellPage.FocusRouter.cs");
         Assert.Contains("RoutesLandingFocus => ContentFrame.Content is CalendarPage;", shell);
-        Assert.Contains("XamlFocusRouter.Apply(map, bindings, source, input, overlay,", shell);
-        Assert.Contains("calendar?.RouterCardOverlay", shell);
+        Assert.Contains("calendar?.RustOwnsFocus(source) == true", shell);
+        Assert.Contains("calendar?.RouteCalendarOverlay(source, input)", shell);
         Assert.DoesNotContain("PreviewKeyDown", Source("CalendarPage.xaml.cs"));
         Assert.DoesNotContain("PreviewKeyDown", Source("CalendarPage.FocusRouter.cs"));
     }

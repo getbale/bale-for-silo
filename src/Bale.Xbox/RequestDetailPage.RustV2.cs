@@ -10,27 +10,24 @@ using Windows.ApplicationModel;
 using Windows.Graphics.Display;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// The debug switch `rust-requests` (docs/debug-tools.md): Request Detail drawn by native/bale-ui's Detail page
-/// (ui-pages.md B.2 item 11, behavior-spec PM-Req): Detail's hero and info box, the request's action row and one More
-/// like this rail. This page keeps the data, every server call (Request, Cancel, Notify), the back bar, the synopsis
-/// reader and navigation; its XAML layout stays collapsed under the Rust page, which draws and moves focus itself.
+/// Request Detail drawn by native/bale-ui's Detail page in Host (ui-pages.md B.2 item 11, behavior-spec PM-Req):
+/// Detail's hero and info box, the request's action row and one More like this rail. The Rust page draws and moves
+/// focus itself. A failed open shows the error state (RustPageFailure, behavior-spec ST-6).
 /// </summary>
 public sealed partial class RequestDetailPage : IRustSurface
 {
     private static RequestDetailPage? s_shown;
 
     private readonly Dictionary<string, Uri> _rustPictures = new(StringComparer.Ordinal);
+    private RustPageFailure _failure = null!;
     private RustUi? _rust;
-    private RustGridHost? _rustHost;
     private ContainerVisual? _rustContainer;
     private RustPageLayer? _rustLayer;
-    private SkylineModalDialog? _rustReader;
     private CancellationTokenSource? _rustLife;
     private IReadOnlyList<RequestTitle> _rustCards = Array.Empty<RequestTitle>();
     private IReadOnlyList<RequestAction> _rustActions = Array.Empty<RequestAction>();
@@ -39,82 +36,96 @@ public sealed partial class RequestDetailPage : IRustSurface
     private string _rustFocus = "none";
     private string? _rustCard;
     private bool _rustRestored;
+    private bool _rustWaitingForSize;
+    private bool _rustEventsAttached;
 
     RustPageLayer? IRustSurface.RustLayer => _rustLayer;
 
     private static float RustPixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    /// <summary>
-    /// With rust-requests on, puts the Rust page's host under the back bar and collapses the XAML layout (from the
-    /// constructor, so that the host is laid out by Loaded).
-    /// </summary>
-    private void PrepareRust()
+    private void InitRust()
     {
-        if (!RustRequestsSwitch.Enabled) return;
-        var host = new RustGridHost
+        _failure = new RustPageFailure(Root, Host, () =>
         {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            IsTabStop = true,
-            UseSystemFocusVisuals = false,
-            XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Disabled,
-        };
-        _rustHost = host;
-        Root.Children.Insert(0, host);
-        host.SizeChanged += OnRustHostSize;
-        host.KeyDown += OnRustHostKey;
-        host.KeyUp += OnRustHostKeyUp;
-        host.GotFocus += OnRustHostFocus;
-        host.LostFocus += OnRustHostBlur;
-        _rustReader = new SkylineModalDialog();
-        Root.Children.Add(_rustReader);
-        _rustReader.Dismissed += () => { if (_rust is not null) _rustHost?.Focus(FocusState.Programmatic); };
-        foreach (var element in new UIElement[] { Wash, ArtBox, PageScroller, LoadingOwner, ErrorPanel })
-            element.Visibility = Visibility.Collapsed;
+            _needFocus = true;
+            OpenRust();
+            // A first load that failed with the page closed: read again, so the page shows its content or its error.
+            if (_state is null && _rust is not null) _ = LoadAsync();
+        });
+        Host.Title = "Request detail";
+        Host.SizeChanged += OnRustHostSize;
+        Host.KeyDown += OnRustHostKey;
+        Host.KeyUp += OnRustHostKeyUp;
+        Host.GotFocus += OnRustHostFocus;
+        Host.LostFocus += OnRustHostBlur;
+        Reader.Dismissed += () => { if (_rust is not null) Host.Focus(FocusState.Programmatic); };
     }
 
-    /// <summary>Opens the Rust page (again, after a page pushed over this one took bale_ui); false without rust-requests,
-    /// or when it can't open (the XAML page takes over).</summary>
-    private bool OpenRust()
+    /// <summary>Opens the Rust page (again, after a page pushed over this one took bale_ui); on a failure the error state
+    /// shows with Retry.</summary>
+    private void OpenRust()
     {
-        if (_rustHost is not { } host) return false;
         if (_rust is { IsOpen: false }) CloseRust();
-        if (_rust is not null) return true;
+        if (_rust is not null || !_active || _failure.IsShown) return;
+        if (Root.ActualWidth < 1 || Root.ActualHeight < 1)
+        {
+            // Before layout: open on the first real size; only a real open failure shows the failure state.
+            if (!_rustWaitingForSize)
+            {
+                _rustWaitingForSize = true;
+                Root.SizeChanged += OnRustFirstSize;
+            }
+            return;
+        }
+        Host.Visibility = Visibility.Visible;
         var compositor = Window.Current.Compositor;
         _rustContainer = compositor.CreateContainerVisual();
-        _rust = RustUi.OpenDetail(compositor, _rustContainer, (float)host.ActualWidth, (float)host.ActualHeight,
-            RustPixelScale, OnRustEvent);
+        var container = _rustContainer;
+        _rust = RustPageFailure.Open(() => RustUi.OpenDetail(compositor, container, (float)Root.ActualWidth,
+            (float)Root.ActualHeight, RustPixelScale, OnRustEvent));
         if (_rust is null)
         {
-            // Logged by OpenDetail; the XAML page takes over.
-            _rustContainer.Dispose();
-            _rustContainer = null;
-            Root.Children.Remove(host);
-            if (_rustReader is { } reader) Root.Children.Remove(reader);
-            _rustHost = null;
-            _rustReader = null;
-            Wash.Visibility = ArtBox.Visibility = Visibility.Visible;
-            return false;
+            CloseRust();
+            _failure.Show();
+            return;
         }
-        _rustLayer = RustPageLayer.Attach(host, _rustContainer);
-        host.Title = "Request detail";
+        _rustLayer = RustPageLayer.Attach(Host, _rustContainer);
         _rustLife = new CancellationTokenSource();
         _rustState = "loading";
         _rustRestored = false;
         _rust.SetFocused(false);
         Application.Current.Suspending += OnRustSuspending;
         Application.Current.Resuming += OnRustResuming;
+        _rustEventsAttached = true;
         s_shown = this;
-        host.Focus(FocusState.Programmatic);
+        Host.Focus(FocusState.Programmatic);
         if (_state is not null) ShowRust();
-        return true;
+    }
+
+    private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
+        Root.SizeChanged -= OnRustFirstSize;
+        _rustWaitingForSize = false;
+        if (!_active) return;
+        OpenRust();
+        FocusTarget();
     }
 
     private void CloseRust()
     {
+        if (_rustWaitingForSize)
+        {
+            Root.SizeChanged -= OnRustFirstSize;
+            _rustWaitingForSize = false;
+        }
         if (ReferenceEquals(s_shown, this)) s_shown = null;
-        Application.Current.Suspending -= OnRustSuspending;
-        Application.Current.Resuming -= OnRustResuming;
+        if (_rustEventsAttached)
+        {
+            Application.Current.Suspending -= OnRustSuspending;
+            Application.Current.Resuming -= OnRustResuming;
+            _rustEventsAttached = false;
+        }
         _rustLife?.Cancel();
         _rustLife?.Dispose();
         _rustLife = null;
@@ -125,7 +136,8 @@ public sealed partial class RequestDetailPage : IRustSurface
         _rustContainer?.Dispose();
         _rustContainer = null;
         _rustPictures.Clear();
-        _rustHost?.Clear();
+        Host.Clear();
+        Host.Visibility = Visibility.Collapsed;
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
@@ -167,7 +179,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         if (action >= 0) rust.FocusAction(action);
         rust.SetDetailState(RustUi.DetailState.Content);
         _rustState = "content";
-        _rustHost?.SetItems(Array.Empty<string>(), append: false);
+        Host.SetItems(Array.Empty<string>(), append: false);
     }
 
     /// <summary>The row's index of the action <paramref name="area"/> names (primary, cancel, follow); -1 if not there.</summary>
@@ -193,16 +205,7 @@ public sealed partial class RequestDetailPage : IRustSurface
         if (_rust is not { } rust) return;
         rust.SetDetailState(RustUi.DetailState.Error, message, HomeFeedback.RetryLabel);
         _rustState = "error";
-        _rustHost?.Clear();
-    }
-
-    /// <summary>A failed action's message, last on the details line until the next action (PM-Req-3).</summary>
-    private bool ShowRustNotice(string? message)
-    {
-        if (_rust is null) return false;
-        _rustAlert = string.IsNullOrEmpty(message) ? null : message;
-        ShowRust();
-        return true;
+        Host.Clear();
     }
 
     private void OnRustEvent(RustUi.DetailEventKind kind, int first, int second, string text)
@@ -248,7 +251,7 @@ public sealed partial class RequestDetailPage : IRustSurface
             BackBar.FocusFor(this);
             return;
         }
-        _rustHost?.FocusChanged(first < -1 ? -1 : 0, name);
+        Host.FocusChanged(first < -1 ? -1 : 0, name);
         if (first >= 0 && second >= 0 && second < _rustCards.Count)
         {
             _rustCard = _rustCards[second].Key;
@@ -268,19 +271,19 @@ public sealed partial class RequestDetailPage : IRustSurface
         else if (first == -3) _rustFocus = "retry";
     }
 
-    /// <summary>The action row's Select (PM-Req-3): the XAML page's own handlers send every request.</summary>
+    /// <summary>The action row's Select (PM-Req-3): the page's own handlers send every request.</summary>
     private void OnRustAction(string kind)
     {
         switch (kind)
         {
             case "request" or "request-again" or "open":
-                OnPrimaryClick(this, new RoutedEventArgs());
+                OnPrimaryClick();
                 break;
             case "cancel":
-                OnCancelClick(this, new RoutedEventArgs());
+                OnCancelClick();
                 break;
             case "follow":
-                OnFollowClick(this, new RoutedEventArgs());
+                OnFollowClick();
                 break;
         }
     }
@@ -299,13 +302,13 @@ public sealed partial class RequestDetailPage : IRustSurface
     /// <summary>Detail's synopsis reader (PM-Movie-2) on the request title's text.</summary>
     private void OpenRustReader()
     {
-        if (_state is not { } state || _rustReader is not { } reader || reader.IsOpen) return;
+        if (_state is not { } state || Reader.IsOpen) return;
         var detail = state.Detail;
         var text = LayoutV2Editorial.MetadataText(HeroMetadata.FromRequest(detail));
         var content = new SynopsisReaderContent(detail.Title ?? string.Empty, string.IsNullOrWhiteSpace(text) ? null : text, null,
             string.IsNullOrWhiteSpace(detail.Overview) ? null : detail.Overview);
         if (content.Synopsis is null) return;
-        reader.ShowReader(content, () => _rustHost?.Focus(FocusState.Programmatic));
+        Reader.ShowReader(content, () => Host.Focus(FocusState.Programmatic));
     }
 
     private async Task DeliverRustPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
@@ -344,16 +347,12 @@ public sealed partial class RequestDetailPage : IRustSurface
         if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
     }
 
-    /// <summary>Back closes the reader first.</summary>
-    private bool RustBack() => _rust is not null && _rustReader?.Dismiss() == true;
-
     /// <summary>Focus for the Rust page: its host (the Rust page keeps its own focus inside).</summary>
-    private bool FocusRust()
+    private void FocusRust()
     {
-        if (_rust is null || _rustHost is null) return false;
-        if (_rustReader?.IsOpen != true) _rustHost.Focus(FocusState.Programmatic);
+        if (_rust is null) return;
+        if (!Reader.IsOpen) Host.Focus(FocusState.Programmatic);
         _needFocus = false;
-        return true;
     }
 
     /// <summary>The page's readout for GET /rust-requests: state, the row, focus and what is in flight.</summary>

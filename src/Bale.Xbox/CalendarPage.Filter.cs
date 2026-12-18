@@ -1,11 +1,7 @@
 using Bale.Core.Browse;
-using Bale.Core.Layout;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.Foundation;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Shapes;
 
 namespace Bale.Xbox;
 
@@ -15,48 +11,29 @@ public sealed partial class CalendarPage
 
     private void ConfigureFilter()
     {
-        var width = Tokens.CalendarTriangleWidth;
-        var height = Tokens.CalendarTriangleHeight;
-        var triangle = new Polygon
-        {
-            Points = new PointCollection { new(0, 0), new(width, 0), new(width / 2, height) },
-            Fill = LayoutV2.White,
-            VerticalAlignment = VerticalAlignment.Center,
-            RenderTransform = new TranslateTransform { Y = Tokens.CalendarTriangleOffset },
-            Opacity = LayoutColors.PillLabelOpacity,
-        };
-        FilterButton.Content = HeaderContent(_filterLabel, triangle);
-        StylePill(FilterButton, _filterLabel);
-        FilterButton.Padding = HeaderPadding;
-        FilterButton.MaxWidth = Tokens.ContentWidth / 2 - Tokens.GapMedium;
-        FilterButton.GotFocus += (_, _) => triangle.Opacity = 1;
-        FilterButton.LostFocus += (_, _) => triangle.Opacity = LayoutColors.PillLabelOpacity;
+        FilterMenu.UseRust = true;
         FilterMenu.Dismissed += CloseFilter;
         UpdateFilterLabel();
     }
 
-    private void UpdateFilterLabel()
-    {
-        _filterLabel.Text = CalendarLocale.Filter(_filter, UiCulture);
-        Windows.UI.Xaml.Automation.AutomationProperties.SetName(FilterButton, _filterLabel.Text);
-    }
+    private void UpdateFilterLabel() => _filterLabel = CalendarLocale.Filter(_filter, UiCulture);
 
-    private void OnFilterClick(object sender, RoutedEventArgs e)
+    /// <summary>The filter menu, below the filter button Rust drew at <paramref name="button"/> (epx on the page).</summary>
+    private void OpenFilter(Rect button)
     {
         var rows = Filters.Select(filter => new OverlayMenuRow(CalendarLocale.Filter(filter, UiCulture),
             () => ChooseFilter(filter), Selected: filter == _filter)).ToArray();
-        FilterMenu.UseRust = RustCalendarSwitch.Enabled;
         FilterMenu.Show(null, rows, () =>
         {
-            var point = FilterButton.TransformToVisual(FilterMenu).TransformPoint(new Point());
-            return new Rect(point.X, point.Y, FilterButton.ActualWidth, FilterButton.ActualHeight);
+            var point = Root.TransformToVisual(FilterMenu).TransformPoint(new Point(button.X, button.Y));
+            return new Rect(point.X, point.Y, button.Width, button.Height);
         }, initialRow: Array.IndexOf(Filters, _filter), belowAnchor: true);
     }
 
     private void CloseFilter()
     {
         FilterMenu.Hide();
-        FilterButton.Focus(FocusState.Programmatic);
+        FocusRust(RustFilter);
     }
 
     private void ChooseFilter(CalendarFilter filter)

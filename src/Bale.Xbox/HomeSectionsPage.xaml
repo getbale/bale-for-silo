@@ -4,12 +4,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Bale.Xbox.Controls"
     FontFamily="{StaticResource SkylineFont}">
-  <!-- Customize Home (ui-pages.md B.2 item 8, Home sections; tvOS TVHomeCustomizeOverlay.swift). The page builds its
-       title line, row cards, hint and panels from LayoutTokens in code (HomeSectionsPage.xaml.cs). -->
+  <!-- Customize Home (ui-pages.md B.2 item 8, Home sections; tvOS TVHomeCustomizeOverlay.swift). Rust (native/bale-ui)
+       draws the title line, pills, row cards, message and hint in Host and moves its own focus; Host speaks for it.
+       The option panels (the shared menu) and the reset prompt sit over Host. A failed open shows the error state over
+       Root (RustPageFailure). -->
   <Grid x:Name="Root" PreviewKeyDown="OnPreviewKeyDown" PreviewKeyUp="OnPreviewKeyUp">
-    <Button x:Name="V2ButtonTemplateSource" Template="{StaticResource SkylineLayoutV2ButtonTemplate}" Visibility="Collapsed" />
-    <Button x:Name="V2PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
-    <Canvas x:Name="Overlay" />
+    <controls:RustGridHost x:Name="Host" Visibility="Collapsed"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
     <controls:SkylineModalDialog x:Name="ResetPrompt" />
   </Grid>
 </Page>

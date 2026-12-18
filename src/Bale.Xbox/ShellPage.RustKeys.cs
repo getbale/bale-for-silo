@@ -357,14 +357,6 @@ public sealed partial class ShellPage
     }
 
 #endif
-    /// <summary>The focus router's top-bar zone while the model has the bar: entering it goes through the model.</summary>
-    private XamlFocusRouter.Binding ShellRouterBar()
-    {
-        var zone = new FocusZone(FocusMap.TopBar, _tabs.Count + 1) { Selected = CurrentAnchor };
-        return new XamlFocusRouter.Binding(zone, _ => null,
-            (index, _, _) => EnterShell(index >= _tabs.Count ? -1 : index, quiet: false, "router"));
-    }
-
     private void CloseRustKeys()
     {
         if (_shellModel is null) return;

@@ -4,9 +4,7 @@ using Bale.Core.Layout;
 using Bale.Xbox.Services;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
-using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox;
 
@@ -14,23 +12,10 @@ public sealed partial class CalendarPage
 {
     private ContainerVisual? _rustPickerContainer;
 
-    private void RustPickerFocusChanged(Control target)
-    {
-        if (_rustPickerContainer is null) return;
-        _pickerFocus = target;
-        SendRustPicker();
-    }
-
-    /// <summary>Rust paints over the shell, in the picker overlay's coordinates. The buttons still own focus and input.</summary>
+    /// <summary>Rust paints the picker over the shell, in the picker overlay's coordinates; PickerHost owns focus and input.</summary>
     private void SendRustPicker()
     {
-        if (!RustCalendarSwitch.Enabled || _rust is not { IsOpen: true } rust || !IsPickerOpen
-            || _pickerFocus is null || _pickerCells.Count == 0)
-            return;
-
-        var title = _pickerFocus is Button button ? _pickerTitles.IndexOf(button) : -1;
-        var cell = PickerCellIndex();
-        if (title < 0 && cell < 0 && !ReferenceEquals(_pickerFocus, PickerToday)) return;
+        if (_rust is not { IsOpen: true } rust || !IsPickerOpen || _pickerCells.Count == 0) return;
 
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -42,30 +27,32 @@ public sealed partial class CalendarPage
                 CalendarPickerLevel.Months => "months",
                 _ => "years",
             });
-            json.WriteString("zone", title >= 0 ? "title" : cell >= 0 ? "cell" : "today");
-            json.WriteNumber("index", Math.Max(0, Math.Max(title, cell)));
-            json.WriteString("decade", PickerDecade.Text);
-            json.WriteString("today", PickerToday.Content as string);
+            json.WriteString("zone", _pickerZone switch { PickerZone.Title => "title", PickerZone.Cell => "cell", _ => "today" });
+            json.WriteNumber("index", _pickerZone == PickerZone.Today ? 0 : _pickerIndex);
+            json.WriteString("decade", PickerDecade());
+            json.WriteString("today", CalendarLocale.Today(UiCulture));
             json.WriteStartArray("titles");
-            foreach (var heading in _pickerTitles) json.WriteStringValue(heading.Content as string);
+            foreach (var heading in _pickerTitles) json.WriteStringValue(TitleLabel(heading));
             json.WriteEndArray();
             json.WriteStartArray("weekdays");
-            foreach (var day in PickerWeekdays.Children.OfType<TextBlock>()) json.WriteStringValue(day.Text);
+            if (_pickerLevel == CalendarPickerLevel.Days)
+                foreach (var day in _pickerCells.Take(CalendarDayViewState.StripCount))
+                    json.WriteStringValue(CalendarLocale.Weekday(day.Date, UiCulture));
             json.WriteEndArray();
             json.WriteStartArray("cells");
             for (int i = 0; i < _pickerCells.Count; i++)
             {
                 var day = _pickerCells[i];
                 json.WriteStartObject();
-                json.WriteString("label", _pickerButtons[i].Content as string);
-                json.WriteNumber("opacity", _pickerButtons[i].Opacity);
+                json.WriteString("label", CellLabel(day));
+                json.WriteNumber("opacity", day.Dim ? CalendarDayViewState.DimOpacity : 1);
                 json.WriteBoolean("today", day.Today);
                 json.WriteBoolean("origin", CalendarDayViewState.IsPickerOrigin(day.Date, _pickerOrigin, _pickerLevel));
                 json.WriteBoolean("release", _pickerLevel == CalendarPickerLevel.Days && !day.Dim && PickerHasRelease(day.Date));
                 json.WriteEndObject();
             }
             json.WriteEndArray();
-            var ink = ((SolidColorBrush)ReleaseInk()).Color;
+            var ink = ReleaseInk();
             json.WriteNumber("release_ink", (uint)ink.A << 24 | (uint)ink.R << 16 | (uint)ink.G << 8 | ink.B);
             json.WriteNumber("pad", Tokens.GapSmall);
             json.WriteNumber("tab", Tokens.TabHeight);
@@ -90,11 +77,12 @@ public sealed partial class CalendarPage
         var container = _rustPickerContainer ??= Window.Current.Compositor.CreateContainerVisual();
         if (!rust.SetCalendarPicker(container, (float)width, (float)height, PixelScale, stream.ToArray()))
         {
-            CloseRustPicker();
+            // Nothing would show the picker: close it and give focus back to the month button.
+            Log.Info("Calendar: the Rust month picker did not open");
+            ClosePicker(restore: true);
             return;
         }
         ElementCompositionPreview.SetElementChildVisual(PickerOverlay, container);
-        PickerPanel.Opacity = PickerScrim.Opacity = 0;
     }
 
     private void CloseRustPicker()
@@ -104,6 +92,5 @@ public sealed partial class CalendarPage
         ElementCompositionPreview.SetElementChildVisual(PickerOverlay, null);
         container.Dispose();
         _rustPickerContainer = null;
-        PickerPanel.Opacity = PickerScrim.Opacity = 1;
     }
 }

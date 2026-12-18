@@ -78,7 +78,9 @@ pub struct Content {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    Chosen(At),
+    /// The month button or the filter was chosen, with its rect at rest (epx from the page's top left; zeros when it
+    /// isn't drawn), for what opens from it.
+    Chosen(At, [f32; 4]),
     Step(i32),
     Enter,
     /// Focus moved: where, the focused card (or -1), its name.
@@ -298,7 +300,7 @@ impl CalendarView {
                 self.draw(0, 0)?;
                 self.tell();
             }
-            Move::Chosen(at) => self.send(Event::Chosen(at)),
+            Move::Chosen(at) => self.send(Event::Chosen(at, self.button_rect(at))),
             Move::Step(days) => self.send(Event::Step(days)),
             Move::Enter => self.send(Event::Enter),
             _ => {}
@@ -678,6 +680,22 @@ impl CalendarView {
         }
         self._drawn = drawn;
         Ok(())
+    }
+
+    /// The month button's or the filter's rect at rest, in view epx from the page's top left; zeros when not drawn.
+    fn button_rect(&self, at: At) -> [f32; 4] {
+        let id = match at {
+            At::Month => "month",
+            At::Filter => "filter",
+            _ => return [0.0; 4],
+        };
+        let scale = scale_for(self.window, &XBOX);
+        self.marks
+            .iter()
+            .find(|(mark_id, _, _, _)| mark_id == id)
+            .map_or([0.0; 4], |(_, _, _, px)| {
+                [px[0] / scale, px[1] / scale, px[2] / scale, px[3] / scale]
+            })
     }
 
     /// The focused release card's art rect at rest, in view epx from the page's top left; `None` when no card has focus.

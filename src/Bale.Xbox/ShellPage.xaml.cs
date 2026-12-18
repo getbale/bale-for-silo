@@ -299,17 +299,10 @@ public sealed partial class ShellPage : Page, IBackHandler, IRestoresFocus, ILea
         }
 
         if (ContentFrame.Content is IBackHandler content && content.OnBack()) return true;
-        if (ContentFrame.Content is RequestsPage { UsesRustLanding: true })
+        if (ContentFrame.Content is RequestsPage)
         {
             Select(HomeTab);
             FocusHomeTab();
-            return true;
-        }
-        if (ContentFrame.Content is RequestsPage)
-        {
-            // TvMainShell.kt delegates secondary-route Back to navigation, even from content.
-            if (ContentFrame.CanGoBack) ContentFrame.GoBack();
-            else if (_rootTabs.Count > 0) Select(HomeTab);
             return true;
         }
         // BK-1 on the Rust landing: another landing goes Home, Home's own Back asks to leave (App's dialog).

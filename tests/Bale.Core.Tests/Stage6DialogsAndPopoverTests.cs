@@ -66,7 +66,7 @@ public sealed class Stage6DialogsAndPopoverTests
     }
 
     [Fact]
-    public void DetailAndPersonUseTheSharedReaderWhileRequestSynopsisStaysStatic()
+    public void DetailAndPersonUseTheSharedReader()
     {
         var detail = LoadXaml("DetailPage.xaml");
         Assert.DoesNotContain(detail.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "SynopsisButton" or "SynopsisPanel" or "FullSynopsis");
@@ -77,11 +77,6 @@ public sealed class Stage6DialogsAndPopoverTests
         var detailSynopsis = Named(titleBlock, "Synopsis");
         Assert.Equal("TextBlock", detailSynopsis.Name.LocalName);
         Assert.Equal("3", detailSynopsis.Attribute("MaxLines")?.Value);
-
-        var requestDetail = LoadXaml("RequestDetailPage.xaml");
-        Assert.DoesNotContain(requestDetail.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "SynopsisButton" or "DialogLayer" or "FullSynopsis");
-        var requestSynopsis = Named(requestDetail, "Synopsis");
-        Assert.Equal("TextBlock", requestSynopsis.Name.LocalName);
     }
 
     [Fact]

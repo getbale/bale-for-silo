@@ -36,7 +36,6 @@ public class DetailSeriesLayoutTests
         Assert.Contains("PlayEpisodeAsync(episode); }, () => ScrollTo(0));", code);
         Assert.Contains("if (enter is null) AnchorSection(section);", Source("DetailPage.Memory.cs"));
         Assert.Contains("ScrollTo(DetailFocusScroll.Target(", code);
-        Assert.Contains("DetailFocusScroll.Target(top, RecommendationsSection.ActualHeight", Source("RequestDetailPage.xaml.cs"));
     }
 
     [Fact]

@@ -3,55 +3,19 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controls="using:Bale.Xbox.Controls"
       Background="{StaticResource SkylinePageBackground}">
+  <!-- The provisional day-view Calendar (UI spec B.2.6). Rust (native/bale-ui) draws the header, the day strip and the
+       selected day in Host and moves its own focus; Host speaks for it. The month picker is drawn by Rust over the shell
+       in PickerOverlay, PickerHost holds its focus and speaks for it; the filter menu is the shared menu. A failed open
+       shows the error state over Root (RustPageFailure). -->
   <Grid x:Name="Root">
-    <Grid x:Name="DayContent">
-      <GridView x:Name="Releases" Style="{StaticResource SkylineMediaGridStyle}" ItemClick="OnReleaseClick" />
-      <Grid x:Name="StateArea" Visibility="Collapsed">
-        <Canvas x:Name="LoadingTiles" IsHitTestVisible="False" />
-        <StackPanel x:Name="EmptyDay" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-          <Border x:Name="EmptyIcon" HorizontalAlignment="Center" />
-          <TextBlock x:Name="EmptyLabel" TextAlignment="Center" />
-        </StackPanel>
-        <StackPanel x:Name="LoadError" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <TextBlock x:Name="ErrorLabel" TextAlignment="Center" />
-          <Button x:Name="RetryButton" HorizontalAlignment="Center" Click="OnRetry" />
-        </StackPanel>
-      </Grid>
-      <Grid x:Name="StripViewport" HorizontalAlignment="Center" VerticalAlignment="Top">
-        <StackPanel x:Name="DayStrip" Orientation="Horizontal" />
-      </Grid>
-      <Grid x:Name="HeaderLine" VerticalAlignment="Top">
-        <Button x:Name="MonthButton" HorizontalAlignment="Left" Click="OnMonthClick" />
-        <Button x:Name="FilterButton" HorizontalAlignment="Right" Click="OnFilterClick" />
-      </Grid>
-    </Grid>
-    <Button x:Name="PillTemplateSource" Template="{StaticResource SkylineLayoutV2PillTemplate}" Visibility="Collapsed" />
+    <controls:RustGridHost x:Name="Host" Visibility="Collapsed"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+        IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
     <Grid x:Name="CalendarOverlays">
       <Grid x:Name="PickerOverlay" Visibility="Collapsed">
-        <Border x:Name="PickerScrim" Tapped="OnPickerScrimTapped" />
-        <Grid x:Name="PickerPanel" HorizontalAlignment="Left" VerticalAlignment="Top">
-          <Grid x:Name="PickerShadow" IsHitTestVisible="False">
-            <Rectangle x:Name="PickerShadowMask" Fill="White" />
-          </Grid>
-          <Border x:Name="PickerSurface">
-            <StackPanel x:Name="PickerContents">
-              <Grid x:Name="PickerHead">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Button x:Name="PickerMonthButton" HorizontalAlignment="Stretch" Click="OnPickerMonthClick" />
-                <Button x:Name="PickerYearButton" HorizontalAlignment="Stretch" Click="OnPickerYearClick" />
-                <Rectangle x:Name="PickerDivider" Grid.ColumnSpan="2" Fill="White" IsHitTestVisible="False"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                <TextBlock x:Name="PickerDecade" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Grid>
-              <StackPanel x:Name="PickerWeekdays" Orientation="Horizontal" />
-              <Grid x:Name="PickerGrid" />
-              <Button x:Name="PickerToday" HorizontalAlignment="Stretch" Click="OnPickerTodayClick" />
-            </StackPanel>
-          </Border>
-        </Grid>
+        <Border x:Name="PickerScrim" Background="Transparent" Tapped="OnPickerScrimTapped" />
+        <controls:RustGridHost x:Name="PickerHost" Width="1" Height="1" HorizontalAlignment="Left" VerticalAlignment="Top"
+            IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
       </Grid>
       <controls:OverlayMenuPanel x:Name="FilterMenu" />
     </Grid>

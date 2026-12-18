@@ -80,16 +80,16 @@ internal sealed partial class DebugServer
         return (status, "rust-player: " + (RustPlayerSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
     }
 
-    private const string RustCalendarUsage = "usage: GET /rust-calendar or POST /rust-calendar?mode={on|off}\n";
+    private const string RustCalendarUsage = "usage: GET /rust-calendar\n";
 
     private static async Task<(string Status, string Body)> RustCalendarStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-calendar: " + (RustCalendarSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-calendar: the Calendar and its month picker are drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
-    private const string RustRequestsUsage = "usage: GET /rust-requests or POST /rust-requests?mode={on|off}\n";
+    private const string RustRequestsUsage = "usage: GET /rust-requests\n";
 
     private static async Task<(string Status, string Body)> RustRequestsStatsAsync()
     {
@@ -97,7 +97,7 @@ internal sealed partial class DebugServer
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         // Request Detail (RequestDetailPage.RustV2): its state, action row, focus and what is in flight.
         var detail = await OnUiAsync(() => RequestDetailPage.RustStats() is { } line ? "Request detail: " + line + "\n" : string.Empty);
-        return (status, "rust-requests: " + (RustRequestsSwitch.Enabled ? "on" : "off") + "\n" + failure + detail + body);
+        return (status, "rust-requests: Requests and Request detail are drawn by native/bale-ui (no switch)\n" + failure + detail + body);
     }
 
     private const string RustDialogsUsage = "usage: GET /rust-dialogs or POST /rust-dialogs?mode={on|off}\n";
@@ -139,13 +139,13 @@ internal sealed partial class DebugServer
             + "drawing: " + Line(() => RustBar.Current is { IsOpen: true } ? RustBar.ShellMemory() : "bar closed") + "\n";
     }
 
-    private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections or POST /rust-home-sections?mode={on|off}\n";
+    private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections\n";
 
     private static async Task<(string Status, string Body)> RustHomeSectionsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-home-sections: " + (RustHomeSectionsSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-home-sections: Customize Home is drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
     private const string RustSignInUsage = "usage: GET /rust-signin\n";
