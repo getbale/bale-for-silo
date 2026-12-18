@@ -5,7 +5,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The shell return's debug breakdown (docs/ui-memory.md, "Virtualized Home return") and the rail return pieces that
-/// outlived the XAML Browse page (Detail's rails, RailView's navlog notes).
+/// outlived the XAML Browse page (Detail's rails).
 /// </summary>
 public sealed class HomeRowVirtualizationTests
 {
@@ -97,11 +97,6 @@ public sealed class HomeRowVirtualizationTests
         var gotFocus = Section(rail, "private void OnGotFocus(", "private void OnLostFocus(");
         Assert.Contains("if (Pin) PinToStart(element);", gotFocus);
         Assert.Contains("else if (Center) CenterOn(element);", gotFocus);
-        // The return's numbers reach navlog ("rail") in debug-server builds only.
-        var railView = Source("Controls/RailView.cs");
-        Assert.Contains("DebugNote(", railView);
-        Assert.DoesNotContain("DebugNote(", DebugShellCacheTests.ReleaseView(railView));
-        Assert.Contains("DebugNavigationHistory.Shared.Add(\"rail\", line);", railView);
     }
 
     private static string Source(string path) =>

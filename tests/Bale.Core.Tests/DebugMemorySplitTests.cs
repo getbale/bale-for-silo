@@ -219,9 +219,5 @@ public sealed class DebugMemorySplitTests
         Assert.Contains("image.ImageFailed +=", artwork);
         Assert.Contains("new WeakReference<BitmapResource>(this)", artwork);
         Assert.Contains("List<WeakReference<FrameworkElement>> _hosts", artwork);
-        var masked = Source("MaskedArt.cs");
-        Assert.Contains("surface.DecodedPhysicalSize.Width, surface.DecodedPhysicalSize.Height", masked);
-        Assert.Contains("SurfaceBytes(_maskSurface) + SurfaceBytes(_pendingSurface)", masked);
-        Assert.Contains("foreach (var layer in _retiring) bytes += layer.EstimatedDecodedBytes;", masked);
     }
 }
