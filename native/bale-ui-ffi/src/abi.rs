@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 51;
+const ABI_VERSION: u32 = 52;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
