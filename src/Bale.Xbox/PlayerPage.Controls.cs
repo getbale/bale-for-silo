@@ -33,6 +33,11 @@ public sealed partial class PlayerPage
         try
         {
             if (!_active || _leaving) return false;
+            if (ErrorVisible && key is VirtualKey.GamepadA or VirtualKey.Enter or VirtualKey.Space)
+            {
+                if (keyDown && firstDown) OnRetryClick(this, new RoutedEventArgs());
+                return true;
+            }
             // Any key keeps visible controls up; with them (or the error panel) up the D-pad and A
             // belong to focus navigation.
             if (keyDown) _controls.Input(Environment.TickCount64);
@@ -42,7 +47,7 @@ public sealed partial class PlayerPage
             // Releasing a held skip key ends its scan (a scan commits as one seek).
             if (!keyDown && _holdKey == key) EndHold(commit: true);
             var action = PlaybackRemoteKeys.Action((int)key, keyDown, firstDown,
-                cleanPlayback: ErrorPanel.Visibility != Visibility.Visible && !_controls.Visible && !UpNextVisible && !OptionsOpen
+                cleanPlayback: !ErrorVisible && !_controls.Visible && !UpNextVisible && !OptionsOpen
                     && !BufferingPillVisible,
                 modifier: ModifierHeld());
             // Start screen: no controls, transport or Options before the first frame; only leaving acts.

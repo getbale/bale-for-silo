@@ -110,7 +110,7 @@ public sealed partial class PlayerPage
     {
         var fileId = attempt.Plan?.Source?.MediaFileId ?? attempt.Start?.FileId;
         var presented = attempt.Media is { Opened: true, Started: true, FailureQueued: false, Player: not null }
-            && ErrorPanel.Visibility != Visibility.Visible;
+            && !ErrorVisible;
         var state = presented ? attempt.Media!.Player!.PlaybackSession.PlaybackState : MediaPlaybackState.None;
         // The viewer's pause (or the end) freezes the intro timer at once; a seek, a reload or a rebuffer only after its
         // grace window, and none of them starts an offer.
@@ -176,7 +176,7 @@ public sealed partial class PlayerPage
     {
         // TvPlayerOverlays composes no pill under the HUD (Options here) or Up Next, so one coming back is a new pill that
         // takes focus again.
-        if (_skipMarkers.Pill is not { } pill || OptionsOpen || UpNextVisible || ErrorPanel.Visibility == Visibility.Visible)
+        if (_skipMarkers.Pill is not { } pill || OptionsOpen || UpNextVisible || ErrorVisible)
         {
             HideSkipPill();
             return;
@@ -222,7 +222,7 @@ public sealed partial class PlayerPage
     /// </summary>
     private void RefocusAfterSkipPill()
     {
-        if (OptionsOpen || TrackMenuOpen || UpNextVisible || ErrorPanel.Visibility == Visibility.Visible) return;
+        if (OptionsOpen || TrackMenuOpen || UpNextVisible || ErrorVisible) return;
         if (_controls.Visible) FocusControl("bar");
         else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);
     }

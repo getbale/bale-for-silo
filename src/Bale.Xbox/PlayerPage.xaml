@@ -2,7 +2,6 @@
     x:Class="Bale.Xbox.PlayerPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Bale.Xbox.Controls"
     Background="Black"
     NavigationCacheMode="Disabled"
     IsTabStop="True"
@@ -14,30 +13,5 @@
     <!-- Bale draws subtitles itself (Services/SubtitleOverlay.cs): above the video, below every player panel.
          Empty and deviceless until a track loads. -->
     <SwapChainPanel x:Name="SubtitleLayer" IsHitTestVisible="False" />
-    <!-- Only DEBUG_SERVER code makes this visible. Read-only: it must never take player focus. -->
-    <Border x:Name="StatsPanel" Style="{StaticResource SkylinePlayerStatsPanelStyle}"
-            Visibility="Collapsed" IsHitTestVisible="False">
-      <!-- Long values wrap; the right stick (keyboard U/N) scrolls when the pane is taller than the screen. -->
-      <ScrollViewer x:Name="StatsScroller" IsTabStop="False" VerticalScrollBarVisibility="Hidden"
-                    HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-      <Grid ColumnSpacing="{StaticResource SkylinePlayerStatsColumnGap}">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <StackPanel x:Name="StatsLeftRows" />
-        <StackPanel x:Name="StatsRightRows" Grid.Column="1" />
-        <!-- Copy these XAML-assigned Styles, not resource dictionary entries: Native AOT safe. -->
-        <Grid x:Name="StatsRowStyleSource" Style="{StaticResource SkylinePlayerStatsRowStyle}" Visibility="Collapsed">
-          <TextBlock x:Name="StatsLabelStyleSource" Style="{StaticResource SkylinePlayerStatsLabelStyle}" />
-          <TextBlock x:Name="StatsValueStyleSource" Style="{StaticResource SkylinePlayerStatsValueStyle}" />
-        </Grid>
-      </Grid>
-      </ScrollViewer>
-    </Border>
-    <Grid x:Name="ErrorPanel" Visibility="Collapsed">
-      <TextBlock x:Name="ErrorText" Style="{StaticResource SkylineHomeStateTitleStyle}" />
-      <Button x:Name="RetryButton" Content="Retry" Style="{StaticResource SkylineHomeStateActionStyle}" Click="OnRetryClick" />
-    </Grid>
   </Grid>
 </Page>

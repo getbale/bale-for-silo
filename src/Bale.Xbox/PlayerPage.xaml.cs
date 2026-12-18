@@ -148,18 +148,18 @@ public sealed partial class PlayerPage : Page, IBackHandler
     }
 
     private RustSurface? _rustError;
+    private string _errorText = "";
+    private bool ErrorVisible => _rustError is not null;
 
 #if DEBUG_SERVER
-    internal string DebugRustError => RustSurface.DebugLine("error", _rustError, ErrorText.Text);
+    internal string DebugRustError => RustSurface.DebugLine("error", _rustError, _errorText);
 #endif
 
     public PlayerPage()
     {
         InitializeComponent();
-        LayoutV2.CentreError(ErrorPanel, ErrorText, RetryButton);
         SizeChanged += (_, _) => UpdateRustOverlay();
 #if DEBUG_SERVER
-        StatsPanel.Visibility = Visibility.Visible;
         ResetStats();
 #endif
         InitializeSubtitleLayer();
@@ -183,7 +183,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         {
             if (!_active || _leaving || _suspended) return;
             // With no transport controls, the page itself owns Back until Retry becomes visible.
-            FocusRetry.Until(this, () => !_active || ErrorPanel.Visibility == Visibility.Visible || Focus(FocusState.Programmatic));
+            FocusRetry.Until(this, () => !_active || ErrorVisible || Focus(FocusState.Programmatic));
             _timer.Start();
             await StartAttemptAsync();
         }
@@ -230,11 +230,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
             if (!await PlaybackMemoryRelease.Shared.WaitAsync(PlaybackMemoryRelease.StartWaitLimit))
                 Log.Info("player: previous playback memory release still running");
             if (!_active || _leaving || _suspended) return;
-            if (_rustError?.Drawing == true && RetryButton.FocusState != FocusState.Unfocused)
-                Focus(FocusState.Programmatic);
             _rustError?.Dispose();
-            ErrorPanel.Visibility = Visibility.Collapsed;
-            ErrorText.Text = string.Empty;
+            _rustError = null;
+            _errorText = string.Empty;
+            Windows.UI.Xaml.Automation.AutomationProperties.SetName(this, string.Empty);
             _delivery = null;
             _duration = null;
             _sourcePosition = 0;
@@ -721,7 +720,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     private async Task ShowErrorAsync(string message)
     {
         _state = "error";
-        ErrorText.Text = message;
+        _errorText = message;
         SetLoading(false);
         await StopAttemptAsync();
         SetDisplayActive(false);
@@ -732,11 +731,11 @@ public sealed partial class PlayerPage : Page, IBackHandler
             UpdateSpinner();
         }
         if (!_active || _leaving || _suspended) return;
-        ErrorPanel.Visibility = Visibility.Visible;
-        if (RustPlayerSwitch.Enabled)
-            (_rustError ??= new RustSurface(ErrorPanel, error: (ErrorText, RetryButton))).Show();
-        FocusRetry.Until(ErrorPanel, () => !_active || ErrorPanel.Visibility != Visibility.Visible
-            || RetryButton.Focus(FocusState.Programmatic));
+        // The independent Rust error surface remains available when player controls cannot open.
+        _rustError = new RustSurface(SubtitleLayer, playerError: message);
+        _rustError.Show();
+        Windows.UI.Xaml.Automation.AutomationProperties.SetName(this, message + " Retry");
+        Focus(FocusState.Programmatic);
     }
 
     private void SetLoading(bool loading)
@@ -872,6 +871,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         if (_shutdown is not null) return _shutdown;
         _active = false;
+        _rustError?.Dispose();
         CloseRustPlayer();
         ClearStartScreen();
         if (_speedMediaActive)
@@ -1000,7 +1000,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         + $" duration={(_duration is { } duration ? duration.ToString("0.###", CultureInfo.InvariantCulture) : "unknown")}s"
         + $" spinner={(_spinner.Visible ? "visible" : "hidden")}");
 
-    internal string DebugError => ErrorText.Text;
+    internal string DebugError => _errorText;
 
     internal MediaPlayer? DebugMediaPlayer => _attempt?.Media?.NativePlayer;
 

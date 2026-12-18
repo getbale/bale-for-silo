@@ -136,7 +136,7 @@ public sealed partial class PlayerPage
             if (_bufferingController is not { } controller) return;
             // Options, a track menu, Up Next or the error screen covers the pill (TvPlayerScreen.kt hudOpen || showNextUp), and
             // the intro, recap and credits skip pills outrank it (bufferingPillBlocked).
-            controller.SetCompetingPillVisible(OptionsOpen || TrackMenuOpen || UpNextVisible || ErrorPanel.Visibility == Visibility.Visible
+            controller.SetCompetingPillVisible(OptionsOpen || TrackMenuOpen || UpNextVisible || ErrorVisible
                 || SkipPillVisible);
             if (_active && !_leaving && !_suspended && _attempt is { } attempt) UpdateBufferingSignals(attempt);
             _bufferingClock.Fire();
@@ -407,7 +407,7 @@ public sealed partial class PlayerPage
     private void UpdateBufferingNotice()
     {
         if (_bufferingNotice is not { } notice || !_active || _leaving || VersionToastShowing
-            || ErrorPanel.Visibility == Visibility.Visible || OptionsOpen || UpNextVisible) return;
+            || ErrorVisible || OptionsOpen || UpNextVisible) return;
         _bufferingNotice = null;
         Toasts.Show(notice == BufferingQualityNotice.Lowered
             ? BufferingQualityController.LoweredNotice : BufferingQualityController.CantLowerNotice);

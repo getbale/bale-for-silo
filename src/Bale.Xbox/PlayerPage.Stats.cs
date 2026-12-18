@@ -1,5 +1,7 @@
 #if DEBUG_SERVER
 using System.Diagnostics;
+using Windows.Foundation;
+using static Bale.Xbox.Services.RustOverlayPieces;
 using System.Globalization;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
@@ -15,10 +17,11 @@ public sealed partial class PlayerPage
 {
     private IReadOnlyList<(string Label, string Value)> _statsRows = [];
     private IReadOnlyList<(string Label, string Value)> _renderedStatsRows = [];
-    private RustSurface? _rustStatsPane;
+    private double _statsOffset, _statsLimit;
+    private List<Piece>? _statsPieces;
 
-    internal string DebugRustStatsPane => RustSurface.DebugLine("stats_pane", _rustStatsPane,
-        FormattableString.Invariant($"{_renderedStatsRows.Count} rows, scroll offset {StatsScroller.VerticalOffset:0}"));
+    internal string DebugRustStatsPane => RustSurface.DebugLine("stats_pane", DebugStatsVisible && _rustOverlayShown,
+        FormattableString.Invariant($"{_renderedStatsRows.Count} rows, scroll offset {_statsOffset:0}"));
 
     internal IReadOnlyList<(string Label, string Value)> DebugStatsRows
     {
@@ -29,7 +32,7 @@ public sealed partial class PlayerPage
             return _statsRows;
         }
     }
-    internal bool DebugStatsVisible => StatsPanel.Visibility == Visibility.Visible;
+    internal bool DebugStatsVisible { get; private set; } = true;
     internal string DebugHdrOutput => DebugHdrPlayback.Output(_attempt?.PretendHdr == true, _attempt?.Plan,
         _attempt is { Media: { } media } attempt && attempt.FfmpegTuning.RequiresToneMapGuard(media.Route));
     internal string DebugLateFrameTrace => _attempt?.Media?.FrameDelivery?.DescribeLateFrameTrace()
@@ -45,13 +48,11 @@ public sealed partial class PlayerPage
     {
         try
         {
-            StatsPanel.Visibility = DebugStatsVisible ? Visibility.Collapsed : Visibility.Visible;
-            if (DebugStatsVisible)
-            {
-                RenderStatsRows();
-                StatsScroller.ChangeView(null, 0, null, disableAnimation: true);
-            }
-            else _rustStatsPane?.Dispose();
+            if (!DebugStatsVisible && !EnsureRustPlayer()) return;
+            DebugStatsVisible = !DebugStatsVisible;
+            _statsOffset = 0;
+            _statsPieces = null;
+            RenderStatsRows();
         }
         catch (Exception ex) { LogFailure("stats toggle", ex); }
     }
@@ -224,38 +225,58 @@ public sealed partial class PlayerPage
             _ => null,
         };
         if (step is not { } delta) return false;
-        var target = Math.Clamp(StatsScroller.VerticalOffset + delta, 0, StatsScroller.ScrollableHeight);
-        StatsScroller.ChangeView(null, target, null);
+        _statsOffset = Math.Clamp(_statsOffset + delta, 0, _statsLimit);
+        _statsPieces = null;
+        RenderStatsRows();
         return true;
     }
 
     private void RenderStatsRows()
     {
-        if (RustPlayerSwitch.Enabled)
-            (_rustStatsPane ??= new RustSurface(StatsPanel) { Viewport = StatsScroller }).Show();
-        else
-            _rustStatsPane?.Dispose();
+        _renderedStatsRows = _statsRows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray();
+        _statsPieces = null;
+        UpdateRustOverlay();
+    }
 
-        // Filter only the rendered copy; DebugStatsRows/where retain the complete snapshot.
-        var rows = _statsRows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray();
-        if (_renderedStatsRows.SequenceEqual(rows)) return;
-        _renderedStatsRows = rows;
-        StatsLeftRows.Children.Clear();
-        StatsRightRows.Children.Clear();
-        // TvPlayerHud.kt HudStatsPane: fill top-to-bottom, then across, with the extra row on the left.
-        var split = (rows.Length + 1) / 2;
-        for (var i = 0; i < rows.Length; i++)
+    private List<Piece>? StatsPieces(RustUi rust)
+    {
+        if (!DebugStatsVisible) return null;
+        if (_statsPieces is not null) return _statsPieces;
+        const double column = (760 - 26 - 26) / 2.0;
+        var split = (_renderedStatsRows.Count + 1) / 2;
+        var rows = new List<TextP>();
+        double y = 0, height = 0;
+        for (int i = 0; i < _renderedStatsRows.Count; i++)
         {
-            var (label, value) = rows[i];
-            var row = new Grid { Style = StatsRowStyleSource.Style };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.Children.Add(new TextBlock { Text = label, Style = StatsLabelStyleSource.Style });
-            var text = new TextBlock { Text = value, Style = StatsValueStyleSource.Style };
-            Grid.SetColumn(text, 1);
-            row.Children.Add(text);
-            (i < split ? StatsLeftRows : StatsRightRows).Children.Add(row);
+            if (i == split) y = 0;
+            double x = 71 + (i < split ? 0 : column + 26);
+            var (label, value) = _renderedStatsRows[i];
+            double labelWidth = Math.Min(column - 33, rust.MeasurePlayer(label, 12.9, 500));
+            double width = column - 32 - labelWidth;
+            double h = rust.MeasurePlayer(value, 12.04, 500, width, 15.48);
+            double row = Math.Max(34, h + 8);
+            rows.Add(Label(new Rect(x, y + (row - 17.2) / 2, labelWidth, 17.2), label, 500, 12.9, 0xFFEDEDED, line: 17.2));
+            if (value.Length > 0)
+                rows.Add(Label(new Rect(x + labelWidth + 12, y + (row - h) / 2, width, h), value,
+                    500, 12.04, 0x99EDEDED, right: true, lines: 512, line: 15.48));
+            y += row;
+            height = Math.Max(height, y);
         }
+        double viewport = Math.Min(254, height);
+        _statsLimit = height - viewport;
+        _statsOffset = Math.Min(_statsOffset, _statsLimit);
+        var pieces = new List<Piece>
+        {
+            new BoxP(new Rect(48, 26, 760, viewport + 26), 10, 0xF4131417, 0x1AFFFFFF, 1),
+            new ClipP(new Rect(61, 39, 734, viewport)),
+        };
+        foreach (var row in rows)
+        {
+            var rect = row.Rect;
+            rect.Y += 39 - _statsOffset;
+            if (rect.Bottom > 39 && rect.Top < 39 + viewport) pieces.Add(row with { Rect = rect });
+        }
+        return _statsPieces = pieces;
     }
 }
 #endif

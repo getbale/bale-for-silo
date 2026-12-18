@@ -76,7 +76,11 @@ public sealed partial class PlayerPage
     /// <summary>OnTick's last step, and a focus change on a pill or the card: the overlay as XAML has it now.</summary>
     private void UpdateRustOverlay()
     {
-        var wanted = RustPlayerSwitch.Enabled && _active && !_leaving && (SkipPillVisible || BufferingPillVisible || UpNextVisible || _feedback is not null || _buffering || _startVisible);
+        bool stats = false;
+#if DEBUG_SERVER
+        stats = DebugStatsVisible && _renderedStatsRows.Count > 0;
+#endif
+        var wanted = RustPlayerSwitch.Enabled && _active && !_leaving && (stats || SkipPillVisible || BufferingPillVisible || UpNextVisible || _feedback is not null || _buffering || _startVisible);
         if (!wanted)
         {
             if (_rustOverlayShown) HideRustOverlay();
@@ -94,6 +98,9 @@ public sealed partial class PlayerPage
             FeedbackPieces(host.ActualWidth, host.ActualHeight),
             BufferingPieces(host.ActualWidth, host.ActualHeight),
             StartPieces(0), StartPieces(1), StartPieces(2),
+#if DEBUG_SERVER
+            stats ? StatsPieces(rust) : null,
+#endif
         };
         if (!SkipPillVisible) _skipFill = null;
         if (!BufferingPillVisible) _bufferingFill = null;
@@ -114,7 +121,7 @@ public sealed partial class PlayerPage
         _rustOverlayShown = false;
         _skipFill = null;
         _bufferingFill = null;
-        if (_rustControls is { IsOpen: true } rust && _rustOverlaySent is not null) rust.PlayerOverlay("""{"parts":[[],[],[],[],[],[],[],[]]}""");
+        if (_rustControls is { IsOpen: true } rust && _rustOverlaySent is not null) rust.PlayerOverlay("""{"parts":[[],[],[],[],[],[],[],[],[]]}""");
         _rustOverlaySent = null;
         if (_rustControlsHost is { } host && !_controls.Visible && !OptionsOpen) host.Visibility = Visibility.Collapsed;
     }
