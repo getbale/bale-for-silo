@@ -8,45 +8,60 @@ using Windows.Foundation;
 using Windows.Graphics.Display;
 using Windows.UI.Composition;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation.Peers;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
 using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
 /// <summary>
-/// Under the debug switch `rust-home-sections` (RustHomeSectionsSwitch), native/bale-ui draws Customize Home (title,
-/// pills, row cards, hidden heading, message and hint) in a host over the page and moves the focus in Rest and
-/// Grabbed. The XAML page stays laid out, invisible, and keeps the editor, the modes and the saving: Select, Right
-/// (row options), Up/Down while grabbed and the pills come back as events and run the XAML handlers; the option
-/// panels use the shared menu over the host.
+/// native/bale-ui draws Customize Home (title, pills, row cards, hidden heading, message and hint) in Host and moves the
+/// focus in Rest and Grabbed. Select, Right (row options), Up/Down while grabbed and the pills come back as events; the
+/// option panels use the shared menu over Host. A failed open shows the error state (RustPageFailure, behavior-spec
+/// ST-6).
 /// </summary>
 public sealed partial class HomeSectionsPage
 {
-    private RustGridHost? _rustHost;
+    private RustPageFailure _failure = null!;
     private OverlayMenuPanel? _rustPanel;
     private ContainerVisual? _rustContainer;
     private RustUi? _rust;
     private bool _rustWaitingForSize;
-    private bool _rustRedirectsHooked;
+    private bool _rustEventsAttached;
     private readonly Dictionary<string, Uri> _rustPictures = [];
     private CancellationTokenSource? _rustLife;
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
-    private bool RustFocused => _rust is not null && _rustHost is { FocusState: not FocusState.Unfocused };
+    private bool RustFocused => _rust is not null && Host.FocusState != FocusState.Unfocused;
 
-    private Button[] Pills => [_addPill, _optionsPill, _donePill];
+    private void InitRust()
+    {
+        _failure = new RustPageFailure(Root, Host, () =>
+        {
+            SyncRust();
+            RestoreFocus();
+        });
+        Host.Title = "Customize Home";
+        Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
+        Host.KeyDown += OnRustKey;
+        Host.KeyUp += (_, e) =>
+        {
+            if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
+        };
+        Host.GotFocus += (_, _) => _rust?.SetFocused(true);
+        Host.LostFocus += (_, _) => _rust?.SetFocused(false);
+    }
 
     private void SyncRust()
     {
         if (_rust is { IsOpen: false }) CloseRust();
-        if (!RustHomeSectionsSwitch.Enabled || !_active)
+        if (!_active)
         {
             CloseRust();
+            _failure.Hide();
             return;
         }
+        if (_failure.IsShown) return;
         if (_rust is null && (Root.ActualWidth < 1 || Root.ActualHeight < 1))
         {
             if (!_rustWaitingForSize)
@@ -58,69 +73,36 @@ public sealed partial class HomeSectionsPage
         }
         if (_rust is null)
         {
-            if (_rustHost is null)
-            {
-                _rustHost = new RustGridHost
-                {
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    IsTabStop = true,
-                    UseSystemFocusVisuals = false,
-                    XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Disabled,
-                    Title = "Customize Home",
-                };
-                _rustHost.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
-                _rustHost.KeyDown += OnRustKey;
-                _rustHost.KeyUp += (_, e) =>
-                {
-                    if (_rust?.Key(e.OriginalKey, down: false, repeat: false) == RustUi.KeyReply.Handled) e.Handled = true;
-                };
-                _rustHost.GotFocus += (_, _) => _rust?.SetFocused(true);
-                _rustHost.LostFocus += (_, _) => _rust?.SetFocused(false);
-                // Over the XAML page, under the panel overlay and the reset prompt.
-                Root.Children.Insert(Root.Children.IndexOf(Overlay), _rustHost);
-            }
-            if (!_rustRedirectsHooked)
-            {
-                _rustRedirectsHooked = true;
-                foreach (var pill in Pills)
-                {
-                    pill.GettingFocus += KeepOutsideFocus;
-                    pill.GotFocus += (_, _) => { if (_rust is not null) FocusRustPill(pill); };
-                }
-                _list.GettingFocus += KeepOutsideFocus;
-                _list.GotFocus += (_, e) =>
-                {
-                    if (_rust is null) return;
-                    var card = _cards.Values.FirstOrDefault(card => ReferenceEquals(card.Button, e.OriginalSource));
-                    if (card is not null) FocusRustCard(card);
-                    else FocusRustHost();
-                };
-            }
-            _rustHost.Visibility = Visibility.Visible;
+            Host.Visibility = Visibility.Visible;
             var compositor = Window.Current.Compositor;
             _rustContainer = compositor.CreateContainerVisual();
-            _rust = RustUi.OpenSections(compositor, _rustContainer, (float)Root.ActualWidth, (float)Root.ActualHeight,
-                PixelScale, OnRustEvent);
+            var container = _rustContainer;
+            _rust = RustPageFailure.Open(() => RustUi.OpenSections(compositor, container, (float)Root.ActualWidth,
+                (float)Root.ActualHeight, PixelScale, OnRustEvent));
             if (_rust is null)
             {
                 CloseRust();
+                _failure.Show();
                 return;
             }
-            ElementCompositionPreview.SetElementChildVisual(_rustHost, _rustContainer);
-            SetXamlShown(false);
+            ElementCompositionPreview.SetElementChildVisual(Host, _rustContainer);
             _rustLife = new CancellationTokenSource();
-            _rust.SetFocused(_rustHost.FocusState != FocusState.Unfocused);
+            _rust.SetFocused(Host.FocusState != FocusState.Unfocused);
             Application.Current.Suspending += OnRustSuspending;
             Application.Current.Resuming += OnRustResuming;
+            _rustEventsAttached = true;
         }
         SendRust();
     }
 
-    private bool ShowRustPanel(FrameworkElement anchor, IReadOnlyList<PanelEntry> entries, Mode mode,
-        double? rowTop)
+    /// <summary>
+    /// Shows a panel (row options, page options or Add row) in the shared menu: below its pill, or from the row's top
+    /// (<paramref name="rowTop"/>, from the Rust page). <paramref name="returnTo"/>: the pill that gets focus back, or
+    /// null for the row.
+    /// </summary>
+    private void ShowPanel(Pill? returnTo, IReadOnlyList<PanelEntry> entries, Mode mode, double? rowTop)
     {
-        if (_rust is not { IsOpen: true } || entries.All(entry => entry.Heading)) return false;
+        if (_rust is not { IsOpen: true } || entries.All(entry => entry.Heading)) return;
         if (_rustPanel is null)
         {
             _rustPanel = new OverlayMenuPanel { UseRust = true, HomeLayout = Layout };
@@ -138,8 +120,6 @@ public sealed partial class HomeSectionsPage
         var width = Layout.OptionsWidth;
         var title = mode == Mode.Picker ? "Add row" : null;
         var top = rowTop ?? Layout.ListTop;
-        if (mode == Mode.Options && rowTop is null && !ReferenceEquals(anchor, _optionsPill))
-            top = anchor.TransformToVisual(Root).TransformPoint(new Point()).Y;
         panel.RustKeyDown = (key, repeat) =>
         {
             if (mode != Mode.Options || SettingsInput.HorizontalStep(key) >= 0) return false;
@@ -149,29 +129,13 @@ public sealed partial class HomeSectionsPage
         panel.Show(title, rows, () => new Rect(Tokens.ContentRight - width, top, width, 0));
         if (!panel.RustShown)
         {
-            panel.Hide(_rustHost);
-            return false;
+            // The shared menu couldn't draw (it logs why): the page stays at rest with focus where it was.
+            panel.Hide(Host);
+            return;
         }
 
-        _panelReturn = anchor as Button;
+        _panelReturn = returnTo;
         SetMode(mode);
-        return true;
-    }
-
-    private void SetXamlShown(bool shown)
-    {
-        foreach (var element in new UIElement?[] { _titleBlock, _pillsPanel, _viewport, _message, _hint })
-        {
-            if (element is null) continue;
-            element.Opacity = shown ? 1 : 0;
-            element.IsHitTestVisible = shown;
-        }
-    }
-
-    private void KeepOutsideFocus(UIElement sender, GettingFocusEventArgs args)
-    {
-        if (_rust is null || args.OldFocusedElement is not DependencyObject old) return;
-        if (!XamlFocusRouter.Within(old, this)) args.TryCancel();
     }
 
     private void OnRustFirstSize(object sender, SizeChangedEventArgs e)
@@ -179,8 +143,9 @@ public sealed partial class HomeSectionsPage
         if (e.NewSize.Width < 1 || e.NewSize.Height < 1) return;
         Root.SizeChanged -= OnRustFirstSize;
         _rustWaitingForSize = false;
+        if (!_active) return;
         SyncRust();
-        if (_rust is not null && _mode is not (Mode.Options or Mode.Picker) && !ResetPrompt.IsOpen) RestoreFocus();
+        if (_mode is not (Mode.Options or Mode.Picker) && !ResetPrompt.IsOpen) RestoreFocus();
     }
 
     private void CloseRust()
@@ -190,29 +155,29 @@ public sealed partial class HomeSectionsPage
             Root.SizeChanged -= OnRustFirstSize;
             _rustWaitingForSize = false;
         }
-        if (_rustHost is null) return;
-        var hadFocus = _rustHost.FocusState != FocusState.Unfocused;
-        Application.Current.Suspending -= OnRustSuspending;
-        Application.Current.Resuming -= OnRustResuming;
-        ElementCompositionPreview.SetElementChildVisual(_rustHost, null);
+        if (_rustEventsAttached)
+        {
+            Application.Current.Suspending -= OnRustSuspending;
+            Application.Current.Resuming -= OnRustResuming;
+            _rustEventsAttached = false;
+        }
+        ElementCompositionPreview.SetElementChildVisual(Host, null);
         _rust?.Dispose();
         _rust = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
-        _rustHost.Clear();
-        _rustHost.Visibility = Visibility.Collapsed;
+        Host.Clear();
+        Host.Visibility = Visibility.Collapsed;
         _rustLife?.Cancel();
         _rustLife = null;
         _rustPictures.Clear();
-        SetXamlShown(true);
-        if (hadFocus && _active) RestoreFocus();
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 
     private void OnRustResuming(object? sender, object e) => _rust?.Resume();
 
-    /// <summary>The page as the XAML page has it now: its mode, rows, message and hint, with the layout's places.</summary>
+    /// <summary>The page now: its mode, rows, message and hint, with the layout's places.</summary>
     private void SendRust()
     {
         if (_rust is not { } rust) return;
@@ -231,7 +196,7 @@ public sealed partial class HomeSectionsPage
             json.WriteString("mode", mode);
             json.WriteString("title", "Customize Home");
             json.WriteStartArray("pills");
-            foreach (var pill in Pills) json.WriteStringValue(pill.Content as string ?? string.Empty);
+            foreach (var pill in PillLabels) json.WriteStringValue(pill);
             json.WriteEndArray();
             json.WriteStartArray("rows");
             var display = _editor?.DisplayRows ?? [];
@@ -255,10 +220,10 @@ public sealed partial class HomeSectionsPage
             }
             json.WriteEndArray();
             json.WriteNumber("visible", _editor?.VisibleRows.Count ?? 0);
-            json.WriteString("heading", _hiddenHeading.Text);
-            if (_message.Visibility == Visibility.Visible) json.WriteString("message", _message.Text);
+            json.WriteString("heading", _hiddenHeading);
+            if (_message is { } message) json.WriteString("message", message);
             else json.WriteNull("message");
-            json.WriteString("hint", _hint.Text);
+            json.WriteString("hint", _hint);
             json.WriteBoolean("hint_error", _error is not null && _mode == Mode.Rest);
             json.WriteStartObject("places");
             json.WriteNumber("title_top", Layout.TitleTop);
@@ -286,32 +251,26 @@ public sealed partial class HomeSectionsPage
         }
     }
 
-    private bool FocusRustHost() =>
-        _rustHost is { } host && host.Focus(FocusState.Keyboard) && host.FocusState != FocusState.Unfocused;
+    private bool FocusRustHost() => Host.Focus(FocusState.Keyboard) && Host.FocusState != FocusState.Unfocused;
 
-    /// <summary>Focus on <paramref name="card"/>'s row on the Rust page; false when the Rust page is off.</summary>
-    private bool FocusRustCard(RowCard card)
+    /// <summary>Focus on <paramref name="card"/>'s row on the Rust page (remembered when the page isn't open).</summary>
+    private void FocusRustCard(RowCard card)
     {
-        if (_rust is not { } rust || _editor is null) return false;
+        if (_rust is not { } rust || _editor is null) return;
         var index = _editor.DisplayRows.ToList().FindIndex(row => row.Id == card.Id);
-        if (index < 0) return false;
+        if (index < 0) return;
         SendRust();
         rust.FocusSections(row: true, index);
         FocusRetry.Until(this, () => !Owns || _rust is null || FocusRustHost());
         ShowHint();
-        return true;
     }
 
-    private bool FocusRustPill(Button pill)
+    private void FocusRustPill(Pill pill)
     {
-        if (_rust is not { } rust) return false;
-        var index = Array.IndexOf(Pills, pill);
-        if (index < 0) return false;
-        _lastPill = pill;
+        if (_rust is not { } rust) return;
         SendRust();
-        rust.FocusSections(row: false, index);
+        rust.FocusSections(row: false, (int)pill);
         FocusRetry.Until(this, () => !Owns || _rust is null || FocusRustHost());
-        return true;
     }
 
     private async Task DeliverRustPictureAsync(RustUi rust, string key, CancellationToken cancellation)
@@ -340,7 +299,7 @@ public sealed partial class HomeSectionsPage
                 e.Handled = true;
                 break;
             case RustUi.KeyReply.LeaveUp:
-                BackBar.FocusFrom(_lastPill ?? _donePill);
+                BackBar.FocusFrom(Host);
                 e.Handled = true;
                 break;
             // LeaveBack: the page's own preview handler already took Back.
@@ -353,21 +312,27 @@ public sealed partial class HomeSectionsPage
         switch (kind)
         {
             case RustUi.SectionsEventKind.Focus:
-                _rustHost?.FocusChanged(first == 1 ? second : -1, text);
-                if (first == 0 && second >= 0 && second < Pills.Length) _lastPill = Pills[second];
+                Host.FocusChanged(first == 1 ? second : -1, text);
+                if (first == 0 && second >= 0 && second < PillLabels.Length) _lastPill = (Pill)second;
                 else if (first == 1 && RustRow(second) is { } focused && focused.Id != _focusedId)
                 {
                     _focusedId = focused.Id;
                     ShowHint();
                 }
                 break;
-            case RustUi.SectionsEventKind.Pill when first >= 0 && first < Pills.Length:
-                if (ReferenceEquals(Pills[first], _donePill)) OnBack();
-                else if (FrameworkElementAutomationPeer.CreatePeerForElement(Pills[first]) is ButtonAutomationPeer peer) peer.Invoke();
+            case RustUi.SectionsEventKind.Pill when first >= 0 && first < PillLabels.Length:
+                _lastPill = (Pill)first;
+                switch ((Pill)first)
+                {
+                    case Pill.Add: _ = OpenPickerAsync(); break;
+                    case Pill.Options: OpenPageOptions(); break;
+                    default: OnBack(); break;
+                }
                 break;
             case RustUi.SectionsEventKind.Select when RustRow(first) is { } card:
                 _focusedId = card.Id;
-                OnCardSelected(card);
+                OnCardSelected(card, double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture,
+                    out var selectTop) ? selectTop : null);
                 break;
             case RustUi.SectionsEventKind.Options when RustRow(first) is { } card:
                 _focusedId = card.Id;

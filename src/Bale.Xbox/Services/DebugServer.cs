@@ -147,8 +147,7 @@ namespace Bale.Xbox.Services;
 ///                            until off; takes effect on the next open or Retry; not kept across starts
 ///   GET  /rust-dialogs       the switch and the open Rust dialog's JSON (buttons, focus, title, card)
 ///   POST /rust-dialogs?mode=on|off  plain dialogs (Sign out, Leave Bale? and other confirmations) drawn by native/bale-ui in a slot of their own; what the buttons do, Back and the focus boundary stay C#; kept across starts, off by default; applies to the next dialog opened
-///   GET  /rust-home-sections  the switch, bale_ui's measurements (JSON), app memory and handles
-///   POST /rust-home-sections?mode=on|off  Customize Home's title, pills, row cards and hint drawn by native/bale-ui (editor, panels, reset prompt, saving and all actions stay C#); kept across starts, off by default
+///   GET  /rust-home-sections  bale_ui's measurements (JSON), app memory and handles (Customize Home is drawn by native/bale-ui; no switch)
 ///   GET  /rust-requests  the switch, bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-requests?mode=on|off  the Requests page's marquee, rows and states drawn by native/bale-ui (art, tint, toast, action dialog, data and all actions stay C#); kept across starts, off by default
 ///   GET  /rust-profile-editor  bale_ui's measurements (JSON), app memory and handles; New/Edit profile and Choose a picture are always drawn by native/bale-ui
@@ -741,12 +740,6 @@ internal sealed partial class DebugServer
 
             case ("GET", "/rust-home-sections"):
                 if (query.Count != 0) return ("400 Bad Request", RustHomeSectionsUsage);
-                return await RustHomeSectionsStatsAsync();
-
-            case ("POST", "/rust-home-sections"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("on" or "off"))
-                    return ("400 Bad Request", RustHomeSectionsUsage);
-                RustHomeSectionsSwitch.Enabled = query["mode"] == "on";
                 return await RustHomeSectionsStatsAsync();
 
             case ("GET", "/rust-requests"):

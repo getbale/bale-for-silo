@@ -139,13 +139,13 @@ internal sealed partial class DebugServer
             + "drawing: " + Line(() => RustBar.Current is { IsOpen: true } ? RustBar.ShellMemory() : "bar closed") + "\n";
     }
 
-    private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections or POST /rust-home-sections?mode={on|off}\n";
+    private const string RustHomeSectionsUsage = "usage: GET /rust-home-sections\n";
 
     private static async Task<(string Status, string Body)> RustHomeSectionsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
-        return (status, "rust-home-sections: " + (RustHomeSectionsSwitch.Enabled ? "on" : "off") + "\n" + failure + body);
+        return (status, "rust-home-sections: Customize Home is drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
     private const string RustSignInUsage = "usage: GET /rust-signin\n";
