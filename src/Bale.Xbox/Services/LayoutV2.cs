@@ -35,7 +35,6 @@ internal static class LayoutV2
     // XAML buttons don't inherit the page font, so every v2 button label names Inter Variable (ui-spec §2.2, Font).
     internal static FontFamily Inter { get; } = new("ms-appx:///Assets/Fonts/InterVariable.ttf#Inter Variable");
     private static readonly SolidColorBrush CaptionForeground = new(FromArgb(LayoutColors.CardCaption(focused: false)));
-    private static readonly SolidColorBrush FocusedCaptionForeground = new(FromArgb(LayoutColors.CardCaption(focused: true)));
     private static readonly string[] CardCaptionNames = ["CaptionTitle", "CastName", "TrailerTitle"];
     private static readonly SolidColorBrush WatchedFill = new(Color.FromArgb(153, 0, 0, 0));
 
@@ -53,12 +52,6 @@ internal static class LayoutV2
 
     internal static Color FromArgb(uint argb) =>
         Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
-
-    internal static void SetLandingCaptionFocus(FrameworkElement root, bool focused)
-    {
-        if (root.FindName("CaptionTitle") is TextBlock title)
-            title.Foreground = focused ? FocusedCaptionForeground : CaptionForeground;
-    }
 
     internal static void TextLine(TextBlock text, LayoutText type, LayoutV2Setup? setup = null)
     {

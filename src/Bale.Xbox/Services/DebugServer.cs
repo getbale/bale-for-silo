@@ -388,7 +388,7 @@ internal sealed partial class DebugServer
                 return ("200 OK", typed + "; " + await OnUiAsync(DescribeFocus) + "\n");
 
             case ("GET", "/focus"):
-                return ("200 OK", await OnUiAsync(() => DescribeFocus() + "\n" + DescribeFocusedCard()));
+                return ("200 OK", await OnUiAsync(() => DescribeFocus() + "\n"));
 
             case ("GET", "/where"):
                 return ("200 OK", await OnUiAsync(DescribeWhere));
@@ -1364,25 +1364,6 @@ internal sealed partial class DebugServer
         var name = AutomationProperties.GetName(element);
         return $"{Describe(element)} text=\"{TextOf(element, 6, visibleOnly: true)}\""
             + (string.IsNullOrEmpty(name) ? string.Empty : $" name=\"{EscapeText(name)}\"");
-    }
-
-    private static string DescribeFocusedCard()
-    {
-        if (FocusManager.GetFocusedElement() is not DependencyObject focused
-            || Ancestors(focused).OfType<RailItem>().FirstOrDefault() is not
-                { ContentTemplateRoot: FrameworkElement root } item
-            || !CardFocus.IsLandingRailCard(item)
-            || root.FindName("Art") is not FrameworkElement art
-            || root.FindName("CardSurface") is not FrameworkElement surface
-            || root.FindName("FocusRing") is not Border ring
-            || root.FindName("CaptionTitle") is not TextBlock title) return string.Empty;
-
-        static string SizeOf(FrameworkElement element) => $"{Rail.Epx(element.ActualWidth)}x{Rail.Epx(element.ActualHeight)}";
-        var color = title.Foreground is SolidColorBrush brush ? brush.Color.ToString() : "unknown";
-        return $"card={item.Index} art={SizeOf(art)} surface={SizeOf(surface)}"
-            + $" scale={Rail.Epx(art.Scale.X)}x{Rail.Epx(art.Scale.Y)} ring={SizeOf(ring)}"
-            + $" ring-margin={Rail.Epx(ring.Margin.Left)} ring-opacity={Rail.Epx(ring.Opacity)}"
-            + $" caption={color} marquee={CardCaptionScroll.DebugState(title)}\n";
     }
 
     private static async Task<(string Status, string Body)> WaitAsync(DebugWaitCondition condition)
