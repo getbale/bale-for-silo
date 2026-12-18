@@ -63,6 +63,10 @@ public sealed partial class ProfileEditorPage
             if (Host.FocusState == FocusState.Unfocused) _rustFields?.Focus(null);
         };
         Root.PreviewKeyDown += (_, args) => OnRustChoiceKeyDown(args);
+        // As RustSearchPage's QueryBox: laid out, invisible, and keeps the text; collapsed until Rust places it on its
+        // field, so RustTextFields never draws the field at the canvas corner.
+        NameBox.Opacity = 0;
+        NameBox.Visibility = Visibility.Collapsed;
         _rustFields = MakeRustFields(Host);
         _keyboard.Typing = () => _rustFields?.Active?.Twin;
         // The name field is drawn where its twin is: the twin's moves go to Rust.
@@ -224,6 +228,7 @@ public sealed partial class ProfileEditorPage
         _rust = null;
         _rustContainer?.Dispose();
         _rustContainer = null;
+        NameBox.Visibility = Visibility.Collapsed;
         _rustPicture.Show(null, SendRust);
     }
 
@@ -398,6 +403,8 @@ public sealed partial class ProfileEditorPage
                     NameBox.Width = r[2];
                     NameBox.Height = r[3];
                 }
+                NameBox.Visibility = Visibility.Visible;
+                _rustFields?.Sync();
                 break;
             case RustUi.SignInEventKind.Focus:
                 if (_rustChoice is not null || RustTarget(first, second) is not { } target) return;

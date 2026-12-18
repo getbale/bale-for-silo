@@ -63,6 +63,9 @@ public sealed partial class MainPage
     private RustTextFields? _rustFields;
     private bool _rustEventsAttached;
     private bool _rustWaitingForSize;
+    // The text boxes Rust has placed on their fields (Field events); a box not on the page, or not placed yet, stays
+    // collapsed, so RustTextFields neither draws its field at the canvas corner nor sends typing to it.
+    private readonly HashSet<Control> _placedTwins = [];
 
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
@@ -88,6 +91,12 @@ public sealed partial class MainPage
             // Focus left the Rust page (the top bar, a dialog): no field types, and the keyboard closes.
             if (Host.FocusState == FocusState.Unfocused) _rustFields?.Focus(null);
         };
+        foreach (var twin in new Control[] { ServerBox, PortBox, UsernameBox, PasswordInput })
+        {
+            // As RustSearchPage's QueryBox: laid out, invisible, and keeps the text.
+            twin.Opacity = 0;
+            twin.Visibility = Visibility.Collapsed;
+        }
         _rustFields = MakeRustFields(Host);
         _keyboard.Typing = () => _rustFields?.Active?.Twin;
         // The fields are drawn where their twins are: the twins' moves go to Rust.
@@ -182,6 +191,8 @@ public sealed partial class MainPage
         _rustContainer?.Dispose();
         _rustContainer = null;
         _itemTargets.Clear();
+        _placedTwins.Clear();
+        ShowTwins();
     }
 
     private void OnRustSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
@@ -402,8 +413,22 @@ public sealed partial class MainPage
             json.WriteEndObject();
         }
         rust.SetSignIn(Encoding.UTF8.GetString(stream.ToArray()));
+        ShowTwins();
         // Enabled, Select opening the keyboard and the reveal follow the page.
         _rustFields?.Sync();
+    }
+
+    /// <summary>Only the text boxes of the fields on the page, once placed, are visible to layout and focus.</summary>
+    private void ShowTwins()
+    {
+        foreach (var target in new[] { SignInTarget.Server, SignInTarget.Port, SignInTarget.Username, SignInTarget.Password })
+        {
+            var twin = TwinOf(target)!;
+            var shown = _rust is not null && RustPlace(target) is not null;
+            if (!shown) _placedTwins.Remove(twin);
+            var visibility = shown && _placedTwins.Contains(twin) ? Visibility.Visible : Visibility.Collapsed;
+            if (twin.Visibility != visibility) twin.Visibility = visibility;
+        }
     }
 
     private (int Item, int Index)? RustPlace(SignInTarget target)
@@ -537,6 +562,9 @@ public sealed partial class MainPage
                     twin.Width = r[2];
                     twin.Height = r[3];
                 }
+                _placedTwins.Add(twin);
+                ShowTwins();
+                _rustFields?.Sync();
                 break;
             case RustUi.SignInEventKind.Focus:
                 if (target is not { } focused) return;
