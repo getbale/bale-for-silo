@@ -87,9 +87,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         Checked, DeviceCapabilities, DisplayMode, FileVersion, HdrCapabilities, PlaybackPlan,
     };
     use crate::{
-        audio_selection, buffering, card_overlay, connection_settings, display, dolby_vision7,
-        evidence, formatting, hardware, language, reanchor, route, saved_servers, software_decode,
-        subtitles, tone_map, track_preferences, version_notice,
+        audio_selection, buffering, card_overlay, catalog_browse, connection_settings, display,
+        dolby_vision7, evidence, formatting, hardware, language, reanchor, route, saved_servers,
+        software_decode, subtitles, tone_map, track_preferences, version_notice,
     };
     use serde::Deserialize;
 
@@ -641,6 +641,35 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         "subtitle_appearance.supports_text_opacity" => with_json(name, input, |a: RevisionArg| {
             crate::subtitle_appearance::supports_text_opacity(a.revision)
+        }),
+        "catalog_sort.fields" => with_json(name, input, |_: serde::de::IgnoredAny| {
+            catalog_browse::fields()
+        }),
+        "catalog_sort.for_library" => {
+            with_json(name, input, |a: catalog_browse::ForLibraryArgs| {
+                catalog_browse::for_library(a.library_type.as_deref(), a.media_scope.as_deref())
+            })
+        }
+        "catalog_sort.from_wire" => with_json(name, input, |a: catalog_browse::FromWireArgs| {
+            catalog_browse::from_wire(a.value.as_deref())
+        }),
+        "catalog_sort.applies_to" => {
+            with_json(name, input, |a: catalog_browse::FieldRelevanceArgs| {
+                catalog_browse::applies_to_call(&a)
+            })
+        }
+        "catalog_sort.label_for" => {
+            with_json(name, input, |a: catalog_browse::FieldRelevanceArgs| {
+                catalog_browse::label_for_call(&a)
+            })
+        }
+        "catalog_sort.direction_label" => {
+            with_json(name, input, |a: catalog_browse::DirectionArgs| {
+                catalog_browse::direction_label(a.style, a.descending)
+            })
+        }
+        "catalog_sort.options" => with_json(name, input, |a: catalog_browse::OptionsArgs| {
+            catalog_browse::options_call(&a)
         }),
         _ => Err(format!("unknown function {name}")),
     }

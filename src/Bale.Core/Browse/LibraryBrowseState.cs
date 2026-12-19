@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Bale.Core.Native;
 
 namespace Bale.Core.Browse;
 
@@ -8,66 +9,89 @@ public sealed record LibraryBrowseRequest(int Generation, LibraryBrowseQuery Que
 /// <summary>Only the newest filter generation may publish. Appending preserves existing card identities.</summary>
 public sealed class LibraryBrowseState
 {
+    // Ids, generation and paging flags live in Rust (catalog_browse.rs LibraryBrowse); the cards,
+    // query, continuation and error text stay here, shown while Rust's flags say so.
+    private readonly LibraryBrowseHandle _handle = BaleCoreCatalogBrowse.CreateLibrary();
     private readonly List<MediaCard> _items = [];
-    private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-    public int Generation { get; private set; }
-    public LibraryBrowseQuery? Query { get; private set; }
+    private NativeLibraryBrowseSnapshot _state;
+    private LibraryBrowseQuery? _query;
+    private LibraryBrowseContinuation? _continuation;
+    private string? _error;
+
+    public int Generation => _state.Generation;
+    public LibraryBrowseQuery? Query => _state.HasQuery != 0 ? _query : null;
     public IReadOnlyList<MediaCard> Items => _items;
-    public LibraryBrowseContinuation? Continuation { get; private set; }
-    public bool HasMore => Continuation is not null;
-    public bool IsLoading { get; private set; }
-    public bool IsLoadingMore { get; private set; }
-    public string? Error { get; private set; }
-    public bool? LibraryHasItems { get; private set; }
+    public LibraryBrowseContinuation? Continuation => _state.HasContinuation != 0 ? _continuation : null;
+    public bool HasMore => _state.HasContinuation != 0;
+    public bool IsLoading => _state.IsLoading != 0;
+    public bool IsLoadingMore => _state.IsLoadingMore != 0;
+    public string? Error => _state.Error != 0 ? _error : null;
+    public bool? LibraryHasItems => _state.LibraryHasItems switch { 0 => null, 1 => false, _ => true };
 
-    public LibraryBrowseRequest Begin(LibraryBrowseQuery query)
+    public unsafe LibraryBrowseRequest Begin(LibraryBrowseQuery query)
     {
-        Generation++;
-        Query = query;
+        fixed (NativeLibraryBrowseSnapshot* state = &_state) BaleCoreCatalogBrowse.bale_core_library_browse_begin(_handle, state);
+        _query = query;
         _items.Clear();
-        _ids.Clear();
-        Continuation = null;
-        Error = null;
-        LibraryHasItems = null;
-        IsLoading = true;
-        IsLoadingMore = false;
-        return new LibraryBrowseRequest(Generation, query, null, false);
+        _continuation = null;
+        _error = null;
+        return new LibraryBrowseRequest(_state.Generation, query, null, false);
     }
 
-    public LibraryBrowseRequest? BeginMore()
+    public unsafe LibraryBrowseRequest? BeginMore()
     {
-        if (Query is null || Continuation is null || IsLoading || IsLoadingMore || Error is not null) return null;
-        IsLoadingMore = true;
-        return new LibraryBrowseRequest(Generation, Query, Continuation, true);
+        byte ok;
+        fixed (NativeLibraryBrowseSnapshot* state = &_state) ok = BaleCoreCatalogBrowse.bale_core_library_browse_begin_more(_handle, state);
+        return ok != 0 ? new LibraryBrowseRequest(_state.Generation, _query!, _continuation, true) : null;
     }
 
-    public bool Apply(LibraryBrowseRequest request, LibraryBrowseResult result)
+    public unsafe bool Apply(LibraryBrowseRequest request, LibraryBrowseResult result)
     {
-        if (request.Generation != Generation) return false;
-        foreach (var card in result.Cards)
+        var cards = result.Cards;
+        var ids = new string[cards.Count];
+        for (var i = 0; i < ids.Length; i++) ids[i] = cards[i].ContentId;
+        var (units, lengths) = BaleCoreCatalogBrowse.Pack(ids);
+        var added = new byte[ids.Length];
+        byte hasItems = result.LibraryHasItems switch { null => 0, false => 1, true => 2 };
+        byte accepted;
+        fixed (char* unitPointer = units)
+        fixed (uint* lengthPointer = lengths)
+        fixed (byte* addedPointer = added)
+        fixed (NativeLibraryBrowseSnapshot* state = &_state)
         {
-            if (_ids.Add(card.ContentId)) _items.Add(card);
+            accepted = BaleCoreCatalogBrowse.bale_core_library_browse_apply(_handle, request.Generation, Convert.ToByte(request.Append),
+                (ushort*)unitPointer, (nuint)units.Length, lengthPointer, (nuint)ids.Length,
+                Convert.ToByte(result.Continuation is not null), hasItems, addedPointer, state);
         }
-
-        Continuation = result.Continuation;
-        if (!request.Append) LibraryHasItems = result.LibraryHasItems;
-        IsLoading = IsLoadingMore = false;
-        Error = null;
+        if (accepted == 0) return false;
+        for (var i = 0; i < added.Length; i++)
+        {
+            if (added[i] != 0) _items.Add(cards[i]);
+        }
+        _continuation = result.Continuation;
         return true;
     }
 
-    public bool Fail(LibraryBrowseRequest request, Exception error)
+    public unsafe bool Fail(LibraryBrowseRequest request, Exception error)
     {
-        if (request.Generation != Generation) return false;
-        IsLoading = IsLoadingMore = false;
-        Error = error.Message;
+        byte accepted;
+        fixed (NativeLibraryBrowseSnapshot* state = &_state)
+        {
+            accepted = BaleCoreCatalogBrowse.bale_core_library_browse_fail(_handle, request.Generation, state);
+        }
+        if (accepted == 0) return false;
+        _error = error.Message;
         return true;
     }
 
-    public void UpdateCard(MediaCard card)
+    public unsafe void UpdateCard(MediaCard card)
     {
-        var index = _items.FindIndex(item => item.ContentId == card.ContentId);
-        if (index >= 0) _items[index] = card;
+        int index;
+        fixed (char* id = card.ContentId)
+        {
+            index = BaleCoreCatalogBrowse.bale_core_library_browse_index_of(_handle, (ushort*)id, (nuint)card.ContentId.Length);
+        }
+        if (index >= 0 && index < _items.Count) _items[index] = card;
     }
 }
 
