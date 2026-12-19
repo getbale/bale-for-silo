@@ -6,12 +6,22 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Bale.Core.Playback;
 
+/// <summary>A progressive remux refused the request's range (HTTP 409): reopen at the current position.</summary>
+public sealed class ProgressiveRangeRefusedException()
+    : HttpRequestException("The progressive stream refused the request's range.", null, HttpStatusCode.Conflict);
+
 /// <summary>
-/// <see cref="ProgressiveHttpStream"/>'s forward-only response, pump and 16 MiB read-ahead, implemented in
-/// Rust (native/bale-core/src/progressive_stream.rs) on a native thread the .NET garbage collector never
-/// pauses. Same contract: reads never throw, and <see cref="Faulted"/> marks an ended transport. One
-/// response carries the whole title, so a token expiring later cannot affect it; only the open
-/// refreshes on 401.
+/// One forward-only <c>server_remux_progressive</c> response (PlaybackProgressive) with 16 MiB of read-ahead,
+/// in Rust (native/bale-core/src/progressive_stream.rs) on a native thread the .NET garbage collector never
+/// pauses. It never sends a Range: the server answers 200 from the plan's origin, and with
+/// progressive_range_refusal_v1 a mid-stream range would be 409. One response carries the whole title, so a
+/// token expiring later cannot affect it; only the open refreshes on 401.
+/// <para>
+/// Reads never throw: FFmpegInteropX's non-seekable input has no exception handling around a read. A transport
+/// failure or disposal instead ends the data (0 bytes), and <see cref="Faulted"/> tells the player the end was
+/// not the title's: protocol §4 says an incomplete progressive response is a transport failure, never the end
+/// of the title.
+/// </para>
 /// </summary>
 public sealed class RustProgressiveStream : MediaProgressiveStream
 {
@@ -104,7 +114,7 @@ public sealed class RustProgressiveStream : MediaProgressiveStream
     /// <summary>
     /// Opens the stream. A 409 is <see cref="ProgressiveRangeRefusedException"/>, a 401 refreshes and
     /// retries once, any other non-2xx is the usual media HttpRequestException, and a success other than
-    /// 200 is invalid data, as for the C# stream.
+    /// 200 is invalid data: a 206 would claim a byte range this delivery does not have.
     /// </summary>
     internal static async Task<RustProgressiveStream> OpenAsync(PlaybackMedia media, CancellationToken mountToken)
     {
@@ -210,7 +220,7 @@ public sealed class RustProgressiveStream : MediaProgressiveStream
         return Read(buffer.AsSpan(offset, count));
     }
 
-    /// <summary>A cancelled wait ends the data like the C# stream; the native read itself finishes on close.</summary>
+    /// <summary>A cancelled wait ends the data; the native read itself finishes on close.</summary>
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         if (buffer.Length == 0 || _disposed) return 0;

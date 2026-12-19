@@ -8,15 +8,16 @@ using Microsoft.Win32.SafeHandles;
 namespace Bale.Core.Playback;
 
 /// <summary>
-/// <see cref="HttpRangeStream"/>'s blocks, cache, prefetch and sequential fallback, implemented in Rust
+/// The player's seekable HTTP body: 1 MiB blocks, a 32-block cache, prefetch and a sequential fallback, in Rust
 /// (native/bale-core/src/range_stream.rs) on native threads the .NET garbage collector never pauses.
-/// Same counters as the C# stream. Reads block their thread; use them from the player's read thread.
-/// Credentials stay current two ways, matching the C# transport's handler: a minute timer hands over
+/// Reads block their thread; use them from the player's read thread.
+/// Credentials stay current two ways, matching the API transport's handler: a minute timer hands over
 /// headers the session refreshed ahead of expiry, and a 401 makes Rust ask for a forced refresh
 /// (<see cref="RefreshAfterRejectionAsync"/>) and retry once.
 /// </summary>
 public sealed class RustRangeStream : MediaRangeStream
 {
+    // range_stream.rs DEFAULT_PREFETCH_BLOCKS and MAXIMUM_PREFETCH_BLOCKS.
     public const int DefaultPrefetchBlocks = 2;
     public const int MaximumPrefetchBlocks = 16;
     private readonly RangeStreamHandle _handle;
@@ -157,7 +158,7 @@ public sealed class RustRangeStream : MediaRangeStream
         }
     }
 
-    // HttpRangeStream's diagnostics, with the same meanings.
+    // Diagnostics, documented on MediaRangeStream.
     public override long DemandWaits => (long)Stats.DemandWaits;
     public override TimeSpan DemandWaitTime => TimeSpan.FromMicroseconds(Stats.DemandWaitUs);
     public override TimeSpan MaxDemandWaitTime => TimeSpan.FromMicroseconds(Stats.MaxDemandWaitUs);

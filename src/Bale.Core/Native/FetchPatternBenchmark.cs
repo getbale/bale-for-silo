@@ -8,14 +8,14 @@ using Bale.Core.Playback;
 namespace Bale.Core.Native;
 
 /// <summary>
-/// Debug only: the Rust HTTP spike's latency test (docs/rust-port.md). Replays HttpRangeStream's fetch
-/// pattern (1 MiB range requests, a few in flight) through the player's own C# transport or through
+/// Debug only: the Rust HTTP spike's latency test (docs/rust-port.md). Replays the range stream's fetch
+/// pattern (1 MiB range requests, a few in flight) through the API's C# transport or through
 /// bale_core's Rust stack, and summarizes time-to-first-byte and block times. Reports hold timings
 /// only, never URLs, offsets or headers.
 /// </summary>
 public static class FetchPatternBenchmark
 {
-    public const int BlockSize = 1024 * 1024; // HttpRangeStream's block size.
+    public const int BlockSize = 1024 * 1024; // range_stream.rs BLOCK_SIZE.
 
     public sealed record Result(IReadOnlyList<(double TtfbMs, double TotalMs)> Blocks, IReadOnlyList<string> Errors, double WallMs);
 

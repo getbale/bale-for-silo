@@ -1,9 +1,8 @@
 namespace Bale.Core.Playback;
 
 /// <summary>
-/// A seekable, read-only media body with HttpRangeStream's diagnostics: the C# <see cref="HttpRangeStream"/>
-/// or the Rust <see cref="RustRangeStream"/> (docs/rust-port.md, slice 7). The player and its stats read
-/// either through this type.
+/// A seekable, read-only media body and its diagnostics: the Rust <see cref="RustRangeStream"/>
+/// (docs/rust-port.md, slice 7). The player and its stats read it through this type.
 /// </summary>
 public abstract class MediaRangeStream : Stream
 {
@@ -34,9 +33,9 @@ public abstract class MediaRangeStream : Stream
 
     /// <summary>
     /// A WinRT IRandomAccessStream that reads without managed code, as a raw ABI pointer owning one
-    /// reference; 0 when this stream has none (the C# stream).
+    /// reference; 0 only outside Windows.
     /// </summary>
-    public virtual nint CreateNativeRandomAccessStream() => 0;
+    public abstract nint CreateNativeRandomAccessStream();
 
     /// <summary>
     /// The latest read failed (not by disposal) and no read has succeeded since. A demuxer takes a failed

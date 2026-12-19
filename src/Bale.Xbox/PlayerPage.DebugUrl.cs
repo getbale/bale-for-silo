@@ -49,10 +49,8 @@ public sealed partial class PlayerPage
             Route = new(false, false, null, null, null, null, null),
         };
         // The normal prefetch/cache sizes, one stream reused at open, with no second reader or retained decoded frames.
-        var prefetch = attempt.FfmpegTuning.Prefetch ?? HttpRangeStream.DefaultPrefetchBlocks;
-        media.Stream = attempt.UseRustTransport
-            ? await OpenStepAsync(media.Transport.OpenNativeStreamAsync(media.Token, prefetch), media.Token)
-            : await OpenStepAsync(media.Transport.OpenStreamAsync(media.Token, prefetch), media.Token);
+        var prefetch = attempt.FfmpegTuning.Prefetch ?? RustRangeStream.DefaultPrefetchBlocks;
+        media.Stream = await OpenStepAsync(media.Transport.OpenNativeStreamAsync(media.Token, prefetch), media.Token);
         FfmpegLogging.Configure(); // Native libavformat logging must go through the same redacting filter.
         var probe = await Task.Run(() => DebugFileProbeReader.Read(media.Stream, media.Token));
         media.Token.ThrowIfCancellationRequested();

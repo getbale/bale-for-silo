@@ -121,8 +121,6 @@
 #   scripts/bale-debug.sh output-depth [display|source]   next engine mount's output: display (default, as in release) caps SDR P010 at HDMI depth (AV1 too since 11-26), keeps HDR passthrough at rgb10; source always gives P010 rgb10; NV12/unknown stay bgra; memory only; no args = status
 #   scripts/bale-debug.sh av1-decoder [dav1d|rav1g]   next playback attempt's software AV1 decoder: rav1g (default, as in release since 11-26) = GPU decode on the fork's provider (bale_av1_decoder=1, 250 ms BufferTime, dav1d remount once at <=1080p on failure), only with a usable rav1g.dll | dav1d = CPU buffers/grain on D3D11, capped at 1080p; memory only; no args = status (+ whether rav1g.dll is packaged and usable)
 #   scripts/bale-debug.sh rav1g-tune [inflight=1-8|default] [perf=on|frames|off|default] [parse=1|2|default] [outtex=0-64|default] [images=0-16|default] [display=on|off|default] [flush=on|off|default]   rav1g provider knobs (fork bale.87: flush=off drains only after a seek; fork bale.52: feeder units in flight, rav1g CPU/GPU ms in the delivery line, frames in parse; bale.56: player-side texture cap, 0 = none); rav1g route only; memory only; no args = status
-#   scripts/bale-debug.sh stream-adapter [pooled|builtin|rust]  next playback attempt's stream adapter; default rust (C#: pooled/builtin), memory only (restart resets); no args = status
-#                                               rust: the Rust range stream and Rust IRandomAccessStream (no managed code on reads; FFmpeg and Media Foundation)
 #   scripts/bale-debug.sh present-engine [0-120] [present|frames|player]   next playback hands its routed source to IMFMediaEngine (0 = off): present = rendering mode on screen for N s, frames = frame-server for N s (every decoded frame counted), player = interactive engine player with sound, keys and a stats pane until Back (N just enables it); no args = status + last report
 #   scripts/bale-debug.sh av1-claim [1080|2160|2160-dav1d]   next playback attempt's AV1 software-decode claim: 2160 (default, as in release since 11-26) adds rav1g's 2160p60 40 Mbps entry only with rav1g and a usable rav1g.dll; dav1d claims 1080p60 | 2160-dav1d = that entry with dav1d too (memory/stress tests only) | 1080 = 1080p60 only; memory only (restart resets); no args = status
 #   scripts/bale-debug.sh network-limits [on|off|default|status]  whether the server's speed limits apply to the next playback; off
@@ -1119,17 +1117,6 @@ case "${1:-}" in
         args+=(--data-urlencode "$kv")
       done
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/rav1g-tune" "${args[@]}"
-    fi
-    ;;
-  stream-adapter)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(pooled|builtin|rust)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh stream-adapter [pooled|builtin|rust]' >&2
-      exit 2
-    fi
-    if [[ "$#" == 1 ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/stream-adapter"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/stream-adapter" --data-urlencode "mode=$2"
     fi
     ;;
   present-engine)

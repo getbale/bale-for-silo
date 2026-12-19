@@ -96,14 +96,18 @@ public class DebugFfmpegPlaybackTests
         Assert.Contains("using FFmpegInteropX;", source);
         Assert.DoesNotContain("#if DEBUG_SERVER\nusing FFmpegInteropX", source);
         Assert.Contains("media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token), media.Token);", source);
-        Assert.Contains("media.RandomStream = NativeRandomAccessStream(media.Stream!) ?? media.Stream!.AsRandomAccessStream()", source);
+        // Both readers take the Rust stream's own WinRT object; no managed stream adapter remains.
+        Assert.Contains("if (media.Stream is { } range) media.RandomStream = NativeRandomAccessStream(range);", source);
+        Assert.Contains("media.RandomStream = NativeRandomAccessStream(media.Stream!);", source);
+        Assert.Equal(2, source.Split("media.ForwardInput = NativeInputStream(media.Progressive);").Length - 1);
+        Assert.DoesNotContain("AsRandomAccessStream", source);
         Assert.Contains("Route = PlaybackRoutePolicy.Decide(attempt.Plan!, transport.IsHls, attempt.FfmpegEnabled, attempt.ForceFfmpeg,", source);
         Assert.Contains("if (media.Route.UseFfmpeg)", source);
         Assert.Contains("FfmpegSource.Configuration(media.Route, media.Rav1g, attempt.SdrWhiteNits)", source);
         Assert.Contains(": await FFmpegMediaSource.CreateFromStreamAsync(media.RandomStream!, config).AsTask()", source);
         // A progressive remux reaches FFmpeg through its non-seekable input, still as authenticated bytes.
         Assert.Contains("? await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()", source);
-        Assert.Contains("media.Progressive = attempt.UseRustTransport\n                        ? await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token)\n                        : await OpenStepAsync(transport.OpenProgressiveAsync(media.Token), media.Token);", source);
+        Assert.Contains("media.Progressive = await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token);", source);
         Assert.Contains("FfmpegSource.ValidateVideoDecoders(media.FfmpegSource, media.Route, rav1gRoute)", source);
         Assert.Contains("media.Item = media.FfmpegSource.CreateMediaPlaybackItem()", source);
         Assert.Contains("media.Item ??= new MediaPlaybackItem(media.Source)", source);

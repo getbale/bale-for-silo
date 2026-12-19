@@ -12,12 +12,10 @@ using static Bale.Core.Tests.PlaybackTestSupport;
 
 namespace Bale.Core.Tests;
 
-/// <summary>server_remux_progressive: request claims, the forward-only stream and seek reanchoring.</summary>
+/// <summary>server_remux_progressive: request claims, routing and seek reanchoring (its stream: RustProgressiveStreamTests).</summary>
 [Collection("Player seek")]
 public class PlaybackProgressiveTests
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
-
     private static PlaybackPlan ProgressivePlan(double source = 120, double origin = 118) => new()
     {
         Delivery = PlaybackProgressive.Delivery,
@@ -241,115 +239,6 @@ public class PlaybackProgressiveTests
         var server = new Uri("https://silo.example.com");
         Assert.Equal(allowed, PlaybackMediaUrl.Resolve(url, server) is not null);
         Assert.Null(PlaybackMediaUrl.ResolveSubtitle("/api/v2/stream/session/subtitles/1.srt?remux_range=refuse", server));
-    }
-
-    [Fact]
-    public async Task StreamSendsNoRangeAndReadsTheWholeResponseForward()
-    {
-        var handler = new RangeHandler();
-        using var client = Create(handler);
-        var media = client.Playback.OpenMedia(ProgressivePlan());
-        Assert.True(media.IsProgressive);
-        Assert.False(media.IsHls);
-        await using var stream = await media.OpenProgressiveAsync(default);
-        Assert.False(stream.CanSeek);
-        Assert.Throws<NotSupportedException>(() => stream.Length);
-        Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
-        var read = new MemoryStream();
-        var buffer = new byte[100_000];
-        int count;
-        while ((count = await stream.ReadAsync(buffer).AsTask().WaitAsync(Timeout)) > 0) read.Write(buffer, 0, count);
-        Assert.Equal(Data, read.ToArray());
-        Assert.True(stream.Completed);
-        Assert.False(stream.Faulted);
-        Assert.Equal(Data.Length, stream.Position);
-        Assert.Equal(Data.Length, stream.DownloadedBytes);
-        Assert.Equal(0, stream.BufferedBytes);
-        var request = Assert.Single(handler.Requests);
-        // Never a Range, not even bytes=0-: the server answers 200 from the plan's origin.
-        Assert.Null(request.Headers.Range);
-        Assert.Contains("remux_range=refuse", request.RequestUri!.Query);
-    }
-
-    [Fact]
-    public async Task AnInterruptedResponseEndsTheDataWithoutThrowingAndIsNotTheEnd()
-    {
-        var handler = new RangeHandler { FailAfterBytes = (_, _) => 200_000 };
-        using var client = Create(handler);
-        await using var stream = await client.Playback.OpenMedia(ProgressivePlan()).OpenProgressiveAsync(default);
-        var total = 0;
-        var buffer = new byte[64 * 1024];
-        int count;
-        while ((count = await stream.ReadAsync(buffer).AsTask().WaitAsync(Timeout)) > 0) total += count;
-        Assert.Equal(200_000, total);
-        Assert.True(stream.Faulted);
-        Assert.False(stream.Completed);
-        // FFmpeg keeps reading at the end: it must keep getting a clean zero, never an exception.
-        Assert.Equal(0, await stream.ReadAsync(buffer));
-        Assert.Single(handler.Requests);
-    }
-
-    [Fact]
-    public async Task RefusalIsTypedAndOnlyAnOkAnswerIsAProgressiveStream()
-    {
-        foreach (var (status, expected) in new[]
-        {
-            (HttpStatusCode.Conflict, typeof(ProgressiveRangeRefusedException)),
-            (HttpStatusCode.PartialContent, typeof(InvalidDataException)),
-            (HttpStatusCode.Gone, typeof(HttpRequestException)),
-        })
-        {
-            var handler = new RangeHandler { ConfigureResponse = (response, _) => response.StatusCode = status };
-            using var client = Create(handler);
-            var error = await Assert.ThrowsAnyAsync<Exception>(() => client.Playback.OpenMedia(ProgressivePlan()).OpenProgressiveAsync(default));
-            Assert.IsType(expected, error);
-            if (status == HttpStatusCode.Conflict) Assert.Equal(HttpStatusCode.Conflict, ((HttpRequestException)error).StatusCode);
-            Assert.True(Assert.Single(handler.Bodies).IsDisposed);
-        }
-        using var direct = Create(new RangeHandler());
-        var original = direct.Playback.OpenMedia(Plan());
-        Assert.False(original.IsProgressive);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => original.OpenProgressiveAsync(default));
-    }
-
-    [Fact]
-    public async Task DisposalAndMountCancellationEndAPendingReadPromptly()
-    {
-        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handler = new RangeHandler { BeforeReadAsync = (_, ct) => gate.Task.WaitAsync(ct) };
-        using var client = Create(handler);
-        using var mount = new CancellationTokenSource();
-        var stream = await client.Playback.OpenMedia(ProgressivePlan()).OpenProgressiveAsync(mount.Token);
-        var pending = stream.ReadAsync(new byte[1024]).AsTask();
-        await Task.Delay(50);
-        Assert.False(pending.IsCompleted);
-        mount.Cancel();
-        Assert.Equal(0, await pending.WaitAsync(Timeout));
-        Assert.True(stream.Faulted);
-        stream.Dispose();
-        Assert.Equal(0, await stream.ReadAsync(new byte[16]));
-        await Assert.Single(handler.Bodies).Disposal.WaitAsync(Timeout);
-    }
-
-    [Fact]
-    public async Task ReadAheadIsBoundedWhileTheDemuxerDoesNotRead()
-    {
-        var payload = new byte[48 * 1024 * 1024];
-        var handler = new RangeHandler { Payload = payload };
-        using var client = Create(handler);
-        await using var stream = await client.Playback.OpenMedia(ProgressivePlan()).OpenProgressiveAsync(default);
-        const long limit = (long)ProgressiveHttpStream.ChunkSize * (ProgressiveHttpStream.BufferChunks + 1);
-        var deadline = DateTime.UtcNow + Timeout;
-        while (stream.BufferedBytes < (long)ProgressiveHttpStream.ChunkSize * ProgressiveHttpStream.BufferChunks && DateTime.UtcNow < deadline)
-            await Task.Delay(10);
-        await Task.Delay(100);
-        // A paused reader stops the response (the server's stall window then applies).
-        Assert.InRange(stream.DownloadedBytes, 1, limit);
-        Assert.InRange(stream.BufferedBytes, 1, limit);
-        Assert.False(stream.Completed);
-        var buffer = new byte[ProgressiveHttpStream.ChunkSize];
-        Assert.Equal(buffer.Length, await stream.ReadAsync(buffer));
-        Assert.True(buffer.AsSpan().SequenceEqual(payload.AsSpan(0, buffer.Length)));
     }
 
     [Theory]
