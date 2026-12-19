@@ -90,6 +90,7 @@ REQUIRED = frozenset("""
     bale_ui_pieces_resize
     bale_ui_pieces_set
     bale_ui_player_focus
+    bale_ui_player_measure
     bale_ui_player_open
     bale_ui_player_overlay
     bale_ui_player_progress
@@ -115,6 +116,7 @@ REQUIRED = frozenset("""
     bale_ui_signin_choice
     bale_ui_signin_choice_close
     bale_ui_signin_focus
+    bale_ui_signin_keyboard
     bale_ui_signin_open
     bale_ui_signin_set
     bale_ui_surface_close
