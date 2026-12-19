@@ -624,6 +624,24 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 card_overlay::values_from_catalog(&arg)
             })
         }
+        "subtitle_appearance.from_wire" => with_json(name, input, |a: AppearanceFieldsArg| {
+            crate::subtitle_appearance::from_wire(a.fields.as_ref())
+        }),
+        "subtitle_appearance.sanitized" => {
+            with_json(name, input, crate::subtitle_appearance::sanitized)
+        }
+        "subtitle_appearance.hex" => with_json(name, input, |a: OptStringArg| {
+            crate::subtitle_appearance::hex(a.input.as_deref())
+        }),
+        "subtitle_appearance.valid_family" => with_json(name, input, |a: OptStringArg| {
+            crate::subtitle_appearance::valid_family(a.input.as_deref())
+        }),
+        "subtitle_appearance.rgb" => with_json(name, input, |a: StringInputArg| {
+            crate::subtitle_appearance::rgb(&a.input)
+        }),
+        "subtitle_appearance.supports_text_opacity" => with_json(name, input, |a: RevisionArg| {
+            crate::subtitle_appearance::supports_text_opacity(a.revision)
+        }),
         _ => Err(format!("unknown function {name}")),
     }
 }
@@ -688,6 +706,21 @@ struct ChoiceReturnWithArgs {
     pending: Option<crate::track_preferences::PlayerTrackChoiceReturn>,
     owner_id: String,
     kind: crate::track_preferences::PlayerTrackKind,
+}
+
+#[derive(serde::Deserialize)]
+struct AppearanceFieldsArg {
+    fields: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+#[derive(serde::Deserialize)]
+struct StringInputArg {
+    input: String,
+}
+
+#[derive(serde::Deserialize)]
+struct RevisionArg {
+    revision: Option<i64>,
 }
 
 #[derive(serde::Deserialize)]
