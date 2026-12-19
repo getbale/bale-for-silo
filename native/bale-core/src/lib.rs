@@ -80,6 +80,7 @@ pub mod skip_markers;
 pub mod smoothness;
 pub mod software_decode;
 pub mod start_budget;
+pub mod subtitle_appearance;
 pub mod subtitle_stage;
 pub mod subtitles;
 #[cfg(test)]

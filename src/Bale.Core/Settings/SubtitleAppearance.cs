@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
+using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Settings;
@@ -18,7 +17,7 @@ public enum SubtitlePosition { Bottom, LowerThird, Top }
 /// silo-android shared SubtitleAppearance.kt). A stored value is a sparse override merged over the contract's complete
 /// default (<see cref="Default"/>); the scopes do not merge (a device value replaces the profile's object).
 /// </summary>
-public sealed partial record SubtitleAppearance(
+public sealed record SubtitleAppearance(
     SubtitleFontSize FontSize = SubtitleFontSize.Large,
     string FontFamily = SubtitleAppearance.SansSerif,
     string FontColor = "#ffffff",
@@ -46,43 +45,16 @@ public sealed partial record SubtitleAppearance(
     public const int TextOpacityRevision = 14;
 
     /// <summary>SubtitleAppearance.kt supportsTextOpacity: an unknown revision counts as supported.</summary>
-    public static bool SupportsTextOpacity(long? contractRevision) => contractRevision is not { } revision || revision >= TextOpacityRevision;
+    public static bool SupportsTextOpacity(long? contractRevision) => BaleCoreSubtitleAppearance.SupportsTextOpacity(contractRevision);
 
     /// <summary>SubtitleAppearance.kt sanitized(): hex colours, background opacity 0–100 and text opacity 1–100.</summary>
-    public SubtitleAppearance Sanitized() => this with
-    {
-        FontFamily = ValidFamily(FontFamily) ? FontFamily : Default.FontFamily,
-        FontColor = Hex(FontColor) ?? Default.FontColor,
-        BackgroundColor = Hex(BackgroundColor) ?? Default.BackgroundColor,
-        TextOutlineColor = Hex(TextOutlineColor) ?? Default.TextOutlineColor,
-        BackgroundOpacity = Math.Clamp(BackgroundOpacity, 0, 100),
-        TextOpacity = Math.Clamp(TextOpacity, 1, 100),
-    };
+    public SubtitleAppearance Sanitized() => BaleCoreSubtitleAppearance.Sanitized(this);
 
     /// <summary>
     /// A stored or effective value: each property present and valid replaces the default's, anything else (a missing
     /// property, a wrong type, a value outside the schema) keeps the default's, so one bad field never drops the rest.
     /// </summary>
-    public static SubtitleAppearance FromWire(UntypedNode? node)
-    {
-        if (node is not UntypedObject value) return Default;
-        var fields = value.GetValue();
-        var appearance = Default;
-        if (Text(fields, "fontSize") is { } size && FontSizeFromWire(size) is { } fontSize) appearance = appearance with { FontSize = fontSize };
-        if (Text(fields, "fontFamily") is { } family && ValidFamily(family)) appearance = appearance with { FontFamily = family };
-        if (Hex(Text(fields, "fontColor")) is { } fontColor) appearance = appearance with { FontColor = fontColor };
-        if (Hex(Text(fields, "backgroundColor")) is { } background) appearance = appearance with { BackgroundColor = background };
-        if (Text(fields, "backgroundStyle") is { } style && BackgroundStyleFromWire(style) is { } backgroundStyle)
-            appearance = appearance with { BackgroundStyle = backgroundStyle };
-        if (Number(fields, "backgroundOpacity") is { } backgroundOpacity) appearance = appearance with { BackgroundOpacity = (int)Math.Clamp(backgroundOpacity, 0, 100) };
-        if (Number(fields, "textOpacity") is { } textOpacity) appearance = appearance with { TextOpacity = (int)Math.Clamp(textOpacity, 1, 100) };
-        if (fields.TryGetValue("textOutline", out var outline) && PlaybackSettingsFeed.Boolean(outline) is { } textOutline)
-            appearance = appearance with { TextOutline = textOutline };
-        if (Hex(Text(fields, "textOutlineColor")) is { } outlineColor) appearance = appearance with { TextOutlineColor = outlineColor };
-        if (Text(fields, "position") is { } position && PositionFromWire(position) is { } subtitlePosition)
-            appearance = appearance with { Position = subtitlePosition };
-        return appearance;
-    }
+    public static SubtitleAppearance FromWire(UntypedNode? node) => BaleCoreSubtitleAppearance.FromWire(node);
 
     /// <summary>
     /// The complete object a write sends (SubtitleAppearance.kt toJsonString of sanitized()), in the schema's property
@@ -159,28 +131,11 @@ public sealed partial record SubtitleAppearance(
     };
 
     /// <summary>A schema hexColor (#rrggbb) in lower case, the spelling the TV palettes use; null otherwise.</summary>
-    public static string? Hex(string? value) => value is not null && HexColor().IsMatch(value) ? value.ToLowerInvariant() : null;
+    public static string? Hex(string? value) => BaleCoreSubtitleAppearance.Hex(value);
 
     /// <summary>The schema's fontFamily: 1–64 characters, no control characters, quotes, separators or brackets.</summary>
-    public static bool ValidFamily(string? value) => value is { Length: > 0 and <= 64 } && FamilyName().IsMatch(value);
-
-    private static string? Text(IDictionary<string, UntypedNode> fields, string name) =>
-        fields.TryGetValue(name, out var node) ? PlaybackSettingsFeed.Text(node) : null;
-
-    private static long? Number(IDictionary<string, UntypedNode> fields, string name) =>
-        fields.TryGetValue(name, out var node) ? PlaybackSettingsFeed.Integer(node) : null;
+    public static bool ValidFamily(string? value) => BaleCoreSubtitleAppearance.ValidFamily(value);
 
     /// <summary>The red, green and blue of a #rrggbb colour (callers pass a sanitized one).</summary>
-    public static (byte Red, byte Green, byte Blue) Rgb(string hex)
-    {
-        var value = Hex(hex) ?? "#000000";
-        var packed = int.Parse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        return ((byte)(packed >> 16), (byte)(packed >> 8), (byte)packed);
-    }
-
-    [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
-    private static partial Regex HexColor();
-
-    [GeneratedRegex("^[^\\x00-\\x1f\"'(){};:,\\\\/ ][^\\x00-\\x1f\"'(){};:,\\\\/]*$")]
-    private static partial Regex FamilyName();
+    public static (byte Red, byte Green, byte Blue) Rgb(string hex) => BaleCoreSubtitleAppearance.Rgb(hex);
 }
