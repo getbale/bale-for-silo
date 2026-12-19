@@ -473,7 +473,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ## Calendar localization
 
-Calendar labels and empty-day text in `src/Bale.Core/Browse/CalendarLocale.g.cs`
+Calendar labels and empty-day text in `native/bale-core/src/calendar_locale_table.rs`
 come from the AGPL-3.0 Silo Android and Silo web catalogs. The pinned catalog
 revisions are in `scripts/generate-calendar-locales.py`. The localized date
 patterns and names come from Unicode CLDR 47, distributed under Unicode License

@@ -13,7 +13,7 @@ const DIM_OPACITY: f64 = 0.35;
 const FIRST: i32 = days_before_year(1900);
 const LAST: i32 = days_before_year(2101) - 1;
 /// 9999-12-31, `DateOnly.MaxValue`.
-const MAX_DAY: i32 = days_before_year(10_000) - 1;
+pub const MAX_DAY: i32 = days_before_year(10_000) - 1;
 
 pub const LEVEL_DAYS: i32 = 0;
 pub const LEVEL_MONTHS: i32 = 1;
