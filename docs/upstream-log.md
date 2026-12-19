@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `974c4b4771e0` | 2026-12-18 |
-| silo-apple | `85acefc6e43c` | 2026-12-18 |
-| silo-server | `c010f9d0b48c` | 2026-12-18 |
-| silo-roku | `c508bc9aff87` | 2026-12-18 |
+| silo-android | `ee5370fbe436` | 2026-12-19 |
+| silo-apple | `4b7e6558c120` | 2026-12-19 |
+| silo-server | `7d4858285c2a` | 2026-12-19 |
+| silo-roku | `c18b4ead7187` | 2026-12-19 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -428,7 +428,68 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   (server `dc70f2a05`, Android `e18c119fa`); navigation still hides it with no audiobook library. Bale's
   `ShowAudiobooksSetting.Default` is false; Bale has no audiobook player yet, so decide whether to follow now.
 
+- **Profile editor limits (2026-12-19):** tvOS (and iOS) now edits and deletes household profiles from Who's Watching,
+  which Bale already does, but its editor also sets limits Bale's lacks: an advisory-age limit with "require an age"
+  (`max_advisory_age`, `require_advisory_age`, each only when the profile list says the server supports it), a maximum
+  playback quality (`max_playback_quality`), and an Allowed titles page for a profile with a maturity limit (search and
+  allow, remove, allowed collections; `/api/v2/profiles/{id}/allowed-titles` and its collection siblings, behind
+  `GET /api/v2/capabilities/title-allowances`). Switching Child Profile off and on keeps each mode's edits. A PIN change
+  or deletion whose answer was lost forgets the remembered profile and reads the list again (Apple `8276868b`). Bale's
+  `ProfileForm` / `ProfileAccessLimits` cover rating, libraries and PIN, `WithChild(false)` discards the limits, and
+  `ProfileEditorPage` only shows the error after a lost answer.
+
 ## Reviews
+
+### 2026-12-19
+
+One act item: tvOS's new profile editor sets limits Bale's doesn't (advisory age, maximum playback quality, allowed
+titles). The server adds custom card overlays (badges an administrator or a tool such as Kometa defines); only the web
+draws them so far, so they are held. Proxy nodes now work without the database, and a direct or progressive stream whose
+session ended breaks off mid-response: a console check. All four clients resized the watched check and the episodes-left
+count and fit the badges beside them, which is look, so the spec decides.
+
+#### silo-android (`974c4b4771e0..ee5370fbe436`, 5 commits, 0 act, 1 later, 2 consider, 2 none)
+
+- `18c6f604a` later (check): Android TV draws ASS over the whole displayed video instead of the 5% title-safe caption
+  area, so signs near the frame edges are no longer cut; text cues keep the inset, and the script still shrinks above
+  the controls. Bale already gives libass the whole video rectangle (`SubtitleOverlayLayout`, `subs/mod.rs` `margins`);
+  added to the existing controls-up ASS check.
+- `6d9b7c23d` consider: badges measure the watch status and fit beside it (combined formats split at field boundaries,
+  crowded ratings stack the source above the score, no empty badge shells).
+- `ee5370fbe` consider: the same fitting on the TV, with the watched check also on wide stills (never the count), badges
+  on the player's On Deck cards, and the emerald check on Detail's episodes.
+- None for Bale: the phone's profile menu (`e4b8fda25`), CI (`7fa2cd801`).
+
+#### silo-apple (`85acefc6e43c..4b7e6558c120`, 5 commits, 1 act, 4 consider)
+
+- `8276868b` act: Manage Profiles on Who's Watching: edit and delete a household profile as the verified primary. Bale
+  has the page; its editor lacks the advisory-age limit, the maximum playback quality and Allowed titles, loses the
+  limits when Child Profile is switched off and on, and doesn't re-read after a lost answer. Avatar upload is iOS only
+  in practice (photo picker). See Open items.
+- `ee65847e` consider: a clipped description on tvOS Detail takes focus and opens a full-screen reader with poster and
+  facts; on an episode it also shows the series overview, and the episode tabs of a shared file move above the text.
+  Bale's synopsis already opens its own reader, with the episode's text only.
+- `40ac20b2` consider: larger avatar and a plain, brighter server name in the tvOS profile menu.
+- `4d3778ef` consider: watched check and episodes-left count sized from the artwork, dark check on emerald.
+- `4b7e6558` consider: the same emerald check on Detail's episode rail instead of the white disc.
+
+#### silo-server (`c010f9d0b48c..7d4858285c2a`, 9 commits, 0 act, 2 later, 7 none)
+
+- `c0c35f2ef` later (held): custom card overlays. `getOverlayConfig` lists definitions in `custom_overlays`, movie and
+  series cards carry `custom_overlays` (`id`, optional `value` and `rank`), and a profile's sparse overrides live in
+  `ui.custom_card_overlays` (settings revision 38, behind `supports_custom_overlays`). No TV app draws them yet.
+  Contract: regenerate and check, additive for the paths Bale uses.
+- `2116b72f1` later (check): proxy nodes use a node key instead of the database and ask the API about their sessions
+  about once a second. A direct or progressive response is now cut off when its session ends or the login is revoked;
+  the retry answers 404 or 410, and a proxy answers 410 for every end, so the client asks the server (a progress post or
+  replan) before it acts. Probe tokens are bound to one proxy.
+- None for Bale: Continue Watching's threshold as a fixed time (`291d43928`, `d2314b342`; the server applies it), direct
+  connections (`69965a492`, `9bd97b010`; Bale has no direct path), Pick what you love (`3c6c574c2`; Bale has no picker),
+  web badges (`2e38a5a83`), autoscan (`7d4858285`).
+
+#### silo-roku (`c508bc9aff87..c18b4ead7187`, 1 commit, 0 act, 1 consider)
+
+- `c18b4ea` consider: the same badge fitting beside the watched check and episode count, drawn into the cached artwork.
 
 ### 2026-12-18
 
