@@ -102,7 +102,7 @@ focus ring fully visible, what moved and what didn't.
 - `./scripts/xbox-logs.sh 80` for errors; the file log survives crashes, the live log doesn't.
 - Nothing logged means a native failure: add `Log.Info` breadcrumbs around the suspect step,
   redeploy, and read which breadcrumb was last.
-- Check AGENTS.md's Native AOT pitfalls first; most console-only failures so far were one of those.
+- Check `docs/uwp-pitfalls.md` first; most console-only failures so far were one of those.
 
 ## 7. Report
 
