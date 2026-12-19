@@ -5,21 +5,11 @@ using Bale.Core.Api.Models;
 namespace Bale.Core.Requests;
 
 public enum RequestDisplay { Pending, OnTheWay, InLibrary, Declined, Failed, Unavailable }
-public enum RequestTint { Amber, Sky, Emerald, Rose, Neutral }
 
 /// <summary>RequestDisplayState.kt / RequestProgress: one policy for cards, the preview and detail.</summary>
 public sealed record RequestProgress(RequestDisplay Display, int CompletedSteps, int? CurrentStep,
     string ShortLabel, string LongLabel, string? Reason = null)
 {
-    public RequestTint Tint => Display switch
-    {
-        RequestDisplay.Pending => RequestTint.Amber,
-        RequestDisplay.OnTheWay => RequestTint.Sky,
-        RequestDisplay.InLibrary => RequestTint.Emerald,
-        RequestDisplay.Declined or RequestDisplay.Failed => RequestTint.Rose,
-        _ => RequestTint.Neutral,
-    };
-
     public string DetailTitle => Display switch
     {
         RequestDisplay.Pending => "Requested · Pending",
@@ -40,17 +30,6 @@ public sealed record RequestTitle(string Key, string MediaType, long TmdbId, str
     MediaRequest? Record = null, double? VoteAverage = null)
 {
     public string? LibraryItemToOpen => Progress?.LibraryItemToOpen(LibraryContentId);
-    public string Caption => Record is null ? Year is > 0 ? Year.Value.ToString(CultureInfo.CurrentCulture) : string.Empty
-        : Progress?.ShortLabel ?? string.Empty;
-    public string StatusText => Record is { } record && Progress is { } progress
-        ? RequestPresentation.RowStatus(record, progress) : Progress?.LongLabel ?? string.Empty;
-    public string Facts => string.Join(" · ", new[]
-    {
-        Year is > 0 ? Year.Value.ToString(CultureInfo.CurrentCulture) : null,
-        RequestPresentation.MediaTypeLabel(MediaType),
-        Record is { } own && RequestPresentation.Day(own.CreatedAt) is { } day ? $"Requested {day}"
-            : VoteAverage is > 0 ? $"TMDB {VoteAverage.Value.ToString("0.0", CultureInfo.CurrentCulture)}" : null,
-    }.Where(part => !string.IsNullOrWhiteSpace(part)));
 }
 
 public static class RequestPresentation
@@ -72,7 +51,6 @@ public static class RequestPresentation
     /// </summary>
     public static bool IsRemovableFailure(MediaRequest record) =>
         record.Outcome == "failed" && !(record.Targets ?? []).Any(target => target.Status == "completed");
-    public static IReadOnlyList<string> Steps { get; } = ["Requested", "Approved", "Downloading", "In your library"];
 
     // TvRequestPresentation.kt: TV deliberately omits ebooks, but retains audiobook aliases.
     public static bool Supports(string? type) => type?.Trim().ToLowerInvariant() is "movie" or "series" or "audiobook" or "audiobooks";
@@ -231,15 +209,6 @@ public static class RequestPresentation
         var qualities = list.Select(target => target.Quality).Where(value => !string.IsNullOrWhiteSpace(value));
         var text = string.Join(" · ", qualities);
         return text.Length > 0 ? text : null;
-    }
-
-    public static string RowStatus(MediaRequest record, RequestProgress progress)
-    {
-        if (progress.Display is RequestDisplay.Declined or RequestDisplay.Failed && ReasonCopy(progress.Reason) is { } reason)
-            return $"{progress.LongLabel} · {reason}";
-        if (progress.Display == RequestDisplay.OnTheWay && record.Targets is { Count: > 1 } && QualitySummary(record.Targets) is { } qualities)
-            return $"{progress.LongLabel} · {qualities}";
-        return progress.LongLabel;
     }
 
     public static string? ReasonCopy(string? token)

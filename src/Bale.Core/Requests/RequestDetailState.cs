@@ -1,4 +1,3 @@
-using System.Globalization;
 using Bale.Core.Api.Models;
 
 namespace Bale.Core.Requests;
@@ -32,7 +31,6 @@ public sealed record RequestDetailState(RequestMediaDetail Detail, MediaRequest?
     public RequestProgress? Progress => CurrentOwnRecord is { } own && (ActiveRecord is not null || EndedRequest is not null
         || Detail.Request?.RequestId == own.Id) ? RequestPresentation.Progress(own)
         : TitleProgress is { Display: not RequestDisplay.Unavailable } progress ? progress : null;
-    public bool ShowsStatus => Progress is { Display: not RequestDisplay.InLibrary };
     public string? LibraryItemToOpen => TitleProgress?.LibraryItemToOpen(Detail.LibraryContentId);
     public RequestPrimaryAction PrimaryAction => LibraryItemToOpen is not null ? RequestPrimaryAction.OpenInLibrary
         : IsSubmitting ? RequestPrimaryAction.Submitting
@@ -131,12 +129,4 @@ public sealed record RequestDetailState(RequestMediaDetail Detail, MediaRequest?
     public string? Quality => RequestPresentation.QualitySummary(Record?.Targets);
     public string? Credit => !string.IsNullOrWhiteSpace(Detail.Director) ? $"Directed by {Detail.Director}"
         : Detail.Creators is { Count: > 0 } creators ? $"Created by {string.Join(", ", creators.Take(2))}" : null;
-    public string Facts => string.Join(" · ", new[]
-    {
-        Detail.Year is > 0 ? Detail.Year.Value.ToString(CultureInfo.CurrentCulture) : null,
-        Detail.MediaType == "series" ? Detail.NumberOfSeasons is > 0
-            ? $"{Detail.NumberOfSeasons} {(Detail.NumberOfSeasons == 1 ? "season" : "seasons")}" : null
-            : Detail.Runtime is > 0 ? Detail.Runtime >= 60 ? $"{Detail.Runtime / 60}h {Detail.Runtime % 60}m" : $"{Detail.Runtime}m" : null,
-        Detail.VoteAverage is > 0 ? $"TMDB {Detail.VoteAverage.Value.ToString("0.0", CultureInfo.CurrentCulture)}" : null,
-    }.Where(value => value is not null));
 }
