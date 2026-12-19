@@ -50,6 +50,8 @@ internal sealed class RustTextFields
     private RustUi? _rust;
     private bool _fromRust;
     private string? _sent;
+    /// <summary>The fields Rust has now: a text or focus sent for any other one is lost.</summary>
+    private List<Field> _drawn = [];
 
     internal RustTextFields(RustGridHost host) => _host = host;
 
@@ -102,9 +104,9 @@ internal sealed class RustTextFields
         if (ReferenceEquals(_rust, rust)) return;
         _rust = rust;
         _sent = null;
+        _drawn = [];
         rust.OnFields(OnEvent);
         Sync();
-        foreach (var field in _fields) rust.SetFieldText(field.Id, Text(field));
     }
 
     /// <summary>The Rust page closed: nothing is active, the twins are what they were.</summary>
@@ -112,6 +114,7 @@ internal sealed class RustTextFields
     {
         _rust = null;
         _sent = null;
+        _drawn = [];
         Active = null;
         KeyboardVisible = false;
     }
@@ -129,13 +132,17 @@ internal sealed class RustTextFields
         return true;
     }
 
-    /// <summary>Sends the fields' looks and places, as the twins are laid out now.</summary>
+    /// <summary>
+    /// Sends the fields' looks and places, as the twins are laid out now. A field Rust gets for the first time (or
+    /// again: it forgets one that was hidden) also gets its text, and focus if typing goes to it.
+    /// </summary>
     internal void Sync()
     {
         if (_rust is not { IsOpen: true } rust) return;
         var tokens = LayoutV2.Tokens;
         var signIn = SignInLayout.Xbox;
         var origin = _host.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
+        var drawn = new List<Field>();
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
@@ -150,6 +157,7 @@ internal sealed class RustTextFields
                 var twin = field.Twin;
                 if (twin.Visibility != Visibility.Visible || twin.ActualWidth <= 0 || !IsShown(twin)) continue;
                 var box = twin.TransformToVisual(_host).TransformBounds(new Windows.Foundation.Rect(0, 0, twin.ActualWidth, twin.ActualHeight));
+                drawn.Add(field);
                 json.WriteStartObject();
                 json.WriteString("id", field.Id);
                 json.WriteString("look", field.Look == FieldLook.Search ? "search" : "pill");
@@ -193,7 +201,15 @@ internal sealed class RustTextFields
         }
         var sent = Encoding.UTF8.GetString(stream.ToArray());
         // Pages call this on every layout pass: only a change goes to Rust.
-        if (sent != _sent && rust.SetFields(sent)) _sent = sent;
+        if (sent == _sent || !rust.SetFields(sent)) return;
+        _sent = sent;
+        var added = drawn.Where(field => !_drawn.Contains(field)).ToList();
+        _drawn = drawn;
+        foreach (var field in added)
+        {
+            rust.SetFieldText(field.Id, Text(field));
+            if (ReferenceEquals(Active, field)) rust.FocusField(field.Id);
+        }
     }
 
     /// <summary>Makes <paramref name="field"/> the one typing goes to (null: none, and the keyboard closes).</summary>
