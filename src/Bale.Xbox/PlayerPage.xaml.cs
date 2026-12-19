@@ -74,7 +74,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         /// </summary>
         public double? EndedAt { get; set; }
         public Mount? Media { get; set; }
-        public bool StreamAdapterLogged { get; set; }
         public int ProgressiveReconnects { get; set; }
         public long ProgressiveReconnectAt { get; set; }
         /// <summary>Same-plan remounts after a range stream gave up (PlaybackTransportStall).</summary>
@@ -103,13 +102,9 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public string FrameDeliveryMode { get; } = DebugFrameDeliverySwitch.Mode;
         /// <summary>bale-debug.sh frame-log, captured when the attempt starts: frame:/frame-event: lines in bale.log.</summary>
         public bool FrameLog { get; } = DebugFrameLogSwitch.Enabled;
-        public string StreamAdapter { get; } = DebugStreamAdapterSwitch.Mode;
         /// <summary>mediaplayer or engine (<see cref="EngineBackend"/>), captured when the attempt starts.</summary>
         public string PlayerBackend { get; } = DebugPlayerBackendSwitch.Mode;
         public bool UseEngine => PlayerBackend == "engine" && !EngineRefused;
-        public bool UsePooledStreamAdapter => StreamAdapter == "pooled";
-        /// <summary>The Rust range stream and its Rust IRandomAccessStream (docs/rust-port.md, slice 7).</summary>
-        public bool UseRustTransport => StreamAdapter == "rust";
         /// <summary>`av1-claim 2160-dav1d`: rav1g's AV1 claim also applies with dav1d (memory/stress tests only).</summary>
         public bool Av1ClaimDav1d { get; } = DebugAv1ClaimSwitch.Dav1dToo;
         public int Av1ClaimMaxHeight { get; } = DebugAv1ClaimSwitch.MaxHeight;
@@ -118,8 +113,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public bool FfmpegEnabled => FfmpegMode != "off";
         public bool ForceFfmpeg => FfmpegMode == "direct";
 #else
-        public bool UsePooledStreamAdapter => true;
-        public bool UseRustTransport => true;
         /// <summary>IMFMediaEngine is the player (owner, 2026-11-17), unless it could not open this attempt's stream.</summary>
         public bool UseEngine => !EngineRefused;
         public bool FfmpegEnabled => true;
@@ -277,7 +270,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
                 }
 #endif
                 // The Rust pool has no API traffic to keep it warm: connect during the plan request.
-                if (attempt.UseRustTransport) RustTransport.WarmConnection(client.Server);
+                RustTransport.WarmConnection(client.Server);
                 var services = attempt.Services = await PlaybackSessions.PrepareAsync(client);
                 ct.ThrowIfCancellationRequested();
                 // TvVideoPlaybackStarter.kt uses the leaf's user-data position. ResumeSeconds is

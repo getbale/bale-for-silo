@@ -205,7 +205,7 @@ internal sealed record DebugFfmpegInputTuning(bool? ReadAhead = null, int? ReadS
                     next = next with { ReadSize = readSize };
                     break;
                 case "prefetch":
-                    if (!TryNumber(value, HttpRangeStream.DefaultPrefetchBlocks, HttpRangeStream.MaximumPrefetchBlocks, out var prefetch)) return false;
+                    if (!TryNumber(value, RustRangeStream.DefaultPrefetchBlocks, RustRangeStream.MaximumPrefetchBlocks, out var prefetch)) return false;
                     next = next with { Prefetch = prefetch };
                     break;
                 case "buffer":

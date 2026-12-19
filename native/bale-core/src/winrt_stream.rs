@@ -1,9 +1,9 @@
 //! The player's `IRandomAccessStream` over the Rust range stream (slice 7, step 3 in
 //! docs/rust-port.md). Media Foundation and FFmpegInteropX read through it; each `ReadAsync` runs on
 //! the Windows thread pool and copies straight into the caller's buffer memory, so no read ever
-//! passes through managed code or waits on .NET's garbage collector. Mirrors the C#
-//! `RangeRandomAccessStream`: read-only, a shared position that `Seek` sets, and `Close` marks only
-//! this adapter closed (the stream's owner closes the stream itself).
+//! passes through managed code or waits on .NET's garbage collector. It is read-only,
+//! with a shared position that `Seek` sets, and `Close` marks only this adapter closed (the stream's
+//! owner closes the stream itself).
 
 use std::sync::Arc;
 
@@ -24,7 +24,7 @@ pub fn create(_stream: Arc<RangeStream>) -> *mut std::ffi::c_void {
     std::ptr::null_mut()
 }
 
-/// The forward-only progressive input (the C# `ForwardInputStream`) as a raw `IInputStream`
+/// The forward-only progressive input as a raw `IInputStream`
 /// pointer owning one reference.
 #[cfg(windows)]
 pub fn create_progressive(stream: Arc<ProgressiveStream>) -> *mut std::ffi::c_void {
@@ -103,7 +103,7 @@ mod imp {
     }
 
     /// Fills `buffer` (up to `length` bytes, its capacity at most) from `position`, advancing it;
-    /// a partial read returns after the first bytes (C# `StreamFill`). Runs on the thread pool.
+    /// a partial read returns after the first bytes. Runs on the thread pool.
     fn fill(
         stream: &RangeStream,
         position: &AtomicU64,
@@ -265,7 +265,7 @@ mod imp {
         }
     }
 
-    /// Fills up to `length` bytes (C# `StreamFill`), or only the first bytes for a partial read.
+    /// Fills up to `length` bytes, or only the first bytes for a partial read.
     fn fill_forward(
         stream: &ProgressiveStream,
         closed: &AtomicBool,
@@ -314,7 +314,7 @@ mod imp {
         ) -> Result<IAsyncOperationWithProgress<IBuffer, u32>> {
             let buffer = buffer.ok()?.clone();
             // Capacity before Length: the wrapper's NativeBuffer reports Capacity as its Length, so
-            // zeroing Length first would make every read 0 bytes (ForwardInputStream.cs).
+            // zeroing Length first would make every read 0 bytes.
             let length = count.min(buffer.Capacity().unwrap_or(0)) as usize;
             let partial = options == InputStreamOptions::Partial;
             let (stream, closed) = (self.stream.clone(), self.closed.clone());

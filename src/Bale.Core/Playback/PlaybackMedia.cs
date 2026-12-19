@@ -52,7 +52,7 @@ public sealed partial class PlaybackMedia
     public string? Container { get; }
     public string? Delivery { get; }
     public bool IsHls { get; }
-    /// <summary>A forward-only server_remux_progressive response: open it with <see cref="OpenProgressiveAsync"/>.</summary>
+    /// <summary>A forward-only server_remux_progressive response: open it with <see cref="OpenNativeProgressiveAsync"/>.</summary>
     public bool IsProgressive { get; }
     public double? DurationSeconds { get; }
     /// <summary>The mount's clocks. An HLS-through-FFmpeg mount shifts it to its first segment (<see cref="StartPlayerClockAt"/>).</summary>
@@ -252,7 +252,7 @@ public sealed partial class PlaybackMedia
     /// Every header a media request carries except Range: the client's (bearer token, profile proof,
     /// device) for this media's captured profile, then the plan's stream headers. For the Rust
     /// transport, which sends them itself. Credentials: never log them. <paramref name="rejectedAccessToken"/>:
-    /// the bearer a 401 rejected, refreshed first (once) as the C# transport's handler does.
+    /// the bearer a 401 rejected, refreshed first (once) as the API transport's handler does.
     /// </summary>
     internal async Task<IReadOnlyList<KeyValuePair<string, string>>> NativeHeadersAsync(CancellationToken ct,
         string? rejectedAccessToken = null)
@@ -266,14 +266,11 @@ public sealed partial class PlaybackMedia
         return client.Concat(_headers).ToArray();
     }
 
-    /// <summary>The Rust range stream (docs/rust-port.md, slice 7): the same blocks, cache and prefetch, on native threads.</summary>
-    public Task<RustRangeStream> OpenNativeStreamAsync(CancellationToken ct, int prefetchBlocks = HttpRangeStream.DefaultPrefetchBlocks) =>
+    /// <summary>The seekable original (docs/rust-port.md, slice 7): aligned blocks, cache and prefetch on native threads.</summary>
+    public Task<RustRangeStream> OpenNativeStreamAsync(CancellationToken ct, int prefetchBlocks = RustRangeStream.DefaultPrefetchBlocks) =>
         RustRangeStream.OpenAsync(this, ct, prefetchBlocks);
 
-    public Task<HttpRangeStream> OpenStreamAsync(CancellationToken ct, int prefetchBlocks = HttpRangeStream.DefaultPrefetchBlocks) =>
-        HttpRangeStream.OpenAsync(this, ct, prefetchBlocks);
-
-    /// <summary>The Rust forward-only remux (docs/rust-port.md, slice 7 step 5): the same pump and buffer on a native thread.</summary>
+    /// <summary>The forward-only remux from its origin (docs/rust-port.md, slice 7 step 5), read ahead on a native thread.</summary>
     public Task<RustProgressiveStream> OpenNativeProgressiveAsync(CancellationToken mountToken)
     {
         if (!IsProgressive) throw new InvalidOperationException("The plan is not a progressive remux.");
@@ -289,13 +286,6 @@ public sealed partial class PlaybackMedia
     {
         if (!IsHls) throw new InvalidOperationException("The plan is not HLS.");
         return RustProgressiveStream.OpenHlsAsync(this, playerStartSeconds, mountToken);
-    }
-
-    /// <summary>The forward-only remux from its origin; <paramref name="mountToken"/> also ends its read-ahead.</summary>
-    public Task<ProgressiveHttpStream> OpenProgressiveAsync(CancellationToken mountToken)
-    {
-        if (!IsProgressive) throw new InvalidOperationException("The plan is not a progressive remux.");
-        return ProgressiveHttpStream.OpenAsync(this, mountToken);
     }
 
     internal static void RequireSuccess(HttpResponseMessage response)

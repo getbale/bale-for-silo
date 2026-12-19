@@ -1,21 +1,19 @@
-using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
-using System.Text;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Slice 7 of the Rust port (docs/rust-port.md): the Rust range stream against <see cref="HttpRangeStream"/>
-/// over a real loopback HTTP server, since the Rust side can't use an in-memory .NET handler.
+/// Slice 7 of the Rust port (docs/rust-port.md): the Rust range stream over a real loopback HTTP server, since
+/// the Rust side can't use an in-memory .NET handler. Blocks, cache and counters: <see cref="RustRangeStreamBlockTests"/>;
+/// wrong answers and servers without ranges: <see cref="RustRangeStreamFaultTests"/>.
 /// </summary>
 public sealed class RustRangeStreamTests
 {
     private static readonly byte[] Payload = Enumerable.Range(0, 9 * 1024 * 1024 + 12345).Select(i => (byte)(i * 31 % 251)).ToArray();
 
-    private static SiloClient Client(LoopbackMediaServer server, long expiresIn = 3600)
+    internal static SiloClient Client(LoopbackMediaServer server, long expiresIn = 3600)
     {
         var client = new SiloClient(server.Uri, PlaybackTestSupport.Identity);
         client.SignIn(new TokenPair { AccessToken = "test-access", RefreshToken = "test-refresh", ExpiresIn = expiresIn,
@@ -47,13 +45,12 @@ public sealed class RustRangeStreamTests
     }
 
     [Fact]
-    public async Task RandomReadsMatchThePayloadForBothStacks()
+    public async Task RandomReadsMatchThePayload()
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
         for (var seed = 0; seed < 3; seed++)
         {
-            await using (var csharp = await client.Playback.OpenMedia(Plan()).OpenStreamAsync(default)) ReadRandomly(csharp, seed, Payload);
             await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
             Assert.True(rust.SupportsRanges);
             Assert.Equal(Payload.Length, rust.Length);
@@ -62,47 +59,26 @@ public sealed class RustRangeStreamTests
     }
 
     [Fact]
-    public async Task SequentialReadsFetchEachBlockOnceLikeTheCSharpStream()
+    public async Task PacedSequentialReadsFetchEachBlockOnceMostlyAhead()
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
         var blocks = (Payload.Length + (1 << 20) - 1) >> 20;
-        async Task<(long Fetches, long Hits, long Bytes, long PrefetchHits)> Run(bool rust, int pauseMs = 0)
+        await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        var buffer = new byte[64 * 1024];
+        long total = 0;
+        int count;
+        while ((count = rust.Read(buffer, 0, buffer.Length)) > 0)
         {
-            var media = client.Playback.OpenMedia(Plan());
-            Stream stream = rust ? await media.OpenNativeStreamAsync(default) : await media.OpenStreamAsync(default);
-            await using (stream)
-            {
-                var buffer = new byte[64 * 1024];
-                long total = 0;
-                int count;
-                while ((count = stream.Read(buffer, 0, buffer.Length)) > 0)
-                {
-                    Assert.True(buffer.AsSpan(0, count).SequenceEqual(Payload.AsSpan((int)total, count)));
-                    total += count;
-                    // Playback consumes far slower than memcpy: give speculation time to land.
-                    if (pauseMs > 0) Thread.Sleep(pauseMs);
-                }
-                return stream switch
-                {
-                    RustRangeStream r => (r.BlockFetches, r.CacheHits, r.BytesRead, r.PrefetchHits),
-                    HttpRangeStream h => (h.BlockFetches, h.CacheHits, h.BytesRead, h.PrefetchHits),
-                    _ => throw new InvalidOperationException(),
-                };
-            }
+            Assert.True(buffer.AsSpan(0, count).SequenceEqual(Payload.AsSpan((int)total, count)));
+            total += count;
+            // Playback consumes far slower than memcpy: give speculation time to land.
+            Thread.Sleep(2);
         }
-        var csharp = await Run(rust: false, pauseMs: 2);
-        var rust = await Run(rust: true, pauseMs: 2);
-        var (fastCSharp, fastRust) = (await Run(rust: false), await Run(rust: true));
-        Console.WriteLine($"prefetch hits: paced C# {csharp.PrefetchHits} Rust {rust.PrefetchHits}; unpaced C# {fastCSharp.PrefetchHits} Rust {fastRust.PrefetchHits} of {blocks} blocks");
-        Assert.Equal(blocks, csharp.Fetches);
-        Assert.Equal(blocks, rust.Fetches);
-        Assert.Equal(Payload.Length, rust.Bytes);
-        Assert.Equal(csharp.Bytes, rust.Bytes);
-        Assert.True(rust.Hits > 0);
-        // Reading straight through, both stacks find most blocks already fetched ahead.
-        Assert.True(csharp.PrefetchHits > blocks / 2, $"C# prefetch hits {csharp.PrefetchHits}");
-        Assert.True(rust.PrefetchHits > blocks / 2, $"Rust prefetch hits {rust.PrefetchHits}");
+        Assert.Equal(blocks, rust.BlockFetches);
+        Assert.Equal(Payload.Length, rust.BytesRead);
+        Assert.True(rust.CacheHits > 0);
+        Assert.True(rust.PrefetchHits > blocks / 2, $"prefetch hits {rust.PrefetchHits}");
     }
 
     /// <summary>
@@ -140,8 +116,8 @@ public sealed class RustRangeStreamTests
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
         await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
-        server.Faults.Enqueue((4 << 20, Fault.Status500));
-        server.Faults.Enqueue((5 << 20, Fault.Truncate));
+        server.Faults.Enqueue((4 << 20, MediaFault.Status500));
+        server.Faults.Enqueue((5 << 20, MediaFault.Truncate));
         rust.Position = 4 << 20;
         var buffer = new byte[2 << 20];
         var count = rust.Read(buffer, 0, buffer.Length);
@@ -157,8 +133,8 @@ public sealed class RustRangeStreamTests
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
         await using var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
-        server.Faults.Enqueue((6 << 20, Fault.Status500));
-        server.Faults.Enqueue((6 << 20, Fault.Status500));
+        server.Faults.Enqueue((6 << 20, MediaFault.Status500));
+        server.Faults.Enqueue((6 << 20, MediaFault.Status500));
         rust.Position = 6 << 20;
         // retry_window.rs (silo-android bb59172f8): after the immediate retry, a transient failure waits 1 s and
         // tries again while the outage's window lasts. The window's own limits are Rust tests.
@@ -170,8 +146,8 @@ public sealed class RustRangeStreamTests
         // A fresh stream, at a block the first one never fetches: its prefetch of blocks 7 and 8 can
         // still be in flight and would take faults queued for them. A wrong range is not transient.
         await using var fresh = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
-        server.Faults.Enqueue((3 << 20, Fault.WrongRange));
-        server.Faults.Enqueue((3 << 20, Fault.WrongRange));
+        server.Faults.Enqueue((3 << 20, MediaFault.WrongRange));
+        server.Faults.Enqueue((3 << 20, MediaFault.WrongRange));
         fresh.Position = 3 << 20;
         await Assert.ThrowsAsync<IOException>(() => Task.Run(() => fresh.Read(new byte[100], 0, 100)));
     }
@@ -191,20 +167,23 @@ public sealed class RustRangeStreamTests
     }
 
     [Fact]
-    public async Task RustSendsTheSameIdentityAndCredentialHeaders()
+    public async Task EveryRequestSendsTheClientsIdentityAndCredentialHeaders()
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using (var csharp = await client.Playback.OpenMedia(Plan()).OpenStreamAsync(default)) csharp.ReadByte();
-        var expected = server.Headers.ToArray();
-        server.Headers.Clear();
         await using (var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default)) rust.ReadByte();
-        var actual = server.Headers.ToArray();
-        foreach (var name in new[] { "authorization", "x-profile-id", "x-profile-token", "x-silo-device-id", "x-silo-client", "user-agent" })
+        Assert.True(server.Requests.Count >= 2);
+        Assert.All(server.Requests, request =>
         {
-            Assert.Contains(expected, header => header.Key == name);
-            Assert.Equal(expected.First(header => header.Key == name).Value, actual.First(header => header.Key == name).Value);
-        }
+            string Value(string name) => request.Headers.Single(header => header.Key == name).Value;
+            Assert.Equal("Bearer test-access", Value("authorization"));
+            Assert.Equal("profile", Value("x-profile-id"));
+            Assert.Equal("test-profile-proof", Value("x-profile-token"));
+            Assert.Equal(PlaybackTestSupport.Identity.DeviceId, Value("x-silo-device-id"));
+            Assert.Equal(PlaybackTestSupport.Identity.ClientName, Value("x-silo-client"));
+            // Kiota's own user agent, as the client's API requests send it.
+            Assert.StartsWith("kiota-dotnet/", Value("user-agent"), StringComparison.Ordinal);
+        });
     }
 
     [Fact]
@@ -287,18 +266,15 @@ public sealed class RustRangeStreamTests
             .Select(r => (r.Headers.Where(h => h.Key == "retry-attempt").Select(h => h.Value).FirstOrDefault(), r.Ms)).ToArray();
 
     /// <summary>
-    /// Busy answers (429/503/504) are retried as Kiota's RetryHandler retries the C# stream's: after
+    /// Busy answers (429/503/504) are retried as Kiota's RetryHandler retries the API requests': after
     /// Retry-After, with Retry-Attempt numbered from 1. The last block, so no prefetch shares the script.
     /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BusyAnswersAreRetriedAfterRetryAfter(bool rust)
+    [Fact]
+    public async Task BusyAnswersAreRetriedAfterRetryAfter()
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        var media = client.Playback.OpenMedia(Plan());
-        await using Stream stream = rust ? await media.OpenNativeStreamAsync(default) : await media.OpenStreamAsync(default);
+        await using var stream = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
         server.ScriptedBlockReplies.Enqueue("429 Too Many Requests\r\nRetry-After: 1");
         server.ScriptedBlockReplies.Enqueue("503 Service Unavailable\r\nRetry-After: 0");
         stream.Position = 9 << 20;
@@ -310,20 +286,17 @@ public sealed class RustRangeStreamTests
         Assert.InRange(requests[1].Ms - requests[0].Ms, 900, 2500);
     }
 
-    /// <summary>After three retries the read fails, without the stream's own demand retry (as in C#).</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ARequestStillBusyAfterThreeRetriesFailsTheRead(bool rust)
+    /// <summary>After three retries the read fails, without the stream's own demand retry.</summary>
+    [Fact]
+    public async Task ARequestStillBusyAfterThreeRetriesFailsTheRead()
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        var media = client.Playback.OpenMedia(Plan());
-        await using Stream stream = rust ? await media.OpenNativeStreamAsync(default) : await media.OpenStreamAsync(default);
+        await using var stream = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
         for (var i = 0; i < 6; i++) server.ScriptedBlockReplies.Enqueue("504 Gateway Timeout\r\nRetry-After: 0");
         stream.Position = 9 << 20;
-        var error = await Assert.ThrowsAnyAsync<Exception>(() => Task.Run(() => stream.Read(new byte[100], 0, 100)));
-        if (rust) Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, Assert.IsType<HttpRequestException>(error).StatusCode);
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => Task.Run(() => stream.Read(new byte[100], 0, 100)));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, error.StatusCode);
         Assert.Equal([null, "1", "2", "3"], RequestsFor(server, $"bytes={9 << 20}-{Payload.Length - 1}").Select(r => r.Attempt));
     }
 
@@ -340,222 +313,5 @@ public sealed class RustRangeStreamTests
         Assert.False(read.IsCompleted);
         rust.Dispose();
         Assert.IsType<ObjectDisposedException>(await Assert.ThrowsAnyAsync<Exception>(() => read.WaitAsync(TimeSpan.FromSeconds(5))));
-    }
-
-    internal enum Fault { Status500, Truncate, WrongRange }
-
-    /// <summary>A minimal HTTP/1.1 server with byte ranges, keep-alive and injectable faults.</summary>
-    internal sealed class LoopbackMediaServer : IDisposable
-    {
-        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-        private readonly CancellationTokenSource _stop = new();
-        private readonly byte[] _payload;
-
-        public LoopbackMediaServer(byte[] payload)
-        {
-            _payload = payload;
-            _listener.Start();
-            Uri = new Uri($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}");
-            _ = AcceptAsync();
-        }
-
-        public Uri Uri { get; }
-        public bool IgnoreRanges { get; init; }
-        /// <summary>Block (ranged, non-open) requests never get a response.</summary>
-        public bool StallBlockRequests { get; init; }
-        /// <summary>Faults for the next ranged request starting at an offset, in order.</summary>
-        public ConcurrentQueue<(long Start, Fault Fault)> Faults { get; } = new();
-        public ConcurrentQueue<KeyValuePair<string, string>> Headers { get; } = new();
-        /// <summary>The only bearer media requests accept, once set; others get 401.</summary>
-        public volatile string? AcceptedBearer;
-        /// <summary>The access token <c>/api/v2/auth/refresh</c> returns.</summary>
-        public volatile string RefreshedBearer = "refreshed-access";
-        public long RefreshExpiresIn { get; init; } = 3600;
-        /// <summary>Requests without a Range (the progressive open) get 409.</summary>
-        public bool RefuseUnranged { get; init; }
-        /// <summary>Unranged bodies stop halfway and the connection closes.</summary>
-        public bool TruncateUnranged { get; init; }
-        /// <summary>Status lines (with extra headers) for the next ranged block requests, in order.</summary>
-        public ConcurrentQueue<string> ScriptedBlockReplies { get; } = new();
-        /// <summary>Named files (playlists, segments) by path; the function runs per request, so a playlist can grow.</summary>
-        public ConcurrentDictionary<string, Func<byte[]>> Files { get; } = new();
-        /// <summary>Status lines served instead of a named file, per path, in order.</summary>
-        public ConcurrentDictionary<string, ConcurrentQueue<string>> FileReplies { get; } = new();
-        /// <summary>Request targets (path and query) of named files served, in order.</summary>
-        public ConcurrentQueue<string> FileRequests { get; } = new();
-        /// <summary>Paths that never get a response.</summary>
-        public ConcurrentBag<string> StallFiles { get; } = new();
-        /// <summary>Status lines for the next unranged media requests (progressive opens), in order.</summary>
-        public ConcurrentQueue<string> ScriptedUnrangedReplies { get; } = new();
-        /// <summary>Every request's arrival time (ms since start), range and headers.</summary>
-        public ConcurrentQueue<(long Ms, string? Range, KeyValuePair<string, string>[] Headers)> Requests { get; } = new();
-        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
-        /// <summary>Unranged bodies send this many bytes, then nothing more.</summary>
-        public int? StallUnrangedAfter { get; init; }
-        private int _refreshes, _rejections;
-        private int _healthChecks;
-        public int HealthChecks => Volatile.Read(ref _healthChecks);
-        public int Refreshes => Volatile.Read(ref _refreshes);
-        /// <summary>Media requests answered 401.</summary>
-        public int Rejections => Volatile.Read(ref _rejections);
-        private int _connections;
-        /// <summary>TCP connections accepted so far.</summary>
-        public int Connections => Volatile.Read(ref _connections);
-
-        private async Task AcceptAsync()
-        {
-            try
-            {
-                while (!_stop.IsCancellationRequested)
-                {
-                    var socket = await _listener.AcceptTcpClientAsync(_stop.Token);
-                    Interlocked.Increment(ref _connections);
-                    _ = ServeAsync(socket);
-                }
-            }
-            catch (Exception) { }
-        }
-
-        private async Task ServeAsync(TcpClient socket)
-        {
-            using (socket)
-            {
-                var stream = socket.GetStream();
-                var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
-                try
-                {
-                    while (!_stop.IsCancellationRequested)
-                    {
-                        var line = await reader.ReadLineAsync(_stop.Token);
-                        if (string.IsNullOrEmpty(line)) return;
-                        string? range = null, authorization = null;
-                        var contentLength = 0;
-                        var requestHeaders = new List<KeyValuePair<string, string>>();
-                        string? header;
-                        while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync(_stop.Token)))
-                        {
-                            var colon = header.IndexOf(':');
-                            var name = header[..colon].Trim().ToLowerInvariant();
-                            var value = header[(colon + 1)..].Trim();
-                            Headers.Enqueue(new(name, value));
-                            requestHeaders.Add(new(name, value));
-                            if (name == "range") range = value;
-                            if (name == "authorization") authorization = value;
-                            if (name == "content-length") contentLength = int.Parse(value);
-                        }
-                        if (contentLength > 0) await reader.ReadBlockAsync(new char[contentLength], _stop.Token);
-                        Requests.Enqueue((_clock.ElapsedMilliseconds, range, requestHeaders.ToArray()));
-                        if (range is null && ScriptedUnrangedReplies.TryDequeue(out var unranged))
-                        {
-                            await WriteAsync(stream, $"HTTP/1.1 {unranged}\r\nContent-Length: 0\r\n\r\n");
-                            continue;
-                        }
-                        if (range is not null && range.Contains('-') && !range.EndsWith('-') && ScriptedBlockReplies.TryDequeue(out var scripted))
-                        {
-                            await WriteAsync(stream, $"HTTP/1.1 {scripted}\r\nContent-Length: 0\r\n\r\n");
-                            continue;
-                        }
-                        if (line.Contains("/api/v2/auth/refresh", StringComparison.Ordinal))
-                        {
-                            Interlocked.Increment(ref _refreshes);
-                            var json = $$$"""{"access_token":"{{{RefreshedBearer}}}","refresh_token":"rt-{{{Refreshes}}}","expires_in":{{{RefreshExpiresIn}}}}""";
-                            await WriteAsync(stream, $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {json.Length}\r\n\r\n{json}");
-                            continue;
-                        }
-                        if (line.Contains("/api/v1/health", StringComparison.Ordinal))
-                        {
-                            Interlocked.Increment(ref _healthChecks);
-                            await WriteAsync(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 15\r\n\r\n{\"status\":\"ok\"}");
-                            continue;
-                        }
-                        if (AcceptedBearer is { } accepted && authorization != $"Bearer {accepted}")
-                        {
-                            Interlocked.Increment(ref _rejections);
-                            await WriteAsync(stream, "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
-                            continue;
-                        }
-                        var path = line.Split(' ')[1].Split('?')[0];
-                        if (FileReplies.TryGetValue(path, out var replies) && replies.TryDequeue(out var reply))
-                        {
-                            await WriteAsync(stream, $"HTTP/1.1 {reply}\r\nContent-Length: 0\r\n\r\n");
-                            continue;
-                        }
-                        if (Files.TryGetValue(path, out var file))
-                        {
-                            var body = file();
-                            FileRequests.Enqueue(line.Split(' ')[1]);
-                            await WriteAsync(stream, $"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\n\r\n");
-                            await stream.WriteAsync(body, _stop.Token);
-                            continue;
-                        }
-                        if (StallFiles.Contains(path))
-                        {
-                            await Task.Delay(Timeout.Infinite, _stop.Token);
-                        }
-                        if (!await RespondAsync(stream, range)) return;
-                    }
-                }
-                catch (Exception) { }
-            }
-        }
-
-        /// <returns>False when the connection must close.</returns>
-        private async Task<bool> RespondAsync(NetworkStream stream, string? range)
-        {
-            long total = _payload.Length, start = 0, end = total - 1;
-            var ranged = !IgnoreRanges && range is not null && range.StartsWith("bytes=", StringComparison.Ordinal);
-            if (ranged)
-            {
-                var parts = range![6..].Split('-');
-                start = long.Parse(parts[0]);
-                if (parts[1].Length > 0) end = Math.Min(long.Parse(parts[1]), total - 1);
-                if (parts[1].Length > 0 && StallBlockRequests)
-                {
-                    await Task.Delay(Timeout.Infinite, _stop.Token);
-                }
-            }
-            if (range is null && RefuseUnranged)
-            {
-                await WriteAsync(stream, "HTTP/1.1 409 Conflict\r\nContent-Length: 0\r\n\r\n");
-                return true;
-            }
-            Fault? fault = null;
-            if (ranged && Faults.TryPeek(out var next) && next.Start == start && Faults.TryDequeue(out next)) fault = next.Fault;
-            if (fault == Fault.Status500)
-            {
-                await WriteAsync(stream, "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n");
-                return true;
-            }
-            var length = end - start + 1;
-            var head = new StringBuilder(ranged ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
-            if (ranged)
-            {
-                var reportedStart = fault == Fault.WrongRange ? start + 1 : start;
-                head.Append($"Content-Range: bytes {reportedStart}-{end}/{total}\r\n");
-            }
-            head.Append($"Content-Length: {length}\r\nContent-Type: video/mp4\r\n\r\n");
-            await WriteAsync(stream, head.ToString());
-            if (!ranged && StallUnrangedAfter is { } stall)
-            {
-                await stream.WriteAsync(_payload.AsMemory(0, stall), _stop.Token);
-                await Task.Delay(Timeout.Infinite, _stop.Token);
-            }
-            if (!ranged && TruncateUnranged)
-            {
-                await stream.WriteAsync(_payload.AsMemory(0, (int)(length / 2)), _stop.Token);
-                return false;
-            }
-            var sent = fault == Fault.Truncate ? length / 2 : length;
-            await stream.WriteAsync(_payload.AsMemory((int)start, (int)sent), _stop.Token);
-            return fault != Fault.Truncate;
-        }
-
-        private Task WriteAsync(NetworkStream stream, string text) => stream.WriteAsync(Encoding.ASCII.GetBytes(text), _stop.Token).AsTask();
-
-        public void Dispose()
-        {
-            _stop.Cancel();
-            _listener.Stop();
-        }
     }
 }

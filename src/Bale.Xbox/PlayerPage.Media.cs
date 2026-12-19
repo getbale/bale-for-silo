@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.InteropServices.WindowsRuntime;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
@@ -269,9 +268,7 @@ public sealed partial class PlayerPage
                 if (!media.Route.UseFfmpeg) throw new InvalidDataException("A progressive remux requires the FFmpeg route.");
                 try
                 {
-                    media.Progressive = attempt.UseRustTransport
-                        ? await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token)
-                        : await OpenStepAsync(transport.OpenProgressiveAsync(media.Token), media.Token);
+                    media.Progressive = await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token);
                 }
                 catch (ProgressiveRangeRefusedException) when (!rangeRefused
                     && attempt.ServerFeatures.Contains(PlaybackSeekReanchor.Feature))
@@ -291,7 +288,7 @@ public sealed partial class PlayerPage
                     await MountPlanAsync(attempt, 0, paused, rangeRefused: true);
                     return;
                 }
-                media.ForwardInput = NativeInputStream(media.Progressive) ?? new ForwardInputStream(media.Progressive);
+                media.ForwardInput = NativeInputStream(media.Progressive);
             }
             else if (transport.IsHls)
             {
@@ -302,35 +299,23 @@ public sealed partial class PlayerPage
                 var hls = await OpenStepAsync(transport.OpenNativeHlsAsync(playerStart, media.Token), media.Token);
                 media.Progressive = hls;
                 transport.StartPlayerClockAt(hls.SegmentStartSeconds);
-                media.ForwardInput = NativeInputStream(media.Progressive) ?? new ForwardInputStream(media.Progressive);
+                media.ForwardInput = NativeInputStream(media.Progressive);
             }
             else if (media.Stream is null)
             {
 #if DEBUG_SERVER
-                var prefetch = media.Route.UseFfmpeg ? attempt.FfmpegTuning.Prefetch ?? HttpRangeStream.DefaultPrefetchBlocks
-                    : HttpRangeStream.DefaultPrefetchBlocks;
-                media.Stream = attempt.UseRustTransport
-                    ? await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, prefetch), media.Token)
-                    : await OpenStepAsync(transport.OpenStreamAsync(media.Token, prefetch), media.Token);
+                var prefetch = media.Route.UseFfmpeg ? attempt.FfmpegTuning.Prefetch ?? RustRangeStream.DefaultPrefetchBlocks
+                    : RustRangeStream.DefaultPrefetchBlocks;
+                media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, prefetch), media.Token);
 #else
-                // The Rust streams are the default (docs/rust-port.md, slice 7): reads never wait on the GC.
+                // Rust reads (docs/rust-port.md, slice 7) never wait on the GC.
                 media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token), media.Token);
 #endif
             }
             media.Token.ThrowIfCancellationRequested();
             if (media.Route.UseFfmpeg)
             {
-                if (media.Stream is { } range)
-                {
-                    media.RandomStream = NativeRandomAccessStream(range)
-                        ?? (attempt.UsePooledStreamAdapter ? new RangeRandomAccessStream(range) : range.AsRandomAccessStream());
-                    if (!attempt.StreamAdapterLogged)
-                    {
-                        Log.Info($"player: stream adapter={(range is RustRangeStream ? "rust" : attempt.UsePooledStreamAdapter ? "pooled" : "builtin")}");
-                        attempt.StreamAdapterLogged = true;
-                    }
-                }
-                else Log.Info($"player: stream adapter={(media.Progressive is RustProgressiveStream ? transport.IsHls ? "rust-hls" : "rust-forward" : "forward")}");
+                if (media.Stream is { } range) media.RandomStream = NativeRandomAccessStream(range);
                 // Keep auth, profile ownership and range cancellation in Core; FFmpeg receives bytes, not a bare URI.
                 Log.Info("player: FFmpeg before create stream");
                 // Software AV1 decodes on rav1g (owner, 2026-11-26: every build) where rav1g.dll is usable, never again on
@@ -620,8 +605,7 @@ public sealed partial class PlayerPage
             }
             else
             {
-                media.RandomStream = NativeRandomAccessStream(media.Stream!) ?? media.Stream!.AsRandomAccessStream();
-                if (media.Stream is RustRangeStream) Log.Info("player: stream adapter=rust");
+                media.RandomStream = NativeRandomAccessStream(media.Stream!);
                 media.Source = MediaSource.CreateFromStream(media.RandomStream, transport.MimeType ?? "video/mp4");
                 // Windows' own source has no packet tap: no captions on this mount, but its plan still decides whether CC stays on.
                 StartCaptions(attempt, media, null);
@@ -1475,21 +1459,22 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// The Rust stream's own IRandomAccessStream (reads on the Windows thread pool, never in managed
-    /// code), or null for the C# stream. The projection takes its own reference; release ours.
+    /// The Rust stream's own IInputStream (reads on the Windows thread pool, never in managed code).
+    /// The projection takes its own reference; release ours.
     /// </summary>
-    private static IInputStream? NativeInputStream(MediaProgressiveStream stream)
+    private static IInputStream NativeInputStream(MediaProgressiveStream stream)
     {
         var pointer = stream.CreateNativeInputStream();
-        if (pointer == 0) return null;
+        if (pointer == 0) throw new InvalidOperationException("bale_core made no WinRT input stream.");
         try { return WinRT.MarshalInterface<IInputStream>.FromAbi(pointer); }
         finally { System.Runtime.InteropServices.Marshal.Release(pointer); }
     }
 
-    private static IRandomAccessStream? NativeRandomAccessStream(MediaRangeStream stream)
+    /// <summary>The Rust stream's own IRandomAccessStream, as <see cref="NativeInputStream"/>.</summary>
+    private static IRandomAccessStream NativeRandomAccessStream(MediaRangeStream stream)
     {
         var pointer = stream.CreateNativeRandomAccessStream();
-        if (pointer == 0) return null;
+        if (pointer == 0) throw new InvalidOperationException("bale_core made no WinRT random access stream.");
         try { return WinRT.MarshalInterface<IRandomAccessStream>.FromAbi(pointer); }
         finally { System.Runtime.InteropServices.Marshal.Release(pointer); }
     }

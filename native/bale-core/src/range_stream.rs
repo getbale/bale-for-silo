@@ -1,8 +1,8 @@
-//! Ported from `HttpRangeStream` (src/Bale.Core/Playback/HttpRangeStream.cs): a read-only, seekable
-//! HTTP body for the player. Windows' MKV source alternates read positions and one request per jump
-//! starved playback, so reads go through bounded, aligned 1 MiB blocks: a 32-block LRU cache, up to
-//! `prefetch` blocks fetched ahead, three fetches at a time. A server without range support gets a
-//! single sequential body that is reopened for backward or far-forward seeks.
+//! The player's read-only, seekable HTTP body (C# wrapper:
+//! src/Bale.Core/Playback/RustRangeStream.cs). Windows' MKV source alternates read positions and one
+//! request per jump starved playback, so reads go through bounded, aligned 1 MiB blocks: a 32-block
+//! LRU cache, up to `prefetch` blocks fetched ahead, three fetches at a time. A server without range
+//! support gets a single sequential body that is reopened for backward or far-forward seeks.
 //!
 //! A block the player waits for rides out an outage: a failure retries at once, then a transient one
 //! retries with backoff while the outage's retry window lasts, and a later outage after sustained
@@ -58,7 +58,7 @@ pub enum StreamError {
 
 pub use crate::auth_client::Refresher;
 
-/// Diagnostics, the C# `HttpRangeStream` counters. Times are microseconds.
+/// Diagnostics (C# `MediaRangeStream`). Times are microseconds.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RangeStats {
@@ -201,7 +201,7 @@ fn retryable_status(status: u16) -> bool {
 pub struct RangeStream {
     shared: Arc<Shared>,
     supports_ranges: bool,
-    /// Reads are serialized, as the C# stream's read lock does.
+    /// Reads are serialized by `read_lock`.
     sequential: Mutex<Sequential>,
     read_lock: Mutex<()>,
     /// The latest read failed (other than by closing). A demuxer reads a failed read as the end of
@@ -238,7 +238,7 @@ impl Shared {
         self.client.get(&self.url, Some(range), |request| request)
     }
 
-    /// A body read, counted as downloaded bytes and download time like the C# `ReadNetworkAsync`.
+    /// A body read, counted as downloaded bytes and download time.
     fn read_network(&self, body: &mut dyn Read, buffer: &mut [u8]) -> Result<usize, StreamError> {
         if media_fault::outage() {
             return Err(StreamError::Network);

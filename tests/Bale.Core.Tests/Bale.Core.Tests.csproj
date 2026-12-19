@@ -249,7 +249,6 @@
     <!-- CI's Store checks (StorePackageCheckTests): the production package check and the WACK runner. -->
     <None Include="../../scripts/check-production-package.ps1" Link="check-production-package.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/run-wack.ps1" Link="run-wack.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugStreamAdapterSwitch.cs" Link="DebugStreamAdapterSwitch.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlayerBackendSwitch.cs" Link="DebugPlayerBackendSwitch.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugStartBudget.cs" Link="DebugStartBudget.cs" />
     <None Include="../../src/Bale.Xbox/PlayerPage.StartBudget.cs" Link="PlayerPage.StartBudget.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -259,10 +258,8 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugEngineTargetSwitch.cs" Link="DebugEngineTargetSwitch.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugOutputDepthSwitch.cs" Link="DebugOutputDepthSwitch.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugAv1DecoderSwitch.cs" Link="DebugAv1DecoderSwitch.cs" />
-    <None Include="../../src/Bale.Xbox/Services/DebugStreamAdapterSwitch.cs" Link="DebugStreamAdapterSwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugAv1ClaimSwitch.cs" Link="DebugAv1ClaimSwitch.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugAv1ClaimSwitch.cs" Link="DebugAv1ClaimSwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/RangeRandomAccessStream.cs" Link="RangeRandomAccessStream.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Test focus retry coordination against a minimal event/tree stand-in, not the UWP runtime. -->
     <Compile Include="../../src/Bale.Xbox/Services/FocusRetry.cs" Link="FocusRetry.cs" />
     <!-- Check declarative Skyline geometry/states on Linux; this does not render or compile UWP. -->

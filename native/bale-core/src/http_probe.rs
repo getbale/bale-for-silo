@@ -137,7 +137,7 @@ pub struct FetchReport {
     wall_ms: f64,
 }
 
-/// The player's fetch pattern (HttpRangeStream): `blocks` range requests of `block_size` bytes,
+/// The player's fetch pattern (range_stream.rs): `blocks` range requests of `block_size` bytes,
 /// `concurrency` in flight on a shared connection pool. Timings per block, in completion order.
 pub fn fetch_pattern(args: &FetchArgs) -> FetchReport {
     use std::sync::Mutex;

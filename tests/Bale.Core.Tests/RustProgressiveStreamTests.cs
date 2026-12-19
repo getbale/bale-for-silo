@@ -1,13 +1,11 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
-using static Bale.Core.Tests.RustRangeStreamTests;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Slice 7 step 5 of the Rust port (docs/rust-port.md): the Rust forward-only stream against
-/// <see cref="ProgressiveHttpStream"/> over the loopback server. Same contract: no Range, reads never
-/// throw, and Faulted tells an ended transport from the title's end.
+/// Slice 7 step 5 of the Rust port (docs/rust-port.md): the Rust forward-only stream over the loopback server.
+/// No Range, reads never throw, and Faulted tells an ended transport from the title's end.
 /// </summary>
 public sealed class RustProgressiveStreamTests
 {
@@ -34,11 +32,12 @@ public sealed class RustProgressiveStreamTests
         EffectiveRecipe = new EffectiveRecipeV3 { VideoCodec = "hevc", AudioCodec = "aac" },
     };
 
-    private static async Task<MediaProgressiveStream> Open(SiloClient client, bool rust)
+    private static async Task<RustProgressiveStream> Open(SiloClient client)
     {
         var media = client.Playback.OpenMedia(Plan());
         Assert.True(media.IsProgressive);
-        return rust ? await media.OpenNativeProgressiveAsync(default) : await media.OpenProgressiveAsync(default);
+        Assert.False(media.IsHls);
+        return await media.OpenNativeProgressiveAsync(default);
     }
 
     /// <summary>Reads in odd sizes, as FFmpeg's AVIO does, until the end of the data.</summary>
@@ -52,14 +51,15 @@ public sealed class RustProgressiveStreamTests
         return output.ToArray();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReadsTheWholeResponseWithoutARange(bool rust)
+    [Fact]
+    public async Task ReadsTheWholeResponseWithoutARange()
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
-        await using var stream = await Open(client, rust);
+        await using var stream = await Open(client);
+        Assert.False(stream.CanSeek);
+        Assert.Throws<NotSupportedException>(() => stream.Length);
+        Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
         var bytes = await ReadAll(stream);
         Assert.True(bytes.AsSpan().SequenceEqual(Payload));
         Assert.True(stream.Completed);
@@ -67,43 +67,68 @@ public sealed class RustProgressiveStreamTests
         Assert.Equal(Payload.Length, stream.DownloadedBytes);
         Assert.Equal(Payload.Length, stream.Position);
         Assert.Equal(0, stream.BufferedBytes);
+        // Never a Range, not even bytes=0-: the server answers 200 from the plan's origin.
         Assert.DoesNotContain(server.Headers, header => header.Key == "range");
+        Assert.Single(server.Requests, request => request.Target.Contains("remux_range=refuse", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ATruncatedResponseEndsTheDataAsAFault(bool rust)
+    [Fact]
+    public async Task ATruncatedResponseEndsTheDataAsAFault()
     {
         using var server = new LoopbackMediaServer(Payload) { TruncateUnranged = true };
         using var client = Client(server);
-        await using var stream = await Open(client, rust);
+        await using var stream = await Open(client);
         var bytes = await ReadAll(stream);
         Assert.True(bytes.AsSpan().SequenceEqual(Payload.AsSpan(0, bytes.Length)));
-        Assert.True(bytes.Length < Payload.Length);
+        Assert.Equal(Payload.Length / 2, bytes.Length);
         Assert.True(stream.Faulted);
         Assert.False(stream.Completed);
+        // FFmpeg keeps reading at the end: it must keep getting a clean zero, never an exception or a reconnect.
+        Assert.Equal(0, await stream.ReadAsync(new byte[16]));
+        Assert.Single(server.Requests, request => request.Target.Contains("/stream/", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A409IsARefusedRange(bool rust)
+    [Fact]
+    public async Task A409IsARefusedRange()
     {
         using var server = new LoopbackMediaServer(Payload) { RefuseUnranged = true };
         using var client = Client(server);
-        await Assert.ThrowsAsync<ProgressiveRangeRefusedException>(() => Open(client, rust));
+        var error = await Assert.ThrowsAsync<ProgressiveRangeRefusedException>(() => Open(client));
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, error.StatusCode);
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ABusyOpenIsRetried(bool rust)
+    [InlineData("206 Partial Content", typeof(InvalidDataException))]
+    [InlineData("410 Gone", typeof(HttpRequestException))]
+    public async Task OnlyAnOkAnswerIsAProgressiveStream(string status, Type expected)
+    {
+        using var server = new LoopbackMediaServer(Payload);
+        using var client = Client(server);
+        server.ScriptedUnrangedReplies.Enqueue(status);
+        Assert.IsType(expected, await Assert.ThrowsAnyAsync<Exception>(() => Open(client)));
+    }
+
+    [Fact]
+    public async Task AnOriginalFileOrACanceledMountOpensNoProgressiveStream()
+    {
+        using var server = new LoopbackMediaServer(Payload);
+        using var client = Client(server);
+        var original = client.Playback.OpenMedia(PlaybackMediaTestSupport.Plan());
+        Assert.False(original.IsProgressive);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => original.OpenNativeProgressiveAsync(default));
+        using var mount = new CancellationTokenSource();
+        mount.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Playback.OpenMedia(Plan()).OpenNativeProgressiveAsync(mount.Token));
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task ABusyOpenIsRetried()
     {
         using var server = new LoopbackMediaServer(Payload);
         using var client = Client(server);
         server.ScriptedUnrangedReplies.Enqueue("503 Service Unavailable\r\nRetry-After: 0");
-        await using var stream = await Open(client, rust);
+        await using var stream = await Open(client);
         Assert.True((await ReadAll(stream)).AsSpan().SequenceEqual(Payload));
         Assert.Equal([null, "1"], server.Requests.Where(r => r.Range is null && !r.Headers.Any(h => h.Key == "content-length"))
             .Where(r => r.Headers.Any(h => h.Key == "x-profile-id"))
@@ -115,7 +140,7 @@ public sealed class RustProgressiveStreamTests
     {
         using var server = new LoopbackMediaServer(Payload) { AcceptedBearer = "rotated-access", RefreshedBearer = "rotated-access" };
         using var client = Client(server);
-        await using var stream = await Open(client, rust: true);
+        await using var stream = await Open(client);
         Assert.True((await ReadAll(stream)).AsSpan().SequenceEqual(Payload));
         Assert.Equal(1, server.Refreshes);
     }
@@ -125,7 +150,7 @@ public sealed class RustProgressiveStreamTests
     {
         using var server = new LoopbackMediaServer(Payload) { StallUnrangedAfter = 1000 };
         using var client = Client(server);
-        var stream = await Open(client, rust: true);
+        var stream = await Open(client);
         var buffer = new byte[4096];
         var first = 0;
         while (first < 1000) first += stream.Read(buffer, first, 1000 - first);
@@ -154,7 +179,7 @@ public sealed class RustProgressiveStreamTests
         await WarmUpsFinished(server);
         Assert.Equal(1, server.HealthChecks);
         Assert.Equal(1, server.Connections);
-        await using (var stream = await Open(client, rust: true))
+        await using (var stream = await Open(client))
         {
             // The open took the warmed connection.
             Assert.True((await ReadAll(stream)).AsSpan().SequenceEqual(Payload));
@@ -165,7 +190,7 @@ public sealed class RustProgressiveStreamTests
         Assert.Equal(2, server.HealthChecks);
         var connections = server.Connections;
         Assert.InRange(connections, 1, 2);
-        await using var second = await Open(client, rust: true);
+        await using var second = await Open(client);
         // The second open's own spare may dial once more while the first spare serves it. Never a third.
         Assert.InRange(server.Connections, connections, 2);
     }
@@ -181,9 +206,10 @@ public sealed class RustProgressiveStreamTests
     public async Task ReadAheadStopsAtSixteenMegabytes()
     {
         var large = new byte[24 * 1024 * 1024];
+        new Random(11).NextBytes(large);
         using var server = new LoopbackMediaServer(large);
         using var client = Client(server);
-        await using var stream = await Open(client, rust: true);
+        await using var stream = await Open(client);
         // 256 chunks of at most 64 KiB (a network read may fill a chunk only partly).
         const long limit = 256L * 64 * 1024;
         long last = -1;
@@ -197,5 +223,8 @@ public sealed class RustProgressiveStreamTests
         // One more chunk may sit in the pump's hands, never more.
         Assert.InRange(stream.DownloadedBytes - stream.BufferedBytes, 0, 64 * 1024);
         Assert.True(stream.DownloadedBytes < large.Length);
+        Assert.False(stream.Completed);
+        // The paused body goes on where it stood.
+        Assert.True((await ReadAll(stream)).AsSpan().SequenceEqual(large));
     }
 }

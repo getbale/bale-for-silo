@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using static Bale.Core.Tests.RustRangeStreamTests;
 
 namespace Bale.Core.Tests;
 
@@ -151,10 +150,8 @@ public class DebugPlayUrlTests
         if (gpuAv1) Assert.Equal((uint)15, rav1g!.Source.Transfer);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BothNormalRangeReadersSendNoSiloHeadersAndCanSeekAnExternalFile(bool native)
+    [Fact]
+    public async Task TheRangeReaderSendsNoSiloHeadersAndCanSeekAnExternalFile()
     {
         var payload = Enumerable.Range(0, 128).Select(i => (byte)i).ToArray();
         using var server = new LoopbackMediaServer(payload);
@@ -163,7 +160,7 @@ public class DebugPlayUrlTests
         var media = PlaybackMedia.OpenDebugFile(uri, request.Plan());
         Assert.Empty(await media.NativeHeadersAsync(default));
         Assert.Empty(await media.NativeHeadersAsync(default, "rejected"));
-        await using Stream stream = native ? await media.OpenNativeStreamAsync(default) : await media.OpenStreamAsync(default);
+        await using var stream = await media.OpenNativeStreamAsync(default);
         stream.Position = 55;
         var bytes = new byte[12];
         await stream.ReadExactlyAsync(bytes);

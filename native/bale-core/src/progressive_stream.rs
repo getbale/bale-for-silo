@@ -1,5 +1,5 @@
-//! Ported from `ProgressiveHttpStream` (src/Bale.Core/Playback/ProgressiveHttpStream.cs): one
-//! forward-only `server_remux_progressive` response. It never sends a Range; only a 200 from the
+//! One forward-only `server_remux_progressive` response (C# wrapper:
+//! src/Bale.Core/Playback/RustProgressiveStream.cs). It never sends a Range; only a 200 from the
 //! plan's origin is accepted (409 is a refused range). A pump thread reads 64 KiB chunks up to
 //! 16 MiB ahead of the demuxer to absorb network jitter.
 //!
@@ -18,15 +18,15 @@ use std::time::{Duration, Instant};
 use crate::range_stream::StreamError;
 
 pub const CHUNK_SIZE: usize = 64 * 1024;
-/// 16 MiB: about two seconds of a 4K HEVC remux (the C# `BufferChunks`).
+/// 16 MiB: about two seconds of a 4K HEVC remux.
 pub const BUFFER_CHUNKS: usize = 256;
-/// A body read that gets no bytes this long is a stall; the C# stream waits for the server's reap.
+/// A body read that gets no bytes this long is a stall.
 pub const READ_STALL: Duration = Duration::from_secs(30);
 const FREE_CHUNKS: usize = 8;
 /// A body that received for less than this gives no transfer reading ([`ProgressiveStats::transfer_us`]).
 pub const MIN_TRANSFER_US: u64 = 1_000_000;
 
-/// Diagnostics, the C# `ProgressiveHttpStream` properties. Times are microseconds; flags are 0 or 1.
+/// Diagnostics (C# `MediaProgressiveStream`). Times are microseconds; flags are 0 or 1.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ProgressiveStats {

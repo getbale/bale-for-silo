@@ -129,8 +129,8 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    cost per byte, the network share at 18.6 Mbps is about 0.003 cores, around 1% of playback's CPU.
 
    Owner's goal is control and lower latency/jitter, not CPU, so the next measurement is the player's
-   own fetch pattern: `bale-debug.sh fetchbench` replays HttpRangeStream's 1 MiB range requests, three
-   in flight, through the player's C# transport and through Rust, in four separate regions of the
+   own fetch pattern: `bale-debug.sh fetchbench` replays the range stream's 1 MiB range requests, three
+   in flight, through the app's C# transport and through Rust, in four separate regions of the
    playing file (C#, Rust, Rust, C#), and compares time-to-first-byte and block-time tails.
 
    First run (0.1.534, 4K HEVC original playing, two rounds of 48 × 1 MiB, 3 in flight): medians were
@@ -169,8 +169,8 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    blocks. Step 1 passes; the stream port (steps 2–6) may go ahead.
 
    Step 2, the Rust range stream (`range_stream.rs`, handle ABI `abi_stream.rs`, C# `RustRangeStream`
-   via `PlaybackMedia.OpenNativeStreamAsync`): HttpRangeStream's 1 MiB blocks, 32-block LRU, 2–16
-   prefetch, three fetch workers, one demand retry (since 2026-11-25 followed by the outage retry window,
+   via `PlaybackMedia.OpenNativeStreamAsync`): the 1 MiB blocks of the C# `HttpRangeStream` it
+   replaced, 32-block LRU, 2–16 prefetch, three fetch workers, one demand retry (since 2026-11-25 followed by the outage retry window,
    `retry_window.rs`, docs/player-plan.md "Playback reliability"), a joined failed prefetch retried as demand, and
    the sequential fallback (reopen past 256 KiB forward or backward). Readers share blocks by `Arc`,
    so an evicted block lives until its last reader drops it (C#'s leases). `close` wakes blocked reads
@@ -188,12 +188,11 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    Step 3, the Rust IRandomAccessStream (`winrt_stream.rs`, windows-rs `#[implement]`): `ReadAsync`
    returns an `IAsyncOperationWithProgress` run on the Windows thread pool that reads the range stream
    straight into the caller's `IBuffer` memory (`IBufferByteAccess`), filling the request unless it is
-   `Partial` (C# `StreamFill`). The buffer crosses to the pool thread as an `AgileReference`. Seek and
-   Position share one atomic position; `Close` marks only the adapter closed, as the C# adapter does.
+   `Partial`. The buffer crosses to the pool thread as an `AgileReference`. Seek and
+   Position share one atomic position; `Close` marks only the adapter closed, as the C# adapter did.
    The handle became a shared reference (`Arc`) so the WinRT object keeps the stream alive.
-   `MediaRangeStream` is the common base of both streams, so the player and its stats take either.
-   Debug switch: `bale-debug.sh stream-adapter rust` opens the Rust range stream and hands Media
-   Foundation or FFmpegInteropX the Rust stream; default stays `pooled` (C#).
+   `MediaRangeStream` is the base the player and its stats use. During the port the debug switch
+   `stream-adapter rust` opened the Rust stream, with the C# one still the default.
 
    First console run (0.1.538, 4K HEVC original, 25 s, same position, alternating): the Rust stream
    played, but with 24–34 stream waits totalling 9–10 s against C#'s 3 waits and 1–1.6 s, and a per-fetch
@@ -233,12 +232,13 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    no Range, only a 200 accepted (409 `RangeRefused` = 8, 401 refreshed and retried once at open). A
    pump thread reads 64 KiB chunks into a 256-chunk queue (16 MiB, as the C# channel); reads take the
    front chunk and never fail, ending the data at the body's end, after a fault or once closed, with
-   `faulted` and `completed` as in `ProgressiveHttpStream`. One request carries the whole title, so it
-   has no overall deadline, only a 30 s stall limit per body read (`timeout_per_read`); the C# stream
+   `faulted` and `completed` as in the C# stream it replaced (`ProgressiveHttpStream`). One
+   request carries the whole title, so it has no overall deadline, only a 30 s stall limit per body read (`timeout_per_read`); the C# stream
    waits for the server's stall reap instead. `close` frees the queue and wakes the reader; a pump
    inside a body read leaves when that read returns. The WinRT `IInputStream` (`winrt_stream.rs`)
-   never faults, reading the buffer's capacity before touching its length, as `ForwardInputStream`
-   does. C# shares the contract through `MediaProgressiveStream`; `stream-adapter rust` opens it.
+   never faults, reading the buffer's capacity before touching its length, as the C#
+   `ForwardInputStream` did. C# shares the contract through `MediaProgressiveStream`; `stream-adapter
+   rust` opened it during the port.
    Loopback tests run both stacks for a full read, a truncated body and a 409, plus a 401 at open,
    close waking a blocked read, and the read-ahead bound; making truncation look complete, unbounding
    the queue or not waking readers on close fails them.
@@ -284,7 +284,9 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    the log over 47 Rust mounts. Verdict: parity, no measurable win or loss on this network.
 
    Decision (owner, 2026-11-15): the Rust streams are the default (f899b54), in release builds and as
-   the debug switch's default; `stream-adapter pooled|builtin` still selects the C# streams. Checked on
+   the debug switch's default. The C# streams (`HttpRangeStream`, `ProgressiveHttpStream`), their WinRT
+   adapters and the `stream-adapter` switch were deleted 2026-12-19; until then the tests named above ran
+   both stacks, and they now test the Rust streams alone. Checked on
    0.1.547: with no switch set, direct play logs `stream adapter=rust` and the forward-only delivery
    `rust-forward`. bale_core already carries route policy and the other ported slices, so there is no
    separate C# fallback if it fails to load. API and JSON calls stay on the C# HttpClient (with its
