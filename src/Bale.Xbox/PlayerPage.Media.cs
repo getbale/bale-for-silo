@@ -1403,16 +1403,18 @@ public sealed partial class PlayerPage
         media.Progressive = null;
         _mountClose = _mountClose.ContinueWith(_ =>
         {
+            // The transports first, as InterruptOpening does: closing wakes a read that waits on a silent server, which the
+            // native closes below would otherwise wait out (30 s a read, and a range read's whole retry window).
+            Cleanup("dispose stream", () => stream?.Dispose());
+            Cleanup("dispose progressive stream", () => progressive?.Dispose());
             // FFmpeg owns an MSS, but CreateMediaPlaybackItem also creates a MediaSource. Closing
             // only FFmpeg does not close that source's MF pipeline (including system HEVC surfaces).
             Cleanup("dispose item source", () => itemSource?.Dispose());
             Cleanup("dispose source", () => source?.Dispose());
-            // The native source owns its MSS/item and must outlive the player, but not the authenticated stream.
+            // The native source owns its MSS/item and must outlive the player; its late reads find a closed transport.
             Cleanup("dispose FFmpeg source", () => ffmpeg?.Dispose());
             Cleanup("dispose random stream", () => random?.Dispose());
             Cleanup("dispose forward input", () => forward?.Dispose());
-            Cleanup("dispose stream", () => stream?.Dispose());
-            Cleanup("dispose progressive stream", () => progressive?.Dispose());
 #if DEBUG_SERVER
             if (smoothnessSummary is { } summary)
                 LogSmoothnessSummary(summary,
