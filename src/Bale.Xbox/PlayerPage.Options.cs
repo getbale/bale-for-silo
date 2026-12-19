@@ -40,7 +40,8 @@ public sealed partial class PlayerPage
         _optionsTab = tab;
         _shelfItem = -1;
         if (ShelfTracks is not null) OnRustShelfKey(ShelfKey.Down);
-        StartRustShelf();
+        try { StartRustShelf(); }
+        catch (Exception ex) { FailOptions(ex); }
         UpdateBufferingLook();
     }
 

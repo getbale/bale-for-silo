@@ -25,7 +25,7 @@ namespace Bale.Xbox;
 /// <item>The recap and credits pill shows while its range plays, never takes focus, and takes A / Enter the same way
 /// with the controls hidden; Back passes it by.</item>
 /// <item>A pill that hides with focus hands it to the bar with the controls up, else to the page.</item>
-/// <item>Options, a track menu, Up Next and the error screen cover it (TvPlayerOverlays: !hudOpen &amp;&amp; !showNextUp);
+/// <item>Options, Up Next and the error screen cover it (TvPlayerOverlays: !hudOpen &amp;&amp; !showNextUp);
 /// its timer keeps running underneath.</item>
 /// </list>
 /// </summary>
@@ -212,7 +212,7 @@ public sealed partial class PlayerPage
     /// <summary>
     /// TvPlayerScreen.kt refocusAfterPillHides: a pill takes its focus with it when it hides. The bar with the controls up,
     /// otherwise the page (or a buffering pill on screen), which must own focus while the controls are hidden. Options,
-    /// a track menu and Up Next place their own focus.
+    /// Options and Up Next place their own focus.
     /// </summary>
     private void RefocusAfterSkipPill()
     {
