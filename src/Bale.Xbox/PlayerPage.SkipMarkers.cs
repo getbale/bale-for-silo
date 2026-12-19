@@ -181,13 +181,6 @@ public sealed partial class PlayerPage
             HideSkipPill();
             return;
         }
-        // The track menu (TvQuickSubtitlePicker's place) covers it without taking it down there: hidden here so the two
-        // don't overlap, but the same pill comes back without claiming focus again.
-        if (TrackMenuOpen)
-        {
-            CollapseSkipPill();
-            return;
-        }
         var appeared = _skipPillShown != (pill.Kind, pill.Run);
         _skipPillShown = (pill.Kind, pill.Run);
         SkipPillVisible = true;
@@ -223,7 +216,7 @@ public sealed partial class PlayerPage
     /// </summary>
     private void RefocusAfterSkipPill()
     {
-        if (OptionsOpen || TrackMenuOpen || UpNextVisible || ErrorVisible) return;
+        if (OptionsOpen || UpNextVisible || ErrorVisible) return;
         if (_controls.Visible) FocusControl("bar");
         else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);
     }

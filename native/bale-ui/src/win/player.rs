@@ -202,8 +202,6 @@ pub struct PlayerView {
     live: Option<Live>,
     _drawn: Vec<Drawn>,
     marks: Vec<Mark>,
-    /// Where each button was drawn, in pixels: the host's track menus open from one (`button_rect`).
-    button_rects: Vec<[f32; 4]>,
     /// Over the controls, shown whether or not they are: the skip pill, the buffering pill and the Up Next card.
     overlay: Vec<OverlayPart>,
     buffering: bool,
@@ -248,7 +246,6 @@ impl PlayerView {
             live: None,
             _drawn: Vec::new(),
             marks: Vec::new(),
-            button_rects: Vec::new(),
             overlay,
             buffering: false,
             shelf: None,
@@ -342,7 +339,7 @@ impl PlayerView {
     }
 
     /// Opens, changes or (with none) closes the Options shelf. Opening and closing draw the controls again (the title
-    /// block gives way, the shade deepens, the Options disc shows focus); a change draws only the shelf.
+    /// block gives way, the shade deepens, the opener shows focus); a change draws only the shelf.
     pub fn set_shelf(&mut self, shelf: Option<Shelf>) -> Result<()> {
         let Some(shelf) = shelf else {
             if let Some(mut view) = self.shelf.take() {
@@ -531,16 +528,6 @@ impl PlayerView {
             self.tell();
         }
         Ok(())
-    }
-
-    /// Button `index`'s rect as drawn (left, top, width, height), each a fraction of the window width: the host hangs a
-    /// track menu from it (ui-components §B.3 item 3). None while hidden or for a button not drawn.
-    pub fn button_rect(&self, index: usize) -> Option<[f32; 4]> {
-        let width = self.window.0;
-        if !self.visible || width <= 0.0 {
-            return None;
-        }
-        Some(self.button_rects.get(index)?.map(|value| value / width))
     }
 
     pub fn input(&mut self, action: Action) -> Result<Move> {
@@ -786,15 +773,13 @@ impl PlayerView {
         let bar_top = clock_top - CLOCK_GAP - BAR;
         let title_top = bar_top - TITLE_GAP - TITLE_LINE;
         let eyebrow_top = title_top - EYEBROW_GAP - EYEBROW_LINE;
-        // Without focus (a track menu has it) no button looks focused. While the shelf is open the Options disc does.
         let shelf_open = self.shelf.is_some();
-        let options = self
-            .content
-            .buttons
-            .iter()
-            .position(|b| b.glyph == "options");
-        let focus = if shelf_open {
-            options.map(At::Button)
+        let focus = if let Some(shelf) = &self.shelf {
+            self.content
+                .buttons
+                .iter()
+                .position(|b| b.glyph == shelf.shelf().opener)
+                .map(At::Button)
         } else {
             self.active.then(|| self.model.at())
         };
@@ -952,7 +937,6 @@ impl PlayerView {
         // button widens into a pill with its label (and value).
         let row_y = px(row_top);
         let size = px(ROW);
-        self.button_rects.clear();
         let mut built = Vec::new();
         for (i, button) in self.content.buttons.iter().enumerate() {
             let focused = focus == Some(At::Button(i));
@@ -982,7 +966,7 @@ impl PlayerView {
                 label.place(x, ((size - r[3]) / 2.0).round())?;
                 x += r[2];
                 parts.push(label);
-                if !button.value.is_empty() {
+                if !shelf_open && !button.value.is_empty() {
                     x += px(LABEL_GAP);
                     let alpha = ((f32::from(0xFF_u8) * VALUE_OPACITY).round() as u32) << 24;
                     let value = self.line(
@@ -1063,7 +1047,6 @@ impl PlayerView {
             };
             visual.SetOffset(point(bx, row_y))?;
             root.InsertAtTop(&visual)?;
-            self.button_rects.push([bx, row_y, w, size]);
             self.marks.push((
                 format!("button{i}"),
                 "button",

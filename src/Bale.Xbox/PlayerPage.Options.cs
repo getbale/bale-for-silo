@@ -20,10 +20,13 @@ public sealed partial class PlayerPage
     private bool OptionsOpen => _rustShelfOpen;
     private int _shelfItem = -1;
 
-    private void OpenOptions()
+    private string _shelfOpener = "options";
+
+    private void OpenOptions() => OpenOptions(PlaybackOptionsTab.Info, "options");
+
+    private void OpenOptions(PlaybackOptionsTab tab, string opener)
     {
-        if (!_active || _leaving || _attempt is not { Plan: not null } attempt || !EnsureRustPlayer()) return;
-        if (TrackMenuOpen) CloseTrackMenu();
+        if (!_active || _leaving || _attempt is not { Plan: not null } attempt || !EnsureRustPlayer(retry: true)) return;
         _overlayFocus = OverlayFocus.None;
         _scrub.Cancel();
         _controls.Hide();
@@ -31,9 +34,12 @@ public sealed partial class PlayerPage
         FillTracks();
         var stats = RefreshHudStats(attempt, sampleBandwidth: false).OfficialSections();
         _optionsTabs = PlaybackOptionsTabs.Visible(stats.Count > 0, PlaybackOptionsTabs.TrackCount(_audioRows),
-            PlaybackOptionsTabs.TrackCount(_subtitleRows), PlayingChapters().Count);
-        _optionsTab = PlaybackOptionsTab.Info;
+            tab == PlaybackOptionsTab.Subtitles ? _subtitleRows.Count : PlaybackOptionsTabs.TrackCount(_subtitleRows),
+            PlayingChapters().Count);
+        _shelfOpener = opener;
+        _optionsTab = tab;
         _shelfItem = -1;
+        if (ShelfTracks is not null) OnRustShelfKey(ShelfKey.Down);
         StartRustShelf();
         UpdateBufferingLook();
     }
@@ -42,7 +48,7 @@ public sealed partial class PlayerPage
     {
         if (!OptionsOpen) return;
         StopRustOptions();
-        if (_active && !_leaving) ShowControls("options");
+        if (_active && !_leaving) ShowControls(_shelfOpener);
     }
 
     private IReadOnlyList<Bale.Core.Api.Models.VersionChapter> PlayingChapters()

@@ -145,6 +145,7 @@ public sealed partial class PlayerPage
             using (var json = new Utf8JsonWriter(stream))
             {
                 json.WriteStartObject();
+                json.WriteString("opener", _shelfOpener);
                 json.WriteStartArray("tabs");
                 foreach (var tab in _optionsTabs) json.WriteStringValue(ShelfTabName(tab));
                 json.WriteEndArray();
@@ -169,6 +170,9 @@ public sealed partial class PlayerPage
         catch (Exception ex)
         {
             LogFailure("Rust options", ex);
+            try { CloseOptions(); }
+            catch (Exception closeError) { LogFailure("Rust options close", closeError); }
+            Toasts.Show("This couldn't open");
         }
 
         static int IndexOf(IReadOnlyList<PlaybackOptionsTab> tabs, PlaybackOptionsTab tab)
