@@ -314,7 +314,10 @@ run_watched_curl() {
   gone="$(mktemp -u "$command_tmp/gone.XXXXXX")"
   command curl "$@" & pid=$!
   (
-    trap 'kill "$nap" 2>/dev/null; exit 0' TERM
+    # TERM can arrive before the first sleep starts (a loaded machine): nap must be set before the trap can run,
+    # or set -u aborts the trap with an "unbound variable" line on stderr.
+    nap=''
+    trap '[[ -n "$nap" ]] && kill "$nap" 2>/dev/null; exit 0' TERM
     while :; do
       sleep 5 & nap=$!
       wait "$nap"
