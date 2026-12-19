@@ -108,7 +108,7 @@
 #                                               fork's 'Bale rav1g stage' lines on pts; needs frame-delivery native; default off, memory only; no args = status (docs/player-plan.md)
 #   scripts/bale-debug.sh start-budget [seconds=1..120|default] [hang=none|open|ready]  start budget per mount (45 s default) for new mounts; hang applies to the next mount only: open = its open never finishes, ready = MediaOpened never seen; memory only; no args = status + the current mount's budget
 #   scripts/bale-debug.sh seek-watchdog [seconds=1..120|default] [hang=none|once]  seek watchdog per local seek (15 s default) for new seeks; hang=once: the next local seek is watched but never reaches the source (first time: same-plan remount at the target; armed again after it: failure replan); memory only; no args = status + the watched seek
-#   scripts/bale-debug.sh media-fault [outage=0..600] [empty-tail=0..20]  outage: every Rust media request (range opens and blocks, HLS playlists and segments, progressive open) and open body read fails as a network error for that many seconds (0 ends it); empty-tail: the next HLS mount answers that many of a complete playlist's last segments itself with no media, as Silo does past a transcode's real end (0 disarms); memory only; no args = status + the Rust streams' recovery counters
+#   scripts/bale-debug.sh media-fault [outage=0..600] [hang=0..600] [empty-tail=0..20]  outage: every Rust media request (range opens and blocks, HLS playlists and segments, progressive open) and open body read fails as a network error for that many seconds (0 ends it); hang: they get no answer instead for that many seconds, each failing after 30 s; empty-tail: the next HLS mount answers that many of a complete playlist's last segments itself with no media, as Silo does past a transcode's real end (0 disarms); memory only; no args = status + the Rust streams' recovery counters
 #   scripts/bale-debug.sh player-backend [mediaplayer|engine]   next playback attempt's player: engine (default, as in release) = IMFMediaEngine with Bale's controls, MediaPlayer only if it cannot open the stream; mediaplayer = Windows MediaPlayer; memory only; no args = status
 #   scripts/bale-debug.sh engine-target [auto|bgra|rgb10|fp16]   next engine attempt's swap-chain format (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT): auto (default, follows output-depth policy) | force bgra | rgb10 | fp16; wins over output-depth; memory only; no args = status
 #   scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default]  options apply next launch
@@ -1050,8 +1050,8 @@ case "${1:-}" in
     shift
     args=()
     for arg in "$@"; do
-      if [[ ! "$arg" =~ ^(outage=[0-9]{1,3}|empty-tail=[0-9]{1,2})$ ]]; then
-        echo 'usage: scripts/bale-debug.sh media-fault [outage=0..600] [empty-tail=0..20]' >&2
+      if [[ ! "$arg" =~ ^((outage|hang)=[0-9]{1,3}|empty-tail=[0-9]{1,2})$ ]]; then
+        echo 'usage: scripts/bale-debug.sh media-fault [outage=0..600] [hang=0..600] [empty-tail=0..20]' >&2
         exit 2
       fi
       args+=(--data-urlencode "$arg")

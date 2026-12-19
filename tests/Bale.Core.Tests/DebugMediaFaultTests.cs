@@ -11,18 +11,24 @@ public sealed class DebugMediaFaultTests
     [InlineData("600", 600)]
     public void AnOutageOfZeroTo600SecondsParses(string value, int seconds)
     {
-        Assert.True(DebugMediaFault.TryParse(new Dictionary<string, string> { ["outage"] = value }, out var parsed, out var tail));
+        Assert.True(DebugMediaFault.TryParse(new Dictionary<string, string> { ["outage"] = value }, out var parsed, out var hang, out var tail));
         Assert.Equal(seconds, parsed);
+        Assert.Null(hang);
+        Assert.Null(tail);
+        Assert.True(DebugMediaFault.TryParse(new Dictionary<string, string> { ["hang"] = value }, out parsed, out hang, out tail));
+        Assert.Null(parsed);
+        Assert.Equal(seconds, hang);
         Assert.Null(tail);
     }
 
     [Fact]
     public void AnEmptyTailParsesAloneOrWithAnOutage()
     {
-        Assert.True(DebugMediaFault.TryParse(new Dictionary<string, string> { ["empty-tail"] = "3" }, out var outage, out var tail));
+        Assert.True(DebugMediaFault.TryParse(new Dictionary<string, string> { ["empty-tail"] = "3" }, out var outage, out var hang, out var tail));
         Assert.Null(outage);
+        Assert.Null(hang);
         Assert.Equal(3, tail);
-        Assert.True(DebugMediaFault.TryParse(new Dictionary<string, string> { ["outage"] = "0", ["empty-tail"] = "20" }, out outage, out tail));
+        Assert.True(DebugMediaFault.TryParse(new Dictionary<string, string> { ["outage"] = "0", ["empty-tail"] = "20" }, out outage, out hang, out tail));
         Assert.Equal(0, outage);
         Assert.Equal(20, tail);
     }
@@ -35,19 +41,23 @@ public sealed class DebugMediaFaultTests
     [InlineData("outage", " 4")]
     [InlineData("outage", "+4")]
     [InlineData("outage", "4s")]
+    [InlineData("hang", "601")]
+    [InlineData("hang", "")]
     [InlineData("empty-tail", "21")]
     [InlineData("empty-tail", "-1")]
     [InlineData("empty-tail", "two")]
     [InlineData("seconds", "4")]
     public void AnythingElseIsRefusedBeforeAnythingIsArmed(string key, string value)
     {
-        Assert.False(DebugMediaFault.TryParse(new Dictionary<string, string> { [key] = value }, out var outage, out var tail));
+        Assert.False(DebugMediaFault.TryParse(new Dictionary<string, string> { [key] = value }, out var outage, out var hang, out var tail));
         Assert.Null(outage);
+        Assert.Null(hang);
         Assert.Null(tail);
-        Assert.False(DebugMediaFault.TryParse(new Dictionary<string, string> { ["outage"] = "40", [key] = value }, out outage, out tail));
+        Assert.False(DebugMediaFault.TryParse(new Dictionary<string, string> { ["outage"] = "40", [key] = value }, out outage, out hang, out tail));
         Assert.Null(outage);
+        Assert.Null(hang);
         Assert.Null(tail);
-        Assert.False(DebugMediaFault.TryParse(new Dictionary<string, string>(), out _, out _));
+        Assert.False(DebugMediaFault.TryParse(new Dictionary<string, string>(), out _, out _, out _));
     }
 
     [Fact]
@@ -64,6 +74,7 @@ public sealed class DebugMediaFaultTests
             throw;
         }
         Assert.Contains("outage-remaining-ms: 0\n", status);
+        Assert.Contains("hang-remaining-ms: 0\n", status);
         foreach (var counter in new[] { "empty-tail-armed", "range-retries", "range-renewals", "range-given-up",
                      "hls-empty-segments", "hls-empty-served", "hls-no-media", "hls-retries", "hls-resumes", "hls-given-up" })
             Assert.Matches(counter + @": \d+\n", status);

@@ -158,7 +158,8 @@ namespace Bale.Xbox.Services;
 ///                         is watched but never reaches the source)
 ///   GET  /media-fault     memory-only media faults and the Rust streams' recovery counters (native/bale-core/src/media_fault.rs)
 ///   POST /media-fault?outage=40  outage=0..600: every Rust media request and open body read fails as a network error for
-///                         that many seconds (0 ends it), as a server that went away; empty-tail=0..20: the next HLS mount
+///                         that many seconds (0 ends it), as a server that went away; hang=0..600: they get no
+///                         answer instead, each failing after 30 s; empty-tail=0..20: the next HLS mount
 ///                         answers that many of a complete playlist's last segments itself with no media (server 4bee8f8)
 ///   GET  /player-backend  memory-only player switch; default engine (as in release builds)
 ///   POST /player-backend?mode=engine  mediaplayer (Windows MediaPlayer)|engine (IMFMediaEngine); next playback attempt
@@ -814,9 +815,9 @@ internal sealed partial class DebugServer
 
             case ("POST", "/media-fault"):
                 // A simulated server outage for every Rust media stream (retry windows, buffered HLS through an outage).
-                if (!Bale.Core.Native.DebugMediaFault.TryParse(query, out var outageSeconds, out var emptyTail))
+                if (!Bale.Core.Native.DebugMediaFault.TryParse(query, out var outageSeconds, out var hangSeconds, out var emptyTail))
                     return ("400 Bad Request", Bale.Core.Native.DebugMediaFault.Usage);
-                var faults = Bale.Core.Native.DebugMediaFault.Apply(outageSeconds, emptyTail);
+                var faults = Bale.Core.Native.DebugMediaFault.Apply(outageSeconds, hangSeconds, emptyTail);
                 Log.Info("Debug media fault: " + faults.ReplaceLineEndings(" ").TrimEnd());
                 return ("200 OK", faults);
 
