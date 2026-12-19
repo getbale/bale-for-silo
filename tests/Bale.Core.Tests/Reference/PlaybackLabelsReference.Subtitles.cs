@@ -86,7 +86,10 @@ internal static partial class PlaybackFormatting
             && CarriedHearingImpaired(tracks[i]) == CarriedHearingImpaired(picked)).ToList();
         // The same tag (zh-Hant) before the same primary language (zh-Hans), as the player's resolver ranks them.
         var sameTag = sameLanguage.Where(i => LanguageTag(tracks[i].Language) == LanguageTag(picked.Language)).ToList();
-        var matches = sameTag.Count > 0 ? sameTag : sameLanguage;
+        // Changed with the Rust rule (2026-12-19): among equals the picked format comes first, and a blank title no longer
+        // hides the embedded one (CarriedForced, CarriedHearingImpaired).
+        var matches = (sameTag.Count > 0 ? sameTag : sameLanguage)
+            .OrderBy(i => NormalizedSubtitleCodec(tracks[i].Codec) != NormalizedSubtitleCodec(picked.Codec)).ToList();
         // "Latin American" and "Spanish (Latin American)" name the same track.
         if (CarriedTitle(picked) is { } wanted
             && (Titled(title => title.Equals(wanted, StringComparison.OrdinalIgnoreCase))
@@ -113,13 +116,13 @@ internal static partial class PlaybackFormatting
 
     // DetailPlaybackFormatting.swift isForced / isHearingImpaired / nonEmpty(title) ?? nonEmpty(embeddedTitle).
     private static bool CarriedForced(VersionSubtitleTrack track) =>
-        track.Forced == true || (track.Title ?? track.EmbeddedTitle)?.Contains("forced", StringComparison.OrdinalIgnoreCase) == true;
+        track.Forced == true || CarriedTitle(track)?.Contains("forced", StringComparison.OrdinalIgnoreCase) == true;
 
     private static bool CarriedHearingImpaired(VersionSubtitleTrack track)
     {
         if (track.HearingImpaired == true) return true;
         // SubtitleAutoResolver.titleIndicatesHearingImpaired.
-        var title = (track.Title ?? track.EmbeddedTitle)?.ToLowerInvariant();
+        var title = CarriedTitle(track)?.ToLowerInvariant();
         if (string.IsNullOrEmpty(title)) return false;
         if (title.Contains("hearing impaired", StringComparison.Ordinal) || title.Contains("closed caption", StringComparison.Ordinal)) return true;
         var tokens = Regex.Split(title, @"[^\p{L}\p{N}]+");

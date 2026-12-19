@@ -52,8 +52,10 @@ Layout and look are not listed here: `docs/ui/ui-spec.md` is their source.
 - **Track picks across a Version or Edition change** follow Apple TV, not Android's onVersionSelected, which
   clears both (owner, 2026-11-18; Apple `417508d9`, `TVItemDetailView.swift`, `DetailPlaybackFormatting.swift`):
   a subtitle pick moves to the new file's track with the same language, forced and SDH flags (same full tag
-  first, then the same title), else Auto; Auto and Off carry. A Version pick keeps an audio ordinal the new
-  file has; an Edition pick that changes the file drops it.
+  first, then the same title, then the same format), else Auto; Auto and Off carry. Apple ignores the format and
+  a blank title hides the embedded one there; Bale keeps a PGS pick PGS, as the server's track resolver does, and
+  reads "Forced" or "SDH" from the embedded title when the title is blank (owner, 2026-12-19). A Version pick
+  keeps an audio ordinal the new file has; an Edition pick that changes the file drops it.
 - **Closed caption channels:** the subtitle menus offer every CEA-608 channel the stream carries, a row each (CC1 to
   CC4; a stream with CC1 alone keeps one "CC" row), where Android TV and AetherEngine show one CC1 track (owner,
   2026-11-26; `PlaybackClosedCaptions`, docs/closed-captions.md).

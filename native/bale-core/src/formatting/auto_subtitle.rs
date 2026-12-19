@@ -5,7 +5,9 @@ use std::cmp::Reverse;
 
 use serde::{Deserialize, Serialize};
 
-use super::track_labels::{is_unplayable_subtitle, title_is_hearing_impaired};
+use super::track_labels::{
+    is_unplayable_subtitle, normalized_subtitle_codec, title_is_hearing_impaired,
+};
 use crate::dotnet::{
     contains_ignore_case, eq_ignore_case, is_blank, is_letter_or_digit, is_regex_letter_or_number,
     lower, non_empty, trim_lower,
@@ -199,7 +201,8 @@ pub struct VersionPickArgs {
 /// Edition pick moves the page from `previous` to `next`. Off (-1) carries over, and so does any pick when the file
 /// stays. A track index names a stream of one file, so a picked track becomes the next file's track in the same
 /// language with the same forced and SDH flags, the same full tag (zh-Hant) before the same primary language,
-/// preferring the same title; with none, Auto. A track tagged "und" or untagged identifies no track. Every stored
+/// preferring the same title, then the same format (a PGS pick stays PGS, as the server's
+/// resolveDesiredSubtitleV3 does; Apple ignores the format); with none, Auto. A track tagged "und" or untagged identifies no track. Every stored
 /// Bale pick is the viewer's own (Auto is never seeded with an index), so Apple's reseed-from-preference branch for
 /// unpicked seeds has no counterpart here.
 pub fn subtitle_index_after_version_pick(args: &VersionPickArgs) -> Option<i32> {
@@ -243,11 +246,15 @@ fn carried_track(picked: &VersionSubtitleTrack, tracks: &[VersionSubtitleTrack])
         .copied()
         .filter(|&i| tag(&tracks[i]) == tag(picked))
         .collect();
-    let matches = if same_tag.is_empty() {
+    let mut matches = if same_tag.is_empty() {
         same_language
     } else {
         same_tag
     };
+    // Among equals the picked format comes first; the sort is stable, so file order still decides the rest.
+    let format = |track: &VersionSubtitleTrack| normalized_subtitle_codec(track.codec.as_deref());
+    let wanted_format = format(picked);
+    matches.sort_by_key(|&i| format(&tracks[i]) != wanted_format);
     let titled = |test: &dyn Fn(&str) -> bool| {
         matches
             .iter()
@@ -267,9 +274,10 @@ fn carried_track(picked: &VersionSubtitleTrack, tracks: &[VersionSubtitleTrack])
         .or_else(|| matches.first().copied())
 }
 
-// DetailPlaybackFormatting.swift isForced / isHearingImpaired / nonEmpty(title) ?? nonEmpty(embeddedTitle).
+// DetailPlaybackFormatting.swift isForced / isHearingImpaired, over nonEmpty(title) ?? nonEmpty(embeddedTitle): a
+// blank title leaves the embedded one to name the variant (Apple reads the blank title there).
 fn carried_forced(track: &VersionSubtitleTrack) -> bool {
-    track.forced == Some(true) || contains_ignore_case(raw_title(track), "forced")
+    track.forced == Some(true) || contains_ignore_case(carried_title(track), "forced")
 }
 
 fn carried_hearing_impaired(track: &VersionSubtitleTrack) -> bool {
@@ -277,16 +285,12 @@ fn carried_hearing_impaired(track: &VersionSubtitleTrack) -> bool {
         return true;
     }
     // SubtitleAutoResolver.titleIndicatesHearingImpaired.
-    let title = lower(raw_title(track).unwrap_or_default());
+    let title = lower(carried_title(track).unwrap_or_default());
     title.contains("hearing impaired")
         || title.contains("closed caption")
         || title
             .split(|c| !is_regex_letter_or_number(c))
             .any(|token| token == "cc" || token == "sdh")
-}
-
-fn raw_title(track: &VersionSubtitleTrack) -> Option<&str> {
-    track.title.as_deref().or(track.embedded_title.as_deref())
 }
 
 fn carried_title(track: &VersionSubtitleTrack) -> Option<&str> {
@@ -396,5 +400,39 @@ mod tests {
         );
         assert_eq!(carry(5, picked(), picked()), None);
         assert_eq!(carry(-1, picked(), json!([])), Some(-1));
+    }
+
+    #[test]
+    fn a_pick_keeps_its_format_when_several_tracks_fit() {
+        // The server orders text tracks first here; a PGS pick stays PGS.
+        let next = || json!([{ "language": "en", "codec": "subrip" }, { "language": "en", "codec": "hdmv_pgs_subtitle" }]);
+        let picked = |codec: &str| json!([{ "language": "en", "codec": codec }]);
+        assert_eq!(carry(0, picked("pgs"), next()), Some(1));
+        assert_eq!(carry(0, picked("srt"), next()), Some(0));
+        // No track in that format: any format does.
+        assert_eq!(carry(0, picked("ass"), next()), Some(0));
+        // The title still says more than the format.
+        let titled = json!([{ "language": "es", "codec": "pgs", "title": "Castilian" }]);
+        let next = json!([{ "language": "es", "codec": "pgs", "title": "Latin American" },
+            { "language": "es", "codec": "srt", "title": "Castilian" }]);
+        assert_eq!(carry(0, titled, next), Some(1));
+        // Same title twice: the format decides.
+        let titled = json!([{ "language": "en", "codec": "pgs", "title": "English" }]);
+        let next = json!([{ "language": "en", "codec": "srt", "title": "English" },
+            { "language": "en", "codec": "pgs", "title": "English" }]);
+        assert_eq!(carry(0, titled, next), Some(1));
+    }
+
+    #[test]
+    fn a_blank_title_leaves_the_embedded_title_to_name_the_variant() {
+        let forced = json!([{ "language": "en", "codec": "srt", "title": " ", "embedded_title": "English Forced" }]);
+        let sdh =
+            json!([{ "language": "en", "codec": "srt", "title": "", "embedded_title": "SDH" }]);
+        let next = || {
+            json!([{ "language": "en", "codec": "srt" }, { "language": "en", "codec": "srt", "forced": true },
+                { "language": "en", "codec": "srt", "hearing_impaired": true }])
+        };
+        assert_eq!(carry(0, forced, next()), Some(1));
+        assert_eq!(carry(0, sdh, next()), Some(2));
     }
 }

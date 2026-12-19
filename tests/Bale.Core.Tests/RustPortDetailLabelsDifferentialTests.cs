@@ -317,6 +317,28 @@ public class RustPortDetailLabelsDifferentialTests
         Assert.True(moved > 100, $"{moved}");
     }
 
+    /// <summary>One language throughout, so that the title, the format and a blank title over an embedded one decide.</summary>
+    [Fact]
+    public void VersionPicksAmongOneLanguagesTracksMatch()
+    {
+        var random = new Random(2605);
+        var sameFormat = 0;
+        VersionSubtitleTrack Track() => new()
+        {
+            Language = "en", Codec = Pick(random, ["srt", "subrip", "pgs", "hdmv_pgs_subtitle", "ass"]),
+            Title = Pick(random, [null, "", " ", "English", "English SDH"]), EmbeddedTitle = Pick(random, [null, "", "Forced", "SDH", "English"]),
+        };
+        for (var i = 0; i < 3000; i++)
+        {
+            var previous = new FileVersion { FileId = "a", SubtitleTracks = [Track()] };
+            var next = new FileVersion { FileId = "b", SubtitleTracks = [Track(), Track(), Track(), Track()] };
+            var expected = Original.PlaybackFormatting.SubtitleIndexAfterVersionPick(0, previous, next);
+            Assert.Equal(expected, PlaybackFormatting.SubtitleIndexAfterVersionPick(0, previous, next));
+            if (expected is > 0 and var index && next.SubtitleTracks[index].Codec == previous.SubtitleTracks[0].Codec) sameFormat++;
+        }
+        Assert.True(sameFormat > 300, $"{sameFormat}");
+    }
+
     [Fact]
     public void LandingLinesMatch()
     {
