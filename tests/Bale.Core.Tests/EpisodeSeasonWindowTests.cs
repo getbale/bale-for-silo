@@ -6,22 +6,16 @@ namespace Bale.Core.Tests;
 public sealed class EpisodeSeasonWindowTests
 {
     [Fact]
-    public void PM_Series_3_And_4_CrossFromS3E1ToS2LastAndBack_AndStopAtTheSeriesEnds()
+    public void PM_Series_3_And_4_S3E1sLeftNeighbourIsS2Last_AndSpecialsComeFirst()
     {
         int[] counts = [1, 4, 5, 6];
-        using var rail = new RailModel(RailSlotLayout.HomeLandscape, counts.Sum(), exploreAll: false);
         var s3e1 = EpisodeSeasonWindow.Cards(counts, 3)!.Value.Start.Value;
-        rail.FocusAt(s3e1, 1);
-        var left = rail.Step(-1);
-        Assert.Equal(EpisodeSeasonWindow.Cards(counts, 2)!.Value.End.Value - 1, left.Index);
-        Assert.Equal(2, EpisodeSeasonWindow.SeasonAt(counts, left.Index));
-        Assert.Equal(s3e1, rail.Step(1).Index);
-        Assert.Equal(3, EpisodeSeasonWindow.SeasonAt(counts, rail.Focus));
-        rail.FocusIndex(0);
-        Assert.Equal(0, EpisodeSeasonWindow.SeasonAt(counts, rail.Focus)); // Specials first.
-        Assert.Equal(RailStep.Edge, rail.Step(-1));
-        rail.FocusIndex(rail.Count - 1);
-        Assert.Equal(RailStep.Edge, rail.Step(1));
+        // One step left of S3E1 is S2's last episode, and back.
+        Assert.Equal(EpisodeSeasonWindow.Cards(counts, 2)!.Value.End.Value - 1, s3e1 - 1);
+        Assert.Equal(2, EpisodeSeasonWindow.SeasonAt(counts, s3e1 - 1));
+        Assert.Equal(3, EpisodeSeasonWindow.SeasonAt(counts, s3e1));
+        Assert.Equal(0, EpisodeSeasonWindow.SeasonAt(counts, 0)); // Specials first.
+        Assert.Equal(3, EpisodeSeasonWindow.SeasonAt(counts, counts.Sum() - 1));
     }
 
     [Fact]
@@ -33,20 +27,11 @@ public sealed class EpisodeSeasonWindowTests
         Assert.Equal(4, window.FetchRight);
 
         var layout = RailSlotLayout.HomeLandscape;
-        using var rail = new RailModel(layout, 16, exploreAll: false);
-        rail.FocusAt(0, 0);
-        Assert.Equal(RailStep.Edge, rail.Step(-1));
-        var oldX = rail.X(rail.Focus) - rail.Offset;
-        var oldOffset = rail.Offset;
-
         window = EpisodeSeasonWindow.Plan([5, 5, 8, 8, -1, -1], 2);
         Assert.Equal(0, window.LoadedFirst);
         var sameEpisode = EpisodeSeasonWindow.Cards([5, 5, 8, 8], 2)!.Value.Start.Value;
-        rail.SetCount(26, exploreAll: false);
-        rail.FocusAt(sameEpisode, 0);
-        Assert.Equal(oldX, rail.X(rail.Focus) - rail.Offset);
-        Assert.Equal(oldOffset + EpisodeSeasonWindow.OffsetDelta(0, sameEpisode, layout.Pitch), rail.Offset);
-        Assert.Equal(sameEpisode - 1, rail.Step(-1).Index);
+        // The season arriving on the left shifts the focused card by its whole count of pitches, so its slot stays.
+        Assert.Equal(sameEpisode * layout.Pitch, EpisodeSeasonWindow.OffsetDelta(0, sameEpisode, layout.Pitch));
     }
 
     [Fact]

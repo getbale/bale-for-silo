@@ -2,8 +2,8 @@
 //! focus move and layout pass, so the calls take `#[repr(C)]` structs, numbers and UTF-16 ids (C#'s own strings,
 //! compared ordinally), never JSON; only the debug read-out of the focus store's zones comes back as JSON.
 //!
-//! Layout math is stateless: the caller passes its [`SlotLayout`] by pointer. The focus store and the per-rail model
-//! live behind handles (`create`/`with`/`destroy` from `abi_meters`), each a `Mutex`; a null handle or a caught panic
+//! Layout math is stateless: the caller passes its [`SlotLayout`] by pointer. The focus store lives
+//! behind a handle (`create`/`with`/`destroy` from `abi_meters`), a `Mutex`; a null handle or a caught panic
 //! returns the call's fallback (NaN, 0 or −1).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -12,12 +12,10 @@ use std::sync::Mutex;
 use serde::Serialize;
 
 use crate::abi_meters::{create, destroy, with};
-use crate::rail::artwork::{self, MenuArtworkPressure};
 use crate::rail::focus::{self, Card, Row};
 use crate::rail::layout::{self, MeasureError, SlotMetrics};
 use crate::rail::{
-    ArtworkPlan, ArtworkRow, ArtworkSlot, ArtworkWindow, FocusMemory, FocusPosition, Id, RailModel,
-    RailWindows, ReturnPosition, ReturnTarget, SlotLayout, Step,
+    ArtworkWindow, FocusMemory, FocusPosition, Id, ReturnPosition, ReturnTarget, SlotLayout,
 };
 
 /// A UTF-16 string: `len` code units at `chars` (dangling allowed when `len` is 0). A null `chars` with `len` −1 is
@@ -58,24 +56,6 @@ pub struct ReturnTargetArg {
     pub item_id: Utf16,
     pub section_index: i32,
     pub item_index: i32,
-}
-
-/// A rail's numbers that change only with its count or layout, read in one call.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct RailState {
-    pub count: i32,
-    /// −1 without an Explore all tile.
-    pub explore_all_index: i32,
-    pub focus: i32,
-    pub slot: i32,
-    pub pool_size: i32,
-    pub offset: f64,
-    pub extent: f64,
-    pub max_offset: f64,
-    pub pitch: f64,
-    pub card_width: f64,
-    pub card_height: f64,
 }
 
 // ---- reading arguments ----
@@ -391,84 +371,6 @@ pub unsafe extern "C" fn bale_core_rail_artwork_window(
     unsafe { layout_at(layout) }.map_or_else(ArtworkWindow::default, |l| {
         ArtworkWindow::for_rail(&l, count, offset, viewport_width)
     })
-}
-
-// ---- menu artwork ----
-
-/// `pressure`: 0 Normal, 1 High, 2 OverLimit (anything else counts as OverLimit).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_rail_artwork_capacity(limit: i64, pressure: i32) -> i64 {
-    let pressure = match pressure {
-        0 => MenuArtworkPressure::Normal,
-        1 => MenuArtworkPressure::High,
-        _ => MenuArtworkPressure::OverLimit,
-    };
-    artwork::capacity(limit, pressure)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_rail_artwork_headroom(limit: i64, usage: i64) -> i64 {
-    artwork::headroom(limit, usage)
-}
-
-/// The load plan for `rows` (focus only when `has_focus`): `visible_len` and `prefetch_len` are set to the plan's
-/// lengths, and the slots are written when they fit `capacity` each (the sum of the rows' counts always fits).
-/// 1 when written, 0 when they did not fit or on a panic.
-///
-/// # Safety
-/// `rows` holds `rows_len` readable rows; `visible`/`prefetch` hold `capacity` writable slots; the lengths writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_artwork_plan(
-    rows: *const ArtworkRow,
-    rows_len: i32,
-    has_focus: u8,
-    focus: ArtworkSlot,
-    visible: *mut ArtworkSlot,
-    visible_len: *mut i32,
-    prefetch: *mut ArtworkSlot,
-    prefetch_len: *mut i32,
-    capacity: i32,
-) -> u8 {
-    // SAFETY: the caller guarantees `rows_len` readable elements at `rows` (# Safety above); slice() returns empty for
-    // null or a non-positive length.
-    let rows = unsafe { slice(rows, rows_len) };
-    let Some(plan) = guarded(None, || {
-        Some(ArtworkPlan::for_rows(
-            rows,
-            (has_focus != 0).then_some(focus),
-        ))
-    }) else {
-        return 0;
-    };
-    let fits = |n: usize| i32::try_from(n).is_ok_and(|n| n <= capacity);
-    if visible_len.is_null() || prefetch_len.is_null() {
-        return 0;
-    }
-    // SAFETY: `visible_len` and `prefetch_len` were checked non-null just above; the caller guarantees they are
-    // writable.
-    unsafe {
-        visible_len.write(i32::try_from(plan.visible.len()).unwrap_or(i32::MAX));
-        prefetch_len.write(i32::try_from(plan.prefetch.len()).unwrap_or(i32::MAX));
-    }
-    if !fits(plan.visible.len())
-        || !fits(plan.prefetch.len())
-        || (visible.is_null() && !plan.visible.is_empty())
-        || (prefetch.is_null() && !plan.prefetch.is_empty())
-    {
-        // An empty output may come as a null pointer (C#'s `fixed` on an empty array).
-        return 0;
-    }
-    // SAFETY: each list fits `capacity` (fits() above) and a null buffer only passes with an empty list; the caller
-    // guarantees `capacity` writable slots in both buffers, which cannot overlap the plan's own Vecs.
-    unsafe {
-        if !plan.visible.is_empty() {
-            std::ptr::copy_nonoverlapping(plan.visible.as_ptr(), visible, plan.visible.len());
-        }
-        if !plan.prefetch.is_empty() {
-            std::ptr::copy_nonoverlapping(plan.prefetch.as_ptr(), prefetch, plan.prefetch.len());
-        }
-    }
-    1
 }
 
 // ---- Browse's return ----
@@ -844,203 +746,6 @@ unsafe fn give(bytes: Vec<u8>, output: *mut *mut u8, output_len: *mut usize) {
     }
 }
 
-// ---- rail model ----
-
-/// A rail of `cards` media cards (+ Explore all when `explore_all`), focused on its first item at offset 0. Null for
-/// a null layout.
-///
-/// # Safety
-/// `layout` null or readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_create(
-    layout: *const SlotLayout,
-    cards: i32,
-    explore_all: u8,
-) -> *mut Mutex<RailModel> {
-    // SAFETY: the caller passes `layout` null or pointing to a readable SlotLayout (# Safety above); layout_at() copies
-    // it after a null check.
-    match unsafe { layout_at(layout) } {
-        Some(layout) => create(RailModel::new(layout, cards, explore_all != 0)),
-        None => std::ptr::null_mut(),
-    }
-}
-
-/// # Safety
-/// A handle from `bale_core_rail_model_create`, released once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_destroy(handle: *mut Mutex<RailModel>) {
-    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
-    // destroy() ignores null.
-    unsafe { destroy(handle) }
-}
-
-/// # Safety
-/// A live handle; `out` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_state(
-    handle: *mut Mutex<RailModel>,
-    out: *mut RailState,
-) -> u8 {
-    if out.is_null() {
-        return 0;
-    }
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    let state = unsafe {
-        with(handle, None, |rail| {
-            Some(RailState {
-                count: rail.count(),
-                explore_all_index: rail.explore_all_index().unwrap_or(-1),
-                focus: rail.focus(),
-                slot: rail.slot(),
-                pool_size: rail.pool_size(),
-                offset: rail.offset(),
-                extent: rail.extent(),
-                max_offset: rail.max_offset(),
-                pitch: rail.pitch(),
-                card_width: rail.card_width(),
-                card_height: rail.card_height(),
-            })
-        })
-    };
-    match state {
-        Some(state) => {
-            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
-            // writable.
-            unsafe { out.write(state) };
-            1
-        }
-        None => 0,
-    }
-}
-
-/// # Safety
-/// A live handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_set_count(
-    handle: *mut Mutex<RailModel>,
-    cards: i32,
-    explore_all: u8,
-) {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, (), |rail| rail.set_count(cards, explore_all != 0)) }
-}
-
-/// # Safety
-/// A live handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_x(handle: *mut Mutex<RailModel>, index: i32) -> f64 {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, f64::NAN, |rail| rail.x(index)) }
-}
-
-/// # Safety
-/// A live handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_offset_for(
-    handle: *mut Mutex<RailModel>,
-    index: i32,
-    slot: i32,
-) -> f64 {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, f64::NAN, |rail| rail.offset_for(index, slot)) }
-}
-
-/// # Safety
-/// A live handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_focus_at(
-    handle: *mut Mutex<RailModel>,
-    index: i32,
-    slot: i32,
-) -> f64 {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, f64::NAN, |rail| rail.focus_at(index, slot)) }
-}
-
-/// # Safety
-/// A live handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_focus_index(
-    handle: *mut Mutex<RailModel>,
-    index: i32,
-) -> f64 {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, f64::NAN, |rail| rail.focus_index(index)) }
-}
-
-/// 1 when focus moved (`index` and `offset` written), 0 at an edge stop (or a null handle).
-///
-/// # Safety
-/// A live handle; `index` and `offset` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_step(
-    handle: *mut Mutex<RailModel>,
-    direction: i32,
-    index: *mut i32,
-    offset: *mut f64,
-) -> u8 {
-    if index.is_null() || offset.is_null() {
-        return 0;
-    }
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    match unsafe { with(handle, Step::Edge, |rail| rail.step(direction)) } {
-        Step::Moved {
-            index: moved,
-            offset: to,
-        } => {
-            // SAFETY: `index` and `offset` were checked non-null at the top; the caller guarantees they are writable.
-            unsafe {
-                index.write(moved);
-                offset.write(to);
-            }
-            1
-        }
-        Step::Edge => 0,
-    }
-}
-
-/// The windows at `offset` (NaN: the model's own offset). 1 and `out` written, else 0.
-///
-/// # Safety
-/// A live handle; `out` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_rail_model_windows(
-    handle: *mut Mutex<RailModel>,
-    offset: f64,
-    out: *mut RailWindows,
-) -> u8 {
-    if out.is_null() {
-        return 0;
-    }
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    let windows = unsafe {
-        with(handle, None, |rail| {
-            Some(if offset.is_nan() {
-                rail.windows()
-            } else {
-                rail.windows_at(offset)
-            })
-        })
-    };
-    match windows {
-        Some(windows) => {
-            // SAFETY: `out` was checked non-null (match guard or early return above); the caller guarantees it is
-            // writable.
-            unsafe { out.write(windows) };
-            1
-        }
-        None => 0,
-    }
-}
-
 // ---- PM-Series-3/4/6: continuous episode rail ----
 
 /// Writes wanted and contiguous loaded bounds (exclusive end), in that order.
@@ -1129,42 +834,6 @@ mod tests {
 
     fn utf16(text: &str) -> Vec<u16> {
         text.encode_utf16().collect()
-    }
-
-    #[test]
-    fn the_model_handle_walks_to_explore_all_and_stops() {
-        let layout = SlotLayout::home_poster();
-        // SAFETY: test: every handle comes from the matching create call above and is destroyed once at the end;
-        // pointer arguments point to locals that outlive each call.
-        unsafe {
-            let rail = bale_core_rail_model_create(&layout, 20, 1);
-            let mut state = RailState::default();
-            assert_eq!(bale_core_rail_model_state(rail, &mut state), 1);
-            assert_eq!(
-                (state.count, state.explore_all_index, state.pool_size),
-                (21, 20, 11)
-            );
-            assert_eq!(state.extent, 2364.0);
-            assert_eq!(bale_core_rail_model_focus_at(rail, 19, 7), 1296.0);
-            let (mut index, mut offset) = (0, 0.0);
-            assert_eq!(
-                bale_core_rail_model_step(rail, 1, &mut index, &mut offset),
-                1
-            );
-            assert_eq!((index, offset), (20, 1404.0));
-            assert_eq!(
-                bale_core_rail_model_step(rail, 1, &mut index, &mut offset),
-                0
-            );
-            let mut windows = RailWindows::default();
-            assert_eq!(
-                bale_core_rail_model_windows(rail, f64::NAN, &mut windows),
-                1
-            );
-            assert_eq!(windows.visible, ArtworkWindow { start: 13, end: 21 });
-            bale_core_rail_model_destroy(rail);
-            assert!(bale_core_rail_model_x(std::ptr::null_mut(), 0).is_nan());
-        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The rail model slice of the Rust port (docs/rust-port.md, "Rail model (phase 1)"): the Rust-backed slot layout,
-/// artwork windows and plan, Browse's return and the focus-memory store against their C# originals in Reference/, fed
+/// artwork windows, Browse's return and the focus-memory store against their C# originals in Reference/, fed
 /// the same random inputs.
 /// </summary>
 public class RustPortRailDifferentialTests
@@ -78,44 +78,6 @@ public class RustPortRailDifferentialTests
             var value = Pick(random, [random.NextDouble() * 1000 - 500, random.Next(-100, 100) / 4.0, double.NaN, -0.25, 0.25, 0.75]);
             Assert.Equal(Reference.RailSlotLayout.FloorToHalf(value), RailSlotLayout.FloorToHalf(value));
             Assert.Equal(Reference.RailSlotLayout.RoundToHalf(value), RailSlotLayout.RoundToHalf(value));
-        }
-    }
-
-    [Fact]
-    public void ArtworkBudgetAndPlanMatch()
-    {
-        var random = new Random(33);
-        for (var i = 0; i < 2_000; i++)
-        {
-            var limit = Pick(random, [3328L << 20, 1L << 30, 0, (1L << 30) + 5, random.NextInt64(0, 8L << 30), random.NextInt64()]);
-            var usage = Pick(random, [0L, limit, limit / 2, random.NextInt64(0, 8L << 30)]);
-            foreach (var pressure in new[] { MenuArtworkPressure.Normal, MenuArtworkPressure.High, MenuArtworkPressure.OverLimit })
-            {
-                Assert.Equal(Reference.MenuArtworkBudget.Capacity(limit, (Reference.MenuArtworkPressure)pressure),
-                    MenuArtworkBudget.Capacity(limit, pressure));
-            }
-            Assert.Equal(Reference.MenuArtworkBudget.Headroom(limit, usage), MenuArtworkBudget.Headroom(limit, usage));
-        }
-
-        for (var run = 0; run < Runs * 5; run++)
-        {
-            var rows = Enumerable.Range(0, random.Next(0, 7)).Select(_ =>
-            {
-                var count = random.Next(0, 25);
-                var start = random.Next(-1, count + 2);
-                var end = random.Next(start - 1, count + 3);
-                var edgeStart = random.Next(start - 2, start + 1);
-                var edgeEnd = random.Next(end, end + 3);
-                return (count, slots: random.Next(1, 9), start, end, edgeStart, edgeEnd);
-            }).ToArray();
-            var focus = random.Next(4) == 0 ? (ArtworkSlot?)null : new ArtworkSlot(random.Next(-1, rows.Length + 1), random.Next(-1, 26));
-            var expected = Reference.MenuArtworkPlan.For(rows.Select(r => new Reference.ArtworkRow(r.count, r.slots,
-                new(r.start, r.end), new(r.edgeStart, r.edgeEnd))).ToList(),
-                focus is { } f ? new Reference.ArtworkSlot(f.Row, f.Item) : null);
-            var actual = MenuArtworkPlan.For(rows.Select(r => new ArtworkRow(r.count, r.slots,
-                new(r.start, r.end), new(r.edgeStart, r.edgeEnd))).ToList(), focus);
-            Assert.Equal(expected.Visible.Select(s => (s.Row, s.Item)), actual.Visible.Select(s => (s.Row, s.Item)));
-            Assert.Equal(expected.Prefetch.Select(s => (s.Row, s.Item)), actual.Prefetch.Select(s => (s.Row, s.Item)));
         }
     }
 
