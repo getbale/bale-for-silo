@@ -1,8 +1,12 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Native;
 
 namespace Bale.Core.Profiles;
 
-/// <summary>ProfileAccessLimits.kt: Child fills untouched defaults; disabling Child clears the visible limits.</summary>
+/// <summary>
+/// ProfileAccessLimits.kt: Child fills untouched defaults; disabling Child clears the visible limits. The rules are in
+/// native/bale-core/src/profile_form.rs.
+/// </summary>
 public sealed record ProfileAccessLimits
 {
     public bool IsChild { get; init; }
@@ -14,14 +18,13 @@ public sealed record ProfileAccessLimits
 
     public ProfileAccessLimits WithChild(bool child)
     {
-        if (!child) return new();
-        var fillLibraries = !LibrariesTouched && !LibraryRestrictionsEnabled;
-        return this with
+        var change = BaleCoreProfiles.WithChild(this, child);
+        return change.Reset ? new() : this with
         {
             IsChild = true,
-            MaxContentRating = !RatingTouched && MaxContentRating is null ? "PG" : MaxContentRating,
-            LibraryRestrictionsEnabled = LibraryRestrictionsEnabled || fillLibraries,
-            AllowedLibraryIds = fillLibraries ? new HashSet<string>() : AllowedLibraryIds,
+            MaxContentRating = change.MaxContentRating,
+            LibraryRestrictionsEnabled = change.LibraryRestrictionsEnabled,
+            AllowedLibraryIds = change.ClearLibraries ? new HashSet<string>() : AllowedLibraryIds,
         };
     }
 
@@ -34,11 +37,10 @@ public sealed record ProfileAccessLimits
         return this with { AllowedLibraryIds = ids, LibrariesTouched = true };
     }
 
-    public bool AllowlistChangedFrom(ProfileAccessLimits loaded) => LibraryRestrictionsEnabled != loaded.LibraryRestrictionsEnabled
-        || (LibraryRestrictionsEnabled && !AllowedLibraryIds.SetEquals(loaded.AllowedLibraryIds));
+    public bool AllowlistChangedFrom(ProfileAccessLimits loaded) => BaleCoreProfiles.AllowlistChanged(this, loaded);
 
-    public bool NeedsLibrary(ProfileAccessLimits? loaded = null, IReadOnlySet<string>? assignable = null) => LibraryRestrictionsEnabled
-        && (loaded is null || AllowlistChangedFrom(loaded)) && !AllowedLibraryIds.Any(id => assignable is null || assignable.Contains(id));
+    public bool NeedsLibrary(ProfileAccessLimits? loaded = null, IReadOnlySet<string>? assignable = null) =>
+        BaleCoreProfiles.NeedsLibrary(this, loaded, assignable);
 
     public static ProfileAccessLimits From(Profile profile) => new()
     {
@@ -48,10 +50,9 @@ public sealed record ProfileAccessLimits
         AllowedLibraryIds = new HashSet<string>(profile.AllowedLibraryIds ?? []),
     };
 
-    public static IReadOnlyList<string> Ratings { get; } = ["G", "PG", "PG-13", "R", "NC-17"];
-    public static IReadOnlyList<string?> RatingOptions(string? current) =>
-        (current is not null && !Ratings.Contains(current) ? new[] { current }.Concat(Ratings) : Ratings).Cast<string?>().Append(null).ToArray();
-    public static string RatingCaption(string? ceiling) => ceiling is null ? "Can watch titles of any rating." : $"Can watch titles rated {ceiling} and below.";
+    public static IReadOnlyList<string> Ratings { get; } = BaleCoreProfiles.Ratings();
+    public static IReadOnlyList<string?> RatingOptions(string? current) => BaleCoreProfiles.RatingOptions(current);
+    public static string RatingCaption(string? ceiling) => BaleCoreProfiles.RatingCaption(ceiling);
     public static bool UnderCeiling(string rating, string? ceiling) => Ratings.Contains(rating)
         && (ceiling is null || Ratings.ToList().IndexOf(rating) < Ratings.ToList().IndexOf(ceiling));
 }

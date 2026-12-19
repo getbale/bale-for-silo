@@ -299,11 +299,50 @@ fn simple_lower(c: char) -> char {
     }
 }
 
+/// One character's uppercase as `OrdinalIgnoreCase` compares it: a simple one-to-one mapping.
 fn simple_upper(c: char) -> char {
-    let mut upper = c.to_uppercase();
-    match (upper.next(), upper.next()) {
-        (Some(single), None) => single,
-        _ => c,
+    match c {
+        // .NET leaves ı and ſ alone.
+        '\u{131}' | '\u{17f}' => c,
+        // Rust's Unicode tables are newer than .NET 11's, which has no pairs for these.
+        '\u{277}'
+        | '\u{27c}'
+        | '\u{ab4b}'
+        | '\u{ab4c}'
+        | '\u{16ebb}'..='\u{16ed3}'
+        | '\u{1df40}'..='\u{1df7f}' => c,
+        // Greek with iota subscript: Rust expands these to two letters, the simple mapping is the titlecase one.
+        '\u{1f80}'..='\u{1f87}' | '\u{1f90}'..='\u{1f97}' | '\u{1fa0}'..='\u{1fa7}' => {
+            char::from_u32(u32::from(c) + 8).unwrap_or(c)
+        }
+        '\u{1fb3}' => '\u{1fbc}',
+        '\u{1fc3}' => '\u{1fcc}',
+        '\u{1ff3}' => '\u{1ffc}',
+        _ => {
+            let mut upper = c.to_uppercase();
+            match (upper.next(), upper.next()) {
+                (Some(single), None) => single,
+                _ => c,
+            }
+        }
+    }
+}
+
+/// `char.ToUpperInvariant`: as the ordinal mapping, but ſ becomes S. A character outside the BMP is two
+/// surrogates to .NET and stays as it is.
+pub fn char_to_upper_invariant(c: char) -> char {
+    match c {
+        '\u{17f}' => 'S',
+        '\u{10000}'.. => c,
+        _ => simple_upper(c),
+    }
+}
+
+/// `StringComparer.Ordinal`: UTF-16 code units in order, null first.
+pub fn ordinal_cmp(a: Option<&str>, b: Option<&str>) -> std::cmp::Ordering {
+    match (a, b) {
+        (Some(a), Some(b)) => a.encode_utf16().cmp(b.encode_utf16()),
+        _ => a.is_some().cmp(&b.is_some()),
     }
 }
 
@@ -320,5 +359,26 @@ mod tests {
         assert!(!starts_with_ignore_case("Xbox", "Xbox One"));
         assert!(is_blank(Some(" \u{a0}")) && is_blank(None) && !is_blank(Some("a")));
         assert_eq!(non_empty(Some("  x ")), Some("x"));
+    }
+
+    // The whole range is compared with .NET by RustPortProfilesDifferentialTests.
+    #[test]
+    fn upper_mappings_are_simple() {
+        assert!(!eq_ignore_case(Some("ſ"), "s"));
+        assert!(!eq_ignore_case(Some("ı"), "I"));
+        assert!(!eq_ignore_case(Some("ß"), "SS"));
+        assert!(eq_ignore_case(Some("ᾀᾳ𐐨"), "ᾈᾼ𐐀"));
+        assert_eq!(char_to_upper_invariant('ſ'), 'S');
+        assert_eq!(char_to_upper_invariant('ı'), 'ı');
+        assert_eq!(char_to_upper_invariant('𐐨'), '𐐨');
+    }
+
+    #[test]
+    fn ordinal_order_is_by_utf16_unit() {
+        use std::cmp::Ordering::*;
+        assert_eq!(ordinal_cmp(Some("😀"), Some("\u{ffff}")), Less);
+        assert_eq!(ordinal_cmp(Some("a"), Some("B")), Greater);
+        assert_eq!(ordinal_cmp(None, Some("")), Less);
+        assert_eq!(ordinal_cmp(None, None), Equal);
     }
 }
