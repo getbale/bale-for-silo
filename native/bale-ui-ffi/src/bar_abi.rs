@@ -1,6 +1,8 @@
 //! The shell top bar's slot (ui::win::topbar): its own handle, root visual and view beside the page's and the
-//! dialog's, so that the bar draws over a Rust page as over a XAML one. One bar per thread; a newer one ends the older.
-//! It takes no keys and sends no events: focus stays on the host's own tab buttons.
+//! dialog's, so that the bar draws over a Rust page as over a XAML one. Two kinds, each in its own slot: the shell's
+//! top bar (`KIND_TOP`, ui::win::topbar) and the back bar of pushed, sign-in and profile pages (`KIND_BACK`,
+//! ui::win::backbar, the same view). One bar of each kind per thread; a newer one ends the older of its kind.
+//! It takes no keys and sends no events: focus stays on the host's own buttons.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -9,7 +11,8 @@ use std::path::Path;
 
 use serde_json::Value;
 use ui::log;
-use ui::win::topbar::{self, Avatar, BarView, Content, Style, Tab, TabState, Wordmark};
+use ui::win::topbar::{Avatar, BarView, Content, Style, Tab, TabState, Wordmark};
+use ui::win::{backbar, topbar};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
@@ -19,6 +22,61 @@ use super::{
 
 /// Bar handles carry this bit, so that one is never taken for a page's or a dialog's.
 const BAR_BIT: u64 = 1 << 61;
+/// A back bar's handle also carries this one, so that it is never taken for a top bar's.
+const BACK_BIT: u64 = 1 << 60;
+
+/// `bale_ui_bar_open`'s kinds.
+const KIND_TOP: u32 = 0;
+const KIND_BACK: u32 = 1;
+
+/// Which slot a handle (or an open request) names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Top,
+    Back,
+}
+
+impl Kind {
+    fn of(handle: u64) -> Kind {
+        if handle & BACK_BIT != 0 {
+            Kind::Back
+        } else {
+            Kind::Top
+        }
+    }
+
+    fn index(self) -> usize {
+        match self {
+            Kind::Top => 0,
+            Kind::Back => 1,
+        }
+    }
+
+    fn with<R>(
+        self,
+        what: &str,
+        work: impl FnOnce(&mut BarView) -> windows_core::Result<R>,
+    ) -> Option<R> {
+        match self {
+            Kind::Top => topbar::with(what, work),
+            Kind::Back => backbar::with(what, work),
+        }
+    }
+
+    fn install(self, view: BarView) {
+        match self {
+            Kind::Top => topbar::install(view),
+            Kind::Back => backbar::install(view),
+        }
+    }
+
+    fn uninstall(self) {
+        match self {
+            Kind::Top => topbar::uninstall(),
+            Kind::Back => backbar::uninstall(),
+        }
+    }
+}
 
 struct Open {
     handle: u64,
@@ -27,21 +85,21 @@ struct Open {
 }
 
 thread_local! {
-    static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
+    static OPEN: RefCell<[Option<Open>; 2]> = const { RefCell::new([None, None]) };
     static OPENED: Cell<u64> = const { Cell::new(0) };
 }
 
-fn guard(what: &str, work: impl FnOnce() -> i32) -> i32 {
+fn guard(kind: Kind, what: &str, work: impl FnOnce() -> i32) -> i32 {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| {
         log::write(&format!("bar {what} panicked"));
-        let _ = catch_unwind(close);
+        let _ = catch_unwind(|| close(kind));
         E_UNEXPECTED
     })
 }
 
-fn close() {
-    topbar::uninstall();
-    let open = OPEN.with_borrow_mut(Option::take);
+fn close(kind: Kind) {
+    kind.uninstall();
+    let open = OPEN.with_borrow_mut(|open| open[kind.index()].take());
     if let Some(open) = &open {
         let _ = open
             .container
@@ -52,7 +110,11 @@ fn close() {
 }
 
 fn is_open(handle: u64) -> bool {
-    OPEN.with_borrow(|open| open.as_ref().is_some_and(|o| o.handle == handle))
+    OPEN.with_borrow(|open| {
+        open[Kind::of(handle).index()]
+            .as_ref()
+            .is_some_and(|o| o.handle == handle)
+    })
 }
 
 fn on_view(
@@ -63,14 +125,15 @@ fn on_view(
     if !is_open(handle) {
         return E_HANDLE;
     }
-    if topbar::with(what, work).is_some() {
+    if Kind::of(handle).with(what, work).is_some() {
         OK
     } else {
         E_UNEXPECTED
     }
 }
 
-/// Opens an empty bar (drawn once `bale_ui_bar_set` says what it is) in `container`, at the top.
+/// Opens an empty bar of `kind` (0 the shell's top bar, 1 a back bar; drawn once `bale_ui_bar_set` says what it is)
+/// in `container`, at the top. It ends an older bar of the same kind.
 ///
 /// # Safety
 /// As `bale_ui_open`.
@@ -83,12 +146,18 @@ pub unsafe extern "C" fn bale_ui_bar_open(
     scale: f32,
     assets: *const u8,
     assets_length: usize,
+    kind: u32,
     handle: *mut u64,
 ) -> i32 {
     if compositor.is_null() || container.is_null() || assets.is_null() || handle.is_null() {
         return E_POINTER;
     }
-    guard("open", || {
+    let kind = match kind {
+        KIND_TOP => Kind::Top,
+        KIND_BACK => Kind::Back,
+        _ => return E_INVALIDARG,
+    };
+    guard(kind, "open", || {
         // SAFETY: non-null and, as the caller promises, live through this call; only borrowed here.
         let (compositor, container) = unsafe {
             (
@@ -103,13 +172,13 @@ pub unsafe extern "C" fn bale_ui_bar_open(
         else {
             return E_INVALIDARG;
         };
-        close();
+        close(kind);
         let opened = (|| -> windows_core::Result<u64> {
             let compositor: Compositor = compositor.cast()?;
             let container: ContainerVisual = container.cast()?;
             let root = compositor.CreateContainerVisual()?;
             to_host_units(&root, scale)?;
-            let id = BAR_BIT | (OPENED.get() + 1);
+            let id = BAR_BIT | if kind == Kind::Back { BACK_BIT } else { 0 } | (OPENED.get() + 1);
             let view = BarView::new(
                 &compositor,
                 &root,
@@ -118,10 +187,10 @@ pub unsafe extern "C" fn bale_ui_bar_open(
                 &Path::new(assets).join("Fonts"),
             )?;
             container.Children()?.InsertAtTop(&root)?;
-            topbar::install(view);
-            OPENED.set(id & !BAR_BIT);
+            kind.install(view);
+            OPENED.set(id & !(BAR_BIT | BACK_BIT));
             OPEN.with_borrow_mut(|open| {
-                *open = Some(Open {
+                open[kind.index()] = Some(Open {
                     handle: id,
                     root,
                     container,
@@ -138,7 +207,7 @@ pub unsafe extern "C" fn bale_ui_bar_open(
             }
             Err(error) => {
                 log::write(&format!("no bar: {error}"));
-                close();
+                close(kind);
                 error.code().0
             }
         }
@@ -158,19 +227,20 @@ pub unsafe extern "C" fn bale_ui_bar_set(handle: u64, json: *const u8, json_leng
     let Some(content) = parse_bar(json) else {
         return E_INVALIDARG;
     };
-    guard("set", || {
+    guard(Kind::of(handle), "set", || {
         on_view(handle, "bar set", |view| view.set(content))
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_bar_resize(handle: u64, width: f32, height: f32, scale: f32) -> i32 {
-    guard("resize", || {
+    guard(Kind::of(handle), "resize", || {
         let Some(size) = pixels(width, height, scale) else {
             return E_INVALIDARG;
         };
         let root = OPEN.with_borrow(|open| {
-            open.as_ref()
+            open[Kind::of(handle).index()]
+                .as_ref()
                 .filter(|o| o.handle == handle)
                 .map(|o| o.root.clone())
         });
@@ -186,9 +256,9 @@ pub extern "C" fn bale_ui_bar_resize(handle: u64, width: f32, height: f32, scale
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_ui_bar_close(handle: u64) -> i32 {
-    guard("close", || {
+    guard(Kind::of(handle), "close", || {
         if is_open(handle) {
-            close();
+            close(Kind::of(handle));
             log::write("bar closed");
         }
         OK
@@ -204,11 +274,11 @@ pub unsafe extern "C" fn bale_ui_bar_tab_center(handle: u64, index: u32, center:
     if center.is_null() {
         return E_POINTER;
     }
-    guard("tab center", || {
+    guard(Kind::of(handle), "tab center", || {
         if !is_open(handle) {
             return E_HANDLE;
         }
-        match topbar::with("bar tab center", |view| Ok(view.tab_center(index as usize))) {
+        match Kind::of(handle).with("bar tab center", |view| Ok(view.tab_center(index as usize))) {
             Some(Some(x)) => {
                 // SAFETY: checked non-null; writable as the caller promises.
                 unsafe { center.write(x) };
@@ -221,8 +291,9 @@ pub unsafe extern "C" fn bale_ui_bar_tab_center(handle: u64, index: u32, center:
 }
 
 /// Where a toast goes in this bar, in the bar's slot epx (ui-components B.3 item 6): `room` gets the rightmost
-/// control's `[x, y, width, height]` (the avatar) and then the leftmost x the toast may reach (the tab group's right
-/// edge at its widest). S_FALSE, nothing written, before the avatar has a place.
+/// control's `[x, y, width, height]` (the avatar, or a back bar's Back at its widest) and then the leftmost x the toast
+/// may reach (the tab group's right edge at its widest, else the wordmark's). S_FALSE, nothing written, before that
+/// control has a place.
 ///
 /// # Safety
 /// `room` points to 5 writable floats.
@@ -231,11 +302,11 @@ pub unsafe extern "C" fn bale_ui_bar_toast_room(handle: u64, room: *mut f32) -> 
     if room.is_null() {
         return E_POINTER;
     }
-    guard("toast room", || {
+    guard(Kind::of(handle), "toast room", || {
         if !is_open(handle) {
             return E_HANDLE;
         }
-        match topbar::with("bar toast room", |view| Ok(view.toast_room())) {
+        match Kind::of(handle).with("bar toast room", |view| Ok(view.toast_room())) {
             Some(Some((control, limit))) => {
                 let values = [control[0], control[1], control[2], control[3], limit];
                 // SAFETY: checked non-null; 5 writable floats as the caller promises.
@@ -248,8 +319,8 @@ pub unsafe extern "C" fn bale_ui_bar_toast_room(handle: u64, room: *mut f32) -> 
     })
 }
 
-/// `"avatar": {"rect", "initial", "size", "initial_color", "fill", "ring", "ring_focused", "focused", "picture"}` beside
-/// the rest:
+/// `"avatar": {"rect", "initial", "size", "initial_color", "fill", "ring", "ring_focused", "focused", "picture"}` and
+/// `"tagline"` (as the wordmark, regular weight) beside the rest; a tab's `"right"` anchors its right edge there:
 /// `{"wordmark": {"rect", "text", "size", "line", "spacing", "color"}, "style": {"center", "top", "height", "gap",
 /// "icon", "icon_inset", "label_left", "label_top", "label_line", "label_size", "label_color", "pill_color",
 /// "cursor_color", "cursor_width", "mark_color", "mark_height", "fade_ms", "move_ms"}, "shade": [color, opacity, blur,
@@ -270,19 +341,25 @@ fn parse_bar(json: &str) -> Option<Content> {
             .map(|n| n.as_f64().map(|n| n as f32))
             .collect()
     };
-    let w = value.get("wordmark")?;
-    let rect = floats(w.get("rect"))?;
-    let wordmark = Wordmark {
-        rect: rect.get(..4)?.try_into().ok()?,
-        text: w
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned(),
-        size: num(w, "size"),
-        line: num(w, "line"),
-        spacing: num(w, "spacing"),
-        color: argb(w, "color"),
+    let line = |w: &Value| -> Option<Wordmark> {
+        let rect = floats(w.get("rect"))?;
+        Some(Wordmark {
+            rect: rect.get(..4)?.try_into().ok()?,
+            text: w
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            size: num(w, "size"),
+            line: num(w, "line"),
+            spacing: num(w, "spacing"),
+            color: argb(w, "color"),
+        })
+    };
+    let wordmark = line(value.get("wordmark")?)?;
+    let tagline = match value.get("tagline") {
+        Some(t) => line(t)?,
+        None => Wordmark::default(),
     };
     let s = value.get("style")?;
     let style = Style {
@@ -340,6 +417,7 @@ fn parse_bar(json: &str) -> Option<Content> {
                     pill: num(t, "pill"),
                     ink: num(t, "ink"),
                 },
+                right: t.get("right").and_then(Value::as_f64).map(|n| n as f32),
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -372,6 +450,7 @@ fn parse_bar(json: &str) -> Option<Content> {
         tabs,
         shade: four("shade"),
         wordmark_shade: four("wordmark_shade"),
+        tagline,
     })
 }
 
@@ -395,6 +474,31 @@ mod tests {
         assert_eq!(bar.style.fade_ms, 150.0);
         assert_eq!(bar.shade[2], 6.0);
         assert!(parse_bar(r#"{"style": {}, "tabs": []}"#).is_none());
+        assert_eq!(bar.tabs[0].right, None);
+        assert!(bar.tagline.text.is_empty());
+    }
+
+    #[test]
+    fn parses_a_back_bar() {
+        let bar = parse_bar(
+            r#"{"wordmark": {"rect": [0, 7, 40, 14], "text": "BALE", "size": 12, "line": 14, "spacing": 1, "color": 4294967295},
+                "tagline": {"rect": [46, 7, 120, 14], "text": "a client for Silo", "size": 12, "line": 14, "color": 4287270550},
+                "style": {"center": 426, "top": 0, "height": 28, "gap": 6},
+                "tabs": [{"icon": "undo-2", "title": "Back", "widths": [28, 64], "marks": [[0, 0, 0], [0, 0, 0]],
+                          "right": 852, "pill": 0.35, "ink": 0.35}]}"#,
+        )
+        .expect("back bar");
+        assert_eq!(bar.tabs[0].right, Some(852.0));
+        assert!(!bar.tabs[0].state.current);
+        assert_eq!(bar.tagline.text, "a client for Silo");
+        assert_eq!(bar.tagline.rect[0], 46.0);
+        assert_eq!(bar.avatar, Avatar::default());
+    }
+
+    #[test]
+    fn handles_name_their_kind() {
+        assert!(Kind::of(BAR_BIT | 3) == Kind::Top);
+        assert!(Kind::of(BAR_BIT | BACK_BIT | 3) == Kind::Back);
     }
 
     #[test]

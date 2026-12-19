@@ -4,8 +4,10 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// bale_ui.dll's top-bar slot (ABI 29): the shell's wordmark and tabs drawn in Rust beside whatever page is open. It
-/// takes no keys and sends no events. One per thread; a newer one ends the older. UI thread only.
+/// bale_ui.dll's bar slots (ABI 58): the shell's wordmark and tabs (<see cref="RustBarKind.Top"/>), or a pushed,
+/// sign-in or profile page's back bar (<see cref="RustBarKind.Back"/>, ui-components B.4 Back bar), drawn in Rust
+/// beside whatever page is open. It takes no keys and sends no events. One of each kind per thread; a newer one ends
+/// the older of its kind. UI thread only.
 /// </summary>
 internal sealed unsafe partial class RustBar : IDisposable
 {
@@ -13,7 +15,7 @@ internal sealed unsafe partial class RustBar : IDisposable
     private const string Library = "bale_ui.dll";
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, ulong* handle);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, uint kind, ulong* handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_set(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_bar_close(ulong handle);
@@ -26,9 +28,12 @@ internal sealed unsafe partial class RustBar : IDisposable
     private ulong _handle;
     private string? _sent;
 
-    private RustBar(ulong handle) => _handle = handle;
+    private RustBar(ulong handle, RustBarKind kind) => (_handle, _kind) = (handle, kind);
 
+    /// <summary>The shell's open top bar (not a back bar).</summary>
     internal static RustBar? Current { get; private set; }
+
+    private readonly RustBarKind _kind;
 
 #if DEBUG_SERVER
     internal static string? LastOpenFailure { get; private set; }
@@ -49,39 +54,40 @@ internal sealed unsafe partial class RustBar : IDisposable
 
     /// <summary>Opens an empty bar (drawn once <see cref="Set"/> says what it is); null (and logged) when it can't.</summary>
     internal static RustBar? Open(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale)
+        float width, float height, float scale, RustBarKind kind = RustBarKind.Top)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
         try
         {
-            if (!(width >= 1 && height >= 1)) return Failed($"bar not opened: host size {width}x{height}");
+            if (!(width >= 1 && height >= 1)) return Failed($"bar not opened: host size {width}x{height}", kind);
 #if DEBUG_SERVER
-            if (FailOpens) return Failed("forced by rust-shell?fail=on");
+            if (FailOpens) return Failed("forced by rust-shell?fail=on", kind);
 #endif
             var abi = bale_ui_abi_version();
-            if (abi != ExpectedAbi) return Failed($"bale_ui ABI {abi}, expected {ExpectedAbi}");
-            Current?.Dispose();
+            if (abi != ExpectedAbi) return Failed($"bale_ui ABI {abi}, expected {ExpectedAbi}", kind);
+            if (kind == RustBarKind.Top) Current?.Dispose();
             nativeCompositor = WinRT.MarshalInspectable<object>.FromManaged(compositor);
             nativeContainer = WinRT.MarshalInspectable<object>.FromManaged(container);
             var assets = Encoding.UTF8.GetBytes(Path.Combine(Windows.ApplicationModel.Package.Current.InstalledLocation.Path, "Assets"));
             ulong handle = 0;
             int hr;
             fixed (byte* path = assets)
-                hr = bale_ui_bar_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length, &handle);
-            if (hr < 0 || handle == 0) return Failed($"bale_ui_bar_open failed 0x{unchecked((uint)hr):X8}");
+                hr = bale_ui_bar_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length, (uint)kind, &handle);
+            if (hr < 0 || handle == 0) return Failed($"bale_ui_bar_open failed 0x{unchecked((uint)hr):X8}", kind);
 #if DEBUG_SERVER
-            LastOpenFailure = null;
+            if (kind == RustBarKind.Top) LastOpenFailure = null;
 #endif
-            Current = new RustBar(handle);
+            var bar = new RustBar(handle, kind);
 #if DEBUG_SERVER
-            Current.Size = (width, height, scale);
+            bar.Size = (width, height, scale);
 #endif
-            return Current;
+            if (kind == RustBarKind.Top) Current = bar;
+            return bar;
         }
         catch (Exception ex)
         {
             Log.Error("Rust bar open", ex);
-            return Failed(ex.GetType().Name + ": " + ex.Message);
+            return Failed(ex.GetType().Name + ": " + ex.Message, kind);
         }
         finally
         {
@@ -90,13 +96,14 @@ internal sealed unsafe partial class RustBar : IDisposable
         }
     }
 
-    private static RustBar? Failed(string why)
+    private static RustBar? Failed(string why, RustBarKind kind)
     {
 #if DEBUG_SERVER
-        LastOpenFailure = why;
+        if (kind == RustBarKind.Top) LastOpenFailure = why;
 #endif
-        // Once per attempt: ShellPage leaves the bar down and tries again on the next page or app resume (FailRustBar).
-        Log.Error("Rust bar", new InvalidOperationException(why));
+        // Once per attempt: ShellPage leaves the bar down and tries again on the next page or app resume (FailRustBar);
+        // a back bar tries again when its page is shown again (BackBar).
+        Log.Error(kind == RustBarKind.Back ? "Rust back bar" : "Rust bar", new InvalidOperationException(why));
         return null;
     }
 
@@ -128,8 +135,9 @@ internal sealed unsafe partial class RustBar : IDisposable
         return bale_ui_bar_tab_center(_handle, (uint)index, &center) >= 0 ? center : null;
     }
 
-    /// <summary>Where a toast goes in the bar's slot (epx), as the Rust bar lays it out: the rightmost control (the avatar)
-    /// and the leftmost x the toast may reach (the tab group's right edge at its widest). Null before it has a place.</summary>
+    /// <summary>Where a toast goes in the bar's slot (epx), as the Rust bar lays it out: the rightmost control (the avatar,
+    /// or Back at its widest) and the leftmost x the toast may reach (the tab group's right edge at its widest, else the
+    /// wordmark's). Null before it has a place.</summary>
     internal (Windows.Foundation.Rect Control, double Limit)? ToastRoom()
     {
         if (_handle == 0) return null;
@@ -153,7 +161,7 @@ internal sealed unsafe partial class RustBar : IDisposable
 
     private void Check(string what, int hr)
     {
-        if (hr < 0) Log.Info($"Rust bar {what} failed 0x{unchecked((uint)hr):X8}");
+        if (hr < 0) Log.Info($"Rust {(_kind == RustBarKind.Back ? "back bar" : "bar")} {what} failed 0x{unchecked((uint)hr):X8}");
     }
 
     public void Dispose()
@@ -163,4 +171,11 @@ internal sealed unsafe partial class RustBar : IDisposable
         _handle = 0;
         if (ReferenceEquals(Current, this)) Current = null;
     }
+}
+
+/// <summary>bale_ui_bar_open's kinds: each has its own slot.</summary>
+internal enum RustBarKind : uint
+{
+    Top = 0,
+    Back = 1,
 }

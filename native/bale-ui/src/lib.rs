@@ -9,6 +9,7 @@
 pub mod access;
 pub mod art;
 pub mod avatars;
+pub mod bar;
 pub mod calendar;
 pub mod card;
 pub mod cascade;

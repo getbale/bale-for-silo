@@ -6,7 +6,6 @@ using Bale.Xbox.Controls;
 using Bale.Xbox.Views;
 using Windows.Foundation;
 using Windows.Graphics.Display;
-using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
@@ -26,8 +25,6 @@ public sealed partial class ShellPage
 {
     private Border? _rustBarHost;
     private RustBar? _rustBar;
-    private readonly Dictionary<string, double> _rustLabelWidths = new(StringComparer.Ordinal);
-    private (double Width, double Height, double Spacing)? _rustWordmark;
 
     /// <summary>
     /// False after the Rust bar failed to open: SyncRustBar doesn't try again on every focus move or layout pass, only
@@ -67,7 +64,7 @@ public sealed partial class ShellPage
             Log.Info("Rust bar open");
         }
         EnsureRustKeys();
-        _rustBar.Set(RustBarJson(_rustBarHost!));
+        _rustBar.Set(ShellBarJson(_rustBarHost!));
         // The tabs' widths follow focus: an open menu follows its tab.
         QueueRustPieces();
 #if DEBUG_SERVER
@@ -180,93 +177,24 @@ public sealed partial class ShellPage
         _ => "calendar",
     };
 
-    /// <summary>A label's advance as TopBarChrome measures it (Inter, body size, regular).</summary>
-    private double RustLabelWidth(string title)
-    {
-        if (_rustLabelWidths.TryGetValue(title, out var width)) return width;
-        var text = new TextBlock { Text = title, FontFamily = LayoutV2.Inter, FontSize = LayoutV2.Tokens.Body.Size, FontWeight = FontWeights.Normal };
-        text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return _rustLabelWidths[title] = text.DesiredSize.Width;
-    }
-
-    private static uint Rgb(uint argb) => argb & 0xFFFFFF;
-
-    /// <summary>The wordmark's box and tracking at its style (TopBarChrome.StyleWordmark), measured once.</summary>
-    private (double Width, double Height, double Spacing) RustWordmark()
-    {
-        if (_rustWordmark is { } known) return known;
-        var text = new TextBlock { Text = TopBarChrome.WordmarkText };
-        TopBarChrome.StyleWordmark(text);
-        text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        (double Width, double Height, double Spacing) measured =
-            (text.DesiredSize.Width, text.DesiredSize.Height, text.CharacterSpacing / 1000.0 * text.FontSize);
-        if (measured.Height >= 1) _rustWordmark = measured;
-        return measured;
-    }
-
-    private string RustBarJson(UIElement host)
+    private string ShellBarJson(UIElement host)
     {
         var tokens = LayoutV2.Tokens;
-        var probe = new TextBlock { Text = "Ag", FontFamily = LayoutV2.Inter, FontSize = tokens.Body.Size };
-        probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var labelLine = probe.DesiredSize.Height;
+        var size = host.RenderSize;
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
             json.WriteStartObject();
-            json.WriteStartObject("wordmark");
-            // At the bar's left end, centred in its height (ui-components B.4 Top bar).
-            var size = host.RenderSize;
-            var (markWidth, markHeight, spacing) = RustWordmark();
-            json.WriteStartArray("rect");
-            foreach (var v in new[] { 0, (size.Height - markHeight) / 2, markWidth, markHeight }) json.WriteNumberValue(Math.Round(v, 2));
-            json.WriteEndArray();
-            json.WriteString("text", TopBarChrome.WordmarkText);
-            json.WriteNumber("size", tokens.Body.Size);
-            json.WriteNumber("line", Math.Round(markHeight, 2));
-            json.WriteNumber("spacing", Math.Round(spacing, 3));
-            json.WriteNumber("color", LayoutColors.TopBarWordmark);
-            json.WriteEndObject();
-
-            json.WriteStartObject("style");
-            // The tab group is centred in the bar (the host spans it), vertically and across.
-            json.WriteNumber("center", Math.Round(size.Width / 2, 2));
-            json.WriteNumber("top", Math.Round((size.Height - tokens.TopBarHeight) / 2, 2));
-            json.WriteNumber("height", tokens.TopBarHeight);
-            json.WriteNumber("gap", tokens.GapSmall);
-            json.WriteNumber("icon", tokens.TopBarIconSize);
-            json.WriteNumber("icon_inset", TopBarLayout.IconInset(tokens));
-            json.WriteNumber("label_left", TopBarLayout.LabelLeft(tokens));
-            // As TopBarChrome: lifted like every button label.
-            json.WriteNumber("label_top", Math.Round((tokens.TopBarHeight - labelLine - tokens.ButtonLabelMarginBottom) / 2, 2));
-            json.WriteNumber("label_line", Math.Round(labelLine, 2));
-            json.WriteNumber("label_size", tokens.Body.Size);
-            json.WriteNumber("label_color", LayoutColors.TopBarLabel);
-            json.WriteNumber("pill_color", LayoutColors.TopBarPill);
-            json.WriteNumber("cursor_color", LayoutColors.TopBarCursor);
-            json.WriteNumber("cursor_width", tokens.TopBarCursor);
+            // At the bar's left end, centred in its height; the tab group is centred in the bar (ui-components B.4 Top bar).
+            RustBarJson.WriteWordmark(json, size);
             var accent = _topBarMark;
-            json.WriteNumber("mark_color", (uint)accent.A << 24 | (uint)accent.R << 16 | (uint)accent.G << 8 | accent.B);
-            json.WriteNumber("mark_height", tokens.TopBarMarkHeight);
-            json.WriteNumber("fade_ms", LayoutTokens.TopBarFadeMilliseconds);
-            json.WriteNumber("move_ms", TopBarLayout.FocusMilliseconds);
-            json.WriteEndObject();
-
-            json.WriteStartArray("shade");
-            foreach (var v in new double[] { Rgb(LayoutColors.ArtworkTextShadow), LayoutColors.ArtworkTextShadowOpacity, tokens.ArtworkTextShadowBlur, tokens.ArtworkTextShadowOffsetY })
-                json.WriteNumberValue(v);
-            json.WriteEndArray();
-            json.WriteStartArray("wordmark_shade");
-            foreach (var v in new double[] { Rgb(LayoutColors.TopBarWordmarkShadow), LayoutColors.TopBarWordmarkShadowOpacity, tokens.TopBarWordmarkShadowBlur, 0 })
-                json.WriteNumberValue(v);
-            json.WriteEndArray();
+            RustBarJson.WriteStyle(json, size, size.Width / 2,
+                (uint)accent.A << 24 | (uint)accent.R << 16 | (uint)accent.G << 8 | accent.B);
 
             // The avatar at the bar's right end, a circle the bar's height.
             var side = tokens.TopBarHeight;
             json.WriteStartObject("avatar");
-            json.WriteStartArray("rect");
-            foreach (var v in new[] { size.Width - side, (size.Height - side) / 2, side, side }) json.WriteNumberValue(Math.Round(v, 2));
-            json.WriteEndArray();
+            RustBarJson.WriteRect(json, size.Width - side, (size.Height - side) / 2, side, side);
             json.WriteString("initial", _profileInitial);
             json.WriteNumber("size", tokens.Body.Size);
             json.WriteNumber("initial_color", 0xFFEDEDEDu);
@@ -280,32 +208,8 @@ public sealed partial class ShellPage
             json.WriteStartArray("tabs");
             foreach (var item in _tabs)
             {
-                var label = RustLabelWidth(item.Title);
                 var (state, cursor) = ResolveTopBarTab(item);
-                json.WriteStartObject();
-                json.WriteString("icon", RustIcon(item.Destination));
-                json.WriteString("title", item.Title);
-                json.WriteStartArray("widths");
-                json.WriteNumberValue(Math.Round(TopBarLayout.Width(tokens, false, label), 2));
-                json.WriteNumberValue(Math.Round(TopBarLayout.Width(tokens, true, label), 2));
-                json.WriteEndArray();
-                json.WriteStartArray("marks");
-                foreach (var expanded in new[] { false, true })
-                {
-                    var m = TopBarLayout.Mark(tokens, expanded, label);
-                    json.WriteStartArray();
-                    json.WriteNumberValue(Math.Round(m.X, 2));
-                    json.WriteNumberValue(Math.Round(m.Y, 2));
-                    json.WriteNumberValue(Math.Round(m.Width, 2));
-                    json.WriteEndArray();
-                }
-                json.WriteEndArray();
-                json.WriteBoolean("current", state.Current);
-                json.WriteBoolean("expanded", state.Expanded);
-                json.WriteBoolean("cursor", state.Expanded && cursor);
-                json.WriteNumber("pill", state.PillOpacity);
-                json.WriteNumber("ink", state.IconOpacity);
-                json.WriteEndObject();
+                RustBarJson.WriteTab(json, RustIcon(item.Destination), item.Title, state, cursor);
             }
             json.WriteEndArray();
             json.WriteEndObject();
