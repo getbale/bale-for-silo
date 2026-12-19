@@ -46,6 +46,7 @@
 //! the shared menu panel (`panel_abi.rs`, ui-components §B.3 item 3), hung from `bale_ui_player_button_rect`. The
 //! player's stats no longer carry `menu_open`.
 //! ABI 57 adds the Options shelf opener glyph and removes the player button rect export.
+//! ABI 58 adds `bale_ui_bar_open`'s kind (the back bar in its own slot), the bar's tagline and anchored tabs.
 
 //! ## The grid pages (ABI 4, unchanged in 5)
 //!

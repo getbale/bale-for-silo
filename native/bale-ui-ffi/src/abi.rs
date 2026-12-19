@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 57;
+const ABI_VERSION: u32 = 58;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -5344,9 +5344,10 @@ pub unsafe extern "C" fn bale_ui_shell_memory(
         };
         let (live, bytes) = ui::win::live_surfaces();
         format!(
-            "{contexts} drawing contexts on {devices} device(s) ever made, {engines} text engine(s), {live} surfaces {} KiB live in all; {}; {}; {}",
+            "{contexts} drawing contexts on {devices} device(s) ever made, {engines} text engine(s), {live} surfaces {} KiB live in all; {}; {}; {}; {}",
             bytes / 1024,
             line("bar", ui::win::topbar::with("bar memory", |v| Ok(v.memory()))),
+            line("back bar", ui::win::backbar::with("back bar memory", |v| Ok(v.memory()))),
             line("profile menu", ui::win::profilemenu::with("menu memory", |v| Ok(v.memory()))),
             line("menus", ui::win::pieces::with("pieces memory", |v| Ok(v.memory()))),
         )

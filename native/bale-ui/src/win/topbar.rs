@@ -3,6 +3,10 @@
 //! every decision: which tab is current and focused and the opacities of each state (TB-7), the places and widths,
 //! and focus, keys and the menus (the shell model, one focus host). There is no XAML bar behind it (step 4b-2).
 //!
+//! The back bar (ui-components B.4 Back bar, behavior-spec TB-9) is the same view in its own slot (`backbar`): the
+//! wordmark, an optional tagline (the sign-in and profile pages' wordmark line) and one tab anchored on the content's
+//! right edge, Back, with no avatar and no group.
+//!
 //! Cost: nothing per frame. A `set` that only changes states animates once: the pill and icon opacities over the fade
 //! (TM-13, 150 ms), the focused tab's width, label, cursor and mark and the group's centring over the focus move
 //! (TM-1, 120 ms), all composition animations. Anything else (new tabs, a resize) draws the bar again.
@@ -67,6 +71,8 @@ pub struct Tab {
     /// `[x, y, width]` collapsed and expanded.
     pub marks: [[f32; 3]; 2],
     pub state: TabState,
+    /// The tab's fixed right edge (the back bar's Back): it grows toward the centre, outside the centred group.
+    pub right: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -105,6 +111,8 @@ pub struct Content {
     pub shade: [f32; 4],
     /// The wordmark's own shadow, the same way.
     pub wordmark_shade: [f32; 4],
+    /// A regular-weight line after the wordmark ("a client for Silo" on the sign-in and profile pages); none when empty.
+    pub tagline: Wordmark,
 }
 
 impl Content {
@@ -132,6 +140,7 @@ fn icon_named(name: &str) -> Icon {
         "layers" => Icon::Layers,
         "sparkles" => Icon::Sparkles,
         "calendar" => Icon::Calendar,
+        "undo-2" => Icon::Undo2,
         _ => Icon::House,
     }
 }
@@ -158,6 +167,7 @@ pub struct BarView {
     content: Content,
     tabs: Vec<TabVisual>,
     _wordmark: Option<Drawn>,
+    _tagline: Option<Drawn>,
     linear: CompositionEasingFunction,
     avatar: ContainerVisual,
     avatar_drawn: Vec<Drawn>,
@@ -181,6 +191,7 @@ impl BarView {
             content: Content::default(),
             tabs: Vec::new(),
             _wordmark: None,
+            _tagline: None,
             linear: windows_core::Interface::cast(&compositor.CreateLinearEasingFunction()?)?,
             avatar: compositor.CreateContainerVisual()?,
             avatar_drawn: Vec::new(),
@@ -222,20 +233,33 @@ impl BarView {
         Some(left + tab.widths[usize::from(tab.state.expanded)] / 2.0)
     }
 
-    /// Where a toast goes in this bar (ui-components B.3 item 6), in the slot's epx: the rightmost control (the avatar)
-    /// and the leftmost the toast may reach (the tab group's right edge at its widest, else the wordmark's). None
-    /// before the avatar has a place.
+    /// Where a toast goes in this bar (ui-components B.3 item 6), in the slot's epx: the rightmost control (the avatar,
+    /// or the back bar's Back at its widest) and the leftmost the toast may reach (the tab group's right edge at its
+    /// widest, else the wordmark's). None before that control has a place.
     pub fn toast_room(&self) -> Option<([f32; 4], f32)> {
-        let avatar = self.content.avatar.rect;
-        if avatar[2] <= 0.0 || avatar[3] <= 0.0 {
-            return None;
-        }
-        let widths: Vec<[f32; 2]> = self.content.tabs.iter().map(|t| t.widths).collect();
         let style = &self.content.style;
+        let avatar = self.content.avatar.rect;
+        let control = if avatar[2] > 0.0 && avatar[3] > 0.0 {
+            avatar
+        } else {
+            let (tab, right) = self
+                .content
+                .tabs
+                .iter()
+                .find_map(|t| t.right.map(|right| (t, right)))?;
+            crate::bar::widest(right, style.top, style.height, tab.widths[1])
+        };
+        let widths: Vec<[f32; 2]> = self
+            .content
+            .tabs
+            .iter()
+            .filter(|t| t.right.is_none())
+            .map(|t| t.widths)
+            .collect();
         let wordmark = &self.content.wordmark.rect;
         let limit = crate::toast::tabs_right(style.center, style.gap, &widths)
             .unwrap_or(wordmark[0] + wordmark[2]);
-        Some((avatar, limit))
+        Some((control, limit))
     }
 
     /// The avatar drawn again: its circle, picture or initial, and ring.
@@ -346,22 +370,16 @@ impl BarView {
     /// Each tab's left edge, in epx, with every tab at its state's width.
     fn lefts(&self) -> Vec<f32> {
         let style = &self.content.style;
-        let widths: Vec<f32> = self
+        let places: Vec<crate::bar::Place> = self
             .content
             .tabs
             .iter()
-            .map(|t| t.widths[usize::from(t.state.expanded)])
-            .collect();
-        let total = widths.iter().sum::<f32>() + style.gap * widths.len().saturating_sub(1) as f32;
-        let mut x = style.center - total / 2.0;
-        widths
-            .iter()
-            .map(|w| {
-                let left = x;
-                x += w + style.gap;
-                left
+            .map(|t| crate::bar::Place {
+                width: t.widths[usize::from(t.state.expanded)],
+                right: t.right,
             })
-            .collect()
+            .collect();
+        crate::bar::lefts(style.center, style.gap, &places)
     }
 
     fn draw(&mut self) -> Result<()> {
@@ -369,6 +387,7 @@ impl BarView {
         children.RemoveAll()?;
         self.tabs.clear();
         self._wordmark = None;
+        self._tagline = None;
         children.InsertAtTop(&self.avatar)?;
         self.draw_avatar()?;
         let scale = self.scale();
@@ -404,6 +423,22 @@ impl BarView {
             }
             children.InsertAtTop(&drawn.visual)?;
             self._wordmark = Some(drawn);
+        }
+        let t = &content.tagline;
+        if !t.text.is_empty() {
+            let drawn = self.gfx.text(&Text {
+                text: &t.text,
+                font: Font::Regular,
+                size: t.size * scale,
+                line: px(t.line),
+                color: t.color,
+                max_width: px(t.rect[2]) + 4.0,
+                max_lines: 1,
+                spacing: t.spacing * scale,
+            })?;
+            drawn.place(px(t.rect[0]), px(t.rect[1]))?;
+            children.InsertAtTop(&drawn.visual)?;
+            self._tagline = Some(drawn);
         }
         let style = &content.style;
         let (height, radius) = (px(style.height), px(style.height) / 2.0);

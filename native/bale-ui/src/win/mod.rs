@@ -42,6 +42,7 @@ mod slot;
 mod system;
 mod text;
 pub mod toast;
+pub mod backbar;
 pub mod topbar;
 
 pub use gfx::{live_surfaces, shared_counts};
