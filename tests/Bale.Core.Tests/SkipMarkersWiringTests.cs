@@ -91,7 +91,7 @@ public class SkipMarkersWiringTests
     }
 
     [Fact]
-    public void ThePlayerSeeksThroughTheSkipQueueAndCoversThePillUnderMenus()
+    public void ThePlayerSeeksThroughTheSkipQueueAndCoversThePillUnderOverlays()
     {
         var code = Read("PlayerPage.SkipMarkers.cs.txt");
         // A real seek through the triggers' and scrubber's path, clamped to the file, never a native seek of its own.
@@ -99,11 +99,10 @@ public class SkipMarkersWiringTests
         Assert.DoesNotContain("PlaybackSession.Position =", code);
         // A seek in flight counts at its target.
         Assert.Contains("Position = _skipTarget ?? SourcePosition(attempt),", code);
-        // Options, Up Next and the error screen take the pill down (a new pill when it returns); the track menu only hides
-        // it, so the same pill does not claim focus again (TvQuickSubtitlePicker leaves it composed).
+        // Options, Up Next and the error screen take the pill down (a new pill when it returns).
         InOrder(Section(code, "private void ShowSkipPill()", "private void HideSkipPill()"),
             "OptionsOpen || UpNextVisible || ErrorVisible", "HideSkipPill();",
-            "if (TrackMenuOpen)", "CollapseSkipPill();", "var appeared = _skipPillShown != (pill.Kind, pill.Run);",
+            "var appeared = _skipPillShown != (pill.Kind, pill.Run);",
             "if (pill.TakesFocus && !_scrub.Active && !_holdScan.Held)");
         InOrder(Section(code, "private void RefocusAfterSkipPill()", "private void UpdateSkipPillLift()"),
             "if (_controls.Visible) FocusControl(\"bar\");", "else if (!FocusBufferingPill()) Focus(FocusState.Programmatic);");

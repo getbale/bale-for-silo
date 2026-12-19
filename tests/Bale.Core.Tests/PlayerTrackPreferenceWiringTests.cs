@@ -38,7 +38,9 @@ public class PlayerTrackPreferenceWiringTests
     {
         var tracks = Read("PlayerPage.Tracks.cs.txt");
         // The checked row comes through too: a pick of what plays is saved at once, without a replan.
-        var chosen = Section(tracks, "private void OnTrackChosen(", "private async Task ChangeTracksAsync(");
+        var chosen = Section(Read("PlayerPage.Options.cs.txt"), "private void ChooseShelfItem(", "private void OnOptionsKeyDown(");
+        Assert.Contains("row.TrackIndex", chosen);
+        Assert.Contains("OnTrackRowClick(", chosen);
         Assert.DoesNotContain("IsSelected", chosen);
         var change = Section(tracks, "private async Task ChangeTracksAsync(", "private async Task<bool?> TrySwitchAudioLocallyAsync(");
         // A busy player keeps no pick: it is staged only once the change owns the player.
