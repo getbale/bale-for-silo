@@ -140,31 +140,4 @@ public sealed class CatalogGridResults
     }
 }
 
-/// <summary>TvLibraryDetailScreen.kt / TvSectionBrowseScreen.kt: equal slots, including each item's trailing gap.</summary>
-public readonly record struct CatalogGridLayout(double ItemWidth, double CardWidth)
-{
-    /// <summary>Keep a focused card in one of the two resting rows using the nearest whole-pitch offset.</summary>
-    public static double RestingOffset(int index, int count, int columns, double pitch, double lead, double current,
-        double? destination = null) =>
-        // An in-flight row move already owns its resting line (catalog_browse.rs resting_offset).
-        BaleCoreCatalogBrowse.RestingOffset(index, count, columns, pitch, lead, current, destination);
-
-    public static CatalogGridLayout Measure(double availableWidth, int columns, double itemMargin)
-    {
-        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
-        // Auto-sized fractional slots can round up during XAML layout and wrap the sixth card, so
-        // Rust rounds the whole slot down, not just the art.
-        var (itemWidth, cardWidth) = BaleCoreCatalogBrowse.Measure(availableWidth, columns, itemMargin)
-            ?? throw new ArgumentOutOfRangeException(nameof(columns));
-        return new CatalogGridLayout(itemWidth, cardWidth);
-    }
-}
-
 public enum GridDirection { Left, Right, Up, Down }
-
-/// <summary>Exact column steps; an absent cell is never replaced by a sideways neighbour.</summary>
-public static class CatalogGridNavigation
-{
-    public static int Move(int index, int count, int columns, GridDirection direction) =>
-        BaleCoreCatalogBrowse.Move(index, count, columns, (int)direction);
-}

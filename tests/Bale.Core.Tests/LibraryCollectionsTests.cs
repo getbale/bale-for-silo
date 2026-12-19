@@ -98,7 +98,7 @@ public class LibraryCollectionsTests
         ], columns);
 
         double Rest(int card, double destination) =>
-            CatalogGridLayout.RestingOffset(grid.Cells[card].Slot, grid.SlotCount, columns, pitch, 0, 0, destination);
+            Reference.CatalogGridLayoutReference.RestingOffset(grid.Cells[card].Slot, grid.SlotCount, columns, pitch, 0, 0, destination);
 
         Assert.Equal(0, Rest(0, 0));
         Assert.Equal(0, Rest(1, 0));

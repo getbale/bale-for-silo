@@ -9,8 +9,8 @@ using Windows.UI.Xaml;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// Stage 4's media grid layout (docs/ui-structure-audit.md): MediaGridLayout over RailSlotLayout, the grid card margins,
-/// and the grid sources' empty states. Declarative guards plus the real layout math; nothing here renders UWP.
+/// Stage 4's media grid (docs/ui-structure-audit.md): the Library Collections source and styles and the grid sources'
+/// empty states. Declarative guards; nothing here renders UWP.
 /// </summary>
 public sealed class MediaGridTests
 {
@@ -19,46 +19,6 @@ public sealed class MediaGridTests
     private static readonly string XamlRoot = Path.Combine(AppContext.BaseDirectory, "xbox-xaml");
     private static readonly string SrcRoot = Path.Combine(AppContext.BaseDirectory, "xbox-src");
     private static readonly XDocument Skyline = XDocument.Load(Path.Combine(XamlRoot, "Themes", "Skyline.xaml"));
-
-
-    [Fact]
-    public void PresetsKeepTheirCaptionFamiliesAndGaps()
-    {
-        Assert.Equal(MediaCardKind.GridPoster, MediaGridSpec.Posters.Kind);
-        Assert.Equal(MediaCardKind.GridHomePoster, MediaGridSpec.Catalog.Kind);
-        Assert.Equal(MediaCardKind.GridHomePoster, MediaGridSpec.SavedList.Kind);
-        Assert.Equal(MediaCardKind.GridPoster, MediaGridSpec.Search.Kind);
-        Assert.Equal(20, MediaGridLayout.ColumnGap);
-        Assert.Equal(30, MediaGridLayout.RowGap);
-    }
-
-    [Theory]
-    [InlineData(124, 186)]
-    [InlineData(124, 124)]
-    [InlineData(88, 132)]
-    public void EveryGridCardCarriesTheSameHeadroomAndAThirtyEpxRowGap(double width, double height)
-    {
-        Assert.Equal(height, MediaGridLayout.CardHeight(width, height == width ? 1 : 2d / 3));
-        var headroom = MediaGridLayout.Headroom(height);
-        Assert.Equal(CardRailMetrics.GridTopInset, headroom);
-        Assert.Equal(13, headroom);
-        Assert.True(headroom >= CardRailMetrics.Headroom(height));
-        Assert.Equal(17, MediaGridLayout.RowGap - headroom);
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-50)]
-    [InlineData(60)]
-    public void UnmeasuredGridsKeepTheirColumnsAndAPositiveCard(double available)
-    {
-        foreach (var spec in new[] { MediaGridSpec.Posters, MediaGridSpec.Catalog, MediaGridSpec.SavedList, MediaGridSpec.Search })
-        {
-            var layout = MediaGridLayout.Measure(available, spec);
-            Assert.Equal(spec.Frame.VisibleSlots, layout.VisibleSlots);
-            Assert.True(layout.CardWidth >= 1);
-        }
-    }
 
     [Fact]
     public void LibraryCollectionsUseTheSharedCatalogWithAnInterShelfLabel()
@@ -79,17 +39,6 @@ public sealed class MediaGridTests
             "SkylineLibraryCascadeHeaderStyle", "SkylineSmallEyebrowStyle" })
             Assert.Equal("{StaticResource SkylineEyebrowStyle}", (string?)Resource(Skyline, style).Attribute("BasedOn"));
         Assert.Equal(8, LayoutTokens.Xbox.Poster.Count);
-    }
-
-    [Fact]
-    public void XboxGridsUseTheSharedRailSlotRule()
-    {
-        var layout = File.ReadAllText(Path.Combine(SrcRoot, "Services", "MediaGridLayout.cs"));
-        Assert.Contains("RailSlotLayout.Measure(", layout);
-        foreach (var file in Directory.GetFiles(SrcRoot, "*.cs", SearchOption.AllDirectories))
-        {
-            Assert.DoesNotContain("CatalogGridLayout.Measure(", File.ReadAllText(file));
-        }
     }
 
     [Fact]

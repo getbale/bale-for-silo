@@ -57,22 +57,6 @@ internal struct NativeWindow
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativeSlot
-{
-    public int Row;
-    public int Item;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeArtworkRow
-{
-    public int Count;
-    public int Slots;
-    public NativeWindow Visible;
-    public NativeWindow WithEdges;
-}
-
-[StructLayout(LayoutKind.Sequential)]
 internal unsafe struct NativeUtf16
 {
     public char* Chars;
@@ -121,31 +105,6 @@ internal struct NativeFocusPosition
     public double Offset;
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeRailState
-{
-    public int Count;
-    public int ExploreAllIndex;
-    public int Focus;
-    public int Slot;
-    public int PoolSize;
-    public double Offset;
-    public double Extent;
-    public double MaxOffset;
-    public double Pitch;
-    public double CardWidth;
-    public double CardHeight;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeRailWindows
-{
-    public NativeWindow Visible;
-    public NativeWindow OnScreen;
-    public NativeWindow WithEdges;
-    public NativeWindow Prefetch;
-}
-
 /// <summary>One remembered zone in the store's debug read-out (abi_rail.rs <c>ZoneJson</c>).</summary>
 internal sealed record RailZoneJson(string Zone, string ItemId, int IndexHint, int SlotHint, string? ProgressKey);
 
@@ -157,11 +116,6 @@ internal sealed partial class BaleCoreRailJson : JsonSerializerContext;
 internal sealed class FocusMemoryHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
 {
     protected override bool ReleaseHandle() { BaleCoreRail.bale_core_rail_memory_destroy(handle); return true; }
-}
-
-internal sealed class RailModelHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
-{
-    protected override bool ReleaseHandle() { BaleCoreRail.bale_core_rail_model_destroy(handle); return true; }
 }
 
 /// <summary>
@@ -234,10 +188,6 @@ internal static unsafe class BaleCoreRail
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_layout_restore_offset(NativeSlotLayout* layout, double savedOffset, int itemIndex, int itemCount, double scrollableWidth, byte force, double* output);
     [DllImport(Library, ExactSpelling = true)] public static extern NativeWindow bale_core_rail_artwork_window(NativeSlotLayout* layout, int count, double offset, double viewportWidth);
 
-    [DllImport(Library, ExactSpelling = true)] public static extern long bale_core_rail_artwork_capacity(long limit, int pressure);
-    [DllImport(Library, ExactSpelling = true)] public static extern long bale_core_rail_artwork_headroom(long limit, long usage);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_artwork_plan(NativeArtworkRow* rows, int rowsLength, byte hasFocus, NativeSlot focus, NativeSlot* visible, int* visibleLength, NativeSlot* prefetch, int* prefetchLength, int capacity);
-
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_browse_resolve(NativeRows* rows, NativeReturnTarget* target, NativeReturnPosition* output);
     [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_rail_item_count(NativeRows* rows);
 
@@ -254,16 +204,6 @@ internal static unsafe class BaleCoreRail
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_focused_zone(FocusMemoryHandle handle, byte** output, nuint* outputLength);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_zones(FocusMemoryHandle handle, byte** output, nuint* outputLength);
 
-    [DllImport(Library, ExactSpelling = true)] public static extern RailModelHandle bale_core_rail_model_create(NativeSlotLayout* layout, int cards, byte exploreAll);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_rail_model_destroy(nint handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_model_state(RailModelHandle handle, NativeRailState* output);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_rail_model_set_count(RailModelHandle handle, int cards, byte exploreAll);
-    [DllImport(Library, ExactSpelling = true)] public static extern double bale_core_rail_model_x(RailModelHandle handle, int index);
-    [DllImport(Library, ExactSpelling = true)] public static extern double bale_core_rail_model_offset_for(RailModelHandle handle, int index, int slot);
-    [DllImport(Library, ExactSpelling = true)] public static extern double bale_core_rail_model_focus_at(RailModelHandle handle, int index, int slot);
-    [DllImport(Library, ExactSpelling = true)] public static extern double bale_core_rail_model_focus_index(RailModelHandle handle, int index);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_model_step(RailModelHandle handle, int direction, int* index, double* offset);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_model_windows(RailModelHandle handle, double offset, NativeRailWindows* output);
 
     /// <summary>Takes a buffer the library handed out, releasing it.</summary>
     public static byte[] Take(byte* buffer, nuint length)

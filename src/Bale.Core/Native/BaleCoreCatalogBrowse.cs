@@ -32,30 +32,9 @@ internal struct NativeCatalogGridSnapshot
     private byte _pad;
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeLibraryBrowseSnapshot
-{
-    public int Generation;
-    public int Count;
-    public byte HasQuery;
-    public byte HasContinuation;
-    public byte IsLoading;
-    public byte IsLoadingMore;
-    public byte Error;
-    /// <summary>0 null, 1 false, 2 true.</summary>
-    public byte LibraryHasItems;
-    private byte _pad0;
-    private byte _pad1;
-}
-
 internal sealed class CatalogGridHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
 {
     protected override bool ReleaseHandle() { BaleCoreCatalogBrowse.bale_core_catalog_grid_destroy(handle); return true; }
-}
-
-internal sealed class LibraryBrowseHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
-{
-    protected override bool ReleaseHandle() { BaleCoreCatalogBrowse.bale_core_library_browse_destroy(handle); return true; }
 }
 
 internal static unsafe partial class BaleCoreCatalogBrowse
@@ -64,11 +43,6 @@ internal static unsafe partial class BaleCoreCatalogBrowse
 
     public const byte FailStale = 0;
     public const byte FailErrorSet = 2;
-
-    private const int LayoutOk = 0;
-    private const int LayoutDivideByZero = 1;
-    private const int LayoutOverflow = 2;
-    private const int LayoutClampRange = 3;
 
     /// <summary>
     /// Lone surrogates can't cross as JSON (the writer rejects them). Every text these calls compare
@@ -91,12 +65,6 @@ internal static unsafe partial class BaleCoreCatalogBrowse
         return bale_core_catalog_grid_create();
     }
 
-    public static LibraryBrowseHandle CreateLibrary()
-    {
-        BaleCoreNative.EnsureLoaded();
-        return bale_core_library_browse_create();
-    }
-
     /// <summary>Packs ids into one UTF-16 buffer with a length each.</summary>
     public static (char[] Units, uint[] Lengths) Pack(IReadOnlyList<string> ids)
     {
@@ -112,37 +80,6 @@ internal static unsafe partial class BaleCoreCatalogBrowse
             at += ids[i].Length;
         }
         return (units, lengths);
-    }
-
-    public static double RestingOffset(int index, int count, int columns, double pitch, double lead, double current, double? destination)
-    {
-        BaleCoreNative.EnsureLoaded();
-        double offset;
-        int first, last;
-        var status = bale_core_catalog_grid_resting_offset(index, count, columns, pitch, lead, current, destination ?? 0,
-            Convert.ToByte(destination.HasValue), &offset, &first, &last);
-        return status switch
-        {
-            LayoutOk => offset,
-            LayoutDivideByZero => throw new DivideByZeroException(),
-            LayoutOverflow => throw new OverflowException(),
-            // Math.Clamp's own exception for min > max.
-            LayoutClampRange => throw new ArgumentException($"'{(double)first}' cannot be greater than {(double)last}."),
-            _ => throw new BaleCoreException($"bale_core_catalog_grid_resting_offset failed ({status})."),
-        };
-    }
-
-    public static (double ItemWidth, double CardWidth)? Measure(double availableWidth, int columns, double itemMargin)
-    {
-        BaleCoreNative.EnsureLoaded();
-        double item, card;
-        return bale_core_catalog_grid_measure(availableWidth, columns, itemMargin, &item, &card) == LayoutOk ? (item, card) : null;
-    }
-
-    public static int Move(int index, int count, int columns, int direction)
-    {
-        BaleCoreNative.EnsureLoaded();
-        return bale_core_catalog_grid_move(index, count, columns, direction);
     }
 
     public static bool MatchesMediaScope(string? scope, string? type)
@@ -168,22 +105,6 @@ internal static unsafe partial class BaleCoreCatalogBrowse
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_catalog_grid_replace(CatalogGridHandle handle, int index, ushort* id, nuint length);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_catalog_grid_stop_loading(CatalogGridHandle handle, NativeCatalogGridSnapshot* output);
 
-    [DllImport(Library, ExactSpelling = true)] public static extern LibraryBrowseHandle bale_core_library_browse_create();
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_library_browse_destroy(nint handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_library_browse_begin(LibraryBrowseHandle handle, NativeLibraryBrowseSnapshot* output);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_library_browse_begin_more(LibraryBrowseHandle handle, NativeLibraryBrowseSnapshot* output);
-    [DllImport(Library, ExactSpelling = true)]
-    public static extern byte bale_core_library_browse_apply(LibraryBrowseHandle handle, int generation, byte append, ushort* units, nuint unitsLength,
-        uint* lengths, nuint count, byte hasContinuation, byte libraryHasItems, byte* added, NativeLibraryBrowseSnapshot* output);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_library_browse_fail(LibraryBrowseHandle handle, int generation, NativeLibraryBrowseSnapshot* output);
-    [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_library_browse_index_of(LibraryBrowseHandle handle, ushort* id, nuint length);
-
-    [DllImport(Library, ExactSpelling = true)]
-    private static extern int bale_core_catalog_grid_resting_offset(int index, int count, int columns, double pitch, double lead, double current,
-        double destination, byte hasDestination, double* output, int* first, int* last);
-    [DllImport(Library, ExactSpelling = true)]
-    private static extern int bale_core_catalog_grid_measure(double availableWidth, int columns, double itemMargin, double* item, double* card);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_core_catalog_grid_move(int index, int count, int columns, int direction);
     [DllImport(Library, ExactSpelling = true)]
     private static extern byte bale_core_section_matches_media_scope(ushort* scope, nuint scopeLength, byte hasScope, ushort* kind, nuint kindLength, byte hasKind);
 }

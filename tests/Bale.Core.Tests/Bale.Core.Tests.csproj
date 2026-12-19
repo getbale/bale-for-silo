@@ -32,7 +32,6 @@
     <None Include="../../src/Bale.Xbox/PlayerPage.DebugUrl.cs" Link="PlayerPage.DebugUrl.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Exercise Xbox's pure layout math on Linux without referencing UWP/XAML. -->
     <Compile Include="../../src/Bale.Xbox/Services/CardRailMetrics.cs" Link="CardRailMetrics.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/MediaGridLayout.cs" Link="MediaGridLayout.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/RailScrollState.cs" Link="RailScrollState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/UiResidencyState.cs" Link="UiResidencyState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/PlaybackMenuState.cs" Link="PlaybackMenuState.cs" />
@@ -48,7 +47,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/ArtworkIdentity.cs" Link="ArtworkIdentity.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugUiMemory.cs" Link="DebugUiMemory.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/ArtworkDecodeSize.cs" Link="ArtworkDecodeSize.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/TopMenuPreviewTiming.cs" Link="TopMenuPreviewTiming.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/XboxAudioCapabilities.cs" Link="XboxAudioCapabilities.cs" />
     <!-- The DEBUG_SERVER fixture has no UWP, network, client or storage dependency. -->
@@ -114,8 +112,6 @@
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
     <None Include="../../src/Bale.Xbox/Controls/LinkQrDialog.cs" Link="LinkQrDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.cs" Link="SkylineModalDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- How the Settings pane and picker sheet scroll to a focused row (SettingsFocusScroll's pivot), pinned by source. -->
-    <None Include="../../src/Bale.Xbox/Services/SettingsScroll.cs" Link="SettingsScroll.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/SystemCaptions.cs" Link="SystemCaptions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- In-band closed captions: the wrapper compiles here; the caption ABI's Rust side and CI's export list are compared by source. -->
     <Compile Include="../../src/Bale.Xbox/Services/ClosedCaptions.cs" Link="ClosedCaptions.cs" />

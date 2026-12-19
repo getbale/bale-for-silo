@@ -71,7 +71,7 @@ internal static class ReferenceFocusRouter
         {
             FocusZoneLayout.Grid when zone.UseGridPageEdges => GridPageTarget(zone, item, input),
             FocusZoneLayout.Grid when input is FocusInput.Left or FocusInput.Right or FocusInput.Up or FocusInput.Down =>
-                CatalogGridNavigation.Move(item, zone.Count, zone.Columns, GridDirectionOf(input)),
+                CatalogGridNavigationReference.Move(item, zone.Count, zone.Columns, GridDirectionOf(input)),
             FocusZoneLayout.Horizontal when input == FocusInput.Left => item - 1,
             FocusZoneLayout.Horizontal when input == FocusInput.Right => item + 1,
             FocusZoneLayout.Vertical when input == FocusInput.Up => item - 1,

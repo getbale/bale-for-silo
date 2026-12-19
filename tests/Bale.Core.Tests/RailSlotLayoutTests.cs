@@ -102,9 +102,8 @@ public sealed class RailSlotLayoutTests
         var layout = RailSlotLayout.FromFixedCards(960, left, right, gap, width, height);
         Assert.Equal((width, height, pitch, visible, left, endPadding),
             (layout.CardWidth, layout.CardHeight, layout.Pitch, layout.VisibleSlots, layout.SideInset, layout.TrailingInset));
-        using var rail = new RailModel(layout, visible + 2, exploreAll: false);
-        Assert.Equal(2 * pitch, rail.FocusAt(visible + 1, visible - 1));
-        Assert.Equal(layout.CanvasWidth + rail.Offset, rail.Extent);
+        Assert.Equal(2 * pitch, layout.MaxOffset(visible + 2));
+        Assert.Equal(layout.CanvasWidth + layout.MaxOffset(visible + 2), layout.ExtentWidth(visible + 2));
     }
 
     [Fact]

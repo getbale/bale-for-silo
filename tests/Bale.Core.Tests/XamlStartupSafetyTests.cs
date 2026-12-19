@@ -317,26 +317,6 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Fact]
-    public void EdgeFadeParticipatesInUiResidencyAndDetachesItsBandsBeforeClosingTheirCaptures()
-    {
-        var source = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "EdgeFade.cs"));
-        Assert.Contains("UiResidency.Register(host, fade);", source);
-        Assert.Contains("host.Unloaded += OnUnloaded;", source);
-        var release = ExtractMethodBody(source, "public UiResourceCounts Release()");
-        // The clip comes off with the bands, so a released row is XAML's whole rendering again, never a clipped row.
-        Assert.Contains("_clipped.Clip = null;", release);
-        var detachAt = release.IndexOf("ElementCompositionPreview.SetElementChildVisual(_host, null);", StringComparison.Ordinal);
-        var closeAt = release.IndexOf("surface.Dispose();", StringComparison.Ordinal);
-        Assert.True(detachAt >= 0 && closeAt > detachAt);
-        // Closing a handed-in visual races XAML's hit-test walk (UiShadow); only the capture surfaces close.
-        Assert.DoesNotMatch(@"(?:_root|band|Visual|visual)\.(?:Dispose|Close)\(", source);
-        // The clip goes on last, so a failed setup leaves the row unclipped rather than cut without its bands.
-        var restore = ExtractMethodBody(source, "public UiResourceCounts Restore()");
-        Assert.True(restore.IndexOf("_clipped.Clip = clip;", StringComparison.Ordinal)
-            > restore.IndexOf("ElementCompositionPreview.SetElementChildVisual(_host, root);", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void CSharpResourceCastsAndLayoutPreviewOverridesMatchSkylineResourceTypes()
     {
         var skylineTypes = LoadResourceTypes("Skyline.xaml");

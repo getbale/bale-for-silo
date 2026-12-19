@@ -261,29 +261,6 @@ public class LibraryBrowseTests
         Assert.Equal("https://silo.example.com/poster.jpg", sections[0].Collections[0].Poster!.ToString());
     }
 
-    [Fact]
-    public async Task StateRejectsStalePagesAndDeduplicatesAppendWithoutReplacingEarlierCards()
-    {
-        var stub = new StubHandler().Enqueue(MorePage).Enqueue(MorePage);
-        using var client = Create(stub);
-        var page = await client.LibraryBrowse.LoadAsync(Library(), ArtworkWidths.Tv1080);
-        var state = new LibraryBrowseState();
-        var old = state.Begin(Library());
-        var active = state.Begin(Library(new LibraryBrowseFilter().SelectPrefix("T")));
-        Assert.False(state.Apply(old, page));
-        Assert.False(state.Fail(old, new Exception("old error")));
-        Assert.True(state.Apply(active, page));
-        var card = Assert.Single(state.Items);
-        var more = state.BeginMore()!;
-        Assert.Null(state.BeginMore());
-        Assert.True(state.Apply(more, page));
-        Assert.Same(card, Assert.Single(state.Items));
-        var retry = state.BeginMore()!;
-        Assert.True(state.Fail(retry, new Exception("Offline")));
-        Assert.Null(state.BeginMore());
-        Assert.Equal("Offline", state.Error);
-    }
-
     [Theory]
     [InlineData(0, -1, 0, 0)]
     [InlineData(5, 1, 0, 5)]
