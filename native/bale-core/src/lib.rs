@@ -11,6 +11,8 @@ mod counting_allocator;
 
 pub mod abi;
 pub mod abi_buffering;
+pub mod abi_calendar_locale;
+pub mod abi_calendar_view;
 pub mod abi_card_overlay;
 pub mod abi_catalog_browse;
 pub mod abi_focus_router;
@@ -37,6 +39,9 @@ pub mod auth_client;
 pub mod av1_decoder;
 pub mod avatar_presets;
 pub mod buffering;
+pub mod calendar_locale;
+mod calendar_locale_table;
+pub mod calendar_view;
 pub mod card_overlay;
 pub mod catalog_browse;
 pub mod connection_settings;
