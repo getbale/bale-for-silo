@@ -175,6 +175,11 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(CatalogSortFieldDto[]))]
 [JsonSerializable(typeof(CatalogSortRelevanceDto))]
 [JsonSerializable(typeof(int[]))]
+[JsonSerializable(typeof(Profiles.ProfileAvatarPresets.Style[]), TypeInfoPropertyName = "AvatarStyles")]
+[JsonSerializable(typeof(AvatarPresetDto))]
+[JsonSerializable(typeof(AvatarPresetDto[]))]
+[JsonSerializable(typeof(ProfileChildChangeDto))]
+[JsonSerializable(typeof(ProfileUpdateChangesDto))]
 internal sealed partial class BaleCoreJson : JsonSerializerContext;
 
 internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] FfmpegVideoCodecs, string[] PackagedVideoCodecs,

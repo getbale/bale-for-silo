@@ -671,6 +671,67 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "catalog_sort.options" => with_json(name, input, |a: catalog_browse::OptionsArgs| {
             catalog_browse::options_call(&a)
         }),
+        // Slice 24: profile form, access limits, avatar presets and device codes.
+        "avatar_presets.styles" => with_json(name, input, |_: serde::de::IgnoredAny| {
+            crate::avatar_presets::STYLES
+        }),
+        "avatar_presets.batch" => with_json(name, input, |a: crate::avatar_presets::BatchArgs| {
+            crate::avatar_presets::batch(&a.style_id, a.batch)
+        }),
+        "avatar_presets.parse" => with_json(name, input, |a: OptStringArg| {
+            crate::avatar_presets::parse(a.input.as_deref())
+        }),
+        "avatar_presets.effective_reference" => {
+            with_json(name, input, |a: crate::avatar_presets::EffectiveArgs| {
+                crate::avatar_presets::effective_reference(&a)
+            })
+        }
+        "avatar_presets.preview_tint" => {
+            with_json(name, input, |a: crate::avatar_presets::TintArgs| {
+                crate::avatar_presets::preview_tint(&a.name, &a.avatar)
+            })
+        }
+        "profile_access.ratings" => with_json(name, input, |_: serde::de::IgnoredAny| {
+            crate::profile_form::RATINGS
+        }),
+        "profile_access.rating_options" => with_json(name, input, |a: OptStringArg| {
+            crate::profile_form::rating_options(a.input.as_deref())
+        }),
+        "profile_access.rating_caption" => with_json(name, input, |a: OptStringArg| {
+            crate::profile_form::rating_caption(a.input.as_deref())
+        }),
+        "profile_access.with_child" => with_json(name, input, crate::profile_form::with_child),
+        "profile_access.allowlist_changed" => {
+            with_json(name, input, |a: crate::profile_form::AllowlistArgs| {
+                a.access.allowlist_changed_from(&a.loaded)
+            })
+        }
+        "profile_access.needs_library" => {
+            with_json(name, input, |a: crate::profile_form::NeedsLibraryArgs| {
+                a.access
+                    .needs_library(a.loaded.as_ref(), a.assignable.as_deref())
+            })
+        }
+        "profile_form.validate" => {
+            with_json(name, input, |a: crate::profile_form::ValidateArgs| {
+                crate::profile_form::validate(&a)
+            })
+        }
+        "profile_form.pin_change" => with_json(name, input, crate::profile_form::pin_change),
+        "profile_form.update" => with_json(name, input, |a: crate::profile_form::UpdateArgs| {
+            crate::profile_form::update(&a)
+        }),
+        "device_code.normalize" => with_json(name, input, |a: StringInputArg| {
+            crate::device_code::normalize(&a.input)
+        }),
+        "device_code.display" => with_json(name, input, |a: StringInputArg| {
+            crate::device_code::display(&a.input)
+        }),
+        "device_code.activate_text" => {
+            with_json(name, input, |a: crate::device_code::ActivateArgs| {
+                crate::device_code::activate_text(a.uri.as_deref(), &a.complete)
+            })
+        }
         _ => Err(format!("unknown function {name}")),
     }
 }

@@ -1,13 +1,18 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Profiles;
 
-/// <summary>TvCreateProfileViewModel.kt / TvEditProfileViewModel.kt, independent of XAML and transport.</summary>
+/// <summary>
+/// TvCreateProfileViewModel.kt / TvEditProfileViewModel.kt, independent of XAML and transport. The state and the
+/// requests; the rules are in native/bale-core/src/profile_form.rs.
+/// </summary>
 public sealed class ProfileForm
 {
     private readonly ProfileAccessLimits? _loadedAccess;
     private readonly bool _loadedHasPin;
+    private ((string, string?, int, string, string?) Inputs, string Reference)? _effectiveAvatar;
 
     public ProfileForm(Profile? profile = null)
     {
@@ -38,7 +43,20 @@ public sealed class ProfileForm
     public string Pin { get; private set; } = string.Empty;
     public string? QualityPreference { get; private set; }
     public string? SubtitleMode { get; private set; }
-    public string EffectiveAvatar => ProfileAvatarPresets.EffectiveReference(AvatarStyleId, SelectedAvatarSeed, AvatarBatch, Name, SelectedAvatar);
+
+    /// <summary>Pages read it on every update, so it is worked out again only after one of its inputs changed.</summary>
+    public string EffectiveAvatar
+    {
+        get
+        {
+            var inputs = (AvatarStyleId, SelectedAvatarSeed, AvatarBatch, Name, SelectedAvatar);
+            if (_effectiveAvatar is { } known && known.Inputs == inputs) return known.Reference;
+            var reference = ProfileAvatarPresets.EffectiveReference(AvatarStyleId, SelectedAvatarSeed, AvatarBatch, Name, SelectedAvatar);
+            _effectiveAvatar = (inputs, reference);
+            return reference;
+        }
+    }
+
     public string? PreviewAvatarUrl => EffectiveAvatar == SelectedAvatar ? SelectedAvatarUrl : null;
     public string ActivePresetSeed => SelectedAvatarSeed ?? ProfileAvatarPresets.Parse(SelectedAvatar)?.Seed ?? ProfileAvatarPresets.Batch(AvatarStyleId, AvatarBatch)[0].Seed;
 
@@ -87,18 +105,16 @@ public sealed class ProfileForm
     };
     public void SelectSubtitleMode(string value) => SubtitleMode = value.ToLowerInvariant().Replace(' ', '_');
 
-    public string? Validate(IReadOnlyList<Profile> profiles, IReadOnlySet<string>? assignable = null)
-    {
-        if (string.IsNullOrWhiteSpace(Name)) return "Profile name is required";
-        if (profiles.Any(profile => profile.Id != ProfileId && string.Equals(profile.Name?.Trim(), Name.Trim(), StringComparison.OrdinalIgnoreCase)))
-            return "A profile with this name already exists";
-        if (PinEnabled && (!IsEditing || Pin.Length > 0) && Pin.Length != 4) return "PIN must be 4 digits";
-        if (Access.NeedsLibrary(_loadedAccess, assignable)) return "Select at least one library for this profile.";
-        return null;
-    }
+    public string? Validate(IReadOnlyList<Profile> profiles, IReadOnlySet<string>? assignable = null) =>
+        BaleCoreProfiles.Validate(ProfileId, Name, profiles, PinEnabled, Pin.Length, Access, _loadedAccess, assignable);
 
     /// <summary>The v1-shaped VM value: new digits set, explicit empty removes, null keeps. ProfileApi.kt maps the clear to v2 null.</summary>
-    public string? PinValue => PinEnabled && Pin.Length > 0 ? Pin : !PinEnabled && _loadedHasPin ? "" : null;
+    public string? PinValue => BaleCoreProfiles.PinChange(PinEnabled, Pin.Length, _loadedHasPin) switch
+    {
+        "set" => Pin,
+        "clear" => "",
+        _ => null,
+    };
 
     public ProfileCreate BuildCreate() => new()
     {
@@ -115,21 +131,19 @@ public sealed class ProfileForm
     public ProfilePatch BuildUpdate(IReadOnlySet<string>? assignable = null)
     {
         var loaded = _loadedAccess ?? throw new InvalidOperationException("A new profile is not an edit.");
-        var ratingChanged = Access.MaxContentRating != loaded.MaxContentRating;
+        var changes = BaleCoreProfiles.Update(Access, loaded, assignable);
+        var pin = PinValue;
         return new()
         {
             Name = Name,
             Avatar = EffectiveAvatar,
-            Pin = string.IsNullOrEmpty(PinValue) ? null : PinValue,
-            ClearPin = PinValue == "",
+            Pin = string.IsNullOrEmpty(pin) ? null : pin,
+            ClearPin = pin == "",
             IsChild = Access.IsChild,
-            MaxContentRating = ratingChanged ? Access.MaxContentRating : null,
-            ClearRating = ratingChanged && Access.MaxContentRating is null,
-            LibraryRestrictionsEnabled = Access.LibraryRestrictionsEnabled != loaded.LibraryRestrictionsEnabled ? Access.LibraryRestrictionsEnabled : null,
-            AllowedLibraryIds = Access.AllowlistChangedFrom(loaded)
-                ? Access.LibraryRestrictionsEnabled
-                    ? Access.AllowedLibraryIds.Where(id => assignable is null || assignable.Contains(id)).Order(StringComparer.Ordinal).ToList() : []
-                : null,
+            MaxContentRating = changes.MaxContentRating,
+            ClearRating = changes.ClearRating,
+            LibraryRestrictionsEnabled = changes.LibraryRestrictionsEnabled,
+            AllowedLibraryIds = changes.AllowedLibraryIds?.ToList(),
             QualityPreference = QualityPreference,
             SubtitleMode = SubtitleMode,
         };
