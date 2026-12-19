@@ -307,6 +307,27 @@ fn simple_upper(c: char) -> char {
     }
 }
 
+/// `char.ToUpperInvariant`. Unlike [`eq_ignore_case`]'s folding it keeps ı and maps the Greek letters with iota
+/// subscript, whose full uppercase is two characters, to their single title-case form. Characters whose case pair is
+/// newer than .NET's Unicode data may differ. Checked by RustPortHomeSectionsDifferentialTests.
+pub fn upper_char(c: char) -> char {
+    match c {
+        'ı' => c,
+        '\u{1F80}'..='\u{1F87}' | '\u{1F90}'..='\u{1F97}' | '\u{1FA0}'..='\u{1FA7}' => {
+            char::from_u32(u32::from(c) + 8).unwrap_or(c)
+        }
+        '\u{1FB3}' | '\u{1FC3}' | '\u{1FF3}' => char::from_u32(u32::from(c) + 9).unwrap_or(c),
+        _ => simple_upper(c),
+    }
+}
+
+/// `string.Equals(a, b, StringComparison.OrdinalIgnoreCase)` exactly: as [`upper_char`], except that ſ only equals
+/// itself. [`eq_ignore_case`] also takes ı for I and ſ for S.
+pub fn eq_ordinal_ignore_case(a: &str, b: &str) -> bool {
+    let fold = |c| if c == 'ſ' { c } else { upper_char(c) };
+    a.chars().map(fold).eq(b.chars().map(fold))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,6 +337,8 @@ mod tests {
         assert_eq!(lower("ΣΑΣ İX"), "σασ İx");
         assert!(eq_ignore_case(Some("ORIGINAL_http"), "original_http"));
         assert!(!eq_ignore_case(None, ""));
+        assert!(eq_ordinal_ignore_case("ᾳß é", "ᾼß É"));
+        assert!(!eq_ordinal_ignore_case("ı", "I") && !eq_ordinal_ignore_case("ſ", "s"));
         assert!(starts_with_ignore_case("xbox one x", "Xbox One"));
         assert!(!starts_with_ignore_case("Xbox", "Xbox One"));
         assert!(is_blank(Some(" \u{a0}")) && is_blank(None) && !is_blank(Some("a")));

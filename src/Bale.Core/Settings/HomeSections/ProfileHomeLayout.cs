@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Settings.HomeSections;
 
 /// <summary>
@@ -16,14 +18,40 @@ public sealed record ProfileSectionRow(string Id, string SectionType, string Tit
     public long Position { get; init; }
     public string? Config { get; init; }
 
-    /// <summary>APIv2ProfileSectionSetting.displayTitle.</summary>
-    public string DisplayTitle => Title.Trim() is { Length: > 0 } title ? title
-        : DefaultTitle.Trim() is { Length: > 0 } fallback ? fallback
-        : string.Join(' ', SectionType.Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant()));
+    private RowFactsCache _facts;
 
-    public string? UserCollectionId => SectionConfig.String(Config, "user_collection_id");
-    public string? LibraryCollectionId => SectionConfig.String(Config, "library_collection_id");
+    /// <summary>APIv2ProfileSectionSetting.displayTitle.</summary>
+    public string DisplayTitle => Facts.DisplayTitle;
+
+    public string? UserCollectionId => BaleCoreHomeSections.Read(Facts.UserCollectionId, Config);
+    public string? LibraryCollectionId => BaleCoreHomeSections.Read(Facts.LibraryCollectionId, Config);
+
+    /// <summary><see cref="SectionConfig.Canonical"/> of <see cref="Config"/>.</summary>
+    internal string? CanonicalConfig => BaleCoreHomeSections.Read(Facts.Config, Config);
+
+    internal bool IsCollection => Facts.IsCollection;
+
+    private RowFacts Facts
+    {
+        get
+        {
+            if (_facts.For(this) is { } known) return known;
+            LoadFacts([this]);
+            return _facts.For(this)!;
+        }
+    }
+
+    /// <summary>
+    /// Works out in one call what the properties above say of every row that doesn't know it yet; they are read again
+    /// and again while the page draws.
+    /// </summary>
+    internal static void LoadFacts(IReadOnlyList<ProfileSectionRow> rows)
+    {
+        var missing = rows.Where(row => row._facts.For(row) is null).ToArray();
+        if (missing.Length == 0) return;
+        var facts = BaleCoreHomeSections.Facts(missing);
+        for (var index = 0; index < missing.Length; index++) missing[index]._facts.Set(missing[index], facts[index]);
+    }
 }
 
 /// <summary>
@@ -48,7 +76,8 @@ public sealed record SectionOverrideEntry(string Id, string SectionId, long? Pos
 /// <summary>
 /// silo-apple ProfileHomeLayout.swift: the profile's own page layout as the server stores it, one override set per
 /// profile and page, the same layout the web app's Home Screen settings and an admin's per-profile Home card edit.
-/// Home renders <c>/api/v2/home/sections</c> in server order; nothing here is kept on the device.
+/// Home renders <c>/api/v2/home/sections</c> in server order; nothing here is kept on the device. The rules are in
+/// native/bale-core (home_sections/overrides.rs).
 /// </summary>
 public static class ProfileHomeLayout
 {
@@ -66,71 +95,16 @@ public static class ProfileHomeLayout
     /// </para>
     /// </summary>
     public static IReadOnlyList<SectionOverrideEntry> Overrides(IReadOnlyList<ProfileSectionRow> rows,
-        IReadOnlyList<ProfileSectionRow> baseline, IReadOnlyList<SectionOverrideEntry> saved, Func<string>? newId = null)
-    {
-        newId ??= NewId;
-        // The server applies the last override saved for a section, so the last one wins here too.
-        var savedIndex = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var index = 0; index < saved.Count; index++) savedIndex[MatchKey(saved[index])] = index;
-
-        var ordered = !SharedOrder(rows, baseline).SequenceEqual(SharedOrder(baseline, rows), StringComparer.Ordinal)
-            || saved.Any(entry => entry.SectionId.Length > 0 && entry.Position is not null)
-            || MovedNewRow(rows, baseline);
-
-        var used = new HashSet<int>();
-        var result = new List<SectionOverrideEntry>();
-        for (var position = 0; position < rows.Count; position++)
-        {
-            var row = rows[position];
-            var key = row.IsCustom ? "custom:" + row.Id : "section:" + row.Id;
-            if (!savedIndex.TryGetValue(key, out var index))
-            {
-                if (row.IsCustom)
-                {
-                    // A newly added user row not yet in saved.
-                    result.Add(new SectionOverrideEntry(row.Id.Length == 0 ? newId() : row.Id, string.Empty,
-                        ordered ? position : row.Position, row.Hidden)
-                    {
-                        Featured = row.Featured ? true : null,
-                        ItemLimit = row.ItemLimit > 0 ? row.ItemLimit : null,
-                        IsUserAdded = true,
-                        UserSectionType = row.SectionType,
-                        UserTitle = row.Title,
-                        UserConfig = row.Config,
-                    });
-                    continue;
-                }
-                if (!ordered && !row.Hidden) continue;
-                result.Add(new SectionOverrideEntry(newId(), row.Id, ordered ? position : null, row.Hidden));
-                continue;
-            }
-            used.Add(index);
-            var entry = saved[index];
-            if (entry.Id.Length == 0) entry = entry with { Id = newId() };
-            if (ordered) entry = entry with { Position = position };
-            else if (row.IsCustom && entry.Position is null) entry = entry with { Position = row.Position };
-            result.Add(entry with { Hidden = row.Hidden });
-        }
-
-        var latest = savedIndex.Values.ToHashSet();
-        for (var index = 0; index < saved.Count; index++)
-        {
-            if (used.Contains(index) || !latest.Contains(index)) continue;
-            var entry = saved[index];
-            // Removing a user-added row omits its override from the saved set.
-            if (entry.IsUserAdded || entry.SectionId.Length == 0) continue;
-            result.Add(entry);
-        }
-        return result;
-    }
+        IReadOnlyList<ProfileSectionRow> baseline, IReadOnlyList<SectionOverrideEntry> saved, Func<string>? newId = null) =>
+        BaleCoreHomeSections.Overrides(rows, baseline, saved, newId ?? NewId);
 
     /// <summary>One past the highest position on the page (web <c>nextAppendPosition</c>); admin positions can be sparse.</summary>
     public static long NextAppendPosition(IReadOnlyList<ProfileSectionRow> rows) =>
-        (rows.Count == 0 ? -1 : rows.Max(row => row.Position)) + 1;
+        BaleCoreHomeSections.NextAppendPosition(rows);
 
     /// <summary>Any collection row (even hidden) showing <paramref name="collectionId"/>.</summary>
     public static ProfileSectionRow? MatchingCollectionRow(string collectionId, bool isUserCollection, IEnumerable<ProfileSectionRow> rows) =>
-        rows.FirstOrDefault(row => IsCollectionType(row.SectionType)
+        rows.FirstOrDefault(row => row.IsCollection
             && (isUserCollection ? row.UserCollectionId : row.LibraryCollectionId) == collectionId);
 
     /// <summary>A visible collection row showing <paramref name="collectionId"/>.</summary>
@@ -152,34 +126,4 @@ public static class ProfileHomeLayout
         };
 
     public static string NewId() => Guid.NewGuid().ToString("D");
-
-    private static bool IsCollectionType(string type) =>
-        type.ToLowerInvariant() is "collection" or "user_collection" or "library_collection";
-
-    // Rows are added at the bottom with rising positions, so any other placement is the profile's own ordering
-    // (web movedNewRow).
-    private static bool MovedNewRow(IReadOnlyList<ProfileSectionRow> rows, IReadOnlyList<ProfileSectionRow> baseline)
-    {
-        var known = baseline.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        var first = rows.ToList().FindIndex(row => !known.Contains(row.Id));
-        if (first < 0) return false;
-        long? previous = null;
-        for (var index = first; index < rows.Count; index++)
-        {
-            var row = rows[index];
-            if (known.Contains(row.Id)) return true;
-            if (previous is { } last && row.Position < last) return true;
-            previous = row.Position;
-        }
-        return false;
-    }
-
-    private static IEnumerable<string> SharedOrder(IReadOnlyList<ProfileSectionRow> a, IReadOnlyList<ProfileSectionRow> b)
-    {
-        var ids = b.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
-        return a.Select(row => row.Id).Where(ids.Contains);
-    }
-
-    private static string MatchKey(SectionOverrideEntry entry) =>
-        entry.SectionId.Length == 0 ? "custom:" + entry.Id : "section:" + entry.SectionId;
 }
