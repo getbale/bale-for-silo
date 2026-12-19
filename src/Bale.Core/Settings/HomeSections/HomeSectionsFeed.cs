@@ -34,11 +34,16 @@ public sealed class HomeSectionsFeed(SiloApiClient api, LibraryBrowseFeed librar
             config.QueryParameters.Scope = SectionsScope.GetScopeQueryParameterType.Home, cancellationToken);
         var read = (await rows.ConfigureAwait(false))?.Items ?? [];
         var overrides = (await saved.ConfigureAwait(false))?.Items ?? [];
-        var mapped = read.Select(Row).ToList();
+        var rowConfigs = SectionConfig.CanonicalAll(read.Select(row => SectionConfig.WireJson(row.Config?.AdditionalData)).ToArray());
+        var mapped = read.Select((row, index) => Row(row, rowConfigs[index])).ToList();
         // APIv2Client.profileSectionSettings: a row without an id, or a repeated id, can't be saved back safely.
         if (mapped.Any(row => row.Id.Length == 0) || mapped.Select(row => row.Id).Distinct(StringComparer.Ordinal).Count() != mapped.Count)
             throw new InvalidDataException("The server's Home layout has rows without a unique id.");
-        return new ProfileLayoutRead(mapped, overrides.Select(Override).ToList());
+        ProfileSectionRow.LoadFacts(mapped);
+        var configs = SectionConfig.CanonicalAll(overrides.Select(entry => SectionConfig.WireJson(entry.Config?.AdditionalData))
+            .Concat(overrides.Select(entry => SectionConfig.WireJson(entry.UserConfig?.AdditionalData))).ToArray());
+        return new ProfileLayoutRead(mapped,
+            overrides.Select((entry, index) => Override(entry, configs[index], configs[overrides.Count + index])).ToList());
     }
 
     /// <summary>PUT: <paramref name="overrides"/> becomes the profile's whole override set for Home.</summary>
@@ -143,13 +148,15 @@ public sealed class HomeSectionsFeed(SiloApiClient api, LibraryBrowseFeed librar
                     if (string.IsNullOrEmpty(preset.Key) || !seen.Add(preset.Key)) continue;
                     if (!buckets.TryGetValue(group, out var list)) buckets[group] = list = [];
                     list.Add(new RecipeChoice(group, recipe.Type, preset.Key, preset.DisplayName ?? preset.Key,
-                        preset.DescriptionShort ?? string.Empty, SectionConfig.FromWire(preset.DefaultParams?.AdditionalData) is { } config && config != "{}" ? config : null));
+                        preset.DescriptionShort ?? string.Empty, SectionConfig.WireJson(preset.DefaultParams?.AdditionalData)));
                 }
             }
         }
         var order = GroupOrder.Where(buckets.ContainsKey)
             .Concat(buckets.Keys.Where(key => !GroupOrder.Contains(key)).Order(StringComparer.CurrentCulture));
-        return order.SelectMany(key => buckets[key]).ToList();
+        var choices = order.SelectMany(key => buckets[key]).ToList();
+        var configs = SectionConfig.CanonicalAll(choices.Select(choice => choice.Config).ToArray());
+        return choices.Select((choice, index) => choice with { Config = configs[index] is "{}" ? null : configs[index] }).ToList();
     }
 
     private static readonly string[] GroupOrder = ["Keep Watching", "What's New", "Popular", "For You", "Moods & Discovery"];
@@ -182,6 +189,9 @@ public sealed class HomeSectionsFeed(SiloApiClient api, LibraryBrowseFeed librar
     ];
 
     public static ProfileSectionRow Row(ProfileSectionSetting setting) =>
+        Row(setting, SectionConfig.FromWire(setting.Config?.AdditionalData));
+
+    private static ProfileSectionRow Row(ProfileSectionSetting setting, string? config) =>
         new(setting.Id ?? string.Empty, setting.SectionType ?? string.Empty, setting.Title ?? string.Empty)
         {
             DefaultTitle = setting.DefaultTitle ?? string.Empty,
@@ -191,10 +201,13 @@ public sealed class HomeSectionsFeed(SiloApiClient api, LibraryBrowseFeed librar
             IsCustom = setting.IsCustom ?? false,
             Customized = setting.Customized ?? false,
             Position = setting.Position ?? 0,
-            Config = SectionConfig.FromWire(setting.Config?.AdditionalData),
+            Config = config,
         };
 
     public static SectionOverrideEntry Override(SectionOverride entry) =>
+        Override(entry, SectionConfig.FromWire(entry.Config?.AdditionalData), SectionConfig.FromWire(entry.UserConfig?.AdditionalData));
+
+    private static SectionOverrideEntry Override(SectionOverride entry, string? config, string? userConfig) =>
         new(entry.Id ?? string.Empty, entry.SectionId ?? string.Empty, entry.Position, entry.Hidden ?? false)
         {
             Removed = entry.Removed ?? false,
@@ -205,8 +218,8 @@ public sealed class HomeSectionsFeed(SiloApiClient api, LibraryBrowseFeed librar
             IsUserAdded = entry.IsUserAdded ?? false,
             UserSectionType = entry.UserSectionType ?? string.Empty,
             UserTitle = entry.UserTitle ?? string.Empty,
-            Config = SectionConfig.FromWire(entry.Config?.AdditionalData),
-            UserConfig = SectionConfig.FromWire(entry.UserConfig?.AdditionalData),
+            Config = config,
+            UserConfig = userConfig,
         };
 
     /// <summary>

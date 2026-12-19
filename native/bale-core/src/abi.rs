@@ -88,8 +88,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     };
     use crate::{
         audio_selection, buffering, card_overlay, catalog_browse, connection_settings, display,
-        dolby_vision7, evidence, formatting, hardware, language, reanchor, route, saved_servers,
-        software_decode, subtitles, tone_map, track_preferences, version_notice,
+        dolby_vision7, evidence, formatting, hardware, home_sections, language, reanchor, route,
+        saved_servers, software_decode, subtitles, tone_map, track_preferences, version_notice,
     };
     use serde::Deserialize;
 
@@ -622,6 +622,36 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "card_overlay.values_from_catalog" => {
             with_json(name, input, |arg: card_overlay::CatalogValuesArgs| {
                 card_overlay::values_from_catalog(&arg)
+            })
+        }
+        "home_sections.canonical_configs" => with_json(name, input, |a: Vec<Option<String>>| {
+            home_sections::canonical_configs(&a)
+        }),
+        "home_sections.config_string" => {
+            with_json(name, input, |a: home_sections::ConfigStringArgs| {
+                home_sections::config_string(&a)
+            })
+        }
+        "home_sections.single_config" => {
+            with_json(name, input, |a: home_sections::SingleConfigArgs| {
+                home_sections::single_config(&a)
+            })
+        }
+        "home_sections.row_facts" => with_json(name, input, |a: Vec<home_sections::FactsArgs>| {
+            home_sections::row_facts(&a)
+        }),
+        "home_sections.next_append_position" => with_json(name, input, |a: Vec<i64>| {
+            home_sections::next_append_position(a.into_iter())
+        }),
+        "home_sections.edit" => with_json(name, input, |a: home_sections::editor::EditArgs| {
+            home_sections::editor::edit(&a)
+        }),
+        "home_sections.add" => with_json(name, input, |a: home_sections::editor::AddArgs| {
+            home_sections::editor::add(&a)
+        }),
+        "home_sections.overrides" => {
+            with_json(name, input, |a: home_sections::overrides::OverridesArgs| {
+                home_sections::overrides::overrides(&a)
             })
         }
         "subtitle_appearance.from_wire" => with_json(name, input, |a: AppearanceFieldsArg| {

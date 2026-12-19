@@ -53,6 +53,7 @@ pub mod frames;
 pub mod hardware;
 pub mod hls;
 pub mod home_events;
+pub mod home_sections;
 pub mod http;
 #[cfg(feature = "debug-probes")]
 pub mod http_probe;

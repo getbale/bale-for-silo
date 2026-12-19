@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Bale.Core.Native;
 using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Settings.HomeSections;
@@ -9,12 +10,16 @@ namespace Bale.Core.Settings.HomeSections;
 /// A section's recipe <c>config</c> as canonical JSON (keys sorted, <c>filter_library_ids</c> sorted and unique), so two
 /// configs compare by value (silo-apple HomeSectionsEditorModel.normalizedRecipeConfig/matchesRecipe). The keys belong
 /// to each recipe, so they are carried through untouched, never renamed. Null means no config was saved; "{}" is an
-/// explicitly empty one (SectionOverrideWrite.config).
+/// explicitly empty one (SectionOverrideWrite.config). The canonical form is made in native/bale-core
+/// (home_sections/config.rs); the Kiota values are converted here.
 /// </summary>
 public static class SectionConfig
 {
     /// <summary>A Kiota additional-data bag (primitives or <see cref="UntypedNode"/> values) as canonical JSON.</summary>
-    public static string? FromWire(IDictionary<string, object>? data)
+    public static string? FromWire(IDictionary<string, object>? data) => Canonical(WireJson(data));
+
+    /// <summary>The bag as JSON, still to be made canonical (a list of them in one call).</summary>
+    internal static string? WireJson(IDictionary<string, object>? data)
     {
         if (data is null) return null;
         using var stream = new MemoryStream();
@@ -28,7 +33,7 @@ public static class SectionConfig
             }
             writer.WriteEndObject();
         }
-        return Canonical(Encoding.UTF8.GetString(stream.ToArray()));
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     /// <summary>Canonical JSON back to Kiota values for a write; null stays omitted.</summary>
@@ -41,80 +46,16 @@ public static class SectionConfig
     }
 
     /// <summary>Sorted keys and a sorted, de-duplicated integer <c>filter_library_ids</c>; null for null or blank input.</summary>
-    public static string? Canonical(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        using var document = JsonDocument.Parse(json);
-        if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream)) WriteCanonical(writer, document.RootElement, topLevel: true);
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
+    public static string? Canonical(string? json) => CanonicalAll([json])[0];
+
+    /// <summary><see cref="Canonical"/> for a whole list at once.</summary>
+    internal static IReadOnlyList<string?> CanonicalAll(IReadOnlyList<string?> configs) => BaleCoreHomeSections.Canonical(configs);
 
     /// <summary>A config holding one string member.</summary>
-    public static string Single(string key, string value)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-        {
-            writer.WriteStartObject();
-            writer.WriteString(key, value);
-            writer.WriteEndObject();
-        }
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
+    public static string Single(string key, string value) => BaleCoreHomeSections.SingleConfig(key, value);
 
     /// <summary>A string member of the config, or null.</summary>
-    public static string? String(string? json, string key)
-    {
-        if (json is null) return null;
-        using var document = JsonDocument.Parse(json);
-        return document.RootElement.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
-            && value.GetString() is { Length: > 0 } text ? text : null;
-    }
-
-    private static void WriteCanonical(Utf8JsonWriter writer, JsonElement element, bool topLevel)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in element.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    if (topLevel && property.Name == "filter_library_ids" && LibraryIds(property.Value) is { } ids)
-                    {
-                        writer.WriteStartArray();
-                        foreach (var id in ids) writer.WriteNumberValue(id);
-                        writer.WriteEndArray();
-                    }
-                    else WriteCanonical(writer, property.Value, topLevel: false);
-                }
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in element.EnumerateArray()) WriteCanonical(writer, item, topLevel: false);
-                writer.WriteEndArray();
-                break;
-            default:
-                element.WriteTo(writer);
-                break;
-        }
-    }
-
-    // normalizedRecipeConfig: only an all-integer list is a set; anything else keeps its order.
-    private static List<long>? LibraryIds(JsonElement value)
-    {
-        if (value.ValueKind != JsonValueKind.Array) return null;
-        var ids = new List<long>();
-        foreach (var item in value.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt64(out var id)) return null;
-            ids.Add(id);
-        }
-        return ids.Distinct().Order().ToList();
-    }
+    public static string? String(string? json, string key) => BaleCoreHomeSections.ConfigString(json, key);
 
     private static void WriteValue(Utf8JsonWriter writer, object? value)
     {
