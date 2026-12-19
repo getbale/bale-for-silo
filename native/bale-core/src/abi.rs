@@ -5,6 +5,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::request_presentation;
+
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched library.
 /// Adding a function name to [`dispatch`] is not an ABI change.
 pub const ABI_VERSION: u32 = 2;
@@ -671,8 +673,89 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "catalog_sort.options" => with_json(name, input, |a: catalog_browse::OptionsArgs| {
             catalog_browse::options_call(&a)
         }),
+        "requests.progress" => with_json(name, input, |a: RequestProgressArgs| {
+            request_presentation::progress(
+                a.state.as_deref(),
+                a.status.as_deref(),
+                a.outcome.as_deref(),
+                a.reason.as_deref(),
+            )
+        }),
+        "requests.record_progress" => with_json(name, input, |a: RequestRecordArgs| {
+            request_presentation::record_progress(&a.record)
+        }),
+        "requests.title_progress" => with_json(name, input, |a: RequestTitleArgs| {
+            request_presentation::title_progress(a.availability.as_deref(), a.request.as_ref())
+        }),
+        "requests.detail_title" => with_json(name, input, |a: RequestDetailTitleArgs| {
+            let label = a.long_label.unwrap_or_default().into();
+            request_presentation::detail_title(a.display, &label, a.reason.as_deref())
+        }),
+        "requests.is_removable_failure" => with_json(name, input, |a: RequestRecordArgs| {
+            request_presentation::is_removable_failure(&a.record)
+        }),
+        "requests.supports" => with_json(name, input, |a: OptStringArg| {
+            request_presentation::supports(a.input.as_deref())
+        }),
+        "requests.can_request" => with_json(name, input, |a: OptStringArg| {
+            request_presentation::can_request(a.input.as_deref())
+        }),
+        "requests.media_type_label" => with_json(name, input, |a: OptStringArg| {
+            request_presentation::media_type_label(a.input.as_deref().unwrap_or_default())
+        }),
+        "requests.reason_copy" => with_json(name, input, |a: OptStringArg| {
+            request_presentation::reason_copy(a.input.as_deref())
+        }),
+        "requests.quality_summary" => with_json(name, input, |a: RequestTargetsArgs| {
+            request_presentation::quality_summary(&a.targets)
+        }),
+        "requests.rows" => with_json(name, input, |a: crate::request_rows::RowsArgs| {
+            crate::request_rows::rows(&a)
+        }),
+        "requests.recommendations" => with_json(name, input, |a: RequestResultsArgs| {
+            crate::request_rows::recommendations(&a.results)
+        }),
+        "requests.detail" => with_json(name, input, |a: crate::request_detail::DetailArgs| {
+            crate::request_detail::snapshot(&a)
+        }),
         _ => Err(format!("unknown function {name}")),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct RequestProgressArgs {
+    state: Option<String>,
+    status: Option<String>,
+    outcome: Option<String>,
+    reason: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct RequestRecordArgs {
+    record: request_presentation::Record,
+}
+
+#[derive(serde::Deserialize)]
+struct RequestTitleArgs {
+    availability: Option<String>,
+    request: Option<request_presentation::MediaState>,
+}
+
+#[derive(serde::Deserialize)]
+struct RequestDetailTitleArgs {
+    display: request_presentation::Display,
+    long_label: Option<String>,
+    reason: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct RequestTargetsArgs {
+    targets: Vec<request_presentation::Target>,
+}
+
+#[derive(serde::Deserialize)]
+struct RequestResultsArgs {
+    results: Vec<request_presentation::MediaResult>,
 }
 
 #[derive(serde::Deserialize)]
