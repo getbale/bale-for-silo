@@ -67,7 +67,7 @@
   <Thickness x:Key="SkylineDetailCastInset">48,6,48,6</Thickness>
   <!-- MediaGrid presets share the rails' 58..902 art frame. Padding ends at 38 because the last slot includes its gap. -->
   <!-- MediaGrid (Stage 4): each container's trailing 20 epx column gap (TVCatalogGrid.swift:41). The 30 epx row gap
-       (TVCatalogGrid.swift:42) and the 13 epx focus headroom above each card's art live in the card (MediaGridLayout),
+       (TVCatalogGrid.swift:42) and the 13 epx focus headroom above each card's art live in the card,
        so a header above a grid sets its gap less that headroom (CardRailMetrics.GridTopInset). -->
   <Thickness x:Key="SkylineMediaGridItemMargin">0,0,20,0</Thickness>
   <Thickness x:Key="SkylineSettingsLayoutInset">48,40,48,40</Thickness>
