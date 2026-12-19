@@ -1,3 +1,5 @@
+using Bale.Core.Native;
+
 namespace Bale.Core.Detail;
 
 /// <summary>
@@ -20,12 +22,14 @@ public static class DetailsLine
 
     /// <summary>
     /// A landing's line. Its card overlay gives the resolution and the channels, never the audio language or the
-    /// subtitles, so only the channels and the quality can appear.
+    /// subtitles, so only the channels and the quality can appear. Rust reads both (native/bale-core/src/formatting/version_labels.rs).
     /// </summary>
-    public static string Landing(string? credit, string? resolution, string? audioChannels) => Format(credit,
-        Audio(null, PlaybackFormatting.CompactLayout(audioChannels, channels: null, includeAtmos: false)),
-        subtitles: null,
-        quality: IsKnown(resolution) ? LayoutV2Editorial.QualityForHeight(PlaybackFormatting.ResolutionRank(resolution)) : null);
+    public static string Landing(string? credit, string? resolution, string? audioChannels)
+    {
+        if (!IsKnown(resolution) && !IsKnown(audioChannels)) return Format(credit, null, null, null);
+        var parts = BaleCoreDetailLabels.Landing(resolution, audioChannels);
+        return Format(credit, parts.Audio, subtitles: null, parts.Quality);
+    }
 
     private static bool IsKnown(string? part) => !string.IsNullOrWhiteSpace(part);
 }

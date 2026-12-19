@@ -1,4 +1,5 @@
 using Bale.Core.Api.Models;
+using Bale.Core.Native;
 
 namespace Bale.Core.Detail;
 
@@ -40,13 +41,7 @@ public static class LayoutV2Editorial
     public static string Details(string? credit, PlaybackSummaryValues summary) =>
         DetailsLine.Format(credit, summary.EditorialAudio, summary.EditorialSubtitles, summary.EditorialQuality);
 
-    public static string? Quality(FileVersion? version)
-    {
-        if (version is null) return null;
-        var height = version.VideoTracks?.FirstOrDefault(track => track.Height is > 0)?.Height
-            ?? PlaybackFormatting.ResolutionRank(version.Resolution);
-        return QualityForHeight(height);
-    }
+    public static string? Quality(FileVersion? version) => version is null ? null : BaleCoreDetailLabels.Version(version).Quality;
 
     /// <summary>"HD" from 720 lines, "4K" from 2160; null below that.</summary>
     public static string? QualityForHeight(long height) => height switch { >= 2160 => "4K", >= 720 => "HD", _ => null };

@@ -272,6 +272,71 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "formatting.playback_editions" => with_json(name, input, |a: formatting::EditionsArgs| {
             formatting::playback_editions(&a.versions, &a.variants)
         }),
+        // Slice 26: the Detail page's playback labels and menus.
+        "language.culture_codes" => with_json(name, input, |tags: Vec<String>| {
+            tags.iter()
+                .map(|tag| language::culture_codes(tag))
+                .collect::<Vec<_>>()
+        }),
+        "formatting.version_labels" => with_json(name, input, |a: Version| {
+            formatting::version_labels::version_labels(&a.version)
+        }),
+        "formatting.landing_parts" => {
+            with_json(name, input, |a: formatting::version_labels::LandingArgs| {
+                formatting::version_labels::landing_parts(&a)
+            })
+        }
+        "formatting.audio_value" => with_json(
+            name,
+            input,
+            |a: formatting::track_labels::AudioValueArgs| formatting::track_labels::audio_value(&a),
+        ),
+        "formatting.subtitle_value" => with_json(
+            name,
+            input,
+            |a: formatting::track_labels::SubtitleValueArgs| {
+                formatting::track_labels::subtitle_value(&a)
+            },
+        ),
+        "formatting.auto_subtitle" => with_json(
+            name,
+            input,
+            |a: formatting::auto_subtitle::AutoSubtitleArgs| {
+                formatting::auto_subtitle::auto_subtitle(&a)
+            },
+        ),
+        "formatting.subtitle_after_version_pick" => with_json(
+            name,
+            input,
+            |a: formatting::auto_subtitle::VersionPickArgs| {
+                formatting::auto_subtitle::subtitle_index_after_version_pick(&a)
+            },
+        ),
+        "formatting.selector_menu" => {
+            with_json(name, input, |a: formatting::options::SelectorArgs| {
+                formatting::options::selector_menu(&a)
+            })
+        }
+        "formatting.selector_states" => with_json(name, input, |a: formatting::SelectArgs| {
+            formatting::options::selector_states(&a)
+        }),
+        "formatting.summary" => with_json(name, input, |a: formatting::summary::SummaryArgs| {
+            formatting::summary::summary(&a)
+        }),
+        "formatting.subtitle_launch_index" => {
+            with_json(name, input, |a: formatting::summary::SummaryArgs| {
+                formatting::summary::subtitle_launch_index(&a)
+            })
+        }
+        "tracks.combined_subtitle_indexes" => with_json(
+            name,
+            input,
+            |tracks: Vec<crate::models::VersionSubtitleTrack>| {
+                track_preferences::combined_subtitle_selection_indexes(&tracks)
+            },
+        ),
+        // Test hook: RustPortDetailLabelsDifferentialTests checks it against string.ToUpperInvariant.
+        "dotnet.upper" => with_json(name, input, |v: String| crate::dotnet::upper(&v)),
         // Test hook. The bit pattern, because serde_json writes a non-finite double as null.
         "dotnet.parse_float" => with_json(name, input, |v: String| {
             crate::dotnet::parse_float(&v).map(f64::to_bits)
