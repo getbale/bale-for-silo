@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
-from babel import Locale
+from babel import Locale, localedata
 from babel.dates import get_day_names, get_month_names, tokenize_pattern
 
 SERVER = "d55d6ea3bd0c26873d5a70eccf61a709665abe50"
@@ -32,7 +32,8 @@ def fetch(repo, revision, path):
                 raise
 
 
-def entry(language):
+def copy(language):
+    """The language's strings from Silo: its web file and its Android labels."""
     web = json.loads(fetch("silo-server", SERVER, f"web/src/locales/{language}.json"))
     directory = "values" if language == "en" else "values-" + language.replace("-", "-r")
     if language in {"zh-Hans", "zh-Hant"}:
@@ -49,12 +50,18 @@ def entry(language):
         if error.code != 404:
             raise
         labels = {}
+    return web, labels
 
+
+def entry(language, web, labels):
     empty = "".join(node["value"] if node["type"] == 0 else "{date}"
                     for node in web["web.calendar.nothingScheduledFor"])
     def badge(kind):
         return "".join(node["value"] for node in web[f"web.calendar.event.badge.{kind}"])
 
+    # Babel's languages share the data they inherit, and reading one can change it for the next (Hebrew's stand-alone
+    # month names ended up in 22 others): each starts from fresh data, and they run one at a time.
+    localedata._cache.clear()
     locale = Locale.parse(language, sep="-")
     skeletons = locale.datetime_skeletons
     empty_date = re.sub(r"E+|c+", "EEEE", (skeletons.get("MMMMEEEEd") or skeletons.get("MMMMEd") or skeletons.get("MMMEd") or locale.date_formats["full"]).pattern)
@@ -119,7 +126,8 @@ def table(rows):
 
 def main():
     with ThreadPoolExecutor(max_workers=8) as executor:
-        entries = list(executor.map(entry, LANGUAGES))
+        copies = list(executor.map(copy, LANGUAGES))
+    entries = [entry(language, *strings) for language, strings in zip(LANGUAGES, copies, strict=True)]
     target = Path(__file__).resolve().parents[1] / "native/bale-core/src/calendar_locale_table.rs"
     target.write_text(table(list(zip(LANGUAGES, entries, strict=True))), encoding="utf-8")
 

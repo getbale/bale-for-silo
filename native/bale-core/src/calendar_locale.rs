@@ -286,4 +286,44 @@ mod tests {
         assert!(shown(23).starts_with("11:05"));
         assert_eq!(time(english, 0, 0, false, &[], &[]), None);
     }
+
+    /// The names come from a generator that once gave 22 languages Hebrew's months.
+    #[test]
+    fn names_are_in_their_languages_script() {
+        let in_script = |language: &str, letter: char| match language {
+            "ar" => matches!(letter, '\u{600}'..='\u{6ff}'),
+            // U+02BC is the apostrophe in Ukrainian words.
+            "bg" | "ru" | "uk" => matches!(letter, '\u{400}'..='\u{4ff}' | '\u{2bc}'),
+            "el" => matches!(letter, '\u{370}'..='\u{3ff}'),
+            "he" => matches!(letter, '\u{590}'..='\u{5ff}'),
+            "hi" => matches!(letter, '\u{900}'..='\u{97f}'),
+            "ja" | "zh-Hans" | "zh-Hant" => matches!(letter, '\u{4e00}'..='\u{9fff}'),
+            "ko" => matches!(letter, '\u{ac00}'..='\u{d7a3}'),
+            "th" => matches!(letter, '\u{e00}'..='\u{e7f}'),
+            _ => matches!(letter, '\0'..='\u{24f}' | '\u{1e00}'..='\u{1eff}'),
+        };
+        let mut wrong = Vec::new();
+        for (language, copy) in &LOCALES {
+            let months = [
+                &copy.short_months,
+                &copy.full_months,
+                &copy.standalone_short_months,
+                &copy.standalone_full_months,
+            ];
+            let weekdays = [&copy.short_weekdays, &copy.full_weekdays];
+            let names = months
+                .into_iter()
+                .flatten()
+                .chain(weekdays.into_iter().flatten());
+            wrong.extend(
+                names
+                    .filter(|name| {
+                        name.chars()
+                            .any(|c| c.is_alphabetic() && !in_script(language, c))
+                    })
+                    .map(|name| format!("{language}: {name}")),
+            );
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
 }
