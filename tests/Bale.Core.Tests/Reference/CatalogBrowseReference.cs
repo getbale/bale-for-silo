@@ -234,15 +234,6 @@ internal static class CatalogGridLayoutReference
         var currentRow = Math.Round(((destination ?? current) - lead) / pitch, MidpointRounding.AwayFromZero);
         return lead + Math.Clamp(currentRow, first, last) * pitch;
     }
-
-    public static (double ItemWidth, double CardWidth) Measure(double availableWidth, int columns, double itemMargin)
-    {
-        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
-        // Auto-sized fractional slots can round up during XAML layout and wrap the sixth card.
-        // Round the whole slot down, not just the art, so all columns fit the measured viewport.
-        var itemWidth = Math.Max(itemMargin + 1, Math.Floor(availableWidth / columns));
-        return (itemWidth, itemWidth - itemMargin);
-    }
 }
 
 
@@ -272,71 +263,4 @@ internal static class SectionBrowseSourceReference
         "series" => type?.Trim().ToLowerInvariant() is "series" or "show" or "shows" or "tv" or "episode",
         _ => true,
     };
-}
-
-
-/// <summary>Only the newest filter generation may publish. Appending preserves existing card identities.</summary>
-internal sealed class LibraryBrowseStateReference
-{
-    private readonly List<MediaCard> _items = [];
-    private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
-    public int Generation { get; private set; }
-    public LibraryBrowseQuery? Query { get; private set; }
-    public IReadOnlyList<MediaCard> Items => _items;
-    public LibraryBrowseContinuation? Continuation { get; private set; }
-    public bool HasMore => Continuation is not null;
-    public bool IsLoading { get; private set; }
-    public bool IsLoadingMore { get; private set; }
-    public string? Error { get; private set; }
-    public bool? LibraryHasItems { get; private set; }
-
-    public LibraryBrowseRequest Begin(LibraryBrowseQuery query)
-    {
-        Generation++;
-        Query = query;
-        _items.Clear();
-        _ids.Clear();
-        Continuation = null;
-        Error = null;
-        LibraryHasItems = null;
-        IsLoading = true;
-        IsLoadingMore = false;
-        return new LibraryBrowseRequest(Generation, query, null, false);
-    }
-
-    public LibraryBrowseRequest? BeginMore()
-    {
-        if (Query is null || Continuation is null || IsLoading || IsLoadingMore || Error is not null) return null;
-        IsLoadingMore = true;
-        return new LibraryBrowseRequest(Generation, Query, Continuation, true);
-    }
-
-    public bool Apply(LibraryBrowseRequest request, LibraryBrowseResult result)
-    {
-        if (request.Generation != Generation) return false;
-        foreach (var card in result.Cards)
-        {
-            if (_ids.Add(card.ContentId)) _items.Add(card);
-        }
-
-        Continuation = result.Continuation;
-        if (!request.Append) LibraryHasItems = result.LibraryHasItems;
-        IsLoading = IsLoadingMore = false;
-        Error = null;
-        return true;
-    }
-
-    public bool Fail(LibraryBrowseRequest request, Exception error)
-    {
-        if (request.Generation != Generation) return false;
-        IsLoading = IsLoadingMore = false;
-        Error = error.Message;
-        return true;
-    }
-
-    public void UpdateCard(MediaCard card)
-    {
-        var index = _items.FindIndex(item => item.ContentId == card.ContentId);
-        if (index >= 0) _items[index] = card;
-    }
 }
