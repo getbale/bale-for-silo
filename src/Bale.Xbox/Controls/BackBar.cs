@@ -77,12 +77,12 @@ public sealed partial class BackBar : Grid
         Unloaded += (_, _) => CloseBar();
         _host.SizeChanged += (_, e) =>
         {
-            _bar?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, Scale);
+            _bar?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, RawScale);
             Sync();
         };
     }
 
-    private static float Scale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
+    private static float RawScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
     private static double BackWidth(bool expanded) =>
         TopBarLayout.Width(LayoutV2.Tokens, expanded, RustBarJson.LabelWidth(Title));
@@ -209,7 +209,7 @@ public sealed partial class BackBar : Grid
         {
             var compositor = Window.Current.Compositor;
             var container = compositor.CreateContainerVisual();
-            _bar = RustBar.Open(compositor, container, (float)_host.ActualWidth, (float)_host.ActualHeight, Scale, RustBarKind.Back);
+            _bar = RustBar.Open(compositor, container, (float)_host.ActualWidth, (float)_host.ActualHeight, RawScale, RustBarKind.Back);
             if (_active is { } older && older != this) older.Forget();
             if (_bar is null) return;
             _active = this;

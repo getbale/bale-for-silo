@@ -38,7 +38,11 @@ enum Kind {
 
 impl Kind {
     fn of(handle: u64) -> Kind {
-        if handle & BACK_BIT != 0 { Kind::Back } else { Kind::Top }
+        if handle & BACK_BIT != 0 {
+            Kind::Back
+        } else {
+            Kind::Top
+        }
     }
 
     fn index(self) -> usize {
@@ -174,9 +178,7 @@ pub unsafe extern "C" fn bale_ui_bar_open(
             let container: ContainerVisual = container.cast()?;
             let root = compositor.CreateContainerVisual()?;
             to_host_units(&root, scale)?;
-            let id = BAR_BIT
-                | if kind == Kind::Back { BACK_BIT } else { 0 }
-                | (OPENED.get() + 1);
+            let id = BAR_BIT | if kind == Kind::Back { BACK_BIT } else { 0 } | (OPENED.get() + 1);
             let view = BarView::new(
                 &compositor,
                 &root,

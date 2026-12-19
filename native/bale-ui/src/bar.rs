@@ -46,16 +46,28 @@ mod tests {
     #[test]
     fn free_tabs_centre_as_one_group() {
         let tabs = [
-            Place { width: 28.0, right: None },
-            Place { width: 70.0, right: None },
+            Place {
+                width: 28.0,
+                right: None,
+            },
+            Place {
+                width: 70.0,
+                right: None,
+            },
         ];
         assert_eq!(lefts(100.0, 6.0, &tabs), vec![48.0, 82.0]);
     }
 
     #[test]
     fn an_anchored_tab_keeps_its_right_edge_and_grows_toward_the_centre() {
-        let rest = [Place { width: 28.0, right: Some(906.0) }];
-        let focused = [Place { width: 64.0, right: Some(906.0) }];
+        let rest = [Place {
+            width: 28.0,
+            right: Some(906.0),
+        }];
+        let focused = [Place {
+            width: 64.0,
+            right: Some(906.0),
+        }];
         assert_eq!(lefts(480.0, 6.0, &rest), vec![878.0]);
         assert_eq!(lefts(480.0, 6.0, &focused), vec![842.0]);
     }
@@ -63,8 +75,14 @@ mod tests {
     #[test]
     fn an_anchored_tab_does_not_move_the_group() {
         let tabs = [
-            Place { width: 28.0, right: None },
-            Place { width: 40.0, right: Some(900.0) },
+            Place {
+                width: 28.0,
+                right: None,
+            },
+            Place {
+                width: 40.0,
+                right: Some(900.0),
+            },
         ];
         assert_eq!(lefts(100.0, 6.0, &tabs), vec![86.0, 860.0]);
     }
