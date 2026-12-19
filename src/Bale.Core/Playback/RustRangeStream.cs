@@ -17,6 +17,8 @@ namespace Bale.Core.Playback;
 /// </summary>
 public sealed class RustRangeStream : MediaRangeStream
 {
+    public const int DefaultPrefetchBlocks = 2;
+    public const int MaximumPrefetchBlocks = 16;
     private readonly RangeStreamHandle _handle;
     private readonly long _length;
     private readonly NativeHeaderRefresh _refresh;
@@ -35,8 +37,8 @@ public sealed class RustRangeStream : MediaRangeStream
 
     internal static async Task<RustRangeStream> OpenAsync(PlaybackMedia media, CancellationToken ct, int prefetchBlocks)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(prefetchBlocks, HttpRangeStream.DefaultPrefetchBlocks);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(prefetchBlocks, HttpRangeStream.MaximumPrefetchBlocks);
+        ArgumentOutOfRangeException.ThrowIfLessThan(prefetchBlocks, DefaultPrefetchBlocks);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(prefetchBlocks, MaximumPrefetchBlocks);
         var headers = await media.NativeHeadersAsync(ct).ConfigureAwait(false);
         var url = media.Uri.AbsoluteUri;
         ct.ThrowIfCancellationRequested();
