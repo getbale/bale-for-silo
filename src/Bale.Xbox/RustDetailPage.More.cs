@@ -155,18 +155,16 @@ public sealed partial class RustDetailPage
         // An audiobook can't play yet: "…" keeps Favorite and Watched only (ui-pages B.1, decisions #41).
         if (PlaybackDetail is not { } detail || !Playability.CanPlay(_detail?.Type)) return [];
         var selection = _selections.For(detail);
-        var version = PlaybackFormatting.SelectDisplayVersion(detail, selection);
-        var edition = version is null ? null
-            : PlaybackEditions.Current(PlaybackEditions.For(detail.Versions, detail.PlaybackVariants), version)?.Label;
+        var states = PlaybackFormatting.SelectorStates(detail, selection);
         (PlaybackSelectorKind Kind, DetailMoreAction Action, string Label, string? Value)[] rows =
         [
             (PlaybackSelectorKind.Audio, DetailMoreAction.Audio, "Audio", _playback?.Audio),
             (PlaybackSelectorKind.Subtitles, DetailMoreAction.Subtitles, "Subtitles", _playback?.Subtitles),
             // Edition before Version, as Silo's web app: an edition holds its versions (decision 38).
-            (PlaybackSelectorKind.Edition, DetailMoreAction.Edition, "Edition", edition),
+            (PlaybackSelectorKind.Edition, DetailMoreAction.Edition, "Edition", states.EditionLabel),
             (PlaybackSelectorKind.Version, DetailMoreAction.Version, "Version", _playback?.Version),
         ];
-        return rows.Where(row => PlaybackFormatting.SelectorIsInteractive(row.Kind, detail, selection))
+        return rows.Where(row => states.CanOpen(row.Kind))
             .Select(row => (row.Action, row.Label, row.Value)).ToArray();
     }
 
@@ -221,7 +219,8 @@ public sealed partial class RustDetailPage
     /// <summary>DetailPage.OpenSelectorMenu: only an interactive selector opens; else back to More on that row.</summary>
     private void OpenSelector(PlaybackSelectorKind kind, string label, DetailMoreAction parent)
     {
-        if (PlaybackDetail is not { } detail || !PlaybackFormatting.SelectorIsInteractive(kind, detail, _selections.For(detail)))
+        if (PlaybackDetail is not { } detail
+            || PlaybackFormatting.InteractiveSelectorOptions(kind, detail, _selections.For(detail)) is not { } options)
         {
             ShowMoreMenu(parent);
             return;
@@ -229,7 +228,6 @@ public sealed partial class RustDetailPage
         _selectorKind = kind;
         _selectorParent = parent;
         _selectorDetail = detail;
-        var options = PlaybackFormatting.SelectorOptions(kind, detail, _selections.For(detail));
         var rows = options.Select(option => new OverlayMenuRow(option.Title, () => OnOptionChosen(option), option.Detail,
             Selected: option.IsSelected, Enabled: option.IsEnabled)).ToArray();
         // ST-6a: when the panel can't open, the toast shows and focus goes back to "…", not to More.
