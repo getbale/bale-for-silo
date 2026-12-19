@@ -180,7 +180,7 @@
   AC3/EAC3 reach the system Dolby decoder undecoded via patch 0021 (`bale_system_decoder_dolby`,
   keeps E-AC-3 JOC/Atmos). Passthrough remains unclaimed.
 - `server_remux_progressive` (enabled since 2026-11-14) is one forward-only fMP4 response: always
-  FFmpeg's non-seekable input (`ProgressiveHttpStream` → `ForwardInputStream` →
+  FFmpeg's non-seekable input (`RustProgressiveStream` → its Rust `IInputStream`, `winrt_stream.rs` →
   `CreateFromInputStreamAsync`), never Windows' sources, which need a length and ranges. Never send a
   Range on it. Its reads must never throw (the wrapper's `InputStreamRead` has no exception
   handling): failures end the data and set `Faulted`. It mounts at player 0 (its keyframe origin),

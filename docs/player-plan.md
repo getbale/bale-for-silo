@@ -352,8 +352,8 @@ remains independent.
   disables it; `default` does not set any read-ahead property (native default: disabled).
 - `readsize=N` sets `General.FileStreamReadSize`, in **bytes**, inclusively 16384–1048576.
   `default` leaves the native 16384-byte default alone.
-- `prefetch=N` sets the authenticated `HttpRangeStream` depth, inclusively **2–16** aligned 1 MiB
-  blocks. The default stays **2**. This immutable per-stream Core hook does not change the 32-block
+- `prefetch=N` sets the authenticated range stream's (`RustRangeStream`) depth, inclusively **2–16**
+  aligned 1 MiB blocks. The default stays **2**. This immutable per-stream Core hook does not change the 32-block
   cache or the three-concurrent-fetch limit; deeper speculation queues behind that limit.
 - `buffer=ms` sets `MediaStreamSource.BufferTime`, inclusively **0–5000 ms**, with explicit overrides
   (including zero) winning on any FFmpeg route; `default` restores **1000 ms for software video** and
@@ -429,16 +429,10 @@ delivery; neither counter is evidence of renderer drops or decoder CPU saturatio
   Off leaves late-frame, delivered-ahead and frame-trace diagnostics unavailable. The attempt logs
   `player: frame delivery observer=native|managed|off`; reopen the same title to change backends.
   The standalone FFmpeg probe remains managed. Console performance remains to be verified.
-- FFmpeg routes use a pooled, read-only random-access stream adapter in all builds. It rents temporary
-  managed storage and copies into FFmpeg's own native `IBuffer`, returning the same buffer instead of
-  allocating a pinned CsWinRT replacement for each read. Native direct and HLS routes are unchanged.
-  Debug-only `bale-debug.sh stream-adapter [pooled|builtin]` (`GET /stream-adapter`,
-  `POST /stream-adapter?mode=pooled|builtin`) selects the next playback attempt's FFmpeg adapter;
-  no argument prints `stream-adapter=pooled|builtin|rust`. It defaults to rust (the Rust streams,
-  also the release default since slice 7 of docs/rust-port.md) and resets on restart.
-  The attempt captures the switch and logs `player: stream adapter=pooled|builtin` once, including
-  across seeks/remounts. Close/reopen the same title for A/B allocation and GC-pause deltas; an open
-  player and the standalone probe are unchanged. Console performance remains to be verified.
+- Every route reads media through the Rust streams' own WinRT objects (`winrt_stream.rs`, slice 7 of
+  docs/rust-port.md), which copy into the reader's native `IBuffer` without managed code. The C#
+  streams, their adapters and the `stream-adapter` debug switch that selected them were removed
+  2026-12-19.
 
 The standalone `playtest-ffmpeg` URI probe is for public or independently fetchable media. A private
 `play-plan --url-file` file protects the URL on disk, but does not convey Bale's profile/authentication
@@ -1797,7 +1791,7 @@ Each phase ships on its own, is verified on the console and is ticked here.
 Things learned on the way:
 - **Server:** it only stores a resume point at ≥ 5% of runtime.
 - **Direct-play evidence:** the server needs `video_decode` entries before `platform_attested` evidence allows direct play (Apple's `AppleDecodeCapabilities.swift`).
-- **Range reads:** Windows' MKV source alternates read positions, so `HttpRangeStream` serves 1 MiB blocks from a small LRU cache with read-ahead. With one request per jump, playback crawled.
+- **Range reads:** Windows' MKV source alternates read positions, so the range stream (`RustRangeStream`, range_stream.rs) serves 1 MiB blocks from a small LRU cache with read-ahead. With one request per jump, playback crawled.
 
 ### 3. Transport overlay (`TvPlayerScreen.kt`, `TvPlayerTransportCluster.kt`, `TvPlayerScrubber.kt`)
 - Controls auto-hide after 5 s (`CONTROLS_AUTO_HIDE_MS`). Skip feedback shows 1.2 s.
@@ -1987,8 +1981,8 @@ Console validation (owner-run; implementation deliberately performs no console a
 
 **Console check (0.1.518, forced with `delivery progressive` on a 1080p H.264 MKV):** plays on
 `FFmpeg Progressive` after two fixes found on the console: a client transformation on a disabled
-delivery made every forced start 422 (`2734a6d`), and `ForwardInputStream` zeroed the wrapper
-buffer's Length before reading its Capacity, which NativeBuffer ties to Length, so FFmpeg read 0 bytes
+delivery made every forced start 422 (`2734a6d`), and `ForwardInputStream` (the C# adapter of the
+time) zeroed the wrapper buffer's Length before reading its Capacity, which NativeBuffer ties to Length, so FFmpeg read 0 bytes
 (`0.1.518`). Seeks (1800 → 1796.8, 300 → 299.0) and ±skips land within a GOP through seek_reanchor.
 A 200 s pause resumed and kept playing on the same response (the server did not reap it). Not seen:
 the `progressive reconnect reason=idle` log after a ≥60 s pause; the reopen did not fire, harmless
@@ -2040,11 +2034,11 @@ plus `embedded_bitmap` for `.sup` windows, no `native_embedded`); no validated c
 recipes; `features: ["progressive_range_refusal_v1"]`. `ffmpeg off` (`WithoutFallbacks`) withdraws
 the delivery, because only FFmpeg can play it.
 
-**Executor.** `ProgressiveHttpStream` (Core) sends one GET **without any Range** and accepts only
-a 200. A bounded pump (256 × 64 KiB = 16 MiB) reads ahead of the demuxer; when the demuxer stops
+**Executor.** `RustProgressiveStream` (progressive_stream.rs) sends one GET **without any Range**
+and accepts only a 200. A bounded pump (256 × 64 KiB = 16 MiB) reads ahead of the demuxer; when the demuxer stops
 (pause) the pump stops too, which is what lets the server's stall window reap a long pause.
-`ForwardInputStream` hands it to `FFmpegMediaSource.CreateFromInputStreamAsync`, FFmpeg's
-non-seekable AVIO (no seek callback, no size). Reads **never throw**: the wrapper's
+Its Rust `IInputStream` (`winrt_stream.rs`) hands it to
+`FFmpegMediaSource.CreateFromInputStreamAsync`, FFmpeg's non-seekable AVIO (no seek callback, no size). Reads **never throw**: the wrapper's
 `InputStreamRead` calls `ReadAsync(...).get()` inside FFmpeg's C read callback with no exception
 handling. A transport failure, cancellation or disposal ends the data cleanly and sets `Faulted`;
 only a clean end of the chunked body sets `Completed`. The route is always FFmpeg with the system
@@ -2086,7 +2080,7 @@ bandwidth from the forward stream, `Stream reads: N B · forward`, and no `Strea
 **Console test (lead).** Pick a title the server remuxes (an `.m2ts`/`.ts` H.264/HEVC file; an
 MKV/MP4 original direct-plays, so forcing progressive there only tests the transport), `delivery
 progressive`, then `play <id>`: the log shows
-`delivery=server_remux_progressive` and `stream adapter=forward`. Check RT/LT and `seek` land on
+`delivery=server_remux_progressive`. Check RT/LT and `seek` land on
 the reported source time (≤ one GOP early), Resume and Start over, a selected `.sup`/text subtitle
 after each seek, a 70 s `pause` then `play` (idle reopen), and `delivery auto` (the same title
 should now plan progressive without forcing).
@@ -2346,14 +2340,13 @@ Now (`retry_window.rs`, a port of silo-android's `MediaLoadRetryPolicy.kt` with 
   the same part of the file stay one outage. Android measures one long request per load; Bale's run of 1 MiB block
   fetches stands in for it, and the failing block's offset for the request's end offset.
 - **A spent window is a transport stall, not the end** (`PlaybackTransportStall`): FFmpeg reads a failed read as the end
-  of the file, so the film used to end there as if finished. Both range streams now report whether their latest read
+  of the file, so the film used to end there as if finished. The range stream reports whether its latest read
   failed (`last_read_failed`, cleared by the next good read; closing never sets it), and MediaEnded checks it first. A
   stall then follows silo-android's TvPlayerViewModel: one remount of the same plan at the position
   (`MAX_TRANSIENT_NETWORK_RETRIES` = 1, renewed after two minutes, as Bale's progressive reconnects), then the single
   replan as `transport_stall` with every claim kept (an outage says nothing about a decoder, stage or track, as for the
   start budget), then the error screen with Retry at the position.
-- **Unchanged:** the sequential reader of a server without ranges keeps its single reopen. The C# `HttpRangeStream`
-  (debug `stream-adapter pooled|builtin` only) keeps its single demand retry.
+- **Unchanged:** the sequential reader of a server without ranges keeps its single reopen.
 - **Tests:** `retry_window.rs` replays Android's `DirectPlayRetryWindowTest` cases on Bale's block runs; `range_stream.rs`
   runs the real stream against a loopback server (`test_http.rs`: outages ridden out, dropped connections and cut bodies,
   a spent window, non-transient failures, a later outage's fresh window, the debug outage);
