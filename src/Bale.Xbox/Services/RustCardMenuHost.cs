@@ -24,8 +24,7 @@ internal sealed record RustCardTarget(
 /// <summary>
 /// Shared Menu/Application/hold-Select card menu host for Rust pages (<see cref="CalendarPage"/>, <see cref="RustGridPage"/>,
 /// <see cref="RustSearchPage"/>, <see cref="RustPersonPage"/>, <see cref="RustDetailPage"/>). Draws with the Rust menu
-/// panel (<see cref="RustPanel"/>) anchored to the focused Rust card, with optimistic writes and rollback matching
-/// <see cref="CardMenuHost"/>.
+/// panel (<see cref="RustPanel"/>) anchored to the focused Rust card, with optimistic writes and rollback.
 /// </summary>
 internal sealed class RustCardMenuHost
 {
@@ -139,7 +138,6 @@ internal sealed class RustCardMenuHost
     {
         if (IsOpen || Session.Client is not { } client || _focused() is not { } target
             || _pending.Contains(target.ContentId)) return;
-        CardMenuHost.CloseActive();
         CloseActive();
         var generation = ++_generation;
         var profile = client.ProfileId;

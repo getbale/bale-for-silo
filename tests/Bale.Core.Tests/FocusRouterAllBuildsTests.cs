@@ -15,7 +15,6 @@ public sealed class FocusRouterAllBuildsTests
     [InlineData("ShellPage.FocusRouter.cs", "internal FocusRoute? RouteLandingFocus(")]
     [InlineData("App.xaml.cs", "XamlFocusRouter.TryDirection(frame, e)")]
     [InlineData("App.xaml.cs", "var route = XamlFocusRouter.TryBack(frame);")]
-    [InlineData("Services/CardMenuHost.cs", "internal XamlFocusRouter.Binding? RouterOverlay()")]
     [InlineData("Controls/SkylineModalDialog.cs", "internal XamlFocusRouter.Binding RouterActions()")]
     [InlineData("Controls/OverlayMenuPanel.xaml.cs", "internal XamlFocusRouter.Binding RouterZone(string id)")]
     public void ShippingBuildCompilesTheRouter(string file, string expected) =>

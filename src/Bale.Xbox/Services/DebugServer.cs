@@ -561,7 +561,7 @@ internal sealed partial class DebugServer
 
             case ("GET", "/overlays"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
-                return ("200 OK", await OnUiAsync(Controls.CardOverlayLayer.Describe));
+                return ("200 OK", await OnUiAsync(Controls.CardOverlayColors.Describe));
 
 
             case ("GET", "/artwork-loads"):
@@ -1533,11 +1533,10 @@ internal sealed partial class DebugServer
 
     private static string? StatusKind(FrameworkElement element)
     {
-        // B.4 Loading replaced the platform rings: an active mark, a shown placeholder and the player's buffering bar.
+        // B.4 Loading replaced the platform rings: an active mark and the player's buffering bar.
         if (element.Name == "BufferingScreen" || element.Name == "ScrubberBufferingSlot")
             return element.Visibility == Visibility.Visible ? "loading" : null;
         if (element is BaleLoadingMark mark) return mark.IsActive && mark.Visibility == Visibility.Visible ? "loading" : null;
-        if (element is SkeletonPlaceholder placeholder) return placeholder.Visibility == Visibility.Visible ? "loading" : null;
         var name = element.Name ?? string.Empty;
         if (name.Contains("Error", StringComparison.OrdinalIgnoreCase)) return "error";
         if (name.Contains("Empty", StringComparison.OrdinalIgnoreCase)) return "empty";
@@ -1593,7 +1592,7 @@ internal sealed partial class DebugServer
                 || Ancestors(element).Skip(1).Any(parent => statusRoots.GetValueOrDefault(parent) == kind)) continue;
             statusRoots[element] = kind;
             statuses.Add($"{kind}: {ElementName(element)} \"{EscapeText(DebugScreenText.Compact(TextOf(element, 4, visibleOnly: true)))}\""
-                + (element is BaleLoadingMark or SkeletonPlaceholder || element.Name is "BufferingScreen" or "ScrubberBufferingSlot" ? " [active]" : string.Empty));
+                + (element is BaleLoadingMark || element.Name is "BufferingScreen" or "ScrubberBufferingSlot" ? " [active]" : string.Empty));
         }
         builder.Append(statuses.Count == 0 ? "Status: none\n" : "Status:\n");
         foreach (var status in statuses.Take(12)) builder.Append("  ").Append(status).Append('\n');
