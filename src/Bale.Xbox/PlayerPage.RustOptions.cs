@@ -145,6 +145,7 @@ public sealed partial class PlayerPage
             using (var json = new Utf8JsonWriter(stream))
             {
                 json.WriteStartObject();
+                json.WriteString("opener", _shelfOpener);
                 json.WriteStartArray("tabs");
                 foreach (var tab in _optionsTabs) json.WriteStringValue(ShelfTabName(tab));
                 json.WriteEndArray();
@@ -166,10 +167,7 @@ public sealed partial class PlayerPage
             _rustShelfSent = model;
             if (_optionsTab == PlaybackOptionsTab.Chapters && !_shelfPicturesAsked) _ = SendShelfPicturesAsync();
         }
-        catch (Exception ex)
-        {
-            LogFailure("Rust options", ex);
-        }
+        catch (Exception ex) { FailOptions(ex); }
 
         static int IndexOf(IReadOnlyList<PlaybackOptionsTab> tabs, PlaybackOptionsTab tab)
         {
@@ -287,6 +285,14 @@ public sealed partial class PlayerPage
         }
     }
 
+    private void FailOptions(Exception error)
+    {
+        LogFailure("Rust options", error);
+        try { CloseOptions(); }
+        catch (Exception closeError) { LogFailure("Rust options close", closeError); }
+        Toasts.Show("This couldn't open");
+    }
+
     private void StopRustOptions()
     {
         if (_rustShelfQueued)
@@ -297,7 +303,11 @@ public sealed partial class PlayerPage
         if (!_rustShelfOpen) return;
         _rustShelfOpen = false;
         _rustShelfSent = null;
-        if (_rustControls is { IsOpen: true } rust) rust.PlayerShelf(null);
+        try
+        {
+            if (_rustControls is { IsOpen: true } rust) rust.PlayerShelf(null);
+        }
+        catch (Exception ex) { LogFailure("Rust options close", ex); }
         // Closed without the controls coming back (the player is leaving): they go with the shelf.
         if (!_controls.Visible) RustControlsHidden();
     }

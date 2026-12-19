@@ -248,11 +248,6 @@ public sealed partial class PlayerPage
             DismissUpNext();
             return true;
         }
-        if (TrackMenuOpen)
-        {
-            CloseTrackMenu();
-            return true;
-        }
         // TvPlayerScreen.kt's BackHandler: a scrub preview owns Back first, then the intro pill (dismissed and resolved),
         // then the buffering pill.
         if (_controls.Visible && _scrub.Active)
@@ -298,7 +293,7 @@ public sealed partial class PlayerPage
             // The timeline and clocks stay live beneath the Options shelf.
             if (!_controls.Visible && !_rustShelfOpen) return;
             var now = Environment.TickCount64;
-            if (_controls.Visible && _controls.ShouldHide(now, _scrub.Active || TrackMenuOpen))
+            if (_controls.Visible && _controls.ShouldHide(now, _scrub.Active || OptionsOpen))
             {
                 HideControls();
                 return;

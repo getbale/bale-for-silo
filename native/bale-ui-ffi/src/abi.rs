@@ -110,7 +110,7 @@ mod field_abi;
 #[path = "toast_abi.rs"]
 mod toast_abi;
 
-const ABI_VERSION: u32 = 56;
+const ABI_VERSION: u32 = 57;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -3927,7 +3927,7 @@ mod pictures_tests {
 /// Opens the player controls (ABI 19) in `container`, hidden until `bale_ui_player_show`. `events(kind, first, second,
 /// text, length)` on the UI thread: 1 chosen (`first` a button, or -1 the timeline bar); 3 focus (as 1, `text` its name);
 /// 4 the scrub preview moves (`first` 1 forward, 0 back). (ABI 20-55 also sent 5 and 6 for the player's own track menu;
-/// since ABI 56 the host opens those menus in the shared panel.)
+/// Audio and Subtitles now open the Options shelf.)
 ///
 /// # Safety
 /// As `bale_ui_open`; `events` stays callable until the page is closed.
@@ -4097,37 +4097,6 @@ pub unsafe extern "C" fn bale_ui_player_progress(
     on_player(handle, "progress", |view| view.progress(progress))
 }
 
-/// Button `index`'s rect as drawn (left, top, width, height), each a fraction of the page width (ABI 56): the host hangs
-/// the Audio and Subtitles menus from it in the shared menu panel (ui-components §B.3 item 3). S_FALSE without writing
-/// while the controls are hidden or for a button not drawn.
-///
-/// # Safety
-/// `rect` points to four writable floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_player_button_rect(
-    handle: u64,
-    index: u32,
-    rect: *mut f32,
-) -> i32 {
-    if rect.is_null() {
-        return E_POINTER;
-    }
-    let mut found = None;
-    let result = on_player(handle, "button rect", |view| {
-        found = view.button_rect(index as usize);
-        Ok(())
-    });
-    if result != OK {
-        return result;
-    }
-    let Some(found) = found else {
-        return S_FALSE;
-    };
-    // SAFETY: `rect` has space for four floats, as the caller promises.
-    unsafe { std::ptr::copy_nonoverlapping(found.as_ptr(), rect, found.len()) };
-    OK
-}
-
 /// The player's overlay parts (UTF-8 JSON `{"parts": [skip, buffering, up_next]}`, each a list of pieces in epx from
 /// the host's top left): `{"kind": "box", "rect": [x, y, w, h], "radius", "fill": argb, "border": argb,
 /// "border_width"}`, `{"kind": "text", "rect", "text", "weight", "size", "line", "color", "lines", "centered"}` or
@@ -4283,6 +4252,11 @@ fn parse_player_shelf(json: &str) -> Option<Shelf> {
         ShelfContent::Empty
     };
     Some(Shelf {
+        opener: value
+            .get("opener")
+            .and_then(Value::as_str)
+            .unwrap_or("options")
+            .to_owned(),
         tabs,
         tab,
         on_tab: value.get("on_tab").and_then(Value::as_bool).unwrap_or(true),
@@ -4445,13 +4419,15 @@ mod player_tests {
             matches!(&shelf.content, ShelfContent::Stats(s) if s.page == 1 && s.rows[0].1 == "Playing")
         );
         let pills = parse_player_shelf(
-            r#"{"tabs":["AUDIO"],"tab":0,"pills":{"items":[{"label":"English","selected":true},
+            r#"{"opener":"audio","tabs":["AUDIO"],"tab":0,"pills":{"items":[{"label":"English","selected":true},
                 {"label":"French","enabled":false}],"hint":""}}"#,
         )
         .expect("pills");
         assert!(
             matches!(&pills.content, ShelfContent::Pills(p) if p.items[0].selected && !p.items[1].enabled)
         );
+        assert_eq!(shelf.opener, "options");
+        assert_eq!(pills.opener, "audio");
         assert!(pills.on_tab && pills.item.is_none());
         let chapters = parse_player_shelf(
             r#"{"tabs":["CHAPTERS"],"tab":0,"chapters":[{"caption":"01 · 0:00","key":"0"}]}"#,

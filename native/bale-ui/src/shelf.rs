@@ -10,6 +10,8 @@ use crate::layout::Layout;
 /// What the host sends while the shelf is open.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shelf {
+    /// The glyph of the transport button that opened the shelf.
+    pub opener: String,
     /// The visible tabs' names as shown (capitals).
     pub tabs: Vec<String>,
     /// The open tab.

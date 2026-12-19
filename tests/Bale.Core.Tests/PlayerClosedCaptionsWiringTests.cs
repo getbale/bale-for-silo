@@ -88,7 +88,7 @@ public class PlayerClosedCaptionsWiringTests
             "var found = attempt.Captions.Observe(decoder.Seen());", "if (found == 0) return;",
             "Log.Info($\"player: closed captions found channel={PlaybackClosedCaptions.Names(found)}\");", "UpdateTrackValues();");
 
-        // Both the control bar's menu and the Options panel read TrackOptions.
+        // The controls' current value and the Options shelf use the same track list.
         var tracks = Read("PlayerPage.Tracks.cs.txt");
         Assert.Contains("return kind == PlaybackSelectorKind.Subtitles && _attempt is { } attempt ? attempt.Captions.WithEntries(options) : options;",
             Section(tracks, "private IReadOnlyList<PlaybackSelectorOption> TrackOptions(", "private void UpdateTrackValues()"));
@@ -98,10 +98,7 @@ public class PlayerClosedCaptionsWiringTests
     [Fact]
     public void PickingCcIsClientOnlyAndRemembersNothing()
     {
-        var tracks = Read("PlayerPage.Tracks.cs.txt");
-        // Both menus route subtitle rows through the captions' pick.
-        Assert.Contains("_ = kind == PlaybackSelectorKind.Audio ? ChangeTracksAsync(index, null) : PickSubtitleAsync(index);",
-            Section(tracks, "private void OnTrackChosen(", "private async Task ChangeTracksAsync("));
+        // Selecting a subtitle from the shelf routes through the captions pick.
         Assert.Contains("ChangeTracksAsync(trackIndex, null) : PickSubtitleAsync(trackIndex)", Read("PlayerPage.Options.cs.txt"));
 
         var captions = Read("PlayerPage.Captions.cs.txt");
@@ -123,7 +120,7 @@ public class PlayerClosedCaptionsWiringTests
             Assert.DoesNotContain(server, pick);
 
         // The Off a CC pick sends stages no pick, so its plan saves nothing.
-        var change = Section(tracks, "private async Task ChangeTracksAsync(", "private async Task<bool?> TrySwitchAudioLocallyAsync(");
+        var change = Section(Read("PlayerPage.Tracks.cs.txt"), "private async Task ChangeTracksAsync(", "private async Task<bool?> TrySwitchAudioLocallyAsync(");
         InOrder(change, "private async Task ChangeTracksAsync(int? audioIndex, int? subtitleIndex, bool remember = true)",
             "pick = !remember ? null", "if (pick is not null)\n            {\n                _trackPicks.Picked(pick);");
 

@@ -16,8 +16,6 @@ namespace Bale.Xbox;
 /// </summary>
 public sealed partial class PlayerPage
 {
-    private PlaybackSelectorKind? _trackMenuKind;
-    private string? _trackMenuOpener;
     private string _audioValue = "", _subtitlesValue = "Off";
     private bool _showAudio;
     private readonly PlayerTrackPreferences _trackPicks = new();
@@ -58,42 +56,6 @@ public sealed partial class PlayerPage
             SendRustPlayer();
         }
         catch (Exception ex) { LogFailure("track values", ex); }
-    }
-
-    private void OpenTrackMenu(PlaybackSelectorKind kind, string opener, string label)
-    {
-        var options = TrackOptions(kind);
-        if (options.Count == 0) return;
-        _trackMenuKind = kind;
-        _trackMenuOpener = opener;
-        if (ShowRustTrackMenu(label, options, opener)) return;
-        // ST-6a/ST-6b: the menu can't draw. Focus stays on the button, playback is untouched; the next press tries again.
-        _trackMenuKind = null;
-        _trackMenuOpener = null;
-        Log.Info("player: track menu could not open");
-        Toasts.Show("This couldn't open");
-    }
-
-    private bool TrackMenuOpen => _trackMenu is { IsOpen: true };
-
-    private void CloseTrackMenu()
-    {
-        HideRustTrackMenu();
-        var opener = _trackMenuOpener;
-        _trackMenuKind = null;
-        _trackMenuOpener = null;
-        _controls.Input(Environment.TickCount64);
-        if (opener is not null && _controls.Visible) FocusControl(opener);
-    }
-
-    private void OnTrackChosen(PlaybackSelectorOption option)
-    {
-        var kind = _trackMenuKind;
-        CloseTrackMenu();
-        // The checked row too: picking what plays switches nothing, but it is the viewer's choice now (ChangeTracksAsync).
-        if (kind is null || option.TrackIndex is not { } index) return;
-        // A subtitle row may be in-band closed captions, which the player draws itself (PlayerPage.Captions.cs).
-        _ = kind == PlaybackSelectorKind.Audio ? ChangeTracksAsync(index, null) : PickSubtitleAsync(index);
     }
 
     /// <param name="remember">

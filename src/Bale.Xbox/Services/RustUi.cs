@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 56;
+    internal const uint ExpectedAbi = 57;
     private const string Library = "bale_ui.dll";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -75,7 +75,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_show(ulong handle, int visible);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_progress(ulong handle, float fraction, int flags, byte* elapsed, nuint elapsedLength, byte* remaining, nuint remainingLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_focus(ulong handle, int button);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_button_rect(ulong handle, uint index, float* rect);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_overlay(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_shelf(ulong handle, byte* json, nuint jsonLength);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_shelf_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
@@ -315,16 +314,6 @@ internal sealed unsafe partial class RustUi : IDisposable
             Check("player measure", bale_ui_player_measure(_handle, text, (nuint)bytes.Length, (float)size, weight,
                 (float)width, (float)(line > 0 ? line : size * 1.21), &result));
         return result;
-    }
-
-    /// <summary>Button <paramref name="index"/>'s rect as drawn, as fractions of the page width; null while hidden.</summary>
-    internal Windows.Foundation.Rect? PlayerButtonRect(int index)
-    {
-        if (index < 0) return null;
-        float* rect = stackalloc float[4];
-        var hr = bale_ui_player_button_rect(_handle, (uint)index, rect);
-        Check("player button rect", hr);
-        return hr == 0 ? new Windows.Foundation.Rect(rect[0], rect[1], rect[2], rect[3]) : null;
     }
 
     /// <summary>The player's overlay parts (skip pill, buffering pill, Up Next card) as pieces in epx.</summary>
