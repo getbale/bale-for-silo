@@ -120,7 +120,7 @@ public class PlayerClosedCaptionsWiringTests
             Assert.DoesNotContain(server, pick);
 
         // The Off a CC pick sends stages no pick, so its plan saves nothing.
-        var change = Section(tracks, "private async Task ChangeTracksAsync(", "private async Task<bool?> TrySwitchAudioLocallyAsync(");
+        var change = Section(Read("PlayerPage.Tracks.cs.txt"), "private async Task ChangeTracksAsync(", "private async Task<bool?> TrySwitchAudioLocallyAsync(");
         InOrder(change, "private async Task ChangeTracksAsync(int? audioIndex, int? subtitleIndex, bool remember = true)",
             "pick = !remember ? null", "if (pick is not null)\n            {\n                _trackPicks.Picked(pick);");
 
