@@ -60,7 +60,12 @@ public sealed partial class OverlayMenuPanel : UserControl
     internal Control? FocusTarget => _focusTarget;
     internal event Action? Dismissed;
 
-    internal void Show(string? title, IReadOnlyList<OverlayMenuRow> rows, Func<Rect> anchor,
+    /// <summary>
+    /// Opens the menu. With <see cref="UseRust"/> the Rust panel draws it; when that panel can't open, the menu closes
+    /// at once, a toast says "This couldn't open" and false comes back, so the caller keeps focus on its opener
+    /// (behavior-spec ST-6a: no second, XAML-drawn copy).
+    /// </summary>
+    internal bool Show(string? title, IReadOnlyList<OverlayMenuRow> rows, Func<Rect> anchor,
         int initialRow = 0, bool drillIn = false, bool cardAnchor = false, int dividerBefore = 0, bool belowAnchor = false)
     {
         Hide();
@@ -108,10 +113,18 @@ public sealed partial class OverlayMenuPanel : UserControl
             var host = _rustHost!;
             FocusRetry.Until(this, () => generation != _generation || (Position() &&
                 host.Focus(FocusState.Programmatic) && host.FocusState != FocusState.Unfocused));
-            return;
+            return true;
+        }
+        if (UseRust)
+        {
+            Log.Info($"Overlay menu: the Rust panel didn't open ({title ?? "Card actions"})");
+            Hide();
+            Toasts.Show("This couldn't open");
+            return false;
         }
         FocusRetry.Until(this, () => generation != _generation || (Position() &&
             (_focusTarget is null || FocusRow(_focusTarget, FocusState.Programmatic))));
+        return true;
     }
 
     internal void Hide(Control? returnFocus = null)

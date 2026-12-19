@@ -74,21 +74,18 @@ public sealed class Stage6DialogsAndPopoverTests
     }
 
     [Fact]
-    public void DetailMoreActionsUseSideAnchoredPopoverWithoutDarkScrim()
+    public void DetailMenusUseTheSharedRustPanel()
     {
         var detail = LoadXaml("RustDetailPage.xaml");
         Assert.DoesNotContain(detail.Descendants(), e => (string?)e.Attribute(Xaml + "Name") is "DialogLayer" or "MorePanel");
-        Assert.Equal("DetailActionPopover", Named(detail, "MorePopover").Name.LocalName);
-
-        var popover = LoadXaml("Controls/DetailActionPopover.xaml");
-        Assert.Equal("OverlayMenuPanel", Named(popover, "V2Menu").Name.LocalName);
-        var code = File.ReadAllText(Path.Combine(XboxSrcRoot, "Controls", "DetailActionPopover.xaml.cs"));
-        Assert.Contains("V2Menu.Show(\"More\", actions.Select(entry => entry.Row).ToArray(),", code);
-        Assert.Contains("dividerBefore: playbackActions.Count", code);
+        Assert.Equal("OverlayMenuPanel", Named(detail, "MoreMenu").Name.LocalName);
+        Assert.Equal("OverlayMenuPanel", Named(detail, "SelectorMenu").Name.LocalName);
 
         var detailSrc = File.ReadAllText(Path.Combine(XboxSrcRoot, "RustDetailPage.More.cs"));
-        Assert.Contains("MorePopover.ShowV2(state, MoreAnchor, PlaybackActions(), preferred);", detailSrc);
-        Assert.Contains("return MorePopover.Dismiss();", detailSrc);
+        Assert.Contains("MoreMenu.UseRust = true;", detailSrc);
+        Assert.Contains("SelectorMenu.UseRust = true;", detailSrc);
+        Assert.Contains("dividerBefore: playbackActions.Length", detailSrc);
+        Assert.Contains("return DismissMore();", detailSrc);
     }
 
     private static XDocument LoadXaml(string rel) => XDocument.Load(Path.Combine(XboxXamlRoot, rel));

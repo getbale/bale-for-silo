@@ -114,8 +114,6 @@
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
     <None Include="../../src/Bale.Xbox/Controls/LinkQrDialog.cs" Link="LinkQrDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Controls/SkylineModalDialog.cs" Link="SkylineModalDialog.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/DetailActionPopover.xaml" Link="DetailActionPopover.xaml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Controls/DetailActionPopover.xaml.cs" Link="DetailActionPopover.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- How the Settings pane and picker sheet scroll to a focused row (SettingsFocusScroll's pivot), pinned by source. -->
     <None Include="../../src/Bale.Xbox/Services/SettingsScroll.cs" Link="SettingsScroll.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/SystemCaptions.cs" Link="SystemCaptions.cs.txt" CopyToOutputDirectory="PreserveNewest" />
