@@ -39,7 +39,7 @@ public sealed partial class RustDetailPage
         SelectorMenu.UseRust = true;
         SelectorMenu.Dismissed += DismissSelector;
         MoreMenu.UseRust = true;
-        MoreMenu.Dismissed += DismissMore;
+        MoreMenu.Dismissed += () => DismissMore();
     }
 
     /// <summary>Back closes the open panel first (DetailPage.OnBack).</summary>
