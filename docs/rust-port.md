@@ -64,8 +64,8 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    each ported string helper gets a test against the .NET original.
 2. **Decoder and route policy** (done, 8c9c4e2, verified on the console in 0.1.525): `SoftwareDecodePolicy`,
    `HardwareDecodeLimits`, `PlaybackRoutePolicy`, `ConsoleToneMapPolicy`, `DolbyVision7Policy`,
-   `DisplayHdrPolicy`, `DisplayMatchPolicy`. `PlaybackFormatting.Decodes`/`IsDolbyVision` stay C#
-   for now; `CanManage` passes their answers in.
+   `DisplayHdrPolicy`, `DisplayMatchPolicy`. `PlaybackFormatting.Decodes`/`IsDolbyVision` stayed
+   C# until slice 6; `CanManage` passed their answers in.
 3. **Capability claims** (done, d3050cb; routes verified on the console in 0.1.526, same six titles
    as slice 2). Open: the first launch after installing 0.1.526
    died silently (no log line, no dump) during the first debug `play`, after the debug server had
@@ -83,7 +83,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    embedded PGS and an SRT sidecar; owner's scope 2026-11-15):
    `PlaybackOriginalAudioSelection.ResolveIndex`, `PlaybackVersionNotice.Describe`,
    `PlaybackSubtitleResolver.Format`/`ResolveEmbedded`, and `PlaybackFormatting.SubtitleLanguageKey`
-   with its alias table. `ResolutionRank` and `Decodes` stay C# (passed in) until a Detail slice.
+   with its alias table. `ResolutionRank` and `Decodes` stayed C# (passed in) until slice 6.
    Kept in C#: `PlaybackMediaUrl` (a security check that must use the same `Uri` parser as the code
    that fetches), and `PlaybackStartBuilder`/`PlaybackReplan` (they reshape the C# request records
    the C# HTTP client sends; revisit only if requests move to Rust).
@@ -100,7 +100,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    `ResolutionRank`. `CanManage` and the version notice now compute these in Rust instead of taking
    C#'s answers. The resolution regex follows .NET's Unicode `\d`/`\b`
    (`unicode-general-category`), and frame rates parse with .NET's `NumberStyles.Float` grammar.
-   Detail label text (`VersionCompactLabel` and friends) stays C#.
+   Detail label text (`VersionCompactLabel` and friends) followed in slice 26.
 
 7. **HTTP streams** (owner 2026-11-15: "skeptical, but try it"). Step 0 is a go/no-go spike, not a
    port: `bale-debug.sh rusthttp` downloads the speed-test probe with a Rust HTTP + TLS stack (ureq,
@@ -706,7 +706,7 @@ the debug frame record (defined in bale-gpu frames.rs, bale-core frames.rs and C
 
 ### Next candidates (review 2026-12-07, Gemini 4 Neon, read-only)
 
-**Paused after slice 17 (owner 2026-12-08), restarted 2026-12-18.** Slices 18, 19 and 21 to 24 are done; slice 20 dropped (see its row). The tidy-ups are still open.
+**Paused after slice 17 (owner 2026-12-08), restarted 2026-12-18.** Slices 18, 19, 21 to 24 and 26 are done; slice 20 dropped (see its row). The tidy-ups are still open.
 
 All twelve 12-05 slices are done. Next wave, ordered by C# logic removed per unit of risk; all touch different
 files and can run in parallel. Parity tests listed exist today.
@@ -725,6 +725,7 @@ files and can run in parallel. Parity tests listed exist today.
 | 22 | Request presentation and Request Detail state (done) | ~400 | Requests/RequestPresentation.cs, RequestDetailState.cs | Ported `Progress` (all overloads), `ReasonCopy`, `QualitySummary`, `IsRemovableFailure`, `Supports`/`CanRequest`, `MediaTypeLabel` and `DetailTitle` to `request_presentation.rs`; `Rows` (buckets, newest first, admin order or interleaved shelves) and `Recommendations` to `request_rows.rs` (one call, answered with indexes); and every `RequestDetailState` decision to `request_detail.rs` (one snapshot per instance in a `ConditionalWeakTable`, reused while the mutable server models it read are unchanged). Stays in C#: public records/enums/constants, `Image` (`Uri`), `Day`, culture-dependent upper case (Rust returns the positions), `IsEnabled`. `RequestPresentationTests`, `RequestsFeedTests` and `SkylineRequestsTests` pass unchanged, plus `RustPortRequestsDifferentialTests`. Removed as unused: `Caption`, `StatusText`, both `Facts`, `RowStatus`, `Tint`, `Steps`, `ShowsStatus`, `FollowTitle` | JSON over `bale_core_call` |
 | 23 | Calendar day view and locale (done) | ~270 | Browse/CalendarDayViewState.cs, CalendarLocale.cs, CalendarLocale.g.cs (removed) | Ported selection, strip, month windows and picker cells to `calendar_view.rs` over a day-number ABI (`abi_calendar_view.rs`, one call per list), and the labels, date patterns and clocks to `calendar_locale.rs` with the generated `calendar_locale_table.rs` (`abi_calendar_locale.rs`, one UTF-16 call per text, no JSON). Stays in C#: `CultureInfo` and its parent chain, the region's own clock format, the release callback, `CalendarModels.cs`. `CalendarDayViewStateTests` and `CalendarFeedTests` pass unchanged, plus `RustPortCalendarViewDifferentialTests` and `RustPortCalendarLocaleDifferentialTests` | `#[repr(C)]` and UTF-16 buffers |
 | 24 | Profile form, access limits, avatar presets and device codes (done) | ~300 | Profiles/ProfileForm.cs, ProfileAccessLimits.cs, ProfileAvatarPresets.cs, Auth/DeviceCodeFormat.cs | Ported `Validate`, the PIN keep/set/clear rule, `BuildUpdate`'s limit decisions (ordinal id sort), `WithChild`, `AllowlistChangedFrom`, `NeedsLibrary`, `Ratings`/`RatingOptions`/`RatingCaption` to `profile_form.rs`; styles, word tables, `Batch`, `Parse`, `EffectiveReference`, `PreviewTint` to `avatar_presets.rs`; `Normalize`, `Display`, `ActivateText` to `device_code.rs`. `dotnet.rs` now matches .NET's simple uppercase mapping. Stays in C#: form state, records, Kiota requests and `ProfilePatch`, the PIN (only its length crosses), picture URLs, `ProfilePin`, `ProfileManagementGate`, and members without an app caller (`UnderCeiling`, `SelectQuality`, `SelectSubtitleMode`, `ActivePresetSeed`, `Shuffle`). Existing tests pass unchanged, plus `RustPortProfilesDifferentialTests` | JSON over `bale_core_call` |
+| 26 | Detail page playback labels (done) | ~690 | Detail/PlaybackFormatting.cs, .Options.cs, .Subtitles.cs, .Tracks.cs, PlaybackSummary.cs, DetailsLine.cs, LayoutV2Editorial.cs | Ported the version, audio and subtitle labels, the Auto subtitle preview and launch index, `SubtitleIndexAfterVersionPick`, the selector menus and `PlaybackSummary` to `formatting/` (`version_labels.rs`, `track_labels.rs`, `auto_subtitle.rs`, `options.rs`, `summary.rs`). One call per summary, menu, "…" menu (new `SelectorStates`) and launch index. Rust names the cultures it needs (`language.culture_codes`) and C# answers with `CultureInfo` names, cached per language tag. `dotnet.rs` gained whole-string upper case and `OrdinalIgnoreCase` order (by code point, not UTF-16 unit). Stays in C#: public signatures and records, `CultureInfo`, `DetailsLine.Format` and `LayoutV2Editorial.Join` (shared with the hero metadata), `PlaybackSelection.cs`, `PlaybackAudioSelection.cs`, and members without an app caller (`DetailsLine.Audio`, `QualityForHeight`, `IsUnplayableSubtitle`). Existing tests pass unchanged, plus `RustPortDetailLabelsDifferentialTests` | JSON over `bale_core_call` |
 
 Possible later: Detail/PlaybackSelection.cs and PlaybackAudioSelection.cs (pure rules over Kiota model graphs).
 

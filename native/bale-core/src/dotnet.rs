@@ -57,6 +57,27 @@ pub fn trim_lower(value: Option<&str>) -> Option<String> {
     value.map(|value| lower(value.trim()))
 }
 
+/// `ToUpperInvariant` of a whole string: one character to one, as the ordinal mapping, but ſ becomes S.
+/// Unlike `char.ToUpperInvariant` it sees a character outside the BMP whole.
+pub fn upper(value: &str) -> String {
+    let whole = |c: char| match c {
+        '\u{17f}' => 'S',
+        // Pairs newer than .NET's ordinal table, which its casing data does have.
+        '\u{16ebb}'..='\u{16ed3}' => c.to_uppercase().next().unwrap_or(c),
+        _ => simple_upper(c),
+    };
+    value.chars().map(whole).collect()
+}
+
+/// `value?.Contains(token, StringComparison.OrdinalIgnoreCase) == true`.
+pub fn contains_ignore_case(value: Option<&str>, token: &str) -> bool {
+    value.is_some_and(|value| ordinal_fold(value).contains(&ordinal_fold(token)))
+}
+
+fn ordinal_fold(value: &str) -> String {
+    value.chars().map(simple_upper).collect()
+}
+
 /// `string.Equals(a, b, StringComparison.OrdinalIgnoreCase)`; a null `a` is never equal.
 pub fn eq_ignore_case(a: Option<&str>, b: &str) -> bool {
     a.is_some_and(|a| a.chars().map(simple_upper).eq(b.chars().map(simple_upper)))
@@ -264,6 +285,12 @@ pub fn is_letter_or_digit(c: char) -> bool {
     )
 }
 
+/// Regex `[\p{L}\p{N}]`: any letter or number; a character outside the BMP is two surrogates, neither.
+pub fn is_regex_letter_or_number(c: char) -> bool {
+    use unicode_general_category::GeneralCategory::*;
+    is_letter_or_digit(c) || matches!(bmp_category(c), Some(LetterNumber | OtherNumber))
+}
+
 /// Regex `\d`: a decimal digit (Nd).
 pub fn is_regex_digit(c: char) -> bool {
     matches!(
@@ -346,6 +373,12 @@ pub fn ordinal_cmp(a: Option<&str>, b: Option<&str>) -> std::cmp::Ordering {
     }
 }
 
+/// `StringComparer.OrdinalIgnoreCase`: the upper-cased code points in order (not the UTF-16 units
+/// `Ordinal` compares, so U+FFFF is before every surrogate pair), null first.
+pub fn ordinal_ignore_case_cmp(a: Option<&str>, b: Option<&str>) -> std::cmp::Ordering {
+    a.map(ordinal_fold).cmp(&b.map(ordinal_fold))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,6 +394,15 @@ mod tests {
         assert_eq!(non_empty(Some("  x ")), Some("x"));
     }
 
+    #[test]
+    fn ignore_case_order_is_by_code_point() {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        assert_eq!(ordinal_cmp(Some("\u{ffff}"), Some("😀")), Greater);
+        assert_eq!(ordinal_ignore_case_cmp(Some("\u{ffff}"), Some("😀")), Less);
+        assert_eq!(ordinal_ignore_case_cmp(Some("𐐨b"), Some("𐐀B")), Equal);
+        assert_eq!(ordinal_ignore_case_cmp(None, Some("")), Less);
+    }
+
     // The whole range is compared with .NET by RustPortProfilesDifferentialTests.
     #[test]
     fn upper_mappings_are_simple() {
@@ -371,6 +413,18 @@ mod tests {
         assert_eq!(char_to_upper_invariant('ſ'), 'S');
         assert_eq!(char_to_upper_invariant('ı'), 'ı');
         assert_eq!(char_to_upper_invariant('𐐨'), '𐐨');
+    }
+
+    #[test]
+    fn whole_strings_upper_case_and_compare_without_case() {
+        assert_eq!(upper("ſ ı ß 𐐨é"), "S ı ß 𐐀É");
+        assert!(contains_ignore_case(Some("xFÓRCEDx"), "fórced"));
+        assert!(!contains_ignore_case(Some("ſdh"), "sdh"));
+        assert!(!contains_ignore_case(None, ""));
+        use std::cmp::Ordering::*;
+        assert_eq!(ordinal_ignore_case_cmp(Some("b"), Some("A")), Greater);
+        assert_eq!(ordinal_ignore_case_cmp(Some("a"), Some("A")), Equal);
+        assert_eq!(ordinal_ignore_case_cmp(None, Some("")), Less);
     }
 
     #[test]

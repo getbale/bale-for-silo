@@ -567,7 +567,7 @@ fn is_language_tag(value: &str) -> bool {
 
 /// Matches `(?i)(^|[^a-z0-9])(cc|sdh)([^a-z0-9]|$)|closed caption|hearing[ -]impaired`
 /// (`RegexOptions.IgnoreCase | RegexOptions.CultureInvariant`).
-fn hearing_impaired_title(title: &str) -> bool {
+pub(crate) fn hearing_impaired_title(title: &str) -> bool {
     let lower = lower(title);
     if lower.contains("closed caption")
         || lower.contains("hearing impaired")
@@ -900,6 +900,7 @@ mod tests {
             layout: layout.map(str::to_owned),
             title: title.map(str::to_owned),
             embedded_title: embedded_title.map(str::to_owned),
+            ..Default::default()
         }
     }
 
@@ -920,6 +921,7 @@ mod tests {
             forced: Some(forced),
             hearing_impaired: Some(hi),
             index,
+            ..Default::default()
         }
     }
 

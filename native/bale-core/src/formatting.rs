@@ -1,6 +1,12 @@
 //! Ported from `PlaybackFormatting` (src/Bale.Core/Detail): version ranking and Auto's choice,
 //! the decode check Bale's version matching shares with the server, and Dolby Vision detection.
-//! The Detail page's label text stays in C#.
+//! The Detail page's label text is in the submodules.
+
+pub mod auto_subtitle;
+pub mod options;
+pub mod summary;
+pub mod track_labels;
+pub mod version_labels;
 
 use serde::{Deserialize, Serialize};
 
@@ -371,6 +377,19 @@ enum AutoMode<'a> {
 ///
 /// Returns the chosen index into `versions`.
 pub fn select_version(args: &SelectArgs) -> Option<usize> {
+    select_version_for(
+        args,
+        args.selected_file_id.as_deref(),
+        args.edition_id.as_deref(),
+    )
+}
+
+/// [`select_version`] with another Version and Edition pick (an edition row's own Auto file).
+fn select_version_for(
+    args: &SelectArgs,
+    selected_file_id: Option<&str>,
+    edition_id: Option<&str>,
+) -> Option<usize> {
     let versions = &args.versions;
     if versions.is_empty() {
         return None;
@@ -382,7 +401,7 @@ pub fn select_version(args: &SelectArgs) -> Option<usize> {
                 .position(|v| v.file_id.as_deref() == Some(id))
         })
     };
-    if let Some(index) = find(args.selected_file_id.as_deref()) {
+    if let Some(index) = find(selected_file_id) {
         return Some(index);
     }
     let quality = non_empty(args.preferred_quality.as_deref()).map(lower);
@@ -403,9 +422,7 @@ pub fn select_version(args: &SelectArgs) -> Option<usize> {
     }
     let by_id = |id: &str| editions.iter().position(|e| e.id == id);
     let contains = |e: &Edition, id: &str| e.file_ids.iter().any(|f| f == id);
-    let edition = args
-        .edition_id
-        .as_deref()
+    let edition = edition_id
         .and_then(by_id)
         .or_else(|| {
             args.last_edition_key

@@ -1,8 +1,9 @@
-using Bale.Core.Api.Models;
+using Bale.Core.Native;
 
 namespace Bale.Core.Detail;
 
 /// <summary>The three values in TvDetailPlaybackSelectionSummary; null renders a skeleton, not an empty label.</summary>
+/// <remarks>Implemented in Rust (native/bale-core/src/formatting/summary.rs): one call for the page's values, one for a start.</remarks>
 public sealed record PlaybackSummaryValues(string? Version, string? Audio, string? Subtitles)
 {
     public static PlaybackSummaryValues Empty { get; } = new(null, null, null);
@@ -17,28 +18,17 @@ public sealed record PlaybackSummaryValues(string? Version, string? Audio, strin
         bool automaticAudioResolutionKnown = false, int? automaticAudioTrackOrdinal = null,
         SubtitleAutoContext? subtitleAutoContext = null, string? selectedEditionId = null)
     {
-        if (playbackDetail is null) return Empty;
-        selectedFileId = playbackDetail.Versions.Any(version => version.FileId == selectedFileId) ? selectedFileId : null;
-        var version = PlaybackFormatting.SelectDisplayVersion(playbackDetail, selectedFileId, selectedEditionId, preferredQuality);
-        if (version is null) return Empty;
-        var compact = PlaybackFormatting.VersionCompactLabel(version);
-        var versionValue = selectedFileId is null && compact != "Auto" ? "Auto · " + compact : compact;
-        // TvItemDetailScreen.kt passes automaticAudioOrdinal after server/pending-choice resolution.
-        // Do not replace it with the stale effective index that a pending pick/reset just overlaid.
-        string? editorialAudio = null;
-        var audioValue = selectedAudioTrackIndex is null && !automaticAudioResolutionKnown ? "Auto"
-            : PlaybackFormatting.AudioValueLabel(version, selectedAudioTrackIndex, automaticAudioTrackOrdinal, out editorialAudio)
-                .Replace("Auto: ", "Auto · ");
-        var context = AutoContext(playbackDetail, version, selectedAudioTrackIndex, automaticAudioResolutionKnown,
-            automaticAudioTrackOrdinal, subtitleAutoContext);
-        var subtitleValue = PlaybackFormatting.SubtitleValueLabel(version, selectedSubtitleTrackIndex, context, out var editorialSubtitles)
-            .Replace("Auto - ", "Auto · ");
-        return new PlaybackSummaryValues(versionValue, audioValue, subtitleValue)
-        {
-            EditorialAudio = NonBlank(editorialAudio),
-            EditorialSubtitles = NonBlank(editorialSubtitles),
-            EditorialQuality = LayoutV2Editorial.Quality(version),
-        };
+        if (playbackDetail is null || playbackDetail.Versions.Count == 0) return Empty;
+        return BaleCoreDetailLabels.Summary(new(playbackDetail, selectedFileId, selectedEditionId, selectedAudioTrackIndex,
+            selectedSubtitleTrackIndex, preferredQuality, automaticAudioResolutionKnown, automaticAudioTrackOrdinal,
+            subtitleAutoContext)) is { } values
+            ? new PlaybackSummaryValues(values.Version, values.Audio, values.Subtitles)
+            {
+                EditorialAudio = values.EditorialAudio,
+                EditorialSubtitles = values.EditorialSubtitles,
+                EditorialQuality = values.EditorialQuality,
+            }
+            : Empty;
     }
 
     /// <summary>
@@ -53,24 +43,10 @@ public sealed record PlaybackSummaryValues(string? Version, string? Audio, strin
         SubtitleAutoContext? subtitleAutoContext = null, string? selectedEditionId = null)
     {
         if (selectedSubtitleTrackIndex is not null) return selectedSubtitleTrackIndex;
-        if (playbackDetail is null) return null;
-        selectedFileId = playbackDetail.Versions.Any(version => version.FileId == selectedFileId) ? selectedFileId : null;
-        var version = PlaybackFormatting.SelectDisplayVersion(playbackDetail, selectedFileId, selectedEditionId, preferredQuality);
-        if (version is null) return null;
-        return PlaybackFormatting.SubtitleLaunchIndex(version, AutoContext(playbackDetail, version, selectedAudioTrackIndex,
-            automaticAudioResolutionKnown, automaticAudioTrackOrdinal, subtitleAutoContext));
+        if (playbackDetail is null || playbackDetail.Versions.Count == 0) return null;
+        return BaleCoreDetailLabels.SubtitleLaunchIndex(new(playbackDetail, selectedFileId, selectedEditionId, selectedAudioTrackIndex,
+            SubtitleIndex: null, preferredQuality, automaticAudioResolutionKnown, automaticAudioTrackOrdinal, subtitleAutoContext));
     }
-
-    private static SubtitleAutoContext? AutoContext(ItemDetail playbackDetail, FileVersion version, int? selectedAudioTrackIndex,
-        bool automaticAudioResolutionKnown, int? automaticAudioTrackOrdinal, SubtitleAutoContext? subtitleAutoContext) =>
-        selectedAudioTrackIndex is null && !automaticAudioResolutionKnown ? null : new SubtitleAutoContext(
-            NonBlank(playbackDetail.EffectiveSubtitleLanguage) ?? subtitleAutoContext?.PreferredLanguage,
-            NonBlank(playbackDetail.EffectiveSubtitleMode) ?? subtitleAutoContext?.Mode,
-            playbackDetail.EffectiveShowForcedSubtitles ?? subtitleAutoContext?.ShowForced ?? false,
-            PlaybackFormatting.ResolvedAudioLanguage(version, selectedAudioTrackIndex, automaticAudioTrackOrdinal),
-            playbackDetail.EffectiveSubtitleTrackSignature ?? subtitleAutoContext?.TrackSignature);
-
-    private static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }
 
 /// <summary>

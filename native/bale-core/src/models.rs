@@ -129,6 +129,9 @@ pub struct Transformation {
 #[serde(default)]
 pub struct FileVersion {
     pub file_id: Option<String>,
+    pub codec_audio: Option<String>,
+    pub container: Option<String>,
+    pub effective_audio_track_index: Option<i64>,
     pub codec_video: Option<String>,
     pub resolution: Option<String>,
     pub bitrate: Option<i64>,
@@ -153,11 +156,14 @@ pub struct AudioTrack {
     pub codec: Option<String>,
     pub layout: Option<String>,
     pub channels: Option<i64>,
+    pub default: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
 pub struct VersionSubtitleTrack {
+    pub embedded_title: Option<String>,
+    pub default: Option<bool>,
     pub language: Option<String>,
     pub title: Option<String>,
     pub codec: Option<String>,
@@ -234,6 +240,7 @@ pub struct VideoTrack {
     pub dolby_vision: Option<String>,
     pub video_range: Option<String>,
     pub video_range_type: Option<String>,
+    pub hdr10_plus: Option<bool>,
     pub bit_depth: Option<i64>,
     pub pixel_format: Option<String>,
     pub color_transfer: Option<String>,
