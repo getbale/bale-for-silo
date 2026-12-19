@@ -20,7 +20,6 @@ public sealed partial class ShellPage
         var tab = new XamlFocusRouter.Binding(new("shell-tab", 1), _ => null, (_, _, _) => FocusSelectedTab());
         return ContentFrame.Content switch
         {
-            RustGridPage rust => rust.RouteFocus(source, input),
             RustSearchPage search => search.RouteFocus(source, input),
             _ => null,
         };
@@ -50,7 +49,7 @@ public sealed partial class ShellPage
         {
             var map = new FocusMap([], FocusBackDestination.Home) { Overlay = new FocusOverlay(overlay.Zone, captures) };
             return XamlFocusRouter.Apply(map, Array.Empty<XamlFocusRouter.Binding>(), source, input, overlay,
-                closeOverlay: () => { if (!CardMenuHost.CloseActive()) OnBack(); });
+                closeOverlay: () => OnBack());
         }
         // The failure state (ST-6): Up leaves for the bar, Back is the shell's, the rest stays on Retry.
         if (calendar.FailureOwnsFocus(source))

@@ -61,36 +61,6 @@ public sealed class MediaGridTests
     }
 
     [Fact]
-    public void CardsTakeTheirFamilysCaptionAndTheGridMargins()
-    {
-        var card = new MediaCard("c", "movie", "Title", null, new Uri("about:blank"), null, null, null, null, null, null, null, null, [], null, null, null);
-
-        var poster = new CardView(card, "", 124, 186, MediaCardKind.GridPoster);
-        Assert.Equal(8, poster.CaptionSpacing);
-        Assert.Equal(TextAlignment.Center, poster.CaptionAlignment);
-        Assert.Equal(new Thickness(0, 13, 0, 17), poster.CardMargin);
-        Assert.Equal(124, poster.Image?.Width);
-
-        // MediaCard.swift:566,663,700: Home cards keep their 11 epx gap and left captions in a grid.
-        var home = new CardView(card, "", 88, 132, MediaCardKind.GridHomePoster);
-        Assert.Equal(11, home.CaptionSpacing);
-        Assert.Equal(TextAlignment.Left, home.CaptionAlignment);
-        Assert.Equal(88, home.Image?.Width);
-        Assert.Equal(new Thickness(0, 13, 0, 17), home.CardMargin);
-
-        // A personal-state write keeps the card's row spacing.
-        home.UpdateCard(card with { Title = "Renamed" });
-        Assert.Equal(new Thickness(0, 13, 0, 17), home.CardMargin);
-
-        // Rails get their envelope from RailLayout, never the grid margins.
-        foreach (var kind in new[] { MediaCardKind.HomePoster, MediaCardKind.HomeLandscape, MediaCardKind.DetailPoster })
-        {
-            var rail = new CardView(card, "", 110, 165, kind);
-            Assert.Equal(new Thickness(0), rail.CardMargin);
-        }
-    }
-
-    [Fact]
     public void LibraryCollectionsUseTheSharedCatalogWithAnInterShelfLabel()
     {
         var shell = File.ReadAllText(Path.Combine(SrcRoot, "ShellPage.Library.cs"));
@@ -105,7 +75,7 @@ public sealed class MediaGridTests
         Assert.Equal("Normal", Setter(eyebrow, "FontWeight"));
         Assert.Equal("260", Setter(eyebrow, "CharacterSpacing"));
         Assert.Equal($"#{LayoutColors.TextQuaternary:X8}", Setter(eyebrow, "Foreground"));
-        foreach (var style in new[] { "SkylineLibraryBrowseEyebrowStyle",
+        foreach (var style in new[] {
             "SkylineLibraryCascadeHeaderStyle", "SkylineSmallEyebrowStyle" })
             Assert.Equal("{StaticResource SkylineEyebrowStyle}", (string?)Resource(Skyline, style).Attribute("BasedOn"));
         Assert.Equal(8, LayoutTokens.Xbox.Poster.Count);

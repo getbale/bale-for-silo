@@ -1,43 +1,7 @@
 <UserControl
     x:Class="Bale.Xbox.Controls.LibraryBrowseOverlay"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Bale.Xbox.Controls"
-    xmlns:views="using:Bale.Xbox.Views">
-  <Grid>
-    <!-- The router owns the highlight. This button holds modal focus and handles Select. -->
-    <Button x:Name="AzFocus" Content="All" Visibility="Collapsed" Opacity="0" IsHitTestVisible="False"
-            UseSystemFocusVisuals="False" Click="OnAzSelect" PreviewKeyDown="OnPanelKeyDown" />
-
-    <!-- TvLibraryBrowseControls.kt: centered, modal 55% black scrim. All direction keys stay here. -->
-    <Grid x:Name="Modal" Background="{StaticResource SkylineLibraryBrowseScrim}" Visibility="Collapsed" PreviewKeyDown="OnPanelKeyDown">
-      <controls:SkylinePanel x:Name="Panel" Style="{StaticResource SkylineLibraryBrowsePanelStyle}">
-        <Grid x:Name="PanelFrame">
-          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-          <StackPanel x:Name="PanelHeader" Spacing="3">
-            <TextBlock x:Name="PanelEyebrow" Style="{StaticResource SkylineLibraryBrowseEyebrowStyle}" />
-            <TextBlock x:Name="PanelTitle" Style="{StaticResource SkylineLibraryBrowsePanelTitleStyle}" Visibility="Collapsed" />
-            <Rectangle x:Name="PanelDivider" Height="1" Fill="#1FFFFFFF" Margin="0,8" Visibility="Collapsed" />
-          </StackPanel>
-          <ScrollViewer x:Name="PanelScroller" Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled" IsTabStop="False">
-            <ItemsControl x:Name="PanelRows" IsTabStop="False">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="views:LibraryPanelRow">
-                  <Button Style="{StaticResource SkylineLibraryBrowseRowStyle}" Click="OnPanelRowClick" Opacity="{x:Bind RowOpacity, Mode=OneWay}">
-                    <Grid ColumnSpacing="8">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                      <TextBlock Text="{x:Bind Mark, Mode=OneWay}" Width="15" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2" Text="{x:Bind Detail, Mode=OneWay}" MaxWidth="140" Opacity="0.68" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    </Grid>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-        </Grid>
-      </controls:SkylinePanel>
-    </Grid>
-  </Grid>
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Hosts the shared Rust menu panel for Sort and Filter (LibraryBrowseOverlay.Rust.cs); draws nothing itself. -->
+  <Grid x:Name="Root" />
 </UserControl>

@@ -296,7 +296,7 @@ public sealed partial class App : Application
         if (route is not (null or FocusRouteKind.Pop)) return true;
         if (route is null)
         {
-            if (RustCardMenuHost.CloseActive() || CardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
+            if (RustCardMenuHost.CloseActive() || frame.Content is IBackHandler page && page.OnBack())
                 return true;
         }
 

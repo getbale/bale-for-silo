@@ -416,7 +416,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         var raster = XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
         CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false,
             LayoutV2.Tokens.Poster.Width, raster);
-        // Wide cards measure their own badges (CardOverlayLayer), as Continue Watching shows them.
+        // Wide cards measure their own badges (CardOverlayMetrics), as Continue Watching shows them.
         CardOverlayMetrics? wideMetrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Wide.Width, true,
             LayoutV2.Tokens.Poster.Width, raster);
         var rows = _rows.Select(row => RustLandingItems.Row(row, card => card.IsCollection ? Array.Empty<RustGridBadge>()
@@ -452,7 +452,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         var uppercase = m.Uppercase;
         return prefs.Resolve(card.OverlayValues).Select(badge =>
         {
-            var (fill, ink, edge) = CardOverlayLayer.ColorsFor(prefs, badge);
+            var (fill, ink, edge) = CardOverlayColors.ColorsFor(prefs, badge);
             return new RustGridBadge(badge.Position, RustGridItems.BadgeText(badge, prefs.Preset, uppercase),
                 RustGridItems.Argb(fill), RustGridItems.Argb(ink), RustGridItems.Argb(edge));
         }).ToList();

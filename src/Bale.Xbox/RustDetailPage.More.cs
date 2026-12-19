@@ -2,6 +2,7 @@ using Bale.Core;
 using Bale.Core.Detail;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
+using Windows.Foundation;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 
@@ -10,8 +11,8 @@ namespace Bale.Xbox;
 /// <summary>
 /// DetailPage's own panels over the Rust Detail page, as the Rust landing hosts the card menu and the reader: the
 /// synopsis reader (Select on the synopsis), the "…" More popover (ui-pages B.1: on the right content edge, its bottom
-/// level with the buttons; DetailActionPopover places it from its anchor) with Audio, Subtitles, Version and Edition
-/// drilling into PlaybackSelectorMenu, Favorites, Watched and the season's Watched. The picks are DetailPage's
+/// level with the buttons; the shared Rust menu panel places it from its anchor) with Audio, Subtitles, Version and
+/// Edition drilling into a selector in the same panel, Favorites, Watched and the season's Watched. The picks are DetailPage's
 /// PlaybackSelectionState; Play, Start Over and an episode play with them (LaunchSelection). The panels take XAML
 /// focus while open; closing gives it back to Rust's page, its focus still on "…".
 /// </summary>
@@ -30,15 +31,15 @@ public sealed partial class RustDetailPage
         ? detail.PlaysEpisodes ? (_playDetail is { } episode && episode.ContentId == _episodeId ? episode : null) : detail
         : null;
 
-    private bool PanelOpen => MorePopover.IsOpen || SelectorMenu.IsOpen || SynopsisReader.IsOpen;
+    private bool PanelOpen => MoreMenu.IsOpen || SelectorMenu.IsOpen || SynopsisReader.IsOpen;
 
     private void InitPanels()
     {
         SynopsisReader.Dismissed += GiveFocusBack;
-        SelectorMenu.Chosen += OnOptionChosen;
+        SelectorMenu.UseRust = true;
         SelectorMenu.Dismissed += DismissSelector;
-        MorePopover.ActionSelected += OnMoreAction;
-        MorePopover.Dismissed += GiveFocusBack;
+        MoreMenu.UseRust = true;
+        MoreMenu.Dismissed += () => DismissMore();
     }
 
     /// <summary>Back closes the open panel first (DetailPage.OnBack).</summary>
@@ -50,7 +51,16 @@ public sealed partial class RustDetailPage
             DismissSelector();
             return true;
         }
-        return MorePopover.Dismiss();
+        return DismissMore();
+    }
+
+    /// <summary>Back or an outside tap on More: it closes and focus returns to Rust's "…".</summary>
+    private bool DismissMore()
+    {
+        if (!MoreMenu.IsOpen) return false;
+        MoreMenu.Hide();
+        GiveFocusBack();
+        return true;
     }
 
     private void GiveFocusBack()
@@ -84,7 +94,32 @@ public sealed partial class RustDetailPage
             ShowGoToSeason: DetailRouting.ShowsGoToSeason(detail),
             GoToSeasonLabel: $"Go to Season {detail.SeasonNumber}",
             ShowGoToSeries: DetailRouting.ShowsGoToSeries(detail));
-        MorePopover.ShowV2(state, MoreAnchor, PlaybackActions(), preferred);
+        var playbackActions = PlaybackActions();
+        var actions = new List<(DetailMoreAction Action, OverlayMenuRow Row)>();
+        foreach (var (action, label, value) in playbackActions) Add(action, label, value, drillIn: true);
+        if (state.ShowSeriesInfo) Add(DetailMoreAction.ShowSeriesInfo, "Show Series Info");
+        Add(DetailMoreAction.ToggleFavorite, state.IsFavorite ? "Remove from Favorites" : "Add to Favorites");
+        Add(DetailMoreAction.ToggleWatched, state.WatchedLabel);
+        if (state.ShowSeasonWatched) Add(DetailMoreAction.ToggleSeasonWatched, state.SeasonWatchedLabel);
+        if (state.ShowGoToSeason) Add(DetailMoreAction.GoToSeason, state.GoToSeasonLabel);
+        if (state.ShowGoToSeries) Add(DetailMoreAction.GoToSeries, "Go to Series");
+        // ST-6a: when the panel can't open, the toast shows and focus stays on "…".
+        if (!MoreMenu.Show("More", actions.Select(entry => entry.Row).ToArray(), () => AnchorRect(MoreMenu),
+                initialRow: actions.FindIndex(entry => entry.Action == preferred), dividerBefore: playbackActions.Length))
+            GiveFocusBack();
+
+        void Add(DetailMoreAction action, string label, string? value = null, bool drillIn = false) =>
+            actions.Add((action, new OverlayMenuRow(label, () => ChooseMore(action), value, DrillIn: drillIn)));
+    }
+
+    /// <summary>The "…" anchor in <paramref name="panel"/>'s coordinates.</summary>
+    private Rect AnchorRect(UIElement panel) =>
+        MoreAnchor.TransformToVisual(panel).TransformBounds(new Rect(0, 0, MoreAnchor.ActualWidth, MoreAnchor.ActualHeight));
+
+    private void ChooseMore(DetailMoreAction action)
+    {
+        if (!MoreMenu.IsOpen) return;
+        OnMoreAction(action);
     }
 
     /// <summary>Puts the invisible anchor on Rust's More action.</summary>
@@ -138,7 +173,7 @@ public sealed partial class RustDetailPage
     /// <summary>DetailPage.OnMoreActionSelected.</summary>
     private void OnMoreAction(DetailMoreAction action)
     {
-        MorePopover.Hide();
+        MoreMenu.Hide();
         switch (action)
         {
             case DetailMoreAction.Version:
@@ -194,7 +229,16 @@ public sealed partial class RustDetailPage
         _selectorKind = kind;
         _selectorParent = parent;
         _selectorDetail = detail;
-        SelectorMenu.ShowV2(label, PlaybackFormatting.SelectorOptions(kind, detail, _selections.For(detail)), MoreAnchor, drillIn: true);
+        var options = PlaybackFormatting.SelectorOptions(kind, detail, _selections.For(detail));
+        var rows = options.Select(option => new OverlayMenuRow(option.Title, () => OnOptionChosen(option), option.Detail,
+            Selected: option.IsSelected, Enabled: option.IsEnabled)).ToArray();
+        // ST-6a: when the panel can't open, the toast shows and focus goes back to "…", not to More.
+        if (!SelectorMenu.Show(label, rows, () => AnchorRect(SelectorMenu), PlaybackSelectorNavigation.InitialIndex(options), drillIn: true))
+        {
+            _selectorParent = null;
+            _selectorDetail = null;
+            GiveFocusBack();
+        }
     }
 
     /// <summary>Back in a selector: back to More on the row that opened it (TVActionPopoverMenu).</summary>
@@ -333,3 +377,28 @@ public sealed partial class RustDetailPage
         }
     }
 }
+
+public enum DetailMoreAction
+{
+    ShowSeriesInfo,
+    ToggleFavorite,
+    ToggleWatched,
+    ToggleSeasonWatched,
+    GoToSeason,
+    GoToSeries,
+    Version,
+    Audio,
+    Subtitles,
+    Edition,
+}
+
+/// <summary>What the Detail page's "…" More menu offers for the title shown.</summary>
+public sealed record DetailMoreState(
+    bool ShowSeriesInfo,
+    bool IsFavorite,
+    string WatchedLabel,
+    bool ShowSeasonWatched,
+    string SeasonWatchedLabel,
+    bool ShowGoToSeason,
+    string GoToSeasonLabel,
+    bool ShowGoToSeries);

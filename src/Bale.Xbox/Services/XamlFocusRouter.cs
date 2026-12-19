@@ -85,7 +85,6 @@ internal static class XamlFocusRouter
         var request = new Input(input, repeat, ++_inputGeneration);
         return frame.Content switch
         {
-            RustGridPage rust => rust.RouteFocus(source, request),
             ShellPage { RoutesGridFocus: true } shell => shell.RouteGridFocus(source, request),
             ShellPage shell => shell.RouteLandingFocus(source, request),
             _ => null,

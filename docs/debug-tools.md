@@ -94,5 +94,5 @@ Card badges have no layout previews: they follow the server's card-overlays sett
 
 `overlays` (`GET /overlays`) prints how card badges are drawn: the source of the card-overlays document (`profile`,
 `server-default` or `built-in` Classic), whether badges are enabled, the preset, the document itself, the computed
-badge sizes for a poster and a wide card (scale, font, padding, border, gap, inset, radius in epx) and, for the focused
-card, its badges per position. Kinds the renderer cannot draw yet are listed in `CardOverlayLayer`.
+badge sizes for a poster and a wide card (scale, font, padding, border, gap, inset, radius in epx). The Rust pages draw
+the badges with these sizes.

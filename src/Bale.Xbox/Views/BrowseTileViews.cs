@@ -1,34 +1,7 @@
-using System.ComponentModel;
 using Bale.Core;
 using Bale.Core.Browse;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 
 namespace Bale.Xbox.Views;
-
-/// <summary>Rail focus treats the section end card as a slot, not as a playable media item.</summary>
-public abstract partial class BrowseTileView
-{
-    public abstract string Key { get; }
-}
-
-public partial class ExploreAllView : BrowseTileView, INotifyPropertyChanged
-{
-    // TvMediaRow.kt: content IDs cannot contain NUL, so this identity survives row refreshes safely.
-    public override string Key => BrowseFocus.ExploreAllKey;
-    public SectionBrowseSource Source { get; private set; } = null!;
-    public double Width { get; protected set; }
-    public double Height { get; protected set; }
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public void Update(SectionBrowseSource source, double width, double height)
-    {
-        Source = source;
-        Width = width;
-        Height = height;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
-    }
-}
 
 /// <summary>
 /// Navigation parameter for RustGridPage. Create one per grid visit; the normal Frame journal

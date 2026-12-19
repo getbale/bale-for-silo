@@ -11,7 +11,7 @@
     <controls:RustGridHost x:Name="Host"
         HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
         IsTabStop="True" UseSystemFocusVisuals="False" XYFocusKeyboardNavigation="Disabled" />
-    <!-- The saved lists' and a Collection's Sort panel and Filter modal (LibraryBrowseOverlay), over the Rust page. -->
+    <!-- The library's Sort and Filter menus (LibraryBrowseOverlay, the shared Rust menu panel), over the Rust page. -->
     <Border x:Name="OverlaySlot" Visibility="Collapsed" />
   </Grid>
 </Page>

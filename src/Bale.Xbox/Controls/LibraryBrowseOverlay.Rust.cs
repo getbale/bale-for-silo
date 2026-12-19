@@ -9,20 +9,17 @@ using Windows.UI.Xaml.Controls;
 namespace Bale.Xbox.Controls;
 
 /// <summary>
-/// Under rust-grid (<see cref="UseRust"/>, set by RustGridPage) Sort and Filter are plain §B.3 menus (decision 31): the
+/// Sort and Filter are plain §B.3 menus (decision 31): the
 /// shared <see cref="OverlayMenuPanel"/> drawn in Rust, hanging one S under the header's pill line with its right edge on
 /// the content edge, capped at the safe bottom (the Calendar filter's placement). Header "Sort by" / "Filters" /
 /// "‹ Facet"; a value is the row's details line; › for drill-ins, ✓ for the chosen sort and selected options. The rows
-/// are the ones the XAML panel builds (<see cref="_rows"/>), translated here; toggles update in place.
+/// are the ones the panel builds (<see cref="_rows"/>), translated here; toggles update in place.
 /// </summary>
 public sealed partial class LibraryBrowseOverlay
 {
     private OverlayMenuPanel? _menu;
     /// <summary>The <see cref="_rows"/> index of each menu row (the facet's "All filters" row is the "‹" header instead).</summary>
     private int[] _menuMap = [];
-
-    /// <summary>When true, Sort and Filter open as Rust-drawn §B.3 menus instead of the XAML Modal.</summary>
-    internal bool UseRust { get; set; }
 
     /// <summary>The page host that takes focus before the Rust menu collapses.</summary>
     internal Control? RustReturnFocus { get; set; }
@@ -62,18 +59,9 @@ public sealed partial class LibraryBrowseOverlay
             if (!repeat) ReturnToFacets();
             return true;
         };
-        if (Content is Grid root) root.Children.Add(menu);
+        Root.Children.Add(menu);
         _menu = menu;
         return menu;
-    }
-
-    /// <summary>Opens the menu for the rows built (Show); false keeps the XAML Modal.</summary>
-    private bool ShowRust(int index)
-    {
-        if (!UseRust || Content is not Grid) return false;
-        OpenChanged?.Invoke(true);
-        FocusRust(index);
-        return true;
     }
 
     /// <summary>New rows (a panel opened, a facet entered or left): the menu again, focus on row <paramref name="index"/>.</summary>
@@ -87,8 +75,14 @@ public sealed partial class LibraryBrowseOverlay
         var menu = EnsureMenu();
         s_rustShown = this;
         // The header's pill line (the grid's title line, InfoBox.Logo.Bottom), in the page's coordinates as the menu's.
-        menu.Show(title, rows, () => new Rect(0, LayoutV2.Tokens.InfoBox.Logo.Bottom, 0, 0),
-            initialRow: initial, drillIn: _filterPanel && _facet is not null, belowAnchor: true);
+        // ST-6a: when the panel can't open, the toast shows and focus goes back to the pill that opened it.
+        if (!menu.Show(title, rows, () => new Rect(0, LayoutV2.Tokens.InfoBox.Logo.Bottom, 0, 0),
+                initialRow: initial, drillIn: _filterPanel && _facet is not null, belowAnchor: true))
+        {
+            if (ReferenceEquals(s_rustShown, this)) s_rustShown = null;
+            OpenChanged?.Invoke(false);
+            PanelClosed?.Invoke(_filterPanel);
+        }
     }
 
     /// <summary>The rows' new state (a toggle chosen): in place, focus and scroll kept.</summary>
@@ -101,7 +95,7 @@ public sealed partial class LibraryBrowseOverlay
 
     private void CloseRust(bool restore)
     {
-        _menu?.Hide(restore && UseRust ? RustReturnFocus : null);
+        _menu?.Hide(restore ? RustReturnFocus : null);
         if (ReferenceEquals(s_rustShown, this)) s_rustShown = null;
     }
 

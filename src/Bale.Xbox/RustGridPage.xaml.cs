@@ -20,8 +20,8 @@ namespace Bale.Xbox;
 /// The grid pages native/bale-ui draws (ui-pages.md B.2 item 2; RustGridPages.Supports: History, Watchlist, Favorites,
 /// Explore all, a Collection, a library's Collections and Browse); a failed open shows the error state (RustPageFailure,
 /// behavior-spec ST-6). This page loads, pages and
-/// fetches artwork, Rust draws the cards and the title line's pills and moves focus; the Sort panel and Filter modal stay
-/// XAML (LibraryBrowseOverlay) over it.
+/// fetches artwork, Rust draws the cards and the title line's pills and moves focus; Sort and Filter
+/// open the shared Rust menu panel through LibraryBrowseOverlay.
 /// </summary>
 public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, IRustSurface
 {
@@ -161,18 +161,6 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         _entry is { Source: LibraryCollectionsSource source } entry && entry.IsCurrent(Session.Client)
         && source.LibraryId == libraryId && source.MediaScope == mediaScope;
 
-    /// <summary>
-    /// The open Sort panel or Filter modal's keys, as CatalogGridPage routes them; null otherwise (Rust takes the keys
-    /// at Host).
-    /// </summary>
-    internal FocusRoute? RouteFocus(DependencyObject? source, XamlFocusRouter.Input input)
-    {
-        if (_overlay is not { } overlay || overlay.RouterPanel() is not { } panel) return null;
-        var map = new FocusMap([], FocusBackDestination.Pop) with { Overlay = new FocusOverlay(panel.Zone) };
-        return XamlFocusRouter.Apply(map, [], source, input, panel, closeOverlay: () => overlay.OnBack(),
-            namedEdge: edge => { if (edge == LibraryBrowseOverlay.FacetBack) overlay.ReturnToFacets(); });
-    }
-
     private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -229,11 +217,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
     {
         if (_overlay is not null || entry.Source is not LibraryCatalogSource library) return;
         _library = library;
-        var overlay = new LibraryBrowseOverlay
-        {
-            UseRust = true,
-            RustReturnFocus = Host,
-        };
+        var overlay = new LibraryBrowseOverlay { RustReturnFocus = Host };
         _overlay = overlay;
         OverlaySlot.Child = overlay;
         OverlaySlot.Visibility = Visibility.Visible;
@@ -457,7 +441,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
             : results.IsLoading ? RustUi.GridMore.Loading : RustUi.GridMore.Idle);
     }
 
-    // The badge preset's metrics at the poster card's width, as CardOverlayLayer measures them; null without badges.
+    // The badge preset's metrics at the poster card's width, as Silo measures them (CardOverlayMetrics); null without badges.
     private CardOverlayMetrics? Metrics(CardOverlayPreferences? prefs) => prefs is not null
         ? CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false, LayoutV2.Tokens.Poster.Width,
             XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p)
@@ -469,7 +453,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         var uppercase = m.Uppercase;
         return prefs.Resolve(card.OverlayValues).Select(badge =>
         {
-            var (fill, ink, edge) = CardOverlayLayer.ColorsFor(prefs, badge);
+            var (fill, ink, edge) = CardOverlayColors.ColorsFor(prefs, badge);
             return new RustGridBadge(badge.Position, RustGridItems.BadgeText(badge, prefs.Preset, uppercase),
                 RustGridItems.Argb(fill), RustGridItems.Argb(ink), RustGridItems.Argb(edge));
         }).ToList();
@@ -735,13 +719,9 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         if (_library is not { } library || _entry is not { } entry || !entry.IsCurrent(Session.Client)) return;
         if (!prefixChanged && library.Query.Filter.NamePrefix == filter.NamePrefix
             && LibraryBrowsePreferences.Serialize(library.Query.Filter) == LibraryBrowsePreferences.Serialize(filter))
-        {
-            _overlay?.Update();
             return;
-        }
         library.SetFilter(filter);
         if (!library.IsPersonal) LibraryBrowseSettings.Save(entry.Client, library.Query);
-        _overlay?.Update();
         SendHeader();
         await ReloadAsync();
     }

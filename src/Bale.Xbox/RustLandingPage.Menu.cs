@@ -12,7 +12,7 @@ using Windows.UI.Xaml.Input;
 namespace Bale.Xbox;
 
 /// <summary>
-/// The card menu over the Rust landing (CardMenuHost's behaviour for cards that are no XAML controls): Menu, or A held
+/// The card menu over the Rust landing (the shared card-menu behaviour for Rust cards): Menu, or A held
 /// 500 ms, opens CardActionMenu on the focused card in the shell's overlay; Details opens the shell's synopsis reader.
 /// And a library's partial-refill warning (BrowsePage.Library.cs), Down from the last row onto its Retry.
 /// </summary>
@@ -106,7 +106,6 @@ public sealed partial class RustLandingPage
         if (MenuIsOpen || Session.Client is not { } client || _rust is not { } rust || MenuCard() is not { } card
             || _menuPending.Contains(card.ContentId) || ShellPage.Current is not { } shell) return;
         var row = _rows[_focusRow];
-        CardMenuHost.CloseActive();
         var reader = shell.GetLandingReader(this);
         var entries = CardMenu.ForCard(card, _feed == Feed.Home, row.SectionType, landing: reader is not null);
         _menuGeneration++;
@@ -240,7 +239,7 @@ public sealed partial class RustLandingPage
         }
     }
 
-    /// <summary>CardMenuHost.ReadDetailsAsync: the reader with the card's facts, then its detail's.</summary>
+    /// <summary>The card menu's Details: the reader with the card's facts, then its detail's.</summary>
     private async Task ReadDetailsAsync(SiloClient client, MediaCard card, SkylineModalDialog reader)
     {
         _reader = reader;
