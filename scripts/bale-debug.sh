@@ -210,7 +210,7 @@
 #   scripts/bale-debug.sh fault requests        fail the next Requests hub load once
 #   scripts/bale-debug.sh fault requests-empty  return no Requests rows on the next hub load once
 #   scripts/bale-debug.sh fault request-detail  fail the next request-detail load once
-#   scripts/bale-debug.sh fault playback        inject a decoder failure into the player (one replan, then error)
+#   scripts/bale-debug.sh fault playback        inject a decoder failure now: the first call replans; a second call after the replan shows the error screen with Retry
 #   scripts/bale-debug.sh gpu-timing [on|off]   stage GPU time (event queries, total upper bound) for next playback; no args = status
 #   scripts/bale-debug.sh tonemap-debug [noselftest,nostate,nostaged,gammachroma,fixedpeak,bilinearchroma,bayerdither]  bale_gpu tone-map debug switches for the next tone-map create (no args clears); gammachroma = pre-2026-11-22 math (gamma chroma, left siting, early clip); fixedpeak = config peak (1000 nits), not the stream's MaxCLL/mastering; bilinearchroma = bilinear input chroma, not Catmull-Rom; bayerdither = static 8x8 Bayer threshold for dithered NV12 output (the default before 2026-11-26), not rav1g's R2
 #   scripts/bale-debug.sh tonemap-size [W H]   display-sized tone-map output (fork bale.38 + bale_gpu area downscale, aspect kept) for the next tone-map open; no args clears
