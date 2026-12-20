@@ -88,7 +88,7 @@ impl AuthClient {
             return Ok(response);
         }
         drop(response);
-        if stopped() || !self.await_refresh(generation) {
+        if stopped() || !self.await_refresh(generation, &stopped) {
             return Err(if self.is_closed() || stopped() {
                 StreamError::Disposed
             } else {
@@ -168,7 +168,7 @@ impl AuthClient {
 
     /// Waits for headers newer than `generation`, asking the owner once per generation. False on
     /// timeout, close, or when nobody can refresh.
-    fn await_refresh(&self, generation: u64) -> bool {
+    fn await_refresh(&self, generation: u64, stopped: &impl Fn() -> bool) -> bool {
         let ask = {
             let mut auth = lock(&self.auth);
             if auth.generation != generation {
@@ -191,7 +191,7 @@ impl AuthClient {
         }
         let deadline = Instant::now() + REFRESH_WAIT;
         let mut auth = lock(&self.auth);
-        while auth.generation == generation && !self.is_closed() {
+        while auth.generation == generation && !self.is_closed() && !stopped() {
             let now = Instant::now();
             if now >= deadline {
                 // Let a later 401 ask again rather than wait out a refresh that never came.
@@ -207,6 +207,12 @@ impl AuthClient {
                 .0;
         }
         auth.generation != generation
+    }
+
+    /// Wake refresh waits so they can observe an individual request's stop condition.
+    pub fn wake_waiters(&self) {
+        let _auth = lock(&self.auth);
+        self.changed.notify_all();
     }
 
     /// Replaces the headers: later requests use them, and requests waiting after a 401 retry.
