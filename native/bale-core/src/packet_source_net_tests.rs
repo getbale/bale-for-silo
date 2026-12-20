@@ -95,6 +95,8 @@ fn drain(request: &Request) -> (Vec<u8>, i64) {
 
 #[test]
 fn redirects_expose_the_final_list_uri_and_foreign_resources_are_refused() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
     let server = TestServer::start(|req| {
         if req.path().ends_with("/list") {
             Reply::Full {
@@ -127,6 +129,8 @@ fn redirects_expose_the_final_list_uri_and_foreign_resources_are_refused() {
 
 #[test]
 fn media_opens_before_headers_and_interrupt_survives_reset() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
     let (entered_tx, entered_rx) = mpsc::channel();
     let (resume_tx, resume_rx) = mpsc::channel();
     let resume_rx = Mutex::new(resume_rx);
@@ -168,6 +172,8 @@ fn media_opens_before_headers_and_interrupt_survives_reset() {
 
 #[test]
 fn interrupt_and_close_wake_a_request_with_headers_and_no_body_bytes() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
     let (ready_tx, ready_rx) = mpsc::channel();
     let (resume_tx, resume_rx) = mpsc::channel();
     let resume_rx = Mutex::new(Some(resume_rx));
@@ -197,6 +203,8 @@ fn interrupt_and_close_wake_a_request_with_headers_and_no_body_bytes() {
 
 #[test]
 fn range_responses_slice_the_body_and_count_downloaded_bytes() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
     for honors_range in [true, false] {
         let server = TestServer::start(move |req| {
             if honors_range {
@@ -218,6 +226,8 @@ fn range_responses_slice_the_body_and_count_downloaded_bytes() {
 
 #[test]
 fn a_cut_body_resumes_only_after_open_and_the_budget_is_shared() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
     for opened in [false, true] {
         let calls = AtomicU64::new(0);
         let server = TestServer::start(move |req| {
@@ -258,6 +268,8 @@ fn a_cut_body_resumes_only_after_open_and_the_budget_is_shared() {
 
 #[test]
 fn a_full_queue_stops_the_worker_at_one_mebibyte() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
     let server = TestServer::start(|_| Reply::ok(vec![7; CAPACITY + CHUNK_SIZE]));
     let host = host(&server);
     let request = open_request(&host, MEDIA, "segment", 0, u64::MAX).unwrap();
@@ -281,6 +293,8 @@ fn a_full_queue_stops_the_worker_at_one_mebibyte() {
 
 #[test]
 fn unauthorized_refreshes_once_and_client_close_removes_the_callback() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
     let calls = AtomicU64::new(0);
     let server = TestServer::start(move |_| {
         if calls.fetch_add(1, Ordering::Relaxed) == 0 {
@@ -315,6 +329,8 @@ fn unauthorized_refreshes_once_and_client_close_removes_the_callback() {
 
 #[test]
 fn a_401_arriving_after_close_cannot_call_the_owner() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
     let (entered_tx, entered_rx) = mpsc::channel();
     let (resume_tx, resume_rx) = mpsc::channel();
     let resume_rx = Mutex::new(resume_rx);
