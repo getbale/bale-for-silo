@@ -16,9 +16,9 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `ee5370fbe436` | 2026-12-19 |
-| silo-apple | `4b7e6558c120` | 2026-12-19 |
-| silo-server | `7d4858285c2a` | 2026-12-19 |
+| silo-android | `192eccc840f4` | 2026-12-20 |
+| silo-apple | `5856f438efb9` | 2026-12-20 |
+| silo-server | `44462fbe4cdb` | 2026-12-20 |
 | silo-roku | `c18b4ead7187` | 2026-12-19 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -438,7 +438,53 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `ProfileForm` / `ProfileAccessLimits` cover rating, libraries and PIN, `WithChild(false)` discards the limits, and
   `ProfileEditorPage` only shows the error after a lost answer.
 
+- **Commentary subtitles rank last in Auto (2026-12-20):** Auto never starts on a commentary track while the wanted
+  language has another one. A commentary is a title or label with a word starting with "comment" (`(^|[^a-z0-9])comment[a-z]`,
+  so a bare "comment" in a French file name doesn't count); it ranks behind burn-in, forced, SDH and source, and still wins
+  as the language's only track. With a remembered series choice, its role (commentary or not) ranks ahead of its other
+  traits (Android `478a6b98a`, Apple `5856f438`). Bale's `best` in `formatting/auto_subtitle.rs` has no commentary rule,
+  so a plain-looking commentary beats an SDH track; only `PlaybackAudioSelection` (audio) knows commentaries.
+
 ## Reviews
+
+### 2026-12-20
+
+One act item: Auto subtitles skip commentary tracks on Android and Apple; Bale's resolver doesn't. The server lets a
+household manager hide titles with chosen custom tags from a profile; only the web's editor has it, so it is held. The
+rest is server-side (resume points, transcoding, scanner, backup), web or phone work.
+
+#### silo-android (`ee5370fbe436..192eccc840f4`, 4 commits, 1 act, 3 none)
+
+- `478a6b98a` act: Auto ranks a commentary subtitle (a word starting with "comment" in its title or label) behind every
+  other track in the wanted language, and a remembered series choice matches on commentary or not before its other
+  traits. Bale's `auto_subtitle.rs` `best` starts on a commentary when the film's own track is SDH. See Open items.
+- None for Bale: AVI files opened as MP3 for want of the server's Content-Type (`192eccc84`; a Media3 extractor-order
+  problem, Bale demuxes AVI with FFmpeg), camera cutouts and folds (`ae4ea6454`), downloads and Watch Next on Android 11
+  and older (`a08a0c34e`).
+
+#### silo-apple (`4b7e6558c120..5856f438efb9`, 2 commits, 1 act, 1 none)
+
+- `5856f438` act: the same commentary ranking on iOS and tvOS (`SubtitleAutoResolver`). See Open items.
+- None for Bale: the iPhone Duo cover display (`14ebac79`).
+
+#### silo-server (`7d4858285c2a..44462fbe4cdb`, 24 commits, 0 act, 1 later, 23 none)
+
+- `06d028e8d` later (held): custom tags. Curators label movies and series; a profile's `excluded_tags` hide every title
+  carrying one (404 when opened), and no title allowance lifts it. The server enforces it, so Bale needs nothing to
+  respect it, and a profile edit that omits the field leaves it alone. Only the web's profile editor sets it. Contract:
+  regenerate and check, additive (`excluded_tags`, `excluded_tags_supported`, `GET /api/v2/catalog/custom-tags`,
+  allowance state `hidden_by_tag`).
+- None for Bale, playback and progress (server-side, Bale benefits as is): an abandoned session's expiry no longer
+  overwrites a newer resume point (`12c5e20ef`), a refused start or replan names the requested version's reason when no
+  other version plays (`4fbc5294d`), software retries skip workers that refused the source (`01f25523a`), AMD VAAPI HDR
+  tone mapping and H.264 presets (`f43086f12`, `93f54000d`), GPU node balancing (`e96113d89`), the Intel driver
+  (`c6688515f`), direct connections (`06ba36f60`; Bale has no direct path).
+- None for Bale, the rest: Watch Tonight and Next Up without unplayable episodes (`af75aa70f`), a series' whole-run cast
+  on its request page (`1a295c314`; same field), watchlist docs (`8c54de734`: pages of `GET /api/v2/watchlist` can be
+  short or empty with more to come; Bale lists the watchlist through the catalog query, which filters before paging),
+  scanner (`7407157dd`, `1ccc906e9`, `408930363`), history import (`32f705834`), backup (`957e55609`), tasks
+  (`dd7a38ad6`), telemetry (`ec9abd913`), Jellyfin Web (`5f55dba2a`), web (`7e2f52535`, `9fd07c547`, `bd6fc8f5f`,
+  `44462fbe4`).
 
 ### 2026-12-19
 
