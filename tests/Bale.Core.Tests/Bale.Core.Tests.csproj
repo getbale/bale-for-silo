@@ -87,6 +87,7 @@
     <None Include="../../src/Bale.Xbox/Services/DebugPlaybackDelivery.cs" Link="DebugPlaybackDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPacketSourceSwitch.cs" Link="DebugPacketSourceSwitch.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugPacketSourceSwitch.cs" Link="DebugPacketSourceSwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/PlayerPage.PacketSource.cs" Link="PlayerPage.PacketSource.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/PacketSourceLibrary.cs" Link="PacketSourceLibrary.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Execute the actual Xbox seek/reanchor orchestration with a minimal media-session stand-in. -->
     <Compile Include="../../src/Bale.Xbox/PlayerPage.Seek.cs" Link="PlayerPage.Seek.cs" />

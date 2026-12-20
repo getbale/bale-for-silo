@@ -102,6 +102,9 @@ public sealed partial class PlayerPage
             BackendDisplayName = "Bale Engine",
             BackendRoute = media.Progressive is null ? "Bale Direct" : media.Transport.IsHls ? "Bale HLS" : "Bale Progressive",
         };
+#if DEBUG_SERVER
+        if (media.Progressive is PacketSourceStream packets) stats = stats with { BackendRoute = $"Bale HLS packets ({packets.State})" };
+#endif
         if (media.FfmpegStreams is not { } streams) return stats;
         if (media.Opened) streams.RequestRefresh();
         if (streams.Value?.Video is { } video)

@@ -95,6 +95,12 @@ public sealed partial class PlayerPage : Page, IBackHandler
         // Match the capability claim and backend even if the debug toggle changes during a request/replan.
         public string FfmpegMode { get; } = DebugFfmpegPlayback.Mode;
         public string DeliveryMode { get; } = DebugPlaybackDelivery.Mode;
+        /// <summary>bale-debug.sh packet-source, captured when the attempt starts (PlayerPage.PacketSource.cs).</summary>
+        public bool PacketSource { get; } = DebugPacketSourceSwitch.Enabled;
+        /// <summary>The packet source failed on this attempt: its later mounts use Bale's own HLS reader.</summary>
+        public bool PacketSourceRefused { get; set; }
+        /// <summary>A mount of this attempt went through the packet source: later ones are seeks, skips or reconnects.</summary>
+        public bool PacketSourceMounted { get; set; }
         public DebugFfmpegInputTuning FfmpegTuning { get; } = DebugFfmpegInputTuning.Current;
         public bool FfmpegTuningLogged { get; set; }
         public bool PretendHdr { get; } = DebugHdrPlayback.Pretend;
