@@ -36,6 +36,12 @@ pub enum Reply {
         body: Vec<u8>,
         sent: usize,
     },
+    /// Headers arrive immediately, then the body waits for the test to release it.
+    PausedBody {
+        body: Vec<u8>,
+        ready: std::sync::mpsc::Sender<()>,
+        resume: std::sync::mpsc::Receiver<()>,
+    },
     /// The connection closes without an answer.
     Drop,
 }
@@ -182,6 +188,16 @@ fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>
             } => {
                 write(&mut writer, status, &headers, &body, sent);
                 false
+            }
+            Reply::PausedBody {
+                body,
+                ready,
+                resume,
+            } => {
+                let _ = write(&mut writer, 200, &[], &body, 0);
+                let _ = ready.send(());
+                let _ = resume.recv_timeout(Duration::from_secs(3));
+                writer.write_all(&body).is_ok()
             }
             Reply::Drop => false,
         };

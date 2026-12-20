@@ -19,6 +19,7 @@ pub mod abi_focus_router;
 pub mod abi_home_events;
 pub mod abi_layout;
 pub mod abi_meters;
+pub mod abi_packet_source;
 pub mod abi_pgs_schedule;
 pub mod abi_playback_closed_captions;
 pub mod abi_playback_input;
@@ -104,3 +105,6 @@ pub mod tone_map;
 pub mod track_preferences;
 pub mod version_notice;
 pub mod winrt_stream;
+
+mod packet_source;
+mod packet_source_net;
