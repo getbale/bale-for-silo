@@ -522,7 +522,7 @@ internal sealed partial class DebugServer
             case ("POST", "/delivery"):
                 var deliveryMode = query.GetValueOrDefault("mode");
                 if (query.Count != 1 || !DebugPlaybackDelivery.TrySet(deliveryMode))
-                    return ("400 Bad Request", "mode must be hls or auto\n");
+                    return ("400 Bad Request", "mode must be hls, hls-h264, progressive or auto\n");
                 Log.Info($"Debug delivery mode: {deliveryMode}; applies to the next playback attempt");
                 return ("200 OK", $"Delivery mode: {deliveryMode}; applies to the next playback attempt\n");
 

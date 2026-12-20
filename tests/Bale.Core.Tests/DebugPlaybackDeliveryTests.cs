@@ -58,6 +58,27 @@ public class DebugPlaybackDeliveryTests
         Assert.False(forced.ClientPlaybackContext.Deliveries["original_http"].Enabled);
     }
 
+    [Fact]
+    public void HlsH264IsHlsWithoutAnyHevcClaim()
+    {
+        Assert.True(DebugPlaybackDelivery.TrySet("hls-h264"));
+        DebugPlaybackDelivery.TrySet("auto");
+        var start = Start(new(AudioIndex: 1), 0);
+        Assert.Contains("hevc", start.ClientCapabilities.CodecsVideo);
+        Assert.Contains(start.ClientCapabilities.VideoDecode, decode => decode.Codec == "hevc");
+        var hls = DebugPlaybackDelivery.Apply("hls", start);
+        var forced = DebugPlaybackDelivery.Apply("hls-h264", start);
+        Assert.DoesNotContain("hevc", forced.ClientCapabilities.CodecsVideo);
+        Assert.DoesNotContain("hevc", forced.ClientCapabilities.CodecsVideoHardware);
+        Assert.DoesNotContain(forced.ClientCapabilities.VideoDecode, decode => decode.Codec == "hevc");
+        Assert.Equal(start.ClientCapabilities.VideoDecode.Count(decode => decode.Codec != "hevc"), forced.ClientCapabilities.VideoDecode.Count);
+        foreach (var (key, delivery) in forced.ClientPlaybackContext.Deliveries)
+        {
+            Assert.DoesNotContain("hevc", delivery.VideoCodecs);
+            Assert.Equal(hls.ClientPlaybackContext.Deliveries[key].Enabled, delivery.Enabled);
+        }
+    }
+
     [Theory]
     [InlineData("original_http", "auto", false)]
     [InlineData("server_remux_progressive", "auto", true)]
@@ -110,7 +131,7 @@ public class DebugPlaybackDeliveryTests
         var duplicateGuard = server.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
         Assert.Contains("\"/delivery\"", duplicateGuard);
         var script = Read("bale-debug.sh");
-        Assert.Contains("scripts/bale-debug.sh delivery [hls|progressive|auto]", script);
+        Assert.Contains("scripts/bale-debug.sh delivery [hls|hls-h264|progressive|auto]", script);
         Assert.Contains("\"$BASE/delivery\" --data-urlencode \"mode=$2\"", script);
         // The shipping configuration removes DEBUG_SERVER, even though CI's development MSIX
         // uses Configuration=Release with BaleDebugServer=true like the other diagnostic switches.
