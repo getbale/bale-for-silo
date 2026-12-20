@@ -12,42 +12,43 @@ namespace Bale.Core.Native;
 /// </summary>
 public static class DebugMediaFault
 {
-    public const string Usage = "usage: GET /media-fault or POST /media-fault?outage={0..600}&empty-tail={0..20}\n";
+    public const string Usage = "usage: GET /media-fault or POST /media-fault?outage={0..600}&hang={0..600}&empty-tail={0..20}\n";
     public const int MaxOutageSeconds = 600;
     public const int MaxEmptyTail = 20;
 
     /// <summary>
     /// A POST's keys, all validated before anything is armed: <c>outage</c> = seconds from now during which every Rust
-    /// media request and open body read fails as a network error (0 ends an armed outage); <c>empty-tail</c> = how many of
+    /// media request and open body read fails as a network error (0 ends an armed outage); <c>hang</c> = seconds during
+    /// which they get no answer instead, each failing after 30 s (0 ends it); <c>empty-tail</c> = how many of
     /// a complete playlist's last segments the next HLS mount answers itself with no media, as Silo answers segments past
     /// a finished transcode's real end (0 disarms).
     /// </summary>
-    public static bool TryParse(IReadOnlyDictionary<string, string> query, out int? outageSeconds, out int? emptyTail)
+    public static bool TryParse(IReadOnlyDictionary<string, string> query, out int? outageSeconds, out int? hangSeconds, out int? emptyTail)
     {
-        outageSeconds = emptyTail = null;
-        if (query.Count == 0 || query.Keys.Any(key => key is not ("outage" or "empty-tail"))) return false;
-        if (query.TryGetValue("outage", out var outage))
-        {
-            if (!int.TryParse(outage, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds > MaxOutageSeconds)
-                return false;
-            outageSeconds = seconds;
-        }
-        if (query.TryGetValue("empty-tail", out var tail))
-        {
-            if (!int.TryParse(tail, NumberStyles.None, CultureInfo.InvariantCulture, out var segments) || segments > MaxEmptyTail)
-            {
-                outageSeconds = null;
-                return false;
-            }
-            emptyTail = segments;
-        }
+        outageSeconds = hangSeconds = emptyTail = null;
+        if (query.Count == 0 || query.Keys.Any(key => key is not ("outage" or "hang" or "empty-tail"))) return false;
+        if (!TryNumber("outage", MaxOutageSeconds, out var outage) || !TryNumber("hang", MaxOutageSeconds, out var hang)
+            || !TryNumber("empty-tail", MaxEmptyTail, out var tail))
+            return false;
+        (outageSeconds, hangSeconds, emptyTail) = (outage, hang, tail);
         return true;
+
+        // A missing key is null and fine.
+        bool TryNumber(string key, int maximum, out int? number)
+        {
+            number = null;
+            if (!query.TryGetValue(key, out var text)) return true;
+            if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed > maximum) return false;
+            number = parsed;
+            return true;
+        }
     }
 
     /// <summary>Arms what is given (nothing for null) and describes the armed faults and the counters.</summary>
-    public static string Apply(int? outageSeconds, int? emptyTail = null) => Describe(BaleCoreNative.Call("media_fault.set", writer =>
+    public static string Apply(int? outageSeconds, int? hangSeconds = null, int? emptyTail = null) => Describe(BaleCoreNative.Call("media_fault.set", writer =>
     {
         if (outageSeconds is { } seconds) writer.WriteNumber("outage_seconds", seconds);
+        if (hangSeconds is { } hang) writer.WriteNumber("hang_seconds", hang);
         if (emptyTail is { } segments) writer.WriteNumber("empty_tail", segments);
     }, BaleCoreJson.Default.JsonElement));
 

@@ -23,7 +23,7 @@ public static partial class PlaybackFormatting
     /// Edition pick moves the page from <paramref name="previous"/> to <paramref name="next"/>. Auto (null) and Off
     /// (-1) carry over, and so does any pick when the file stays. A track index names a stream of one file, so a
     /// picked track becomes the next file's track in the same language with the same forced and SDH flags, the same
-    /// full tag (zh-Hant) before the same primary language, preferring the same title; with none, Auto. A track
+    /// full tag (zh-Hant) before the same primary language, preferring the same title, then the same format; with none, Auto. A track
     /// tagged "und" or untagged identifies no track. Every stored Bale pick is the viewer's own (Auto is never
     /// seeded with an index), so Apple's reseed-from-preference branch for unpicked seeds has no counterpart here.
     /// Implemented in Rust (native/bale-core/src/formatting/auto_subtitle.rs), like the Auto preview.

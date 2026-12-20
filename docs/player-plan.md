@@ -2461,7 +2461,8 @@ Now (`outage_budget.rs`, hls.rs; the web's constants and its 30 s "continue the 
 `bale-debug.sh media-fault outage=<0..600>` (native/bale-core/src/media_fault.rs, memory only, nothing armed at start):
 for that many seconds every Rust media request (range opens and blocks, HLS playlists and segments, the progressive
 open) fails as a network error, and reads of bodies already open fail too, as a server that went away mid-response;
-`outage=0` ends it. `empty-tail=<0..20>` makes the next HLS mount answer that many of a complete playlist's last segments
+`outage=0` ends it. `hang=<0..600>` gives them no answer instead, as a connection that went silent: each waits until the
+hang ends or 30 s pass, then fails; closing the stream does not end the wait. `empty-tail=<0..20>` makes the next HLS mount answer that many of a complete playlist's last segments
 itself with no media, as Silo does past a transcode's real end (the PAT and PMT the mount saw for MPEG-TS, else no
 bytes), without requesting them; it applies to one mount, so arm it after the first mount started to aim it at a seek's
 remount. Without arguments it prints the armed faults and the Rust streams' recovery counters (range retries, fresh

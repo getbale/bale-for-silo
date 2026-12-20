@@ -5,11 +5,14 @@
 //! - **outage**: for the next N seconds every Rust media request (range opens and blocks, HLS playlists and
 //!   segments, the progressive open) fails as a network error, and reads of bodies already open fail too,
 //!   as a server that went away mid-response would.
+//! - **hang**: for the next N seconds the same requests and reads get no answer at all: each waits, as on a
+//!   connection that went silent, until the hang ends or [`HANG_READ_LIMIT`] passes, when it fails as a timeout
+//!   would. Closing the stream does not end that wait, as it can't end a blocked socket read.
 //! - **empty tail**: the next HLS mount answers a complete playlist's last N segments itself with segments
 //!   that hold no media, as Silo answers segments past a finished transcode's real end (hls.rs).
 //!
 //! Arming exists only with the `debug-probes` feature (debug-server builds, and the Linux test library): without it
-//! there is no `media_fault.set` call, [`outage`] is a constant `false` and [`take_empty_tail`] a constant 0, so the
+//! there is no `media_fault.set` call, [`outage`] (the hook of both) is a constant `false` and [`take_empty_tail`] a constant 0, so the
 //! hooks in the streams compile to nothing. The counters count in every build.
 
 #[cfg(feature = "debug-probes")]
@@ -18,7 +21,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::AtomicU32;
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(feature = "debug-probes")]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[cfg(feature = "debug-probes")]
 use serde::{Deserialize, Serialize};
@@ -33,6 +36,30 @@ fn now_ms() -> u64 {
 /// The end of the armed outage on [`now_ms`]'s clock, or 0 for none.
 #[cfg(feature = "debug-probes")]
 static OUTAGE_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+
+/// The end of the armed hang on [`now_ms`]'s clock, or 0 for none.
+#[cfg(feature = "debug-probes")]
+static HANG_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+
+/// How long one request or read waits in a hang before it fails: the streams' own stall limit.
+#[cfg(feature = "debug-probes")]
+pub const HANG_READ_LIMIT: Duration = crate::progressive_stream::READ_STALL;
+
+/// Waits out an armed hang, at most `limit`; true when the limit passed first.
+#[cfg(feature = "debug-probes")]
+fn hang(limit: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        let until = HANG_UNTIL_MS.load(Ordering::Relaxed);
+        if until == 0 || now_ms() >= until {
+            return false;
+        }
+        if started.elapsed() >= limit {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
 
 /// Range stream (original_http): waits taken inside an outage window (retry_window.rs).
 pub static RANGE_RETRIES: AtomicU64 = AtomicU64::new(0);
@@ -69,9 +96,13 @@ pub const fn take_empty_tail() -> usize {
     0
 }
 
-/// True while a debug outage is armed; always false in normal playback.
+/// True when a debug fault fails this request or read: an armed outage at once, an armed hang after its wait.
+/// Always false in normal playback.
 #[cfg(feature = "debug-probes")]
 pub fn outage() -> bool {
+    if hang(HANG_READ_LIMIT) {
+        return true;
+    }
     let until = OUTAGE_UNTIL_MS.load(Ordering::Relaxed);
     until != 0 && now_ms() < until
 }
@@ -92,6 +123,8 @@ pub fn count(counter: &AtomicU64) {
 pub struct SetArgs {
     /// Seconds of outage from now; 0 ends an armed one.
     pub outage_seconds: Option<u64>,
+    /// Seconds of hang from now; 0 ends an armed one.
+    pub hang_seconds: Option<u64>,
     /// Empty segments for the next HLS mount's playlist end; 0 disarms.
     pub empty_tail: Option<u32>,
 }
@@ -100,6 +133,7 @@ pub struct SetArgs {
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub struct State {
     pub outage_remaining_ms: u64,
+    pub hang_remaining_ms: u64,
     pub empty_tail_armed: u32,
     pub range_retries: u64,
     pub range_renewals: u64,
@@ -114,15 +148,17 @@ pub struct State {
 
 #[cfg(feature = "debug-probes")]
 pub fn set(args: SetArgs) -> State {
+    let until = |seconds: u64| match seconds {
+        0 => 0,
+        _ => now_ms()
+            .saturating_add(seconds.saturating_mul(1_000))
+            .max(1),
+    };
     if let Some(seconds) = args.outage_seconds {
-        let until = if seconds == 0 {
-            0
-        } else {
-            now_ms()
-                .saturating_add(seconds.saturating_mul(1_000))
-                .max(1)
-        };
-        OUTAGE_UNTIL_MS.store(until, Ordering::Relaxed);
+        OUTAGE_UNTIL_MS.store(until(seconds), Ordering::Relaxed);
+    }
+    if let Some(seconds) = args.hang_seconds {
+        HANG_UNTIL_MS.store(until(seconds), Ordering::Relaxed);
     }
     if let Some(segments) = args.empty_tail {
         EMPTY_TAIL.store(segments, Ordering::Relaxed);
@@ -132,10 +168,11 @@ pub fn set(args: SetArgs) -> State {
 
 #[cfg(feature = "debug-probes")]
 pub fn state() -> State {
-    let until = OUTAGE_UNTIL_MS.load(Ordering::Relaxed);
+    let remaining = |until: &AtomicU64| until.load(Ordering::Relaxed).saturating_sub(now_ms());
     let get = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
     State {
-        outage_remaining_ms: until.saturating_sub(now_ms()),
+        outage_remaining_ms: remaining(&OUTAGE_UNTIL_MS),
+        hang_remaining_ms: remaining(&HANG_UNTIL_MS),
         empty_tail_armed: EMPTY_TAIL.load(Ordering::Relaxed),
         range_retries: get(&RANGE_RETRIES),
         range_renewals: get(&RANGE_RENEWALS),
@@ -184,5 +221,27 @@ pub(crate) mod tests {
             0
         );
         assert!(!outage());
+    }
+
+    #[cfg(feature = "debug-probes")]
+    #[test]
+    fn a_hang_holds_a_read_until_it_ends_or_the_limit_fails_it() {
+        let _faults = exclusive();
+        let arm = |seconds| {
+            set(SetArgs {
+                hang_seconds: Some(seconds),
+                ..Default::default()
+            })
+        };
+        assert!((29_000..=30_000).contains(&arm(30).hang_remaining_ms));
+        let started = Instant::now();
+        assert!(hang(Duration::from_millis(100)));
+        assert!(started.elapsed() >= Duration::from_millis(100));
+        // Ending the hang lets a waiting read go on instead of failing it.
+        let waiting = std::thread::spawn(outage);
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(!waiting.is_finished());
+        assert_eq!(arm(0).hang_remaining_ms, 0);
+        assert!(!waiting.join().unwrap());
     }
 }
