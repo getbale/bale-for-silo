@@ -364,3 +364,43 @@ fn a_401_arriving_after_close_cannot_call_the_owner() {
     assert_eq!(server.count(|_| true), 1);
     close_request(request);
 }
+
+#[test]
+fn a_stream_with_no_call_pending_reads_on_after_an_interrupt() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
+    let server = TestServer::start(|_| Reply::ok(vec![7; CAPACITY + CHUNK_SIZE]));
+    let host = host(&server);
+    let request = open_request(&host, MEDIA, "segment", 0, u64::MAX).unwrap();
+    assert_eq!(read_request(&request, &mut [0]), 1);
+    host.interrupt(true);
+    assert_eq!(read_request(&request, &mut [0]), -1);
+    host.interrupt(false);
+    let (bytes, end) = drain(&request);
+    assert_eq!((bytes.len(), end), (CAPACITY + CHUNK_SIZE - 1, 0));
+    close_request(request);
+}
+
+#[test]
+fn a_cut_list_that_grew_meanwhile_is_read_again_from_its_start() {
+    #[cfg(feature = "debug-probes")]
+    let _faults = media_fault::tests::exclusive();
+    let calls = AtomicU64::new(0);
+    let server = TestServer::start(move |_| {
+        if calls.fetch_add(1, Ordering::Relaxed) == 0 {
+            Reply::Cut {
+                status: 200,
+                headers: vec![],
+                body: vec![1, 2, 3, 4],
+                sent: 2,
+            }
+        } else {
+            Reply::ok(vec![5, 6, 7, 8, 9])
+        }
+    });
+    let host = host(&server);
+    host.opened();
+    let request = open_request(&host, LIST, &host.playlist, 0, u64::MAX).unwrap();
+    assert_eq!(drain(&request), (vec![5, 6, 7, 8, 9], 0));
+    close_request(request);
+}

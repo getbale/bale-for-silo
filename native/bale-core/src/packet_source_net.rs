@@ -56,9 +56,18 @@ impl Failure {
 
 #[derive(Default)]
 struct Signal {
+    /// How many interrupts there were: a call that began before the latest one is over, even if the
+    /// interrupt ended before the call woke.
     generation: u64,
     interrupted: bool,
     started: bool,
+}
+
+impl Signal {
+    /// Whether a call that began at `generation` must return. Its stream stays usable.
+    fn interrupts(&self, generation: u64) -> bool {
+        self.interrupted || self.generation != generation
+    }
 }
 
 #[derive(Default)]
@@ -216,11 +225,12 @@ struct Buffer {
     final_uri: Option<CString>,
     bytes: VecDeque<u8>,
     end: Option<i32>,
+    /// The library took some of the bytes: a cut body can only go on after them.
+    taken: bool,
 }
 
 struct Request {
     host: Arc<Host>,
-    generation: u64,
     kind: u32,
     uri: String,
     offset: u64,
@@ -230,17 +240,25 @@ struct Request {
 }
 
 impl Request {
-    fn stopped(&self, signal: &Signal) -> bool {
-        self.closed.load(Ordering::Acquire)
-            || signal.interrupted
-            || signal.generation != self.generation
-            || self.host.client.is_closed()
+    /// The worker's work is over. An interrupt ends the library's calls, not the request.
+    fn stopped(&self) -> bool {
+        self.closed.load(Ordering::Acquire) || self.host.client.is_closed()
+    }
+
+    /// A cut list can have grown by the time it is asked for again, so one nobody has read from starts over.
+    fn restart_list(&self) -> bool {
+        let mut buffer = lock(&self.buffer);
+        let restart = self.kind == LIST && !buffer.taken;
+        if restart {
+            buffer.bytes.clear();
+        }
+        restart
     }
 
     fn wait_delay(&self, delay: Duration) -> bool {
         let start = Instant::now();
         let mut signal = lock(&self.host.signal);
-        while !self.stopped(&signal) {
+        while !self.stopped() {
             let Some(left) = delay.checked_sub(start.elapsed()) else {
                 return true;
             };
@@ -257,7 +275,7 @@ impl Request {
     fn wait_for_room(&self) -> Result<usize, Failure> {
         let mut signal = lock(&self.host.signal);
         loop {
-            if self.stopped(&signal) {
+            if self.stopped() {
                 return Err(STOPPED);
             }
             let room = CAPACITY - lock(&self.buffer).bytes.len();
@@ -270,10 +288,10 @@ impl Request {
 
     fn run(&self) -> Result<(), Failure> {
         let mut signal = lock(&self.host.signal);
-        while !signal.started && !self.stopped(&signal) {
+        while !signal.started && !self.stopped() {
             signal = self.host.wait(signal);
         }
-        if self.stopped(&signal) {
+        if self.stopped() {
             return Err(STOPPED);
         }
         drop(signal);
@@ -287,9 +305,7 @@ impl Request {
             if !failure.transient || !self.host.opened.load(Ordering::Acquire) {
                 return Err(failure);
             }
-            if lock(&self.host.signal).generation != self.generation
-                || self.closed.load(Ordering::Acquire)
-            {
+            if self.stopped() {
                 return Err(STOPPED);
             }
             let Some(delay) = lock(&self.host.outage).failed(self.host.now_ms()) else {
@@ -299,6 +315,10 @@ impl Request {
             media_fault::count(&media_fault::HLS_RETRIES);
             if !self.wait_delay(Duration::from_millis(delay)) {
                 return Err(STOPPED);
+            }
+            if self.restart_list() {
+                received = 0;
+                expected = None;
             }
         }
     }
@@ -331,7 +351,7 @@ impl Request {
                             .build()
                     }
                 },
-                || self.stopped(&lock(&self.host.signal)),
+                || self.stopped(),
                 |delay| self.wait_delay(delay),
             )
             .map_err(Failure::stream)
@@ -437,7 +457,7 @@ impl Request {
             if let Some(body) = &transfer {
                 lock(&body.transfer).read(count, us);
             }
-            if self.stopped(&lock(&self.host.signal)) {
+            if self.stopped() {
                 return Err(STOPPED);
             }
             if skip > 0 {
@@ -505,7 +525,6 @@ unsafe extern "C" fn open(
         };
         let request = Arc::new(Request {
             host,
-            generation,
             kind: input.kind,
             uri,
             offset: input.offset,
@@ -527,9 +546,11 @@ unsafe extern "C" fn open(
         }
         let mut signal = lock(&request.host.signal);
         loop {
-            if request.stopped(&signal) {
+            if signal.interrupts(generation) || request.stopped() {
                 request.closed.store(true, Ordering::Release);
                 request.host.changed.notify_all();
+                drop(signal);
+                request.host.client.wake_waiters();
                 return INTERRUPTED;
             }
             let buffer = lock(&request.buffer);
@@ -554,16 +575,27 @@ unsafe extern "C" fn read(_: *mut c_void, stream: *mut c_void, out: *mut u8, len
         // SAFETY: the library keeps the stream reference live for this call.
         let request = unsafe { &*stream.cast::<Request>() };
         let mut signal = lock(&request.host.signal);
+        let generation = signal.generation;
         loop {
-            if request.stopped(&signal) {
+            if signal.interrupts(generation) || request.stopped() {
                 return i64::from(INTERRUPTED);
             }
             let mut buffer = lock(&request.buffer);
-            let count = len.min(buffer.bytes.len() as u64) as usize;
+            // A list is handed out once it is whole (or the buffer full), so a cut one can start over.
+            let ready = request.kind != LIST
+                || buffer.taken
+                || buffer.end.is_some()
+                || buffer.bytes.len() >= CAPACITY;
+            let count = if ready {
+                len.min(buffer.bytes.len() as u64) as usize
+            } else {
+                0
+            };
             if count > 0 {
                 // SAFETY: the caller supplies len writable bytes, and count is bounded by CAPACITY.
                 let out = unsafe { std::slice::from_raw_parts_mut(out, count) };
                 buffer.bytes.read_exact(out).expect("in-memory queue read");
+                buffer.taken = true;
                 request.host.changed.notify_all();
                 return count as i64;
             }
