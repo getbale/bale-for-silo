@@ -290,6 +290,16 @@ public sealed partial class PlayerPage
                 }
                 media.ForwardInput = NativeInputStream(media.Progressive);
             }
+#if DEBUG_SERVER
+            else if (transport.IsHls && await TryOpenPacketSourceAsync(attempt, media, transport, playerStart))
+            {
+                if (media.Progressive is { EndedWithoutMedia: true })
+                {
+                    EndAtEmptyTail(attempt, media);
+                    return;
+                }
+            }
+#endif
             else if (transport.IsHls)
             {
                 // HLS through FFmpeg (docs/rust-port.md): the Rust reader's forward-only stream from the
@@ -508,6 +518,11 @@ public sealed partial class PlayerPage
                 media.Mp2Decoder = mp2Decoder;
                 if (pcmDecoder) config.FFmpegOptions[FfmpegAudioSwitch.PcmDecoderKey] = "1";
                 media.PcmDecoder = pcmDecoder;
+#if DEBUG_SERVER
+                // Back or the start budget may dispose the packet source while FFmpeg opens it: keep it until that returns.
+                using var packetSource = (media.Progressive as PacketSourceStream)?.Hold();
+                if (media.Progressive is PacketSourceStream packets) ApplyPacketSource(config, packets);
+#endif
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward
@@ -521,6 +536,16 @@ public sealed partial class PlayerPage
                     EndAtEmptyTail(attempt, media);
                     return;
                 }
+#if DEBUG_SERVER
+                catch (Exception ex) when (media.Progressive is PacketSourceStream && !media.Token.IsCancellationRequested)
+                {
+                    LogFailure("FFmpeg open of the packet source", ex);
+                    attempt.PacketSourceRefused = true;
+                    DisposeMount(attempt);
+                    await MountPlanAsync(attempt, playerStart, paused, rangeRefused);
+                    return;
+                }
+#endif
                 media.Token.ThrowIfCancellationRequested();
                 if (media.Route.DolbyVision7BaseLayer)
                 {
@@ -1323,6 +1348,14 @@ public sealed partial class PlayerPage
         var smoothnessPlayer = media.Player;
 #endif
         attempt.Media = null;
+#if DEBUG_SERVER
+        // Content the packet source can't read fails again on every mount; a network failure may not.
+        if (media.Progressive is PacketSourceStream { ContentFailed: true } failed)
+        {
+            Log.Info($"player: packet source refused ({failed.State})");
+            attempt.PacketSourceRefused = true;
+        }
+#endif
         // MSS exposes MF's renderer device even for ForceSystemDecoder. Hold it across Close so
         // Trim happens after MF/FFmpeg have released their decoder surfaces and texture pools.
         var rendererDevice = media.RendererDevice?.TakeForClose() ?? 0;
