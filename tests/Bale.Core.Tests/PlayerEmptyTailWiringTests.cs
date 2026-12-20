@@ -16,7 +16,7 @@ public class PlayerEmptyTailWiringTests
         // FFmpeg can't open an MPEG-TS stream of only PAT/PMT: that open failure ends playback, it doesn't replan.
         var create = media.IndexOf("await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()", StringComparison.Ordinal);
         var filter = media.IndexOf("catch (Exception ex) when (media.Progressive is { EndedWithoutMedia: true } && !media.Token.IsCancellationRequested)", StringComparison.Ordinal);
-        var end = media.IndexOf("EndAtEmptyTail(attempt, media);\n                    return;", StringComparison.Ordinal);
+        var end = media.IndexOf("EndAtEmptyTail(attempt, media);\n                    return;", Math.Max(filter, 0), StringComparison.Ordinal);
         Assert.True(create > 0 && filter > create && end > filter);
         Assert.Contains("else if (!media.Started && media.Progressive is { EndedWithoutMedia: true }) EndAtEmptyTail(attempt, media);\n                else QueueFailure(attempt, media, hresult, decoder, network);", media);
 

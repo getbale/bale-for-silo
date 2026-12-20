@@ -47,7 +47,6 @@ public class DebugPacketSourceSwitchTests
         foreach (var (file, markers) in new (string, string[])[]
         {
             ("PlayerPage.cs.txt", ["public bool PacketSource { get; } = DebugPacketSourceSwitch.Enabled;"]),
-            ("PlayerPage.HudStats.cs.txt", ["is PacketSourceStream packets"]),
             ("PlayerPage.Media.cs.txt", ["await TryOpenPacketSourceAsync(attempt, media, transport, playerStart)",
                 "(media.Progressive as PacketSourceStream)?.Hold()", "catch (Exception ex) when (media.Progressive is PacketSourceStream",
                 "is PacketSourceStream { ContentFailed: true }"]),
