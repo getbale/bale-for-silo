@@ -5,6 +5,7 @@ use std::ptr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::auth_client::AuthClient;
+use crate::media_fault;
 use crate::outage_budget::Policy;
 use crate::packet_source_net::Host;
 use crate::progressive_stream::ProgressiveStats;
@@ -152,6 +153,17 @@ pub struct Stats {
 struct Lifecycle {
     closed: bool,
     terminal: Option<(i32, i64)>,
+    counted_empty: bool,
+}
+
+impl Lifecycle {
+    fn record_terminal(&mut self, status: i32, net_error: i64) {
+        if status == END_EMPTY && !self.counted_empty {
+            media_fault::count(&media_fault::HLS_NO_MEDIA);
+            self.counted_empty = true;
+        }
+        self.terminal = Some((status, net_error));
+    }
 }
 
 pub struct PacketSource {
@@ -226,7 +238,7 @@ impl PacketSource {
                 duration_us: info.duration_us,
             };
         } else if status == END_EMPTY {
-            lock(&self.lifecycle).terminal = Some((END_EMPTY, 0));
+            lock(&self.lifecycle).record_terminal(END_EMPTY, 0);
         }
         status
     }
@@ -254,7 +266,7 @@ impl PacketSource {
                 }
             }
             OK => {}
-            status => lifecycle.terminal = Some((status, state.net_error)),
+            status => lifecycle.record_terminal(status, state.net_error),
         }
         state
     }
