@@ -13,7 +13,7 @@ const INVALID: i32 = -1;
 
 /// # Safety
 /// `pointer` must point to `len` readable bytes unless `len` is 0.
-unsafe fn bytes<'a>(pointer: *const u8, len: usize) -> Option<&'a [u8]> {
+pub(crate) unsafe fn bytes<'a>(pointer: *const u8, len: usize) -> Option<&'a [u8]> {
     if len == 0 {
         Some(&[])
     } else if pointer.is_null() {

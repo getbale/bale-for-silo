@@ -361,7 +361,7 @@ internal sealed partial class DebugServer
         var target = new Uri("http://bale" + parts[1]);
         var path = target.AbsolutePath.TrimEnd('/');
         var query = ParseQuery(target.Query, out var duplicateQueryKeys);
-        if (duplicateQueryKeys && path is ("/layout" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
+        if (duplicateQueryKeys && path is ("/layout" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/packet-source" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
             return ("400 Bad Request", "query keys must appear at most once\n");
 
         switch (method, path)
@@ -525,6 +525,18 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", "mode must be hls or auto\n");
                 Log.Info($"Debug delivery mode: {deliveryMode}; applies to the next playback attempt");
                 return ("200 OK", $"Delivery mode: {deliveryMode}; applies to the next playback attempt\n");
+
+            case ("GET", "/packet-source"):
+                if (query.Count != 0) return ("400 Bad Request", "packet-source status takes no query keys\n");
+                return ("200 OK", $"packet-source={(DebugPacketSourceSwitch.Enabled ? "on" : "off")}; "
+                    + $"{PacketSourceLibrary.FileName} {await Task.Run(() => PacketSourceLibrary.Detail)}\n");
+
+            case ("POST", "/packet-source"):
+                var packetSource = query.GetValueOrDefault("mode");
+                if (query.Count != 1 || !DebugPacketSourceSwitch.TrySet(packetSource))
+                    return ("400 Bad Request", "mode must be on or off\n");
+                Log.Info($"Debug packet-source: {packetSource}; applies to the next playback attempt");
+                return ("200 OK", $"packet-source={packetSource}; applies to the next playback attempt\n");
 
             case ("GET", "/ffmpeg-tune"):
                 return ("200 OK", $"FFmpeg tuning: {DebugFfmpegInputTuning.Current.Description}; applies to the next FFmpeg player attempt\n");

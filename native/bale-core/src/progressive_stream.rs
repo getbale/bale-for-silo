@@ -59,7 +59,7 @@ pub struct ProgressiveStats {
 /// which reads fast, never slow. A failed read (a cut, a 30 s stall) adds nothing; its outage is the
 /// player's transport trouble, not a slow link. Bodies arrive one at a time, so nothing overlaps.
 #[derive(Debug, Default, Clone, Copy)]
-struct Transfer {
+pub(crate) struct Transfer {
     /// The body being read returned its first bytes: its later reads are timed.
     started: bool,
     body_bytes: u64,
@@ -71,7 +71,7 @@ struct Transfer {
 
 impl Transfer {
     /// A read of the current body returned `bytes` after `us` inside the read.
-    fn read(&mut self, bytes: u64, us: u64) {
+    pub(crate) fn read(&mut self, bytes: u64, us: u64) {
         if !self.started {
             self.started = true;
             return;
@@ -95,7 +95,7 @@ impl Transfer {
     }
 
     /// (bytes, microseconds): the bodies counted so far, the one being read included once it counts.
-    fn totals(&self) -> (u64, u64) {
+    pub(crate) fn totals(&self) -> (u64, u64) {
         if self.body_us >= MIN_TRANSFER_US {
             (
                 self.done_bytes + self.body_bytes,

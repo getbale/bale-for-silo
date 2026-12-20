@@ -288,6 +288,13 @@ public sealed partial class PlaybackMedia
         return RustProgressiveStream.OpenHlsAsync(this, playerStartSeconds, mountToken);
     }
 
+    /// <summary>Opens the optional packet source for this HLS plan.</summary>
+    public Task<PacketSourceStream> OpenPacketSourceAsync(nint api, double startSeconds, double toleranceSeconds, CancellationToken ct)
+    {
+        if (!IsHls) throw new InvalidOperationException("The plan is not HLS.");
+        return PacketSourceStream.OpenAsync(this, api, startSeconds, toleranceSeconds, ct);
+    }
+
     internal static void RequireSuccess(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode)

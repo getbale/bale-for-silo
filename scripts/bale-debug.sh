@@ -22,6 +22,7 @@
 # ${XDG_STATE_HOME:-$HOME/.local/state}/bale-debug/commands.log (override: BALE_DEBUG_COMMAND_LOG).
 # URLs/credentials and typed text are redacted. HTTP 404/408/409 also warn on stderr.
 #   scripts/bale-debug.sh stats                 all current player rows as Label: value, including overlay-hidden rows marked [hidden]
+#   scripts/bale-debug.sh packet-source [on|off]   open HLS through the optional packet_source.dll from the next attempt (default off; no build packages it)
 #   scripts/bale-debug.sh frame-trace [reset]   last 300 software-video late deliveries: stream waits, GC pauses, delivery gaps or other; reset clears trace/totals
 #   scripts/bale-debug.sh threads [seconds]     per-thread CPU over 1–30 s (default 10), in cores, grouped by thread name or start module; plus whole process
 #   scripts/bale-debug.sh stats-rows [list|hide <labels>|show <labels>|only <labels>|reset]
@@ -651,6 +652,17 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/delivery"
     else
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/delivery" --data-urlencode "mode=$2"
+    fi
+    ;;
+  packet-source)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off)$ ) ]]; then
+      echo 'usage: scripts/bale-debug.sh packet-source [on|off]' >&2
+      exit 2
+    fi
+    if [[ "$#" == 1 ]]; then
+      curl --fail-with-body -sS --max-time 5 "$BASE/packet-source"
+    else
+      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/packet-source" --data-urlencode "mode=$2"
     fi
     ;;
   ffmpeg-tune)

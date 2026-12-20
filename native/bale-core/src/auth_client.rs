@@ -65,19 +65,37 @@ impl AuthClient {
         range: Option<&str>,
         configure: impl Fn(Request) -> Request,
     ) -> Result<ureq::http::Response<ureq::Body>, StreamError> {
-        let (response, generation) = self.send(url, range, &configure)?;
+        self.get_until(
+            url,
+            range,
+            configure,
+            || false,
+            |delay| self.sleep_unless_closed(delay),
+        )
+    }
+
+    /// Like get, with a caller-owned stop condition for individual requests.
+    pub fn get_until(
+        &self,
+        url: &str,
+        range: Option<&str>,
+        configure: impl Fn(Request) -> Request,
+        stopped: impl Fn() -> bool,
+        wait: impl Fn(Duration) -> bool,
+    ) -> Result<ureq::http::Response<ureq::Body>, StreamError> {
+        let (response, generation) = self.send(url, range, &configure, &stopped, &wait)?;
         if response.status().as_u16() != 401 {
             return Ok(response);
         }
         drop(response);
-        if !self.await_refresh(generation) {
-            return Err(if self.is_closed() {
+        if stopped() || !self.await_refresh(generation, &stopped) {
+            return Err(if self.is_closed() || stopped() {
                 StreamError::Disposed
             } else {
                 StreamError::Unauthorized
             });
         }
-        let (response, _) = self.send(url, range, &configure)?;
+        let (response, _) = self.send(url, range, &configure, &stopped, &wait)?;
         if response.status().as_u16() == 401 {
             return Err(StreamError::Unauthorized);
         }
@@ -90,6 +108,8 @@ impl AuthClient {
         url: &str,
         range: Option<&str>,
         configure: &impl Fn(Request) -> Request,
+        stopped: &impl Fn() -> bool,
+        wait: &impl Fn(Duration) -> bool,
     ) -> Result<(ureq::http::Response<ureq::Body>, u64), StreamError> {
         if self.is_closed() {
             return Err(StreamError::Disposed);
@@ -100,6 +120,9 @@ impl AuthClient {
         };
         let retried = crate::http::call_with_retry(
             |attempt| {
+                if stopped() {
+                    return Err(StreamError::Disposed);
+                }
                 // bale-debug.sh media-fault outage: the server is away.
                 if crate::media_fault::outage() {
                     return Err(StreamError::Network);
@@ -116,7 +139,7 @@ impl AuthClient {
                 }
                 request.call().map_err(|_| StreamError::Network)
             },
-            |delay| self.sleep_unless_closed(delay),
+            wait,
         )?;
         match retried {
             crate::http::Retried::Response(response) => Ok((response, generation)),
@@ -145,7 +168,7 @@ impl AuthClient {
 
     /// Waits for headers newer than `generation`, asking the owner once per generation. False on
     /// timeout, close, or when nobody can refresh.
-    fn await_refresh(&self, generation: u64) -> bool {
+    fn await_refresh(&self, generation: u64, stopped: &impl Fn() -> bool) -> bool {
         let ask = {
             let mut auth = lock(&self.auth);
             if auth.generation != generation {
@@ -168,7 +191,7 @@ impl AuthClient {
         }
         let deadline = Instant::now() + REFRESH_WAIT;
         let mut auth = lock(&self.auth);
-        while auth.generation == generation && !self.is_closed() {
+        while auth.generation == generation && !self.is_closed() && !stopped() {
             let now = Instant::now();
             if now >= deadline {
                 // Let a later 401 ask again rather than wait out a refresh that never came.
@@ -184,6 +207,12 @@ impl AuthClient {
                 .0;
         }
         auth.generation != generation
+    }
+
+    /// Wake refresh waits so they can observe an individual request's stop condition.
+    pub fn wake_waiters(&self) {
+        let _auth = lock(&self.auth);
+        self.changed.notify_all();
     }
 
     /// Replaces the headers: later requests use them, and requests waiting after a 401 retry.
