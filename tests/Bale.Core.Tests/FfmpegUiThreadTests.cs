@@ -92,9 +92,9 @@ public sealed class FfmpegUiThreadTests
         var media = Read("PlayerPage.Media.cs.txt");
         var dispose = Between(media, "private void DisposeMount(Attempt attempt)", "private Task _mountClose");
         var close = Between(dispose, "_mountClose = _mountClose.ContinueWith(_ =>", "TaskScheduler.Default);");
-        // Same order as before, now off the UI thread.
-        string[] order = ["itemSource?.Dispose()", "source?.Dispose()", "ffmpeg?.Dispose()", "random?.Dispose()",
-            "forward?.Dispose()", "stream?.Dispose()", "progressive?.Dispose()", "PlaybackResources.ReleaseMediaDevice(rendererDevice);",
+        // The transports first: closing them wakes a read on a silent server, which the native closes would wait out.
+        string[] order = ["stream?.Dispose()", "progressive?.Dispose()", "itemSource?.Dispose()", "source?.Dispose()",
+            "ffmpeg?.Dispose()", "random?.Dispose()", "forward?.Dispose()", "PlaybackResources.ReleaseMediaDevice(rendererDevice);",
             "cancellation.Dispose"];
         var at = 0;
         foreach (var step in order)
