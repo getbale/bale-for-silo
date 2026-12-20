@@ -312,3 +312,39 @@ fn unauthorized_refreshes_once_and_client_close_removes_the_callback() {
             .set_refresher(Box::new(|_| panic!("late refresh")))
     );
 }
+
+#[test]
+fn a_401_arriving_after_close_cannot_call_the_owner() {
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (resume_tx, resume_rx) = mpsc::channel();
+    let resume_rx = Mutex::new(resume_rx);
+    let server = TestServer::start(move |_| {
+        entered_tx.send(()).unwrap();
+        let _ = lock(&resume_rx).recv_timeout(Duration::from_secs(3));
+        Reply::status(401)
+    });
+    let host = host(&server);
+    let refreshed = Arc::new(AtomicU64::new(0));
+    let count = refreshed.clone();
+    assert!(host.client.set_refresher(Box::new(move |_| {
+        count.fetch_add(1, Ordering::Relaxed);
+    })));
+    let request = open_request(&host, MEDIA, "segment", 0, u64::MAX).unwrap();
+    entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    host.close();
+    resume_tx.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut signal = lock(&host.signal);
+    while lock(&request.buffer).end.is_none() {
+        assert!(Instant::now() < deadline);
+        signal = host
+            .changed
+            .wait_timeout(signal, Duration::from_millis(50))
+            .unwrap()
+            .0;
+    }
+    drop(signal);
+    assert_eq!(refreshed.load(Ordering::Relaxed), 0);
+    assert_eq!(server.count(|_| true), 1);
+    close_request(request);
+}
