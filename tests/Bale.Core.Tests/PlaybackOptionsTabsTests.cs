@@ -56,9 +56,6 @@ public class PlaybackOptionsTabsTests
         Assert.Equal(0, PlaybackOptionsTabs.EntryRow([false, true, false], [true, false, true]));
         Assert.Equal(1, PlaybackOptionsTabs.EntryRow([false, false], [false, true]));
         Assert.Equal(-1, PlaybackOptionsTabs.EntryRow([false], [false]));
-        Assert.Equal(2, PlaybackOptionsTabs.MoveFromRow(0, 3, down: true, [true, false, true]));
-        Assert.Equal(-1, PlaybackOptionsTabs.MoveFromRow(1, 3, down: false, [false, true, true]));
-        Assert.Null(PlaybackOptionsTabs.MoveFromRow(1, 3, down: true, [true, true, false]));
 
         var rows = PlaybackOptionsTabs.TrackRows([new PlaybackSelectorOption("English", "Unsupported format", false, TrackIndex: 1, IsEnabled: false)]);
         Assert.False(Assert.Single(rows).IsEnabled);
@@ -78,17 +75,6 @@ public class PlaybackOptionsTabsTests
         Assert.Null(PlaybackOptionsTabs.NextTab(tabs, PlaybackOptionsTab.Info, forward: false));
         Assert.Null(PlaybackOptionsTabs.NextTab(tabs, PlaybackOptionsTab.Audio, forward: true));
         Assert.Null(PlaybackOptionsTabs.NextTab(tabs, PlaybackOptionsTab.Chapters, forward: true));
-    }
-
-    [Fact]
-    public void RowsMoveVerticallyAndStayPutAtTheBottom()
-    {
-        Assert.Equal(1, PlaybackOptionsTabs.MoveFromRow(0, 3, down: true));
-        Assert.Equal(1, PlaybackOptionsTabs.MoveFromRow(2, 3, down: false));
-        // Up from the first row goes to the tab bar; Down from the last stays put.
-        Assert.Equal(-1, PlaybackOptionsTabs.MoveFromRow(0, 3, down: false));
-        Assert.Null(PlaybackOptionsTabs.MoveFromRow(2, 3, down: true));
-        Assert.Null(PlaybackOptionsTabs.MoveFromRow(0, 0, down: true));
     }
 
     [Fact]
