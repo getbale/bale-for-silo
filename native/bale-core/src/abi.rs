@@ -874,6 +874,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "requests.detail" => with_json(name, input, |a: crate::request_detail::DetailArgs| {
             crate::request_detail::snapshot(&a)
         }),
+        "problem_log.describe" => with_json(name, input, |a: crate::problem_log::ProblemFacts| {
+            crate::problem_log::describe(&a)
+        }),
         _ => Err(format!("unknown function {name}")),
     }
 }

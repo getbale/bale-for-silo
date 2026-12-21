@@ -79,6 +79,7 @@ pub mod playback_input;
 mod playback_progress;
 mod playback_seek;
 pub mod playback_up_next;
+pub mod problem_log;
 pub mod profile_form;
 pub mod progressive_stream;
 pub mod rail;
