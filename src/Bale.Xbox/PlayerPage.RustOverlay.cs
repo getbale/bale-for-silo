@@ -13,6 +13,7 @@ namespace Bale.Xbox;
 /// <summary>Player layers are sent in drawing order. Each part retains its own Composition visuals and timer.</summary>
 public sealed partial class PlayerPage
 {
+    private const string PlayNextUpLabel = "Play Next Up";
     private readonly RustAvatarPicture _rustUpNextStill = new();
     private string? _rustOverlaySent;
     private bool _rustOverlayShown;
@@ -32,7 +33,7 @@ public sealed partial class PlayerPage
             OverlayFocus.Skip => _skipMarkers.Pill?.Label ?? "",
             OverlayFocus.Primary => PrimaryLabel,
             OverlayFocus.Keep => BufferingQualityController.KeepAction,
-            OverlayFocus.PlayNext => "Play Now",
+            OverlayFocus.PlayNext => PlayNextUpLabel,
             _ => "Hide",
         });
     }
@@ -242,8 +243,8 @@ public sealed partial class PlayerPage
         if (_upNext.Countdown is { } seconds)
             pieces.Add(Label(new Rect(x, y, 310, 15), $"Starts in {seconds}", 400, 12.04, 0x99EDEDED));
         y += 12.04 * 1.21 + 10;
-        double play = rust.MeasurePlayer("Play Now", 13, 600) + 37;
-        AddAction(pieces, new Rect(x, y, play, 32), "Play Now", OverlayFocus.PlayNext);
+        double play = rust.MeasurePlayer(PlayNextUpLabel, 13, 600) + 37;
+        AddAction(pieces, new Rect(x, y, play, 32), PlayNextUpLabel, OverlayFocus.PlayNext);
         AddAction(pieces, new Rect(x + play + 10, y, rust.MeasurePlayer("Hide", 13, 600) + 37, 32), "Hide", OverlayFocus.Hide);
         return pieces;
     }
