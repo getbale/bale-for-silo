@@ -11,16 +11,16 @@ public class PlaybackFormattingTests
     {
         // DetailVersionSelector.kt: history names the cut; Auto picks the file inside it.
         var versions = Versions();
-        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, lastFileId: "720", preferredQuality: "auto"));
-        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, lastFileId: "720", preferredQuality: "original"));
-        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, lastFileId: "4k", preferredQuality: "1080p"));
+        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, lastFileId: "720", preferredQuality: "auto"));
+        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, lastFileId: "720", preferredQuality: "original"));
+        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, lastFileId: "4k", preferredQuality: "1080p"));
     }
 
     [Fact]
     public void AutoDisplayUsesPreferredQualityWhenNothingWasSelectedOrLastPlayed()
     {
         var versions = Versions();
-        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, preferredQuality: "1080p"));
+        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, preferredQuality: "1080p"));
         Assert.Same(versions[2], PlaybackFormatting.SelectDisplayVersion(versions, preferredQuality: "720p"));
     }
 
@@ -28,9 +28,9 @@ public class PlaybackFormattingTests
     public void ExplicitVersionWinsAndMissingIdsFallBackToAuto()
     {
         var versions = Versions();
-        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, "1080", "4k"));
-        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, "missing", "720"));
-        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, "missing", "missing"));
+        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, "1080", "4k"));
+        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, "missing", "720"));
+        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, "missing", "missing"));
         Assert.Null(PlaybackFormatting.SelectDisplayVersion([]));
     }
 
@@ -45,7 +45,7 @@ public class PlaybackFormattingTests
     public void AutoUsesBestAvailable(string? quality)
     {
         var versions = Versions();
-        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, preferredQuality: quality));
+        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, preferredQuality: quality));
     }
 
     [Fact]
@@ -53,17 +53,18 @@ public class PlaybackFormattingTests
         Assert.Equal("720", PlaybackFormatting.SelectDisplayVersion(Versions(), preferredQuality: "480p")?.FileId);
 
     [Fact]
-    public void ResolutionBitrateAndSizeBreakTiesInThatOrder()
+    public void AutoKeepsTheServersOrderForEveryResolutionLabel()
     {
         var versions = new[]
         {
-            new FileVersion { FileId = "big-low", Resolution = "720p", Bitrate = 100, FileSize = 100 },
+            // The server's order: resolution, HDR, file size.
+            new FileVersion { FileId = "size", Resolution = "UHD", Bitrate = 2, FileSize = 2 },
             new FileVersion { FileId = "small", Resolution = "4K", Bitrate = 1, FileSize = 1 },
             new FileVersion { FileId = "bitrate", Resolution = "2160p", Bitrate = 2, FileSize = 1 },
-            new FileVersion { FileId = "size", Resolution = "UHD", Bitrate = 2, FileSize = 2 },
+            new FileVersion { FileId = "big-low", Resolution = "720p", Bitrate = 100, FileSize = 100 },
         };
-        Assert.Same(versions[3], PlaybackFormatting.SelectDisplayVersion(versions));
-        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions, preferredQuality: "1080p"));
+        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions));
+        Assert.Same(versions[3], PlaybackFormatting.SelectDisplayVersion(versions, preferredQuality: "1080p"));
     }
 
     [Fact]
@@ -73,11 +74,12 @@ public class PlaybackFormattingTests
         Assert.Equal(360, PlaybackFormatting.ResolutionRank("360"));
         var versions = new[]
         {
-            new FileVersion { Resolution = "480p" },
             new FileVersion { Resolution = "540p" },
+            new FileVersion { Resolution = "480p" },
             new FileVersion { Resolution = "360p" },
         };
-        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions));
+        Assert.Same(versions[0], PlaybackFormatting.SelectDisplayVersion(versions));
+        Assert.Same(versions[1], PlaybackFormatting.SelectDisplayVersion(versions, preferredQuality: "480p"));
     }
 
     [Theory]
@@ -127,8 +129,8 @@ public class PlaybackFormattingTests
 
     private static FileVersion[] Versions() =>
     [
-        new FileVersion { FileId = "1080", Resolution = "1080p" },
         new FileVersion { FileId = "4k", Resolution = "2160p" },
+        new FileVersion { FileId = "1080", Resolution = "1080p" },
         new FileVersion { FileId = "720", Resolution = "720p" },
     ];
 }

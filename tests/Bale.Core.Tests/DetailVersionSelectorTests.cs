@@ -104,7 +104,7 @@ public class DetailVersionSelectorTests
             new() { VariantId = "final_cut|multipart", EditionKey = "final_cut", Parts =
                 [new() { PartIndex = 1, Versions = [Ref("11")] }, new() { PartIndex = 2, Versions = [Ref("12")] }] },
         ];
-        FileVersion[] files = [cd1, cd2, single4K];
+        FileVersion[] files = [single4K, cd1, cd2];
         Assert.Equal("20", Select(lastFile: "11", files: files, variants: variants));
         Assert.Equal("12", Select(lastFile: "12", inProgress: true, files: files, variants: variants));
         var edition = Assert.Single(PlaybackEditions.For(files, variants));
@@ -137,12 +137,12 @@ public class DetailVersionSelectorTests
     {
         DisplayVersionMatch match = new(1080, [new("hevc", "test", [], [], [8, 10], 3840, 2160, 60, null, true)]);
         var extended4K = File("4", "2160p", "extended", "Extended");
-        FileVersion[] files = [Extended1080, Theatrical1080, Theatrical4K, extended4K];
+        FileVersion[] files = [extended4K, Theatrical4K, Theatrical1080, Extended1080];
         // A 1080p display picks the edition's 1080p file, never another cut's.
         Assert.Equal("3", Select(edition: "extended", quality: null, files: files, match: match));
         Assert.Equal("2", Select(lastFile: "1", quality: null, files: files, match: match));
-        // Original ignores the display and takes the first file in the edition.
-        Assert.Equal("3", Select(edition: "extended", quality: "original", files: files, match: match));
+        // Original ignores the display and takes the edition's best (the server's first).
+        Assert.Equal("4", Select(edition: "extended", quality: "original", files: files, match: match));
     }
 
     [Fact]

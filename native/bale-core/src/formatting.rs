@@ -275,8 +275,8 @@ pub fn playback_editions(versions: &[FileVersion], variants: &[PlaybackVariant])
     };
     let make =
         |key: &String, raws: Vec<Option<&str>>, mut indexes: Vec<usize>, file_ids: Vec<String>| {
-            let mut seen = std::collections::HashSet::new();
-            indexes.retain(|index| seen.insert(*index));
+            indexes.sort_unstable();
+            indexes.dedup();
             let raw = raws
                 .into_iter()
                 .flatten()

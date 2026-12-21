@@ -117,12 +117,12 @@ public class PlaybackEditionsTests
     [Fact]
     public void ScopedVersionOptionsKeepAutoAndEditionRowsShowTheirAutoFile()
     {
-        var detail = Movie([File("10", "theatrical", "Theatrical"), File("20", "international", "International"),
-            File("30", "international", "International", "2160p")]) with { LastFileId = "20" };
+        var detail = Movie([File("10", "theatrical", "Theatrical"), File("30", "international", "International", "2160p"),
+            File("20", "international", "International")]) with { LastFileId = "20" };
         Assert.True(PlaybackFormatting.SelectorIsInteractive(PlaybackSelectorKind.Edition, detail, PlaybackSelection.Auto));
         Assert.True(PlaybackFormatting.SelectorIsInteractive(PlaybackSelectorKind.Version, detail, PlaybackSelection.Auto));
         var options = PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Version, detail, PlaybackSelection.Auto);
-        Assert.Equal(new string?[] { null, "20", "30" }, options.Select(option => option.FileId));
+        Assert.Equal(new string?[] { null, "30", "20" }, options.Select(option => option.FileId));
         Assert.Equal("Auto", Assert.Single(options, option => option.IsSelected).Title);
         var editionOptions = PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Edition, detail, PlaybackSelection.Auto);
         Assert.Equal(new[] { "Theatrical", "International" }, editionOptions.Select(option => option.Title));
@@ -175,7 +175,7 @@ public class PlaybackEditionsTests
     {
         var first = File("10", "theatrical", "Theatrical");
         first.AudioTracks = [new() { Language = "eng" }];
-        var detail = Movie([first, File("20", "extended", "Extended"), File("30", "extended", "Extended", "2160p")])
+        var detail = Movie([first, File("30", "extended", "Extended", "2160p"), File("20", "extended", "Extended")])
             with { Type = "episode", LastFileId = "10" };
         var state = new PlaybackSelectionState();
         state.Select(detail, PlaybackSelectorKind.Audio, new("English", "", true, TrackIndex: 0));
@@ -188,7 +188,7 @@ public class PlaybackEditionsTests
         Assert.Equal(PlaybackSelection.Auto, state.For(detail with { ContentId = "another-episode" }));
         Assert.Equal(picked, state.For(detail));
         // A Version pick inside the edition keeps the edition.
-        var version = PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Version, detail, picked)[1];
+        var version = PlaybackFormatting.SelectorOptions(PlaybackSelectorKind.Version, detail, picked)[2];
         Assert.Equal(new PlaybackSelection("20", SubtitleIndex: -1, EditionId: "extended"), state.Select(detail, PlaybackSelectorKind.Version, version));
         // An edition the item no longer has falls back to history.
         Assert.Null(state.For(detail with { Versions = [first] }).EditionId);

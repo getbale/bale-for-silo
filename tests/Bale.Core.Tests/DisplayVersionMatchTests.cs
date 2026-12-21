@@ -27,9 +27,9 @@ public class DisplayVersionMatchTests
     [Fact]
     public void A4KDisplayTakesThe4KVersionOnlyWhenAClaimAdmitsIt()
     {
-        var versions = new[] { Hevc("1080", 1920, 1080), Hevc("4k", 3840, 2160) };
-        Assert.Same(versions[1], Select(versions, 2160, Hevc4K));
-        Assert.Same(versions[0], Select(versions, 2160, Hevc1080));
+        var versions = new[] { Hevc("4k", 3840, 2160), Hevc("1080", 1920, 1080) };
+        Assert.Same(versions[0], Select(versions, 2160, Hevc4K));
+        Assert.Same(versions[1], Select(versions, 2160, Hevc1080));
     }
 
     [Fact]
@@ -51,9 +51,9 @@ public class DisplayVersionMatchTests
     {
         var versions = new[] { Hevc("4k", 3840, 2160), Version("720", "mpeg2video", 1280, 720) };
         Assert.Same(versions[1], Select(versions, 1080, Hevc4K));
-        // With nothing decodable at or below the display, the official order decides.
-        var fitting = new[] { Version("720", "vc1", 1280, 720), Version("1080", "mpeg2video", 1920, 1080) };
-        Assert.Same(fitting[1], Select(fitting, 1080, Hevc4K));
+        // With nothing decodable at or below the display, the server's order decides.
+        var fitting = new[] { Version("1080", "mpeg2video", 1920, 1080), Version("720", "vc1", 1280, 720) };
+        Assert.Same(fitting[0], Select(fitting, 1080, Hevc4K));
     }
 
     [Fact]
@@ -202,8 +202,8 @@ public class DisplayVersionMatchTests
     [InlineData("max")]
     public void AnOriginalStyleChoiceIgnoresTheDisplay(string quality)
     {
-        var versions = new[] { Hevc("1080", 1920, 1080), Hevc("4k", 3840, 2160) };
-        Assert.Same(versions[1], PlaybackFormatting.SelectVersion(versions, Match(1080, Hevc1080), preferredQuality: quality));
+        var versions = new[] { Hevc("4k", 3840, 2160), Hevc("1080", 1920, 1080) };
+        Assert.Same(versions[0], PlaybackFormatting.SelectVersion(versions, Match(1080, Hevc1080), preferredQuality: quality));
     }
 
     [Fact]
@@ -224,10 +224,10 @@ public class DisplayVersionMatchTests
     [InlineData("720p")]
     public void ANullMatchIsTheOfficialHighestFirstChoice(string? quality)
     {
-        var versions = new[] { Hevc("1080", 1920, 1080), Hevc("4k", 3840, 2160), Hevc("720", 1280, 720) };
-        var expected = quality == "720p" ? versions[2] : versions[1];
+        var versions = new[] { Hevc("4k", 3840, 2160), Hevc("1080", 1920, 1080), Hevc("720", 1280, 720) };
+        var expected = quality == "720p" ? versions[2] : versions[0];
         Assert.Same(expected, PlaybackFormatting.SelectVersion(versions, null, preferredQuality: quality));
-        Assert.Same(versions[0], PlaybackFormatting.SelectVersion(versions, null, "1080", "4k", quality));
+        Assert.Same(versions[1], PlaybackFormatting.SelectVersion(versions, null, "1080", "4k", quality));
         Assert.Same(expected, PlaybackFormatting.SelectVersion(versions, null, lastFileId: "720", preferredQuality: quality));
     }
 
