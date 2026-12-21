@@ -102,24 +102,41 @@ fn best_forced(tracks: &[VersionSubtitleTrack], language: Option<&str>) -> Optio
     })
 }
 
-/// The first playable candidate closest to the remembered choice, then one that needs no burn-in, that isn't
-/// forced, isn't SDH and isn't external.
+/// AutoSubtitleResolver.kt ranks the remembered subtitle role first, then the other remembered
+/// traits. Without a remembered role, dialogue comes first.
 fn best(
     tracks: &[VersionSubtitleTrack],
     remembered: Option<&SubtitleTrackSignature>,
     candidate: impl Fn(&VersionSubtitleTrack) -> bool,
 ) -> Option<usize> {
+    let commentary =
+        remembered.is_some_and(|signature| label_is_commentary(signature.label.as_deref()));
     (0..tracks.len())
         .filter(|&i| candidate(&tracks[i]) && !is_unplayable_subtitle(&tracks[i]))
         .min_by_key(|&i| {
             let track = &tracks[i];
             (
+                is_commentary(track) != commentary,
                 Reverse(remembered.map_or(0, |signature| signature_score(track, signature))),
                 needs_burn_in(track),
                 track.forced == Some(true),
                 is_hearing_impaired(track),
                 track.external == Some(true),
             )
+        })
+}
+
+fn is_commentary(track: &VersionSubtitleTrack) -> bool {
+    label_is_commentary(track.title.as_deref())
+        || label_is_commentary(track.embedded_title.as_deref())
+}
+
+fn label_is_commentary(label: Option<&str>) -> bool {
+    lower(label.unwrap_or_default())
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| {
+            word.strip_prefix("comment")
+                .is_some_and(|suffix| suffix.starts_with(|c: char| c.is_ascii_lowercase()))
         })
 }
 
@@ -167,7 +184,8 @@ fn same_source(track: &VersionSubtitleTrack, signature: &SubtitleTrackSignature)
 
 fn matches_signature(track: &VersionSubtitleTrack, signature: &SubtitleTrackSignature) -> bool {
     let language = signature.language.as_deref();
-    same_source(track, signature)
+    is_commentary(track) == label_is_commentary(signature.label.as_deref())
+        && same_source(track, signature)
         && (same_text(language, track.language.as_deref())
             || subtitle_language_key(language).is_some_and(|language| speaks(track, &language)))
         && same_text(signature.codec.as_deref(), track.codec.as_deref())
@@ -365,6 +383,56 @@ mod tests {
         assert_eq!(
             auto(tracks, json!({ "track_signature": signature })),
             Some(1)
+        );
+    }
+
+    #[test]
+    fn commentary_loses_to_sdh_but_still_wins_when_it_is_the_only_language_match() {
+        let tracks = json!([
+            { "language": "eng", "codec": "pgs", "title": "SDH" },
+            { "language": "eng", "codec": "pgs", "title": "COMMENTARY with the director" },
+            { "language": "fre", "codec": "pgs", "title": "Commentaire" }
+        ]);
+        let context = json!({ "mode": "always", "preferred_language": "en" });
+        assert_eq!(auto(tracks.clone(), context.clone()), Some(0));
+        assert_eq!(
+            auto(json!(tracks.as_array().unwrap()[1..]), context),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn remembered_subtitle_role_outweighs_other_traits() {
+        let tracks = json!([
+            { "language": "eng", "codec": "pgs", "title": "SDH", "hearing_impaired": true },
+            { "language": "eng", "codec": "pgs", "title": "Commentary with the director" }
+        ]);
+        let pick = |label| {
+            auto(
+                tracks.clone(),
+                json!({
+                    "mode": "always", "preferred_language": "en",
+                    "track_signature": { "source": "embedded", "language": "en", "codec": "pgs", "label": label }
+                }),
+            )
+        };
+        assert_eq!(pick("English"), Some(0));
+        assert_eq!(pick("Director commentary"), Some(1));
+    }
+
+    #[test]
+    fn bare_comment_in_a_sidecar_title_is_dialogue() {
+        let tracks = json!([
+            { "language": "fre", "codec": "srt", "title": "Comment faire.fr", "external": true },
+            { "language": "fre", "codec": "srt", "title": "Forced", "forced": true },
+            { "language": "fre", "codec": "srt", "embedded_title": "Commentaire" }
+        ]);
+        assert_eq!(
+            auto(
+                tracks,
+                json!({ "mode": "always", "preferred_language": "fr" })
+            ),
+            Some(0)
         );
     }
 
