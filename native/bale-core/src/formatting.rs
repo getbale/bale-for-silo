@@ -275,8 +275,8 @@ pub fn playback_editions(versions: &[FileVersion], variants: &[PlaybackVariant])
     };
     let make =
         |key: &String, raws: Vec<Option<&str>>, mut indexes: Vec<usize>, file_ids: Vec<String>| {
-            indexes.sort_unstable();
-            indexes.dedup();
+            let mut seen = std::collections::HashSet::new();
+            indexes.retain(|index| seen.insert(*index));
             let raw = raws
                 .into_iter()
                 .flatten()
@@ -368,11 +368,10 @@ enum AutoMode<'a> {
 /// Version Auto picks a file inside it, never changing it:
 /// - `selected_file_id`, an explicit Version pick, wins.
 /// - The edition is `edition_id`, else the last played one (`last_edition_key`, then the edition
-///   of `last_file_id`), else the preferred cut by name whose Auto file compares best.
+///   of `last_file_id`), else the first edition in server order.
 /// - History picks only the edition, except a later part of a multi-part item while it is
 ///   `in_progress`, so Resume continues that part.
-/// - Auto inside the edition ranks like the server's version order (resolution, HDR, file size;
-///   no bitrate) among first parts. Plain Auto with a display match applies Bale's display
+/// - Auto inside the edition keeps the server's order among first parts. Plain Auto with a display match applies Bale's display
 ///   resolution matching; a quality cap or Original uses the official rule.
 ///
 /// Returns the chosen index into `versions`.
@@ -434,7 +433,7 @@ fn select_version_for(
             let last = args.last_file_id.as_deref()?;
             editions.iter().position(|e| contains(e, last))
         })
-        .unwrap_or_else(|| opening_edition(versions, &editions, &mode));
+        .unwrap_or(0);
     let edition = &editions[edition];
     if args.in_progress
         && let Some(last) = find(args.last_file_id.as_deref())
@@ -512,31 +511,16 @@ fn first_parts(versions: &[FileVersion], candidates: &[usize]) -> Vec<usize> {
     }
 }
 
-/// The server's version order: resolution, HDR before SDR, larger file; stable otherwise.
-fn server_order(versions: &[FileVersion], candidates: &[usize]) -> Vec<usize> {
-    let mut ordered = candidates.to_vec();
-    ordered.sort_by_key(|&i| {
-        let v = &versions[i];
-        std::cmp::Reverse((
-            version_height(v),
-            v.hdr.unwrap_or(false),
-            v.file_size.unwrap_or(0),
-        ))
-    });
-    ordered
-}
-
-/// Version Auto among one edition's first-part `candidates`. A file of unknown resolution is picked
+/// Version Auto in server order among one edition's first-part `candidates`. A file of unknown resolution is picked
 /// only when no file's resolution is known.
 fn auto_file(versions: &[FileVersion], candidates: &[usize], mode: &AutoMode) -> usize {
-    let ordered = server_order(versions, candidates);
-    let known: Vec<usize> = ordered
+    let known: Vec<usize> = candidates
         .iter()
         .copied()
         .filter(|&i| version_height(&versions[i]) > 0)
         .collect();
     if known.is_empty() {
-        return ordered[0];
+        return candidates[0];
     }
     match mode {
         AutoMode::Cap(None) => known[0],
@@ -632,61 +616,6 @@ fn hardware_takes_profile(version: &FileVersion) -> bool {
     })
 }
 
-/// The edition a page opens on with no history, chosen by name first (DetailVersionSelector.kt,
-/// Android e15879514; Apple b54fefb1, Roku 3e7ee3a, server 66105aa): only the cuts in the most
-/// preferred `edition_preference` class compete (unnamed or standard, then theatrical, then any
-/// other), so a standard cut is never passed over for a longer one in better quality. Among those,
-/// each cut's Auto file is compared by fit (within the cap or display, above it, unknown
-/// resolution), then resolution (higher within, lower above), then HDR, then server order. File
-/// size is not compared across cuts.
-fn opening_edition(versions: &[FileVersion], editions: &[Edition], mode: &AutoMode) -> usize {
-    let cap = match mode {
-        AutoMode::Cap(cap) => *cap,
-        AutoMode::Display(display_match) => Some(i64::from(display_match.display_max_height)),
-    };
-    let best_class = editions.iter().map(edition_preference).min().unwrap_or(0);
-    (0..editions.len())
-        .filter(|&index| edition_preference(&editions[index]) == best_class)
-        .min_by_key(|&index| {
-            let edition = &editions[index];
-            let auto =
-                &versions[auto_file(versions, &first_parts(versions, &edition.versions), mode)];
-            let height = version_height(auto);
-            let fit = match cap {
-                _ if height == 0 => 2,
-                Some(cap) if height > cap => 1,
-                _ => 0,
-            };
-            let resolution = if fit == 1 { height } else { -height };
-            (fit, resolution, !auto.hdr.unwrap_or(false), index)
-        })
-        .unwrap_or(0)
-}
-
-/// 0 for the unnamed or standard edition, 1 for a theatrical one, 2 for any other cut.
-fn edition_preference(edition: &Edition) -> u8 {
-    let names: Vec<String> = [Some(edition.id.as_str()), Some(edition.label.as_str())]
-        .into_iter()
-        .flatten()
-        .map(|name| name.trim().to_lowercase())
-        .filter(|name| !name.is_empty())
-        .collect();
-    if edition.id.trim().is_empty()
-        || names.iter().any(|n| {
-            n == "standard"
-                || n == "default"
-                || n.starts_with("standard ")
-                || n.ends_with(" standard")
-        })
-    {
-        0
-    } else if names.iter().any(|n| n.contains("theatrical")) {
-        1
-    } else {
-        2
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -706,86 +635,45 @@ mod tests {
         select(json!({ "versions": files, "preferred_quality": quality }))
     }
 
-    // DetailVersionSelectorTest.kt withNoHistoryTheCutIsPickedByNameThenQuality (Android e15879514).
+    // DetailVersionSelectorTest.kt (Android ecd342310).
     #[test]
-    fn with_no_history_the_cut_is_picked_by_name_then_quality() {
-        let q = "2160p";
-        // Name first (unnamed or standard, then theatrical, then any other cut), even over better quality.
-        let standard = cut("1", Some("standard"), "1080p", false, 1);
-        let extended = cut("2", Some("extended"), "2160p", true, 1);
-        assert_eq!(opening(vec![standard, extended], q).as_deref(), Some("1"));
-        let theatrical = || cut("1", Some("theatrical"), "1080p", false, 1);
-        let unnamed = cut("2", None, "1080p", false, 1);
+    fn opening_edition_follows_variant_order_then_catalog_order() {
+        let files = vec![
+            cut("2", Some("extended"), "2160p", true, 9),
+            cut("1", Some("standard"), "1080p", false, 1),
+        ];
+        let variants = json!([
+            { "edition_key": "standard", "parts": [{ "part_index": 1, "versions": [files[1]] }] },
+            { "edition_key": "extended", "parts": [{ "part_index": 1, "versions": [files[0]] }] }
+        ]);
+        assert_eq!(opening(files.clone(), "1080p").as_deref(), Some("2"));
         assert_eq!(
-            opening(vec![theatrical(), unnamed], q).as_deref(),
-            Some("2")
+            select(json!({ "versions": files, "variants": variants })).as_deref(),
+            Some("1")
         );
-        let standard_edition = cut("2", Some("standard edition"), "1080p", false, 1);
-        assert_eq!(
-            opening(vec![theatrical(), standard_edition], q).as_deref(),
-            Some("2")
-        );
-        let directors = cut("1", Some("directors_cut"), "1080p", false, 9_000);
-        let theatrical2 = cut("2", Some("theatrical"), "1080p", false, 1);
-        assert_eq!(
-            opening(vec![directors, theatrical2], q).as_deref(),
-            Some("2")
-        );
-        // Among equally named cuts, a file within the cap beats one only above it.
-        let imax = || cut("1", Some("imax"), "2160p", false, 1);
-        let extended720 = || cut("2", Some("extended"), "720p", false, 1);
-        assert_eq!(
-            opening(vec![imax(), extended720()], "1080p").as_deref(),
-            Some("2")
-        );
-        // Above the cap, the closer one wins.
-        assert_eq!(
-            opening(vec![imax(), extended720()], "480p").as_deref(),
-            Some("2")
-        );
-        // Same resolution: HDR; never file size.
-        let big = cut("1", Some("extended"), "1080p", false, 9_000);
-        let hdr = cut("2", Some("directors_cut"), "1080p", true, 1);
-        assert_eq!(opening(vec![big, hdr], q).as_deref(), Some("2"));
-        // A full tie keeps server order.
-        let first = cut("1", Some("extended"), "1080p", false, 1);
-        let second = cut("2", Some("directors_cut"), "1080p", false, 9_000);
-        assert_eq!(opening(vec![first, second], q).as_deref(), Some("1"));
     }
 
-    // DetailEditionSelectionTests.swift testWithNothingPlayedThePageComparesEachCutsAutoFile (Apple b54fefb1).
     #[test]
-    fn the_standard_cut_opens_before_a_better_longer_one() {
-        let files = || {
-            vec![
-                json!({ "file_id": "1", "edition_key": "theatrical", "edition_raw": "Theatrical",
-                        "resolution": "1080p", "file_size": 90 }),
-                json!({ "file_id": "2", "resolution": "1080p", "file_size": 10 }),
-                json!({ "file_id": "3", "edition_key": "extended", "edition_raw": "Extended",
-                        "resolution": "2160p", "hdr": true }),
-                json!({ "file_id": "4", "edition_key": "imax", "edition_raw": "IMAX", "resolution": "" }),
-            ]
-        };
-        let pick = |ids: &[&str], quality: &str| {
-            let chosen = files()
-                .into_iter()
-                .filter(|f| ids.contains(&f["file_id"].as_str().unwrap()))
-                .collect();
-            opening(chosen, quality)
-        };
-        // The unnamed cut over Theatrical, though its file is smaller.
-        assert_eq!(pick(&["1", "2"], "auto").as_deref(), Some("2"));
-        // The 1080p SDR standard cut over a 2160p HDR Extended one.
-        assert_eq!(pick(&["2", "3"], "auto").as_deref(), Some("2"));
-        // Above the cap before unknown.
-        assert_eq!(pick(&["3", "4"], "720p").as_deref(), Some("3"));
-        // versionRankingUtils.test.ts (server 66105aa): with no standard cut, quality decides.
-        let directors =
-            json!({ "file_id": "5", "edition_key": "directors", "resolution": "1080p" });
-        let extended = json!({ "file_id": "6", "edition_key": "extended", "resolution": "2160p" });
+    fn auto_filters_known_files_in_server_order() {
+        let first = || cut("1", None, "1080p", false, 1);
+        let second = || cut("2", None, "2160p", true, 9);
+        let lower = || cut("3", None, "720p", false, 1);
+        let unknown = || cut("4", None, "", false, 1);
         assert_eq!(
-            opening(vec![directors, extended], "auto").as_deref(),
-            Some("6")
+            opening(vec![unknown(), first(), second()], "auto").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            opening(vec![second(), first()], "auto").as_deref(),
+            Some("2")
+        );
+        assert_eq!(
+            opening(vec![second(), lower(), first()], "1080p").as_deref(),
+            Some("3")
+        );
+        assert_eq!(
+            opening(vec![second(), first(), unknown()], "720p").as_deref(),
+            Some("1")
         );
     }
 
@@ -820,9 +708,9 @@ mod tests {
         );
     }
 
-    // Bale's display matching keeps the official Edition rule: the name class comes before the display fit.
+    // Bale's display matching keeps the official Edition rule: the opening edition comes before the display fit.
     #[test]
-    fn display_matching_ranks_only_inside_the_preferred_cut() {
+    fn display_matching_ranks_only_inside_the_opening_cut() {
         let display = json!({ "display_max_height": 1080, "video_decode": [{
             "codec": "hevc", "profiles": [], "bit_depths": [8, 10], "max_width": 3840, "max_height": 2160,
             "max_frame_rate": 60, "max_bitrate_kbps": null, "hardware": true }] });
@@ -834,8 +722,8 @@ mod tests {
             { "file_id": "3", "edition_key": "theatrical", "edition_raw": "Theatrical", "resolution": "720p",
               "codec_video": "hevc" },
         ]);
-        // Theatrical outranks Extended by name; the display then picks inside it (no 1080p there: 720p).
-        let args = json!({ "versions": files, "match": display, "preferred_quality": null });
+        // With Theatrical first, the display takes its 720p file despite the Extended cut fitting at 1080p.
+        let args = json!({ "versions": [files[1], files[2], files[0]], "match": display, "preferred_quality": null });
         assert_eq!(select(args).as_deref(), Some("3"));
     }
 }

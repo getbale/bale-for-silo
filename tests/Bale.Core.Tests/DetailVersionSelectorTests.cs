@@ -13,7 +13,7 @@ public class DetailVersionSelectorTests
     private static readonly FileVersion Theatrical4K = File("1", "2160p", "theatrical", "Theatrical");
     private static readonly FileVersion Theatrical1080 = File("2", "1080p", "theatrical", "Theatrical");
     private static readonly FileVersion Extended1080 = File("3", "1080p", "extended", "Extended");
-    private static readonly FileVersion[] Versions = [Extended1080, Theatrical1080, Theatrical4K];
+    private static readonly FileVersion[] Versions = [Extended1080, Theatrical4K, Theatrical1080];
 
     private static string? Select(string? pinned = null, string? edition = null, string? lastFile = null,
         string? lastEditionKey = null, bool inProgress = false, string? quality = "2160p",
@@ -23,7 +23,7 @@ public class DetailVersionSelectorTests
             lastEditionKey, inProgress)?.FileId;
 
     [Fact]
-    public void NothingPlayedOpensOnThePreferredCutWithItsBestFile() => Assert.Equal("1", Select());
+    public void NothingPlayedOpensOnTheFirstCut() => Assert.Equal("3", Select());
 
     [Fact]
     public void APickedEditionKeepsAutoInsideItEvenWhenAnotherCutIsBetter() =>
@@ -43,14 +43,13 @@ public class DetailVersionSelectorTests
     }
 
     [Fact]
-    public void AutoBreaksResolutionTiesOnHdrThenFileSizeNotBitrate()
+    public void AutoUsesTheFirstEligibleFileInServerOrder()
     {
-        var sdrBig = File("1", "1080p", size: 9_000, bitrate: 90_000);
-        var hdrSmall = File("2", "1080p", hdr: true, size: 1_000);
-        var sdrSmall = File("3", "1080p", size: 1_000, bitrate: 99_000);
-        Assert.Equal("2", Select(files: [sdrBig, sdrSmall, hdrSmall]));
-        Assert.Equal("1", Select(files: [sdrSmall, sdrBig]));
-        Assert.Equal("3", Select(files: [sdrSmall, File("1", "1080p", size: 1_000, bitrate: 90_000)]));
+        var first = File("1", "1080p", size: 1_000);
+        var second = File("2", "2160p", hdr: true, size: 9_000);
+        Assert.Equal("1", Select(files: [first, second], quality: "auto"));
+        Assert.Equal("2", Select(files: [second, first], quality: "auto"));
+        Assert.Equal("1", Select(files: [second, first], quality: "1080p"));
     }
 
     [Fact]
@@ -64,26 +63,16 @@ public class DetailVersionSelectorTests
     }
 
     [Fact]
-    public void WithNoHistoryTheCutIsPickedByNameThenQuality()
+    public void WithNoHistoryTheCutFollowsServerPlaybackVariantsOrder()
     {
-        // DetailVersionSelectorTest.kt (Android e15879514; Apple b54fefb1, Roku 3e7ee3a, server 66105aa).
-        static FileVersion Cut(string id, string? key, string resolution, bool hdr = false, long size = 1) =>
-            File(id, resolution, key, key, hdr, size);
-        // Name first (unnamed or standard, then theatrical, then any other cut), even over better quality.
-        Assert.Equal("1", Select(files: [Cut("1", "standard", "1080p"), Cut("2", "extended", "2160p", hdr: true)]));
-        Assert.Equal("2", Select(files: [Cut("1", "theatrical", "1080p"), Cut("2", null, "1080p")]));
-        Assert.Equal("2", Select(files: [Cut("1", "theatrical", "1080p"), Cut("2", "standard edition", "1080p")]));
-        Assert.Equal("2", Select(files: [Cut("1", "directors_cut", "1080p", size: 9_000), Cut("2", "theatrical", "1080p")]));
-        // Among equally named cuts, a file within the cap beats one only above it.
-        Assert.Equal("2", Select(quality: "1080p", files: [Cut("1", "imax", "2160p"), Cut("2", "extended", "720p")]));
-        // Above the cap, the closer one wins.
-        Assert.Equal("2", Select(quality: "480p", files: [Cut("1", "imax", "2160p"), Cut("2", "extended", "720p")]));
-        // Same resolution: HDR; never file size.
-        Assert.Equal("2", Select(files: [Cut("1", "extended", "1080p", size: 9_000), Cut("2", "directors_cut", "1080p", hdr: true)]));
-        // A full tie keeps server order.
-        Assert.Equal("1", Select(files: [Cut("1", "extended", "1080p"), Cut("2", "directors_cut", "1080p", size: 9_000)]));
-        // A last played edition still wins over the name.
-        Assert.Equal("2", Select(lastEditionKey: "extended", files: [Cut("1", "standard", "1080p"), Cut("2", "extended", "2160p", hdr: true)]));
+        FileVersion[] files = [Theatrical4K, Extended1080];
+        PlaybackVariant[] variants =
+        [
+            new() { EditionKey = "extended", Parts = [new() { PartIndex = 1, Versions = [Ref("3")] }] },
+            new() { EditionKey = "theatrical", Parts = [new() { PartIndex = 1, Versions = [Ref("1")] }] },
+        ];
+        Assert.Equal("3", Select(files: files, variants: variants, quality: "1080p"));
+        Assert.Equal("1", Select(files: files, quality: "1080p"));
     }
 
     [Fact]
@@ -119,7 +108,7 @@ public class DetailVersionSelectorTests
         Assert.Equal("20", Select(lastFile: "11", files: files, variants: variants));
         Assert.Equal("12", Select(lastFile: "12", inProgress: true, files: files, variants: variants));
         var edition = Assert.Single(PlaybackEditions.For(files, variants));
-        Assert.Equal(new[] { "11", "20" }, edition.Versions.Select(file => file.FileId));
+        Assert.Equal(new[] { "20", "11" }, edition.Versions.Select(file => file.FileId));
         Assert.True(edition.FileIds.SetEquals(["11", "12", "20"]));
     }
 
@@ -152,8 +141,8 @@ public class DetailVersionSelectorTests
         // A 1080p display picks the edition's 1080p file, never another cut's.
         Assert.Equal("3", Select(edition: "extended", quality: null, files: files, match: match));
         Assert.Equal("2", Select(lastFile: "1", quality: null, files: files, match: match));
-        // Original ignores the display and takes the edition's best.
-        Assert.Equal("4", Select(edition: "extended", quality: "original", files: files, match: match));
+        // Original ignores the display and takes the first file in the edition.
+        Assert.Equal("3", Select(edition: "extended", quality: "original", files: files, match: match));
     }
 
     [Fact]
