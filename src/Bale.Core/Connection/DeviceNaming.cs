@@ -1,4 +1,4 @@
-using System.Text;
+using Bale.Core.Native;
 
 namespace Bale.Core.Connection;
 
@@ -16,27 +16,13 @@ public static class DeviceNaming
 
     /// <summary>The trimmed <paramref name="ownName"/> cut to <see cref="MaxUtf8Bytes"/>, else the fitted
     /// <paramref name="fallback"/> (the hardware model), else "Xbox".</summary>
-    public static string Choose(string? ownName, string? fallback)
-    {
-        var fitted = Fitted(ownName);
-        if (fitted.Length == 0) fitted = Fitted(fallback);
-        return fitted.Length > 0 ? fitted : "Xbox";
-    }
+    public static string Choose(string? ownName, string? fallback) => FirstFitted(ownName, fallback) ?? "Xbox";
 
     /// <summary><paramref name="name"/> trimmed and cut to <see cref="MaxUtf8Bytes"/> without splitting a character.</summary>
-    public static string Fitted(string? name)
-    {
-        var trimmed = name?.Trim() ?? "";
-        var bytes = 0;
-        var end = 0;
-        while (end < trimmed.Length)
-        {
-            var size = char.IsSurrogatePair(trimmed, end) ? 2 : 1;
-            var utf8 = Encoding.UTF8.GetByteCount(trimmed.AsSpan(end, size));
-            if (bytes + utf8 > MaxUtf8Bytes) break;
-            bytes += utf8;
-            end += size;
-        }
-        return trimmed[..end].TrimEnd();
-    }
+    public static string Fitted(string? name) => FirstFitted(name) ?? "";
+
+    // native/bale-core/src/device_naming.rs answers with a range, so the name keeps its own text (JSON replaces lone surrogates).
+    private static string? FirstFitted(params string?[] names) =>
+        BaleCoreNative.Call("device_naming.first_fitted", writer => writer.Strings("names", names!), BaleCoreJson.Default.FittedNameDto)
+            is { } fitted ? names[fitted.Index]!.Substring(fitted.Start, fitted.Length) : null;
 }

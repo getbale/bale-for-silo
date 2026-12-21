@@ -48,6 +48,7 @@ pub mod card_overlay;
 pub mod catalog_browse;
 pub mod connection_settings;
 pub mod device_code;
+pub mod device_naming;
 pub mod display;
 pub mod dolby_vision7;
 pub mod dotnet;

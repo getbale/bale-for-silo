@@ -877,6 +877,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "problem_log.describe" => with_json(name, input, |a: crate::problem_log::ProblemFacts| {
             crate::problem_log::describe(&a)
         }),
+        "device_naming.first_fitted" => with_json(name, input, |a: DeviceNamesArg| {
+            crate::device_naming::first_fitted(&a.names)
+        }),
         _ => Err(format!("unknown function {name}")),
     }
 }
@@ -977,6 +980,11 @@ struct ChoiceReturnWithArgs {
     pending: Option<crate::track_preferences::PlayerTrackChoiceReturn>,
     owner_id: String,
     kind: crate::track_preferences::PlayerTrackKind,
+}
+
+#[derive(serde::Deserialize)]
+struct DeviceNamesArg {
+    names: Vec<Option<String>>,
 }
 
 #[derive(serde::Deserialize)]
