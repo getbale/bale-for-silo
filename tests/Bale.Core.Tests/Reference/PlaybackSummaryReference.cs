@@ -110,9 +110,9 @@ internal static class LayoutV2Editorial
     public static string? Quality(FileVersion? version)
     {
         if (version is null) return null;
-        var height = version.VideoTracks?.FirstOrDefault(track => track.Height is > 0)?.Height
-            ?? PlaybackFormatting.ResolutionRank(version.Resolution);
-        return QualityForHeight(height);
+        // The higher of the two: a widescreen 4K picture is only about 1600 lines tall.
+        var height = version.VideoTracks?.FirstOrDefault(track => track.Height is > 0)?.Height ?? 0;
+        return QualityForHeight(Math.Max(height, PlaybackFormatting.ResolutionRank(version.Resolution)));
     }
 
     /// <summary>"HD" from 720 lines, "4K" from 2160; null below that.</summary>

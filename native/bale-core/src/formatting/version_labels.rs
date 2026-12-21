@@ -64,12 +64,11 @@ pub fn detail_label(version: &FileVersion) -> String {
     ])
 }
 
-/// The details line's "HD" or "4K".
+/// The details line's "HD" or "4K": the higher of the version's label and its picture's own height, since a
+/// widescreen 4K picture is only about 1600 lines tall.
 pub fn quality(version: &FileVersion) -> Option<&'static str> {
-    quality_for_height(
-        first_height(version)
-            .unwrap_or_else(|| i64::from(resolution_rank(version.resolution.as_deref()))),
-    )
+    let labelled = i64::from(resolution_rank(version.resolution.as_deref()));
+    quality_for_height(first_height(version).unwrap_or(0).max(labelled))
 }
 
 /// "HD" from 720 lines, "4K" from 2160; `None` below that.
@@ -215,8 +214,8 @@ mod tests {
         assert_eq!(labels.compact, "4K · HDR");
         assert_eq!(labels.short, "4K · HEVC · HDR · TrueHD");
         assert_eq!(labels.detail, "HEVC · MKV · 12.35 GB");
-        // The quality reads the picture's own height before the label.
-        assert_eq!(labels.quality, Some("HD"));
+        // A widescreen 4K picture has fewer than 2160 lines; the label says what it is.
+        assert_eq!(labels.quality, Some("4K"));
     }
 
     #[test]
