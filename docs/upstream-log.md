@@ -36,17 +36,8 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   per key, history names only the edition (`last_edition_key`, then `last_file_id`), an Edition
   pick keeps Version on Auto, server order (resolution, HDR, size), display matching inside the
   edition. Not yet on the console. Version icon (Material VideoLibrary) not checked.
-- **Edition / Version Auto, opening edition (2026-11-19):** with no history, pick the edition by name
-  class first (unnamed or standard/default, then theatrical, then any other cut); only editions of the
-  best class present compare their Auto files (fit, resolution, HDR, server order). Bale's
-  `formatting::opening_edition` still compares quality first and uses the name only as a tiebreak, so a
-  2160p HDR Extended Cut beats a 1080p Standard cut (Android `e15879514`, Apple `b54fefb1`, Roku
-  `3e7ee3a`, web `66105aa`). Superseded 2026-12-05: the server now owns the order (server `94a3690f1`, Android
-  `ecd342310`, Apple `d06d51e5`, Roku `cbdaf13`). With no page pick or history the opening edition is
-  `playback_variants[0]` (else the first edition in `versions`), and Auto takes the first file in server order
-  inside it that fits the local cap; the clients dropped their name classes and their own version re-sort. Bale's
-  `formatting::opening_edition` still ranks by name class and quality, and `auto_file` re-sorts with
-  `server_order`; keep display matching inside the edition (deviation).
+- ~~**Edition / Version Auto, opening edition (server `94a3690f1`, Android `ecd342310`):**~~ Done 2026-12-21:
+  the server's order decides the edition and the file; display matching stays inside the edition.
 - **Series page:** ~~Specials first as season zero~~ (done 2026-11-16: season tabs and the
   continuous episode row; a series still opens on a numbered season). ~~The last special continues
   into S1E1~~ (with Up Next, 2026-11-16) (Android `69e39ad45`, Apple `c466777f`, Roku
@@ -279,14 +270,9 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   (Apple `8b41df2e`); the centred tvOS error card and smaller buffering card (Apple `3839762f`, `058a8eb7`;
   hold until Android TV follows); demo sign-in (server `dfe6da931`, `5196d0af4`; Roku "Try the demo",
   neither TV app Bale copies has it; add both paths to `scripts/generate-api.sh` when building it).
-- **Session renewal on 404 (2026-12-01):** a progress post, replan or media request for a session the server lost or
-  ended other than by an administrator or the paused timeout (idle expiry, a server restart, eviction) now answers
-  404 `playback_session_not_found` / `not_found` (server `60ee5122`; an empty-code proxy 404 doesn't count, and a
-  media 404/410 from a proxy or `st`-only request is confirmed with a progress post or replan first). Android TV checks
-  this before counting failed ticks and renews the session from the current position, staying paused when the viewer
-  was paused (Android `64b73d366`, `PlaybackSessionLifecycle.kt`, `tvPausedWhenReady`). Bale's
-  `PlaybackProgressReporter.RunAsync` only stores the 404, the Rust reader retries a media 404 against its outage
-  budget (`range_stream.rs` `retryable_status`), and the failure replan's 404 ends in "Playback failed".
+- ~~**Session renewal on 404 (server `60ee5122`, Android `64b73d366`):**~~ Done: shipped 2026-12-09
+  (`PlaybackSessionLoss`, `PlayerPage.SessionRenewal.cs`): the heartbeat, seeks, track and quality changes and
+  the failure replan all renew.
 
 - **Titles opened in their library (2026-12-03):** a detail read opened from a library page, a library row's Explore
   all (the section's own library) or a Home row whose section carries `library_id` sends that `library_id`, so the
@@ -404,17 +390,11 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   a confirmed dismissal and each return to the tab from playback or Detail (Android `8310b9425`). Bale's
   `CardMenu.ForCard` offers Play and Remove only on Home (`RustLandingPage.Menu.cs`).
 
-- **Detail Resume per edition (2026-12-18):** Resume and its progress fill apply only when the selected version is in
-  the saved point's edition (last played file's edition, else `last_edition_key`; no clue keeps it); another part of a
-  multi-part title never shares it; otherwise Play from 0 (Android `5ce69b33a`). Bale's `DetailFeed` uses
-  `PlayLabel.ResumePosition` from position and duration only.
+- ~~**Detail Resume per edition (Android `5ce69b33a`):**~~ Done 2026-12-21: `PlayLabel.StartOverrideFor` decides
+  for the label, the tint, Start Over and the start position.
 
-- **Server setup, Jellyfin compatibility address (2026-12-18):** a 404 problem+json `jellyfin_compat_endpoint` on
-  `/api/v2/system/info` (server `e95214f83`), else on a 404 an unauthenticated `/Branding/Configuration` whose login
-  disclaimer names Silo's Jellyfin-compatible support, shows "This address is for Jellyfin-compatible apps. Use your
-  main Silo server address instead." and never Update required; transient or 401/403 branding reads are inconclusive
-  (Android `765358ac2`, Apple `904d45cd`, Roku `6d469df`). Bale's `ServerSetupProbe.ClassifyContract` reads every
-  plain 404 as `UpdateRequired`.
+- ~~**Server setup, Jellyfin compatibility address (server `e95214f83`, Android `765358ac2`):**~~ Done
+  2026-12-21: `ServerContractOutcome.JellyfinCompatEndpoint`.
 
 - **Next episode Off (2026-12-18):** Android TV now offers it (`e18c119fa`: Auto-play / Ask / Off, Off only when the
   server knows `playback.next_up_enabled`; with Off an episode plays to the end and the player closes, shuffle still
@@ -438,17 +418,10 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `ProfileForm` / `ProfileAccessLimits` cover rating, libraries and PIN, `WithChild(false)` discards the limits, and
   `ProfileEditorPage` only shows the error after a lost answer.
 
-- **Commentary subtitles rank last in Auto (2026-12-20):** Auto never starts on a commentary track while the wanted
-  language has another one. A commentary is a title or label with a word starting with "comment" (`(^|[^a-z0-9])comment[a-z]`,
-  so a bare "comment" in a French file name doesn't count); it ranks behind burn-in, forced, SDH and source, and still wins
-  as the language's only track. With a remembered series choice, its role (commentary or not) ranks ahead of its other
-  traits (Android `478a6b98a`, Apple `5856f438`). Bale's `best` in `formatting/auto_subtitle.rs` has no commentary rule,
-  so a plain-looking commentary beats an SDH track; only `PlaybackAudioSelection` (audio) knows commentaries.
+- ~~**Commentary subtitles rank last in Auto (Android `478a6b98a`, Apple `5856f438`):**~~ Done 2026-12-21:
+  commentary ranks last in `best`, and the remembered role ranks first.
 
-- **Up Next labels (2026-12-21):** the primary button reads "Play Next Up", not "Play Now" (it names neither an episode
-  nor a film, since a shuffle can pick either), now on Android TV too (`f91885807`; tvOS `4d661fe1`, Roku `c4f2ddb`), so
-  the held rename's condition is met. "Exit Playback" is the button that leaves the player; Bale's Up Next card has only
-  Play Now and Hide (`PlayerPage.RustOverlay.cs`), so it needs that label only if the card gains such a button.
+- ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
 
 ## Reviews
 
