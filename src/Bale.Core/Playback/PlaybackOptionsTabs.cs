@@ -81,21 +81,4 @@ public static class PlaybackOptionsTabs
         var next = index + (forward ? 1 : -1);
         return index >= 0 && next >= 0 && next < visible.Count ? visible[next] : null;
     }
-
-    /// <summary>
-    /// Up/Down from a pane row (<paramref name="row"/> 0..count-1): the next row, the tab bar (-1) Up from the
-    /// first row, or null to stay put Down from the last. Panes are one column, so Left/Right never leave a row
-    /// (owner rule: vertical moves never turn sideways).
-    /// </summary>
-    public static int? MoveFromRow(int row, int count, bool down, IReadOnlyList<bool>? enabled = null)
-    {
-        if (row < 0 || row >= count) return null;
-        // Disabled rows are out of the D-pad's path: step over them, Up past the first enabled row to the tab bar.
-        for (var next = down ? row + 1 : row - 1; next >= 0 && next < count; next += down ? 1 : -1)
-        {
-            if (Enabled(enabled, next)) return next;
-        }
-
-        return down ? null : -1;
-    }
 }

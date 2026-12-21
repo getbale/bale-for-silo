@@ -202,6 +202,30 @@ pub fn format_fixed(value: f64, decimals: usize) -> String {
     text
 }
 
+/// `Math.Round(value, decimals, MidpointRounding.AwayFromZero)` for one or more decimals. .NET 11 rounds the double's
+/// exact value (1.0005 is just below the half, so it gives 1), not `value * 1000`. Checked against .NET by
+/// RustPortPlaybackStatsDifferentialTests.
+pub fn round_half_away(value: f64, decimals: usize) -> f64 {
+    if !value.is_finite() {
+        return value;
+    }
+    let magnitude = value.abs();
+    // Rust formats the exact value too, but an exact half goes to the even digit. A double is one only when it ends
+    // with a 5 one decimal further on: then it is a multiple of 2^-(decimals + 1).
+    let longer = format!("{:.*}", decimals + 1, magnitude);
+    let ends_there = (magnitude * f64::from(1u32 << (decimals + 1))).fract() == 0.0;
+    let text = if ends_there && longer.ends_with('5') {
+        let digits = longer[..longer.len() - 1].replace('.', "");
+        let up = digits.parse::<u128>().unwrap_or(0) + 1;
+        let up = format!("{up:0width$}", width = decimals + 1);
+        let (whole, fraction) = up.split_at(up.len() - decimals);
+        format!("{whole}.{fraction}")
+    } else {
+        format!("{magnitude:.decimals$}")
+    };
+    text.parse().unwrap_or(magnitude).copysign(value)
+}
+
 /// [`double`] for a nullable double.
 pub fn optional_double<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -401,6 +425,22 @@ mod tests {
         assert_eq!(ordinal_ignore_case_cmp(Some("\u{ffff}"), Some("😀")), Less);
         assert_eq!(ordinal_ignore_case_cmp(Some("𐐨b"), Some("𐐀B")), Equal);
         assert_eq!(ordinal_ignore_case_cmp(None, Some("")), Less);
+    }
+
+    #[test]
+    fn rounding_reads_the_exact_value() {
+        assert_eq!(round_half_away(1.0005, 3), 1.0);
+        assert_eq!(round_half_away(0.0625, 3), 0.063);
+        assert_eq!(round_half_away(-2.25, 1), -2.3);
+        assert_eq!(round_half_away(0.95, 1), 0.9);
+        assert_eq!(round_half_away(9.75, 1), 9.8);
+        assert_eq!(
+            round_half_away(4_504_522_001_140.062_5, 3),
+            4_504_522_001_140.063
+        );
+        assert_eq!(round_half_away(1e300, 3), 1e300);
+        assert!(round_half_away(f64::NAN, 1).is_nan());
+        assert!(round_half_away(-0.04, 1).is_sign_negative());
     }
 
     // The whole range is compared with .NET by RustPortProfilesDifferentialTests.
