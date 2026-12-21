@@ -546,7 +546,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false,
             LayoutV2.Tokens.Poster.Width, raster);
         var (hero, playEpisode) = Top(rust, detail);
-        _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null, playEpisode);
+        var playable = PlaybackDetail;
+        _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null, playEpisode, playable, _selections.For(playable));
         IReadOnlyList<RustGridBadge> CardBadges(MediaCard card) =>
             card.IsCollection ? Array.Empty<RustGridBadge>() : Badges(card, prefs, metrics);
         var sections = new List<(string Kind, RustDetailSection Section)>();
@@ -661,7 +662,8 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
     {
         if (_detail is not { } detail) return;
         var (hero, playEpisode) = Top(rust, detail);
-        _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null, playEpisode);
+        var playable = PlaybackDetail;
+        _actions = RustDetailItems.Actions(detail, HeroTrailer(detail) is not null, playEpisode, playable, _selections.For(playable));
         var prefs = MenuCardOverlays.Current;
         rust.SetDetailTop(RustDetailItems.Json(hero, _actions, Array.Empty<RustDetailSection>(), null,
             prefs?.Preset ?? CardOverlayPreset.Classic, url => RustUi.PictureKey(_pictures, url)));
@@ -810,7 +812,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             var playable = PlaybackDetail is { } current && current.ContentId == target ? current : await client.Detail.GetAsync(target);
             if (_rust is null || playable.PlaysEpisodes) return;
             // An explicit debug start= is a source-time command, like seek, with no resume rewind.
-            var request = new PlayerRequest(playable, LaunchSelection(playable), start);
+            var request = DetailPlayerRequest(playable, start);
             if (exactStart) request = request with { SuppressResumeRewind = true };
             Frame.Navigate(typeof(PlayerPage), request);
         }
@@ -919,6 +921,12 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         }
     }
 
+    private PlayerRequest DetailPlayerRequest(ItemDetail playable, double? start = null)
+    {
+        var selection = LaunchSelection(playable);
+        return new PlayerRequest(playable, selection, start ?? PlayLabel.StartOverrideFor(playable, selection));
+    }
+
     /// <summary>DetailPage.PlayEpisodeAsync: an episode card plays that episode, from its resume point.</summary>
     private async Task PlayEpisodeAsync(SiloClient client, string id)
     {
@@ -928,7 +936,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         {
             var playable = PlaybackDetail is { } current && current.ContentId == id ? current : await client.Detail.GetAsync(id);
             if (_rust is null) return;
-            Frame.Navigate(typeof(PlayerPage), new PlayerRequest(playable, LaunchSelection(playable), null));
+            Frame.Navigate(typeof(PlayerPage), DetailPlayerRequest(playable));
         }
         catch (Exception ex)
         {

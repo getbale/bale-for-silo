@@ -333,9 +333,11 @@ public static class DetailTitle
 public static class PlayLabel
 {
     /// <summary>"Play S01E02" / "Resume S01E02" for a series' active episode, else "Play" or "Resume 12:34".</summary>
-    public static string For(ItemDetail detail, EpisodeCard? episode)
+    public static string For(ItemDetail detail, EpisodeCard? episode, ItemDetail? episodeDetail = null,
+        PlaybackSelection? selection = null) => ForResume(detail, episode, ResumeFor(detail, episode, episodeDetail, selection));
+
+    internal static string ForResume(ItemDetail detail, EpisodeCard? episode, double? resume)
     {
-        var resume = ResumeFor(detail, episode);
         if (detail.PlaysEpisodes && episode is not null)
         {
             var code = EpisodeCode.Format(detail.IsSeries ? episode.SeasonNumber : null, episode.EpisodeNumber, episode.EpisodeNumberEnd);
@@ -346,8 +348,35 @@ public static class PlayLabel
     }
 
     /// <summary>Container progress must never leak into an episode's Play or Start Over (TvItemDetailScreen.HeroActionRow).</summary>
-    public static double? ResumeFor(ItemDetail detail, EpisodeCard? episode) =>
-        detail.PlaysEpisodes ? episode?.ResumeSeconds : detail.ResumeSeconds;
+    public static double? ResumeFor(ItemDetail detail, EpisodeCard? episode, ItemDetail? episodeDetail = null,
+        PlaybackSelection? selection = null)
+    {
+        var playable = detail.PlaysEpisodes ? episodeDetail : detail;
+        // The episode card's own time: marking it watched clears the card, not the detail read earlier.
+        var resume = detail.PlaysEpisodes ? episode?.ResumeSeconds : detail.ResumeSeconds;
+        return resume is not null && playable is not null && StartOverrideFor(playable, selection) == 0 ? null : resume;
+    }
+
+    /// <summary>DetailResume.kt: another edition or presentation has a different playback clock.</summary>
+    public static double? StartOverrideFor(ItemDetail playable, PlaybackSelection? selection)
+    {
+        if (playable.LastFileId is null && playable.LastEditionKey is null) return null;
+        var shown = PlaybackFormatting.SelectDisplayVersion(playable, selection ?? PlaybackSelection.Auto);
+        if (shown is null) return null;
+        var last = playable.LastFileId is { } id ? playable.Versions.FirstOrDefault(file => file.FileId == id) : null;
+        if (last is not null && last.FileId != shown.FileId)
+        {
+            if ((last.PresentationPartIndex ?? 1) != (shown.PresentationPartIndex ?? 1)) return 0;
+            if ((IsMultipart(last) || IsMultipart(shown)) && last.PresentationGroupKey != shown.PresentationGroupKey) return 0;
+        }
+
+        if (last is null && playable.LastEditionKey is null) return null;
+        var savedKey = last is null ? playable.LastEditionKey : last.EditionKey;
+        // Same normalization as formatting::edition_key.
+        return (savedKey?.Trim() ?? "") == (shown.EditionKey?.Trim() ?? "") ? null : 0;
+
+        static bool IsMultipart(FileVersion file) => file.PresentationPartTotal > 1 || file.PresentationPartIndex > 1;
+    }
 
     /// <summary>Ignore the opening 30 seconds and final five, as TvItemDetailScreen.resumePositionSeconds does.</summary>
     internal static double? ResumePosition(double? position, double? duration) =>

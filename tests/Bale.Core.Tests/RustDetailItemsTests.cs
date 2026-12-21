@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Settings;
@@ -35,6 +36,59 @@ public class RustDetailItemsTests
         Assert.Equal(0.25, actions[0].Progress);
         Assert.Equal("Start Over", actions[1].Label);
         Assert.True(actions[3].On);
+    }
+
+    [Fact]
+    public void SavedPointFollowsTheEditionAcrossVersions()
+    {
+        var original = new FileVersion { FileId = "1" };
+        var alternate = new FileVersion { FileId = "2" };
+        var extended = new FileVersion { FileId = "3", EditionKey = "extended" };
+        FileVersion[] files = [original, alternate, extended];
+        var saved = Movie(resume: 600) with { Versions = files, LastFileId = "1", LastEditionKey = "extended" };
+
+        var actions = RustDetailItems.Actions(saved, false);
+        Assert.Equal("Play", actions[0].Label);
+        Assert.Null(actions[0].Detail);
+        Assert.Null(actions[0].Progress);
+        Assert.DoesNotContain(actions, action => action.Kind == "restart");
+        Assert.Equal(600, PlayLabel.ResumeFor(saved, null, selection: new PlaybackSelection(FileId: "2")));
+        Assert.Equal(0, PlayLabel.StartOverrideFor(saved, new PlaybackSelection(FileId: "3")));
+        Assert.Equal(600, PlayLabel.ResumeFor(saved with { LastFileId = "4" }, null));
+        Assert.Null(PlayLabel.ResumeFor(saved with { LastFileId = "4", LastEditionKey = "", Versions = [extended] }, null));
+    }
+
+    [Fact]
+    public void SavedPointFollowsTheSamePartAndPresentationAcrossEncodes()
+    {
+        static FileVersion Part(string id, long index, string group) => new()
+        {
+            FileId = id, PresentationPartIndex = index, PresentationGroupKey = group, PresentationPartTotal = 2,
+        };
+        var first = Part("1", 1, "cut");
+        var second = Part("2", 2, "cut");
+        var alternate = Part("3", 2, "cut");
+        var other = Part("4", 2, "other");
+        var saved = Movie(resume: 600) with { Versions = [first, second, alternate, other], LastFileId = "2" };
+        Assert.Null(PlayLabel.ResumeFor(saved, null, selection: new PlaybackSelection(FileId: "1")));
+        Assert.Null(PlayLabel.ResumeFor(saved, null, selection: new PlaybackSelection(FileId: "4")));
+        Assert.Equal(600, PlayLabel.ResumeFor(saved, null, selection: new PlaybackSelection(FileId: "3")));
+    }
+
+    [Fact]
+    public void SeriesPlayUsesTheEpisodesSelectedEditionAndHistory()
+    {
+        var series = Movie(resume: 900) with { Type = "series", LastEditionKey = "extended" };
+        var episode = new EpisodeCard("e", 2, 5, "T", null, null, null, null, null, false) { ResumeSeconds = 600 };
+        var episodeDetail = Movie(resume: 600) with
+        {
+            Type = "episode", ContentId = "e", LastFileId = "1",
+            Versions = [new() { FileId = "1" }, new() { FileId = "2", EditionKey = "extended" }],
+        };
+        Assert.Equal("Resume S02E05", RustDetailItems.Actions(series, false, episode, episodeDetail, new("1"))[0].Label);
+        Assert.Equal("Play S02E05", RustDetailItems.Actions(series, false, episode, episodeDetail, new("2"))[0].Label);
+        // Marked watched on the page: the detail read earlier still has the old position.
+        Assert.Equal("Play S02E05", RustDetailItems.Actions(series, false, episode.WithPlayed(true), episodeDetail, new("1"))[0].Label);
     }
 
     [Fact]

@@ -96,7 +96,8 @@ public static class RustDetailItems
     /// An item that can't play yet (<see cref="Playability"/>: audiobooks) shows the coming-soon pill instead of Play and
     /// Start Over, and no Trailer.
     /// </summary>
-    public static IReadOnlyList<RustDetailAction> Actions(ItemDetail detail, bool hasTrailer, EpisodeCard? episode = null)
+    public static IReadOnlyList<RustDetailAction> Actions(ItemDetail detail, bool hasTrailer, EpisodeCard? episode = null,
+        ItemDetail? episodeDetail = null, PlaybackSelection? selection = null)
     {
         if (!Playability.CanPlay(detail.Type))
         {
@@ -108,11 +109,11 @@ public static class RustDetailItems
                 new("more", "More"),
             ];
         }
-        var resume = PlayLabel.ResumeFor(detail, episode);
+        var resume = PlayLabel.ResumeFor(detail, episode, episodeDetail, selection);
         var presentation = LayoutV2Editorial.Resume(resume, detail.PlaysEpisodes ? episode?.DurationSeconds : detail.DurationSeconds);
         var actions = new List<RustDetailAction>
         {
-            new("play", detail.PlaysEpisodes ? PlayLabel.For(detail, episode) : resume is > 0 ? "Resume" : "Play",
+            new("play", detail.PlaysEpisodes ? PlayLabel.ForResume(detail, episode, resume) : resume is > 0 ? "Resume" : "Play",
                 presentation.Remaining, presentation.Remaining is null ? null : presentation.Fraction),
         };
         if (resume is > 0) actions.Add(new("restart", "Start Over"));

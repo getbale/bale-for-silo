@@ -609,8 +609,24 @@ impl DetailView {
         if self.state != State::Content {
             return Ok(());
         }
+        let focused_action = (self.model.zone() == Zone::Actions)
+            .then(|| {
+                self.page
+                    .actions
+                    .get(lead(&self.page.actions) + self.model.action())
+            })
+            .flatten()
+            .map(|action| action.kind);
         self.model.set_synopsis(!hero.synopsis.is_empty());
         self.model.set_actions(actions.len() - lead(&actions));
+        if let Some(kind) = focused_action
+            && let Some(index) = actions
+                .iter()
+                .skip(lead(&actions))
+                .position(|a| a.kind == kind)
+        {
+            self.model.focus_action(index);
+        }
         self.model.settle();
         let text_changed = hero != self.page.hero;
         self.page.hero = hero;
