@@ -289,19 +289,19 @@ impl ProgressiveStream {
                 if crate::media_fault::outage() {
                     return Err(StreamError::Network);
                 }
-                let mut request = crate::http::agent()
-                    .get(url)
-                    .config()
-                    .timeout_global(None)
-                    .timeout_per_read(Some(READ_STALL))
-                    .build();
-                for (name, value) in headers {
-                    request = request.header(name, value);
-                }
-                if let Some(attempt) = attempt {
-                    request = request.header("Retry-Attempt", attempt.to_string());
-                }
-                request.call().map_err(|_| StreamError::Network)
+                let agent = crate::http::agent();
+                crate::http_redirect::get(agent, url, headers, |request| {
+                    let request = request
+                        .config()
+                        .timeout_global(None)
+                        .timeout_per_read(Some(READ_STALL))
+                        .build();
+                    match attempt {
+                        Some(attempt) => request.header("Retry-Attempt", attempt.to_string()),
+                        None => request,
+                    }
+                })
+                .map_err(|_| StreamError::Network)
             },
             |delay| {
                 std::thread::sleep(delay);

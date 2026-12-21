@@ -59,9 +59,13 @@ internal sealed class SiloRequestHandler : DelegatingHandler
         // Buffer before sending so even a JSON POST's consumed stream can be retried faithfully.
         var body = sent is not null && _refreshRejected is not null && request.Content is not null
             ? await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false) : null;
+        // A followed redirect changes the request in place.
+        var (method, uri, content) = (request.Method, request.RequestUri!, request.Content);
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.Unauthorized || sent is null || _refreshRejected is null
-            || request.GetRequestOption<SingleAttemptRequestOption>() is not null)
+            || request.GetRequestOption<SingleAttemptRequestOption>() is not null
+            // Another host's 401, after a redirect that left the server, says nothing about this login.
+            || !SameServerRedirectHandler.IsSameServer(uri, request.RequestUri!))
         {
             return response;
         }
@@ -79,7 +83,7 @@ internal sealed class SiloRequestHandler : DelegatingHandler
         if (refreshed is null) return response;
         response.Dispose();
 
-        using var retry = new HttpRequestMessage(request.Method, request.RequestUri)
+        using var retry = new HttpRequestMessage(method, uri)
         {
             Version = request.Version,
             VersionPolicy = request.VersionPolicy,
@@ -94,7 +98,7 @@ internal sealed class SiloRequestHandler : DelegatingHandler
         if (body is not null)
         {
             retry.Content = new ByteArrayContent(body);
-            foreach (var header in request.Content!.Headers) retry.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            foreach (var header in content!.Headers) retry.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
 
         // Call the transport directly, not this handler again: a second 401 remains an API error,

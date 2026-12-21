@@ -203,7 +203,7 @@ pub fn parse(text: &str) -> Result<Playlist, PlaylistError> {
 }
 
 /// `scheme://authority` and path of an absolute http(s) URL without userinfo or fragment.
-fn split_url(url: &str) -> Option<(String, String, String, u16, &str)> {
+pub(crate) fn split_url(url: &str) -> Option<(String, String, String, u16, &str)> {
     let (scheme, rest) = url.split_once("://")?;
     let scheme = scheme.to_ascii_lowercase();
     let default_port = match scheme.as_str() {

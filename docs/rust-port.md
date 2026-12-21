@@ -228,6 +228,11 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    mid-stream 401, a second 401, a 401 at open, the timer hand-over and a stale callback; removing the
    retry, the stale check or the hand-over fails them.
 
+   Redirects (2026-12-21, `http_redirect.rs`; C# `SameServerRedirectHandler`): both transports follow them
+   themselves. One on the same scheme, host and port (or from a default-port http address to its https) keeps
+   the headers; any other host gets no login, profile or device header and no request body, and its 401 never
+   refreshes the login. Tests: `RedirectCredentialTests` and the module's own.
+
    Step 5, the forward-only stream (`progressive_stream.rs`, `abi_progressive.rs`): one response with
    no Range, only a 200 accepted (409 `RangeRefused` = 8, 401 refreshed and retried once at open). A
    pump thread reads 64 KiB chunks into a 256-chunk queue (16 MiB, as the C# channel); reads take the

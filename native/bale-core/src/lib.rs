@@ -65,6 +65,7 @@ pub mod home_sections;
 pub mod http;
 #[cfg(feature = "debug-probes")]
 pub mod http_probe;
+pub mod http_redirect;
 pub mod iec61937;
 pub mod language;
 pub mod layout_helpers;

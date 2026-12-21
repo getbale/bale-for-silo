@@ -324,21 +324,21 @@ fn send_get(
             if crate::media_fault::outage() {
                 return Err(StageError::new(StageStatus::Network));
             }
-            let mut request = crate::http::agent().get(url);
-            if let Some(limit) = deadline {
-                let remaining = limit.saturating_duration_since(Instant::now());
-                if remaining.is_zero() {
-                    return Err(StageError::new(StageStatus::Cancelled));
+            let agent = crate::http::agent();
+            crate::http_redirect::get(agent, url, headers, |mut request| {
+                if let Some(limit) = deadline {
+                    // At least 1 ms: 0 would mean no time at all, and the check above saw some left.
+                    let remaining = limit
+                        .saturating_duration_since(Instant::now())
+                        .max(Duration::from_millis(1));
+                    request = request.config().timeout_global(Some(remaining)).build();
                 }
-                request = request.config().timeout_global(Some(remaining)).build();
-            }
-            for (name, value) in headers {
-                request = request.header(name, value);
-            }
-            if let Some(attempt) = attempt {
-                request = request.header("Retry-Attempt", attempt.to_string());
-            }
-            request.call().map_err(|_| {
+                if let Some(attempt) = attempt {
+                    request = request.header("Retry-Attempt", attempt.to_string());
+                }
+                request
+            })
+            .map_err(|_| {
                 if cancel.is_some_and(SubtitleCancel::is_cancelled)
                     || deadline.is_some_and(|limit| Instant::now() >= limit)
                 {

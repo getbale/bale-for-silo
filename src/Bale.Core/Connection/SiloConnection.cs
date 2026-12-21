@@ -3,6 +3,7 @@ using Bale.Core.Api;
 using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Authentication;
 using Microsoft.Kiota.Http.HttpClientLibrary;
+using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
 
 namespace Bale.Core.Connection;
 
@@ -22,9 +23,12 @@ public sealed class SiloConnection : IDisposable
         Server = server;
         // The server compresses API responses (zstd, br, gzip); a bare handler sends no Accept-Encoding
         // and gets plain JSON. .NET can't decode zstd, so offer the rest.
-        var siloHandler = new SiloRequestHandler(identity, credentials, transport ?? NetworkTuning.CreateHandler(
-            DecompressionMethods.Brotli | DecompressionMethods.GZip | DecompressionMethods.Deflate), refreshRejected);
-        _http = KiotaClientFactory.Create(siloHandler);
+        var siloHandler = new SiloRequestHandler(identity, credentials, transport ?? new SameServerRedirectHandler(
+            NetworkTuning.CreateHandler(DecompressionMethods.Brotli | DecompressionMethods.GZip | DecompressionMethods.Deflate)),
+            refreshRejected);
+        // Redirects belong to the transport alone. Kiota's handler would repeat a redirected request, body included
+        // (a sign-in's password), at any host, and the Silo handler would add the login to it again.
+        _http = KiotaClientFactory.Create(siloHandler, [new RedirectHandlerOption { MaxRedirect = 0 }]);
         RequestAdapter = new HttpClientRequestAdapter(new AnonymousAuthenticationProvider(), httpClient: _http)
         {
             BaseUrl = ServerAddress.ToBaseUrl(server),

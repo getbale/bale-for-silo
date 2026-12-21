@@ -40,12 +40,8 @@ pub fn probe(args: &ProbeArgs) -> ProbeReport {
         .http_status_as_error(false)
         .build()
         .into();
-    let mut request = agent.get(&args.url);
-    for (name, value) in &args.headers {
-        request = request.header(name, value);
-    }
     let started = Instant::now();
-    let response = match request.call() {
+    let response = match crate::http_redirect::get(&agent, &args.url, &args.headers, |r| r) {
         Ok(response) => response,
         Err(error) => {
             report.error = Some(category(&error));
@@ -145,19 +141,15 @@ pub fn fetch_pattern(args: &FetchArgs) -> FetchReport {
 
     let agent = crate::http::agent();
     let request_for = |first: u64, last: u64| {
-        let mut request = agent
-            .get(&args.url)
-            .header("Range", format!("bytes={first}-{last}"));
-        for (name, value) in &args.headers {
-            request = request.header(name, value);
-        }
-        request
+        crate::http_redirect::get(agent, &args.url, &args.headers, |request| {
+            request.header("Range", format!("bytes={first}-{last}"))
+        })
     };
     // Untimed warm-up: open one connection per worker at once, so the timed blocks start warm.
     std::thread::scope(|scope| {
         for _ in 0..args.concurrency.max(1) {
             scope.spawn(|| {
-                if let Ok(response) = request_for(args.start, args.start).call() {
+                if let Ok(response) = request_for(args.start, args.start) {
                     let _ = std::io::copy(
                         &mut response.into_body().into_reader(),
                         &mut std::io::sink(),
@@ -180,9 +172,8 @@ pub fn fetch_pattern(args: &FetchArgs) -> FetchReport {
                     }
                     let first = args.start + index as u64 * args.block_size;
                     let last = first + args.block_size - 1;
-                    let request = request_for(first, last);
                     let clock = Instant::now();
-                    let outcome = match request.call() {
+                    let outcome = match request_for(first, last) {
                         Err(error) => Err(category(&error)),
                         Ok(response) if response.status().as_u16() != 206 => Err("status"),
                         Ok(response) => {

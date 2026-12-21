@@ -7,11 +7,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-/// One request: its target (path and query) and Range header.
+/// One request: its target (path and query), Range header and every header.
 #[derive(Debug, Clone)]
 pub struct Request {
     pub target: String,
     pub range: Option<String>,
+    pub headers: Vec<(String, String)>,
 }
 
 #[allow(dead_code)] // The HLS tests read the path.
@@ -154,6 +155,7 @@ fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>
         }
         let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
         let mut range = None;
+        let mut headers = Vec::new();
         loop {
             let mut header = String::new();
             if reader.read_line(&mut header).unwrap_or(0) == 0 {
@@ -163,13 +165,18 @@ fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>
             if header.is_empty() {
                 break;
             }
-            if let Some((name, value)) = header.split_once(':')
-                && name.trim().eq_ignore_ascii_case("range")
-            {
-                range = Some(value.trim().to_owned());
+            if let Some((name, value)) = header.split_once(':') {
+                if name.trim().eq_ignore_ascii_case("range") {
+                    range = Some(value.trim().to_owned());
+                }
+                headers.push((name.trim().to_owned(), value.trim().to_owned()));
             }
         }
-        let request = Request { target, range };
+        let request = Request {
+            target,
+            range,
+            headers,
+        };
         requests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
