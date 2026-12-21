@@ -1719,7 +1719,7 @@ show it:
   reanchor), from `PlaybackPlanLog.Describe` in Core:
   `player: plan delivery=original_http reason=quality_device_limit requested=<id> effective=<id>
   quality=1080p warnings=<code>,<code> transformations=<name>,<name>`.
-  Empty fields are left out. Every value is a protocol id held to `PlaybackStats.MetadataId`
+  Empty fields are left out. Every value is a protocol id held to Rust's `playback_stats::metadata_id`
   (ASCII letters, digits and `_-.+ `, at most 160 characters); anything else is written as `?`.
   Warnings give their code, never the message; transformations their name. A list shows eight
   entries, then `+N`. The stream URL, grants, headers and source details are never written.
