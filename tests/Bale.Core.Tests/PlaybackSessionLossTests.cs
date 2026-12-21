@@ -57,9 +57,6 @@ public class PlaybackSessionLossTests
         Assert.Equal(PlaybackSessionLossAction.None,
             PlaybackSessionLoss.Decide(PlaybackSessionLossSource.Media, Problem(410, "playback_session_ended")));
         Assert.Equal(PlaybackSessionLossAction.None, PlaybackSessionLoss.Decide(PlaybackSessionLossSource.Media, Problem(503, null)));
-        Assert.Equal(PlaybackSessionLossAction.Confirm, PlaybackSessionLoss.DecideMedia(404));
-        Assert.Equal(PlaybackSessionLossAction.Confirm, PlaybackSessionLoss.DecideMedia(410));
-        Assert.Equal(PlaybackSessionLossAction.None, PlaybackSessionLoss.DecideMedia(403));
     }
 
     [Fact]

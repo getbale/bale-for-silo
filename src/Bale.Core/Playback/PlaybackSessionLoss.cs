@@ -68,13 +68,6 @@ public static class PlaybackSessionLoss
     }
 
     /// <summary>
-    /// The decision for a media request's HTTP status: a 404/410 may come from a proxy or an <c>st</c>-only request, so it
-    /// only asks for confirmation (a progress post or replan); it never renews on its own.
-    /// </summary>
-    public static PlaybackSessionLossAction DecideMedia(int status) =>
-        status is 404 or 410 ? PlaybackSessionLossAction.Confirm : PlaybackSessionLossAction.None;
-
-    /// <summary>
     /// The renewal's choices: the same edition, the file that was playing and the tracks its plan played (an in-player
     /// pick included). A plan without a subtitle means Off.
     /// </summary>

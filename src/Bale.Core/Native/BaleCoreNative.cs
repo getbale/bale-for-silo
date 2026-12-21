@@ -194,6 +194,7 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(Detail.PlaybackSelectorStates))]
 [JsonSerializable(typeof(SelectorMenuDto))]
 [JsonSerializable(typeof(PlaybackSummaryDto))]
+[JsonSerializable(typeof(FittedNameDto))]
 internal sealed partial class BaleCoreJson : JsonSerializerContext;
 
 internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] FfmpegVideoCodecs, string[] PackagedVideoCodecs,
@@ -214,5 +215,7 @@ internal sealed record HardwareClaims(string[] VideoCodecs, Playback.VideoDecode
 internal sealed record AudioSelectionFailed(bool DecoderUnsupported);
 
 internal sealed record AudioSelectionOutcome(int? Index = null, AudioSelectionFailed? Failed = null);
+
+internal sealed record FittedNameDto(int Index, int Start, int Length);
 
 internal sealed record DisplayHdr(Playback.HdrCapabilities Hdr, string Evidence);
