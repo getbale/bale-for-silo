@@ -16,9 +16,9 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `192eccc840f4` | 2026-12-20 |
-| silo-apple | `5856f438efb9` | 2026-12-20 |
-| silo-server | `44462fbe4cdb` | 2026-12-20 |
+| silo-android | `f91885807205` | 2026-12-21 |
+| silo-apple | `6f32b3edcef6` | 2026-12-21 |
+| silo-server | `117e792bf878` | 2026-12-21 |
 | silo-roku | `c18b4ead7187` | 2026-12-19 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -445,7 +445,48 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   traits (Android `478a6b98a`, Apple `5856f438`). Bale's `best` in `formatting/auto_subtitle.rs` has no commentary rule,
   so a plain-looking commentary beats an SDH track; only `PlaybackAudioSelection` (audio) knows commentaries.
 
+- **Up Next labels (2026-12-21):** the primary button reads "Play Next Up", not "Play Now" (it names neither an episode
+  nor a film, since a shuffle can pick either), now on Android TV too (`f91885807`; tvOS `4d661fe1`, Roku `c4f2ddb`), so
+  the held rename's condition is met. "Exit Playback" is the button that leaves the player; Bale's Up Next card has only
+  Play Now and Hide (`PlayerPage.RustOverlay.cs`), so it needs that label only if the card gains such a button.
+
 ## Reviews
+
+### 2026-12-21
+
+One act item: Android TV's Up Next now says "Play Next Up" as tvOS and Roku do, which was the condition for Bale's
+rename. Android TV also has tvOS's missing and upcoming seasons in the season picker, but the server route both read is
+still not on server main, so that stays held. tvOS stops an audiobook when Back leaves its player. The server's commits
+are its own work; the contract change is admin-only.
+
+#### silo-android (`192eccc840f4..f91885807205`, 3 commits, 1 act, 1 later, 1 none)
+
+- `f91885807` act: Up Next's primary button reads "Play Next Up" and the button that leaves the player "Exit Playback"
+  (was Back), matching Apple. Bale's card still says "Play Now". See Open items. The pills growing to fit a longer label
+  is look; Bale already measures its label.
+- `aa5ed6d4f` later (held): missing and upcoming seasons in the phone and TV season picker, as tvOS's `bfa6f760`. Rules
+  Android spells out: the season count ignores them; a season in an unknown state is left out; whether the page has
+  something to play is decided from the library's seasons alone, and nothing is listed until those are read; a picked
+  one never reads the episode endpoint, and the hero keeps Watchlist and More without Play, Start Over or the
+  selectors; the rail has one marker per run of skipped missing seasons, split where the picker splits; the list is
+  read once per page. `GET /api/v2/catalog/items/{series}/unavailable-seasons` isn't on server main (`117e792bf`).
+- None for Bale: separate track menus and touch lock on phones and tablets (`97fd4c6df`; its shared subtitle size change
+  is phone only).
+
+#### silo-apple (`5856f438efb9..6f32b3edcef6`, 3 commits, 1 later, 1 consider, 1 none)
+
+- `6f32b3ed` later (held): Back on the tvOS audiobook player stops the book instead of leaving it playing with nothing on
+  screen to show or stop it (tvOS has no mini player); a Siri search stops it too. The book page re-reads once the final
+  position is saved, and a new start waits for a close that is still saving. Bale has no audiobook player yet.
+- `48267f7f` consider: loading placeholders in audiobook libraries are square, at the real covers' size.
+- None for Bale: the same track menus and touch lock on iPhone and iPad (`5e46a895`).
+
+#### silo-server (`44462fbe4cdb..117e792bf878`, 5 commits, 0 act, 5 none)
+
+- None for Bale: same-day episodes matched by default order (`025939d14`), library removals reported when emptying trash
+  fails (`86b207032`), Jellyfin clients' buffered playback across server handoffs (`f597b010c`), rating limits and title
+  allowances saved together (`e4f4695a5`; server-side locking, no API change), playback problems in Insights
+  (`117e792bf`; the contract changes only under `/api/v2/admin/insights`).
 
 ### 2026-12-20
 
