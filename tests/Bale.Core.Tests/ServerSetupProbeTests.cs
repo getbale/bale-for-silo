@@ -90,15 +90,63 @@ public class ServerSetupProbeTests
         Assert.Null(await probe.VersionAsync(new Uri("https://example.com")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompatibilityProblemStopsAtInfoOrSetup(bool atSetup)
+    {
+        const string problem = """{"type":"https://siloserver.org/docs/api/v2/problems/jellyfin_compat_endpoint"}""";
+        var handler = new StubHandler();
+        if (atSetup) handler.Enqueue(Info);
+        handler.Enqueue(HttpStatusCode.NotFound, problem);
+        using var probe = new ServerSetupProbe(handler);
+        var result = await probe.ProbeAsync([new Uri("https://example.com")]);
+        Assert.Equal("This address is for Jellyfin-compatible apps. Use your main Silo server address instead.", result.Error);
+        Assert.Equal(atSetup ? 2 : 1, handler.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("404 page not found")]
+    [InlineData("<html>404</html>")]
+    public async Task SiloBrandingAfterInfo404StopsWithoutSetup(string info)
+    {
+        var handler = new StubHandler().Enqueue(HttpStatusCode.NotFound, info)
+            .Enqueue("""{"LoginDisclaimer":"Silo provides Jellyfin-compatible app support for this server."}""")
+            .Enqueue(HttpStatusCode.NotFound, "{}")
+            .Enqueue(HttpStatusCode.NotFound, "{}");
+        using var probe = new ServerSetupProbe(handler);
+        var result = await probe.ProbeAsync(ServerSetupAddress.Candidates("example.com/prefix"));
+        Assert.Equal("This address is for Jellyfin-compatible apps. Use your main Silo server address instead.", result.Error);
+        Assert.Null(result.Server);
+        Assert.Equal(2, handler.Requests.Count);
+        var branding = handler.Requests[1];
+        Assert.Equal("/prefix/Branding/Configuration", branding.RequestUri!.AbsolutePath);
+        Assert.Null(branding.Headers.Authorization);
+        Assert.False(branding.Headers.Contains("X-Silo-Device-Id"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, ServerContractOutcome.Authentication)]
+    [InlineData(HttpStatusCode.RequestTimeout, ServerContractOutcome.Timeout)]
+    [InlineData(HttpStatusCode.TooManyRequests, ServerContractOutcome.RateLimited)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, ServerContractOutcome.ServerError)]
+    public async Task InconclusiveBrandingSuppliesItsOwnFailure(HttpStatusCode status, ServerContractOutcome outcome)
+    {
+        using var probe = new ServerSetupProbe(new StubHandler().Enqueue(HttpStatusCode.NotFound, "404 page not found")
+            .Enqueue(status, "{}"));
+        Assert.Equal(outcome, await probe.ContractAsync(new Uri("https://example.com")));
+    }
+
     [Fact]
     public async Task UpdateVerdictStopsBeforeSetupAndDoesNotTryAnotherScheme()
     {
-        var handler = new StubHandler().Enqueue(HttpStatusCode.NotFound, "404 page not found\n");
+        var handler = new StubHandler().Enqueue(HttpStatusCode.NotFound, "404 page not found\n")
+            .Enqueue(HttpStatusCode.NotFound, "{}");
         using var probe = new ServerSetupProbe(handler);
         var result = await probe.ProbeAsync(ServerSetupAddress.Candidates("example.com"));
         Assert.Equal(ServerSetupProbe.UpdateRequired, result.Error);
         Assert.Null(result.Server);
-        Assert.Single(handler.Requests);
+        Assert.Equal(2, handler.Requests.Count);
     }
 
     [Fact]
