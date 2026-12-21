@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 pub struct PlaybackPlan {
     pub delivery: Option<String>,
     pub decision_reason: Option<String>,
+    pub requested_media_file_id: Option<String>,
     pub effective_media_file_id: Option<String>,
     pub source: Option<PlaybackSource>,
     pub effective_recipe: Option<EffectiveRecipe>,
@@ -59,6 +60,7 @@ pub struct PlaybackSource {
     pub container: Option<String>,
     pub video_codec: Option<String>,
     pub audio_codec: Option<String>,
+    pub audio_channels: Option<i64>,
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub bit_depth: Option<i64>,
@@ -75,9 +77,11 @@ pub struct PlaybackSource {
 pub struct EffectiveRecipe {
     pub video_codec: Option<String>,
     pub audio_codec: Option<String>,
+    pub audio_channels: Option<i64>,
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub dynamic_range: Option<String>,
+    pub bitrate_kbps: Option<i64>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]

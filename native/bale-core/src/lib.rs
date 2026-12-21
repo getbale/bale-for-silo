@@ -76,6 +76,7 @@ pub mod playback_closed_captions;
 pub mod playback_input;
 mod playback_progress;
 mod playback_seek;
+pub mod playback_stats;
 pub mod playback_up_next;
 pub mod profile_form;
 pub mod progressive_stream;
