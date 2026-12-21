@@ -371,8 +371,9 @@ enum AutoMode<'a> {
 ///   of `last_file_id`), else the first edition in server order.
 /// - History picks only the edition, except a later part of a multi-part item while it is
 ///   `in_progress`, so Resume continues that part.
-/// - Auto inside the edition keeps the server's order among first parts. Plain Auto with a display match applies Bale's display
-///   resolution matching; a quality cap or Original uses the official rule.
+/// - Auto inside the edition keeps the server's order among first parts. Plain Auto with a display
+///   match applies Bale's display resolution matching; a quality cap or Original uses the official
+///   rule.
 ///
 /// Returns the chosen index into `versions`.
 pub fn select_version(args: &SelectArgs) -> Option<usize> {
