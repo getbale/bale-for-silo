@@ -767,6 +767,9 @@ the video, so the same address race, certificate check and connections.
 - Host names with letters outside ASCII go to native code in their punycode form (`NativeAddress`).
 - Pictures (`pictures.rs`, `BaleCorePictures`): one download per picture however many cards ask for it, at most 16 per
   server, dropped connections and 429/503 retried, a disk cache of at most 512 MB in the app's `art` folder.
+- Home's live events socket (`events_socket.rs`, `RustHomeEventsConnection`) uses tungstenite with the shared Rust
+  address race and TLS certificate checks. Each socket dials directly through the connector, keeps the ticket in the
+  offered subprotocols, and delivers events through the existing Home subscription interface.
 
 Measured against .NET 11 on a simulated 130 ms line (medians): the first call 458 and 463 ms, twelve at once 404 and
 786 ms, twelve more 146 and 328 ms; the same order with 1 % of the packets lost.

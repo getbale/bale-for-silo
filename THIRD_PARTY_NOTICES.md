@@ -205,8 +205,14 @@ crates (exact versions in `native/bale-core/Cargo.lock`):
   - `subtle` (Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence; Copyright (c) 2016-2024 Isis Agora
     Lovecruft): BSD-3-Clause.
   - `webpki-roots` (Mozilla's root certificate list as data): Community Data License Agreement - Permissive 2.0.
+- The Home events WebSocket uses `tungstenite` (Copyright (c) 2017 Alexey Galakhov and Copyright (c) 2016 Jason
+  Housley), `data-encoding` (Copyright (c) 2015-2020 Julien Cretin and Copyright (c) 2017-2020 Google Inc.),
+  `rand` and `rand_core` (The Rand Project Developers and The Rust Project Developers), and `thiserror`
+  (David Tolnay). Its handshake also adds `sha1`, `chacha20`, `const-oid` and `hybrid-array`
+  (The RustCrypto Project Developers), and newer versions of `block-buffer`, `cpufeatures`, `crypto-common`,
+  `digest`, and `getrandom`. These crates are MIT or offer MIT as a license choice and are used here under MIT.
 
-Build-time-only proc-macro crates (`serde_derive`, `syn`, `quote`, `proc-macro2`, `unicode-ident`)
+Build-time-only proc-macro crates (`serde_derive`, `thiserror-impl`, `syn`, `quote`, `proc-macro2`, `unicode-ident`)
 generate code but are not shipped. The MIT terms, for the MIT-licensed crates above:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
