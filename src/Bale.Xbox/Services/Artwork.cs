@@ -123,8 +123,12 @@ internal static class Artwork
             _resident = true;
 #if DEBUG_SERVER
             DebugUiMemory.State.Count(DebugUiCounter.BitmapFill);
+            var started = DebugHomeReturnTiming.Shared.Now();
 #endif
             image.UriSource = uri;
+#if DEBUG_SERVER
+            DebugHomeReturnTiming.Shared.RecordDecode(started);
+#endif
             return new(Images: 1);
         }
     }
