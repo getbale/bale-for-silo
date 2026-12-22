@@ -237,10 +237,11 @@ Earlier zero-copy/staging measurements below are history, not the default dav1d 
 `Audio.SystemDecoderAAC` and `Audio.SystemDecoderMP3` are enabled. Upstream FFmpegInteropX
 **2.1.0 and master only have `SystemDecoderAAC` / `SystemDecoderMP3`**; there are no system
 AC3/EAC3/PCM or encoded-passthrough switches. Wrapper patch 0021 (`2.1.0-bale.21`) adds
-`bale_system_decoder_dolby`, which Bale sets on every FFmpeg mount: AC3/E-AC3 packets reach the
-system Dolby decoder undecoded (like AAC), so E-AC3 JOC (Atmos) is no longer decoded to PCM by
-FFmpeg. Atmos output itself is unverified (the developer has no Atmos receiver). TrueHD Atmos
-still decodes in FFmpeg and loses its objects.
+`bale_system_decoder_dolby`, which Bale sets on every FFmpeg mount. Bale follows the
+[Dolby routing policy](playback/audio-switch.md#dolby-without-atmos-is-decoded-by-ffmpeg-2026-12-21):
+Windows handles Dolby for Atmos files and for passthrough or unknown endpoints. FFmpeg handles
+AC-3/E-AC-3 in other files. Atmos output itself is unverified. TrueHD uses its separate decoder
+and loses its objects.
 
 **Direct MKV/WebM always uses the FFmpeg demuxer** with system video and audio decoders. Windows'
 MKV source over-read the 1080p H.264 Shrek MKV (~385 MB burst at start, then ~2.2x the bitrate)

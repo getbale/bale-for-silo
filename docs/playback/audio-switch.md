@@ -48,17 +48,36 @@ Media Foundation reports canplay about 1,077 ms after the open for any track dec
 AAC or decoded audio: for E-AC-3 its audio renderer first tries a spatial-object format, even when the console has no
 spatial format active. The open therefore sets `bale_dolby_uniform_type=3` (wrapper bale.141): the largest Dolby
 channel count as with 2, but AC-3 for every Dolby track when the file has no E-AC-3 one. Files with an E-AC-3 track
-still wait.
+still waited with the system decoder.
 
 Tried and dropped: an optional pass-through audio effect that refuses the spatial-object type (InsertAudioEffect). It
 cut the wait to 65 ms for E-AC-3 too, but any inserted effect, the debug tap included, made network films stall
 0.1-1.2 s in the first seconds (main: 0-27 ms). A larger prefetch, a MediaStreamSource BufferTime and splitting the
 decoder's 192 ms blocks did not help.
 
+### Dolby without Atmos is decoded by FFmpeg (2026-12-21)
+
+Media Foundation's E-AC-3 renderer tries a spatial-object output type first, adding about a second to the open.
+When the default render endpoint reports that it accepts neither AC-3 nor E-AC-3 as an IEC 61937 bitstream,
+Bale sets `bale_system_decoder_dolby=2`. The wrapper uses Windows for all Dolby tracks in a file with at least
+one E-AC-3 JOC (Atmos) track and FFmpeg for Dolby in other files. The decision applies to the whole file so
+switches between Atmos and plain Dolby tracks can still feed the playing stream.
+
+An endpoint that accepts either Dolby bitstream keeps Windows for all Dolby tracks, preserving receiver
+passthrough. An unknown endpoint answer also keeps Windows. The endpoint probe starts at launch and refreshes
+on each open in the background. The open uses the last answer available when it starts.
+
+`bale_dolby_level_match=1` matches the Windows decoder's loudness when FFmpeg decodes Dolby.
+For streams with a `compr` word, `target_level=-20` and `heavy_compr=1` matched Windows within 0.2 dB
+across three films. For streams without it, `target_level=-31` matched within 0.1 dB at dialnorm values of
+-31, -27, -20 and -12. Without matching, films would play 7–11 dB quieter.
+
 ### Picks into Dolby reopen at the position (2026-12-10)
 
-An unfed pick into AC-3/E-AC-3 on the system Dolby decoder (`bale_system_decoder_dolby=1`, release) no longer does the
-MF switch: the system Dolby decoder's output-format change made Media Foundation pause and restart the source at the
+An unfed pick into AC-3/E-AC-3 on the system Dolby decoder reopens instead of switching streams in
+Media Foundation. The rule applies whenever Windows is selected for all Dolby. With the per-file policy, Bale
+uses the presence of an E-AC-3 track on the mount as a conservative check for possible Atmos. The reopen
+avoids a loop: the system Dolby decoder's output-format change made Media Foundation pause and restart the source at the
 same position endlessly (stuck buffering; 40 restarts in 12 s on the console; with `ffmpeg-tune dolbysys=off` the same
 switch was clean). The player instead remounts the same plan locally (no server replan) at the current position, opening
 on the picked track, paused or playing as before, which keeps Dolby passthrough (Atmos). The pick is saved and reported
