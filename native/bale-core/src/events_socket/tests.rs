@@ -1,3 +1,5 @@
+#![allow(clippy::result_large_err)] // The tungstenite server callback requires this response type.
+
 use super::*;
 use std::net::{TcpListener, TcpStream};
 use std::thread::{self, JoinHandle};
