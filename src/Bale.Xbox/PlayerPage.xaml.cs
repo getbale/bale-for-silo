@@ -421,6 +421,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             if (!_active || _leaving || _suspended || now - _lastSample < 1000
                 || _attempt is not { Attached: true, Media: { Opened: true, FailureQueued: false } } attempt) return;
             _lastSample = now;
+            attempt.Media.VideoOutputGuard?.FlushLog();
 #if DEBUG_SERVER
             RefreshStats(attempt);
             // Range stats are a development diagnostic: counts only, never URLs.

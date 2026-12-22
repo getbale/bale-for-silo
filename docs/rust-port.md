@@ -65,7 +65,9 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
 2. **Decoder and route policy** (done, 8c9c4e2, verified on the console in 0.1.525): `SoftwareDecodePolicy`,
    `HardwareDecodeLimits`, `PlaybackRoutePolicy`, `ConsoleToneMapPolicy`, `DolbyVision7Policy`,
    `DisplayHdrPolicy`, `DisplayMatchPolicy`. `PlaybackFormatting.Decodes`/`IsDolbyVision` stayed
-   C# until slice 6; `CanManage` passed their answers in.
+   C# until slice 6; `CanManage` passed their answers in. The FFmpeg output guard runs in bale-core
+   (`video_output_guard.rs`, `winrt_video_output_guard.rs`). It releases each request before returning.
+   C# owns the subscription handle, receives the first failure and reads rav1g stats on demand.
 3. **Capability claims** (done, d3050cb; routes verified on the console in 0.1.526, same six titles
    as slice 2). Open: the first launch after installing 0.1.526
    died silently (no log line, no dump) during the first debug `play`, after the debug server had

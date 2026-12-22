@@ -102,7 +102,7 @@
     <None Include="../../src/Bale.Xbox/Services/DebugToneMapBench.cs" Link="DebugToneMapBench.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugToneMapPeak.cs" Link="DebugToneMapPeak.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegInputTuning.cs" Link="DebugFfmpegInputTuning.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/FfmpegVideoOutputGuard.cs" Link="FfmpegVideoOutputGuard.cs" />
+    <Compile Include="../../src/Bale.Xbox/Services/FfmpegVideoOutputGuardNative.cs" Link="FfmpegVideoOutputGuardNative.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/FfmpegStreamSnapshot.cs" Link="FfmpegStreamSnapshot.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/FfmpegSource.cs" Link="FfmpegSource.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/FfmpegAudioSwitch.cs" Link="FfmpegAudioSwitch.cs" />

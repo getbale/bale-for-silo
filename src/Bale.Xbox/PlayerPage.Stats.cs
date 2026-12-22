@@ -160,8 +160,9 @@ public sealed partial class PlayerPage
         if (attempt is null || media?.FfmpegSource is null) return "unavailable";
         if (!media.SoftwareVideo || media.Route.VideoCodec != "av1") return $"not software AV1 · switch {attempt.Av1Decoder}";
         var (_, _, fallback, failed, output) = media.Rav1gRoute ? DebugRav1gLog.Snapshot() : default;
+        var (verdict, gpuEngine) = media.Rav1gCheck?.Read() ?? default;
         return Rav1gPolicy.Describe(attempt.Av1Decoder, media.Rav1gRoute, Rav1gLibrary.Usable ? null : Rav1gLibrary.Detail,
-            media.Rav1gCheck?.GpuEngine ?? (media.Rav1gRoute ? media.Rav1gActive : null), media.Rav1gCheck?.Verdict,
+            gpuEngine ?? (media.Rav1gRoute ? media.Rav1gActive : null), verdict,
             fallback, failed, output, attempt.Rav1gRemounted);
     }
 

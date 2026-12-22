@@ -38,7 +38,7 @@ windows-future = "0.3.2"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62.2"
-features = ["Foundation", "Storage_Streams", "Win32_System_WinRT"]
+features = ["Foundation", "Media_Core", "Media_MediaProperties", "Storage_Streams", "Win32_System_WinRT", "Win32_System_Com"]
 
 [lints.clippy]
 # Every unsafe block states why it holds (// SAFETY: ...); the pre-push hook lints with -D warnings.
