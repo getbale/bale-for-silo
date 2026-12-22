@@ -17,6 +17,7 @@ pub mod abi_card_overlay;
 pub mod abi_catalog_browse;
 pub mod abi_focus_router;
 pub mod abi_home_events;
+pub mod abi_http_request;
 pub mod abi_layout;
 pub mod abi_log_redaction;
 pub mod abi_meters;
@@ -68,6 +69,7 @@ mod http_connect;
 #[cfg(feature = "debug-probes")]
 pub mod http_probe;
 pub mod http_redirect;
+mod http_request;
 mod http_tcp;
 pub mod iec61937;
 pub mod language;

@@ -27,12 +27,15 @@ serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
 unicode-general-category = "1.1"
 # The HTTP client of Rust's media transport in every build (http.rs: range, progressive and HLS streams, auth
 # refresh), and of the debug download probe. rustls uses bundled webpki roots with a platform-verifier
-# fallback for unknown issuers.
-ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+# fallback for unknown issuers. Before 3.6: its `rustls` feature then means aws-lc-rs (a C build) instead of ring.
+ureq = { version = "~3.5", default-features = false, features = ["rustls", "platform-verifier"] }
 # Used to identify the precise certificate error that allows a retry. ureq selects the provider.
 rustls = { version = "0.23", default-features = false }
 # File names of the picture cache (pictures.rs).
 sha2 = "0.10"
+# Compressed API answers (http_request.rs). Not through ureq's own features: media requests would ask for them too.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+brotli-decompressor = "5"
 
 [dev-dependencies]
 rcgen = { version = "0.13", default-features = false, features = ["ring"] }
