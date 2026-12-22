@@ -20,7 +20,7 @@ use windows::core::{AgileReference, Error, GUID, IUnknown, Interface, Result};
 use crate::av1_decoder::{OutputFacts, SourceFacts};
 use crate::ffmpeginteropx_bindings::{DecoderEngine, IFFmpegMediaSource, VideoStreamInfo};
 use crate::video_output_guard::{
-    Decision, GuardState, Rav1g, Stage, VerdictKind, normalize_subtype,
+    Decision, GuardState, RAV1G_OUTPUT_MARK, Rav1g, Stage, VerdictKind, normalize_subtype,
 };
 
 const FAILURE_LOG: &str = "player: decoded video output rejected; server conversion required";
@@ -255,7 +255,7 @@ const TRANSFER: GUID = GUID::from_u128(0x5fb0fce9_be5c_4935_a811_ec838f8eed93);
 const MATRIX: GUID = GUID::from_u128(0x3e23d450_2c75_4d25_a00e_b91670d12327);
 const RANGE: GUID = GUID::from_u128(0xc21b8ee5_b956_4071_8daf_325edf5cab11);
 const TONE_MAPPED: GUID = GUID::from_u128(0xb41e6a52_3c9d_4f0b_8e7a_5d2c1f9a0b37);
-const RAV1G_MARK: GUID = GUID::from_u128(0x6d553633_9287_4856_bc9f_0c23af00e184);
+const RAV1G_MARK: GUID = GUID::from_u128(RAV1G_OUTPUT_MARK);
 
 fn value(properties: &MediaPropertySet, key: GUID) -> Result<Option<u32>> {
     if !properties.HasKey(key)? {

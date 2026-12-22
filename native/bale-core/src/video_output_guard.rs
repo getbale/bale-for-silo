@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 use crate::av1_decoder::{OutputFacts, SourceFacts, Verdict, VerdictArgs, output_verdict};
 use crate::software_decode::normalize_codec;
 
+pub(super) const RAV1G_OUTPUT_MARK: u128 = 0x6d553633_9287_4856_bc9f_0c23af00e184;
+
 /// The names and Media Foundation GUID spellings accepted by the output policy.
 pub(super) fn normalize_subtype(label: String) -> String {
     for (name, hyphenated, compact) in [

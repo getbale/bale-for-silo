@@ -1152,7 +1152,9 @@ mod tests {
             subtype: Some("P010".into()),
             ..OutputFacts::default()
         };
-        assert_eq!(verdict(Some(8), output), Verdict::new("dav1d"));
+        for depth in [8, 10] {
+            assert_eq!(verdict(Some(depth), output.clone()), Verdict::new("dav1d"));
+        }
     }
 
     #[test]

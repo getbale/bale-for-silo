@@ -431,3 +431,14 @@ fn rav1g_caches_each_distinct_facts_and_logs_each_distinct_verdict() {
     assert_eq!(rule.verdicts.len(), 4);
     assert_eq!(rule.logged.len(), 3);
 }
+
+#[test]
+fn rav1g_output_mark_matches_the_wrapper_guid() {
+    assert_eq!(
+        RAV1G_OUTPUT_MARK.to_be_bytes(),
+        [
+            0x6d, 0x55, 0x36, 0x33, 0x92, 0x87, 0x48, 0x56, 0xbc, 0x9f, 0x0c, 0x23, 0xaf, 0x00,
+            0xe1, 0x84
+        ]
+    );
+}
