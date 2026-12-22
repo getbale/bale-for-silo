@@ -766,7 +766,9 @@ the video, so the same address race, certificate check and connections.
 - The speed test (`speed_test.rs`) counts its bytes natively and answers with the reading.
 - Host names with letters outside ASCII go to native code in their punycode form (`NativeAddress`).
 - Pictures (`pictures.rs`, `BaleCorePictures`): one download per picture however many cards ask for it, at most 16 per
-  server, dropped connections and 429/503 retried, a disk cache of at most 512 MB in the app's `art` folder.
+  host including redirects. The store retries dropped connections, HTTP 429 and 5xx. It remembers 404 and 410 for
+  ten minutes and reports the failure status to the app log. The app's `art` cache trims from 512 MiB to 400 MiB,
+  oldest use first.
 
 Measured against .NET 11 on a simulated 130 ms line (medians): the first call 458 and 463 ms, twelve at once 404 and
 786 ms, twelve more 146 and 328 ms; the same order with 1 % of the packets lost.
