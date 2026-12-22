@@ -124,17 +124,22 @@ impl Store {
         let path = self.folder.join(key(identity, path));
         // Filesystem lookup is outside the scheduler mutex. A worker rechecks on a miss
         // in case it was publishing this file concurrently.
-        if path.is_file() {
+        if let Ok(meta) = fs::metadata(&path)
+            && meta.is_file()
+        {
             if !hit(&path) {
                 return -1;
             }
-            let mut state = self.state.lock().unwrap();
             #[cfg(feature = "debug-probes")]
             {
-                state.stats.found += 1;
+                self.state.lock().unwrap().stats.found += 1;
             }
-            state.touches.insert(path);
-            self.maintain(&mut state);
+            // Nearly every file was used within the last day; those need no thread.
+            if meta.modified().is_ok_and(|modified| age(modified) > DAY) {
+                let mut state = self.state.lock().unwrap();
+                state.touches.insert(path);
+                self.maintain(&mut state);
+            }
             return 1;
         }
         let mut state = self.state.lock().unwrap();

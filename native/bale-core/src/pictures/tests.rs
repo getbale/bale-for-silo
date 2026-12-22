@@ -264,3 +264,21 @@ fn cache_hits_refresh_only_old_files_and_trim_to_low_water_mark() {
     assert!(cached.exists());
     assert!(store.folder.join("live.part").exists());
 }
+
+#[test]
+fn a_hit_on_a_recent_file_starts_no_thread() {
+    let (_folder, store) = store();
+    let path = store.folder.join(key("recent", "/pic.jpg"));
+    fs::write(&path, [1]).unwrap();
+    // While this is held, a maintenance thread can't finish before the check.
+    let disk = store.disk.lock().unwrap();
+    let found = store.get(
+        "http://example.invalid/pic.jpg",
+        "recent",
+        Box::new(|_| unreachable!()),
+        |found| found == path,
+    );
+    assert_eq!(found, 1);
+    assert!(!store.state.lock().unwrap().maintaining);
+    drop(disk);
+}
