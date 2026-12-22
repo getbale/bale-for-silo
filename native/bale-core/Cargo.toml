@@ -31,6 +31,8 @@ unicode-general-category = "1.1"
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 # Used to identify the precise certificate error that allows a retry. ureq selects the provider.
 rustls = { version = "0.23", default-features = false }
+# File names of the picture cache (pictures.rs).
+sha2 = "0.10"
 
 [dev-dependencies]
 rcgen = { version = "0.13", default-features = false, features = ["ring"] }
