@@ -277,3 +277,51 @@ mod retry_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod tls_tests {
+    use super::*;
+    use std::io::Read;
+
+    /// rustls sends a key for the first group its provider lists. Most servers want X25519; any other
+    /// first group makes them ask again, one more round trip for every new connection. rustls 0.23.49's
+    /// defaults list P-384 first, so an ordinary library update would bring that in.
+    #[test]
+    fn a_new_connection_offers_an_x25519_key_first() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let hello = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut header = [0; 5];
+            socket.read_exact(&mut header).unwrap();
+            let mut hello = vec![0; usize::from(u16::from_be_bytes([header[3], header[4]]))];
+            socket.read_exact(&mut hello).unwrap();
+            hello
+        });
+        // The server hangs up after the first message, so the request itself fails.
+        assert!(agent().get(format!("https://{address}/")).call().is_err());
+        const X25519: u16 = 0x001d;
+        assert_eq!(first_key_group(&hello.join().unwrap()), Some(X25519));
+    }
+
+    /// The group of the first key in a TLS ClientHello (RFC 8446, sections 4.1.2 and 4.2.8).
+    fn first_key_group(hello: &[u8]) -> Option<u16> {
+        const KEY_SHARE: u16 = 51;
+        // The message header, version and random; then the session id, the ciphers and the compression
+        // methods, each behind its length; then the length of the extensions.
+        let mut rest = hello.get(4 + 2 + 32..)?;
+        for width in [1, 2, 1] {
+            let (length, after) = rest.split_at_checked(width)?;
+            let length = length.iter().fold(0, |n, byte| n << 8 | usize::from(*byte));
+            rest = after.get(length..)?;
+        }
+        rest = rest.get(2..)?;
+        while let [kind0, kind1, length0, length1, after @ ..] = rest {
+            if u16::from_be_bytes([*kind0, *kind1]) == KEY_SHARE {
+                return Some(u16::from_be_bytes([*after.get(2)?, *after.get(3)?]));
+            }
+            rest = after.get(usize::from(u16::from_be_bytes([*length0, *length1]))..)?;
+        }
+        None
+    }
+}
