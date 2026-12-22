@@ -312,7 +312,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
             if (_detail is null && ReferenceEquals(rust, _rust))
             {
                 LoadState = "failed";
-                ShowError(rust, $"Couldn't load this title. {ex.Message}");
+                ShowError(rust, FailureText.For(ex, "Couldn't load this title."));
             }
         }
     }

@@ -20,21 +20,11 @@ public class LibraryBrowseErrorTests
     public void UnparsedApiErrorsUseLibraryFallbackRatherThanKiotaDiagnostics() =>
         Assert.Equal("Failed to load library", LibraryBrowseFeed.ErrorMessage(new ApiException("No error factory is registered.") { ResponseStatusCode = 502 }));
 
-    [Theory]
-    [InlineData("Injected catalog failure (fault catalog).", "Network error: Injected catalog failure (fault catalog).")]
-    [InlineData("Connection refused", "Network error: Connection refused")]
-    [InlineData("", "Network error: unknown")]
-    [InlineData(" \t", "Network error: unknown")]
-    public void HttpFailuresPrefixTheExceptionMessage(string message, string expected) =>
-        Assert.Equal(expected, LibraryBrowseFeed.ErrorMessage(new HttpRequestException(message)));
-
     [Fact]
-    public void OtherFailuresWithoutAResponseUseNetworkCopy()
+    public void NetworkAndUnexpectedExceptionsNeverExposeTheirRawMessages()
     {
-        Exception[] errors = [new IOException("Connection closed"), new TimeoutException("Timed out"), new Exception("Offline")];
-        foreach (var error in errors)
-        {
-            Assert.Equal($"Network error: {error.Message}", LibraryBrowseFeed.ErrorMessage(error));
-        }
+        foreach (var error in new Exception[] { new HttpRequestException("private request details"), new TimeoutException("private timeout details") })
+            Assert.Equal("Network error. Check your connection.", LibraryBrowseFeed.ErrorMessage(error));
+        Assert.Equal("Failed to load library", LibraryBrowseFeed.ErrorMessage(new InvalidDataException("private response details")));
     }
 }
