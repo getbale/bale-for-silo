@@ -1,0 +1,80 @@
+//! The data of a page of cards, from the server's answer to what `bale_ui.dll` draws and C# asks about
+//! (docs/rust-port.md, "Page data"). The exports are in `abi_page.rs`.
+//!
+//! A [`Page`] never changes: an edit makes a new one that shares the untouched cards.
+
+mod address;
+mod artwork;
+mod card;
+mod collections;
+mod landing;
+mod metadata;
+mod ratings;
+mod rows;
+mod wire;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use landing::Landing;
+
+/// An opened page. Usable from several threads at once: nothing in it changes.
+#[derive(Debug)]
+pub enum Page {
+    Landing(Landing),
+}
+
+const _: () = {
+    const fn shared<T: Send + Sync>() {}
+    shared::<Page>();
+};
+
+impl Page {
+    /// Opens the page `name` from the server's `answer`.
+    pub fn open(name: &str, options: &[u8], answer: &[u8]) -> Result<Self, String> {
+        let rows = match name {
+            "landing.sections" => {
+                let options = argument(name, options)?;
+                rows::from_sections(wire::read(answer).map_err(in_page(name))?, &options)
+            }
+            "landing.discover" => {
+                let options = argument(name, options)?;
+                rows::from_recommendations(wire::read(answer).map_err(in_page(name))?, &options)
+            }
+            _ => return Err(format!("unknown page {name}")),
+        };
+        Ok(Self::Landing(Landing { rows }))
+    }
+
+    /// Answers the question `name` with JSON.
+    pub fn call(&self, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
+        let Self::Landing(landing) = self;
+        landing
+            .answer(name, input)
+            .unwrap_or_else(|| Err(format!("unknown question {name}")))
+    }
+}
+
+fn in_page(name: &str) -> impl Fn(String) -> String {
+    move |message| format!("{name}: {message}")
+}
+
+/// Reads an argument C# wrote. serde_json's messages quote unexpected input, so only the place is reported.
+fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
+    serde_json::from_slice(input).map_err(|error| {
+        let (line, column) = (error.line(), error.column());
+        format!("{name}: argument is not valid JSON for this call (line {line}, column {column})")
+    })
+}
+
+fn answer<I: DeserializeOwned, O: Serialize>(
+    name: &str,
+    input: &[u8],
+    question: impl FnOnce(I) -> O,
+) -> Result<Vec<u8>, String> {
+    serde_json::to_vec(&question(argument(name, input)?))
+        .map_err(|_| format!("{name}: result could not be serialised"))
+}
+
+#[cfg(test)]
+mod tests;

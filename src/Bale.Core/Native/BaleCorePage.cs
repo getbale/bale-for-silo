@@ -1,0 +1,174 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using Bale.Core.Settings;
+using Microsoft.Win32.SafeHandles;
+
+namespace Bale.Core.Native;
+
+/// <summary>
+/// The data of a page of cards, held by Rust (native/bale-core/src/catalog.rs, abi_page.rs): opened from the server's
+/// answer and asked for what a press needs. It never changes, so any thread may use it.
+/// </summary>
+internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
+{
+    private const string Library = "bale_core";
+    private const int CallOk = 0;
+    private const int CallFailed = 1;
+
+    private BaleCorePage(nint page) : base(true) => SetHandle(page);
+
+    /// <summary>The rows of Home or of a library's landing (GET /home/sections, /library/{id}/sections).</summary>
+    public static BaleCorePage OpenSections(ReadOnlySpan<byte> answer, PageSectionsOptions options) =>
+        Open("landing.sections", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageSectionsOptions), answer);
+
+    /// <summary>For You's rows (GET /recommendations/discover).</summary>
+    public static BaleCorePage OpenDiscover(ReadOnlySpan<byte> answer, PageDiscoverOptions options) =>
+        Open("landing.discover", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageDiscoverOptions), answer);
+
+    public PageRow[] Rows() => Ask("rows", "null"u8, BaleCoreJson.Default.PageRowArray)!;
+
+    /// <summary>The facts of one card, or null where there is none.</summary>
+    public PageCard? Card(int row, int column) => Ask("card",
+        JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition), BaleCoreJson.Default.PageCard);
+
+    protected override bool ReleaseHandle()
+    {
+        bale_core_page_free(handle);
+        return true;
+    }
+
+    private static BaleCorePage Open(string name, ReadOnlySpan<byte> options, ReadOnlySpan<byte> answer)
+    {
+        BaleCoreNative.EnsureLoaded();
+        var nameBytes = Encoding.UTF8.GetBytes(name);
+        nint page = 0;
+        byte* error = null;
+        nuint errorLength = 0;
+        int status;
+        fixed (byte* namePointer = nameBytes, optionsPointer = options, answerPointer = answer)
+        {
+            status = bale_core_page_open(namePointer, (nuint)nameBytes.Length, optionsPointer, (nuint)options.Length,
+                answerPointer, (nuint)answer.Length, &page, &error, &errorLength);
+        }
+        return Opened(name, status, page, error, errorLength);
+    }
+
+    private static BaleCorePage Opened(string name, int status, nint page, byte* error, nuint errorLength)
+    {
+        if (status == CallOk) return new BaleCorePage(page);
+        ThrowUnlessFailed(name, status);
+        using var message = new BaleCoreBuffer(error, errorLength);
+        throw Failure(name, message);
+    }
+
+    private TResult? Ask<TResult>(string name, ReadOnlySpan<byte> input, JsonTypeInfo<TResult> resultType)
+    {
+        using var answer = Ask(name, input);
+        return JsonSerializer.Deserialize(answer.Span, resultType);
+    }
+
+    /// <summary>The answer in Rust's own buffer, which the caller disposes.</summary>
+    private BaleCoreBuffer Ask(string name, ReadOnlySpan<byte> input)
+    {
+        var nameBytes = Encoding.UTF8.GetBytes(name);
+        byte* output = null;
+        nuint outputLength = 0;
+        int status;
+        fixed (byte* namePointer = nameBytes, inputPointer = input)
+        {
+            status = bale_core_page_call(this, namePointer, (nuint)nameBytes.Length, inputPointer, (nuint)input.Length,
+                &output, &outputLength);
+        }
+        if (status == CallOk) return new BaleCoreBuffer(output, outputLength);
+        ThrowUnlessFailed(name, status);
+        using var message = new BaleCoreBuffer(output, outputLength);
+        throw Failure(name, message);
+    }
+
+    private static void ThrowUnlessFailed(string name, int status)
+    {
+        if (status != CallFailed) throw new InvalidOperationException($"bale_core rejected the page call {name} ({status}).");
+    }
+
+    private static BaleCoreException Failure(string name, BaleCoreBuffer message) =>
+        new(JsonSerializer.Deserialize(message.Span, BaleCoreJson.Default.String) ?? name);
+
+    [DllImport(Library, ExactSpelling = true)]
+    private static extern int bale_core_page_open(byte* name, nuint nameLength, byte* options, nuint optionsLength,
+        byte* answer, nuint answerLength, nint* page, byte** error, nuint* errorLength);
+
+    [DllImport(Library, ExactSpelling = true)]
+    private static extern int bale_core_page_call(BaleCorePage page, byte* name, nuint nameLength, byte* input,
+        nuint inputLength, byte** output, nuint* outputLength);
+
+    [DllImport(Library, ExactSpelling = true)]
+    private static extern void bale_core_page_free(nint page);
+}
+
+/// <summary>A buffer Rust handed out, released on dispose. Its bytes are never copied into managed memory.</summary>
+internal sealed unsafe class BaleCoreBuffer : SafeHandleZeroOrMinusOneIsInvalid
+{
+    public BaleCoreBuffer(byte* pointer, nuint length) : base(true)
+    {
+        SetHandle((nint)pointer);
+        Length = checked((int)length);
+    }
+
+    public byte* Pointer => (byte*)handle;
+    public int Length { get; }
+
+    /// <summary>Valid until dispose.</summary>
+    public ReadOnlySpan<byte> Span => new(Pointer, Length);
+
+    protected override bool ReleaseHandle()
+    {
+        BaleCoreNative.Free((byte*)handle, (nuint)Length);
+        return true;
+    }
+}
+
+/// <param name="LibraryId">Null on Home.</param>
+/// <param name="EpisodeImages">See <see cref="EpisodeImagesName"/>.</param>
+/// <param name="Logos">Content id to logo address: the logos that are loaded already.</param>
+/// <param name="ShownLibraryIds">The libraries TV shows the profile; null while unknown, which holds server collections back on Home.</param>
+internal sealed record PageSectionsOptions(string Server, string? LibraryId, bool ShowTitleArt, string EpisodeImages,
+    IReadOnlyDictionary<string, string> Logos, IReadOnlyCollection<string>? ShownLibraryIds)
+{
+    public static string EpisodeImagesName(EpisodeImagePreference preference) => preference switch
+    {
+        EpisodeImagePreference.Unsupported => "unsupported",
+        EpisodeImagePreference.Show => "show",
+        EpisodeImagePreference.HideUnwatched => "hide_unwatched",
+        _ => "unknown",
+    };
+}
+
+internal sealed record PageDiscoverOptions(string Server);
+
+/// <summary>A card's place; Explore all is the column after the last card.</summary>
+internal readonly record struct PagePosition(int Row, int Column);
+
+internal sealed record PageRow(string Id, string Title, string SectionType, bool Featured, bool Wide, int Cards,
+    bool ExploreAll, bool Collections)
+{
+    /// <summary>The library whose section Explore all opens; null for Home's.</summary>
+    public string? LibraryId { get; init; }
+}
+
+/// <summary>What C# needs to know about one card (<see cref="Browse.MediaCard"/>'s fields that are still read).</summary>
+/// <param name="ProgressUpdatedAt">The server's own text, to send back unchanged.</param>
+/// <param name="Metadata">Null on a collection's card.</param>
+/// <param name="Collection">What a collection's card opens; its content id names no title.</param>
+internal sealed record PageCard(string ContentId, string Type, string Title, string? EpisodeTitle, string? Overview,
+    Uri? ImageUrl, Uri? BackdropUrl, Uri? LogoUrl, PageArt? Art, double? Progress, double? PositionSeconds, int? EpisodesLeft,
+    string? ProgressUpdatedAt, string? PlayContentId, string? SeriesId, bool InWatchlist, bool Favorite, bool Played,
+    string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, Browse.CollectionTarget? Collection);
+
+/// <param name="Kind">"still", "wide", "logo" or "poster".</param>
+/// <param name="PosterUrl">The poster behind a logo.</param>
+internal sealed record PageArt(string Kind, Uri Url, Uri? PosterUrl);
+
+/// <param name="Trailing">The type, which no page shows and which is not a display text here, then up to two genres.</param>
+internal sealed record PageMetadata(string? ContentRating, string[] Leading, Detail.DisplayRating[] Ratings, string[] Trailing);
