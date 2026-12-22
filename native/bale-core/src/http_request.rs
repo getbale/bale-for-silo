@@ -493,6 +493,15 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_lookup_is_host_not_found() {
+        let server = TestServer::start(|_| Reply::status(200));
+        let mut request = request(&server, "GET");
+        request.url = "http://bale-test.invalid/".into();
+        let result = execute(request, b"", &AtomicBool::new(false));
+        assert_eq!(result.err(), Some(Failure::HostNotFound));
+    }
+
+    #[test]
     fn cancelled_before_start_sends_nothing() {
         let server = TestServer::start(|_| Reply::status(200));
         assert_eq!(

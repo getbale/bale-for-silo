@@ -305,7 +305,9 @@ impl Store {
         .map_err(|error| match error {
             // A refused certificate stays refused.
             _ if http::tls_error(&error).is_some() => AttemptError::Stop,
-            ureq::Error::Io(_) | ureq::Error::Timeout(_) => AttemptError::Retry(None),
+            ureq::Error::Io(_) | ureq::Error::Timeout(_) | ureq::Error::HostNotFound => {
+                AttemptError::Retry(None)
+            }
             _ => AttemptError::Stop,
         })?;
         let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());

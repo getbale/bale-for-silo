@@ -215,7 +215,11 @@ impl ureq::unversioned::resolver::Resolver for CachingResolver {
             return Ok(resolved);
         }
         drop(cache);
-        let resolved = self.0.inner.resolve(uri, config, timeout)?;
+        let resolved = match self.0.inner.resolve(uri, config, timeout) {
+            // ureq hands on the system's failed lookup as an I/O error, which looks like a lost connection.
+            Err(ureq::Error::Io(_)) => return Err(ureq::Error::HostNotFound),
+            outcome => outcome?,
+        };
         let addresses = resolved.iter().copied().collect();
         self.0
             .resolved
