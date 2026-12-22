@@ -616,6 +616,11 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", DebugThreadCpu.Usage);
                 return await DebugThreadCpu.MeasureAsync(query.GetValueOrDefault("seconds"));
 
+            case ("GET", "/ui-delay"):
+                if (query.Count > 1 || (query.Count == 1 && !query.ContainsKey("seconds")))
+                    return ("400 Bad Request", DebugUiDelay.Usage);
+                return await DebugUiDelay.MeasureAsync(query.GetValueOrDefault("seconds"));
+
             case ("GET", "/speed"):
                 return ("200 OK", DebugConnectionSpeed.Describe());
             case ("POST", "/speed"):
