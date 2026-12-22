@@ -28,7 +28,8 @@ struct Host {
 struct State {
     hosts: HashMap<String, Host>,
     pending: HashMap<PathBuf, Vec<Done>>,
-    missing: HashMap<PathBuf, (Instant, u16)>,
+    // By address, not by picture: Silo answers 404 for an expired address too, and the page's next one works.
+    missing: HashMap<String, (Instant, u16)>,
     touches: HashSet<PathBuf>,
     trim: bool,
     maintaining: bool,
@@ -106,7 +107,8 @@ impl Store {
             connection_ready: Condvar::new(),
             retry_base: Duration::from_millis(700),
             body_limit: 32 * MIB,
-            missing_ttl: Duration::from_secs(600),
+            // Short, because asking for a missing picture makes the server fetch it again.
+            missing_ttl: Duration::from_secs(60),
             #[cfg(feature = "debug-probes")]
             clock: Instant::now(),
         }))
@@ -152,11 +154,11 @@ impl Store {
         {
             state.stats.not_found += 1;
         }
-        if let Some(&(expires, status)) = state.missing.get(&path) {
+        if let Some(&(expires, status)) = state.missing.get(url) {
             if expires > Instant::now() {
                 return -i32::from(status);
             }
-            state.missing.remove(&path);
+            state.missing.remove(url);
         }
         if let Some(waiters) = state.pending.get_mut(&path) {
             waiters.push(done);
@@ -225,9 +227,7 @@ impl Store {
                 if matches!(status, 404 | 410) {
                     let now = Instant::now();
                     state.missing.retain(|_, (expires, _)| *expires > now);
-                    state
-                        .missing
-                        .insert(path.clone(), (now + self.missing_ttl, status));
+                    state.missing.insert(url, (now + self.missing_ttl, status));
                 }
                 #[cfg(feature = "debug-probes")]
                 if download.attempts > 0 {

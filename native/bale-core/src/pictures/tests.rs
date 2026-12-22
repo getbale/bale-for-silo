@@ -307,3 +307,25 @@ fn missing_pictures_are_retried_after_their_negative_cache_expires() {
     }
     assert_eq!(server.requests().len(), 2);
 }
+
+#[test]
+fn an_expired_address_does_not_block_the_next_one() {
+    let (_folder, store) = store();
+    let server = TestServer::start(|req| {
+        if req.target.ends_with("sig=new") {
+            Reply::ok(vec![1])
+        } else {
+            Reply::status(404)
+        }
+    });
+    let (old, new) = (
+        format!("{}/art.jpg?sig=old", server.base),
+        format!("{}/art.jpg?sig=new", server.base),
+    );
+    assert!(result(request(&store, &old, "art")).is_none());
+    // The refused address is remembered, so it costs no second request.
+    let again = store.get(&old, "art", Box::new(|_, _| ()), |_| unreachable!());
+    assert_eq!(again, -404);
+    assert!(result(request(&store, &new, "art")).is_some());
+    assert_eq!(server.requests().len(), 2);
+}

@@ -766,9 +766,10 @@ the video, so the same address race, certificate check and connections.
 - The speed test (`speed_test.rs`) counts its bytes natively and answers with the reading.
 - Host names with letters outside ASCII go to native code in their punycode form (`NativeAddress`).
 - Pictures (`pictures.rs`, `BaleCorePictures`): one download per picture however many cards ask for it, at most 16 per
-  host including redirects. The store retries dropped connections, HTTP 429 and 5xx. It remembers 404 and 410 for
-  ten minutes and reports the failure status to the app log. The app's `art` cache trims from 512 MiB to 400 MiB,
-  oldest use first.
+  host including redirects. The store retries dropped connections, HTTP 429 and 5xx, and reports a failure's status to
+  the app log. It remembers a 404 or 410 for one minute, and for that address only: Silo also answers 404 for an
+  expired address, and it fetches a missing picture again once a client has asked for it. The app's `art` cache trims
+  from 512 MiB to 400 MiB, oldest use first.
 - Home's live events socket (`events_socket.rs`, `RustHomeEventsConnection`) uses tungstenite with the shared Rust
   address race and TLS certificate checks. Each socket dials directly through the connector, keeps the ticket in the
   offered subprotocols, and delivers events through the existing Home subscription interface.
