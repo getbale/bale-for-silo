@@ -1,7 +1,7 @@
 //! A loopback HTTP/1.1 server for the media stream tests (range_stream.rs, hls.rs): keep-alive, byte
 //! ranges and scripted faults, so the streams run their real ureq requests against it.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,6 +10,8 @@ use std::time::Duration;
 /// One request: its target (path and query), Range header and every header.
 #[derive(Debug, Clone)]
 pub struct Request {
+    pub method: String,
+    pub body: Vec<u8>,
     pub target: String,
     pub range: Option<String>,
     pub headers: Vec<(String, String)>,
@@ -45,6 +47,8 @@ pub enum Reply {
     },
     /// The connection closes without an answer.
     Drop,
+    /// The status line and part of the headers arrive before the connection closes.
+    PartialHead,
 }
 
 impl Reply {
@@ -153,7 +157,9 @@ fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>
         if reader.read_line(&mut line).unwrap_or(0) == 0 {
             return;
         }
-        let target = line.split(' ').nth(1).unwrap_or("/").to_owned();
+        let mut request_line = line.split(' ');
+        let method = request_line.next().unwrap_or_default().to_owned();
+        let target = request_line.next().unwrap_or("/").to_owned();
         let mut range = None;
         let mut headers = Vec::new();
         loop {
@@ -172,7 +178,18 @@ fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>
                 headers.push((name.trim().to_owned(), value.trim().to_owned()));
             }
         }
+        let length = headers
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+            .and_then(|(_, value)| value.parse().ok())
+            .unwrap_or(0);
+        let mut body = vec![0; length];
+        if reader.read_exact(&mut body).is_err() {
+            return;
+        }
         let request = Request {
+            method,
+            body,
             target,
             range,
             headers,
@@ -207,6 +224,10 @@ fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>
                 writer.write_all(&body).is_ok()
             }
             Reply::Drop => false,
+            Reply::PartialHead => {
+                let _ = writer.write_all(b"HTTP/1.1 200 OK\r\nContent-Len");
+                false
+            }
         };
         if !keep {
             return;

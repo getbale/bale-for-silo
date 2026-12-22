@@ -24,6 +24,14 @@ pub fn agent() -> &'static ureq::Agent {
     })
 }
 
+/// Runs `call` with the agent for `url`'s host.
+pub fn with_agent<T>(
+    _url: &str,
+    call: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>,
+) -> Result<T, ureq::Error> {
+    call(agent())
+}
+
 /// ureq resolves the host before it looks in its connection pool, so every request paid a DNS
 /// lookup (on a spawned thread, with a timeout set) even on a warm connection; the C# handler takes a
 /// pooled connection without one. Resolve each host once a minute instead.
