@@ -156,18 +156,21 @@ internal sealed class NativeHeaderRefresh : IDisposable
     internal static byte[] Json(IReadOnlyList<KeyValuePair<string, string>> headers)
     {
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
+        using (var writer = new Utf8JsonWriter(buffer)) Write(writer, headers);
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    /// <summary>The headers as Rust reads them: an array of name and value pairs.</summary>
+    internal static void Write(Utf8JsonWriter writer, IReadOnlyList<KeyValuePair<string, string>> headers)
+    {
+        writer.WriteStartArray();
+        foreach (var (name, value) in headers)
         {
             writer.WriteStartArray();
-            foreach (var (name, value) in headers)
-            {
-                writer.WriteStartArray();
-                writer.WriteStringValue(name);
-                writer.WriteStringValue(value);
-                writer.WriteEndArray();
-            }
+            writer.WriteStringValue(name);
+            writer.WriteStringValue(value);
             writer.WriteEndArray();
         }
-        return buffer.WrittenSpan.ToArray();
+        writer.WriteEndArray();
     }
 }

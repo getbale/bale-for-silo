@@ -1,0 +1,421 @@
+//! Requests to the Silo API whose answers stay in Rust (docs/rust-port.md, "Page data"). The caller hands over the
+//! headers that carry the login; a 401 ends the call, and the caller renews the login and starts it again. On the way a
+//! request gets what the C# client's handlers give it: Kiota's retries of a busy server (`http::retry_delay`), and
+//! redirects that keep the headers on the same server only (SameServerRedirectHandler.cs).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use serde::de::DeserializeOwned;
+
+use crate::http_redirect::{MAX_REDIRECTS, is_same_server, resolve};
+use crate::http_request::{self, Failure, Request, Response};
+
+/// How long one request may take with its retries and redirects (HttpClient's own limit).
+const REQUEST_LIMIT: Duration = Duration::from_secs(100);
+/// The largest decoded answer, as `RustHttpHandler.MaxBodyBytes`.
+const MAX_ANSWER: usize = 64 * 1024 * 1024;
+
+/// The caller's wish to end a call. It ends a wait at once and a request at its next bytes.
+#[derive(Default)]
+pub struct Stop {
+    stopped: AtomicBool,
+    lock: Mutex<()>,
+    changed: Condvar,
+}
+
+impl Stop {
+    pub fn stop(&self) {
+        let _guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        self.stopped.store(true, Ordering::Release);
+        self.changed.notify_all();
+    }
+
+    pub fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
+    }
+
+    /// Waits for `delay`. False once stopped.
+    fn wait(&self, delay: Duration) -> bool {
+        let guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let _guard = self
+            .changed
+            .wait_timeout_while(guard, delay, |()| !self.is_stopped())
+            .unwrap_or_else(PoisonError::into_inner);
+        !self.is_stopped()
+    }
+}
+
+/// Why a call has no result.
+#[derive(Debug)]
+pub enum ApiError {
+    /// The caller ended it.
+    Stopped,
+    /// No whole answer arrived.
+    NoAnswer(Failure),
+    /// The server's answer is not 2xx.
+    Refused(Refusal),
+    /// The server's answer is 2xx, but not the JSON it should be.
+    Unreadable,
+}
+
+impl ApiError {
+    /// A refused login ends the whole call, whatever the request was for: the caller renews it and starts again.
+    pub fn is_login_rejected(&self) -> bool {
+        matches!(self, ApiError::Refused(refusal) if refusal.login_rejected)
+    }
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct Refusal {
+    pub status: u16,
+    /// The server itself said 401. Another host's 401, after a redirect, says nothing about this login.
+    pub login_rejected: bool,
+    #[serde(flatten)]
+    pub problem: Problem,
+}
+
+/// The parts of a problem document (RFC 9457) that Bale shows or acts on.
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+pub struct Problem {
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    pub title: Option<String>,
+    pub detail: Option<String>,
+}
+
+impl Problem {
+    /// An answer that is no problem document, such as a proxy's page, says nothing.
+    fn read(body: &[u8]) -> Problem {
+        let document: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+        let text = |name| document.get(name)?.as_str().map(str::to_owned);
+        Problem {
+            kind: text("type"),
+            title: text("title"),
+            detail: text("detail"),
+        }
+    }
+}
+
+/// A Silo server as one call may use it.
+#[derive(Clone, Copy)]
+pub struct Api<'a> {
+    /// The server's address without a slash at its end.
+    pub server: &'a str,
+    /// The login, the profile and the client's names. Credentials: never log them.
+    pub headers: &'a [(String, String)],
+    pub stop: &'a Stop,
+}
+
+impl Api<'_> {
+    /// Reads `path` (which starts with a slash; variable parts through [`encoded`]). An empty answer reads as `null`.
+    pub fn get<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> Result<T, ApiError> {
+        let body = self.get_bytes(path, query)?;
+        let body = if body.is_empty() { b"null" } else { &body[..] };
+        serde_json::from_slice(body).map_err(|_| ApiError::Unreadable)
+    }
+
+    pub fn get_bytes(&self, path: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, ApiError> {
+        let mut url = format!("{}{path}", self.server);
+        for (index, (name, value)) in query.iter().enumerate() {
+            url.push(if index == 0 { '?' } else { '&' });
+            url.push_str(name);
+            url.push('=');
+            url.push_str(&encoded(value));
+        }
+        let deadline = Instant::now() + REQUEST_LIMIT;
+        let mut attempt = 0;
+        loop {
+            let (response, same_server) = self.follow(&url, attempt, deadline)?;
+            let status = response.status;
+            if (200..300).contains(&status) {
+                return Ok(response.body);
+            }
+            attempt += 1;
+            let retry_after = response.header("retry-after");
+            let delay =
+                crate::http::retry_delay(status, retry_after, attempt, crate::http::unix_now());
+            // After the last retry, or before a wait that is longer than the request may take, the server's own words
+            // are the result.
+            match delay.filter(|delay| Instant::now() + *delay < deadline) {
+                Some(delay) if self.stop.wait(delay) => {}
+                Some(_) => return Err(ApiError::Stopped),
+                None => {
+                    return Err(ApiError::Refused(Refusal {
+                        status,
+                        login_rejected: status == 401 && same_server,
+                        problem: Problem::read(&response.body),
+                    }));
+                }
+            }
+        }
+    }
+
+    /// The answer at the end of the redirects, and whether it is still the server's own.
+    fn follow(
+        &self,
+        url: &str,
+        attempt: u32,
+        deadline: Instant,
+    ) -> Result<(Response, bool), ApiError> {
+        let mut url = url.to_owned();
+        let mut same_server = true;
+        for _ in 0..=MAX_REDIRECTS {
+            if self.stop.is_stopped() {
+                return Err(ApiError::Stopped);
+            }
+            let mut headers: Vec<_> = self.headers.to_vec();
+            if !same_server {
+                // Nothing about the user leaves the server, not even back to it from elsewhere.
+                headers.retain(|(name, _)| name.eq_ignore_ascii_case("user-agent"));
+            }
+            headers.push(("Accept".into(), "application/json".into()));
+            if attempt > 0 {
+                headers.push(("Retry-Attempt".into(), attempt.to_string()));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            let request = Request {
+                method: "GET".into(),
+                url: url.clone(),
+                headers,
+                timeout_ms: left.as_millis() as u64,
+                max_body: MAX_ANSWER,
+                truncate: false,
+                speed_test: None,
+            };
+            let response =
+                http_request::execute(request, &[], &self.stop.stopped).map_err(|failure| {
+                    match failure {
+                        Failure::Cancelled => ApiError::Stopped,
+                        failure => ApiError::NoAnswer(failure),
+                    }
+                })?;
+            let target = matches!(response.status, 301 | 302 | 303 | 307 | 308)
+                .then(|| response.header("location"))
+                .flatten()
+                .and_then(|location| resolve(&url, location));
+            let Some(target) = target else {
+                return Ok((response, same_server));
+            };
+            if url.starts_with("https:") && !target.starts_with("https:") {
+                return Err(ApiError::NoAnswer(Failure::Other));
+            }
+            same_server &= is_same_server(&url, &target);
+            url = target;
+        }
+        Err(ApiError::NoAnswer(Failure::Other))
+    }
+}
+
+/// A value as part of a path or query: everything but RFC 3986's unreserved characters percent-encoded.
+pub fn encoded(value: &str) -> String {
+    let mut text = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            text.push(char::from(byte));
+        } else {
+            text.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_http::{self, Reply, TestServer};
+    use serde_json::{Value, json};
+
+    fn login() -> Vec<(String, String)> {
+        [
+            ("Authorization", "Bearer a"),
+            ("X-Profile-Id", "p"),
+            ("User-Agent", "Bale test"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .to_vec()
+    }
+
+    fn get(server: &TestServer, path: &str, query: &[(&str, &str)]) -> Result<Value, ApiError> {
+        Api {
+            server: &server.base,
+            headers: &login(),
+            stop: &Stop::default(),
+        }
+        .get(path, query)
+    }
+
+    fn reply(status: u16, headers: &[(&str, &str)], body: Value) -> Reply {
+        Reply::Full {
+            status,
+            headers: headers
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect(),
+            body: body.to_string().into_bytes(),
+        }
+    }
+
+    fn sent<'a>(request: &'a test_http::Request, name: &str) -> Option<&'a str> {
+        let mut headers = request.headers.iter();
+        headers
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    #[test]
+    fn a_request_carries_the_login_and_encodes_its_values() {
+        let server = TestServer::start(|_| reply(200, &[], json!({ "ok": 1 })));
+        let path = format!("/api/v2/library/{}/sections", encoded("a/b c"));
+        let answer = get(&server, &path, &[("q", "é&=+"), ("limit", "50")]).unwrap();
+        assert_eq!(answer, json!({ "ok": 1 }));
+        let request = &server.requests()[0];
+        assert_eq!(
+            request.target,
+            "/api/v2/library/a%2Fb%20c/sections?q=%C3%A9%26%3D%2B&limit=50"
+        );
+        assert_eq!(sent(request, "authorization"), Some("Bearer a"));
+        assert_eq!(sent(request, "accept"), Some("application/json"));
+        assert_eq!(sent(request, "user-agent"), Some("Bale test"));
+        assert_eq!(sent(request, "retry-attempt"), None);
+    }
+
+    #[test]
+    fn an_empty_answer_is_null_and_other_text_is_unreadable() {
+        let server = TestServer::start(|request| match request.path() {
+            "/empty" => Reply::status(204),
+            _ => Reply::ok(b"<html>".to_vec()),
+        });
+        assert_eq!(get(&server, "/empty", &[]).unwrap(), Value::Null);
+        assert!(matches!(
+            get(&server, "/page", &[]),
+            Err(ApiError::Unreadable)
+        ));
+    }
+
+    #[test]
+    fn a_refusal_keeps_the_servers_words() {
+        let server = TestServer::start(|request| match request.path() {
+            "/gone" => reply(
+                404,
+                &[],
+                json!({ "type": "x/not_found", "title": "Not found", "detail": "No such title", "status": 404 }),
+            ),
+            "/login" => reply(401, &[], json!({ "title": 7 })),
+            _ => Reply::Full {
+                status: 500,
+                headers: Vec::new(),
+                body: b"<html>".to_vec(),
+            },
+        });
+        let refusal = |path| match get(&server, path, &[]) {
+            Err(error @ ApiError::Refused(_)) => {
+                let rejected = error.is_login_rejected();
+                let ApiError::Refused(refusal) = error else {
+                    unreachable!()
+                };
+                assert_eq!(rejected, refusal.login_rejected);
+                refusal
+            }
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            serde_json::to_value(refusal("/gone")).unwrap(),
+            json!({ "status": 404, "login_rejected": false,
+                "type": "x/not_found", "title": "Not found", "detail": "No such title" })
+        );
+        assert!(refusal("/login").login_rejected);
+        assert_eq!(refusal("/login").problem, Problem::default());
+        let broken = refusal("/broken");
+        assert_eq!((broken.status, broken.login_rejected), (500, false));
+        assert_eq!(broken.problem, Problem::default());
+        // None of these is asked for again.
+        assert_eq!(server.requests().len(), 4);
+    }
+
+    #[test]
+    fn a_busy_server_is_asked_again_and_has_the_last_word() {
+        let server = TestServer::start(|request| {
+            let attempt = sent(request, "retry-attempt").unwrap_or("0");
+            match (request.path(), attempt) {
+                ("/later", "1") => reply(200, &[], json!(attempt)),
+                ("/long", _) => reply(503, &[("Retry-After", "120")], json!({ "title": "Down" })),
+                _ => reply(503, &[("Retry-After", "0")], json!({ "title": "Busy" })),
+            }
+        });
+        assert_eq!(get(&server, "/later", &[]).unwrap(), json!("1"));
+        assert_eq!(server.requests().len(), 2);
+        for (path, title, requests) in [("/busy", "Busy", 4), ("/long", "Down", 1)] {
+            let before = server.requests().len();
+            let Err(ApiError::Refused(refusal)) = get(&server, path, &[]) else {
+                panic!("{path}")
+            };
+            assert_eq!(refusal.status, 503);
+            assert_eq!(refusal.problem.title.as_deref(), Some(title));
+            assert_eq!(server.requests().len() - before, requests, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_redirect_that_leaves_the_server_takes_no_login_along() {
+        let other = TestServer::start(|_| reply(401, &[], json!({})));
+        let target = format!("{}/away", other.base);
+        let server = TestServer::start(move |request| match request.path() {
+            "/moved" => reply(307, &[("Location", "/here")], json!({})),
+            "/here" => reply(200, &[], json!("here")),
+            "/loop" => reply(302, &[("Location", "/loop")], json!({})),
+            _ => reply(302, &[("Location", &target)], json!({})),
+        });
+        assert_eq!(get(&server, "/moved", &[]).unwrap(), json!("here"));
+        assert_eq!(
+            sent(&server.requests()[1], "authorization"),
+            Some("Bearer a")
+        );
+        let Err(error) = get(&server, "/left", &[]) else {
+            panic!("another server's 401 is a refusal")
+        };
+        assert!(matches!(&error, ApiError::Refused(refusal) if refusal.status == 401));
+        assert!(!error.is_login_rejected());
+        let away = &other.requests()[0];
+        assert_eq!(sent(away, "authorization"), None);
+        assert_eq!(sent(away, "x-profile-id"), None);
+        assert_eq!(sent(away, "user-agent"), Some("Bale test"));
+        assert!(matches!(
+            get(&server, "/loop", &[]),
+            Err(ApiError::NoAnswer(Failure::Other))
+        ));
+    }
+
+    #[test]
+    fn stopping_ends_a_wait_at_once() {
+        let server = TestServer::start(|_| reply(503, &[("Retry-After", "30")], json!({})));
+        let stop = Stop::default();
+        let start = Instant::now();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(100));
+                stop.stop();
+            });
+            let api = Api {
+                server: &server.base,
+                headers: &[],
+                stop: &stop,
+            };
+            assert!(matches!(
+                api.get::<Value>("/busy", &[]),
+                Err(ApiError::Stopped)
+            ));
+            assert!(matches!(
+                api.get::<Value>("/busy", &[]),
+                Err(ApiError::Stopped)
+            ));
+        });
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert_eq!(server.requests().len(), 1);
+    }
+}

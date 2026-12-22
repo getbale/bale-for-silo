@@ -1,0 +1,198 @@
+using System.Buffers;
+using System.Net.Http;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Bale.Core.Api.Models;
+using Bale.Core.Connection;
+using Bale.Core.Playback;
+using Microsoft.Kiota.Abstractions;
+
+namespace Bale.Core.Native;
+
+/// <summary>
+/// The Silo API calls that run in Rust (native/bale-core/src/abi_api.rs; docs/rust-port.md, "Page data"). The login stays
+/// here: a call takes the headers of the moment, and one the server rejects with 401 is started once more with a renewed
+/// login, as <see cref="SiloRequestHandler"/> does it. Failures are the exceptions the generated client throws.
+/// </summary>
+internal sealed class BaleCoreApi : IDisposable
+{
+    private const string Library = "bale_core";
+    private readonly SessionHandle _session;
+    private readonly Func<string?, CancellationToken, Task<IReadOnlyList<KeyValuePair<string, string>>>> _headers;
+
+    /// <param name="server">The server's address without a slash at its end (<see cref="ServerAddress.ToBaseUrl"/>).</param>
+    /// <param name="headers">
+    /// What a request to the server carries now. Given the bearer a 401 rejected, it renews the login first.
+    /// </param>
+    public BaleCoreApi(string server, Func<string?, CancellationToken, Task<IReadOnlyList<KeyValuePair<string, string>>>> headers)
+    {
+        _session = Open(server);
+        _headers = headers;
+    }
+
+    /// <summary>Runs the call <paramref name="name"/> and reads its result.</summary>
+    /// <param name="arguments">Writes the members of the call's argument object.</param>
+    public async Task<T> CallAsync<T>(string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken = default,
+        Action<Utf8JsonWriter>? arguments = null)
+    {
+        var headers = await _headers(null, cancellationToken).ConfigureAwait(false);
+        for (var renewed = false; ; renewed = true)
+        {
+            using var call = Start(_session, StartJson(name, headers, arguments), out var done);
+            try
+            {
+                await done.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                bale_core_api_stop(call);
+                throw;
+            }
+
+            if (Read(call, resultType, out var result) is not { } failure) return result!;
+            if (failure.LoginRejected != true || renewed || NativeHeaderRefresh.BearerToken(headers) is not { } rejected)
+                throw Exception(failure, cancellationToken);
+            headers = await _headers(rejected, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public void Dispose() => _session.Dispose();
+
+    private static byte[] StartJson(string name, IReadOnlyList<KeyValuePair<string, string>> headers, Action<Utf8JsonWriter>? arguments)
+    {
+        var buffer = new ArrayBufferWriter<byte>(2048);
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("call", name);
+            json.WritePropertyName("headers");
+            NativeHeaderRefresh.Write(json, headers);
+            json.WriteStartObject("arguments");
+            arguments?.Invoke(json);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    internal static Exception Exception(BaleCoreApiFailure failure, CancellationToken cancellationToken) => failure.Error switch
+    {
+        "stopped" => new OperationCanceledException(cancellationToken),
+        "no_answer" => RustHttpHandler.Failure(failure.Failure ?? 0),
+        // Kiota: an answer without a problem document is a bare ApiException.
+        "refused" when (failure.Title ?? failure.Detail ?? failure.Type) is null =>
+            new ApiException($"The server answered {failure.Status}.") { ResponseStatusCode = failure.Status ?? 0 },
+        "refused" => new Problem
+        {
+            Status = failure.Status, ResponseStatusCode = failure.Status ?? 0,
+            Type = failure.Type, Title = failure.Title, Detail = failure.Detail,
+        },
+        "unreadable" => new JsonException("The server's answer could not be read."),
+        _ => new BaleCoreException(failure.Message ?? failure.Error),
+    };
+
+    private static unsafe SessionHandle Open(string server)
+    {
+        BaleCoreNative.EnsureLoaded();
+        var address = Encoding.UTF8.GetBytes(server);
+        fixed (byte* data = address) return new SessionHandle(bale_core_api_open(data, (nuint)address.Length));
+    }
+
+    private static unsafe CallHandle Start(SessionHandle session, byte[] json, out Task done)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = GCHandle.Alloc(completion);
+        nint call;
+        int status;
+        fixed (byte* data = json) status = bale_core_api_start(session, data, (nuint)json.Length, &Complete, GCHandle.ToIntPtr(context), out call);
+        if (status != 0)
+        {
+            context.Free();
+            throw new BaleCoreException("The API call could not start.");
+        }
+        done = completion.Task;
+        return new CallHandle(call);
+    }
+
+    /// <returns>The failure, or null with the result in <paramref name="result"/>.</returns>
+    private static unsafe BaleCoreApiFailure? Read<T>(CallHandle call, JsonTypeInfo<T> type, out T? result)
+    {
+        result = default;
+        var status = bale_core_api_result(call, out var data, out var length);
+        if (status < 0) throw new BaleCoreException("The API call has no result.");
+        var json = new ReadOnlySpan<byte>(data, checked((int)length));
+        if (status != 0) return JsonSerializer.Deserialize(json, BaleCoreApiJson.Default.BaleCoreApiFailure)!;
+        result = JsonSerializer.Deserialize(json, type);
+        return null;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static void Complete(nint context)
+    {
+        var handle = GCHandle.FromIntPtr(context);
+        var completion = (TaskCompletionSource)handle.Target!;
+        handle.Free();
+        completion.TrySetResult();
+    }
+
+    private sealed class SessionHandle : SafeHandle
+    {
+        public SessionHandle(nint value) : base(0, ownsHandle: true) => SetHandle(value);
+        public override bool IsInvalid => handle == 0;
+        protected override bool ReleaseHandle()
+        {
+            bale_core_api_close(handle);
+            return true;
+        }
+    }
+
+    private sealed class CallHandle : SafeHandle
+    {
+        public CallHandle(nint value) : base(0, ownsHandle: true) => SetHandle(value);
+        public override bool IsInvalid => handle == 0;
+        protected override bool ReleaseHandle()
+        {
+            bale_core_api_free(handle);
+            return true;
+        }
+    }
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe nint bale_core_api_open(byte* server, nuint length);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void bale_core_api_close(nint session);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe int bale_core_api_start(SessionHandle session, byte* json, nuint length,
+        delegate* unmanaged[Cdecl]<nint, void> done, nint context, out nint call);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void bale_core_api_stop(CallHandle call);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern unsafe int bale_core_api_result(CallHandle call, out byte* json, out nuint length);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void bale_core_api_free(nint call);
+}
+
+/// <summary>abi_api.rs's <c>Failed</c>; which members are set depends on <paramref name="Error"/>.</summary>
+/// <param name="Failure">http_request.rs's <c>Failure</c>.</param>
+internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, int? Status = null, bool? LoginRejected = null,
+    string? Type = null, string? Title = null, string? Detail = null, string? Message = null);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
+    UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
+[JsonSerializable(typeof(BaleCoreApiFailure))]
+[JsonSerializable(typeof(ArtworkSettings))]
+internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
+
+/// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
+/// <param name="TitleArt">Null when it could not be read.</param>
+/// <param name="EpisodeImages">"unknown" when it could not be read, else "unsupported", "show" or "hide_unwatched".</param>
+internal sealed record ArtworkSettings(bool? TitleArt, string EpisodeImages);

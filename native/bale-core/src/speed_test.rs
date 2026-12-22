@@ -19,9 +19,17 @@ pub(crate) struct SpeedTest {
 }
 
 enum Event {
-    Head { status: u16, headers: Vec<u8> },
-    Bytes { at: Instant, count: usize },
-    End { at: Instant },
+    Head {
+        status: u16,
+        headers: Vec<(String, String)>,
+    },
+    Bytes {
+        at: Instant,
+        count: usize,
+    },
+    End {
+        at: Instant,
+    },
 }
 
 /// An answer other than 2xx comes back as it is, without a body. The clock starts at the first body byte. A dropped
@@ -140,14 +148,13 @@ fn download(
     })?;
     let (parts, body) = response.into_parts();
     let retry_after = parts.headers.get("retry-after");
-    let headers: Vec<_> = retry_after
-        .and_then(|value| value.to_str().ok())
-        .map(|value| ("retry-after", value))
-        .into_iter()
-        .collect();
     let head = Event::Head {
         status: parts.status.as_u16(),
-        headers: serde_json::to_vec(&headers).map_err(|_| Failure::Other)?,
+        headers: retry_after
+            .and_then(|value| value.to_str().ok())
+            .map(|value| ("retry-after".to_owned(), value.to_owned()))
+            .into_iter()
+            .collect(),
     };
     if events.send(Ok(head)).is_err() {
         return Ok(());
@@ -236,7 +243,7 @@ mod tests {
         });
         let response = quick(&server).unwrap();
         assert_eq!(response.status, 429);
-        assert_eq!(response.headers, br#"[["retry-after","7"]]"#);
+        assert_eq!(response.header("retry-after"), Some("7"));
         assert!(response.body.is_empty());
     }
 

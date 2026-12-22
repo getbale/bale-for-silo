@@ -6,6 +6,11 @@ use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use rustls::crypto::CryptoProvider;
+use rustls::crypto::ring::{
+    self,
+    kx_group::{SECP256R1, SECP384R1, X25519},
+};
 use ureq::tls::{RootCerts, TlsConfig};
 
 /// Runs `call` with the agent for `url`'s host: the one with bundled roots, or, once it found
@@ -105,12 +110,28 @@ fn certificate_error(error: &ureq::Error) -> Option<&rustls::CertificateError> {
     }
 }
 
+/// ring with X25519 first. rustls sends a key for the first group its provider lists, and a server that wants
+/// another one asks again: a round trip more for every new connection. ring's own list starts with P-384.
+// Deprecated for having no post-quantum key exchange; the alternative, aws-lc-rs, is a C build.
+#[allow(deprecated)]
+fn tls_provider() -> CryptoProvider {
+    CryptoProvider {
+        kx_groups: vec![X25519, SECP256R1, SECP384R1],
+        ..ring::default_provider()
+    }
+}
+
 fn make_agent(resolver: CachingResolver, roots: RootCerts) -> ureq::Agent {
+    let tls = TlsConfig::builder()
+        .root_certs(roots)
+        // ureq is built without a provider and panics if it gets none.
+        .unversioned_rustls_crypto_provider(Arc::new(tls_provider()))
+        .build();
     let config = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
-        .tls_config(TlsConfig::builder().root_certs(roots).build())
+        .tls_config(tls)
         // A burst of API calls can leave a dozen connections ready for the next burst.
         .max_idle_connections(32)
         .max_idle_connections_per_host(16)
@@ -485,7 +506,9 @@ mod tls_tests {
             }
             let key = KeyPair::generate().unwrap();
             let cert = leaf.signed_by(&key, &ca, &ca_key).unwrap();
-            let config = rustls::ServerConfig::builder()
+            let config = rustls::ServerConfig::builder_with_provider(Arc::new(tls_provider()))
+                .with_safe_default_protocol_versions()
+                .unwrap()
                 .with_no_client_auth()
                 .with_single_cert(
                     vec![cert.der().clone()],
@@ -638,9 +661,7 @@ mod tls_tests {
         ))));
     }
 
-    /// rustls sends a key for the first group its provider lists. Most servers want X25519; any other
-    /// first group makes them ask again, one more round trip for every new connection. rustls 0.23.49's
-    /// defaults list P-384 first, so an ordinary library update would bring that in.
+    /// Guards the order in `tls_provider`.
     #[test]
     fn a_new_connection_offers_an_x25519_key_first() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

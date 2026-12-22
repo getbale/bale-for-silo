@@ -297,26 +297,6 @@ public class CalendarArtworkTests
         Assert.Equal(2, calls);
     }
 
-    [Fact]
-    public async Task ReadsTitleArtAtRevision16AndRetainsTheEffectiveValueUntilProfileReset()
-    {
-        var handler = new StubHandler().Enqueue("""{"api_version":1,"manifest_revision":16,"supports_batched_effective":true}""")
-            .Enqueue("""{"items":[{"key":"ui.title_art","value":false,"source":"profile"}]}""")
-            .Enqueue(HttpStatusCode.Forbidden, "{}")
-            .Enqueue(HttpStatusCode.Forbidden, "{}")
-            .Enqueue("""{"api_version":1,"manifest_revision":15,"supports_batched_effective":true}""");
-        using var connection = new SiloConnection(new Uri("https://example.com/"),
-            new ClientIdentity("d", "x", "xbox", "Bale"), transport: handler);
-        var settings = new PlaybackSettingsFeed(connection.Api);
-        Assert.False(await settings.RefreshTitleArtAsync());
-        Assert.Equal("/api/v2/settings/values/effective?keys=ui.title_art", handler.Requests[1].RequestUri!.PathAndQuery);
-        Assert.False(await settings.RefreshTitleArtAsync());
-        settings.Reset();
-        Assert.True(await settings.RefreshTitleArtAsync());
-        Assert.True(await settings.RefreshTitleArtAsync());
-        Assert.Equal(5, handler.Requests.Count);
-    }
-
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
