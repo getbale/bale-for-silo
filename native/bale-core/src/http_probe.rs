@@ -5,7 +5,7 @@
 //! are fixed category names.
 
 use std::io::Read;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
@@ -35,13 +35,10 @@ pub struct ProbeReport {
 pub fn probe(args: &ProbeArgs) -> ProbeReport {
     let mut report = ProbeReport::default();
     let cpu_start = thread_cpu_ms();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .http_status_as_error(false)
-        .build()
-        .into();
     let started = Instant::now();
-    let response = match crate::http_redirect::get(&agent, &args.url, &args.headers, |r| r) {
+    let response = match crate::http_redirect::get(&args.url, &args.headers, |r| {
+        r.config().timeout_global(None).build()
+    }) {
         Ok(response) => response,
         Err(error) => {
             report.error = Some(category(&error));
@@ -139,9 +136,8 @@ pub fn fetch_pattern(args: &FetchArgs) -> FetchReport {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    let agent = crate::http::agent();
     let request_for = |first: u64, last: u64| {
-        crate::http_redirect::get(agent, &args.url, &args.headers, |request| {
+        crate::http_redirect::get(&args.url, &args.headers, |request| {
             request.header("Range", format!("bytes={first}-{last}"))
         })
     };

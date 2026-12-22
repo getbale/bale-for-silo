@@ -324,8 +324,7 @@ fn send_get(
             if crate::media_fault::outage() {
                 return Err(StageError::new(StageStatus::Network));
             }
-            let agent = crate::http::agent();
-            crate::http_redirect::get(agent, url, headers, |mut request| {
+            crate::http_redirect::get(url, headers, |mut request| {
                 if let Some(limit) = deadline {
                     // At least 1 ms: 0 would mean no time at all, and the check above saw some left.
                     let remaining = limit

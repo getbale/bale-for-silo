@@ -262,6 +262,13 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    open after a seek takes 0.30–0.38 s (C# 0.33–0.35 s); a start right after launch can still pay one
    cold connection (0.75 s, then 0.36 s).
 
+   When DNS returns several addresses, the client alternates IPv4 and IPv6 and starts the next
+   connect after 250 ms or immediately on failure. It prefers the last working address and drops
+   the cached DNS answer if every attempt fails. The race shares the connect deadline.
+   If TLS reports an unknown issuer, the client retries that hop once with the platform verifier.
+   Windows can obtain missing intermediates and still applies its certificate policy. Later requests
+   to that host go directly to the platform verifier. Both agents share DNS and working addresses.
+
    Step 6, the wire gaps, measured on the C# stream over the loopback server first. Every C# media
    request carries `User-Agent: kiota-dotnet/<version>` and `Accept-Encoding: gzip, deflate, br`, and
    Kiota's RetryHandler retries 429/503/504 three times, after Retry-After (seconds or an HTTP date)

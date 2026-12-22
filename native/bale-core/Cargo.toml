@@ -26,9 +26,14 @@ serde_json = { version = "1", features = ["raw_value", "float_roundtrip"] }
 # .NET's regex \d/\w and char.IsLetterOrDigit follow Unicode general categories (dotnet.rs).
 unicode-general-category = "1.1"
 # The HTTP client of Rust's media transport in every build (http.rs: range, progressive and HLS streams, auth
-# refresh), and of the debug download probe. rustls with bundled webpki roots, so it needs nothing from the app
-# container's certificate store.
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+# refresh), and of the debug download probe. rustls uses bundled webpki roots with a platform-verifier
+# fallback for unknown issuers.
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+# Used to identify the precise certificate error that allows a retry. ureq selects the provider.
+rustls = { version = "0.23", default-features = false }
+
+[dev-dependencies]
+rcgen = { version = "0.13", default-features = false, features = ["ring"] }
 
 # Rust's own IRandomAccessStream for the player (winrt_stream.rs), so playback reads never run managed code.
 [target.'cfg(windows)'.dependencies]

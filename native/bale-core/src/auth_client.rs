@@ -127,8 +127,7 @@ impl AuthClient {
                 if crate::media_fault::outage() {
                     return Err(StreamError::Network);
                 }
-                let agent = crate::http::agent();
-                crate::http_redirect::get(agent, url, &headers, |request| {
+                crate::http_redirect::get(url, &headers, |request| {
                     let mut request = configure(request);
                     if let Some(range) = range {
                         request = request.header("Range", range);

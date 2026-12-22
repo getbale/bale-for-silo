@@ -406,7 +406,7 @@ mod tests {
         use crate::test_http::{Reply, TestServer};
         let server = TestServer::start(|_| Reply::ok(b"hello".to_vec()));
         let url = server.base.replace("127.0.0.1", "localhost");
-        let response = crate::http::agent().get(url).call().unwrap();
+        let response = crate::http::with_agent(&url, |agent| agent.get(&url).call()).unwrap();
         assert_eq!(response.into_body().read_to_string().unwrap(), "hello");
     }
 }

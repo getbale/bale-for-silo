@@ -1,31 +1,117 @@
-//! The shared HTTP client for Rust's media transport: one ureq agent (connection pool) for the
-//! app's lifetime, with a caching resolver. Used by the range stream and the debug benchmarks.
+//! The shared HTTP client for Rust's media transport. Its connection pools share DNS and working
+//! addresses for the life of the app.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-/// The app-wide agent: warm connections are reused across streams, as the C# HttpClient's are.
-pub fn agent() -> &'static ureq::Agent {
-    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
-    AGENT.get_or_init(|| {
-        let config = ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(30)))
-            .http_status_as_error(false)
-            .max_idle_connections_per_host(8)
-            // SocketsHttpHandler's PooledConnectionIdleTimeout; ureq's default is 15 s, which let a
-            // spare connection expire between seeks.
-            .max_idle_age(Duration::from_secs(60))
-            .build();
+use ureq::tls::{RootCerts, TlsConfig};
+
+/// Runs `call` with the agent for `url`'s host: the one with bundled roots, or, once it found
+/// an unknown issuer on this host, the one that asks the system (which can fetch an intermediate).
+pub fn with_agent<T>(
+    url: &str,
+    call: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>,
+) -> Result<T, ureq::Error> {
+    static AGENTS: LazyLock<AgentPair> =
+        LazyLock::new(|| AgentPair::new(RootCerts::WebPki, RootCerts::PlatformVerifier));
+    AGENTS.with_agent(url, call)
+}
+
+struct AgentPair {
+    bundled: ureq::Agent,
+    platform: OnceLock<ureq::Agent>,
+    platform_roots: RootCerts,
+    resolver: CachingResolver,
+    platform_hosts: Mutex<HashSet<String>>,
+}
+
+impl AgentPair {
+    fn new(bundled_roots: RootCerts, platform_roots: RootCerts) -> Self {
         let resolver = CachingResolver::default();
-        ureq::Agent::with_parts(
-            config,
-            crate::http_connect::connector(resolver.clone()),
+        Self {
+            bundled: make_agent(resolver.clone(), bundled_roots),
+            platform: OnceLock::new(),
+            platform_roots,
             resolver,
-        )
-    })
+            platform_hosts: Mutex::default(),
+        }
+    }
+
+    fn platform(&self) -> &ureq::Agent {
+        self.platform
+            .get_or_init(|| make_agent(self.resolver.clone(), self.platform_roots.clone()))
+    }
+
+    fn with_agent<T>(
+        &self,
+        url: &str,
+        call: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>,
+    ) -> Result<T, ureq::Error> {
+        let uri = url.parse::<ureq::http::Uri>().ok();
+        let Some(host) = uri.as_ref().and_then(|uri| uri.host()) else {
+            // Let ureq report the original URL error.
+            return call(&self.bundled);
+        };
+        let host = host.to_ascii_lowercase();
+        let prefers_platform = self
+            .platform_hosts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&host);
+        if prefers_platform {
+            return call(self.platform());
+        }
+        match call(&self.bundled) {
+            Err(error) if unknown_issuer(&error) => {
+                // Certificate verification failed during TLS, before the request was sent.
+                self.platform_hosts
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(host);
+                call(self.platform())
+            }
+            outcome => outcome,
+        }
+    }
+}
+
+fn unknown_issuer(error: &ureq::Error) -> bool {
+    matches!(
+        certificate_error(error),
+        Some(rustls::CertificateError::UnknownIssuer)
+    )
+}
+
+fn certificate_error(error: &ureq::Error) -> Option<&rustls::CertificateError> {
+    let tls = match error {
+        ureq::Error::Rustls(error) => Some(error),
+        ureq::Error::Io(error) => error.get_ref().and_then(|inner| inner.downcast_ref()),
+        _ => None,
+    };
+    match tls {
+        Some(rustls::Error::InvalidCertificate(error)) => Some(error),
+        _ => None,
+    }
+}
+
+fn make_agent(resolver: CachingResolver, roots: RootCerts) -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_global(Some(Duration::from_secs(30)))
+        .http_status_as_error(false)
+        .tls_config(TlsConfig::builder().root_certs(roots).build())
+        .max_idle_connections_per_host(8)
+        // SocketsHttpHandler's PooledConnectionIdleTimeout; ureq's default is 15 s, which let a
+        // spare connection expire between seeks.
+        .max_idle_age(Duration::from_secs(60))
+        .build();
+    ureq::Agent::with_parts(
+        config,
+        crate::http_connect::connector(resolver.clone()),
+        resolver,
+    )
 }
 
 /// ureq resolves the host before it looks in its connection pool, so every request paid a DNS
@@ -179,13 +265,14 @@ fn warming_add(url: &str, delta: isize) {
 
 /// The warm-up request; the connection is back in the pool when this returns.
 fn warm_now(url: &str) {
-    if let Ok(response) = agent()
-        .get(url)
-        .config()
-        .timeout_global(Some(Duration::from_secs(10)))
-        .build()
-        .call()
-    {
+    let started = Instant::now();
+    let budget = Duration::from_secs(10);
+    if let Ok(response) = crate::http_redirect::get(url, &[], |request| {
+        request
+            .config()
+            .timeout_global(Some(budget.saturating_sub(started.elapsed())))
+            .build()
+    }) {
         let mut body = response
             .into_body()
             .into_with_config()
@@ -343,6 +430,183 @@ mod tls_tests {
     use super::*;
     use std::io::Read;
 
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::thread::{self, JoinHandle};
+
+    use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair, date_time_ymd};
+    use rustls::CertificateError;
+    use rustls::pki_types::PrivatePkcs8KeyDer;
+
+    struct TlsServer {
+        url: String,
+        ca: RootCerts,
+        counts: Arc<ServerCounts>,
+        thread: Option<JoinHandle<()>>,
+    }
+
+    #[derive(Default)]
+    struct ServerCounts {
+        stop: AtomicBool,
+        handshakes: AtomicUsize,
+        requests: AtomicUsize,
+    }
+
+    impl TlsServer {
+        fn start(name: &str, expired: bool) -> Self {
+            let mut ca = CertificateParams::default();
+            ca.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+            let ca_key = KeyPair::generate().unwrap();
+            let ca = ca.self_signed(&ca_key).unwrap();
+            let roots =
+                RootCerts::new_with_certs(&[ureq::tls::Certificate::from_der(ca.der()).to_owned()]);
+            let mut leaf = CertificateParams::new(vec![name.to_owned()]).unwrap();
+            if expired {
+                leaf.not_after = date_time_ymd(2000, 1, 1);
+            }
+            let key = KeyPair::generate().unwrap();
+            let cert = leaf.signed_by(&key, &ca, &ca_key).unwrap();
+            let config = rustls::ServerConfig::builder()
+                .with_no_client_auth()
+                .with_single_cert(
+                    vec![cert.der().clone()],
+                    PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
+                )
+                .unwrap();
+            let config = Arc::new(config);
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let counts = Arc::new(ServerCounts::default());
+            let seen = counts.clone();
+            let thread = thread::spawn(move || {
+                while !seen.stop.load(Ordering::Relaxed) {
+                    let (socket, _) = match listener.accept() {
+                        Ok(accepted) => accepted,
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(2));
+                            continue;
+                        }
+                        Err(error) => panic!("{error}"),
+                    };
+                    socket
+                        .set_read_timeout(Some(Duration::from_secs(2)))
+                        .unwrap();
+                    socket
+                        .set_write_timeout(Some(Duration::from_secs(2)))
+                        .unwrap();
+                    let tls = rustls::ServerConnection::new(config.clone()).unwrap();
+                    seen.handshakes.fetch_add(1, Ordering::Relaxed);
+                    let stream = rustls::StreamOwned::new(tls, socket);
+                    let mut request = BufReader::new(stream);
+                    let mut line = String::new();
+                    loop {
+                        line.clear();
+                        match request.read_line(&mut line) {
+                            Ok(n) if n > 0 && line != "\r\n" => continue,
+                            _ => break,
+                        }
+                    }
+                    if line == "\r\n" {
+                        seen.requests.fetch_add(1, Ordering::Relaxed);
+                        request.get_mut()
+                            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                            .unwrap();
+                    }
+                }
+            });
+            Self {
+                url: format!("https://{address}/"),
+                ca: roots,
+                counts,
+                thread: Some(thread),
+            }
+        }
+
+        fn counts(&self) -> (usize, usize) {
+            (
+                self.counts.handshakes.load(Ordering::Relaxed),
+                self.counts.requests.load(Ordering::Relaxed),
+            )
+        }
+    }
+
+    impl Drop for TlsServer {
+        fn drop(&mut self) {
+            self.counts.stop.store(true, Ordering::Relaxed);
+            self.thread.take().unwrap().join().unwrap();
+        }
+    }
+
+    #[test]
+    fn unknown_issuer_falls_back_once_and_remembers_the_host() {
+        let server = TlsServer::start("127.0.0.1", false);
+        let agents = AgentPair::new(RootCerts::WebPki, server.ca.clone());
+        assert!(agents.platform.get().is_none());
+        let response = agents
+            .with_agent(&server.url, |agent| agent.post(&server.url).send("test"))
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(server.counts(), (2, 1));
+
+        let response = agents
+            .with_agent(&server.url, |agent| agent.get(&server.url).call())
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(server.counts(), (3, 2));
+    }
+
+    #[test]
+    fn refusal_by_both_agents_returns_the_certificate_error() {
+        let server = TlsServer::start("127.0.0.1", false);
+        let agents = AgentPair::new(RootCerts::WebPki, RootCerts::WebPki);
+        let error = agents
+            .with_agent(&server.url, |agent| agent.get(&server.url).call())
+            .unwrap_err();
+        assert!(unknown_issuer(&error));
+        assert_eq!(server.counts(), (2, 0));
+    }
+
+    #[test]
+    fn expired_or_wrong_name_certificates_do_not_fall_back() {
+        for (name, expired) in [("127.0.0.1", true), ("other.test", false)] {
+            let server = TlsServer::start(name, expired);
+            let agents = AgentPair::new(server.ca.clone(), server.ca.clone());
+            let error = agents
+                .with_agent(&server.url, |agent| agent.get(&server.url).call())
+                .unwrap_err();
+            let certificate = certificate_error(&error).unwrap();
+            if expired {
+                assert!(matches!(
+                    certificate,
+                    CertificateError::Expired | CertificateError::ExpiredContext { .. }
+                ));
+            } else {
+                assert!(matches!(
+                    certificate,
+                    CertificateError::NotValidForName
+                        | CertificateError::NotValidForNameContext { .. }
+                ));
+            }
+            assert_eq!(server.counts(), (1, 0));
+            assert!(agents.platform.get().is_none());
+        }
+    }
+
+    #[test]
+    fn unknown_issuer_is_recognized_directly_or_inside_io() {
+        let unknown = rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer);
+        assert!(unknown_issuer(&ureq::Error::Rustls(unknown.clone())));
+        assert!(unknown_issuer(&ureq::Error::Io(std::io::Error::other(
+            unknown
+        ))));
+        let expired = rustls::Error::InvalidCertificate(CertificateError::Expired);
+        assert!(!unknown_issuer(&ureq::Error::Io(std::io::Error::other(
+            expired
+        ))));
+    }
+
     /// rustls sends a key for the first group its provider lists. Most servers want X25519; any other
     /// first group makes them ask again, one more round trip for every new connection. rustls 0.23.49's
     /// defaults list P-384 first, so an ordinary library update would bring that in.
@@ -359,7 +623,8 @@ mod tls_tests {
             hello
         });
         // The server hangs up after the first message, so the request itself fails.
-        assert!(agent().get(format!("https://{address}/")).call().is_err());
+        let url = format!("https://{address}/");
+        assert!(with_agent(&url, |agent| agent.get(&url).call()).is_err());
         const X25519: u16 = 0x001d;
         assert_eq!(first_key_group(&hello.join().unwrap()), Some(X25519));
     }

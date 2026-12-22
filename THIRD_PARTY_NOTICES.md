@@ -147,8 +147,9 @@ below) are built with Microsoft's
 [windows-rs](https://github.com/microsoft/windows-rs) crates: `windows` 0.62.2 and its runtime
 dependencies `windows-core`, `windows-collections`, `windows-future`, `windows-link`,
 `windows-numerics`, `windows-result`, `windows-strings` and `windows-threading` (exact versions in
-`native/bale-gpu/Cargo.lock`). They are dual-licensed MIT or Apache-2.0; Bale uses them under the MIT
-License. Build-time-only proc-macro crates (`windows-implement`, `windows-interface`, `syn`, `quote`,
+`native/bale-gpu/Cargo.lock`). The core's Windows certificate verifier also links `windows-sys`,
+`windows-targets` and `windows_x86_64_msvc` (exact versions in `native/bale-core/Cargo.lock`).
+They are dual-licensed MIT or Apache-2.0; Bale uses them under the MIT License. Build-time-only proc-macro crates (`windows-implement`, `windows-interface`, `syn`, `quote`,
 `proc-macro2`, `unicode-ident`) generate code but are not shipped.
 
 Copyright (c) Microsoft Corporation.
@@ -188,6 +189,7 @@ crates (exact versions in `native/bale-core/Cargo.lock`):
     2018-2026 The RustCrypto Project Developers): dual-licensed MIT or Apache-2.0, used here under MIT.
   - `bytes` (Copyright (c) 2018 Carl Lerche): MIT.
   - `rustls` (Copyright (c) 2016 Joseph Birr-Pixton): Apache-2.0, ISC or MIT, used here under MIT.
+  - `rustls-platform-verifier` (Copyright (c) 2022 1Password): MIT or Apache-2.0, used here under MIT.
   - `rustls-webpki` (Copyright 2015 Brian Smith) and `untrusted` (Copyright 2015-2016 Brian Smith): ISC.
   - `ring` (Copyright 2015-2025 Brian Smith): ISC for its own code; code it takes from BoringSSL is under ISC
     or the Apache License 2.0 (packaged as `Licenses/FFmpegInteropX.txt`), as each file states.

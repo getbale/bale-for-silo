@@ -289,8 +289,7 @@ impl ProgressiveStream {
                 if crate::media_fault::outage() {
                     return Err(StreamError::Network);
                 }
-                let agent = crate::http::agent();
-                crate::http_redirect::get(agent, url, headers, |request| {
+                crate::http_redirect::get(url, headers, |request| {
                     let request = request
                         .config()
                         .timeout_global(None)
