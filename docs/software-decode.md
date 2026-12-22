@@ -492,7 +492,7 @@ withdrawn (the server transcodes), keeping position and tracks. That safety net 
 | Gate | `src/Bale.Xbox/Services/FfmpegSource.cs` | done: a software route of those codecs needs `route.SoftwareFallback`; the debug `SoftwareFallbackAdmits` bypasses it |
 | Envelope check | `route.rs` (`software_fallback`) + `software_decode::fallback_admits` | done: the delivered file's version against the attempt's current software entries, the 30 fps chroma rule; phase B: a needed stage must take software frames, above 1080p only through the downscale or on a fitting display |
 | Route | `route.rs` | `hardware_admits` unchanged; done (phase B): `console_downscale` takes software routes when `software_stage` holds |
-| Stage on software frames | `FfmpegSource.cs`, `FfmpegVideoOutputGuard.cs` | done (phase B): FFmpeg software forced with the stage's keys; the decoder check and the guard expect the software stream |
+| Stage on software frames | `FfmpegSource.cs`, `video_output_guard.rs` | done (phase B). FFmpeg software uses the stage's keys. The native guard checks the live software stream and its output |
 | Tone map promise | `tone_map.rs` (`can_manage`) | done (phase B): also 10/12-bit HDR inside a software envelope, any chroma, never DV (`SoftwareDynamicRangeMappingSupported`) |
 | Failure | `software_decode.rs` (`without_failed_fallbacks`) | done (fix 2): a failed software route withdraws every software entry and, for a hardware codec, the codec itself |
 | Tuning | `SoftwareDecodeTuning` | decode-ahead/BufferTime apply to any software video; `threads=4` changed nothing at 4K30 |

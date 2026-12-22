@@ -19,7 +19,7 @@
   display route) writes P010 for 8-bit sources too, because averaging in linear light yields values between
   8-bit codes. AetherEngine does the same per stage (software decode, deinterlace, tone mapper and upscaler
   output the input's depth; AV1 grain at the stream's depth). The console tone map's inputs are all 10-bit,
-  so it writes P010, and `FfmpegVideoOutputGuard` rejects NV12 stage output unless bale_gpu lacks P010 or
+  so it writes P010, and the native video output guard rejects NV12 stage output unless bale_gpu lacks P010 or
   Bale requested 8-bit for that mount. **Phase 2 (2026-11-19):** on an 8-bit SDR display (current HDMI mode
   below 30 bpp or unknown, not HDR passthrough, not debug `output-depth source`) the console stage (tone map
   or SDR downscale) writes **dithered 8-bit NV12** in the same pass instead of P010, rounding once at full
@@ -29,7 +29,7 @@
   `Rav1gRouteDecision.DownscaleStage`), which writes ordered-dithered NV12 itself after grain and tone map (rav1g
   0.7.0-alpha.1+) with the same R2 threshold, so both routes write the same 8-bit codes for the same value. The
   decision is Rust (`engine_output.rs`, `stage_output_depth`), sets the fork key `bale_tonemap_output_depth=8`, and
-  the guards (`FfmpegVideoOutputGuard`, `Rav1gOutputCheck`) then accept NV12 only with the tone-map mark, and marked
+  the guard (`video_output_guard.rs`) then accepts NV12 only with the tone-map mark, and marked
   P010 still (HDR passthrough, a 30+ bpp display, a wrapper that ignores the key). Needs a fork wrapper that reads
   the key; older ones keep P010.
   FFmpeg software decode outputs P010 for every source above 8 bits (fork bale.41+) and NV12 for 8-bit sources, also 4:2:2, 4:4:4, full range, RGB and grey (bale.42+).
@@ -145,7 +145,7 @@
   frames (phase B, wrapper bale.80+, `software_stage`: the tone map for HDR on an SDR display; the downscale for a
   larger frame, required above 1080p unless the display is known to fit it, since Media Foundation must never scale
   those down); everything else is refused ("The video codec cannot use the local fallback"). On a software route
-  FfmpegSource keeps FFmpeg software forced with the stage's keys, and the decoder check and `FfmpegVideoOutputGuard`
+  FfmpegSource keeps FFmpeg software forced with the stage's keys. The decoder check and the native output guard
   expect the software decoder's stream. The 4K entry is claimed only where the stage takes software frames
   (`SoftwareDecodePolicy.ForSoftwareStage`), and display matching never counts it. HDR files inside a software envelope
   (10/12-bit, any chroma, PQ/HLG, never DV) are promised the console tone map
@@ -256,8 +256,8 @@
 - DV7 originals declare only `client_dv7_to_hdr10` on `original_http`, with
   `client_video_transformations_v1`. They require FFmpeg HEVC/d3d11va BL-only decoding, never
   the native container source or system decoder. Select the first playable video in demux order;
-  reject an incomplete inventory or an EL default before mounting. The live output guard must
-  verify that BL stream plus P010 PQ BT.2020 on HDR, or tone-mapped (marked) P010 BT.709 on SDR. A failure
+  reject an incomplete inventory or an EL default before mounting. The Rust `SampleRequested` handler
+  checks the live stream after the wrapper assigns its sample and must verify that BL stream plus P010 PQ BT.2020 on HDR, or tone-mapped (marked) P010 BT.709 on SDR. A failure
   withdraws the recipe and client-managed range claim on the existing single replan, keeping
   codec evidence. Never declare DV7→DV8.1 or Dolby Vision output. See docs/player-plan.md.
 - **Owner's Dolby Vision rule (2026-11-17).** The Dolby Vision layer is proprietary: it is passed
