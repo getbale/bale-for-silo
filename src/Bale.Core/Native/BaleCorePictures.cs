@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Bale.Core.Connection;
 
 namespace Bale.Core.Native;
 
@@ -25,12 +26,12 @@ public static unsafe class BaleCorePictures
     /// The picture's file, downloaded first if needed; null when it can't be had. <paramref name="cached"/>: it was there
     /// already and the task is complete.
     /// </summary>
-    /// <param name="url">Where to get it.</param>
+    /// <param name="uri">Where to get it.</param>
     /// <param name="identity">Which picture it is, whatever signature its address carries (ArtworkIdentity.Of).</param>
     /// <param name="cached">True for a file that was there already.</param>
-    public static Task<string?> FileAsync(string url, string identity, out bool cached)
+    public static Task<string?> FileAsync(Uri uri, string identity, out bool cached)
     {
-        var urlBytes = Encoding.UTF8.GetBytes(url);
+        var urlBytes = Encoding.UTF8.GetBytes(NativeAddress.Of(uri));
         var identityBytes = Encoding.UTF8.GetBytes(identity);
         var completion = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var context = GCHandle.Alloc(completion);

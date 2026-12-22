@@ -454,7 +454,7 @@ internal static class Artwork
     {
         cached = false;
         if (!Store.Value) return Task.FromResult<string?>(null);
-        var file = BaleCorePictures.FileAsync(uri.AbsoluteUri, ArtworkIdentity.Of(uri), out cached);
+        var file = BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out cached);
 #if DEBUG_SERVER
         (stats ?? DebugArtworkLoads.Current)?.Count(cached ? DebugArtworkLoads.Counter.DiskHit : DebugArtworkLoads.Counter.DiskMiss);
 #endif

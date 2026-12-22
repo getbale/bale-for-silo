@@ -18,7 +18,7 @@ public sealed class BaleCorePicturesTests
         Assert.True(Opened);
         using var server = new PictureServer("200 OK", "picture");
         var uri = new Uri(server.Url("A.WEBP?sig=1"));
-        var first = BaleCorePictures.FileAsync(uri.AbsoluteUri, ArtworkIdentity.Of(uri), out var cached);
+        var first = BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out var cached);
         Assert.False(cached);
         var path = await first.WaitAsync(TimeSpan.FromSeconds(10));
         // Artwork.HasDiskCopy looks for the file under this name.
@@ -27,7 +27,7 @@ public sealed class BaleCorePicturesTests
 
         // A new signature names the same picture.
         uri = new Uri(server.Url("A.WEBP?sig=2"));
-        var second = BaleCorePictures.FileAsync(uri.AbsoluteUri, ArtworkIdentity.Of(uri), out cached);
+        var second = BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out cached);
         Assert.True(cached);
         Assert.True(second.IsCompletedSuccessfully);
         Assert.Equal(path, await second);
@@ -39,7 +39,7 @@ public sealed class BaleCorePicturesTests
     {
         Assert.True(Opened);
         using var server = new PictureServer("404 Not Found", "");
-        var missing = BaleCorePictures.FileAsync(server.Url("b.webp"), "host/b.webp", out var cached);
+        var missing = BaleCorePictures.FileAsync(new Uri(server.Url("b.webp")), "host/b.webp", out var cached);
         Assert.False(cached);
         Assert.Null(await missing.WaitAsync(TimeSpan.FromSeconds(10)));
     }
@@ -48,7 +48,7 @@ public sealed class BaleCorePicturesTests
     public async Task AnUnusableRequestIsNullAtOnce()
     {
         Assert.True(Opened);
-        var refused = BaleCorePictures.FileAsync("http://127.0.0.1/c.webp", "", out var cached);
+        var refused = BaleCorePictures.FileAsync(new Uri("http://127.0.0.1/c.webp"), "", out var cached);
         Assert.False(cached);
         Assert.True(refused.IsCompletedSuccessfully);
         Assert.Null(await refused);
