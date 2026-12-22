@@ -1,7 +1,7 @@
 use super::*;
 use std::net::{TcpListener, TcpStream};
 use std::thread::{self, JoinHandle};
-use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
+use tungstenite::handshake::server::{Request as Upgrade, Response};
 use tungstenite::protocol::frame::{
     Frame,
     coding::{Data, OpCode},
@@ -89,7 +89,10 @@ fn upgrade_refusals_and_protocol_selection() {
     for status in [401_u16, 403, 503] {
         let (request, server) = server(move |tcp| {
             let result = tungstenite::accept_hdr(tcp, |_: &Upgrade, _: Response| {
-                Err(ErrorResponse::builder().status(status).body(None).unwrap())
+                Err(tungstenite::http::Response::builder()
+                    .status(status)
+                    .body(None)
+                    .unwrap())
             });
             assert!(result.is_err());
         });
