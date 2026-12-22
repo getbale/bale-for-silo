@@ -16,10 +16,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `f91885807205` | 2026-12-21 |
-| silo-apple | `6f32b3edcef6` | 2026-12-21 |
-| silo-server | `117e792bf878` | 2026-12-21 |
-| silo-roku | `c18b4ead7187` | 2026-12-19 |
+| silo-android | `d3962e4fc6a4` | 2026-12-22 |
+| silo-apple | `f3337d0def9d` | 2026-12-22 |
+| silo-server | `f599790e5622` | 2026-12-22 |
+| silo-roku | `2225098aad61` | 2026-12-22 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -418,12 +418,103 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   `ProfileForm` / `ProfileAccessLimits` cover rating, libraries and PIN, `WithChild(false)` discards the limits, and
   `ProfileEditorPage` only shows the error after a lost answer.
 
+- **Silo Direct for video (2026-12-22):** Android, Android TV, iOS, tvOS and macOS now carry video over Silo Direct
+  and choose it automatically (Android `a7e821b7a`, `d3962e4fc`; Apple `0a957d4c`, `f3337d0d`; server `73a6b7d9a`):
+  the device enrolls per server and account, starts negotiate `authorized_media_origins_v1` beside
+  `header_authenticated_media_v1` and send the bearer only to the plan's own proxy `/stream/v3/{session}` paths, and a
+  start takes Regular only where Direct measured below 100 Mbps and Regular at least twice as fast (comparison per account
+  and network, 24 h / 7 days). The Connection path setting is gone. Bale has no direct path and never negotiates proxy
+  origins (`PlaybackMediaUrl.cs`). The apps use the silo-direct Go library (no release yet); Bale needs a client for its
+  protocol that runs in the UWP sandbox within the console's limits. Large: decide and plan as its own task.
+
 - ~~**Commentary subtitles rank last in Auto (Android `478a6b98a`, Apple `5856f438`):**~~ Done 2026-12-21:
   commentary ranks last in `best`, and the remembered role ranks first.
 
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
 
 ## Reviews
+
+### 2026-12-22
+
+One act item: both TV apps now play video over Silo Direct and choose it automatically (Android `a7e821b7a`,
+`d3962e4fc`; Apple `0a957d4c`, `f3337d0d`), which was the condition on Bale's held direct-path item. The server serves a
+CJK subtitle font to clients whose own font lacks those characters (Roku draws with it now); Bale needs a console check
+before it needs the route. The server's other work is transcoding and scanner speed, web, admin and sync.
+
+#### silo-android (`f91885807205..d3962e4fc6a4`, 4 commits, 2 act, 2 later)
+
+- `a7e821b7a` act: phone and TV video starts use Silo Direct. They ask for credential-free media URLs
+  (`header_authenticated_media_v1`) and, only when the server advertises both, for proxy origins that take the account
+  header (`authorized_media_origins_v1`); a negotiated plan's proxy origin covers only its own `/stream/v3/{session}`
+  paths, the bearer goes to it alone, a 401 refreshes once and a proxy that refuses a fresh token is not asked again;
+  redirects from that route drop credentials; the scope stays with the identity that first read the stream. Cast and
+  audiobook starts keep signed URLs. Bale sends the first feature but never the second (`PlaybackMediaUrl.cs`) and has no
+  direct path. See Open items.
+- `d3962e4fc` act: Silo Direct is automatic and the Connection path setting is gone (a saved "Direct only" is ignored).
+  The automatic speed test measures regular then direct where no current comparison exists for the network; a start or
+  a viewer's replan takes Regular only when Direct measured below 100 Mbps and Regular at least twice as fast. The
+  comparison obeys `retest_after`, runs at most hourly per connection, never delays the ordinary test, and is kept per
+  account and network (transport, interface and router addresses; 16 newest networks) for 24 h when Regular won, 7 days
+  otherwise. Same item.
+- `da65c5dea` later (check): the display-mode switch guard now also drops a dedicated Pause the system dispatched with no
+  input device behind it (Fire TV Cube), also while buffering; Play/Pause toggles and keys from a remote, keyboard or
+  another app still pass. Extends the existing Pause-key check.
+- `3d462c3a2` later (held): app-packed HD audio passthrough keeps its last verdict through the HDMI drop of a frame rate
+  switch until the settled route replaces it, and reselects only for a track refused during the drop. Extends the held
+  Direct HD Audio Passthrough item; Bale claims no encoded passthrough.
+
+#### silo-apple (`6f32b3edcef6..f3337d0def9d`, 4 commits, 2 act, 2 later)
+
+- `0a957d4c` act: iOS, tvOS and macOS link the `SiloDirect` package (the silo-direct Go library behind one actor; no
+  release yet, built from a pinned commit), enroll the device per server and account once the capability document is
+  read, and carry video over the direct path. Same item as Android's.
+- `f3337d0d` act: Direct automatic, Connection path row removed, the same 100 Mbps / twice-as-fast rule; both legs up to
+  3 s each; a start that waited for the direct path reads the comparison again; a result the server refused makes no
+  comparison. Same item.
+- `9c5375b2` later (check): switching to a saved account whose login the server refuses at that moment (or choosing a
+  PIN-less profile of it) opens sign-in instead of leaving Home up with no usable login; sign-out completes when the
+  server refuses the login partway. Bale's Change Account handles `NeedsSignIn` (`ChangeAccountPage.xaml.cs`); check an
+  account revoked since it was saved. Its tvOS focus fix (top-bar menus over an error page) is focus behaviour Bale's
+  router decides.
+- `08483678` later (check): Play/Pause and Stop pressed while the player loads (before the first frame, during the detail
+  lookup or an audio probe) are kept and applied when the transport starts. Check Bale's loading player does the same.
+  The rest is Apple TV HD work (H.264 level 4.2 cap, software deinterlacing, stalled direct stream recovery, Home focus
+  cost, Sort and Filter panels).
+
+#### silo-roku (`c18b4ead7187..2225098aad61`, 1 commit, 1 later)
+
+- `2225098` later (check): Roku draws Chinese, Japanese and Korean subtitles itself in the Noto Sans CJK the server now
+  serves (server `f599790e5`), with Roku's caption colours and sizes; without the font it falls back to Roku's captions.
+  See the server line.
+
+#### silo-server (`117e792bf878..f599790e5622`, 100 commits, 0 act, 7 later, 5 consider, 88 none)
+
+- `f599790e5` later (check, contract): `GET /api/v2/capabilities/subtitle-fonts` and
+  `GET /api/v2/subtitle-fonts/cjk/{region}` serve Noto Sans CJK with the asked region's face first, for clients whose
+  font has no CJK. Check on the console whether Bale's libass overlay (`PlayerPage.Subtitles.cs`) finds a CJK face for
+  SRT and ASS without it; if it draws boxes, load the server's font.
+- `50df89beb`, `ee9d3ca3e` later (contract): 15 batch endpoints (catalog, watch state, collections, settings, admin) and
+  `PUT /api/v2/auth/keys/passkey-approval` (Silo Sync passkeys approving admin devices). Bale's per-item writes keep
+  working; regenerate and check at the next pin move. `1e809a871`, `09e33c3b2`, `fb8015283` change descriptions only.
+- `9eb4c5d0a` later (held): AV1 Dolby Vision Profile 10 with an HDR10, HLG or SDR compatible base layer plays through that
+  base layer on non-DV outputs under a new `original_http` claim `client_dv10_base_layer_fallback_v1` (promises an
+  ordinary AV1 decoder; plan reason `client_dv10_base_layer`). Bale claims only the DV8 one (`PlaybackRequests.cs`);
+  neither TV app claims DV10 yet.
+- `927e28730` later (check): non-web clients that claim `client_managed_dynamic_range_v1` (Bale does) now also get the
+  client-managed original candidate when the original delivery's HDR details refuse a native copy, where they used to
+  fall through to remux or transcode. Check an HDR10 title on an HDR display still plans as before. The rest is the web
+  player's HDR presenter.
+- `2cb9fbc92` later (check): software H.264 encodes no longer force level 4.1 (a 1080p60 encode can signal 4.2) and a
+  fixed rung keeps its own bitrate; check a 1080p60 transcode and a fixed quality pick on the console.
+- `1e809a871` later (check): windowed PGS can start before the asked position so the current subtitle shows after a
+  seek; Bale sends `windowed=1` (`PgsSubtitleRange.cs`), check a PGS seek on the console.
+- `81360ab06`, `f2598f0b3`, `a8fdd00e1`, `fb526ac5b`, `caed282da` consider: web Featured shows the series name above the
+  episode title; web Home keeps rows in place and sizes loading rows like the rows that replace them.
+- None for Bale: transcoding, remux and HLS segment speed and correctness on the server's side (first remux segment
+  sooner, playlist published after the winning encoder, failed copy segments across seeks, decoder-limit fits, NVDEC,
+  Radeon, Intel and Arc paths, throttle accounting), scanner speed, Recently Added TV once per series (`b9ff21808`) and
+  episode plays counting toward their show (`4827f1d0a`; server rows Bale reads as given), offline progress sync, admin,
+  backup, plugins, metadata, webhooks, watch sync, requests and web fixes.
 
 ### 2026-12-21
 
