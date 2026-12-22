@@ -620,16 +620,6 @@ internal sealed partial class DebugServer
                 return ("200 OK", DebugConnectionSpeed.Describe());
             case ("POST", "/speed"):
                 return ("200 OK", await DebugConnectionSpeed.TestAsync(query.GetValueOrDefault("mode")));
-            case ("POST", "/rusthttp"):
-                return await DebugRustHttp.RunAsync();
-            case ("POST", "/fetchbench"):
-            {
-                var blocks = int.TryParse(query.GetValueOrDefault("blocks"), out var benchBlocks) && benchBlocks is >= 8 and <= 256 ? benchBlocks : 48;
-                var benchTarget = await OnFfmpegUiAsync(() => (CurrentPage(out _) as PlayerPage)?.DebugRangeMedia);
-                return benchTarget is { } media
-                    ? await DebugFetchBench.RunAsync(media.Media, media.Length, blocks)
-                    : ("409 Conflict", "no original playing through a range stream\n");
-            }
             case ("GET", "/rust-home"):
                 if (query.Count != 0) return ("400 Bad Request", RustHomeUsage);
                 return await RustHomeStatsAsync();

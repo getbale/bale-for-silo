@@ -68,8 +68,6 @@ pub mod home_events;
 pub mod home_sections;
 pub mod http;
 mod http_connect;
-#[cfg(feature = "debug-probes")]
-pub mod http_probe;
 pub mod http_redirect;
 mod http_request;
 mod http_tcp;

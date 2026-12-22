@@ -76,8 +76,6 @@
 #                                               held; memory only (docs/ui-memory.md, "Memory pressure")
 #   scripts/bale-debug.sh speed [check|test]     connection speed test state; check = read + due quick test; test = Test speed (accurate, manual)
 #   scripts/bale-debug.sh buffering [stall [ms]]   buffering-quality state; stall = inject a network stall (default 8000 ms; >= 6000 lowers on Auto)
-#   scripts/bale-debug.sh rusthttp               Rust HTTP spike: download the speed probe with bale_core's Rust HTTP/TLS stack for 10 s (JSON report)
-#   scripts/bale-debug.sh fetchbench [blocks]     Rust HTTP spike: while an original plays, 1 MiB range fetches (3 in flight) via C# then Rust then Rust then C#; latency summary
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [stats]        Home, a library's Recommended and For You (drawn by native/bale-ui): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is RustDetailPage, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
@@ -845,10 +843,6 @@ case "${1:-}" in
       *) echo 'usage: scripts/bale-debug.sh buffering [stall [ms]]' >&2; exit 2 ;;
     esac
     ;;
-  rusthttp)
-    curl --fail-with-body -sS --max-time 40 -X POST "$BASE/rusthttp" ;;
-  fetchbench)
-    curl --fail-with-body -sS --max-time 300 -X POST "$BASE/fetchbench?blocks=${2-48}" ;;
   rust-home)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(close|stats)$ ) ]]; then
       echo 'usage: scripts/bale-debug.sh rust-home [close|stats]' >&2

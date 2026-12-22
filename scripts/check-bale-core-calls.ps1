@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # native/bale-core/src/abi.rs: the calls only debug-server builds have.
-$DebugOnlyCalls = @('media_fault.set', 'http_probe.run', 'http_probe.fetch_pattern')
+$DebugOnlyCalls = @('media_fault.set')
 
 if (-not ('BaleCoreCallCheck' -as [type])) {
     Add-Type -TypeDefinition @'

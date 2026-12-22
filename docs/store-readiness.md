@@ -18,7 +18,7 @@ is Microsoft's archived "Designing for Xbox and TV"; it is guidance, not a certi
 | Log redaction (credentials always; URLs, queries, addresses, problem detail in production) | `LogRedactionTests` | every push |
 | The production package scan's own fixtures, and the WACK report summary | `scripts/test-production-package-checks.ps1` | every push (Windows job) |
 | Packaged bale_gpu.dll exports: common list in both builds, debug-only list only in debug-server builds | ci.yml, "Check FFmpeg native activation and package contents" | each package |
-| Packaged bale_core.dll: frame exports only in debug-server builds (ci.yml), and the debug JSON calls (`media_fault.set`, `http_probe.run`, `http_probe.fetch_pattern`) answer only in debug-server builds | `scripts/check-bale-core-calls.ps1` | each package |
+| Packaged bale_core.dll: frame exports only in debug-server builds (ci.yml), and the debug JSON call `media_fault.set` answers only in debug-server builds | `scripts/check-bale-core-calls.ps1` | each package |
 | The MSIX against the Store rules (below) | `scripts/check-production-package.ps1` | each package |
 | Windows App Certification Kit | `scripts/run-wack.ps1` | production packages, non-blocking |
 
