@@ -1,12 +1,6 @@
 using System.Runtime.CompilerServices;
-using Bale.Core.Browse;
 using Bale.Core.Native;
-using Windows.Foundation;
-using Windows.Graphics.Imaging;
 using Windows.Storage;
-using Windows.Storage.Streams;
-using Windows.System;
-using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media.Imaging;
 
@@ -27,87 +21,15 @@ internal static class Artwork
         return opened;
     });
 
-    /// <summary>A bitmap that fills in from the cache, or once downloaded.</summary>
-    public static BitmapImage Load(Uri uri, int? width = null, int? height = null, bool priority = false, UiResourceOwner? owner = null,
-        string? kind = null, string? row = null)
-    {
-#if DEBUG_SERVER
-        // Home return breakdown's decode kick-offs (docs/ui-memory.md); a no-op unless a return is timed.
-        var started = DebugHomeReturnTiming.Shared.Now();
-#endif
-        var image = new BitmapImage { DecodePixelType = DecodePixelType.Logical };
-#if DEBUG_SERVER
-        DebugUiMemory.State.Track(image, DebugUiObjectKind.Bitmap);
-#endif
-        if (width is { } w)
-        {
-            image.DecodePixelWidth = w;
-        }
-        else if (height is { } h)
-        {
-            image.DecodePixelHeight = h;
-        }
-
-        var resource = new BitmapResource(image, uri, priority, owner: owner, fitHeight: width is not null ? height : null,
-            cardArt: kind != "logo");
-#if DEBUG_SERVER
-        resource.Kind = kind ?? "other";
-        resource.Row = row;
-        resource.ObserveDecode();
-#endif
-        Images.Add(image, resource);
-        UiResidency.Register(resource);
-        owner?.Register(resource);
-        if (!UiResidency.IsSuppressed && !resource.WaitingForVisibleDisk) resource.Restore();
-#if DEBUG_SERVER
-        DebugHomeReturnTiming.Shared.RecordDecode(started);
-#endif
-        return image;
-    }
-
-    /// <summary>
-    /// A bitmap outside UI residency: playback's release (UiResidency.EnterPlayback) does not empty it. Only for
-    /// small art that must stay up while playback starts (the player's start-screen logo); the caller drops it.
-    /// Null when the file can't be had or decoded.
-    /// </summary>
-    internal static async Task<BitmapImage?> LoadUnmanagedAsync(Uri uri, int width, CancellationToken cancellation)
-    {
-        var image = new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = width };
-        RandomAccessStreamReference source;
-        if (IsRemote(uri))
-        {
-            if (await FileAsync(uri, priority: true).WaitAsync(cancellation) is not { } path) return null;
-            var file = await StorageFile.GetFileFromPathAsync(path).AsTask(cancellation);
-            source = RandomAccessStreamReference.CreateFromFile(file);
-        }
-        else
-        {
-            source = RandomAccessStreamReference.CreateFromUri(uri);
-        }
-        using var stream = await source.OpenReadAsync().AsTask(cancellation);
-        await image.SetSourceAsync(stream).AsTask(cancellation);
-        return image.PixelWidth > 0 ? image : null;
-    }
-
-    internal static bool HasDiskCopy(Uri uri) => IsRemote(uri) && File.Exists(Path.Combine(Folder, Key(uri)));
-
-    internal static Task CardReady(BitmapImage image) => Images.TryGetValue(image, out var resource)
-        ? resource.Pending : Task.CompletedTask;
-
-    internal static Task WaitForVisibleDisk(IEnumerable<IUiResource> resources) =>
-        Task.WhenAll(resources.OfType<BitmapResource>().Where(resource => resource.HasVisibleDiskArtwork)
-            .Select(resource => resource.Pending));
-
     private static readonly ConditionalWeakTable<BitmapImage, BitmapResource> Images = new();
 
-    // Also include package/XAML brushes (avatars, backgrounds) without reading XAML resources
-    // from code, which is unsafe under Native AOT. Stream artwork was registered by Load.
+    // Track package brushes without reading XAML resources from code, which is unsafe under Native AOT.
     internal static IUiResource? Track(BitmapImage image, FrameworkElement? host = null)
     {
         if (!Images.TryGetValue(image, out var resource))
         {
             if (image.UriSource is not { } uri) return null;
-            resource = new BitmapResource(image, uri, priority: false, direct: true);
+            resource = new BitmapResource(image, uri);
 #if DEBUG_SERVER
             resource.ObserveDecode();
 #endif
@@ -120,39 +42,18 @@ internal static class Artwork
         return resource;
     }
 
-    // A signature-only refresh keeps the bound surface but updates its future restore/download recipe.
-    internal static void RefreshSource(BitmapImage? image, Uri? uri)
-    {
-        if (image is not null && uri is not null && Images.TryGetValue(image, out var resource)) resource.RefreshSource(uri);
-    }
-
-    private sealed class BitmapResource(BitmapImage image, Uri uri, bool priority, bool direct = false,
-        UiResourceOwner? owner = null, int? fitHeight = null, bool cardArt = false) : IUiResource
+    private sealed class BitmapResource(BitmapImage image, Uri uri) : IUiResource
 #if DEBUG_SERVER
         , IDebugArtworkMemory
 #endif
     {
-        private readonly int _width = image.DecodePixelWidth;
-        private readonly bool _direct = direct;
-        private bool _resident = direct;
-        private int _version;
-        private Task _pending = Task.CompletedTask;
-        private IAsyncAction? _decode;
-        private CancellationTokenSource? _loading;
-        internal void RefreshSource(Uri source) => uri = source;
+        private bool _resident = true;
         public UiResourceCounts Registration => new(Images: 1);
         public UiResourceCounts Resident => new(Images: _resident ? 1 : 0);
-        private bool _streamDecoded;
-        internal bool IsDecoded => _streamDecoded && _resident && _decode is null;
-        internal Task Pending => _pending;
-        internal bool WaitingForVisibleDisk => cardArt && owner?.PreparingFromDisk == true;
-        internal bool HasVisibleDiskArtwork => cardArt && HasDiskCopy(uri);
 #if DEBUG_SERVER
         // Never infer decoded residency from source dimensions. A package image discovered after
-        // ImageOpened is conservatively omitted until an observed decode; model art is observed before loading.
+        // ImageOpened is conservatively omitted until an observed decode.
         private bool _decoded;
-        internal string Kind { get; set; } = "other";
-        internal string? Row { get; set; }
         private readonly List<WeakReference<FrameworkElement>> _hosts = new();
 
         internal void ObserveDecode()
@@ -205,22 +106,10 @@ internal static class Artwork
         {
             if (!_resident) return default;
             _resident = false;
-            _streamDecoded = false;
 #if DEBUG_SERVER
             _decoded = false;
 #endif
-            _version++;
-            try
-            {
-                _loading?.Cancel();
-                _decode?.Cancel();
-            }
-            catch (Exception ex) { Log.Info($"Artwork cancel hr=0x{unchecked((uint)ex.HResult):X8}"); }
-            _loading?.Dispose();
-            _loading = null;
-            // UriSource=null resets XAML's encoded cache AND software/hardware surfaces, even
-            // for a SetSourceAsync bitmap whose UriSource was already null. Keep the empty
-            // BitmapImage bound: models, one-time x:Bind and recycled containers still agree.
+            // Clearing UriSource releases the encoded and decoded surfaces while keeping the bitmap bound.
             image.UriSource = null;
 #if DEBUG_SERVER
             DebugUiMemory.State.Count(DebugUiCounter.BitmapRelease);
@@ -230,176 +119,24 @@ internal static class Artwork
 
         public UiResourceCounts Restore()
         {
-            if (_resident || UiResidency.IsSuppressed || owner?.IsClosed == true
-                || WaitingForVisibleDisk && !HasDiskCopy(uri)) return default;
+            if (_resident || UiResidency.IsSuppressed) return default;
             _resident = true;
 #if DEBUG_SERVER
             DebugUiMemory.State.Count(DebugUiCounter.BitmapFill);
+            var started = DebugHomeReturnTiming.Shared.Now();
 #endif
-            var version = ++_version;
-            _loading = new();
-            _pending = FillAfterAsync(_pending, version, _loading.Token);
+            image.UriSource = uri;
+#if DEBUG_SERVER
+            DebugHomeReturnTiming.Shared.RecordDecode(started);
+#endif
             return new(Images: 1);
-        }
-
-        private bool IsCurrent(int version) => _resident && version == _version && !UiResidency.IsSuppressed && owner?.IsClosed != true;
-
-        private async Task FillAfterAsync(Task previous, int version, CancellationToken cancellation)
-        {
-#if DEBUG_SERVER
-            var stats = DebugArtworkLoads.Current;
-#endif
-            // A cancelled WinRT decode can finish late. Serialize per bitmap so an old decode
-            // cannot repopulate a suspended source or erase a newer foreground restore.
-            await previous;
-            if (!IsCurrent(version)) return;
-#if DEBUG_SERVER
-            _decoded = false;
-#endif
-            try
-            {
-                // An abandoned image must not keep its wrapper/WinRT listeners alive while a
-                // shared download waits for a network timeout. Only cancel this bitmap's wait.
-                if (!_direct && IsRemote(uri) && await FileAsync(uri, priority
-#if DEBUG_SERVER
-                    , stats
-#endif
-                    ).WaitAsync(cancellation) is { } path)
-                {
-                    if (!IsCurrent(version)) return;
-                    var file = await StorageFile.GetFileFromPathAsync(path).AsTask(cancellation);
-                    if (!IsCurrent(version)) return;
-                    using var stream = await file.OpenReadAsync().AsTask(cancellation);
-                    if (!IsCurrent(version)) return;
-                    if (fitHeight is { } height)
-                    {
-                        // Detail logos can be extremely wide or tall. Height alone over-decodes
-                        // wide logos beyond their 325x80 slot; fitting both dimensions must not stretch them.
-                        var header = await BitmapDecoder.CreateAsync(stream).AsTask(cancellation);
-                        if (!IsCurrent(version)) return;
-                        var size = ArtworkDecodeSize.Fit(header.OrientedPixelWidth, header.OrientedPixelHeight, _width, height);
-                        image.DecodePixelWidth = size.Width;
-                        image.DecodePixelHeight = size.Height;
-                        stream.Seek(0);
-                    }
-#if DEBUG_SERVER
-                    stats?.Count(DebugArtworkLoads.Counter.DecodeStart);
-                    stats?.DecodeKind(Kind, Row);
-#endif
-                    _decode = image.SetSourceAsync(stream);
-                    try
-                    {
-                        await _decode;
-                        _streamDecoded = IsCurrent(version);
-#if DEBUG_SERVER
-                        stats?.Count(DebugArtworkLoads.Counter.DecodeComplete);
-#endif
-                    }
-                    finally
-                    {
-                        _decode = null;
-                        if (!IsCurrent(version)) image.UriSource = null;
-                    }
-                    return;
-                }
-                // A fitted logo requires its header. On a failed download keep the text-title
-                // fallback rather than asking XAML to perform an unfitted network decode.
-                if (IsCurrent(version) && fitHeight is null) LoadUri();
-            }
-            catch (Exception ex)
-            {
-                if (!IsCurrent(version)) return;
-                Log.Info($"Artwork decode hr=0x{unchecked((uint)ex.HResult):X8}");
-                if (fitHeight is null) LoadUri();
-            }
-
-            void LoadUri()
-            {
-#if DEBUG_SERVER
-                stats?.Count(DebugArtworkLoads.Counter.XamlUri);
-#endif
-                image.UriSource = uri;
-            }
-        }
-    }
-
-    private const int KeptLimit = 48;
-    private static readonly Dictionary<string, BitmapImage> Kept = new();
-    private static readonly Queue<string> KeptOrder = new();
-    private static int _memoryGeneration;
-
-    /// <summary>UI thread, on background/suspend or player entry only; never touches disk files.</summary>
-    internal static int ReleaseMemoryCache()
-    {
-        var count = Kept.Count;
-        _memoryGeneration++;
-        Kept.Clear();
-        KeptOrder.Clear();
-        return count;
-    }
-
-    /// <summary>
-    /// A logo that stays decoded in memory once shown, like the official image loader's memory
-    /// cache, so going back along a row puts it up at once. <paramref name="ready"/> says it's
-    /// already decoded (its ImageOpened won't fire again).
-    /// </summary>
-    public static BitmapImage LoadKept(Uri uri, int height, out bool ready)
-    {
-        var key = Key(uri) + "@" + height;
-        if (Kept.TryGetValue(key, out var kept) && Images.TryGetValue(kept, out var resource)
-            && resource.Resident.Images != 0 && !UiResidency.IsSuppressed)
-        {
-#if DEBUG_SERVER
-            DebugArtworkLoads.Current?.Count(DebugArtworkLoads.Counter.KeptLogo);
-#endif
-            ready = true;
-            return kept;
-        }
-
-        ready = false;
-        var generation = _memoryGeneration;
-        var image = Load(uri, height: height, priority: true, kind: "logo");
-        RoutedEventHandler? opened = null;
-        ExceptionRoutedEventHandler? failed = null;
-        void Detach()
-        {
-            image.ImageOpened -= opened;
-            image.ImageFailed -= failed;
-        }
-        opened = (_, _) =>
-        {
-            Detach();
-            if (generation != _memoryGeneration || UiResidency.IsSuppressed || Kept.ContainsKey(key))
-            {
-                return;
-            }
-
-            Kept[key] = image;
-            KeptOrder.Enqueue(key);
-            if (KeptOrder.Count > KeptLimit)
-            {
-                Kept.Remove(KeptOrder.Dequeue());
-            }
-        };
-        failed = (_, _) => Detach();
-        image.ImageOpened += opened;
-        image.ImageFailed += failed;
-        return image;
-    }
-
-    /// <summary>Fetch into the cache ahead of time (Prefetch).</summary>
-    public static void Warm(Uri? uri)
-    {
-        if (uri is not null && IsRemote(uri))
-        {
-            _ = FileAsync(uri, priority: true);
         }
     }
 
     /// <summary>The image's bytes, from the cache when possible (AmbientTint samples these).</summary>
     public static async Task<byte[]?> ReadAsync(Uri uri)
     {
-        if (await FileAsync(uri, priority: true) is not { } path)
+        if (await FileAsync(uri, out _) is not { } path)
         {
             return null;
         }
@@ -427,47 +164,26 @@ internal static class Artwork
     /// or isn't remote. For pictures drawn outside XAML (bale_ui.dll's grid page).
     /// </summary>
     internal static Task<string?> CachedFileAsync(Uri uri) =>
-        IsRemote(uri) ? FileAsync(uri, priority: true) : Task.FromResult<string?>(null);
-
-    /// <summary>The cached file's path, downloading it first if needed; null when it can't be had.</summary>
-    private static Task<string?> FileAsync(Uri uri, bool priority = false
-#if DEBUG_SERVER
-        , DebugArtworkLoads? stats = null
-#endif
-        ) => FileAsync(uri, priority, out _
-#if DEBUG_SERVER
-            , stats
-#endif
-        );
+        IsRemote(uri) ? FileAsync(uri, out _) : Task.FromResult<string?>(null);
 
     internal static Task<string?> CachedFileAsync(Uri uri, out bool cached)
     {
         cached = false;
-        return IsRemote(uri) ? FileAsync(uri, true, out cached) : Task.FromResult<string?>(null);
+        return IsRemote(uri) ? FileAsync(uri, out cached) : Task.FromResult<string?>(null);
     }
 
-    private static Task<string?> FileAsync(Uri uri, bool priority, out bool cached
-#if DEBUG_SERVER
-        , DebugArtworkLoads? stats = null
-#endif
-        )
+    private static Task<string?> FileAsync(Uri uri, out bool cached)
     {
         cached = false;
         if (!Store.Value) return Task.FromResult<string?>(null);
-        var file = BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out cached);
-#if DEBUG_SERVER
-        (stats ?? DebugArtworkLoads.Current)?.Count(cached ? DebugArtworkLoads.Counter.DiskHit : DebugArtworkLoads.Counter.DiskMiss);
-#endif
-        return cached ? file : LoggedAsync(file, uri);
+        return LoggedAsync(BaleCorePictures.FileResultAsync(uri, ArtworkIdentity.Of(uri), out cached), uri);
     }
 
-    private static async Task<string?> LoggedAsync(Task<string?> file, Uri uri)
+    private static async Task<string?> LoggedAsync(Task<BaleCorePictures.PictureResult> file, Uri uri)
     {
-        var path = await file.ConfigureAwait(false);
+        var result = await file.ConfigureAwait(false);
         // Production logs keep the scheme alone (Log's redaction); debug-server builds keep host and path.
-        if (path is null) Log.Info($"Artwork failed ({uri.GetLeftPart(UriPartial.Path)})");
-        return path;
+        if (result.Path is null) Log.Info($"Artwork failed ({uri.GetLeftPart(UriPartial.Path)}): {result.FailureReason}");
+        return result.Path;
     }
-
-    private static string Key(Uri uri) => ArtworkIdentity.CacheKey(uri);
 }

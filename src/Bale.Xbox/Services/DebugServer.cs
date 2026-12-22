@@ -110,7 +110,7 @@ namespace Bale.Xbox.Services;
 ///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
 ///   GET  /overlays        card overlays: source (profile|server-default|built-in), enabled, preset, the source document,
 ///                         computed badge sizes for poster and wide cards (and the displayed card), and the focused card's badges per position
-///   GET  /artwork-loads   image I/O and stream decode counts for recent page loads
+///   GET  /artwork-loads   native picture-cache measurements for recent page loads
 ///   GET  /focus-memory    show the open XAML Detail or Calendar page's card memory
 ///   GET  /reentry         re-entry memory ablations, each on|off (docs/ui-memory.md, "Home re-entry bisect")
 ///   POST /reentry?fade=off&overlap=on…  change any of them (memory only; all on after a restart); reset=1 turns all on
@@ -575,6 +575,10 @@ internal sealed partial class DebugServer
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
                 return ("200 OK", await OnUiAsync(Controls.CardOverlayColors.Describe));
 
+
+            case ("POST", "/artwork-loads"):
+                if (query.Count != 0) return ("400 Bad Request", "usage: POST /artwork-loads\n");
+                return ("200 OK", await OnUiAsync(DebugArtworkLoads.Clear));
 
             case ("GET", "/artwork-loads"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /artwork-loads\n");

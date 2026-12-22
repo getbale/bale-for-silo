@@ -1,61 +1,76 @@
 #if DEBUG_SERVER
-using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
+using Bale.Core.Native;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>Recent navigation scopes. Async work keeps the scope that started it across page changes.</summary>
-internal sealed class DebugArtworkLoads(string page, int sequence)
+/// <summary>Native picture-cache measurements bounded by page navigation.</summary>
+internal static class DebugArtworkLoads
 {
-    internal enum Counter
-    {
-        DiskHit, DiskMiss, JoinedDownload, HttpGet, HttpCache, Network, UnknownHttpSource,
-        DecodeStart, DecodeComplete, XamlUri, KeptLogo,
-    }
-
-    private const int HistoryLimit = 8;
-    private static readonly Queue<DebugArtworkLoads> History = new();
-    private static readonly int CounterCount = Enum.GetValues<Counter>().Length;
+    private readonly record struct Counters(long Clock, long Found, long NotFound, long Joined);
+    private readonly record struct Scope(string Page, int Sequence, Counters Start);
+    private static readonly Queue<Scope> History = new();
     private static int _sequence;
-    private static DebugArtworkLoads? _current;
-    private readonly ConcurrentDictionary<(string Kind, string Row), int> _kinds = new();
-    private readonly int[] _counts = new int[CounterCount];
 
-    internal static DebugArtworkLoads? Current => Volatile.Read(ref _current);
-
-    // Navigation and the debug endpoint run on the UI thread. Downloads only hold their own scope.
+    // Navigation and the debug endpoint run on the UI thread.
     internal static void Begin(string page)
     {
-        var entry = new DebugArtworkLoads(page, ++_sequence);
-        History.Enqueue(entry);
-        if (History.Count > HistoryLimit) History.Dequeue();
-        Volatile.Write(ref _current, entry);
+        using var stats = Read();
+        var start = stats is null ? default : Count(stats.RootElement);
+        History.Enqueue(new(page, ++_sequence, start));
+        if (History.Count > 8) History.Dequeue();
     }
 
-    internal void Count(Counter point) => Interlocked.Increment(ref _counts[(int)point]);
-
-    internal void DecodeKind(string kind, string? row) =>
-        _kinds.AddOrUpdate((kind, row is null ? "-" : DebugNavigationHistory.Identity(row)), 1, static (_, count) => count + 1);
-
-    private int Read(Counter point) => Volatile.Read(ref _counts[(int)point]);
+    internal static string Clear()
+    {
+        BaleCorePictures.Clear();
+        History.Clear();
+        return "artwork-loads: cache cleared\n";
+    }
 
     internal static string Describe()
     {
+        using var stats = Read();
+        if (stats is null || History.Count == 0) return "artwork-loads: no page loads\n";
+        var root = stats.RootElement;
+        var downloads = root.GetProperty("downloads").EnumerateArray().ToArray();
+        var scopes = History.ToArray();
         var output = new StringBuilder();
-        foreach (var scope in History)
+        for (var i = 0; i < scopes.Length; i++)
         {
-            output.AppendLine($"load={scope.Sequence} page={scope.Page} disk-hit={scope.Read(Counter.DiskHit)} disk-miss={scope.Read(Counter.DiskMiss)}"
-                + $" joined={scope.Read(Counter.JoinedDownload)} http-get={scope.Read(Counter.HttpGet)} http-cache={scope.Read(Counter.HttpCache)}"
-                + $" network={scope.Read(Counter.Network)} http-unknown={scope.Read(Counter.UnknownHttpSource)}"
-                + $" decode-start={scope.Read(Counter.DecodeStart)} decode-complete={scope.Read(Counter.DecodeComplete)}"
-                + $" xaml-uri={scope.Read(Counter.XamlUri)} kept-logo={scope.Read(Counter.KeptLogo)}");
-            foreach (var kind in scope._kinds.OrderBy(entry => entry.Key.Kind).ThenBy(entry => entry.Key.Row))
-                output.AppendLine($"  kind={kind.Key.Kind} row={kind.Key.Row} decode-start={kind.Value}");
+            var scope = scopes[i];
+            var end = i + 1 < scopes.Length ? scopes[i + 1].Start : Count(root);
+            var first = long.MaxValue;
+            var last = 0L;
+            var failed = 0;
+            var bytes = 0L;
+            var times = new List<long>();
+            foreach (var download in downloads)
+            {
+                var start = Number(download, "start_ms");
+                if (start < scope.Start.Clock || (i + 1 < scopes.Length && start >= end.Clock)) continue;
+                var finish = Number(download, "end_ms");
+                first = Math.Min(first, start);
+                last = Math.Max(last, finish);
+                if (!download.GetProperty("ok").GetBoolean()) failed++;
+                bytes += Number(download, "bytes");
+                times.Add(finish - start);
+            }
+            times.Sort();
+            var median = times.Count == 0 ? 0 : (times[times.Count / 2] + times[(times.Count - 1) / 2]) / 2.0;
+            var elapsed = times.Count == 0 ? 0 : last - first;
+            output.AppendLine(FormattableString.Invariant(
+                $"load={scope.Sequence} page={scope.Page} found={end.Found - scope.Start.Found} not-found={end.NotFound - scope.Start.NotFound} joined={end.Joined - scope.Start.Joined} downloads={times.Count} failed={failed} KB={bytes / 1024.0:F1} elapsed-ms={elapsed} median-ms={median:F1}"));
         }
-        return output.Length > 0 ? output.ToString() : "artwork-loads: no page loads\n";
+        return output.ToString();
     }
 
-    private string Page => page;
-    private int Sequence => sequence;
+    private static JsonDocument? Read() => BaleCorePictures.Stats() is { } bytes ? JsonDocument.Parse(bytes) : null;
+
+    private static Counters Count(JsonElement root) =>
+        new(Number(root, "now_ms"), Number(root, "found"), Number(root, "not_found"), Number(root, "joined"));
+
+    private static long Number(JsonElement element, string key) => element.GetProperty(key).GetInt64();
 }
 #endif

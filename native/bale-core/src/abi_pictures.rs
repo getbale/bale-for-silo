@@ -15,10 +15,12 @@ struct Callback {
 }
 
 impl Callback {
-    fn call(self, path: Option<&Path>) {
+    fn call(self, path: Option<&Path>, status: u16) {
         let (bytes, len) = path
             .and_then(Path::to_str)
-            .map_or((std::ptr::null(), 0), |path| (path.as_ptr(), path.len()));
+            .map_or((std::ptr::null(), usize::from(status)), |path| {
+                (path.as_ptr(), path.len())
+            });
         // SAFETY: the caller keeps its context and callback alive until completion.
         unsafe { (self.done)(self.context as *mut _, bytes, len) }
     }
@@ -44,7 +46,9 @@ pub unsafe extern "C" fn bale_core_pictures_open(folder: *const u8, len: usize) 
     .unwrap_or(-1)
 }
 
-/// Returns 1 for a synchronous hit, 0 for a queued callback, or -1 on failure.
+/// Returns 1 for a synchronous hit, 0 for a queued callback, -404 or -410 for
+/// a remembered missing picture, or -1 for an unusable request.
+/// When a callback path is null, its length is the HTTP error status or zero.
 /// Paths are UTF-8 byte sequences without a terminating NUL.
 ///
 /// # Safety
@@ -85,7 +89,7 @@ pub unsafe extern "C" fn bale_core_pictures_get(
         store.get(
             url,
             identity,
-            Box::new(move |path| callback.call(path)),
+            Box::new(move |path, status| callback.call(path, status)),
             |path| {
                 let Some(path) = path.to_str().filter(|path| path.len() <= capacity) else {
                     return false;

@@ -139,11 +139,10 @@ internal static class UiResidency
             if (reference.TryGetTarget(out var page)) CaptureSources(page);
         VisitPopups(visibleOnly: false);
         var counts = State.Release(reason);
-        var logos = Artwork.ReleaseMemoryCache();
         AmbientTint.ReleaseMemory();
         AccentGradient.ReleaseMemory();
         UpdateDescription();
-        Log.Info($"ui resources: {(reason == UiResidencyReason.Playback ? "playback" : "suspend")} released {counts} logos={logos} samples_cancelled=true");
+        Log.Info($"ui resources: {(reason == UiResidencyReason.Playback ? "playback" : "suspend")} released {counts} samples_cancelled=true");
     }
 
     internal static void Resume(UiResidencyReason reason = UiResidencyReason.Background)
@@ -273,13 +272,6 @@ internal static class UiResidency
         }
         _scannedAt = Environment.TickCount64;
         UpdateDescription();
-    }
-
-    internal static Task PrepareVisibleDiskArtworkAsync(FrameworkElement page, CancellationToken cancellation)
-    {
-        List<IUiResource> sources = [];
-        Visit(page, visibleOnly: true, sources);
-        return Artwork.WaitForVisibleDisk(sources).WaitAsync(cancellation);
     }
 
     private static void RestoreVisible()
