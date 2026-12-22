@@ -10,6 +10,8 @@ use std::time::Duration;
 /// One request: its target (path and query), Range header and every header.
 #[derive(Debug, Clone)]
 pub struct Request {
+    /// Counts the server's connections from 0, so a test can see a reused one.
+    pub connection: usize,
     pub method: String,
     pub body: Vec<u8>,
     pub target: String,
@@ -29,6 +31,11 @@ impl Request {
 pub enum Reply {
     Full {
         status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    },
+    /// A 200 with the body in one chunk; the chunk that ends it is written separately.
+    Chunked {
         headers: Vec<(String, String)>,
         body: Vec<u8>,
     },
@@ -109,13 +116,13 @@ impl TestServer {
         let handler: Arc<Handler> = Arc::new(handler);
         let (accept_stop, accept_requests) = (stop.clone(), requests.clone());
         std::thread::spawn(move || {
-            for connection in listener.incoming() {
+            for (number, connection) in listener.incoming().enumerate() {
                 if accept_stop.load(Ordering::Acquire) {
                     break;
                 }
                 let Ok(connection) = connection else { continue };
                 let (handler, requests) = (handler.clone(), accept_requests.clone());
-                std::thread::spawn(move || serve(connection, &*handler, &requests));
+                std::thread::spawn(move || serve(number, connection, &*handler, &requests));
             }
         });
         TestServer {
@@ -146,7 +153,7 @@ impl Drop for TestServer {
     }
 }
 
-fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>>) {
+fn serve(number: usize, connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>>) {
     let _ = connection.set_read_timeout(Some(Duration::from_secs(30)));
     let Ok(mut writer) = connection.try_clone() else {
         return;
@@ -188,6 +195,7 @@ fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>
             return;
         }
         let request = Request {
+            connection: number,
             method,
             body,
             target,
@@ -204,6 +212,7 @@ fn serve(connection: TcpStream, handler: &Handler, requests: &Mutex<Vec<Request>
                 headers,
                 body,
             } => write(&mut writer, status, &headers, &body, body.len()),
+            Reply::Chunked { headers, body } => write_chunked(&mut writer, &headers, &body),
             Reply::Cut {
                 status,
                 headers,
@@ -255,4 +264,19 @@ fn write(
         && writer.write_all(&body[..sent.min(body.len())]).is_ok()
         && writer.flush().is_ok()
         && sent >= body.len()
+}
+
+fn write_chunked(writer: &mut TcpStream, headers: &[(String, String)], body: &[u8]) -> bool {
+    let mut head = String::from("HTTP/1.1 200 Test\r\nTransfer-Encoding: chunked\r\n");
+    for (name, value) in headers {
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    head.push_str(&format!("\r\n{:x}\r\n", body.len()));
+    let sent = writer.write_all(head.as_bytes()).is_ok()
+        && writer.write_all(body).is_ok()
+        && writer.write_all(b"\r\n").is_ok()
+        && writer.flush().is_ok();
+    // The client sees the whole content before it sees that the body has ended.
+    std::thread::sleep(Duration::from_millis(20));
+    sent && writer.write_all(b"0\r\n\r\n").is_ok()
 }

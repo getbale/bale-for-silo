@@ -99,7 +99,6 @@ fn send(
             .http_status_as_error(false)
             .accept(AutoHeaderValue::None)
             .accept_encoding(AutoHeaderValue::None)
-            .user_agent(AutoHeaderValue::None)
             .build();
         if body.is_empty() && !supplied_length {
             agent.run(request)
@@ -165,11 +164,12 @@ fn receive(
         ),
         None => read_body(&mut raw, request, cancel),
     };
+    // The pool takes a connection back only once a read has seen the end of the body. The decoders stop at
+    // their own end marker, and a cancelled answer stops anywhere: read on when little can be left.
     const DRAIN_LIMIT: u64 = 256 * 1024;
-    if matches!(outcome, Err(Failure::Cancelled))
-        && length.is_some_and(|length| length.saturating_sub(raw.bytes) <= DRAIN_LIMIT)
+    if matches!(outcome, Ok((_, false)) | Err(Failure::Cancelled))
+        && length.is_none_or(|length| length.saturating_sub(raw.bytes) <= DRAIN_LIMIT)
     {
-        // Drain the encoded bytes directly: the pool only needs the HTTP framing completed.
         let _ = io::copy(&mut raw.take(DRAIN_LIMIT + 1), &mut io::sink());
     }
     let (body, truncated) = outcome?;
@@ -272,6 +272,8 @@ mod tests {
     use crate::test_http::{Reply, TestServer};
     use std::io::Write;
 
+    const BROTLI_ABCDEF: [u8; 10] = [143, 2, 128, 97, 98, 99, 100, 101, 102, 3];
+
     fn request(server: &TestServer, method: &str) -> Request {
         Request {
             method: method.into(),
@@ -298,9 +300,9 @@ mod tests {
                     !sent
                         .headers
                         .iter()
-                        .any(|(key, _)| key.eq_ignore_ascii_case("user-agent")
-                            || key.eq_ignore_ascii_case("accept"))
+                        .any(|(key, _)| key.eq_ignore_ascii_case("accept"))
                 );
+                assert_eq!(user_agents(&sent), ["Bale"]);
                 assert!(
                     sent.headers
                         .iter()
@@ -317,6 +319,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn user_agents(sent: &crate::test_http::Request) -> Vec<&str> {
+        let named = |(key, _): &&(String, String)| key.eq_ignore_ascii_case("user-agent");
+        let headers = sent.headers.iter();
+        headers.filter(named).map(|(_, v)| v.as_str()).collect()
+    }
+
+    #[test]
+    fn the_callers_user_agent_replaces_the_default() {
+        let server = TestServer::start(|_| Reply::status(204));
+        let mut named = request(&server, "GET");
+        named.headers.push(("User-Agent".into(), "kiota".into()));
+        execute(named, b"", &AtomicBool::new(false)).unwrap();
+        assert_eq!(user_agents(&server.requests()[0]), ["kiota"]);
     }
 
     #[test]
@@ -387,12 +404,48 @@ mod tests {
         assert_eq!(response.body, b"abc");
         assert!(response.truncated);
     }
+
+    #[test]
+    fn whole_answers_keep_their_connection() {
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gzip.write_all(b"abcdef").unwrap();
+        for (encoding, body) in [
+            ("identity", b"abcdef".to_vec()),
+            ("gzip", gzip.finish().unwrap()),
+            ("br", BROTLI_ABCDEF.to_vec()),
+        ] {
+            for chunked in [false, true] {
+                let body = body.clone();
+                let server = TestServer::start(move |_| {
+                    let headers = vec![("Content-Encoding".into(), encoding.into())];
+                    let body = body.clone();
+                    if chunked {
+                        Reply::Chunked { headers, body }
+                    } else {
+                        Reply::Full {
+                            status: 200,
+                            headers,
+                            body,
+                        }
+                    }
+                });
+                for _ in 0..3 {
+                    let response =
+                        execute(request(&server, "GET"), b"", &AtomicBool::new(false)).unwrap();
+                    assert_eq!(response.body, b"abcdef");
+                }
+                let connections: Vec<_> = server.requests().iter().map(|r| r.connection).collect();
+                assert_eq!(connections, [0, 0, 0], "{encoding}, chunked: {chunked}");
+            }
+        }
+    }
+
     #[test]
     fn brotli_decodes_and_an_explicit_accept_encoding_is_preserved() {
         let server = TestServer::start(|_| Reply::Full {
             status: 403,
             headers: vec![("Content-Encoding".into(), "br".into())],
-            body: vec![143, 2, 128, 97, 98, 99, 100, 101, 102, 3],
+            body: BROTLI_ABCDEF.to_vec(),
         });
         let mut spec = request(&server, "GET");
         spec.headers.push(("accept-encoding".into(), "br".into()));

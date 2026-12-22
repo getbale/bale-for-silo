@@ -15,6 +15,9 @@ pub fn agent() -> &'static ureq::Agent {
             // SocketsHttpHandler's PooledConnectionIdleTimeout; ureq's default is 15 s, which let a
             // spare connection expire between seeks.
             .max_idle_age(Duration::from_secs(60))
+            // For requests that name no app themselves: probes, and redirects that leave the server. Never
+            // override it per request: ureq then keeps that request out of the pool, one connection each.
+            .user_agent("Bale")
             .build();
         ureq::Agent::with_parts(
             config,
