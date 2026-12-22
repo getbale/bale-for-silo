@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Bale.Core.Browse;
+using Bale.Core.Native;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage;
@@ -8,45 +9,22 @@ using Windows.System;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Media.Imaging;
-using Windows.Web.Http;
-using Windows.Web.Http.Filters;
-using HttpClient = Windows.Web.Http.HttpClient;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Every poster, still, logo, photo and backdrop, loaded the way Silo's apps load artwork
-/// (android-shared SiloImageLoader, SiloOkHttp.imageClient):
-/// <list type="bullet">
-/// <item>A disk cache that survives restarts, capped at 512 MB (the official size). Files are keyed
-/// by host and path without the query: artwork URLs carry a signature that changes, the image
-/// behind a path doesn't (each revision has its own path).</item>
-/// <item>At most 16 downloads at once (the official per-host limit); one download per URL however
-/// many cards ask for it.</item>
-/// <item>Dropped connections are retried, as OkHttp does; a 429 waits for its Retry-After.</item>
-/// </list>
-/// Images are decoded at the size they're drawn.
+/// Every poster, still, logo, photo and backdrop. The native library downloads them and keeps them on disk
+/// (<see cref="BaleCorePictures"/>). Files are named by host and path without the query: artwork URLs carry a signature
+/// that changes, the image behind a path doesn't (each revision has its own path).
 /// </summary>
 internal static class Artwork
 {
-    private const long CacheLimit = 512L * 1024 * 1024;
-    private const long TrimTo = 400L * 1024 * 1024;
-    private const int Attempts = 3;
-
-    private static readonly SemaphoreSlim Downloads = new(16);
-
-    /// <summary>
-    /// The marquee's art and logos (and their prefetch) have their own lane: a fresh page queues a
-    /// couple of hundred posters, and the art the user is looking at shouldn't wait behind them.
-    /// </summary>
-    private static readonly SemaphoreSlim PriorityDownloads = new(4);
-    private static readonly Dictionary<string, Task<string?>> InFlight = new();
-    private static readonly object Gate = new();
     private static readonly string Folder = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "art");
-    private static readonly HttpClient Client = new(new HttpBaseProtocolFilter
+    private static readonly Lazy<bool> Store = new(() =>
     {
-        // The disk cache here is the cache; don't keep a second copy in WinINet.
-        CacheControl = { WriteBehavior = HttpCacheWriteBehavior.NoCache },
+        var opened = BaleCorePictures.Open(Folder);
+        if (!opened) Log.Info("Artwork: the cache folder can't be used");
+        return opened;
     });
 
     /// <summary>A bitmap that fills in from the cache, or once downloaded.</summary>
@@ -437,40 +415,10 @@ internal static class Artwork
     }
 
     /// <summary>Keep the cache under its cap, oldest-used files first. Runs once at launch, off the UI thread.</summary>
-    public static void TrimInBackground() => _ = Task.Run(() =>
+    public static void TrimInBackground()
     {
-        try
-        {
-            var directory = new DirectoryInfo(Folder);
-            if (!directory.Exists)
-            {
-                return;
-            }
-
-            // Files from before extensions were kept are never read again.
-            foreach (var stale in directory.GetFiles().Where(file => file.Extension.Length == 0))
-            {
-                stale.Delete();
-            }
-
-            var files = directory.GetFiles().OrderBy(file => file.LastWriteTimeUtc).ToList();
-            var total = files.Sum(file => file.Length);
-            foreach (var file in files)
-            {
-                if (total <= (total > CacheLimit ? TrimTo : CacheLimit))
-                {
-                    break;
-                }
-
-                total -= file.Length;
-                file.Delete();
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Artwork cache trim", ex);
-        }
-    });
+        if (Store.Value) BaleCorePictures.Trim();
+    }
 
     private static bool IsRemote(Uri uri) => uri.Scheme is "https" or "http";
 
@@ -504,126 +452,22 @@ internal static class Artwork
 #endif
         )
     {
+        cached = false;
+        if (!Store.Value) return Task.FromResult<string?>(null);
+        var file = BaleCorePictures.FileAsync(uri.AbsoluteUri, ArtworkIdentity.Of(uri), out cached);
 #if DEBUG_SERVER
-        stats ??= DebugArtworkLoads.Current;
+        (stats ?? DebugArtworkLoads.Current)?.Count(cached ? DebugArtworkLoads.Counter.DiskHit : DebugArtworkLoads.Counter.DiskMiss);
 #endif
-        var path = Path.Combine(Folder, Key(uri));
-        cached = File.Exists(path);
-        if (cached)
-        {
-#if DEBUG_SERVER
-            stats?.Count(DebugArtworkLoads.Counter.DiskHit);
-#endif
-            Touch(path);
-            return Task.FromResult<string?>(path);
-        }
-
-#if DEBUG_SERVER
-        stats?.Count(DebugArtworkLoads.Counter.DiskMiss);
-#endif
-        lock (Gate)
-        {
-            if (InFlight.TryGetValue(path, out var download))
-            {
-#if DEBUG_SERVER
-                stats?.Count(DebugArtworkLoads.Counter.JoinedDownload);
-#endif
-                return download;
-            }
-            download = DownloadAsync(uri, path, priority ? PriorityDownloads : Downloads
-#if DEBUG_SERVER
-                , stats
-#endif
-                );
-            InFlight[path] = download;
-            _ = download.ContinueWith(_ =>
-            {
-                lock (Gate)
-                {
-                    InFlight.Remove(path);
-                }
-            }, TaskScheduler.Default);
-            return download;
-        }
+        return cached ? file : LoggedAsync(file, uri);
     }
 
-    private static async Task<string?> DownloadAsync(Uri uri, string path, SemaphoreSlim slots
-#if DEBUG_SERVER
-        , DebugArtworkLoads? stats
-#endif
-        )
+    private static async Task<string?> LoggedAsync(Task<string?> file, Uri uri)
     {
-        await slots.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            for (var attempt = 1; ; attempt++)
-            {
-                TimeSpan wait;
-                try
-                {
-#if DEBUG_SERVER
-                    stats?.Count(DebugArtworkLoads.Counter.HttpGet);
-#endif
-                    using var response = await Client.GetAsync(uri).AsTask().ConfigureAwait(false);
-#if DEBUG_SERVER
-                    stats?.Count(response.Source switch
-                    {
-                        HttpResponseMessageSource.Cache => DebugArtworkLoads.Counter.HttpCache,
-                        HttpResponseMessageSource.Network => DebugArtworkLoads.Counter.Network,
-                        _ => DebugArtworkLoads.Counter.UnknownHttpSource,
-                    });
-#endif
-                    if (response.IsSuccessStatusCode)
-                    {
-                        var buffer = await response.Content.ReadAsBufferAsync().AsTask().ConfigureAwait(false);
-                        Directory.CreateDirectory(Folder);
-                        var temp = path + ".part";
-                        await File.WriteAllBytesAsync(temp, System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(buffer)).ConfigureAwait(false);
-                        File.Move(temp, path, overwrite: true);
-                        return path;
-                    }
-
-                    // Only throttling and server trouble are worth another try; a 403 or 404 isn't.
-                    if (response.StatusCode != HttpStatusCode.TooManyRequests && (int)response.StatusCode < 500 || attempt >= Attempts)
-                    {
-                        Log.Info($"Artwork {(int)response.StatusCode} ({uri.GetLeftPart(UriPartial.Path)})");
-                        return null;
-                    }
-
-                    wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMilliseconds(700 * attempt);
-                }
-                catch (Exception ex) when (attempt < Attempts)
-                {
-                    // A dropped connection: the image host sheds the odd one when a screen asks for many at once.
-                    _ = ex;
-                    wait = TimeSpan.FromMilliseconds(700 * attempt);
-                }
-
-                await Task.Delay(wait < TimeSpan.FromSeconds(10) ? wait : TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex)
-        {
-            // Production logs keep the scheme alone (Log's redaction); debug-server builds keep host and path.
-            Log.Info($"Artwork failed ({uri.GetLeftPart(UriPartial.Path)}): {ex.Message}");
-            return null;
-        }
-        finally
-        {
-            slots.Release();
-        }
+        var path = await file.ConfigureAwait(false);
+        // Production logs keep the scheme alone (Log's redaction); debug-server builds keep host and path.
+        if (path is null) Log.Info($"Artwork failed ({uri.GetLeftPart(UriPartial.Path)})");
+        return path;
     }
 
     private static string Key(Uri uri) => ArtworkIdentity.CacheKey(uri);
-
-    private static void Touch(string path)
-    {
-        try
-        {
-            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
-        }
-        catch (IOException)
-        {
-        }
-    }
 }
