@@ -163,6 +163,27 @@ fn messages_pong_and_server_close() {
 }
 
 #[test]
+fn a_message_in_two_parts_outlives_the_poll() {
+    let (request, server) = server(|tcp| {
+        use std::io::Write;
+        let mut socket = accept(tcp, Some("silo.events"));
+        // One text frame: its header and first letter, and the rest once the reader has timed out twice.
+        socket.get_mut().write_all(&[0x81, 5, b'h']).unwrap();
+        thread::sleep(POLL * 3);
+        socket.get_mut().write_all(b"ello").unwrap();
+        assert!(
+            matches!(socket.read(), Ok(Message::Close(Some(frame))) if frame.code == CloseCode::Away)
+        );
+    });
+    let (socket, events) = start(request, KEEP_ALIVE, REPLY_LIMIT);
+    assert_eq!(next(&events).0, 0);
+    assert_eq!(next(&events), (2, 0, Some("hello".into())));
+    socket.close();
+    assert_eq!(next(&events), (3, 0, None));
+    server.join().unwrap();
+}
+
+#[test]
 fn oversize_empty_close_and_dropped_connection() {
     for expected in [1009, 1005, 0] {
         let (request, server) = server(move |tcp| {
