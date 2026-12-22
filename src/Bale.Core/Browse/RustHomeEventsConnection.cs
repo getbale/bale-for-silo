@@ -9,16 +9,25 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Bale.Core.Browse;
 
-internal sealed class RustHomeEventsConnection(SocketHandle socket, SocketEvents events, string? protocol)
-    : IHomeEventsConnection
+internal sealed class RustHomeEventsConnection : IHomeEventsConnection
 {
-    public string? SubProtocol => protocol;
+    private readonly SocketHandle _socket;
+    private readonly SocketEvents _events;
+
+    private RustHomeEventsConnection(SocketHandle socket, SocketEvents events, string? protocol)
+    {
+        _socket = socket;
+        _events = events;
+        SubProtocol = protocol;
+    }
+
+    public string? SubProtocol { get; }
 
     public int? CloseCode
     {
         get
         {
-            var code = Volatile.Read(ref events.Code);
+            var code = Volatile.Read(ref _events.Code);
             return code == 0 ? null : code;
         }
     }
@@ -79,7 +88,7 @@ internal sealed class RustHomeEventsConnection(SocketHandle socket, SocketEvents
     public async Task<string?> ReceiveAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var text = events.Messages.Reader;
+        var text = _events.Messages.Reader;
         while (await text.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -95,7 +104,7 @@ internal sealed class RustHomeEventsConnection(SocketHandle socket, SocketEvents
         var bytes = Encoding.UTF8.GetBytes(text);
         fixed (byte* pointer = bytes)
         {
-            if (bale_core_events_send(socket, pointer, (nuint)bytes.Length) != 0)
+            if (bale_core_events_send(_socket, pointer, (nuint)bytes.Length) != 0)
                 throw new IOException("The events socket has ended.");
         }
         return Task.CompletedTask;
@@ -107,9 +116,9 @@ internal sealed class RustHomeEventsConnection(SocketHandle socket, SocketEvents
         return Task.CompletedTask;
     }
 
-    public void Dispose() => socket.Dispose();
+    public void Dispose() => _socket.Dispose();
 
-    internal sealed class SocketHandle : SafeHandleZeroOrMinusOneIsInvalid
+    private sealed class SocketHandle : SafeHandleZeroOrMinusOneIsInvalid
     {
         public SocketHandle(nint pointer) : base(ownsHandle: true) => SetHandle(pointer);
 
@@ -120,7 +129,7 @@ internal sealed class RustHomeEventsConnection(SocketHandle socket, SocketEvents
         }
     }
 
-    internal sealed class SocketEvents
+    private sealed class SocketEvents
     {
         public readonly TaskCompletionSource<string?> Opened = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly Channel<string> Messages = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
