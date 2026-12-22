@@ -102,7 +102,9 @@ fn make_agent(resolver: CachingResolver, roots: RootCerts) -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .tls_config(TlsConfig::builder().root_certs(roots).build())
-        .max_idle_connections_per_host(8)
+        // A burst of API calls can leave a dozen connections ready for the next burst.
+        .max_idle_connections(32)
+        .max_idle_connections_per_host(16)
         // SocketsHttpHandler's PooledConnectionIdleTimeout; ureq's default is 15 s, which let a
         // spare connection expire between seeks.
         .max_idle_age(Duration::from_secs(60))
