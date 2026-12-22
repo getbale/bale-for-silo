@@ -178,6 +178,9 @@ crates (exact versions in `native/bale-core/Cargo.lock`):
 - `memchr` (Copyright (c) 2015 Andrew Gallant): dual-licensed Unlicense or MIT, used here under MIT.
 - `unicode-general-category` (Copyright YesLogic Pty. Ltd.): Apache-2.0. The Apache License 2.0 text
   is packaged as `Licenses/FFmpegInteropX.txt`; the crate ships no NOTICE file.
+- Picture-cache keys use `sha2`, `digest`, `block-buffer`, `crypto-common` and `cpufeatures` (The RustCrypto
+  Project Developers), `generic-array` (Bartłomiej Kamiński), `typenum` (Paho Lurie-Gregg),
+  and `version_check` (Sergio Benitez). These crates are available under MIT or Apache-2.0 and used here under MIT.
 - The HTTPS client of the media transport (`http.rs`: range, progressive and HLS streams), in every build:
   - `ureq` (Copyright (c) 2019 Martin Algesten) and `ureq-proto` (Copyright 2022 Martin Algesten), `http` (Copyright
     (c) 2017 http-rs authors), `httparse` (Copyright (c) 2015-2025 Sean McArthur), `base64` (Copyright (c) 2025 Alice

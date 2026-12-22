@@ -29,6 +29,7 @@ unicode-general-category = "1.1"
 # refresh), and of the debug download probe. rustls with bundled webpki roots, so it needs nothing from the app
 # container's certificate store.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+sha2 = "0.10"
 
 # Rust's own IRandomAccessStream for the player (winrt_stream.rs), so playback reads never run managed code.
 [target.'cfg(windows)'.dependencies]
