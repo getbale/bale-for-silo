@@ -96,7 +96,7 @@ namespace Bale.Xbox.Services;
 ///                         flac=on|off|default (release sets wrapper bale.110 bale_flac_decoder=1: FLAC decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)
 ///                         truehd=on|off|default (release sets wrapper bale.108 bale_truehd_decoder=1: TrueHD decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)
 ///                         pcmtype=on|off|default (release sets wrapper bale.104 bale_pcm_uniform_type=1 on direct plays of the original: decoded audio as float 48 kHz 7.1; off leaves it unset; on/default = release)
-///                         dolbytype=1|2|off|default (wrapper bale.103 bale_dolby_uniform_type on direct plays of the original: 1 = AC-3 as E-AC-3, 2 = also at the largest Dolby channel count; off leaves it unset; default = release, 2)
+///                         dolbytype=1|2|3|off|default (wrapper bale.103 bale_dolby_uniform_type on direct plays of the original: 1 = AC-3 as E-AC-3, 2 = also at the largest Dolby channel count, 3 = as 2 but AC-3 without an E-AC-3 track; off leaves it unset; default = release, 3)
 ///                         swfallback=on|off|default (H.264/HEVC/VP9 past the hardware decoder decode in FFmpeg software even outside
 ///                         the release envelope, through the route's console stage; decoder=software implies it without the stage;
 ///                         docs/software-decode.md)
