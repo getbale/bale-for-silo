@@ -172,7 +172,8 @@ public sealed class Rav1gReleaseTests
             < player.IndexOf("attempt.Replanned = true;", StringComparison.Ordinal));
         var guard = Release("FfmpegVideoOutputGuard.cs.txt");
         Assert.Contains("internal sealed class Rav1gOutputCheck(", guard);
-        Assert.Contains("if (!_failure && _rav1g.Accept(video.EncodingProperties, current?.DecoderEngine)) return;", guard);
+        Assert.Contains("bale_video_output_guard_create(ffmpeg, mss", guard);
+        Assert.DoesNotContain("SampleRequested", guard);
         // The HUD names rav1g's D3D11 engine.
         Assert.Contains("VideoDecoderName = FfmpegSource.DecoderName(video.DecoderEngine, media.Rav1gRoute),", Read("PlayerPage.HudStats.cs.txt"));
         Assert.Equal("System Decoder", FfmpegSource.DecoderName(FFmpegInteropX.DecoderEngine.SystemDecoder));

@@ -3,8 +3,6 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
-using Windows.Media.Core;
-using Windows.Media.MediaProperties;
 
 namespace Bale.Core.Tests;
 
@@ -258,34 +256,6 @@ public sealed class SoftwareStageTests
     }
 
     [Fact]
-    public void TheGuardTakesTheStageOutputFromTheSoftwareStream()
-    {
-        var failures = 0;
-        var software = Source(DecoderEngine.FFmpegSoftwareDecoder);
-        using (new FfmpegVideoOutputGuard(software, () => failures++, softwareStage: true))
-            Assert.NotNull(software.Source.Request(new VideoStreamDescriptor { EncodingProperties = MarkedSdr() }).Sample);
-        Assert.Equal(0, failures);
-
-        // A declined software stage hands Media Foundation the unmarked frames: rejected before presentation.
-        var declined = Source(DecoderEngine.FFmpegSoftwareDecoder);
-        var unmarked = MarkedSdr();
-        unmarked.Properties.Remove(FfmpegVideoOutputGuard.ToneMapped);
-        using (new FfmpegVideoOutputGuard(declined, () => failures++, softwareStage: true))
-            Assert.Null(declined.Source.Request(new VideoStreamDescriptor { EncodingProperties = unmarked }).Sample);
-        Assert.Equal(1, failures);
-
-        // Another stream than the route's stage: rejected both ways.
-        var hardware = Source(DecoderEngine.FFmpegD3D11HardwareDecoder);
-        using (new FfmpegVideoOutputGuard(hardware, () => failures++, softwareStage: true))
-            Assert.Null(hardware.Source.Request(new VideoStreamDescriptor { EncodingProperties = MarkedSdr() }).Sample);
-        Assert.Equal(2, failures);
-        var hardwareRoute = Source(DecoderEngine.FFmpegSoftwareDecoder);
-        using (new FfmpegVideoOutputGuard(hardwareRoute, () => failures++))
-            Assert.Null(hardwareRoute.Source.Request(new VideoStreamDescriptor { EncodingProperties = MarkedSdr() }).Sample);
-        Assert.Equal(3, failures);
-    }
-
-    [Fact]
     public void Av1AndTheOtherSoftwareCodecsStayOffTheStage()
     {
         // Release AV1 (dav1d on D3D11) and the software-only codecs never take the downscale: the codec list.
@@ -333,25 +303,4 @@ public sealed class SoftwareStageTests
         source.VideoStreams.Add(new() { CodecName = codec, DecoderEngine = engine });
         return source;
     }
-
-    private static FFmpegMediaSource Source(DecoderEngine engine)
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = "hevc", DecoderEngine = engine });
-        return source;
-    }
-
-    // The stage's processed output: limited BT.709 P010 with the fork's tone-map mark.
-    private static VideoEncodingProperties MarkedSdr() => new()
-    {
-        Subtype = "P010",
-        Properties =
-        {
-            [FfmpegVideoOutputGuard.ToneMapped] = 1u,
-            [FfmpegVideoOutputGuard.Primaries] = 2u,
-            [FfmpegVideoOutputGuard.Transfer] = 5u,
-            [FfmpegVideoOutputGuard.Matrix] = 1u,
-            [FfmpegVideoOutputGuard.Range] = 2u,
-        },
-    };
 }

@@ -9,25 +9,6 @@ namespace Bale.Core.Playback;
 /// </summary>
 public sealed record Av1SourceFacts(long? BitDepth, uint? Primaries, uint? Transfer, uint? Matrix, double? FrameRate);
 
-/// <summary>
-/// What a mount sets for rav1g; <see cref="Rav1g"/> false is the dav1d D3D11 CPU route.
-/// <see cref="DecodeAheadFrames"/> is <c>bale_decode_ahead_frames</c> on the rav1g route (null: the software default).
-/// <see cref="DownscaleStage"/>: rav1g's display pass (or the fork's stage) scales this SDR source down to the display, a
-/// stage for EngineOutputPolicy's depth like the console downscale (route.rs keeps AV1 off that one).
-/// </summary>
-public sealed record Rav1gRouteDecision(bool Rav1g, int? BufferMs, int? OutputWidth, int? OutputHeight, bool ToneMap,
-    Av1SourceFacts Source, int? DecodeAheadFrames = null, int? OutputTextures = null, bool DownscaleStage = false);
-
-/// <summary>The media type the output guard read off a rav1g route's video sample.</summary>
-public sealed record Rav1gOutputFacts(string? Subtype, bool Rav1gMark, bool ToneMapMark, uint? Primaries, uint? Transfer,
-    uint? Matrix, uint? Range);
-
-/// <summary>direct, stage, dav1d (unmarked: the open fell back; accepted) or reject with a fixed reason.</summary>
-public sealed record Rav1gVerdict(string Kind, string? Reason)
-{
-    public bool Accepted => Kind != "reject";
-}
-
 /// <summary>One of the fork's fixed "Bale rav1g:" log lines: loaded, active, fallback, failed, output, destroyed or other.</summary>
 public sealed record Rav1gLogEvent(string Kind, string Detail);
 
@@ -65,9 +46,6 @@ public static class Rav1gPolicy
             else writer.WriteNull("abi_version");
         }, BaleCoreJson.Default.Rav1gLibraryStatus);
 
-    /// <summary>The fork's mark on direct rav1g output (media-type attribute, UINT32 1; BaleRav1gDecoder::OutputMark).</summary>
-    public static readonly Guid OutputMark = new("6d553633-9287-4856-bc9f-0c23af00e184");
-
     /// <summary>The fork's log prefix for rav1g lines.</summary>
     public const string LogPrefix = "Bale rav1g: ";
 
@@ -97,23 +75,6 @@ public static class Rav1gPolicy
             writer.Server("plan", plan);
             writer.Server("versions", versions);
         }, BaleCoreJson.Default.Rav1gRouteDecision);
-
-    /// <summary>
-    /// The guard's rule on a rav1g route: direct output needs the rav1g mark, the source's depth (8-bit NV12,
-    /// more P010) and colour; stage output is marked limited BT.709 P010, or NV12 when bale_gpu lacks P010 or Bale asked
-    /// for dithered 8-bit output (<paramref name="nv12Requested"/>, an 8-bit SDR display); no mark is the open's dav1d
-    /// fallback, accepted (the chain's next decoder).
-    /// </summary>
-    public static Rav1gVerdict OutputVerdict(Av1SourceFacts source, Rav1gOutputFacts output, bool sdrDisplay, bool allowNv12Stage,
-        bool nv12Requested = false) =>
-        BaleCoreNative.Call("av1_decoder.output_verdict", writer =>
-        {
-            writer.Record("source", source, BaleCoreJson.Default.Av1SourceFacts);
-            writer.Record("output", output, BaleCoreJson.Default.Rav1gOutputFacts);
-            writer.WriteBoolean("sdr_display", sdrDisplay);
-            writer.WriteBoolean("allow_nv12_stage", allowNv12Stage);
-            writer.WriteBoolean("nv12_requested", nv12Requested);
-        }, BaleCoreJson.Default.Rav1gVerdict);
 
     /// <summary>
     /// A failed rav1g mount at a known height of at most 1080 remounts once on dav1d (no server replan), like the

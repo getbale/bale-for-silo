@@ -4,8 +4,6 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
-using Windows.Media.Core;
-using Windows.Media.MediaProperties;
 
 namespace Bale.Core.Tests;
 
@@ -458,43 +456,6 @@ public sealed class ConsoleToneMapTests
         Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route with { VideoCodec = "av1" }));
     }
 
-    [Fact]
-    public void GuardReleasesTheSamplesItsWrappersHoldAtAFixedInterval()
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        var releases = 0;
-        using var guard = new FfmpegVideoOutputGuard(source, () => { }) { ReleaseSamples = () => releases++ };
-        for (var i = 1; i < FfmpegVideoOutputGuard.CollectEvery; i++) source.Source.Request(new object());
-        Assert.Equal(0, releases); // Audio requests count: their samples are the ones that pile up.
-        source.Source.Request(new VideoStreamDescriptor { EncodingProperties = SdrFormat() });
-        Assert.Equal(1, releases);
-        for (var i = 0; i < FfmpegVideoOutputGuard.CollectEvery; i++) source.Source.Request(new object());
-        Assert.Equal(2, releases);
-    }
-
-    [Fact]
-    public void GuardRejectsADeclinedStageBeforePresentingAndDetachesOnDispose()
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        var failures = 0;
-        using var guard = new FfmpegVideoOutputGuard(source, () => failures++);
-        source.Source.Request(new object()); // Audio descriptor is not a video failure.
-        var format = SdrFormat();
-        Assert.NotNull(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = format }).Sample);
-        Assert.Equal(0, failures);
-        // A container tagged BT.709 over HLG declines the stage; its output remains P010, unmarked.
-        format.Properties.Remove(FfmpegVideoOutputGuard.ToneMapped);
-        Assert.Null(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = format }).Sample);
-        Assert.Equal(1, source.Source.Errors);
-        Assert.Equal(1, failures);
-        Assert.Null(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = SdrFormat() }).Sample);
-        Assert.Equal(1, failures); // Latch, never recover more than once for a mount.
-        guard.Dispose();
-        Assert.Equal(0, source.Source.Observers);
-    }
-
     [Theory]
     [InlineData(3840L, 2160L, 1920, 1080, true)]
     [InlineData(3840L, 1600L, 1920, 1080, true)]
@@ -594,47 +555,6 @@ public sealed class ConsoleToneMapTests
         Assert.Equal(supported, ConsoleToneMapPolicy.DownscaleWrapperSupported(version));
 
     [Fact]
-    public void GuardRejectsEightBitStageOutputUnlessBaleGpuLacksP010()
-    {
-        var format = SdrFormat();
-        format.Subtype = "NV12";
-        // 10-bit rule: with P010 available, NV12 after the stage is an 8-bit result of processing.
-        Assert.False(FfmpegVideoOutputGuard.IsSdrOutput(format));
-        Assert.True(FfmpegVideoOutputGuard.IsSdrOutput(format, allowNv12: true));
-    }
-
-    [Fact]
-    public void GuardAcceptsMarkedNv12OnlyWhenBaleRequested8BitStageOutput()
-    {
-        var format = SdrFormat();
-        format.Subtype = "NV12";
-        // Phase 2: requested dithered NV12 is the stage's own output, so it must carry the tone-map mark.
-        Assert.True(FfmpegVideoOutputGuard.IsSdrOutput(format, nv12Requested: true));
-        Assert.False(FfmpegVideoOutputGuard.IsSdrOutput(format));
-        format.Properties.Remove(FfmpegVideoOutputGuard.ToneMapped);
-        Assert.False(FfmpegVideoOutputGuard.IsSdrOutput(format, nv12Requested: true));
-        format.Properties[FfmpegVideoOutputGuard.ToneMapped] = 1u;
-        format.Properties[new("5fb0fce9-be5c-4935-a811-ec838f8eed93")] = 15u; // never HDR tags
-        Assert.False(FfmpegVideoOutputGuard.IsSdrOutput(format, nv12Requested: true));
-        // An older wrapper ignores the key and keeps marked P010: still accepted.
-        Assert.True(FfmpegVideoOutputGuard.IsSdrOutput(SdrFormat(), nv12Requested: true));
-
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        var nv12 = SdrFormat();
-        nv12.Subtype = "NV12";
-        var failures = 0;
-        using (new FfmpegVideoOutputGuard(source, () => failures++, nv12Requested: true))
-            Assert.NotNull(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = nv12 }).Sample);
-        Assert.Equal(0, failures);
-        var unrequested = new FFmpegMediaSource();
-        unrequested.VideoStreams.Add(new() { DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        using (new FfmpegVideoOutputGuard(unrequested, () => failures++))
-            Assert.Null(unrequested.Source.Request(new VideoStreamDescriptor { EncodingProperties = nv12 }).Sample);
-        Assert.Equal(1, failures);
-    }
-
-    [Fact]
     public void StageOutputDepthKeyFollowsTheEngineOutputDecision()
     {
         var uhd = new PlaybackRouteDecision(true, false, "hevc", "eac3", 0, 3840, 2160, ConsoleToneMap: true);
@@ -685,55 +605,6 @@ public sealed class ConsoleToneMapTests
         Assert.True(FfmpegSource.ApplyStageOutputDepth(toneMap, toneMapRoute, eight));
         Assert.Equal("8", toneMap.FFmpegOptions["bale_tonemap_output_depth"]);
     }
-
-    [Fact]
-    public void GuardTrustsTenBitSdrOutputOnlyWithTheToneMappedMark()
-    {
-        var format = SdrFormat();
-        format.Properties.Remove(FfmpegVideoOutputGuard.ToneMapped);
-        // A declined stage passes P010 through with BT.709 container tags: never trusted.
-        Assert.False(FfmpegVideoOutputGuard.IsSdrOutput(format));
-        format.Properties[FfmpegVideoOutputGuard.ToneMapped] = 1u;
-        Assert.True(FfmpegVideoOutputGuard.IsSdrOutput(format));
-        format.Properties[FfmpegVideoOutputGuard.ToneMapped] = 0u;
-        Assert.False(FfmpegVideoOutputGuard.IsSdrOutput(format));
-        format.Properties[FfmpegVideoOutputGuard.ToneMapped] = 1u;
-        format.Properties[new("5fb0fce9-be5c-4935-a811-ec838f8eed93")] = 15u; // a mark never excuses HDR tags
-        Assert.False(FfmpegVideoOutputGuard.IsSdrOutput(format));
-    }
-
-    [Fact]
-    public void GuardRequiresAllColourAttributesAndKeepsCheckingTheLiveDecoder()
-    {
-        var format = SdrFormat();
-        Assert.True(FfmpegVideoOutputGuard.IsSdrOutput(format));
-        foreach (var key in format.Properties.Keys.ToArray())
-        {
-            var value = format.Properties[key];
-            format.Properties.Remove(key);
-            Assert.False(FfmpegVideoOutputGuard.IsSdrOutput(format));
-            format.Properties[key] = value;
-        }
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
-        var failures = 0;
-        using var guard = new FfmpegVideoOutputGuard(source, () => failures++);
-        Assert.Null(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = format }).Sample);
-        Assert.Equal(1, failures);
-    }
-
-    private static VideoEncodingProperties SdrFormat() => new()
-    {
-        Subtype = "P010",
-        Properties =
-        {
-            [FfmpegVideoOutputGuard.ToneMapped] = 1u,
-            [new("dbfbe4d7-0740-4ee0-8192-850ab0e21935")] = 2u,
-            [new("5fb0fce9-be5c-4935-a811-ec838f8eed93")] = 5u,
-            [new("3e23d450-2c75-4d25-a00e-b91670d12327")] = 1u,
-            [new("c21b8ee5-b956-4071-8daf-325edf5cab11")] = 2u,
-        },
-    };
 
     private static PlaybackPlan Plan(string? range) => new()
     {

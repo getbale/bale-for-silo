@@ -4,8 +4,6 @@ using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
-using Windows.Media.Core;
-using Windows.Media.MediaProperties;
 using Windows.Storage;
 using static Bale.Core.Tests.SoftwareFallbackTests;
 
@@ -204,12 +202,6 @@ public sealed class HardwareDecodingTests
             var source = Source("hevc");
             source.VideoStreams.Add(new() { StreamIndex = 1, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
             FfmpegSource.ValidateVideoDecoders(source, route);
-            using var guard = new FfmpegVideoOutputGuard(source, () => { }, toneMap: sdr,
-                baseLayerStreamIndex: 0, softwareStage: true);
-            var format = Output(sdr);
-            Assert.NotNull(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = format }).Sample);
-            source.VideoStreams[0].StreamIndex = 2; // An enhancement layer may never replace the selected base layer.
-            Assert.Null(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = format }).Sample);
         }
     }
 
@@ -279,17 +271,6 @@ public sealed class HardwareDecodingTests
         var source = new FFmpegMediaSource();
         source.VideoStreams.Add(new() { StreamIndex = 0, CodecName = codec, DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
         return source;
-    }
-
-    private static VideoEncodingProperties Output(bool sdr)
-    {
-        var format = new VideoEncodingProperties { Subtype = "P010" };
-        format.Properties[FfmpegVideoOutputGuard.Primaries] = sdr ? 2u : 9u;
-        format.Properties[FfmpegVideoOutputGuard.Transfer] = sdr ? 5u : 15u;
-        format.Properties[FfmpegVideoOutputGuard.Matrix] = sdr ? 1u : 4u;
-        format.Properties[FfmpegVideoOutputGuard.Range] = 2u;
-        if (sdr) format.Properties[FfmpegVideoOutputGuard.ToneMapped] = 1u;
-        return format;
     }
 
     [Theory]

@@ -1,8 +1,6 @@
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
-using Windows.Media.Core;
-using Windows.Media.MediaProperties;
 
 namespace Bale.Core.Tests;
 
@@ -98,73 +96,6 @@ public sealed class Rav1gPlayerTests
         else Assert.IsType<InvalidDataException>(error);
         Assert.Throws<InvalidDataException>(() =>
             FfmpegSource.ValidateVideoDecoders(new FFmpegMediaSource(), Route(), new DebugFfmpegInputTuning(), rav1g: true));
-    }
-
-    private static VideoEncodingProperties Format(string subtype, bool rav1gMark = true, bool toneMapMark = false)
-    {
-        var format = new VideoEncodingProperties { Subtype = subtype };
-        format.Properties[new Guid("dbfbe4d7-0740-4ee0-8192-850ab0e21935")] = 2u;
-        format.Properties[new Guid("5fb0fce9-be5c-4935-a811-ec838f8eed93")] = 5u;
-        format.Properties[new Guid("3e23d450-2c75-4d25-a00e-b91670d12327")] = 1u;
-        format.Properties[new Guid("c21b8ee5-b956-4071-8daf-325edf5cab11")] = 2u;
-        if (rav1gMark) format.Properties[Rav1gPolicy.OutputMark] = 1u;
-        if (toneMapMark) format.Properties[FfmpegVideoOutputGuard.ToneMapped] = 1u;
-        return format;
-    }
-
-    [Fact]
-    public void GuardAcceptsMarkedRav1gOutputAtTheSourceDepthAndRejectsNv12For10Bit()
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = "av1", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        var failures = 0;
-        var check = new Rav1gOutputCheck(new Av1SourceFacts(10, 2, 5, 1, null), sdrDisplay: true, allowNv12Stage: false);
-        using var guard = new FfmpegVideoOutputGuard(source, () => failures++, check);
-        Assert.NotNull(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = Format("P010") }).Sample);
-        Assert.Equal("direct", check.Verdict);
-        Assert.True(check.GpuEngine);
-        Assert.Null(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = Format("NV12") }).Sample);
-        Assert.Equal(1, failures);
-        Assert.Equal("reject", check.Verdict);
-    }
-
-    [Fact]
-    public void GuardAcceptsMarkedNv12OnlyWhenEightBitsWereRequested()
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = "av1", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        var failures = 0;
-        // rav1g's display pass at depth 8 (an 8-bit SDR display): marked, dithered NV12.
-        var requested = new Rav1gOutputCheck(new Av1SourceFacts(10, 2, 5, 1, null), true, false, nv12Requested: true);
-        using (new FfmpegVideoOutputGuard(source, () => failures++, requested))
-            Assert.NotNull(source.Source.Request(new VideoStreamDescriptor
-                { EncodingProperties = Format("NV12", rav1gMark: false, toneMapMark: true) }).Sample);
-        Assert.Equal("stage", requested.Verdict);
-        Assert.Equal(0, failures);
-        var unrequested = new FFmpegMediaSource();
-        unrequested.VideoStreams.Add(new() { CodecName = "av1", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        var check = new Rav1gOutputCheck(new Av1SourceFacts(10, 2, 5, 1, null), true, false);
-        using (new FfmpegVideoOutputGuard(unrequested, () => failures++, check))
-            Assert.Null(unrequested.Source.Request(new VideoStreamDescriptor
-                { EncodingProperties = Format("NV12", rav1gMark: false, toneMapMark: true) }).Sample);
-        Assert.Equal(1, failures);
-    }
-
-    [Fact]
-    public void GuardAcceptsStageOutputAndTheUnmarkedDav1dFallback()
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = "av1", DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
-        var failures = 0;
-        var check = new Rav1gOutputCheck(new Av1SourceFacts(8, 2, 5, 1, null), true, false);
-        using var guard = new FfmpegVideoOutputGuard(source, () => failures++, check);
-        Assert.NotNull(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = Format("NV12", rav1gMark: false) }).Sample);
-        Assert.Equal("dav1d", check.Verdict);
-        Assert.False(check.GpuEngine);
-        Assert.NotNull(source.Source.Request(new VideoStreamDescriptor
-            { EncodingProperties = Format("P010", rav1gMark: false, toneMapMark: true) }).Sample);
-        Assert.Equal("stage", check.Verdict);
-        Assert.Equal(0, failures);
     }
 
     [Fact]

@@ -69,59 +69,6 @@ public sealed class Rav1gPolicyTests
         Assert.False(Decide(version: Version("bt2020", "smpte2084", "bt2020nc")).DownscaleStage);
     }
 
-    private static Rav1gOutputFacts Direct(string subtype, uint? primaries = 2, uint? transfer = 5, uint? matrix = 1) =>
-        new(subtype, Rav1gMark: true, ToneMapMark: false, primaries, transfer, matrix, 2);
-
-    private static Av1SourceFacts Sdr(long? depth) => new(depth, 2, 5, 1, null);
-
-    [Theory]
-    [InlineData(8L, "NV12", "direct")]
-    [InlineData(10L, "P010", "direct")]
-    [InlineData(10L, "NV12", "reject")]
-    [InlineData(8L, "P010", "reject")]
-    [InlineData(12L, "P010", "direct")]
-    [InlineData(null, "NV12", "direct")]
-    [InlineData(null, "RGB32", "reject")]
-    public void DirectOutputMustKeepTheSourceDepth(long? depth, string subtype, string expected) =>
-        Assert.Equal(expected, Rav1gPolicy.OutputVerdict(Sdr(depth), Direct(subtype), sdrDisplay: true, allowNv12Stage: false).Kind);
-
-    [Fact]
-    public void DirectOutputMustCarryTheSourceColour()
-    {
-        Assert.Equal("colour does not match the source",
-            Rav1gPolicy.OutputVerdict(Sdr(8), Direct("NV12", matrix: 2), true, false).Reason);
-        Assert.False(Rav1gPolicy.OutputVerdict(Sdr(8), Direct("NV12", primaries: null), true, false).Accepted);
-        var hdr = new Av1SourceFacts(10, 9, 15, 4, null);
-        // The HDR policy may leave BT.2020 primaries and PQ out on an HDR display; never on SDR (the stage declined).
-        Assert.Equal("direct", Rav1gPolicy.OutputVerdict(hdr, Direct("P010", null, null, 4), false, false).Kind);
-        Assert.Equal("HDR on an SDR display", Rav1gPolicy.OutputVerdict(hdr, Direct("P010", 9, 15, 4), true, false).Reason);
-    }
-
-    [Fact]
-    public void StageOutputIsMarkedLimitedBt709P010()
-    {
-        var stage = new Rav1gOutputFacts("P010", false, true, 2, 5, 1, 2);
-        Assert.Equal("stage", Rav1gPolicy.OutputVerdict(Sdr(10), stage, true, false).Kind);
-        Assert.Equal("reject", Rav1gPolicy.OutputVerdict(Sdr(10), stage with { Subtype = "NV12" }, true, false).Kind);
-        Assert.Equal("stage", Rav1gPolicy.OutputVerdict(Sdr(10), stage with { Subtype = "NV12" }, true, true).Kind);
-        // Dithered 8-bit output Bale asked for on an 8-bit SDR display (owner, 2026-11-26: AV1 at display depth too);
-        // P010 stays accepted (HDR passthrough, a 30+ bpp display, a wrapper ignoring the key).
-        Assert.Equal("stage", Rav1gPolicy.OutputVerdict(Sdr(10), stage with { Subtype = "NV12" }, true, false, nv12Requested: true).Kind);
-        Assert.Equal("stage", Rav1gPolicy.OutputVerdict(Sdr(10), stage, true, false, nv12Requested: true).Kind);
-        // A request never excuses unmarked or direct NV12 from a 10-bit source.
-        Assert.Equal("reject", Rav1gPolicy.OutputVerdict(Sdr(10), Direct("NV12"), true, false, nv12Requested: true).Kind);
-        Assert.Equal("reject", Rav1gPolicy.OutputVerdict(Sdr(10), stage with { Range = 1 }, true, false).Kind);
-        Assert.Equal("both marks", Rav1gPolicy.OutputVerdict(Sdr(10), stage with { Rav1gMark = true }, true, false).Reason);
-    }
-
-    [Fact]
-    public void UnmarkedOutputIsTheOpensDav1dFallbackAndAccepted()
-    {
-        var verdict = Rav1gPolicy.OutputVerdict(Sdr(10), new("P010", false, false, null, null, null, null), true, false);
-        Assert.Equal(new Rav1gVerdict("dav1d", null), verdict);
-        Assert.True(verdict.Accepted);
-    }
-
     [Theory]
     [InlineData(true, true, false, false, false, false, true)]
     [InlineData(false, true, false, false, false, false, false)]
@@ -272,8 +219,4 @@ public sealed class Rav1gPolicyTests
         Assert.False(Rav1gPolicy.PrewarmCandidate("rav1g", rav1gClaim: false, true, true, DetailVersion("av1", 2160, 30_000, "Main")));
         Assert.True(Rav1gPolicy.PrewarmCandidate("rav1g", rav1gClaim: false, true, true, DetailVersion("av1", 1080, 8_000, "Main")));
     }
-
-    [Fact]
-    public void OutputMarkIsTheForksGuid() =>
-        Assert.Equal(new Guid(0x6d553633, 0x9287, 0x4856, 0xbc, 0x9f, 0x0c, 0x23, 0xaf, 0x00, 0xe1, 0x84), Rav1gPolicy.OutputMark);
 }

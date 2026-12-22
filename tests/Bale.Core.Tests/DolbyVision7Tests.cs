@@ -5,8 +5,6 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
-using Windows.Media.Core;
-using Windows.Media.MediaProperties;
 using static Bale.Core.Tests.PlaybackTestSupport;
 
 namespace Bale.Core.Tests;
@@ -199,55 +197,6 @@ public sealed class DolbyVision7Tests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void LiveGuardRejectsEnhancementSelectionOrDecoderFallbackBeforePresentation(bool toneMap)
-    {
-        var source = new FFmpegMediaSource();
-        var video = new VideoStreamInfo { StreamIndex = 0, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder };
-        source.VideoStreams.Add(video);
-        var failures = 0;
-        using var guard = new FfmpegVideoOutputGuard(source, () => failures++, toneMap, baseLayerStreamIndex: 0);
-        var descriptor = new VideoStreamDescriptor { EncodingProperties = Format(toneMap) };
-        Assert.NotNull(source.Source.Request(descriptor).Sample);
-        Assert.Equal(0, failures);
-        video.StreamIndex = 1;
-        Assert.Null(source.Source.Request(descriptor).Sample);
-        Assert.Equal(1, failures);
-        video.StreamIndex = 0;
-        Assert.Null(source.Source.Request(descriptor).Sample); // Latch until replan, never resume a rejected output.
-        guard.Dispose();
-        Assert.Equal(0, source.Source.Observers);
-
-        using var decoderGuard = new FfmpegVideoOutputGuard(source, () => failures++, toneMap, baseLayerStreamIndex: 0);
-        video.DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder;
-        Assert.Null(source.Source.Request(descriptor).Sample);
-        Assert.Equal(2, failures);
-    }
-
-    [Fact]
-    public void HdrGuardRequiresP010PqBt2020AndLimitedRange()
-    {
-        var format = Format(false);
-        Assert.True(FfmpegVideoOutputGuard.IsHdr10Output(format));
-        foreach (var key in format.Properties.Keys.ToArray())
-        {
-            var value = format.Properties[key];
-            format.Properties.Remove(key);
-            Assert.False(FfmpegVideoOutputGuard.IsHdr10Output(format));
-            format.Properties[key] = value;
-        }
-        format.Subtype = "30313050-0000-0010-8000-00aa00389b71";
-        Assert.True(FfmpegVideoOutputGuard.IsHdr10Output(format));
-        format.Subtype = "NV12";
-        Assert.False(FfmpegVideoOutputGuard.IsHdr10Output(format));
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        using var guard = new FfmpegVideoOutputGuard(source, () => { }, toneMap: false, baseLayerStreamIndex: 0);
-        Assert.Null(source.Source.Request(new VideoStreamDescriptor { EncodingProperties = format }).Sample);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
     public void FailureReplanWithdrawsBothDv7PromisesAndKeepsCodecsTracksAndSourcePosition(bool managed)
     {
         var start = SdrStart(true) with { Metered = true, BandwidthCapKbps = 12000 };
@@ -322,23 +271,5 @@ public sealed class DolbyVision7Tests
         Assert.Contains("Dolby Vision 7 → HDR10 base layer → SDR", PlaybackStats.FromPlan(Plan(true)).Decision);
         Assert.Equal("HDR10 HDMI · Dolby Vision 7 → HDR10 base layer", DebugHdrPlayback.Output(false, Plan()));
         Assert.Equal("SDR / console tone map · Dolby Vision 7 → HDR10 base layer", DebugHdrPlayback.Output(false, Plan(true), true));
-    }
-
-    private static VideoEncodingProperties Format(bool sdr)
-    {
-        // Both outputs are P010; the stage's tone-mapped SDR carries the fork's mark (10-bit rule).
-        var format = new VideoEncodingProperties
-        {
-            Subtype = "P010",
-            Properties =
-            {
-                [new("dbfbe4d7-0740-4ee0-8192-850ab0e21935")] = sdr ? 2u : 9u,
-                [new("5fb0fce9-be5c-4935-a811-ec838f8eed93")] = sdr ? 5u : 15u,
-                [new("3e23d450-2c75-4d25-a00e-b91670d12327")] = sdr ? 1u : 4u,
-                [new("c21b8ee5-b956-4071-8daf-325edf5cab11")] = 2u,
-            },
-        };
-        if (sdr) format.Properties[FfmpegVideoOutputGuard.ToneMapped] = 1u;
-        return format;
     }
 }
