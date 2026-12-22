@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bale.Core.Native;
+using Bale.Core.Playback;
 
 namespace Bale.Core.Connection;
 
@@ -16,6 +17,11 @@ namespace Bale.Core.Connection;
 public sealed class RustHttpHandler : HttpMessageHandler
 {
     private const string Library = "bale_core";
+    /// <summary>
+    /// Set on a request, this measures the download instead of keeping it (speed_test.rs): a 2xx answer's body is a
+    /// <see cref="RustSpeedReport"/>.
+    /// </summary>
+    internal static readonly HttpRequestOptionsKey<RustSpeedTest> SpeedTest = new("Bale.SpeedTest");
     private readonly CookieContainer _cookies = new();
 
     /// <summary>Keeps cookies between this handler's requests, as .NET's handlers do.</summary>
@@ -59,9 +65,10 @@ public sealed class RustHttpHandler : HttpMessageHandler
             ? await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false)
             : Array.Empty<byte>();
         cancellationToken.ThrowIfCancellationRequested();
+        request.Options.TryGetValue(SpeedTest, out var speedTest);
         var json = JsonSerializer.SerializeToUtf8Bytes(
             new RustHttpRequest(request.Method.Method, NativeAddress.Of(uri), headers,
-                checked((ulong)Math.Ceiling(Timeout.TotalMilliseconds)), MaxBodyBytes, TruncateBody),
+                checked((ulong)Math.Ceiling(Timeout.TotalMilliseconds)), MaxBodyBytes, TruncateBody, speedTest),
             RustHttpJson.Default.RustHttpRequest);
 
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -271,9 +278,16 @@ public sealed class RustHttpHandler : HttpMessageHandler
 }
 
 internal sealed record RustHttpRequest(string Method, string Url, List<string[]> Headers,
-    ulong TimeoutMs, int MaxBody, bool Truncate);
+    ulong TimeoutMs, int MaxBody, bool Truncate, RustSpeedTest? SpeedTest);
+
+/// <summary>A test whose first byte takes longer than <paramref name="FirstByteMs"/> fails.</summary>
+internal sealed record RustSpeedTest(bool Quick, int? TargetKbps, int FirstByteMs);
+
+/// <summary>Without <paramref name="Result"/> the test measured nothing.</summary>
+internal sealed record RustSpeedReport(ConnectionSpeedResult? Result, long[] WindowKbps);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(RustHttpRequest))]
+[JsonSerializable(typeof(RustSpeedReport))]
 [JsonSerializable(typeof(string[][]))]
 internal sealed partial class RustHttpJson : JsonSerializerContext;

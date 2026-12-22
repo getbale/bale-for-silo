@@ -10,6 +10,8 @@ pub(crate) struct Request {
     timeout_ms: u64,
     max_body: usize,
     truncate: bool,
+    /// Measures the download instead of keeping it; the answer's body is the report.
+    pub speed_test: Option<crate::speed_test::SpeedTest>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +42,9 @@ pub(crate) fn execute(
     body: &[u8],
     cancel: &AtomicBool,
 ) -> Result<Response, Failure> {
+    if request.speed_test.is_some() {
+        return crate::speed_test::run(request, cancel);
+    }
     // A disconnect before ureq returns a complete head may include partial headers.
     // Only idempotent requests may be replayed at that point.
     let retry = matches!(request.method.as_str(), "GET" | "HEAD" | "PUT" | "DELETE");
@@ -66,7 +71,7 @@ pub(crate) fn execute(
     Err(Failure::Lost)
 }
 
-fn send(
+pub(crate) fn send(
     request: &Request,
     body: &[u8],
     timeout: Duration,
@@ -245,7 +250,7 @@ fn read_body(
     }
 }
 
-fn classify(error: ureq::Error) -> Failure {
+pub(crate) fn classify(error: ureq::Error) -> Failure {
     use io::ErrorKind;
     if crate::http::tls_error(&error).is_some() {
         return Failure::Tls;
@@ -285,6 +290,7 @@ mod tests {
             timeout_ms: 2000,
             max_body: 1024,
             truncate: false,
+            speed_test: None,
         }
     }
 

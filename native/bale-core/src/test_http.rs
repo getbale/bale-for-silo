@@ -46,6 +46,12 @@ pub enum Reply {
         body: Vec<u8>,
         sent: usize,
     },
+    /// Headers that promise the whole body, then only `sent` bytes and silence for `hold`.
+    Stalled {
+        body: Vec<u8>,
+        sent: usize,
+        hold: Duration,
+    },
     /// Headers arrive immediately, then the body waits for the test to release it.
     PausedBody {
         body: Vec<u8>,
@@ -220,6 +226,11 @@ fn serve(number: usize, connection: TcpStream, handler: &Handler, requests: &Mut
                 sent,
             } => {
                 write(&mut writer, status, &headers, &body, sent);
+                false
+            }
+            Reply::Stalled { body, sent, hold } => {
+                write(&mut writer, 200, &[], &body, sent);
+                std::thread::sleep(hold);
                 false
             }
             Reply::PausedBody {

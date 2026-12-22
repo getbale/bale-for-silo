@@ -1,9 +1,9 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Connection;
+using Microsoft.Kiota.Http.HttpClientLibrary.Middleware.Options;
 
 namespace Bale.Core.Playback;
 
@@ -135,23 +135,20 @@ public sealed partial class PlaybackClient
         CancellationToken cancellationToken)
     {
         var scope = _captureScope();
-        var meter = new ConnectionSpeedMeter(mode, mode == ConnectionSpeedTestMode.Quick ? schedule.TargetKbps : null);
-        var uri = WithSize(schedule.ProbeUrl, meter.RequestedBytes);
-        using var firstByte = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        firstByte.CancelAfter(ConnectionSpeedMeter.FirstByteTimeout);
-        HttpResponseMessage response;
+        var quick = mode == ConnectionSpeedTestMode.Quick;
+        using var request = Request(HttpMethod.Get,
+            WithSize(schedule.ProbeUrl, quick ? ConnectionSpeedMeter.QuickBytes : ConnectionSpeedMeter.AccurateBytes), scope);
+        request.Headers.CacheControl = new() { NoCache = true, NoStore = true };
+        request.Headers.AcceptEncoding.ParseAdd("identity");
+        // The bytes are counted natively as they arrive and never reach .NET; the answer is the reading.
+        request.Options.Set(RustHttpHandler.SpeedTest,
+            new(quick, quick ? schedule.TargetKbps : null, (int)ConnectionSpeedMeter.FirstByteTimeout.TotalMilliseconds));
+        // A 429 holds the next test; the retry handler would wait and repeat this one.
+        request.Options.Set(new HttpRequestOptionsKey<RetryHandlerOption>(typeof(RetryHandlerOption).FullName!),
+            new RetryHandlerOption { MaxRetry = 0 });
         try
         {
-            using var request = Request(HttpMethod.Get, uri, scope);
-            request.Headers.CacheControl = new() { NoCache = true, NoStore = true };
-            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, firstByte.Token).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            return new(null);
-        }
-        using (response)
-        {
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {
                 var retry = response.Headers.RetryAfter is { } header
@@ -159,43 +156,14 @@ public sealed partial class PlaybackClient
                 return new(null, retry is { } wait ? (wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait) : ConnectionSpeed.DefaultRetryAfter);
             }
             if (!response.IsSuccessStatusCode) return new(null);
-            var expected = response.Content.Headers.ContentLength;
-            try
-            {
-                await using var body = await response.Content.ReadAsStreamAsync(firstByte.Token).ConfigureAwait(false);
-                var buffer = new byte[64 * 1024];
-                var read = await body.ReadAsync(buffer, firstByte.Token).ConfigureAwait(false);
-                if (read == 0) return new(null);
-                var clock = Stopwatch.StartNew();
-                long received = read;
-                meter.Add(0, read);
-                // The limit closes silent windows too: a stalled transfer stops on the client's clock.
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                limit.CancelAfter(TimeSpan.FromMilliseconds(meter.LimitMs));
-                while (true)
-                {
-                    int count;
-                    try { count = await body.ReadAsync(buffer, limit.Token).ConfigureAwait(false); }
-                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                    {
-                        return new(meter.Result(meter.StopAt(meter.LimitMs) ?? meter.LimitMs)) { WindowKbps = meter.WindowKbps };
-                    }
-                    var now = clock.ElapsedMilliseconds;
-                    if (count == 0)
-                    {
-                        // A clean end; a body short of its Content-Length is a failed transfer.
-                        if (expected is { } length && received < length) return new(null);
-                        return new(meter.Result(meter.StopAt(now) ?? now, now)) { WindowKbps = meter.WindowKbps };
-                    }
-                    if (meter.StopAt(now) is { } stop && stop <= now) return new(meter.Result(stop)) { WindowKbps = meter.WindowKbps };
-                    meter.Add(now, count);
-                    received += count;
-                }
-            }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-            {
-                return new(null);
-            }
+            await using var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            var report = await JsonSerializer.DeserializeAsync(body, RustHttpJson.Default.RustSpeedReport, cancellationToken).ConfigureAwait(false);
+            return new(report?.Result) { WindowKbps = report?.WindowKbps ?? [] };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
+            or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return new(null);
         }
     }
 

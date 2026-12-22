@@ -103,7 +103,7 @@ impl SpeedMeter {
         }
     }
 
-    fn limit_ms(&self) -> i64 {
+    pub fn limit_ms(&self) -> i64 {
         if self.quick { 3_000 } else { 10_000 }
     }
 
