@@ -55,7 +55,8 @@ public sealed class Dav1dGpuGrainTests
             Assert.Equal(exportOnly, config.FFmpegOptions.ContainsKey("bale_dav1d_export_film_grain"));
             if (exportOnly) Assert.Equal("1", config.FFmpegOptions["bale_dav1d_export_film_grain"]);
             AssertNoZeroCopy(config);
-            Assert.Equal($"player: dav1d grain request={request}", Assert.Single(Log.Messages.Skip(logStart)));
+            Assert.Equal(new[] { "player: Dolby route = System (level match off)", $"player: dav1d grain request={request}" },
+                Log.Messages.Skip(logStart));
         }
     }
 
@@ -68,7 +69,7 @@ public sealed class Dav1dGpuGrainTests
             var config = FfmpegSource.Configuration(route, new());
             Assert.DoesNotContain("bale_film_grain_mode", config.FFmpegOptions.Keys);
             AssertNoZeroCopy(config);
-            Assert.Empty(Log.Messages.Skip(logStart));
+            Assert.Equal("player: Dolby route = System (level match off)", Assert.Single(Log.Messages.Skip(logStart)));
         }
         var system = FfmpegSource.Configuration(Route(), new(Decoder: DebugFfmpegDecoder.System));
         Assert.DoesNotContain("bale_film_grain_mode", system.FFmpegOptions.Keys);
