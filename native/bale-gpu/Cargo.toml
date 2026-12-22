@@ -47,6 +47,8 @@ version = "0.62.2"
 features = [
     "Foundation",
     "Media_Core",
+    # SpatialAudioDeviceConfiguration: whether the output has a spatial format (audio_probe.rs).
+    "Media_Audio",
     # MediaDevice's default render id: the exclusive-mode audio output (audio_out/) and the debug passthrough probe.
     "Media_Devices",
     "Media_Playback",

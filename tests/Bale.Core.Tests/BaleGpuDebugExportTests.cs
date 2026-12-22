@@ -30,8 +30,8 @@ public sealed partial class BaleGpuDebugExportTests
         Assert.False(exports["bale_mem_account"]);
         Assert.False(exports["bale_tonemap_apply"]);
         Assert.False(exports["bale_ui_gradient_render"]);
-        Assert.False(exports["bale_gpu_dolby_bitstream_output"]);
-        Assert.Contains("bale_gpu_dolby_bitstream_output", List("common"));
+        Assert.False(exports["bale_gpu_dolby_output"]);
+        Assert.Contains("bale_gpu_dolby_output", List("common"));
     }
 
     [Fact]

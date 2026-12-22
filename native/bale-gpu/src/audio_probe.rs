@@ -400,6 +400,23 @@ fn dolby_bitstream_answer(results: impl IntoIterator<Item = i32>) -> i32 {
     answer.unwrap_or(E_UNEXPECTED)
 }
 
+/// Whether `SpatialAudioDeviceConfiguration` names a spatial format (Atmos, DTS:X, Windows Sonic). None is reported as an
+/// empty string or the null GUID.
+#[cfg(any(windows, test))]
+fn names_spatial_format(subtype: &str) -> bool {
+    !matches!(subtype, "" | "{00000000-0000-0000-0000-000000000000}")
+}
+
+/// [`bale_gpu_dolby_output`](wasapi)'s answer: 0 = plain mix, 1 = Dolby bitstream, 2 = spatial format.
+#[cfg(any(windows, test))]
+fn dolby_output_answer(bitstream: i32, spatial: bool) -> i32 {
+    if bitstream == 0 && spatial {
+        2
+    } else {
+        bitstream
+    }
+}
+
 /// `HRESULT_FROM_WIN32(ERROR_TIMEOUT)`: the probe's own code for an activation that never completed.
 pub const E_TIMEOUT: i32 = 0x8007_05B4u32 as i32;
 /// `HRESULT_FROM_WIN32(ERROR_NOT_FOUND)` (`E_NOT_SET`): the probe's own code for no default render endpoint.
@@ -597,6 +614,7 @@ pub(crate) mod wasapi {
     use std::sync::{Mutex, OnceLock, PoisonError};
     use std::time::{Duration, Instant};
 
+    use windows::Media::Audio::SpatialAudioDeviceConfiguration;
     use windows::Media::Devices::{AudioDeviceRole, MediaDevice};
     use windows::Win32::Foundation::{
         E_INVALIDARG, E_NOINTERFACE, E_POINTER, E_UNEXPECTED, FreeLibrary, HMODULE,
@@ -615,7 +633,7 @@ pub(crate) mod wasapi {
     use super::{
         E_NOT_SET, E_PROC_NOT_FOUND, E_TIMEOUT, SUBTYPE_IEC61937_DOLBY_DIGITAL,
         SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS, WAVE_FORMAT_DOLBY_AC3_SPDIF, WaveFormat, candidates,
-        dolby_bitstream_answer, failed_hresult,
+        dolby_bitstream_answer, dolby_output_answer, failed_hresult, names_spatial_format,
     };
 
     // The debug probe's own needs.
@@ -696,7 +714,21 @@ pub(crate) mod wasapi {
         unsafe { client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, format, None) }.0
     }
 
-    fn probe_dolby_bitstream_output() -> Result<i32, Failed> {
+    /// A spatial format is active on the endpoint, or its default once a stream asks for one.
+    fn spatial_output(id: &windows::core::HSTRING) -> Result<bool, Failed> {
+        let configuration = SpatialAudioDeviceConfiguration::GetForDeviceId(id)
+            .step("SpatialAudioDeviceConfiguration.GetForDeviceId")?;
+        let active = configuration
+            .ActiveSpatialAudioFormat()
+            .step("ActiveSpatialAudioFormat")?;
+        let default = configuration
+            .DefaultSpatialAudioFormat()
+            .step("DefaultSpatialAudioFormat")?;
+        Ok(names_spatial_format(&active.to_string_lossy())
+            || names_spatial_format(&default.to_string_lossy()))
+    }
+
+    fn probe_dolby_output() -> Result<i32, Failed> {
         let _mta = Mta::join()?;
         let activate = dolby_activation()?;
         let id = default_render_id()?;
@@ -708,16 +740,18 @@ pub(crate) mod wasapi {
                     SUBTYPE_IEC61937_DOLBY_DIGITAL | SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS
                 )
         });
-        Ok(dolby_bitstream_answer(formats.map(|candidate| {
-            exclusive_support(&client, &candidate.format)
-        })))
+        let bitstream = dolby_bitstream_answer(
+            formats.map(|candidate| exclusive_support(&client, &candidate.format)),
+        );
+        Ok(dolby_output_answer(bitstream, spatial_output(&id)?))
     }
 
-    /// Ask the default render endpoint about AC-3 and E-AC-3 on an MTA worker.
-    /// Returns 1 for support, 0 for rejection, or a failing HRESULT if the answer is unknown.
+    /// What the default render endpoint can do with Dolby beyond its plain mix. Call on an MTA worker.
+    /// Returns 1 when it accepts an AC-3 or E-AC-3 bitstream, 2 when it doesn't but a spatial format is set (Atmos
+    /// objects can be rendered), 0 for neither, or a failing HRESULT when either question has no answer.
     #[unsafe(no_mangle)]
-    pub extern "C" fn bale_gpu_dolby_bitstream_output() -> i32 {
-        match catch_unwind(probe_dolby_bitstream_output) {
+    pub extern "C" fn bale_gpu_dolby_output() -> i32 {
+        match catch_unwind(probe_dolby_output) {
             Ok(Ok(answer)) => answer,
             Ok(Err(Failed(_, hr))) => failed_hresult(hr),
             Err(_) => E_UNEXPECTED.0,
@@ -1097,6 +1131,23 @@ mod tests {
         assert_eq!(dolby_bitstream_answer([S_FALSE]), E_UNEXPECTED);
         assert_eq!(dolby_bitstream_answer([]), E_UNEXPECTED);
         assert_eq!(failed_hresult(0), E_UNEXPECTED);
+    }
+
+    #[test]
+    fn dolby_output_reports_a_spatial_format_only_without_a_bitstream() {
+        assert!(!names_spatial_format(""));
+        assert!(!names_spatial_format(
+            "{00000000-0000-0000-0000-000000000000}"
+        ));
+        assert!(names_spatial_format(
+            "{12345678-0000-0000-0000-000000000000}"
+        ));
+        assert_eq!(dolby_output_answer(0, false), 0);
+        assert_eq!(dolby_output_answer(0, true), 2);
+        for spatial in [false, true] {
+            assert_eq!(dolby_output_answer(1, spatial), 1);
+            assert_eq!(dolby_output_answer(E_UNEXPECTED, spatial), E_UNEXPECTED);
+        }
     }
 
     fn bytes(format: &WaveFormat) -> &[u8] {

@@ -234,7 +234,7 @@ public sealed partial class PlayerPage
     private async Task OpenMountAsync(Attempt attempt, Mount media, PlaybackMedia transport, double playerStart, bool paused,
         bool rangeRefused)
     {
-        var bitstreamOutput = DolbyOutputProbe.LastAnswer;
+        var dolbyOutput = DolbyOutputProbe.LastAnswer;
         DolbyOutputProbe.Refresh();
         if (media.Route.ConsoleToneMap && !media.Route.UseFfmpeg)
             throw new InvalidDataException("An HDR original on SDR requires the FFmpeg tone-map route.");
@@ -349,7 +349,7 @@ public sealed partial class PlayerPage
                     var output = rav1g.OutputWidth is { } width && rav1g.OutputHeight is { } height ? $"{width}x{height}" : "source";
                     Log.Info($"player: AV1 decoder rav1g buffer={rav1g.BufferMs} ms output={output} tonemap={rav1g.ToneMap}");
                 }
-                var dolbyRoute = PlaybackDolbyRoute.Choose(bitstreamOutput);
+                var dolbyRoute = PlaybackDolbyRoute.Choose(dolbyOutput);
 #if DEBUG_SERVER
                 dolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? dolbyRoute;
                 DebugDescribeUrlRoute(attempt, media);

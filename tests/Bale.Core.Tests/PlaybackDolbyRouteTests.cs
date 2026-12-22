@@ -5,12 +5,14 @@ namespace Bale.Core.Tests;
 public sealed class PlaybackDolbyRouteTests
 {
     [Theory]
-    [InlineData(0, DolbyDecoderRoute.SystemForAtmos)]
+    [InlineData(0, DolbyDecoderRoute.FFmpeg)]
     [InlineData(1, DolbyDecoderRoute.System)]
+    [InlineData(2, DolbyDecoderRoute.SystemForAtmos)]
+    [InlineData(3, DolbyDecoderRoute.System)]
     [InlineData(-1, DolbyDecoderRoute.System)]
     [InlineData(null, DolbyDecoderRoute.System)]
-    public void ChoosesTheDecoderPolicyFromTheEndpointAnswer(int? bitstreamOutput, DolbyDecoderRoute expected) =>
-        Assert.Equal(expected, PlaybackDolbyRoute.Choose(bitstreamOutput));
+    public void ChoosesTheDecoderPolicyFromTheEndpointAnswer(int? output, DolbyDecoderRoute expected) =>
+        Assert.Equal(expected, PlaybackDolbyRoute.Choose(output));
 
     [Fact]
     public void RouteValuesMatchTheWrapper()

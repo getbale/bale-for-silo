@@ -177,8 +177,9 @@
   reported engines before playback. Direct MKV/WebM/AVI uses the FFmpeg demuxer with system
   video (Windows' MKV source over-reads ~2.2x and stalls on sparse subtitle tracks); MP4 stays on
   Windows' source (measured equal on both). AAC/MP3 use the pinned winmd's system audio switches;
-  Dolby follows the [per-file and endpoint policy](audio-switch.md#dolby-without-atmos-is-decoded-by-ffmpeg-2026-12-21).
-  Windows preserves E-AC-3 JOC/Atmos and handles outputs with Dolby passthrough or unknown capabilities.
+  Dolby follows the [per-file and endpoint policy](audio-switch.md#dolby-is-decoded-by-ffmpeg-unless-the-output-does-more-2026-12-22).
+  Windows preserves E-AC-3 JOC/Atmos on outputs with a spatial format and handles outputs with Dolby passthrough
+  or unknown capabilities; FFmpeg decodes the rest.
   Passthrough remains unclaimed.
 - `server_remux_progressive` (enabled since 2026-11-14) is one forward-only fMP4 response: always
   FFmpeg's non-seekable input (`RustProgressiveStream` → its Rust `IInputStream`, `winrt_stream.rs` →

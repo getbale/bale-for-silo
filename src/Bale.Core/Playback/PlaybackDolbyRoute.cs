@@ -10,7 +10,15 @@ public enum DolbyDecoderRoute
 
 public static class PlaybackDolbyRoute
 {
-    /// <summary>Keep the system decoder when the endpoint accepts Dolby or its capability is unknown.</summary>
-    public static DolbyDecoderRoute Choose(int? bitstreamOutput) =>
-        bitstreamOutput == 0 ? DolbyDecoderRoute.SystemForAtmos : DolbyDecoderRoute.System;
+    /// <summary>
+    /// FFmpeg decodes all Dolby on a plain output, where Atmos objects would only be mixed down. The system decoder keeps
+    /// Atmos files on an output with a spatial format, and all Dolby when the output takes a bitstream or is unknown.
+    /// </summary>
+    /// <param name="output">bale_gpu_dolby_output's answer; null before the first one.</param>
+    public static DolbyDecoderRoute Choose(int? output) => output switch
+    {
+        0 => DolbyDecoderRoute.FFmpeg,
+        2 => DolbyDecoderRoute.SystemForAtmos,
+        _ => DolbyDecoderRoute.System,
+    };
 }

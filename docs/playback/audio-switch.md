@@ -55,17 +55,23 @@ cut the wait to 65 ms for E-AC-3 too, but any inserted effect, the debug tap inc
 0.1-1.2 s in the first seconds (main: 0-27 ms). A larger prefetch, a MediaStreamSource BufferTime and splitting the
 decoder's 192 ms blocks did not help.
 
-### Dolby without Atmos is decoded by FFmpeg (2026-12-21)
+### Dolby is decoded by FFmpeg unless the output does more (2026-12-22)
 
 Media Foundation's E-AC-3 renderer tries a spatial-object output type first, adding about a second to the open.
-When the default render endpoint reports that it accepts neither AC-3 nor E-AC-3 as an IEC 61937 bitstream,
-Bale sets `bale_system_decoder_dolby=2`. The wrapper uses Windows for all Dolby tracks in a file with at least
-one E-AC-3 JOC (Atmos) track and FFmpeg for Dolby in other files. The decision applies to the whole file so
-switches between Atmos and plain Dolby tracks can still feed the playing stream.
+`bale_gpu_dolby_output` asks the default render endpoint what it can do with Dolby, and
+`PlaybackDolbyRoute` sets `bale_system_decoder_dolby` from the answer:
 
-An endpoint that accepts either Dolby bitstream keeps Windows for all Dolby tracks, preserving receiver
-passthrough. An unknown endpoint answer also keeps Windows. The endpoint probe starts at launch and refreshes
-on each open in the background. The open uses the last answer available when it starts.
+| Output | Value | Who decodes Dolby |
+|---|---|---|
+| Plain mix (no spatial format, no bitstream) | 0 | FFmpeg, Atmos (E-AC-3 JOC) included |
+| A spatial format is active or the default (Atmos, DTS:X, Windows Sonic) | 2 | Windows in files with an Atmos track, FFmpeg in other files |
+| Accepts AC-3 or E-AC-3 as an IEC 61937 bitstream | 1 | Windows |
+| Unknown (no answer yet, or a failed question) | 1 | Windows |
+
+On a plain mix the objects would only be mixed down, and an Atmos track's own channels already carry that whole
+mix. With value 2 the decision applies to the whole file, so switches between Atmos and plain Dolby tracks
+still feed the playing stream. The question is asked in the background at launch, when the default output changes,
+when the app returns to the foreground and at each open. An open uses the last answer.
 
 `bale_dolby_level_match=1` matches the Windows decoder's loudness when FFmpeg decodes Dolby.
 For frames with a `compr` word, `target_level=-20` and `heavy_compr=1` matched Windows within 0.2 dB

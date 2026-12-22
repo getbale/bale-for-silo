@@ -170,11 +170,12 @@ public class DebugFfmpegPlaybackTests
     [Fact]
     public void PlayerUsesTheCachedDolbyAnswerAndSharesTheRouteWithAudioReopens()
     {
-        Assert.Contains("PlaybackClaims.RefreshVersionMatch();\n        DolbyOutputProbe.Refresh();", Read("App.cs.txt"));
+        Assert.Contains("PlaybackClaims.RefreshVersionMatch();\n        DolbyOutputProbe.Start();", Read("App.cs.txt"));
+        Assert.Contains("DolbyOutputProbe.Refresh();", Read("App.cs.txt"));
         var player = Read("PlayerPage.Media.cs.txt");
-        var cached = player.IndexOf("var bitstreamOutput = DolbyOutputProbe.LastAnswer;", StringComparison.Ordinal);
+        var cached = player.IndexOf("var dolbyOutput = DolbyOutputProbe.LastAnswer;", StringComparison.Ordinal);
         var refresh = player.IndexOf("DolbyOutputProbe.Refresh();", StringComparison.Ordinal);
-        var choose = player.IndexOf("dolbyRoute = PlaybackDolbyRoute.Choose(bitstreamOutput);", StringComparison.Ordinal);
+        var choose = player.IndexOf("dolbyRoute = PlaybackDolbyRoute.Choose(dolbyOutput);", StringComparison.Ordinal);
         Assert.True(cached >= 0 && refresh > cached && choose > refresh);
         Assert.Contains("dolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? dolbyRoute;", player);
         Assert.Contains("attempt.SdrWhiteNits, dolbyRoute);", player);
@@ -182,9 +183,11 @@ public class DebugFfmpegPlaybackTests
         Assert.Contains("PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, systemDecoder, fed: false)", player);
 
         var probe = Read("DolbyOutputProbe.cs.txt");
-        Assert.Contains("Interlocked.CompareExchange(ref _running, 1, 0) == 0", probe);
-        Assert.Contains("_ = Task.Run(Probe);", probe);
-        Assert.Contains("private static extern int bale_gpu_dolby_bitstream_output();", probe);
+        // One question at a time off the UI thread; a change meanwhile asks once more.
+        Assert.Contains("if (Interlocked.Exchange(ref _state, 2) == 0) _ = Task.Run(Run);", probe);
+        Assert.Contains("while (Interlocked.CompareExchange(ref _state, 0, 1) != 1);", probe);
+        Assert.Contains("MediaDevice.DefaultAudioRenderDeviceChanged += (_, _) => Refresh();", probe);
+        Assert.Contains("private static extern int bale_gpu_dolby_output();", probe);
     }
 
     [Fact]

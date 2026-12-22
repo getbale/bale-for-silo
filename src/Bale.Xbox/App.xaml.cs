@@ -55,6 +55,8 @@ public sealed partial class App : Application
             _inBackground = false;
             UiResidency.Resume();
             ConnectionSpeedService.Check("foreground");
+            // The console's audio settings may have changed meanwhile.
+            DolbyOutputProbe.Refresh();
             ShellPage.OnForeground();
             if (Window.Current?.Content is Frame { Content: PlayerPage player })
                 await player.RestoreAfterBackgroundAsync();
@@ -158,7 +160,7 @@ public sealed partial class App : Application
         Session.SetForeground(Window.Current.Visible);
         // The HDMI modes belong to the view, so read them once the window is active.
         PlaybackClaims.RefreshVersionMatch();
-        DolbyOutputProbe.Refresh();
+        DolbyOutputProbe.Start();
     }
 
 #if DEBUG_SERVER
