@@ -9,7 +9,7 @@ using static Bale.Xbox.Services.FfmpegVideoOutputGuardNative;
 namespace Bale.Xbox.Services;
 
 /// <summary>Owns the native guard subscribed after the FFmpeg wrapper's sample handler.</summary>
-internal sealed class FfmpegVideoOutputGuard : IDisposable
+internal sealed partial class FfmpegVideoOutputGuard : IDisposable
 {
     private static readonly ConcurrentDictionary<long, FfmpegVideoOutputGuard> Active = new();
     private static long _nextId;
@@ -51,7 +51,9 @@ internal sealed class FfmpegVideoOutputGuard : IDisposable
             ffmpeg = WinRT.MarshalInspectable<object>.FromManaged(source);
             mss = WinRT.MarshalInspectable<object>.FromManaged(source.GetMediaStreamSource());
             Active[_id] = this;
-            var hr = bale_video_output_guard_create(ffmpeg, mss, in options, _id, &OnFailure, out _handle);
+            nint handle = 0;
+            var hr = bale_video_output_guard_create(ffmpeg, mss, &options, _id, &OnFailure, &handle);
+            _handle = handle;
             if (hr < 0) Marshal.ThrowExceptionForHR(hr);
             if (_handle == 0) throw new InvalidOperationException("Cannot attach the video output guard.");
             if (rav1g is not null) rav1g.Guard = this;

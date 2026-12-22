@@ -36,7 +36,7 @@ internal static class FfmpegVideoOutputGuardNative
 
     [DllImport("bale_core", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     internal static extern unsafe int bale_video_output_guard_create(nint ffmpeg, nint source, in Options options, long id,
-        delegate* unmanaged[Cdecl]<long, void> failed, out nint handle);
+        delegate* unmanaged[Cdecl]<long, void> failed, nint* handle);
 
     [DllImport("bale_core", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void bale_video_output_guard_destroy(nint handle);
