@@ -798,8 +798,10 @@ jobs:
               'bale_core_layout_az_column_rows',
               'bale_core_layout_top_bar_tab_state_resolve', 'bale_core_layout_top_bar_destination',
               'bale_core_layout_top_bar_icon_inset', 'bale_core_layout_top_bar_label_left',
-              'bale_core_layout_top_bar_width', 'bale_core_layout_top_bar_mark')
-            # Frame delivery/trace is debug-server code only (Cargo feature debug-probes).
+              'bale_core_layout_top_bar_width', 'bale_core_layout_top_bar_mark',
+              'bale_core_http_start', 'bale_core_http_cancel', 'bale_core_http_response', 'bale_core_http_free',
+              'bale_core_pictures_open', 'bale_core_pictures_get', 'bale_core_pictures_trim')
+            # Frame delivery/trace and the picture cache's counters are debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',
               'bale_core_frames_create', 'bale_core_frames_destroy', 'bale_core_frames_add_snapshot',
@@ -808,7 +810,8 @@ jobs:
               'bale_core_delivery_create', 'bale_core_delivery_destroy', 'bale_core_delivery_set_seeking',
               'bale_core_delivery_invalidate', 'bale_core_delivery_observe', 'bale_core_delivery_read',
               'bale_core_trace_create', 'bale_core_trace_destroy', 'bale_core_trace_sample', 'bale_core_trace_reset',
-              'bale_core_trace_describe')
+              'bale_core_trace_describe',
+              'bale_core_pictures_stats', 'bale_core_pictures_clear')
             if ('${{ matrix.debug_server }}' -eq 'true') { $required = $coreCommon + $coreDebugOnly; $absent = @() }
             else { $required = $coreCommon; $absent = $coreDebugOnly }
             foreach ($symbol in $required) {
