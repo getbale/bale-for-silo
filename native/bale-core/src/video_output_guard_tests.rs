@@ -412,6 +412,7 @@ fn rav1g_caches_each_distinct_facts_and_logs_each_distinct_verdict() {
         ..sdr()
     };
     let second = OutputFacts {
+        subtype: Some("NV12".into()),
         matrix: None,
         ..first.clone()
     };

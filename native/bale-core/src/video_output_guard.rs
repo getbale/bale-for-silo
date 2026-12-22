@@ -190,7 +190,7 @@ pub(super) struct Rav1g {
     pub nv12_requested: bool,
     pub gpu_engine: Option<bool>,
     verdicts: HashMap<OutputFacts, Verdict>,
-    logged: HashSet<(String, Option<String>, Option<String>)>,
+    logged: HashSet<(String, Option<String>)>,
 }
 
 impl Rav1g {
@@ -230,11 +230,7 @@ impl Rav1g {
         let kind = verdict_kind(&verdict);
         let log = self
             .logged
-            .insert((
-                verdict.kind.clone(),
-                verdict.reason.clone(),
-                args.output.subtype.clone(),
-            ))
+            .insert((verdict.kind.clone(), verdict.reason.clone()))
             .then(|| {
                 let subtype = args.output.subtype.as_deref().unwrap_or_default();
                 if kind == VerdictKind::Dav1d {
