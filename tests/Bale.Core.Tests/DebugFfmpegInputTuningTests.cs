@@ -823,26 +823,48 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void DolbySysOffParsesDescribesAndClears()
+    public void DolbyRouteAndLevelOverridesParseDescribeAndClear()
     {
-        // Release sets bale_system_decoder_dolby=1; dolbysys=off is the debug A/B that sets it to 0 (FFmpeg decodes Dolby).
+        var defaults = new Dictionary<string, string> { ["dolbysys"] = "default", ["dolbylevel"] = "default" };
         try
         {
-            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = "off" }, out var set));
-            Assert.True(set.DolbySystemOff);
-            Assert.Contains(" dolbysys=off", set.Description);
-            var before = DebugFfmpegInputTuning.Current;
-            foreach (var bad in new[] { "0", "1", "", "system" })
+            foreach (var (word, route) in new[]
             {
-                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = bad }, out var rejected), bad);
-                Assert.Same(before, rejected);
+                ("on", DolbyDecoderRoute.System),
+                ("off", DolbyDecoderRoute.FFmpeg),
+                ("auto", DolbyDecoderRoute.SystemForAtmos),
+            })
+            {
+                Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = word }, out var set));
+                Assert.Equal(route, set.DolbyRoute);
+                Assert.Contains($" dolbysys={word}", set.Description);
             }
-            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = "on" }, out var on));
-            Assert.False(on.DolbySystemOff);
-            Assert.DoesNotContain("dolbysys", on.Description);
-            Assert.Contains("[dolbysys=on|off|default]", DebugFfmpegInputTuning.Usage);
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbylevel"] = "off" }, out var off));
+            Assert.False(off.DolbyLevelMatch);
+            Assert.Contains(" dolbylevel=off", off.Description);
+            Assert.Equal(DolbyDecoderRoute.SystemForAtmos, off.DolbyRoute);
+            Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbylevel"] = "on" }, out var on));
+            Assert.True(on.DolbyLevelMatch);
+            Assert.Contains(" dolbylevel=on", on.Description);
+
+            foreach (var (key, bad) in new[]
+            {
+                ("dolbysys", "0"), ("dolbysys", "1"), ("dolbysys", ""), ("dolbysys", "system"),
+                ("dolbylevel", "auto"), ("dolbylevel", "1"),
+            })
+            {
+                Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { [key] = bad }, out var rejected), bad);
+                Assert.Same(on, rejected);
+            }
+            Assert.True(DebugFfmpegInputTuning.TrySet(defaults, out var restored));
+            Assert.Null(restored.DolbyRoute);
+            Assert.Null(restored.DolbyLevelMatch);
+            Assert.DoesNotContain("dolbysys=", restored.Description);
+            Assert.DoesNotContain("dolbylevel=", restored.Description);
+            Assert.Contains("[dolbysys=on|off|auto|default]", DebugFfmpegInputTuning.Usage);
+            Assert.Contains("[dolbylevel=off|on|default]", DebugFfmpegInputTuning.Usage);
         }
-        finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbysys"] = "default" }, out _); }
+        finally { DebugFfmpegInputTuning.TrySet(defaults, out _); }
     }
 
     [Fact]

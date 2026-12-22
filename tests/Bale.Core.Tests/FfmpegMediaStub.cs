@@ -63,8 +63,9 @@ namespace FFmpegInteropX
         public int SampleRate { get; set; }
     }
 
-    internal sealed class FFmpegMediaSource
+    internal sealed class FFmpegMediaSource : WinRT.IWinRTObject
     {
+        WinRT.IObjectReference WinRT.IWinRTObject.NativeObject => throw new NotSupportedException();
         public List<VideoStreamInfo> VideoStreams { get; } = [];
         public VideoStreamInfo? CurrentVideoStream { get { CurrentStreamReads++; return VideoStreams.FirstOrDefault(); } }
         public List<AudioStreamInfo> AudioStreams { get; } = [];
@@ -142,5 +143,18 @@ namespace Bale.Xbox.Services
         internal static bool IsAvailable => true;
         internal static bool SupportsDownscale { get; set; } = true;
         internal static bool SupportsSdrDownscale { get; set; } = true;
+    }
+}
+
+namespace WinRT
+{
+    internal interface IWinRTObject
+    {
+        IObjectReference NativeObject { get; }
+    }
+
+    internal interface IObjectReference
+    {
+        nint ThisPtr { get; }
     }
 }

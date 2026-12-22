@@ -72,8 +72,8 @@ public sealed partial class PlayerPage
         public int? FedAudioIndex { get; set; }
         /// <summary>The open set the wrapper's in-place audio switch key (direct play of the original), so a pick may feed.</summary>
         public bool AudioSwitchInPlace { get; set; }
-        /// <summary>The open sent AC-3/E-AC-3 to the system Dolby decoder (bale_system_decoder_dolby=1), so a pick into Dolby reopens.</summary>
-        public bool SystemDolby { get; set; }
+        /// <summary>The wrapper's Dolby decoder policy for this mount, used for unfed audio picks.</summary>
+        public DolbyDecoderRoute DolbyRoute { get; set; }
         /// <summary>The open set bale_truehd_decoder, so a TrueHD stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
         public bool TrueHdDecoder { get; set; }
         /// <summary>The open set bale_flac_decoder, so a FLAC stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
@@ -236,6 +236,8 @@ public sealed partial class PlayerPage
     private async Task OpenMountAsync(Attempt attempt, Mount media, PlaybackMedia transport, double playerStart, bool paused,
         bool rangeRefused)
     {
+        var bitstreamOutput = DolbyOutputProbe.LastAnswer;
+        DolbyOutputProbe.Refresh();
         if (media.Route.ConsoleToneMap && !media.Route.UseFfmpeg)
             throw new InvalidDataException("An HDR original on SDR requires the FFmpeg tone-map route.");
         if (media.Route.DolbyVision7BaseLayer)
@@ -349,10 +351,12 @@ public sealed partial class PlayerPage
                     var output = rav1g.OutputWidth is { } width && rav1g.OutputHeight is { } height ? $"{width}x{height}" : "source";
                     Log.Info($"player: AV1 decoder rav1g buffer={rav1g.BufferMs} ms output={output} tonemap={rav1g.ToneMap}");
                 }
+                media.DolbyRoute = PlaybackDolbyRoute.Choose(bitstreamOutput);
 #if DEBUG_SERVER
+                media.DolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? media.DolbyRoute;
                 DebugDescribeUrlRoute(attempt, media);
                 var config = FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,
-                    attempt.SdrWhiteNits);
+                    attempt.SdrWhiteNits, media.DolbyRoute);
                 media.FfmpegDecoderOverride = attempt.FfmpegTuning.DecoderOverride;
                 media.FfmpegToneMapOverride = attempt.FfmpegTuning.ToneMapOverride;
                 media.FfmpegColorInfoOverride = attempt.FfmpegTuning.ColorInfoOverride;
@@ -369,7 +373,7 @@ public sealed partial class PlayerPage
                     attempt.FfmpegTuningLogged = true;
                 }
 #else
-                var config = FfmpegSource.Configuration(media.Route, media.Rav1g, attempt.SdrWhiteNits);
+                var config = FfmpegSource.Configuration(media.Route, media.DolbyRoute, media.Rav1g, attempt.SdrWhiteNits);
 #endif
                 FfmpegSource.ApplyDisplaySize(config, media.Route, DisplayHdrOutput.CurrentRawSize());
                 // Phase 2 of the bit-depth rule: decide the stage's depth with the engine output, once per open.
@@ -409,9 +413,6 @@ public sealed partial class PlayerPage
                 // Wrapper bale.100's in-place audio switch on every direct play of the original: a mid-play pick in the
                 // playing track's format is fed into the stream Media Foundation already plays (SwitchOriginalAudioAsync).
                 // Packaged deliveries (remux, HLS, transcode) carry one audio stream and never set it.
-                // FfmpegSource.Configuration: release sends Dolby to the system decoder (a pick into Dolby reopens); debug
-                // dolbysys=off decodes it in FFmpeg (below).
-                media.SystemDolby = true;
                 media.AudioSwitchInPlace = attempt.Plan?.Delivery == "original_http";
                 var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;
                 var pcmUniformType = true;
@@ -426,7 +427,6 @@ public sealed partial class PlayerPage
                 var mp2Decoder = false;
                 var pcmDecoder = false;
 #if DEBUG_SERVER
-                if (attempt.FfmpegTuning.DolbySystemOff) media.SystemDolby = false;
                 if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
                 {
                     media.AudioSwitchInPlace = false;
@@ -1095,7 +1095,7 @@ public sealed partial class PlayerPage
     {
         try
         {
-            if (!media.SystemDolby || media.FfmpegSource is not { } ffmpeg || media.Player is not { } player
+            if (media.DolbyRoute == DolbyDecoderRoute.FFmpeg || media.FfmpegSource is not { } ffmpeg || media.Player is not { } player
                 || attempt.Plan is not { } plan) return null;
             var fileId = plan.Source?.MediaFileId ?? plan.EffectiveMediaFileId;
             var catalog = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks;
@@ -1103,9 +1103,10 @@ public sealed partial class PlayerPage
             var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg: true);
             var current = media.FedAudioIndex ?? player.SelectedAudioIndex;
             if (index < 0 || index >= mounted.Length || current == index) return null;
-            if (!PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, media.SystemDolby, fed: false)) return null;
+            var hasEac3 = mounted.Any(track => PlaybackDolbyReopen.IsEac3(track.Codec));
+            if (!PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, media.DolbyRoute, fed: false, hasEac3: hasEac3)) return null;
 #if DEBUG_SERVER
-            // ffmpeg-tune dolbyreopen=off: the old MF switch, for an A/B (release always reopens).
+            // ffmpeg-tune dolbyreopen=off: the old MF switch, for an A/B (skip the route's reopen).
             if (attempt.FfmpegTuning.DolbyReopenOff)
             {
                 Log.Info("player: audio reopen skipped (debug dolbyreopen=off)");

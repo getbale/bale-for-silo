@@ -27,6 +27,22 @@ public sealed class DebugFfmpegDecoderTests
     }
 
     [Theory]
+    [InlineData(DolbyDecoderRoute.System, null, "1", null)]
+    [InlineData(DolbyDecoderRoute.FFmpeg, null, "0", "1")]
+    [InlineData(DolbyDecoderRoute.SystemForAtmos, null, "2", "1")]
+    [InlineData(DolbyDecoderRoute.FFmpeg, false, "0", null)]
+    [InlineData(DolbyDecoderRoute.SystemForAtmos, false, "2", null)]
+    [InlineData(DolbyDecoderRoute.System, true, "1", "1")]
+    public void DolbyRouteAndLevelMatchAreSentToTheWrapper(DolbyDecoderRoute route, bool? levelOverride,
+        string decoderValue, string? levelValue)
+    {
+        var config = FfmpegSource.Configuration(Route(), new(DolbyLevelMatch: levelOverride), dolbyRoute: route);
+        Assert.Equal(decoderValue, config.FFmpegOptions["bale_system_decoder_dolby"]);
+        if (levelValue is null) Assert.DoesNotContain("bale_dolby_level_match", config.FFmpegOptions.Keys);
+        else Assert.Equal(levelValue, config.FFmpegOptions["bale_dolby_level_match"]);
+    }
+
+    [Theory]
     [InlineData("hevc", "ForceSystemDecoder")]
     [InlineData("h264", "ForceSystemDecoder")]
     [InlineData("av1", "ForceFFmpegSoftwareDecoder")]

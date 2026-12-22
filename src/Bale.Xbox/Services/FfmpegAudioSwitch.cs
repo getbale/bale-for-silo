@@ -14,6 +14,12 @@ internal static class FfmpegAudioSwitch
     /// <summary>The FFmpeg option that enables the feed switch (set at open; ffmpeg-tune switchinplace=off leaves it unset).</summary>
     internal const string InPlaceKey = "bale_audio_switch_in_place";
 
+    /// <summary>Selects the wrapper's Dolby decoder policy for the file.</summary>
+    internal const string DolbySystemDecoderKey = "bale_system_decoder_dolby";
+
+    /// <summary>Matches the Windows decoder's loudness when the wrapper decodes Dolby in FFmpeg.</summary>
+    internal const string DolbyLevelMatchKey = "bale_dolby_level_match";
+
     /// <summary>Wrapper bale.103 key, release value 3 (bale.141) with the feed: every Dolby track is declared at the file's
     /// largest Dolby channel count, as E-AC-3 when the file has an E-AC-3 track and as AC-3 otherwise, so Dolby picks stay
     /// feed switches (owner, 2026-12-09). Media Foundation opens E-AC-3 about a second later than AC-3.</summary>

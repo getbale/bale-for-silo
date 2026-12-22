@@ -14,11 +14,12 @@ internal static class FfmpegSource
     /// <param name="rav1g">This mount's AV1 decoder decision (Rav1gPolicy.Route); null or not rav1g is dav1d.</param>
     /// <param name="sdrWhiteNits">The attempt's captured SDR Brightness, the device setting; ffmpeg-tune white= wins.</param>
     internal static MediaSourceConfig Configuration(PlaybackRouteDecision route, DebugFfmpegInputTuning tuning,
-        Rav1gRouteDecision? rav1g = null, int sdrWhiteNits = SdrBrightness.DefaultNits)
+        Rav1gRouteDecision? rav1g = null, int sdrWhiteNits = SdrBrightness.DefaultNits,
+        DolbyDecoderRoute dolbyRoute = DolbyDecoderRoute.System)
 #else
     /// <param name="rav1g">This mount's AV1 decoder decision (Rav1gPolicy.Route); null or not rav1g is dav1d.</param>
     /// <param name="sdrWhiteNits">The attempt's captured SDR Brightness, the device setting.</param>
-    internal static MediaSourceConfig Configuration(PlaybackRouteDecision route, Rav1gRouteDecision? rav1g = null,
+    internal static MediaSourceConfig Configuration(PlaybackRouteDecision route, DolbyDecoderRoute dolbyRoute, Rav1gRouteDecision? rav1g = null,
         int sdrWhiteNits = SdrBrightness.DefaultNits)
 #endif
     {
@@ -85,11 +86,16 @@ internal static class FfmpegSource
         config.Video.VideoDecoderMode = DecoderMode(config.Video.VideoDecoderMode, tuning);
         softwareVideo = tuning.SoftwareVideo(softwareVideo);
 #endif
-        // AAC/MP3 use the 2.1.0 winmd switches. Patch 0021 (2.1.0-bale.21) sends AC3/EAC3 to the
-        // system Dolby decoder undecoded, keeping E-AC-3 JOC (Atmos). PCM and the rest use FFmpeg audio.
+        // AAC/MP3 use the winmd switches. The Dolby route is chosen once for the mount (docs/playback/audio-switch.md).
         config.Audio.SystemDecoderAAC = true;
         config.Audio.SystemDecoderMP3 = true;
-        config.FFmpegOptions["bale_system_decoder_dolby"] = "1";
+        config.FFmpegOptions[FfmpegAudioSwitch.DolbySystemDecoderKey] = ((int)dolbyRoute).ToString(CultureInfo.InvariantCulture);
+        var dolbyLevelMatch = dolbyRoute != DolbyDecoderRoute.System;
+#if DEBUG_SERVER
+        dolbyLevelMatch = tuning.DolbyLevelMatch ?? dolbyLevelMatch;
+#endif
+        if (dolbyLevelMatch) config.FFmpegOptions[FfmpegAudioSwitch.DolbyLevelMatchKey] = "1";
+        Log.Info($"player: Dolby route = {dolbyRoute} (level match {(dolbyLevelMatch ? "on" : "off")})");
         config.Subtitles.AutoSelectForcedSubtitles = false;
         config.FFmpegOptions["rw_timeout"] = "10000000";
         ApplyDecodeTuning(config, SoftwareDecodeTuning.ForVideo(softwareVideo, route.VideoWidth, route.VideoHeight));
@@ -302,8 +308,6 @@ internal static class FfmpegSource
         if (tuning.StartStack is { } stack) config.FFmpegOptions["bale_debug_start_stack"] = stack.ToString(CultureInfo.InvariantCulture);
         // Wrapper bale.125: shadow comparison of bale_gpu's video codec parameters against FFmpeg's (logs only).
         if (tuning.CodecPar) config.FFmpegOptions["bale_codecpar"] = "1";
-        // Debug A/B: Dolby decoded by FFmpeg to PCM instead of the system Dolby decoder (release sets 1 above).
-        if (tuning.DolbySystemOff) config.FFmpegOptions["bale_system_decoder_dolby"] = "0";
         // Wrapper bale.128: shadow comparison of bale_gpu's Rust demuxer against FFmpeg's (logs only).
         // Wrapper bale.135: Matroska played from bale_gpu's Rust demuxer instead of libavformat (which takes over at open
         // when it can't). The default in debug builds (owner, 2026-12-10); release builds leave the key unset.

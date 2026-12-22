@@ -158,6 +158,7 @@ public sealed partial class App : Application
         Session.SetForeground(Window.Current.Visible);
         // The HDMI modes belong to the view, so read them once the window is active.
         PlaybackClaims.RefreshVersionMatch();
+        DolbyOutputProbe.Refresh();
     }
 
 #if DEBUG_SERVER

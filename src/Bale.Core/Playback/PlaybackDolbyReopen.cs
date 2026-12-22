@@ -15,9 +15,6 @@ public static class PlaybackDolbyReopen
 
     public static bool IsEac3(string? codec) => string.Equals(codec, "eac3", StringComparison.OrdinalIgnoreCase);
 
-    public static bool ShouldReopen(string? targetCodec, bool systemDolby, bool fed) =>
-        ShouldReopen(targetCodec, systemDolby ? DolbyDecoderRoute.System : DolbyDecoderRoute.FFmpeg, fed, hasEac3: false);
-
     /// <param name="targetCodec">The picked track's codec (FFmpeg name).</param>
     /// <param name="route">The Dolby decoder policy set when the file opened.</param>
     /// <param name="fed">The wrapper's feed switch took the pick.</param>

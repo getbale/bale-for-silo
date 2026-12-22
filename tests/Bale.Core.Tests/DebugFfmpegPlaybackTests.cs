@@ -156,14 +156,36 @@ public class DebugFfmpegPlaybackTests
         Assert.Contains(": route.RequiresD3D11 ? VideoDecoderMode.Automatic : VideoDecoderMode.ForceSystemDecoder;", production);
         Assert.Contains("config.Audio.SystemDecoderAAC = true", source);
         Assert.Contains("config.Audio.SystemDecoderMP3 = true", source);
-        // Patch 0021: AC3/EAC3 go undecoded to the system Dolby decoder on every FFmpeg mount.
-        Assert.Contains("config.FFmpegOptions[\"bale_system_decoder_dolby\"] = \"1\"", production);
+        Assert.Contains("config.FFmpegOptions[FfmpegAudioSwitch.DolbySystemDecoderKey] = ((int)dolbyRoute)", production);
+        Assert.Contains("var dolbyLevelMatch = dolbyRoute != DolbyDecoderRoute.System;", production);
+        Assert.Contains("if (dolbyLevelMatch) config.FFmpegOptions[FfmpegAudioSwitch.DolbyLevelMatchKey] = \"1\"", production);
         Assert.Contains("config.Subtitles.AutoSelectForcedSubtitles = false", source);
         // Every video stream goes to the shared policy (SoftwareVideoSupportTests cover it).
         Assert.Contains("var streams = source.VideoStreams.Select(video => ((string?)video.CodecName,", source);
         Assert.Contains("video.DecoderEngine == DecoderEngine.FFmpegSoftwareDecoder, video.DecoderEngine == DecoderEngine.SystemDecoder", source);
         Assert.Contains("if (!SoftwareDecodePolicy.VideoDecodersAllowed(route.SoftwareVideo, streams, route.VideoCodec))", source);
         Assert.DoesNotContain("ex.Message", source);
+    }
+
+    [Fact]
+    public void PlayerUsesTheCachedDolbyAnswerAndSharesTheRouteWithAudioReopens()
+    {
+        Assert.Contains("PlaybackClaims.RefreshVersionMatch();\n        DolbyOutputProbe.Refresh();", Read("App.cs.txt"));
+        var player = Read("PlayerPage.Media.cs.txt");
+        var cached = player.IndexOf("var bitstreamOutput = DolbyOutputProbe.LastAnswer;", StringComparison.Ordinal);
+        var refresh = player.IndexOf("DolbyOutputProbe.Refresh();", StringComparison.Ordinal);
+        var choose = player.IndexOf("media.DolbyRoute = PlaybackDolbyRoute.Choose(bitstreamOutput);", StringComparison.Ordinal);
+        Assert.True(cached >= 0 && refresh > cached && choose > refresh);
+        Assert.Contains("media.DolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? media.DolbyRoute;", player);
+        Assert.Contains("attempt.SdrWhiteNits, media.DolbyRoute);", player);
+        Assert.Contains("FfmpegSource.Configuration(media.Route, media.DolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", player);
+        Assert.Contains("mounted.Any(track => PlaybackDolbyReopen.IsEac3(track.Codec))", player);
+        Assert.Contains("PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, media.DolbyRoute, fed: false, hasEac3: hasEac3)", player);
+
+        var probe = Read("DolbyOutputProbe.cs.txt");
+        Assert.Contains("Interlocked.CompareExchange(ref _running, 1, 0) == 0", probe);
+        Assert.Contains("_ = Task.Run(Probe);", probe);
+        Assert.Contains("private static extern int bale_gpu_dolby_bitstream_output();", probe);
     }
 
     [Fact]
