@@ -28,7 +28,7 @@ RUST
 
 cargo run --quiet --manifest-path "$tmp/Cargo.toml" -- \
     --in default "$winmd" --out "$tmp/bindings.rs" --flat --no-deps \
-    --reference windows,full,Windows \
+    --reference windows,skip-root,Windows \
     --filter FFmpegInteropX.IFFmpegMediaSource FFmpegInteropX.IVideoStreamInfo \
              FFmpegInteropX.IStreamInfo FFmpegInteropX.VideoStreamInfo FFmpegInteropX.DecoderEngine
 

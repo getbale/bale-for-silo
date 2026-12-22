@@ -39,7 +39,7 @@ pub struct IFFmpegMediaSource_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
     pub SetSubtitleDelay: unsafe extern "system" fn(
         *mut core::ffi::c_void,
-        windows::Windows::Foundation::TimeSpan,
+        windows::Foundation::TimeSpan,
     ) -> windows_core::HRESULT,
     pub SetFFmpegAudioFilters: unsafe extern "system" fn(
         *mut core::ffi::c_void,
@@ -85,13 +85,13 @@ pub struct IFFmpegMediaSource_Vtbl {
     ) -> windows_core::HRESULT,
     pub CreateMediaPlaybackItem2: unsafe extern "system" fn(
         *mut core::ffi::c_void,
-        windows::Windows::Foundation::TimeSpan,
+        windows::Foundation::TimeSpan,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
     pub CreateMediaPlaybackItem3: unsafe extern "system" fn(
         *mut core::ffi::c_void,
-        windows::Windows::Foundation::TimeSpan,
-        windows::Windows::Foundation::TimeSpan,
+        windows::Foundation::TimeSpan,
+        windows::Foundation::TimeSpan,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
     pub OpenWithMediaPlayerAsync: unsafe extern "system" fn(
@@ -109,7 +109,7 @@ pub struct IFFmpegMediaSource_Vtbl {
     ) -> windows_core::HRESULT,
     pub Duration: unsafe extern "system" fn(
         *mut core::ffi::c_void,
-        *mut windows::Windows::Foundation::TimeSpan,
+        *mut windows::Foundation::TimeSpan,
     ) -> windows_core::HRESULT,
     pub CurrentVideoStream: unsafe extern "system" fn(
         *mut core::ffi::c_void,
@@ -141,12 +141,12 @@ pub struct IFFmpegMediaSource_Vtbl {
     pub SetStreamDelay: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
-        windows::Windows::Foundation::TimeSpan,
+        windows::Foundation::TimeSpan,
     ) -> windows_core::HRESULT,
     pub GetStreamDelay: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
-        *mut windows::Windows::Foundation::TimeSpan,
+        *mut windows::Foundation::TimeSpan,
     ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
