@@ -148,6 +148,12 @@ if (( SKIP_INSTALL )); then
   sleep 3
 fi
 
+# The console keeps this setting per installed version, so each deploy needs it, or a crash leaves no report.
+PLAIN_NAME="$(jq -r '.PackageFullName | @uri' <<<"$PACKAGE")"
+"${CURL[@]}" -f -o /dev/null --data '' -H "X-CSRF-Token: $CSRF" \
+  "$BASE/api/debug/dump/usermode/crashcontrol?packageFullName=$PLAIN_NAME" \
+  || echo "Warning: could not turn on crash dumps for Bale $INSTALLED_VERSION." >&2
+
 # A restart or a dev-mode update signs the console out, and the launch then fails with HTTP 400 (0x8004090a).
 XBOX_HOST="$XBOX_HOST" "$(dirname "$0")/xbox-signin.sh" || echo "Warning: could not sign the console user in; the launch may fail." >&2
 # Launch once and explain a failure instead of leaving the caller waiting on an app that never starts.
