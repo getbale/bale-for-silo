@@ -63,9 +63,11 @@ pub mod hls;
 pub mod home_events;
 pub mod home_sections;
 pub mod http;
+mod http_connect;
 #[cfg(feature = "debug-probes")]
 pub mod http_probe;
 pub mod http_redirect;
+mod http_tcp;
 pub mod iec61937;
 pub mod language;
 pub mod layout_helpers;

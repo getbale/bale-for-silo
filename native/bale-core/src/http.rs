@@ -1,6 +1,9 @@
 //! The shared HTTP client for Rust's media transport: one ureq agent (connection pool) for the
 //! app's lifetime, with a caching resolver. Used by the range stream and the debug benchmarks.
 
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// The app-wide agent: warm connections are reused across streams, as the C# HttpClient's are.
@@ -16,10 +19,11 @@ pub fn agent() -> &'static ureq::Agent {
             // spare connection expire between seeks.
             .max_idle_age(Duration::from_secs(60))
             .build();
+        let resolver = CachingResolver::default();
         ureq::Agent::with_parts(
             config,
-            ureq::unversioned::transport::DefaultConnector::new(),
-            CachingResolver::default(),
+            crate::http_connect::connector(resolver.clone()),
+            resolver,
         )
     })
 }
@@ -27,11 +31,69 @@ pub fn agent() -> &'static ureq::Agent {
 /// ureq resolves the host before it looks in its connection pool, so every request paid a DNS
 /// lookup (on a spawned thread, with a timeout set) even on a warm connection; the C# handler takes a
 /// pooled connection without one. Resolve each host once a minute instead.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CachingResolver(Arc<AddressCache>);
+
 #[derive(Debug, Default)]
-struct CachingResolver {
+struct AddressCache {
     inner: ureq::unversioned::resolver::DefaultResolver,
-    cache:
-        std::sync::Mutex<std::collections::HashMap<String, (Instant, Vec<std::net::SocketAddr>)>>,
+    resolved: Mutex<HashMap<String, (Instant, Vec<SocketAddr>)>>,
+    preferred: Mutex<HashMap<String, SocketAddr>>,
+}
+
+pub(crate) fn resolver_key(uri: &ureq::http::Uri) -> String {
+    format!(
+        "{}://{}",
+        uri.scheme_str().unwrap_or_default(),
+        uri.authority()
+            .map_or("", |a| a.as_str())
+            .to_ascii_lowercase()
+    )
+}
+
+impl CachingResolver {
+    pub(crate) fn address_history(
+        &self,
+        key: &str,
+        addresses: &[SocketAddr],
+    ) -> (Option<Instant>, Option<SocketAddr>) {
+        let cached_at = self
+            .0
+            .resolved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .filter(|(_, cached)| cached == addresses)
+            .map(|(at, _)| *at);
+        let preferred = self
+            .0
+            .preferred
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(key)
+            .copied();
+        (cached_at, preferred)
+    }
+
+    pub(crate) fn forget_resolution(&self, key: &str, cached_at: Option<Instant>) {
+        let mut cache = self
+            .0
+            .resolved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // A concurrent request might already have refreshed this entry.
+        if cache.get(key).is_some_and(|(at, _)| Some(*at) == cached_at) {
+            cache.remove(key);
+        }
+    }
+
+    pub(crate) fn remember_address(&self, key: String, address: SocketAddr) {
+        self.0
+            .preferred
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, address);
+    }
 }
 
 impl ureq::unversioned::resolver::Resolver for CachingResolver {
@@ -42,15 +104,12 @@ impl ureq::unversioned::resolver::Resolver for CachingResolver {
         timeout: ureq::unversioned::transport::NextTimeout,
     ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
         const FRESH: Duration = Duration::from_secs(60);
-        let key = format!(
-            "{}://{}",
-            uri.scheme_str().unwrap_or_default(),
-            uri.authority().map_or("", |a| a.as_str())
-        );
+        let key = resolver_key(uri);
         let cache = self
-            .cache
+            .0
+            .resolved
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some((at, addresses)) = cache.get(&key)
             && at.elapsed() < FRESH
         {
@@ -61,9 +120,10 @@ impl ureq::unversioned::resolver::Resolver for CachingResolver {
             return Ok(resolved);
         }
         drop(cache);
-        let resolved = self.inner.resolve(uri, config, timeout)?;
+        let resolved = self.0.inner.resolve(uri, config, timeout)?;
         let addresses = resolved.iter().copied().collect();
-        self.cache
+        self.0
+            .resolved
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(key, (Instant::now(), addresses));
