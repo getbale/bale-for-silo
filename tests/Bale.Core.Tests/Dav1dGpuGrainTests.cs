@@ -82,11 +82,11 @@ public sealed class Dav1dGpuGrainTests
         Assert.Null(typeof(AppSettings).GetProperty("Dav1dGpuFilmGrain"));
         Assert.DoesNotContain("GpuFilmGrain", Read("PlayerPage.cs.txt"));
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,\n                    attempt.SdrWhiteNits)", media);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, media.Rav1g, attempt.SdrWhiteNits)", media);
+        Assert.Contains("FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,\n                    attempt.SdrWhiteNits, media.DolbyRoute)", media);
+        Assert.Contains("FfmpegSource.Configuration(media.Route, media.DolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", media);
         Assert.DoesNotContain("GpuFilmGrain", media);
         var production = DebugFfmpegDecoderTests.ProductionSource();
-        Assert.Contains("Configuration(PlaybackRouteDecision route, Rav1gRouteDecision? rav1g = null,\n        int sdrWhiteNits = SdrBrightness.DefaultNits)", production);
+        Assert.Contains("Configuration(PlaybackRouteDecision route, DolbyDecoderRoute dolbyRoute, Rav1gRouteDecision? rav1g = null,\n        int sdrWhiteNits = SdrBrightness.DefaultNits)", production);
         Assert.Contains("ApplySoftwareVideo(config);", production);
         Assert.Contains("config.FFmpegOptions[\"bale_film_grain_mode\"] = SoftwareDecodeTuning.FilmGrainMode.ToString(CultureInfo.InvariantCulture);", production);
         Assert.DoesNotContain("GpuFilmGrain", production);
