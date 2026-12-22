@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Bale.Core.Connection;
 using Bale.Core.Native;
 using Microsoft.Win32.SafeHandles;
 
@@ -45,8 +46,8 @@ public sealed class RustProgressiveStream : MediaProgressiveStream
     internal static async Task<RustProgressiveStream> OpenHlsAsync(PlaybackMedia media, double startSeconds, CancellationToken ct)
     {
         var headers = await media.NativeHeadersAsync(ct).ConfigureAwait(false);
-        var url = media.Uri.AbsoluteUri;
-        var server = media.Server.AbsoluteUri;
+        var url = NativeAddress.Of(media.Uri);
+        var server = NativeAddress.Of(media.Server);
         ct.ThrowIfCancellationRequested();
         var (status, handle, start) = await Task.Run(() => OpenHls(url, server, NativeHeaderRefresh.Json(headers), startSeconds), ct)
             .ConfigureAwait(false);
@@ -119,7 +120,7 @@ public sealed class RustProgressiveStream : MediaProgressiveStream
     internal static async Task<RustProgressiveStream> OpenAsync(PlaybackMedia media, CancellationToken mountToken)
     {
         var headers = await media.NativeHeadersAsync(mountToken).ConfigureAwait(false);
-        var url = media.Uri.AbsoluteUri;
+        var url = NativeAddress.Of(media.Uri);
         mountToken.ThrowIfCancellationRequested();
         // The open blocks until the response headers arrive; keep it off the caller's thread.
         var (status, handle) = await Task.Run(() => Open(url, NativeHeaderRefresh.Json(headers)), mountToken).ConfigureAwait(false);

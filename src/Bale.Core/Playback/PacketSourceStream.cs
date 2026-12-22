@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Bale.Core.Connection;
 using Bale.Core.Native;
 using Microsoft.Win32.SafeHandles;
 
@@ -62,8 +63,8 @@ public sealed class PacketSourceStream : MediaProgressiveStream
     private static unsafe PacketSourceHandle Create(PlaybackMedia media, nint api, long start, ulong tolerance, byte[] headers)
     {
         BaleCoreNative.EnsureLoaded();
-        var url = Encoding.UTF8.GetBytes(media.Uri.AbsoluteUri);
-        var server = Encoding.UTF8.GetBytes(media.Server.AbsoluteUri);
+        var url = Encoding.UTF8.GetBytes(NativeAddress.Of(media.Uri));
+        var server = Encoding.UTF8.GetBytes(NativeAddress.Of(media.Server));
         nint raw = 0;
         fixed (byte* urlPointer = url)
         fixed (byte* serverPointer = server)

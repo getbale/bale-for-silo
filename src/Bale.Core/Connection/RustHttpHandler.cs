@@ -60,7 +60,7 @@ public sealed class RustHttpHandler : HttpMessageHandler
             : Array.Empty<byte>();
         cancellationToken.ThrowIfCancellationRequested();
         var json = JsonSerializer.SerializeToUtf8Bytes(
-            new RustHttpRequest(request.Method.Method, uri.AbsoluteUri, headers,
+            new RustHttpRequest(request.Method.Method, NativeAddress.Of(uri), headers,
                 checked((ulong)Math.Ceiling(Timeout.TotalMilliseconds)), MaxBodyBytes, TruncateBody),
             RustHttpJson.Default.RustHttpRequest);
 

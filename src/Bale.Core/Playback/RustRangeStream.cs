@@ -2,6 +2,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Bale.Core.Connection;
 using Bale.Core.Native;
 using Microsoft.Win32.SafeHandles;
 
@@ -41,7 +42,7 @@ public sealed class RustRangeStream : MediaRangeStream
         ArgumentOutOfRangeException.ThrowIfLessThan(prefetchBlocks, DefaultPrefetchBlocks);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(prefetchBlocks, MaximumPrefetchBlocks);
         var headers = await media.NativeHeadersAsync(ct).ConfigureAwait(false);
-        var url = media.Uri.AbsoluteUri;
+        var url = NativeAddress.Of(media.Uri);
         ct.ThrowIfCancellationRequested();
         // The open request blocks; keep it off the caller's thread. No callback exists yet, so a 401
         // here is refreshed and retried once from this side.

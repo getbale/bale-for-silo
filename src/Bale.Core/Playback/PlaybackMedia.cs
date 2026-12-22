@@ -134,8 +134,8 @@ public sealed partial class PlaybackMedia
         if (source.FontBundle is { } bundle && bundle != Uri && !PlaybackMediaUrl.IsAllowedChild(bundle, _server))
             throw new InvalidOperationException("The media request is outside the playback server's media routes.");
 
-        var textUrl = source.Uri.AbsoluteUri;
-        var fontUrl = source.FontBundle?.AbsoluteUri;
+        var textUrl = NativeAddress.Of(source.Uri);
+        var fontUrl = source.FontBundle is { } fonts ? NativeAddress.Of(fonts) : null;
         var timeoutMs = timeoutSeconds > 0 ? checked((uint)timeoutSeconds * 1000u) : 0u;
         ct.ThrowIfCancellationRequested();
 
@@ -182,7 +182,7 @@ public sealed partial class PlaybackMedia
         if (!source.IsBitmap) throw new ArgumentException("A PGS source is required.", nameof(source));
         var requestUri = range.RequestUri(source.Uri);
         var headers = await NativeSubtitleHeadersAsync(requestUri, ct).ConfigureAwait(false);
-        var url = requestUri.AbsoluteUri;
+        var url = NativeAddress.Of(requestUri);
         var timeoutMs = timeoutSeconds > 0 ? checked((uint)timeoutSeconds * 1000u) : 0u;
         ct.ThrowIfCancellationRequested();
 
