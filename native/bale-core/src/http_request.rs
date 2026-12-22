@@ -247,11 +247,14 @@ fn read_body(
 
 fn classify(error: ureq::Error) -> Failure {
     use io::ErrorKind;
+    if crate::http::tls_error(&error).is_some() {
+        return Failure::Tls;
+    }
     match error {
         ureq::Error::Timeout(ureq::Timeout::Connect) => Failure::ConnectTimeout,
         ureq::Error::Timeout(_) => Failure::Timeout,
         ureq::Error::HostNotFound => Failure::HostNotFound,
-        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => Failure::Tls,
+        ureq::Error::Tls(_) => Failure::Tls,
         ureq::Error::Io(error) => match error.kind() {
             ErrorKind::ConnectionRefused => Failure::Refused,
             ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => Failure::Unreachable,
@@ -477,6 +480,16 @@ mod tests {
         let result = execute(spec, b"", &AtomicBool::new(false));
         let _ = resume.send(());
         assert_eq!(result.err(), Some(Failure::Timeout));
+    }
+
+    #[test]
+    fn a_refused_certificate_is_a_tls_failure() {
+        let refused = rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer);
+        let direct = ureq::Error::Rustls(refused.clone());
+        assert_eq!(classify(direct), Failure::Tls);
+        // The handshake runs inside the first write, which reports it as an I/O error.
+        let inside = io::Error::new(io::ErrorKind::InvalidData, refused);
+        assert_eq!(classify(ureq::Error::Io(inside)), Failure::Tls);
     }
 
     #[test]

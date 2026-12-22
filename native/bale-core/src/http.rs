@@ -84,13 +84,17 @@ fn unknown_issuer(error: &ureq::Error) -> bool {
     )
 }
 
-fn certificate_error(error: &ureq::Error) -> Option<&rustls::CertificateError> {
-    let tls = match error {
+/// The TLS error behind `error`: rustls reports it directly or, from inside a read or write, as an I/O error.
+pub(crate) fn tls_error(error: &ureq::Error) -> Option<&rustls::Error> {
+    match error {
         ureq::Error::Rustls(error) => Some(error),
         ureq::Error::Io(error) => error.get_ref().and_then(|inner| inner.downcast_ref()),
         _ => None,
-    };
-    match tls {
+    }
+}
+
+fn certificate_error(error: &ureq::Error) -> Option<&rustls::CertificateError> {
+    match tls_error(error) {
         Some(rustls::Error::InvalidCertificate(error)) => Some(error),
         _ => None,
     }

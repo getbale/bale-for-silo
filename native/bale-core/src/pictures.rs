@@ -298,6 +298,8 @@ impl Store {
                 .build()
         })
         .map_err(|error| match error {
+            // A refused certificate stays refused.
+            _ if http::tls_error(&error).is_some() => AttemptError::Stop,
             ureq::Error::Io(_) | ureq::Error::Timeout(_) => AttemptError::Retry(None),
             _ => AttemptError::Stop,
         })?;
