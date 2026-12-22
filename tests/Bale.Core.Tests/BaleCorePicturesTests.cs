@@ -21,7 +21,7 @@ public sealed class BaleCorePicturesTests
         var first = BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out var cached);
         Assert.False(cached);
         var path = await first.WaitAsync(TimeSpan.FromSeconds(10));
-        // Artwork.HasDiskCopy looks for the file under this name.
+        // Existing artwork caches use this file name.
         Assert.Equal(Path.Combine(Folder, ArtworkIdentity.CacheKey(uri)), path);
         Assert.Equal("picture", await File.ReadAllTextAsync(path!));
 
