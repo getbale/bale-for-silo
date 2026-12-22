@@ -48,7 +48,7 @@ fn result(receive: Receiver<Option<PathBuf>>) -> Option<PathBuf> {
 #[test]
 fn names_match_existing_cache_keys() {
     let identity = "example.invalid/art/revision.png";
-    let expected = "F2C4DF41FB496902AC2AF53F18303D696.png";
+    let expected = "F2C4DF41FB496902AC2AF53F18303D69.png";
     assert_eq!(key(identity, "/art/revision.png?expires=1"), expected);
     assert_eq!(key(identity, "/art/revision.PNG?expires=2"), expected);
     assert_ne!(
