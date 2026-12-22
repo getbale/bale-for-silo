@@ -459,6 +459,21 @@ public sealed class ConsoleToneMapTests
     }
 
     [Fact]
+    public void GuardReleasesTheSamplesItsWrappersHoldAtAFixedInterval()
+    {
+        var source = new FFmpegMediaSource();
+        source.VideoStreams.Add(new() { DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
+        var releases = 0;
+        using var guard = new FfmpegVideoOutputGuard(source, () => { }) { ReleaseSamples = () => releases++ };
+        for (var i = 1; i < FfmpegVideoOutputGuard.CollectEvery; i++) source.Source.Request(new object());
+        Assert.Equal(0, releases); // Audio requests count: their samples are the ones that pile up.
+        source.Source.Request(new VideoStreamDescriptor { EncodingProperties = SdrFormat() });
+        Assert.Equal(1, releases);
+        for (var i = 0; i < FfmpegVideoOutputGuard.CollectEvery; i++) source.Source.Request(new object());
+        Assert.Equal(2, releases);
+    }
+
+    [Fact]
     public void GuardRejectsADeclinedStageBeforePresentingAndDetachesOnDispose()
     {
         var source = new FFmpegMediaSource();

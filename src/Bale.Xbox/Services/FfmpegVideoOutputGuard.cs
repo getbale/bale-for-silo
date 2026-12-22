@@ -33,8 +33,17 @@ internal sealed partial class FfmpegVideoOutputGuard : IDisposable
     private readonly Rav1gOutputCheck? _rav1g;
     private readonly object _gate = new();
     private readonly HashSet<object> _nonVideo = new(ReferenceEqualityComparer.Instance);
+    // Audio and video requests: about 5 s of playback at 24 fps.
+    internal const int CollectEvery = 240;
+    private int _requests;
     private bool _disposed;
     private bool _failure;
+
+    /// <summary>
+    /// Each event leaves .NET wrappers that keep the request's sample alive until a collection finalizes them. Playback
+    /// allocates so little that none ran for over five minutes, and decoded 5.1 audio alone piled up by 88 MiB a minute.
+    /// </summary>
+    internal Action ReleaseSamples { get; init; } = static () => GC.Collect(0, GCCollectionMode.Forced, blocking: false);
 
     /// <param name="allowNv12">True only when bale_gpu cannot write P010, so the stage's SDR output is NV12.</param>
     /// <param name="nv12Requested">Bale asked this mount's stage for dithered 8-bit output (FfmpegSource.ApplyStageOutputDepth):
@@ -90,6 +99,13 @@ internal sealed partial class FfmpegVideoOutputGuard : IDisposable
         && HasValue(format, Matrix, 4) && HasValue(format, Range, 2);
 
     private void OnSampleRequested(MediaStreamSource sender, MediaStreamSourceSampleRequestedEventArgs args)
+    {
+        Check(sender, args);
+        // Outside the gate, so Dispose never waits on a collection.
+        if (Interlocked.Increment(ref _requests) % CollectEvery == 0) ReleaseSamples();
+    }
+
+    private void Check(MediaStreamSource sender, MediaStreamSourceSampleRequestedEventArgs args)
     {
         lock (_gate)
         {
