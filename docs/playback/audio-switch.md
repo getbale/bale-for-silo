@@ -75,8 +75,8 @@ across three films. For streams without it, `target_level=-31` matched within 0.
 ### Picks into Dolby reopen at the position (2026-12-10)
 
 An unfed pick into AC-3/E-AC-3 on the system Dolby decoder reopens instead of switching streams in
-Media Foundation. The rule applies whenever Windows is selected for all Dolby. With the per-file policy, Bale
-uses the presence of an E-AC-3 track on the mount as a conservative check for possible Atmos. The reopen
+Media Foundation. The wrapper's `AudioStreamInfo.DecoderEngine` says whether the picked track goes to that decoder;
+a Dolby track FFmpeg decodes switches like any decoded track. The reopen
 avoids a loop: the system Dolby decoder's output-format change made Media Foundation pause and restart the source at the
 same position endlessly (stuck buffering; 40 restarts in 12 s on the console; with `ffmpeg-tune dolbysys=off` the same
 switch was clean). The player instead remounts the same plan locally (no server replan) at the current position, opening

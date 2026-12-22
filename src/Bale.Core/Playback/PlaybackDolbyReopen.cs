@@ -11,15 +11,11 @@ public static class PlaybackDolbyReopen
 {
     public static bool IsDolby(string? codec) =>
         string.Equals(codec, "ac3", StringComparison.OrdinalIgnoreCase)
-        || IsEac3(codec);
-
-    public static bool IsEac3(string? codec) => string.Equals(codec, "eac3", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(codec, "eac3", StringComparison.OrdinalIgnoreCase);
 
     /// <param name="targetCodec">The picked track's codec (FFmpeg name).</param>
-    /// <param name="route">The Dolby decoder policy set when the file opened.</param>
+    /// <param name="systemDecoder">The wrapper sends this track to the system decoder (its DecoderEngine).</param>
     /// <param name="fed">The wrapper's feed switch took the pick.</param>
-    /// <param name="hasEac3">The mounted file has an E-AC-3 track and could therefore use the system decoder for Atmos.</param>
-    public static bool ShouldReopen(string? targetCodec, DolbyDecoderRoute route, bool fed, bool hasEac3) =>
-        !fed && IsDolby(targetCodec)
-        && (route == DolbyDecoderRoute.System || route == DolbyDecoderRoute.SystemForAtmos && hasEac3);
+    public static bool ShouldReopen(string? targetCodec, bool systemDecoder, bool fed) =>
+        systemDecoder && !fed && IsDolby(targetCodec);
 }

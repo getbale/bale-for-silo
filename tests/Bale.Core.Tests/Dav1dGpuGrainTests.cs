@@ -83,8 +83,8 @@ public sealed class Dav1dGpuGrainTests
         Assert.Null(typeof(AppSettings).GetProperty("Dav1dGpuFilmGrain"));
         Assert.DoesNotContain("GpuFilmGrain", Read("PlayerPage.cs.txt"));
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,\n                    attempt.SdrWhiteNits, media.DolbyRoute)", media);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, media.DolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", media);
+        Assert.Contains("FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,\n                    attempt.SdrWhiteNits, dolbyRoute)", media);
+        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", media);
         Assert.DoesNotContain("GpuFilmGrain", media);
         var production = DebugFfmpegDecoderTests.ProductionSource();
         Assert.Contains("Configuration(PlaybackRouteDecision route, DolbyDecoderRoute dolbyRoute, Rav1gRouteDecision? rav1g = null,\n        int sdrWhiteNits = SdrBrightness.DefaultNits)", production);

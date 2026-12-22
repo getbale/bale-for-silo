@@ -103,7 +103,7 @@ public class DebugFfmpegPlaybackTests
         Assert.DoesNotContain("AsRandomAccessStream", source);
         Assert.Contains("Route = PlaybackRoutePolicy.Decide(attempt.Plan!, transport.IsHls, attempt.FfmpegEnabled, attempt.ForceFfmpeg,", source);
         Assert.Contains("if (media.Route.UseFfmpeg)", source);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, media.DolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", source);
+        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", source);
         Assert.Contains(": await FFmpegMediaSource.CreateFromStreamAsync(media.RandomStream!, config).AsTask()", source);
         // A progressive remux reaches FFmpeg through its non-seekable input, still as authenticated bytes.
         Assert.Contains("? await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()", source);
@@ -174,13 +174,12 @@ public class DebugFfmpegPlaybackTests
         var player = Read("PlayerPage.Media.cs.txt");
         var cached = player.IndexOf("var bitstreamOutput = DolbyOutputProbe.LastAnswer;", StringComparison.Ordinal);
         var refresh = player.IndexOf("DolbyOutputProbe.Refresh();", StringComparison.Ordinal);
-        var choose = player.IndexOf("media.DolbyRoute = PlaybackDolbyRoute.Choose(bitstreamOutput);", StringComparison.Ordinal);
+        var choose = player.IndexOf("dolbyRoute = PlaybackDolbyRoute.Choose(bitstreamOutput);", StringComparison.Ordinal);
         Assert.True(cached >= 0 && refresh > cached && choose > refresh);
-        Assert.Contains("media.DolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? media.DolbyRoute;", player);
-        Assert.Contains("attempt.SdrWhiteNits, media.DolbyRoute);", player);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, media.DolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", player);
-        Assert.Contains("mounted.Any(track => PlaybackDolbyReopen.IsEac3(track.Codec))", player);
-        Assert.Contains("PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, media.DolbyRoute, fed: false, hasEac3: hasEac3)", player);
+        Assert.Contains("dolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? dolbyRoute;", player);
+        Assert.Contains("attempt.SdrWhiteNits, dolbyRoute);", player);
+        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", player);
+        Assert.Contains("PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, systemDecoder, fed: false)", player);
 
         var probe = Read("DolbyOutputProbe.cs.txt");
         Assert.Contains("Interlocked.CompareExchange(ref _running, 1, 0) == 0", probe);

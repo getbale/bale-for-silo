@@ -72,8 +72,6 @@ public sealed partial class PlayerPage
         public int? FedAudioIndex { get; set; }
         /// <summary>The open set the wrapper's in-place audio switch key (direct play of the original), so a pick may feed.</summary>
         public bool AudioSwitchInPlace { get; set; }
-        /// <summary>The wrapper's Dolby decoder policy for this mount, used for unfed audio picks.</summary>
-        public DolbyDecoderRoute DolbyRoute { get; set; }
         /// <summary>The open set bale_truehd_decoder, so a TrueHD stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
         public bool TrueHdDecoder { get; set; }
         /// <summary>The open set bale_flac_decoder, so a FLAC stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
@@ -351,12 +349,12 @@ public sealed partial class PlayerPage
                     var output = rav1g.OutputWidth is { } width && rav1g.OutputHeight is { } height ? $"{width}x{height}" : "source";
                     Log.Info($"player: AV1 decoder rav1g buffer={rav1g.BufferMs} ms output={output} tonemap={rav1g.ToneMap}");
                 }
-                media.DolbyRoute = PlaybackDolbyRoute.Choose(bitstreamOutput);
+                var dolbyRoute = PlaybackDolbyRoute.Choose(bitstreamOutput);
 #if DEBUG_SERVER
-                media.DolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? media.DolbyRoute;
+                dolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? dolbyRoute;
                 DebugDescribeUrlRoute(attempt, media);
                 var config = FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,
-                    attempt.SdrWhiteNits, media.DolbyRoute);
+                    attempt.SdrWhiteNits, dolbyRoute);
                 media.FfmpegDecoderOverride = attempt.FfmpegTuning.DecoderOverride;
                 media.FfmpegToneMapOverride = attempt.FfmpegTuning.ToneMapOverride;
                 media.FfmpegColorInfoOverride = attempt.FfmpegTuning.ColorInfoOverride;
@@ -373,7 +371,7 @@ public sealed partial class PlayerPage
                     attempt.FfmpegTuningLogged = true;
                 }
 #else
-                var config = FfmpegSource.Configuration(media.Route, media.DolbyRoute, media.Rav1g, attempt.SdrWhiteNits);
+                var config = FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits);
 #endif
                 FfmpegSource.ApplyDisplaySize(config, media.Route, DisplayHdrOutput.CurrentRawSize());
                 // Phase 2 of the bit-depth rule: decide the stage's depth with the engine output, once per open.
@@ -1095,7 +1093,7 @@ public sealed partial class PlayerPage
     {
         try
         {
-            if (media.DolbyRoute == DolbyDecoderRoute.FFmpeg || media.FfmpegSource is not { } ffmpeg || media.Player is not { } player
+            if (media.FfmpegSource is not { } ffmpeg || media.Player is not { } player
                 || attempt.Plan is not { } plan) return null;
             var fileId = plan.Source?.MediaFileId ?? plan.EffectiveMediaFileId;
             var catalog = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == fileId)?.AudioTracks;
@@ -1103,8 +1101,8 @@ public sealed partial class PlayerPage
             var index = PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg: true);
             var current = media.FedAudioIndex ?? player.SelectedAudioIndex;
             if (index < 0 || index >= mounted.Length || current == index) return null;
-            var hasEac3 = mounted.Any(track => PlaybackDolbyReopen.IsEac3(track.Codec));
-            if (!PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, media.DolbyRoute, fed: false, hasEac3: hasEac3)) return null;
+            var systemDecoder = ffmpeg.AudioStreams[index].DecoderEngine == DecoderEngine.SystemDecoder;
+            if (!PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, systemDecoder, fed: false)) return null;
 #if DEBUG_SERVER
             // ffmpeg-tune dolbyreopen=off: the old MF switch, for an A/B (skip the route's reopen).
             if (attempt.FfmpegTuning.DolbyReopenOff)
