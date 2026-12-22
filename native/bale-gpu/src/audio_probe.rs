@@ -1,4 +1,4 @@
-//! Debug audio passthrough capability probe (docs/audio-passthrough.md, "Capability probe"): which encoded
+//! Audio passthrough capability probes (docs/audio-passthrough.md, "Capability probe"): which encoded
 //! formats the console's default render endpoint would accept as an IEC 61937 bitstream right now.
 //!
 //! `bale_gpu_audio_probe` (Windows) gets an `IAudioClient` the UWP way, `MediaDevice::GetDefaultAudioRenderId`
@@ -8,7 +8,7 @@
 //! the client is only asked and then released, so the probe cannot take the endpoint away from Media
 //! Foundation, even while a film plays.
 //!
-//! `mmdevapi.dll` is never imported, like `d3d12.dll`: the caller passes the loaded module and
+//! `mmdevapi.dll` is never imported: the debug caller passes the loaded module, the Dolby probe loads it, and
 //! `ActivateAudioInterfaceAsync` is found with `GetProcAddress`, so a console without it cannot stop
 //! `bale_gpu.dll` from loading. Formats, GUIDs, names and the report text are platform independent and
 //! unit tested here; only the COM calls are Windows-only.
@@ -375,6 +375,31 @@ pub fn candidates() -> Vec<Candidate> {
 pub const S_OK: i32 = 0;
 pub const S_FALSE: i32 = 1;
 pub const AUDCLNT_E_UNSUPPORTED_FORMAT: i32 = 0x8889_0008u32 as i32;
+#[cfg(any(windows, test))]
+const AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED: i32 = 0x8889_000Eu32 as i32;
+#[cfg(any(windows, test))]
+const E_UNEXPECTED: i32 = 0x8000_FFFFu32 as i32;
+
+#[cfg(any(windows, test))]
+fn failed_hresult(hr: i32) -> i32 {
+    if hr < 0 { hr } else { E_UNEXPECTED }
+}
+
+#[cfg(any(windows, test))]
+fn dolby_bitstream_answer(results: impl IntoIterator<Item = i32>) -> i32 {
+    let mut answer = None;
+    for hr in results {
+        match hr {
+            S_OK => return 1,
+            AUDCLNT_E_UNSUPPORTED_FORMAT | AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED => answer = Some(0),
+            _ => {
+                answer.get_or_insert_with(|| failed_hresult(hr));
+            }
+        }
+    }
+    answer.unwrap_or(E_UNEXPECTED)
+}
+
 /// `HRESULT_FROM_WIN32(ERROR_TIMEOUT)`: the probe's own code for an activation that never completed.
 pub const E_TIMEOUT: i32 = 0x8007_05B4u32 as i32;
 /// `HRESULT_FROM_WIN32(ERROR_NOT_FOUND)` (`E_NOT_SET`): the probe's own code for no default render endpoint.
@@ -567,39 +592,42 @@ pub fn loopback_line(result: Result<std::time::Duration, (&str, i32)>) -> String
 #[cfg(windows)]
 pub(crate) mod wasapi {
     use std::ffi::c_void;
+    use std::panic::catch_unwind;
     use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
-    use std::sync::{Mutex, PoisonError};
+    use std::sync::{Mutex, OnceLock, PoisonError};
     use std::time::{Duration, Instant};
 
+    use windows::Media::Devices::{AudioDeviceRole, MediaDevice};
     use windows::Win32::Foundation::{
-        E_INVALIDARG, E_NOINTERFACE, E_POINTER, E_UNEXPECTED, HMODULE,
+        E_INVALIDARG, E_NOINTERFACE, E_POINTER, E_UNEXPECTED, FreeLibrary, HMODULE,
     };
     use windows::Win32::Media::Audio::{
-        IActivateAudioInterfaceAsyncOperation, IActivateAudioInterfaceCompletionHandler,
-        IActivateAudioInterfaceCompletionHandler_Impl, IAudioClient,
+        AUDCLNT_SHAREMODE_EXCLUSIVE, IActivateAudioInterfaceAsyncOperation,
+        IActivateAudioInterfaceCompletionHandler, IActivateAudioInterfaceCompletionHandler_Impl,
+        IAudioClient, WAVEFORMATEX,
     };
     use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
-    use windows::Win32::System::LibraryLoader::GetProcAddress;
-    use windows::core::{GUID, HRESULT, IUnknown, Interface, PCWSTR, Ref, implement, s};
+    use windows::Win32::System::LibraryLoader::{
+        GetModuleHandleExW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+    };
+    use windows::core::{GUID, HRESULT, IUnknown, Interface, PCWSTR, Ref, implement, s, w};
 
-    use super::{E_PROC_NOT_FOUND, E_TIMEOUT};
+    use super::{
+        E_NOT_SET, E_PROC_NOT_FOUND, E_TIMEOUT, SUBTYPE_IEC61937_DOLBY_DIGITAL,
+        SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS, WAVE_FORMAT_DOLBY_AC3_SPDIF, WaveFormat, candidates,
+        dolby_bitstream_answer, failed_hresult,
+    };
 
     // The debug probe's own needs.
     #[cfg(feature = "debug-probes")]
-    use super::{
-        Candidate, E_NOT_SET, WAVEFORMATEX_SIZE, WaveFormat, candidates, hresult_text, not_probed,
-        result_line, summary,
-    };
+    use super::{Candidate, WAVEFORMATEX_SIZE, hresult_text, not_probed, result_line, summary};
     #[cfg(feature = "debug-probes")]
     use std::fmt::Write as _;
     #[cfg(feature = "debug-probes")]
-    use std::panic::{AssertUnwindSafe, catch_unwind};
-    #[cfg(feature = "debug-probes")]
-    use windows::Media::Devices::{AudioDeviceRole, MediaDevice};
+    use std::panic::AssertUnwindSafe;
     #[cfg(feature = "debug-probes")]
     use windows::Win32::Media::Audio::{
-        AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMOPTIONS_NONE, AudioCategory_Movie,
-        AudioClientProperties, IAudioClient2, WAVEFORMATEX,
+        AUDCLNT_STREAMOPTIONS_NONE, AudioCategory_Movie, AudioClientProperties, IAudioClient2,
     };
     #[cfg(feature = "debug-probes")]
     use windows::Win32::System::Com::CoTaskMemFree;
@@ -618,6 +646,83 @@ pub(crate) mod wasapi {
         *mut c_void,
         *mut *mut c_void,
     ) -> HRESULT;
+
+    fn default_render_id() -> Result<windows::core::HSTRING, Failed> {
+        let id = MediaDevice::GetDefaultAudioRenderId(AudioDeviceRole::Default)
+            .step("MediaDevice.GetDefaultAudioRenderId")?;
+        if id.is_empty() {
+            return Err(Failed(
+                "MediaDevice.GetDefaultAudioRenderId (no default render endpoint)",
+                E_NOT_SET,
+            ));
+        }
+        Ok(id)
+    }
+
+    fn load_mmdevapi() -> windows::core::Result<HMODULE> {
+        let name = w!("mmdevapi.dll");
+        // SAFETY: fixed system DLL name and writable handle slot. Either API adds a reference.
+        // Packaged apps may only have access to the module already in the process.
+        unsafe {
+            LoadLibraryExW(name, None, LOAD_LIBRARY_SEARCH_SYSTEM32).or_else(|_| {
+                let mut module = HMODULE::default();
+                GetModuleHandleExW(0, name, &mut module)?;
+                Ok(module)
+            })
+        }
+    }
+
+    fn dolby_activation() -> Result<ActivateAudioInterfaceAsync, Failed> {
+        static ACTIVATE: OnceLock<ActivateAudioInterfaceAsync> = OnceLock::new();
+        if let Some(activate) = ACTIVATE.get() {
+            return Ok(*activate);
+        }
+        let module = load_mmdevapi().step("load mmdevapi.dll")?;
+        match activation_function(module) {
+            // A timed-out activation can still complete, so the winning reference stays loaded.
+            Ok(activate) if ACTIVATE.set(activate).is_ok() => Ok(activate),
+            result => {
+                // SAFETY: release this call's reference. Any cached function retains its own.
+                let _ = unsafe { FreeLibrary(module) };
+                result
+            }
+        }
+    }
+
+    fn exclusive_support(client: &IAudioClient, format: &WaveFormat) -> i32 {
+        let format = std::ptr::from_ref(format).cast::<WAVEFORMATEX>();
+        // SAFETY: a live client and a full WaveFormat covering WAVEFORMATEX and its cbSize bytes.
+        // Exclusive mode takes no closest-match out-pointer.
+        unsafe { client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, format, None) }.0
+    }
+
+    fn probe_dolby_bitstream_output() -> Result<i32, Failed> {
+        let _mta = Mta::join()?;
+        let activate = dolby_activation()?;
+        let id = default_render_id()?;
+        let (client, _) = activate_client(activate, PCWSTR(id.as_ptr()))?;
+        let formats = candidates().into_iter().filter(|candidate| {
+            candidate.format.format_tag == WAVE_FORMAT_DOLBY_AC3_SPDIF
+                || matches!(
+                    { candidate.format.sub_format },
+                    SUBTYPE_IEC61937_DOLBY_DIGITAL | SUBTYPE_IEC61937_DOLBY_DIGITAL_PLUS
+                )
+        });
+        Ok(dolby_bitstream_answer(formats.map(|candidate| {
+            exclusive_support(&client, &candidate.format)
+        })))
+    }
+
+    /// Ask the default render endpoint about AC-3 and E-AC-3 on an MTA worker.
+    /// Returns 1 for support, 0 for rejection, or a failing HRESULT if the answer is unknown.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn bale_gpu_dolby_bitstream_output() -> i32 {
+        match catch_unwind(probe_dolby_bitstream_output) {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(Failed(_, hr))) => failed_hresult(hr),
+            Err(_) => E_UNEXPECTED.0,
+        }
+    }
 
     /// Debug audio passthrough probe (DEBUG_SERVER `GET /audio-probe`; docs/audio-passthrough.md,
     /// "Capability probe"): the default render endpoint's mix format and the exclusive-mode
@@ -738,14 +843,7 @@ pub(crate) mod wasapi {
     #[cfg(feature = "debug-probes")]
     fn probe(mmdevapi: HMODULE, report: &mut String) -> Result<Vec<(Candidate, i32)>, Failed> {
         let activate = activation_function(mmdevapi)?;
-        let id = MediaDevice::GetDefaultAudioRenderId(AudioDeviceRole::Default)
-            .step("MediaDevice.GetDefaultAudioRenderId")?;
-        if id.is_empty() {
-            return Err(Failed(
-                "MediaDevice.GetDefaultAudioRenderId (no default render endpoint)",
-                E_NOT_SET,
-            ));
-        }
+        let id = default_render_id()?;
         let (client, elapsed) = activate_client(activate, PCWSTR(id.as_ptr()))?;
         let _ = writeln!(
             report,
@@ -807,12 +905,9 @@ pub(crate) mod wasapi {
         );
         let mut results = Vec::new();
         for candidate in candidates() {
-            let format = std::ptr::from_ref(&candidate.format).cast::<WAVEFORMATEX>();
-            // SAFETY: a live client; `format` points to a whole `WaveFormat`, which covers the WAVEFORMATEX and
-            // the cbSize extra bytes it declares. Exclusive mode takes no closest-match out-pointer.
-            let hr = unsafe { client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, format, None) };
-            let _ = writeln!(report, "  {}", result_line(&candidate, hr.0));
-            results.push((candidate, hr.0));
+            let hr = exclusive_support(&client, &candidate.format);
+            let _ = writeln!(report, "  {}", result_line(&candidate, hr));
+            results.push((candidate, hr));
         }
         // Only asked, never initialized: released here, before the report returns.
         drop(client);
@@ -985,6 +1080,24 @@ pub(crate) mod wasapi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dolby_bitstream_answers_distinguish_rejection_from_probe_failure() {
+        const DEVICE_INVALIDATED: i32 = 0x8889_0004u32 as i32;
+        assert_eq!(dolby_bitstream_answer([DEVICE_INVALIDATED, S_OK]), 1);
+        assert_eq!(dolby_bitstream_answer([AUDCLNT_E_UNSUPPORTED_FORMAT]), 0);
+        assert_eq!(
+            dolby_bitstream_answer([DEVICE_INVALIDATED, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED]),
+            0
+        );
+        assert_eq!(
+            dolby_bitstream_answer([DEVICE_INVALIDATED; 4]),
+            DEVICE_INVALIDATED
+        );
+        assert_eq!(dolby_bitstream_answer([S_FALSE]), E_UNEXPECTED);
+        assert_eq!(dolby_bitstream_answer([]), E_UNEXPECTED);
+        assert_eq!(failed_hresult(0), E_UNEXPECTED);
+    }
 
     fn bytes(format: &WaveFormat) -> &[u8] {
         // SAFETY: plain old data, viewed as its own bytes.
