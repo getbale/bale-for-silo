@@ -450,7 +450,7 @@ fn frame_rate(value: Option<&str>) -> Option<f64> {
 }
 
 /// The media type the guard read off a video sample's stream descriptor.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct OutputFacts {
     /// "NV12", "P010" or anything else (a GUID string).
     pub subtype: Option<String>,
@@ -464,7 +464,6 @@ pub struct OutputFacts {
     pub range: Option<u32>,
 }
 
-#[derive(Deserialize)]
 pub struct VerdictArgs {
     pub source: SourceFacts,
     pub output: OutputFacts,
@@ -474,11 +473,10 @@ pub struct VerdictArgs {
     pub allow_nv12_stage: bool,
     /// Bale asked this mount's stage or rav1g's display pass for dithered 8-bit output
     /// (`bale_tonemap_output_depth=8`, an 8-bit SDR display): marked NV12 is the request met.
-    #[serde(default)]
     pub nv12_requested: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
     /// "direct" (rav1g's own texture), "stage" (the fork's stage or rav1g's display pass processed
     /// the frame), "dav1d" (no mark: the open fell back to dav1d; accepted, the chain's next step) or
@@ -1037,7 +1035,10 @@ mod tests {
     fn direct_output_carries_the_source_colour() {
         let mut output = direct("NV12");
         output.matrix = Some(2);
-        assert_eq!(verdict(Some(8), output).kind, "reject");
+        assert_eq!(
+            verdict(Some(8), output).reason.as_deref(),
+            Some("colour does not match the source")
+        );
         let mut output = direct("NV12");
         output.primaries = None;
         assert_eq!(verdict(Some(8), output).kind, "reject");
@@ -1130,6 +1131,22 @@ mod tests {
             nv12_requested: true,
         };
         assert_eq!(output_verdict(&requested).kind, "stage");
+        assert_eq!(
+            output_verdict(&VerdictArgs {
+                output: stage.clone(),
+                ..requested
+            })
+            .kind,
+            "stage"
+        );
+        assert_eq!(
+            output_verdict(&VerdictArgs {
+                output: direct("NV12"),
+                ..requested
+            })
+            .kind,
+            "reject"
+        );
         let mut colour = stage.clone();
         colour.range = Some(1);
         assert_eq!(verdict(Some(10), colour).kind, "reject");
