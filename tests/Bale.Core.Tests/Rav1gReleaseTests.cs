@@ -154,7 +154,7 @@ public sealed class Rav1gReleaseTests
         Assert.Contains("var rav1g = media.Rav1g = Rav1gPolicy.Route(attempt.Av1Decoder, media.Route, attempt.Plan!,\n"
             + "                    attempt.Request.Detail.Versions, DisplayHdrOutput.CurrentRawSize(), sdrDisplay, attempt.Rav1gRemounted,\n"
             + "                    Rav1gLibrary.Usable);", media);
-        Assert.Contains("var config = FfmpegSource.Configuration(media.Route, media.Rav1g, attempt.SdrWhiteNits);", media);
+        Assert.Contains("var config = FfmpegSource.Configuration(media.Route, media.DolbyRoute, media.Rav1g, attempt.SdrWhiteNits);", media);
         Assert.Contains("FfmpegSource.ValidateVideoDecoders(media.FfmpegSource, media.Route, rav1gRoute);", media);
         Assert.Contains("media.Rav1gActive = media.FfmpegStreams?.Value?.Video?.DecoderEngine == DecoderEngine.FFmpegD3D11HardwareDecoder;", media);
         Assert.Contains("media.Rav1gCheck = new Rav1gOutputCheck(rav1g.Source, sdrDisplay, !ConsoleToneMapRuntime.SupportsP010,", media);
@@ -184,7 +184,7 @@ public sealed class Rav1gReleaseTests
     public void ReleaseConfigurationAppliesTheRav1gKeysWithoutTheDebugKnobs()
     {
         var source = DebugFfmpegDecoderTests.ProductionSource();
-        Assert.Contains("internal static MediaSourceConfig Configuration(PlaybackRouteDecision route, Rav1gRouteDecision? rav1g = null,", source);
+        Assert.Contains("internal static MediaSourceConfig Configuration(PlaybackRouteDecision route, DolbyDecoderRoute dolbyRoute, Rav1gRouteDecision? rav1g = null,", source);
         Assert.Contains("var rav1gStage = rav1g is { Rav1g: true } && route.SoftwareVideo && route.VideoCodec == \"av1\";", source);
         Assert.Contains("if (rav1g is { Rav1g: true } && softwareVideo && route.VideoCodec == \"av1\")", source);
         Assert.Contains("ApplyRav1g(config, rav1g);", source);
