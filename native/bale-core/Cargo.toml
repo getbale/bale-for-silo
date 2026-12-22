@@ -36,6 +36,7 @@ sha2 = "0.10"
 # Compressed API answers (http_request.rs). Not through ureq's own features: media requests would ask for them too.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 brotli-decompressor = "5"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 
 [dev-dependencies]
 rcgen = { version = "0.13", default-features = false, features = ["ring"] }
