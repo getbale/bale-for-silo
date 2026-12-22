@@ -1120,7 +1120,7 @@ mod tests {
         };
         assert_eq!(output_verdict(&args).kind, "stage");
         // Dithered 8-bit output Bale asked for (an 8-bit SDR display) is the stage's NV12 too.
-        let requested = VerdictArgs {
+        let mut requested = VerdictArgs {
             source: SourceFacts {
                 bit_depth: Some(10),
                 ..SourceFacts::default()
@@ -1131,22 +1131,10 @@ mod tests {
             nv12_requested: true,
         };
         assert_eq!(output_verdict(&requested).kind, "stage");
-        assert_eq!(
-            output_verdict(&VerdictArgs {
-                output: stage.clone(),
-                ..requested
-            })
-            .kind,
-            "stage"
-        );
-        assert_eq!(
-            output_verdict(&VerdictArgs {
-                output: direct("NV12"),
-                ..requested
-            })
-            .kind,
-            "reject"
-        );
+        requested.output = stage.clone();
+        assert_eq!(output_verdict(&requested).kind, "stage");
+        requested.output = direct("NV12");
+        assert_eq!(output_verdict(&requested).kind, "reject");
         let mut colour = stage.clone();
         colour.range = Some(1);
         assert_eq!(verdict(Some(10), colour).kind, "reject");
