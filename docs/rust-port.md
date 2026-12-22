@@ -806,9 +806,10 @@ the page frame, navigation and playback, and asks for one card's facts when a pr
   about it (`rows`, `card`, `landing`), one frees it. Later pages add names, not exports. An object never changes: an
   edit (watched, favorite, removed from Home) answers with a new one that shares the untouched cards, so C#'s
   before/after logic keeps working.
-- API calls that run in Rust take the caller's headers and ask C# for fresh ones after a 401, as the media streams do
-  (`auth_client.rs`, `NativeHeaderRefresh`). The session, its tokens and the login renewal stay in C# until sign-in
-  itself moves. Failures reach the pages as the exceptions they handle today.
+- API calls that run in Rust (`api.rs`, started through `abi_api.rs` and `BaleCoreApi`) take the caller's headers. A 401
+  ends the call: C# renews the login and starts it once more. The session, its tokens and the login renewal stay in C#
+  until sign-in itself moves. Failures reach the pages as the exceptions they handle today, with one difference: when a
+  busy server (429, 503, 504) stays busy through every retry, its own words arrive instead of Kiota's "too many retries".
 
 **Reading the server's JSON.** As the generated client does: an unknown field is ignored; a field that is missing, null
 or of another type counts as absent. One odd field must never cost the whole page.
@@ -821,7 +822,7 @@ Calendar, which keep the C# card until their own step.
 | Step | What | State |
 |---|---|---|
 | 1 | Cards, rows, badges and the landing page's JSON in `catalog/`, behind `abi_page.rs`; compared with C# on random and hand-written answers. The app doesn't use it yet | next |
-| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | |
+| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | calls done; the first is `settings.artwork`, title art and hidden episode images in one read instead of four requests |
 | 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | |
 | 4 | Detail | |
 | 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | |

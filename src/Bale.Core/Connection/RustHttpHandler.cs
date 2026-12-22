@@ -149,7 +149,8 @@ public sealed class RustHttpHandler : HttpMessageHandler
         }
     }
 
-    private static HttpRequestException Failure(uint failure)
+    /// <summary>The exception for http_request.rs's <c>Failure</c>.</summary>
+    internal static HttpRequestException Failure(uint failure)
     {
         var socket = failure switch
         {

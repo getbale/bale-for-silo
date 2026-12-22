@@ -20,6 +20,7 @@ public sealed partial class SiloClient : IDisposable
     private static readonly TimeSpan RefreshMargin = TimeSpan.FromMinutes(2);
 
     private readonly SiloConnection _connection;
+    private readonly Native.BaleCoreApi _native;
     private readonly ClientIdentity _identity;
     private readonly TimeProvider _time;
     private readonly Func<SiloClient, Task>? _onSessionExpired;
@@ -37,8 +38,13 @@ public sealed partial class SiloClient : IDisposable
         _identity = identity;
         _onSessionExpired = onSessionExpired;
         _connection = new SiloConnection(server, identity, CurrentCredentialsAsync, transport, RefreshRejectedCredentialsAsync);
+        _native = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server),
+            (rejected, cancellationToken) => CaptureHeadersAsync(server, null, rejected, cancellationToken));
         DeviceLogin = new DeviceLoginFlow(_connection.Api, time);
-        Settings = new Settings.PlaybackSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
+        Settings = new Settings.PlaybackSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null)
+        {
+            Native = _native,
+        };
         Browse = new BrowseFeed(_connection.Api, server)
         {
             ActiveProfileId = () => ProfileId,
@@ -363,6 +369,7 @@ public sealed partial class SiloClient : IDisposable
     public void Dispose()
     {
         Profiles.Management.End();
+        _native.Dispose();
         _connection.Dispose();
         _refreshLock.Dispose();
     }
@@ -376,13 +383,13 @@ public sealed partial class SiloClient : IDisposable
         CaptureHeadersAsync(uri, CapturePlaybackScope().Request, null, cancellationToken);
 
     /// <summary>
-    /// The headers this client would send to <paramref name="uri"/> for <paramref name="profile"/>: the
-    /// Silo client headers, bearer token and profile proof, from the same handler and credential source
-    /// as every other request, without sending anything. For the Rust media transport. Credentials.
+    /// The headers this client would send to <paramref name="uri"/> for <paramref name="profile"/> (null: the
+    /// acting one): the Silo client headers, bearer token and profile proof, from the same handler and credential
+    /// source as every other request, without sending anything. For the requests Rust sends. Credentials.
     /// <paramref name="rejectedAccessToken"/>, the bearer a 401 rejected, first refreshes the session
     /// unless another request already rotated that token.
     /// </summary>
-    internal async Task<IReadOnlyList<KeyValuePair<string, string>>> CaptureHeadersAsync(Uri uri, ProfileRequestOption profile,
+    internal async Task<IReadOnlyList<KeyValuePair<string, string>>> CaptureHeadersAsync(Uri uri, ProfileRequestOption? profile,
         string? rejectedAccessToken, CancellationToken cancellationToken)
     {
         // A 401 on the Rust transport: the same refresh-once rule as SiloRequestHandler.
@@ -394,7 +401,8 @@ public sealed partial class SiloClient : IDisposable
         using var invoker = Microsoft.Kiota.Http.HttpClientLibrary.KiotaClientFactory.Create(
             new SiloRequestHandler(_identity, CurrentCredentialsAsync, capture));
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), profile);
+        if (profile is not null)
+            request.Options.Set(new HttpRequestOptionsKey<ProfileRequestOption>(typeof(ProfileRequestOption).FullName!), profile);
         using var _ = await invoker.SendAsync(request, cancellationToken).ConfigureAwait(false);
         return capture.Headers;
     }

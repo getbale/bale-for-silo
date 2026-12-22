@@ -8,7 +8,7 @@ use crate::hls::split_url;
 type Request = ureq::RequestBuilder<ureq::typestate::WithoutBody>;
 type Response = ureq::http::Response<ureq::Body>;
 
-const MAX_REDIRECTS: usize = 10;
+pub(crate) const MAX_REDIRECTS: usize = 10;
 
 /// GETs `url` with `headers`, following redirects. `configure` adds what every host may see (Range, timeouts); it
 /// runs again for each redirect.
@@ -49,7 +49,7 @@ pub fn get(
 }
 
 /// The same scheme, host and port, or the default-port https of a default-port http address.
-fn is_same_server(from: &str, to: &str) -> bool {
+pub(crate) fn is_same_server(from: &str, to: &str) -> bool {
     let (
         Some((from_scheme, _, from_host, from_port, _)),
         Some((to_scheme, _, to_host, to_port, _)),
@@ -65,7 +65,7 @@ fn is_same_server(from: &str, to: &str) -> bool {
 
 /// A Location against the URL that answered it (RFC 3986 section 5.2). None for anything but http(s) and for
 /// addresses with user information.
-fn resolve(base: &str, location: &str) -> Option<String> {
+pub(crate) fn resolve(base: &str, location: &str) -> Option<String> {
     let location = location.trim();
     let location = location.split('#').next().unwrap_or_default();
     let (scheme, authority, _, _, base_path) = split_url(base)?;

@@ -9,7 +9,13 @@ use crate::http_request::{self, Failure, Request, Response};
 
 pub struct HttpExchange {
     cancel: AtomicBool,
-    response: OnceLock<Result<Response, Failure>>,
+    answer: OnceLock<Result<Answer, Failure>>,
+}
+
+struct Answer {
+    response: Response,
+    /// The response's headers as C# reads them.
+    headers: Vec<u8>,
 }
 
 #[repr(C)]
@@ -61,19 +67,22 @@ pub unsafe extern "C" fn bale_core_http_start(
         let context = context as usize;
         let exchange = Arc::new(HttpExchange {
             cancel: AtomicBool::new(false),
-            response: OnceLock::new(),
+            answer: OnceLock::new(),
         });
         let worker = Arc::clone(&exchange);
         if std::thread::Builder::new()
             .name("bale-http-request".into())
             .spawn(move || {
-                let response = catch_unwind(AssertUnwindSafe(|| {
+                let answer = catch_unwind(AssertUnwindSafe(|| {
                     let request: Request =
                         serde_json::from_slice(&json).map_err(|_| Failure::Other)?;
-                    http_request::execute(request, &body, &worker.cancel)
+                    let response = http_request::execute(request, &body, &worker.cancel)?;
+                    let headers =
+                        serde_json::to_vec(&response.headers).map_err(|_| Failure::Other)?;
+                    Ok(Answer { response, headers })
                 }))
                 .unwrap_or(Err(Failure::Other));
-                let _ = worker.response.set(response);
+                let _ = worker.answer.set(answer);
                 done(context as *mut c_void);
             })
             .is_err()
@@ -105,20 +114,20 @@ pub unsafe extern "C" fn bale_core_http_response(
     out: *mut HttpResponseView,
 ) -> i32 {
     // SAFETY: a non-null exchange is live by the ABI contract.
-    let Some(response) = (unsafe { exchange.as_ref() }).and_then(|e| e.response.get()) else {
+    let Some(answer) = (unsafe { exchange.as_ref() }).and_then(|e| e.answer.get()) else {
         return -1;
     };
     if out.is_null() {
         return -1;
     }
-    let view = match response {
-        Ok(response) => HttpResponseView {
+    let view = match answer {
+        Ok(Answer { response, headers }) => HttpResponseView {
             status: response.status,
             version: response.version,
             failure: 0,
             truncated: u32::from(response.truncated),
-            headers: response.headers.as_ptr(),
-            headers_len: response.headers.len(),
+            headers: headers.as_ptr(),
+            headers_len: headers.len(),
             body: response.body.as_ptr(),
             body_len: response.body.len(),
         },

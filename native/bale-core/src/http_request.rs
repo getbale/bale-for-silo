@@ -4,12 +4,12 @@ use std::time::{Duration, Instant};
 
 #[derive(serde::Deserialize)]
 pub(crate) struct Request {
-    method: String,
-    url: String,
-    headers: Vec<(String, String)>,
-    timeout_ms: u64,
-    max_body: usize,
-    truncate: bool,
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub timeout_ms: u64,
+    pub max_body: usize,
+    pub truncate: bool,
     /// Measures the download instead of keeping it; the answer's body is the report.
     pub speed_test: Option<crate::speed_test::SpeedTest>,
 }
@@ -32,9 +32,19 @@ pub(crate) enum Failure {
 pub(crate) struct Response {
     pub status: u16,
     pub version: u16,
-    pub headers: Vec<u8>,
+    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
     pub truncated: bool,
+}
+
+impl Response {
+    /// The first header of that name (lower case).
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let mut headers = self.headers.iter();
+        headers
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
 }
 
 pub(crate) fn execute(
@@ -143,16 +153,15 @@ fn receive(
                         .to_str()
                         .ok()?
                         .rsplit_once(',')
-                        .map(|(rest, _)| (name.as_str(), rest.trim_end().to_owned()));
+                        .map(|(rest, _)| (name.to_string(), rest.trim_end().to_owned()));
                 }
             }
             Some((
-                name.as_str(),
+                name.to_string(),
                 value.as_bytes().iter().copied().map(char::from).collect(),
             ))
         })
         .collect();
-    let headers = serde_json::to_vec(&headers).map_err(|_| Failure::Other)?;
     let length = body.content_length();
     let mut raw = CountRead {
         inner: body.into_with_config().limit(u64::MAX).reader(),
@@ -394,12 +403,8 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let response = execute(request(&server, "GET"), b"", &cancel).unwrap();
         assert_eq!(response.body, b"abcdef");
-        let headers: Vec<(String, String)> = serde_json::from_slice(&response.headers).unwrap();
-        assert!(
-            !headers
-                .iter()
-                .any(|(key, _)| matches!(key.as_str(), "content-encoding" | "content-length"))
-        );
+        assert_eq!(response.header("content-encoding"), None);
+        assert_eq!(response.header("content-length"), None);
         let mut limited = request(&server, "GET");
         limited.max_body = 3;
         assert_eq!(

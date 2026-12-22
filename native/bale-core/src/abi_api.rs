@@ -1,0 +1,329 @@
+//! C ABI of the Silo API calls that run in Rust (api.rs): C# opens a session per server, starts a call by name with its
+//! arguments and the login's headers, is told once when it is done, and reads the JSON result.
+
+use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, OnceLock};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::abi::bytes;
+use crate::api::{Api, ApiError, Refusal, Stop};
+use crate::artwork_settings::{self, KnownContract};
+
+/// One server, and what calls to it remember for each other. The login is not part of it: every call brings its own.
+pub struct ApiSession {
+    server: String,
+    settings_contract: KnownContract,
+}
+
+pub struct ApiCall {
+    stop: Stop,
+    result: OnceLock<CallResult>,
+}
+
+struct CallResult {
+    succeeded: bool,
+    json: Vec<u8>,
+}
+
+#[derive(Deserialize)]
+struct Start {
+    call: String,
+    headers: Vec<(String, String)>,
+    #[serde(default)]
+    #[allow(dead_code)] // The first call takes none.
+    arguments: Value,
+}
+
+/// What C# makes its exceptions of (BaleCoreApi.cs).
+#[derive(Serialize)]
+#[serde(tag = "error", rename_all = "snake_case")]
+enum Failed {
+    Stopped,
+    /// `failure`: http_request.rs's `Failure`.
+    NoAnswer {
+        failure: u32,
+    },
+    Refused(Refusal),
+    Unreadable,
+    /// Bale's own mistake: an unknown call, or a panic.
+    Broken {
+        message: String,
+    },
+}
+
+impl From<ApiError> for Failed {
+    fn from(error: ApiError) -> Self {
+        match error {
+            ApiError::Stopped => Failed::Stopped,
+            ApiError::NoAnswer(failure) => Failed::NoAnswer {
+                failure: failure as u32,
+            },
+            ApiError::Refused(refusal) => Failed::Refused(refusal),
+            ApiError::Unreadable => Failed::Unreadable,
+        }
+    }
+}
+
+fn run(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Vec<u8>, Failed> {
+    let api = Api {
+        server: &session.server,
+        headers: &start.headers,
+        stop,
+    };
+    match start.call.as_str() {
+        "settings.artwork" => json(&artwork_settings::read(api, &session.settings_contract)?),
+        name => Err(broken(format!("unknown call {name}"))),
+    }
+}
+
+fn json(value: &impl Serialize) -> Result<Vec<u8>, Failed> {
+    serde_json::to_vec(value).map_err(|_| broken("the result is not JSON".into()))
+}
+
+fn broken(message: String) -> Failed {
+    Failed::Broken { message }
+}
+
+type Done = extern "C" fn(*mut c_void);
+
+/// Opens a session for the server at this address (without a slash at its end). Null when it isn't UTF-8.
+///
+/// # Safety
+///
+/// `server` must point to `server_len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_api_open(
+    server: *const u8,
+    server_len: usize,
+) -> *const ApiSession {
+    // SAFETY: the caller guarantees the range is readable.
+    let server = unsafe { bytes(server, server_len) };
+    let Some(Ok(server)) = server.map(std::str::from_utf8) else {
+        return std::ptr::null();
+    };
+    Arc::into_raw(Arc::new(ApiSession {
+        server: server.to_owned(),
+        settings_contract: KnownContract::default(),
+    }))
+}
+
+/// Releases the caller's session. Calls under way keep it until they end.
+///
+/// # Safety
+///
+/// A non-null `session` must come from [`bale_core_api_open`] and be closed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_api_close(session: *const ApiSession) {
+    if !session.is_null() {
+        // SAFETY: open handed this reference to the caller.
+        drop(unsafe { Arc::from_raw(session) });
+    }
+}
+
+/// Starts the call that `json` (`{"call", "headers", "arguments"}`) names, on a thread of its own. `done` is called once
+/// from there when the result is ready, also after a stop and after the caller freed the call. 0 on success; then `out`
+/// holds the call, to be released with [`bale_core_api_free`].
+///
+/// # Safety
+///
+/// `session` must be open, `json` point to `json_len` readable bytes and `out` be writable. `done` and `context` must
+/// stay valid until `done` was called.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_api_start(
+    session: *const ApiSession,
+    json: *const u8,
+    json_len: usize,
+    done: Option<Done>,
+    context: *mut c_void,
+    out: *mut *const ApiCall,
+) -> i32 {
+    // SAFETY: the caller guarantees the range is readable.
+    let json = unsafe { bytes(json, json_len) };
+    let (false, false, Some(json), Some(done)) = (session.is_null(), out.is_null(), json, done)
+    else {
+        return -1;
+    };
+    // The headers hold the login, so nothing of what is wrong with the JSON is reported.
+    let Ok(start) = serde_json::from_slice::<Start>(json) else {
+        return -1;
+    };
+    // SAFETY: the session is open, so this takes one more reference to it.
+    let session = unsafe {
+        Arc::increment_strong_count(session);
+        Arc::from_raw(session)
+    };
+    let call = Arc::new(ApiCall {
+        stop: Stop::default(),
+        result: OnceLock::new(),
+    });
+    let worker = Arc::clone(&call);
+    let context = context as usize;
+    let spawned = std::thread::Builder::new()
+        .name("bale-api".into())
+        .spawn(move || {
+            let result = catch_unwind(AssertUnwindSafe(|| run(&session, &start, &worker.stop)))
+                .unwrap_or_else(|_| Err(broken(format!("{} panicked", start.call))));
+            let _ = worker.result.set(match result {
+                Ok(json) => CallResult {
+                    succeeded: true,
+                    json,
+                },
+                Err(failed) => CallResult {
+                    succeeded: false,
+                    json: serde_json::to_vec(&failed).unwrap_or_default(),
+                },
+            });
+            done(context as *mut c_void);
+        });
+    if spawned.is_err() {
+        return -1;
+    }
+    // SAFETY: the caller guarantees `out` is writable; it now owns one reference.
+    unsafe { out.write(Arc::into_raw(call)) };
+    0
+}
+
+/// Ends a call early: its result is then the error `stopped`, unless it was already on its way.
+///
+/// # Safety
+///
+/// A non-null `call` must be live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_api_stop(call: *const ApiCall) {
+    // SAFETY: a non-null call is live by the ABI contract.
+    if let Some(call) = unsafe { call.as_ref() } {
+        call.stop.stop();
+    }
+}
+
+/// The result of a call that is done: 0 for a result, 1 for an error, -1 when there is none yet. `json` stays readable
+/// until the call is freed.
+///
+/// # Safety
+///
+/// A non-null `call` must be live, and `json` and `json_len` writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_api_result(
+    call: *const ApiCall,
+    json: *mut *const u8,
+    json_len: *mut usize,
+) -> i32 {
+    // SAFETY: a non-null call is live by the ABI contract.
+    let Some(result) = (unsafe { call.as_ref() }).and_then(|call| call.result.get()) else {
+        return -1;
+    };
+    if json.is_null() || json_len.is_null() {
+        return -1;
+    }
+    // SAFETY: both are writable by the ABI contract.
+    unsafe {
+        json.write(result.json.as_ptr());
+        json_len.write(result.json.len());
+    }
+    i32::from(!result.succeeded)
+}
+
+/// # Safety
+///
+/// A non-null `call` must come from [`bale_core_api_start`] and be freed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_api_free(call: *const ApiCall) {
+    if !call.is_null() {
+        // SAFETY: start handed this reference to the caller.
+        drop(unsafe { Arc::from_raw(call) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_http::{Reply, TestServer};
+    use serde_json::json;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    extern "C" fn notify(context: *mut c_void) {
+        // SAFETY: each start hands one boxed sender to its one completion.
+        let sender = unsafe { Box::from_raw(context.cast::<mpsc::Sender<()>>()) };
+        let _ = sender.send(());
+    }
+
+    /// Starts a call, waits for it (after a stop when asked to) and reads its result.
+    fn call(server: &str, start: Value, stop: bool) -> (i32, Value) {
+        let start = start.to_string();
+        let (sender, done) = mpsc::channel::<()>();
+        let context = Box::into_raw(Box::new(sender)).cast();
+        // SAFETY: every pointer is live for its call, and what was opened or started is released once below.
+        unsafe {
+            let session = bale_core_api_open(server.as_ptr(), server.len());
+            let mut call = std::ptr::null();
+            let started = bale_core_api_start(
+                session,
+                start.as_ptr(),
+                start.len(),
+                Some(notify),
+                context,
+                &mut call,
+            );
+            assert_eq!(started, 0);
+            bale_core_api_close(session);
+            if stop {
+                bale_core_api_stop(call);
+            }
+            done.recv_timeout(Duration::from_secs(10)).unwrap();
+            let (mut json, mut len) = (std::ptr::null(), 0);
+            let status = bale_core_api_result(call, &mut json, &mut len);
+            let result = serde_json::from_slice(std::slice::from_raw_parts(json, len)).unwrap();
+            bale_core_api_free(call);
+            (status, result)
+        }
+    }
+
+    #[test]
+    fn a_call_gives_its_result_or_says_what_went_wrong() {
+        let server = TestServer::start(|request| match request.path() {
+            path if path.starts_with("/new/") => Reply::ok(b"{}".to_vec()),
+            path if path.starts_with("/locked/") => Reply::status(401),
+            _ => Reply::Full {
+                status: 503,
+                headers: vec![("Retry-After".into(), "60".into())],
+                body: Vec::new(),
+            },
+        });
+        let start =
+            json!({ "call": "settings.artwork", "headers": [["Authorization", "Bearer a"]] });
+        assert_eq!(
+            call(&format!("{}/new", server.base), start.clone(), false),
+            (
+                0,
+                json!({ "title_art": true, "episode_images": "unsupported" })
+            )
+        );
+        assert_eq!(
+            call(&format!("{}/locked", server.base), start.clone(), false),
+            (
+                1,
+                json!({ "error": "refused", "status": 401, "login_rejected": true,
+                    "type": null, "title": null, "detail": null })
+            )
+        );
+        assert_eq!(
+            call(&format!("{}/busy", server.base), start, true),
+            (1, json!({ "error": "stopped" }))
+        );
+        assert_eq!(
+            call(
+                &server.base,
+                json!({ "call": "nope", "headers": [] }),
+                false
+            ),
+            (
+                1,
+                json!({ "error": "broken", "message": "unknown call nope" })
+            )
+        );
+    }
+}
