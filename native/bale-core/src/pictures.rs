@@ -14,7 +14,7 @@ const IDLE: Duration = Duration::from_secs(10);
 const DAY: Duration = Duration::from_secs(86400);
 const MIB: u64 = 1024 * 1024;
 
-type Done = Box<dyn FnOnce(Option<&Path>) + Send>;
+type Done = Box<dyn FnOnce(Option<&Path>, u16) + Send>;
 type Job = (String, PathBuf);
 
 #[derive(Default)]
@@ -28,6 +28,7 @@ struct Host {
 struct State {
     hosts: HashMap<String, Host>,
     pending: HashMap<PathBuf, Vec<Done>>,
+    missing: HashMap<PathBuf, (Instant, u16)>,
     touches: HashSet<PathBuf>,
     trim: bool,
     maintaining: bool,
@@ -36,8 +37,9 @@ struct State {
 }
 
 #[cfg(feature = "debug-probes")]
-#[derive(Default, serde::Serialize)]
+#[derive(Clone, Default, serde::Serialize)]
 struct Stats {
+    now_ms: u128,
     found: u64,
     not_found: u64,
     joined: u64,
@@ -45,7 +47,7 @@ struct Stats {
 }
 
 #[derive(Default)]
-#[cfg_attr(feature = "debug-probes", derive(serde::Serialize))]
+#[cfg_attr(feature = "debug-probes", derive(Clone, serde::Serialize))]
 struct Download {
     #[cfg(feature = "debug-probes")]
     start_ms: u128,
@@ -54,6 +56,7 @@ struct Download {
     bytes: u64,
     attempts: u32,
     ok: bool,
+    status: u16,
 }
 
 pub(crate) struct Store {
@@ -66,6 +69,7 @@ pub(crate) struct Store {
     connection_ready: Condvar,
     retry_base: Duration,
     body_limit: u64,
+    missing_ttl: Duration,
     #[cfg(feature = "debug-probes")]
     clock: Instant,
 }
@@ -102,6 +106,7 @@ impl Store {
             connection_ready: Condvar::new(),
             retry_base: Duration::from_millis(700),
             body_limit: 32 * MIB,
+            missing_ttl: Duration::from_secs(600),
             #[cfg(feature = "debug-probes")]
             clock: Instant::now(),
         }))
@@ -143,6 +148,16 @@ impl Store {
             return 1;
         }
         let mut state = self.state.lock().unwrap();
+        #[cfg(feature = "debug-probes")]
+        {
+            state.stats.not_found += 1;
+        }
+        if let Some(&(expires, status)) = state.missing.get(&path) {
+            if expires > Instant::now() {
+                return -i32::from(status);
+            }
+            state.missing.remove(&path);
+        }
         if let Some(waiters) = state.pending.get_mut(&path) {
             waiters.push(done);
             #[cfg(feature = "debug-probes")]
@@ -167,10 +182,6 @@ impl Store {
         }
         lane.queue.push_back((url.to_owned(), path.clone()));
         state.pending.insert(path, vec![done]);
-        #[cfg(feature = "debug-probes")]
-        {
-            state.stats.not_found += 1;
-        }
         self.ready.notify_all();
         0
     }
@@ -208,8 +219,16 @@ impl Store {
                 }
             }))
             .unwrap_or(false);
+            let status = download.status;
             let waiters = {
                 let mut state = self.state.lock().unwrap();
+                if matches!(status, 404 | 410) {
+                    let now = Instant::now();
+                    state.missing.retain(|_, (expires, _)| *expires > now);
+                    state
+                        .missing
+                        .insert(path.clone(), (now + self.missing_ttl, status));
+                }
                 #[cfg(feature = "debug-probes")]
                 if download.attempts > 0 {
                     download.end_ms = self.clock.elapsed().as_millis();
@@ -221,7 +240,9 @@ impl Store {
                 state.pending.remove(&path).unwrap()
             };
             for done in waiters {
-                let _ = catch_unwind(AssertUnwindSafe(|| done(ok.then_some(path.as_path()))));
+                let _ = catch_unwind(AssertUnwindSafe(|| {
+                    done(ok.then_some(path.as_path()), status)
+                }));
             }
             self.state.lock().unwrap().hosts.get_mut(host).unwrap().busy -= 1;
         }
@@ -234,6 +255,7 @@ impl Store {
         let deadline = Instant::now() + Duration::from_secs(30);
         for attempt in 1..=3 {
             download.attempts = attempt;
+            download.status = 0;
             match self.attempt(url, &part.0, deadline) {
                 Ok(bytes) => {
                     download.bytes = bytes;
@@ -241,14 +263,21 @@ impl Store {
                     download.ok = fs::rename(&part.0, path).is_ok();
                     return download.ok;
                 }
-                Err(AttemptError::Retry(after)) if attempt < 3 => {
+                Err(AttemptError::Retry(status, after)) => {
+                    download.status = status;
+                    if attempt == 3 {
+                        break;
+                    }
                     let wait = after.unwrap_or(self.retry_base * attempt).min(IDLE);
                     if wait >= deadline.saturating_duration_since(Instant::now()) {
                         break;
                     }
                     std::thread::sleep(wait);
                 }
-                Err(_) => break,
+                Err(AttemptError::Stop(status)) => {
+                    download.status = status;
+                    break;
+                }
             }
         }
         false
@@ -304,14 +333,15 @@ impl Store {
         })
         .map_err(|error| match error {
             // A refused certificate stays refused.
-            _ if http::tls_error(&error).is_some() => AttemptError::Stop,
+            _ if http::tls_error(&error).is_some() => AttemptError::Stop(0),
             ureq::Error::Io(_) | ureq::Error::Timeout(_) | ureq::Error::HostNotFound => {
-                AttemptError::Retry(None)
+                AttemptError::Retry(0, None)
             }
-            _ => AttemptError::Stop,
+            _ => AttemptError::Stop(0),
         })?;
         let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
-        match response.status().as_u16() {
+        let status = response.status().as_u16();
+        match status {
             200 => {}
             429 | 500..=599 => {
                 let after = header("retry-after").and_then(|value| {
@@ -324,9 +354,9 @@ impl Store {
                         })
                         .map(Duration::from_secs)
                 });
-                return Err(AttemptError::Retry(after));
+                return Err(AttemptError::Retry(status, after));
             }
-            _ => return Err(AttemptError::Stop),
+            _ => return Err(AttemptError::Stop(status)),
         }
         if header("content-type").is_some_and(|value| {
             let kind = value
@@ -340,11 +370,11 @@ impl Store {
             .and_then(|value| value.parse::<u64>().ok())
             .is_some_and(|size| size > self.body_limit)
         {
-            return Err(AttemptError::Stop);
+            return Err(AttemptError::Stop(0));
         }
         let mut file = {
             let _disk = self.disk.lock().unwrap();
-            File::create(part).map_err(|_| AttemptError::Stop)?
+            File::create(part).map_err(|_| AttemptError::Stop(0))?
         };
         let mut body = response.body_mut().as_reader();
         let mut buffer = [0; 16384];
@@ -352,19 +382,19 @@ impl Store {
         loop {
             let count = body
                 .read(&mut buffer)
-                .map_err(|_| AttemptError::Retry(None))?;
+                .map_err(|_| AttemptError::Retry(0, None))?;
             if count == 0 {
                 break;
             }
             total += count as u64;
             if total > self.body_limit {
-                return Err(AttemptError::Stop);
+                return Err(AttemptError::Stop(0));
             }
             file.write_all(&buffer[..count])
-                .map_err(|_| AttemptError::Stop)?;
+                .map_err(|_| AttemptError::Stop(0))?;
         }
         if total == 0 {
-            return Err(AttemptError::Stop);
+            return Err(AttemptError::Stop(0));
         }
         Ok(total)
     }
@@ -456,14 +486,18 @@ impl Store {
 
     #[cfg(feature = "debug-probes")]
     pub(crate) fn stats(&self) -> String {
-        serde_json::to_string(&self.state.lock().unwrap().stats).unwrap()
+        let mut stats = self.state.lock().unwrap().stats.clone();
+        stats.now_ms = self.clock.elapsed().as_millis();
+        serde_json::to_string(&stats).unwrap()
     }
 
     #[cfg(feature = "debug-probes")]
     pub(crate) fn clear(&self) {
         let _disk = self.disk.lock().unwrap();
         self.clean(true, 0, 0);
-        self.state.lock().unwrap().stats = Stats::default();
+        let mut state = self.state.lock().unwrap();
+        state.stats = Stats::default();
+        state.missing.clear();
     }
 }
 
@@ -505,8 +539,8 @@ impl Drop for Connection<'_> {
 }
 
 enum AttemptError {
-    Stop,
-    Retry(Option<Duration>),
+    Stop(u16),
+    Retry(u16, Option<Duration>),
 }
 
 struct Partial(PathBuf);

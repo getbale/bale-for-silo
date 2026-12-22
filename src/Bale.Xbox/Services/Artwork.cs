@@ -172,18 +172,14 @@ internal static class Artwork
     {
         cached = false;
         if (!Store.Value) return Task.FromResult<string?>(null);
-        var file = BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out cached);
-#if DEBUG_SERVER
-        DebugArtworkLoads.Current?.Count(cached ? DebugArtworkLoads.Counter.DiskHit : DebugArtworkLoads.Counter.DiskMiss);
-#endif
-        return cached ? file : LoggedAsync(file, uri);
+        return LoggedAsync(BaleCorePictures.FileResultAsync(uri, ArtworkIdentity.Of(uri), out cached), uri);
     }
 
-    private static async Task<string?> LoggedAsync(Task<string?> file, Uri uri)
+    private static async Task<string?> LoggedAsync(Task<BaleCorePictures.PictureResult> file, Uri uri)
     {
-        var path = await file.ConfigureAwait(false);
+        var result = await file.ConfigureAwait(false);
         // Production logs keep the scheme alone (Log's redaction); debug-server builds keep host and path.
-        if (path is null) Log.Info($"Artwork failed ({uri.GetLeftPart(UriPartial.Path)})");
-        return path;
+        if (result.Path is null) Log.Info($"Artwork failed ({uri.GetLeftPart(UriPartial.Path)}): {result.FailureReason}");
+        return result.Path;
     }
 }

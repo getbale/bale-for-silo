@@ -31,7 +31,7 @@ fn request(store: &Arc<Store>, url: &str, identity: &str) -> Receiver<Option<Pat
         store.get(
             url,
             identity,
-            Box::new(move |path| {
+            Box::new(move |path, _| {
                 send.send(path.map(Path::to_owned)).unwrap();
             }),
             |_| unreachable!()
@@ -239,7 +239,7 @@ fn cache_hits_refresh_only_old_files_and_trim_to_low_water_mark() {
         store.get(
             "http://example.invalid/pic.jpg",
             "cached",
-            Box::new(|_| unreachable!()),
+            Box::new(|_, _| unreachable!()),
             |path| path == cached
         ),
         1
@@ -275,10 +275,35 @@ fn a_hit_on_a_recent_file_starts_no_thread() {
     let found = store.get(
         "http://example.invalid/pic.jpg",
         "recent",
-        Box::new(|_| unreachable!()),
+        Box::new(|_, _| unreachable!()),
         |found| found == path,
     );
     assert_eq!(found, 1);
     assert!(!store.state.lock().unwrap().maintaining);
     drop(disk);
+}
+
+#[test]
+fn missing_pictures_are_retried_after_their_negative_cache_expires() {
+    let (_folder, mut store) = store();
+    Arc::get_mut(&mut store).unwrap().missing_ttl = Duration::ZERO;
+    let server = TestServer::start(|_| Reply::status(410));
+    let url = format!("{}/missing.jpg", server.base);
+    for _ in 0..2 {
+        let (send, receive) = channel();
+        assert_eq!(
+            store.get(
+                &url,
+                "gone",
+                Box::new(move |path, status| {
+                    assert!(path.is_none());
+                    send.send(status).unwrap();
+                }),
+                |_| unreachable!()
+            ),
+            0
+        );
+        assert_eq!(receive.recv_timeout(Duration::from_secs(5)).unwrap(), 410);
+    }
+    assert_eq!(server.requests().len(), 2);
 }

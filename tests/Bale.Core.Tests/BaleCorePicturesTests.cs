@@ -34,24 +34,38 @@ public sealed class BaleCorePicturesTests
         Assert.Equal(1, server.Requests);
     }
 
-    [Fact]
-    public async Task AMissingPictureIsNull()
+    [Theory]
+    [InlineData(404, "404 Not Found")]
+    [InlineData(410, "410 Gone")]
+    public async Task AMissingPictureKeepsItsStatusWithoutAnotherRequest(int status, string response)
     {
         Assert.True(Opened);
-        using var server = new PictureServer("404 Not Found", "");
-        var missing = BaleCorePictures.FileAsync(new Uri(server.Url("b.webp")), "host/b.webp", out var cached);
+        using var server = new PictureServer(response, "");
+        var uri = new Uri(server.Url("b.webp"));
+        var identity = $"missing/{status}.webp";
+        var missing = BaleCorePictures.FileResultAsync(uri, identity, out var cached);
         Assert.False(cached);
-        Assert.Null(await missing.WaitAsync(TimeSpan.FromSeconds(10)));
+        var result = await missing.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(result.Path);
+        Assert.Equal($"HTTP {status}", result.FailureReason);
+
+        var remembered = BaleCorePictures.FileResultAsync(uri, identity, out cached);
+        Assert.False(cached);
+        Assert.True(remembered.IsCompletedSuccessfully);
+        Assert.Equal(result, await remembered);
+        Assert.Equal(1, server.Requests);
     }
 
     [Fact]
     public async Task AnUnusableRequestIsNullAtOnce()
     {
         Assert.True(Opened);
-        var refused = BaleCorePictures.FileAsync(new Uri("http://127.0.0.1/c.webp"), "", out var cached);
+        var refused = BaleCorePictures.FileResultAsync(new Uri("http://127.0.0.1/c.webp"), "", out var cached);
         Assert.False(cached);
         Assert.True(refused.IsCompletedSuccessfully);
-        Assert.Null(await refused);
+        var result = await refused;
+        Assert.Null(result.Path);
+        Assert.Equal("no answer", result.FailureReason);
     }
 
     private sealed class PictureServer : IDisposable
