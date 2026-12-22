@@ -791,10 +791,49 @@ the video, so the same address race, certificate check and connections.
 Measured against .NET 11 on a simulated 130 ms line (medians): the first call 458 and 463 ms, twelve at once 404 and
 786 ms, twelve more 146 and 328 ms; the same order with 1 % of the packets lost.
 
+### Page data (owner 2026-12-22: "move the page data to Rust next, starting with Home")
+
+Today a page's answer arrives in Rust (`http_request.rs`), is read by the generated API client into C# objects, turned
+into `MediaCard`s (each calls Rust again for its badge values) and written as JSON, which `bale_ui.dll` reads. After the
+move it stays in Rust: the feed sends its requests, reads the answers, builds the rows and hands the page over. C# keeps
+the page frame, navigation and playback, and asks for one card's facts when a press needs them.
+
+**Shape.**
+
+- `native/bale-core/src/catalog/`: what Bale reads of the server's answers (serde structs with only the fields in use),
+  the card, the rows, the badges and the JSON `bale_ui.dll` takes. Every page of cards uses it, so it comes first.
+- A page's data is a native object behind a handle (`abi_page.rs`). One export opens it, one answers named questions
+  about it (`rows`, `card`, `landing`), one frees it. Later pages add names, not exports. An object never changes: an
+  edit (watched, favorite, removed from Home) answers with a new one that shares the untouched cards, so C#'s
+  before/after logic keeps working.
+- API calls that run in Rust take the caller's headers and ask C# for fresh ones after a 401, as the media streams do
+  (`auth_client.rs`, `NativeHeaderRefresh`). The session, its tokens and the login renewal stay in C# until sign-in
+  itself moves. Failures reach the pages as the exceptions they handle today.
+
+**Reading the server's JSON.** As the generated client does: an unknown field is ignored; a field that is missing, null
+or of another type counts as absent. One odd field must never cost the whole page.
+
+**Not ported, because nothing reads it any more** (it fed the XAML cards): a card's `Subtitle`, `Meta`, `MarqueeMeta`,
+`MarqueeFacts`, `RemainingMinutes`, `Badges`, `SpecBadges`, `Rating`, `Genre`, `RuntimeText`, `EpisodeCode`,
+`ContentRating`, `PosterAspectRatio`, and a row's `CountText` and `OffersSeeAll`. `Subtitle` still serves the CLI and
+Calendar, which keep the C# card until their own step.
+
+| Step | What | State |
+|---|---|---|
+| 1 | Cards, rows, badges and the landing page's JSON in `catalog/`, behind `abi_page.rs`; compared with C# on random and hand-written answers. The app doesn't use it yet | next |
+| 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | |
+| 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | |
+| 4 | Detail | |
+| 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | |
+
+Each step ends with the app working, measured on the console against the step before (time from the answer to the drawn
+rows, UI-thread time, managed bytes allocated).
+
 ### Stays in C#
 
 - The app shell (`src/Bale.Xbox`): page frames, navigation, playback, and the C# that feeds the Rust UI.
-- The Kiota-generated Silo API client (`src/Bale.Core/Api`) and the feeds built on it. Its requests are sent by Rust.
+- The Kiota-generated Silo API client (`src/Bale.Core/Api`) and the feeds built on it, until "Page data" above reaches
+  them. Their requests are sent by Rust.
 - `DebugServer` (debug-only, mostly drives C# objects).
 - Logic that is only glue between C# objects.
 
