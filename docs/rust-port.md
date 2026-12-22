@@ -303,8 +303,8 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    both stacks, and they now test the Rust streams alone. Checked on
    0.1.547: with no switch set, direct play logs `stream adapter=rust` and the forward-only delivery
    `rust-forward`. bale_core already carries route policy and the other ported slices, so there is no
-   separate C# fallback if it fails to load. API and JSON calls stay on the C# HttpClient (with its
-   gzip/deflate/br decompression); media GETs have no body to compress.
+   separate C# fallback if it fails to load. API calls followed in 12-22 (see "API calls, sign-in and
+   pictures" below).
 
    Also from this decision: the console tone map now covers `server_remux_progressive` (af495b0), whose
    video is the source's own stream copy. On 0.1.547 the HLG title through the forced forward-only
@@ -752,10 +752,29 @@ Tidy-ups while nearby: delete the PGS `_hasCustomTransport` production fallback 
 add `FrameRecord` layout assertions on the bale-core side and in C#; prune matured `tests/Bale.Core.Tests/Reference/`
 originals.
 
+### API calls, sign-in and pictures (2026-12-22)
+
+.NET's own network code is no longer used for requests. `RustHttpHandler` sits below Kiota, the login renewal and
+`SameServerRedirectHandler`, which stay as they were, and hands each request to `http_request.rs`: the same agent as
+the video, so the same address race, certificate check and connections.
+
+- One thread per request. The answer is complete when it arrives, at most 64 MiB decoded, and stays in native memory; C#
+  reads it through a stream, because large managed arrays make the menus stutter.
+- A cancelled call ends at once for its caller. The native request notices at its next bytes and stops.
+- Only these requests ask for compressed answers (gzip, br). A GET, HEAD, PUT or DELETE whose connection closed before
+  the answer is sent once more; a POST never is.
+- The speed test (`speed_test.rs`) counts its bytes natively and answers with the reading.
+- Host names with letters outside ASCII go to native code in their punycode form (`NativeAddress`).
+- Pictures (`pictures.rs`, `BaleCorePictures`): one download per picture however many cards ask for it, at most 16 per
+  server, dropped connections and 429/503 retried, a disk cache of at most 512 MB in the app's `art` folder.
+
+Measured against .NET 11 on a simulated 130 ms line (medians): the first call 458 and 463 ms, twelve at once 404 and
+786 ms, twelve more 146 and 328 ms; the same order with 1 % of the packets lost.
+
 ### Stays in C#
 
 - The app shell (`src/Bale.Xbox`): page frames, navigation, playback, and the C# that feeds the Rust UI.
-- The Kiota-generated Silo API client (`src/Bale.Core/Api`) and the feeds built on it.
+- The Kiota-generated Silo API client (`src/Bale.Core/Api`) and the feeds built on it. Its requests are sent by Rust.
 - `DebugServer` (debug-only, mostly drives C# objects).
 - Logic that is only glue between C# objects.
 

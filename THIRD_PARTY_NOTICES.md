@@ -182,7 +182,13 @@ crates (exact versions in `native/bale-core/Cargo.lock`):
 - Picture-cache keys use `sha2`, `digest`, `block-buffer`, `crypto-common` and `cpufeatures` (The RustCrypto
   Project Developers), `generic-array` (Bartłomiej Kamiński), `typenum` (Paho Lurie-Gregg),
   and `version_check` (Sergio Benitez). These crates are available under MIT or Apache-2.0 and used here under MIT.
-- The HTTPS client of the media transport (`http.rs`: range, progressive and HLS streams), in every build:
+- Compressed API answers: `flate2` (Copyright (c) 2014-2026 Alex Crichton), `miniz_oxide` (Copyright 2013-2014 RAD
+  Game Tools and Valve Software, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC, Copyright (c) 2017
+  Frommi, Copyright (c) 2017-2024 oyvindln), `adler2` (Copyright (C) Jonas Schievink), `simd-adler32` (Copyright (c)
+  2021 Marvin Countryman) and `crc32fast` (Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors): MIT, or
+  licensed under a choice that includes MIT and used here under MIT. `brotli-decompressor`, `alloc-no-stdlib` and
+  `alloc-stdlib` (Copyright (c) 2016 Dropbox, Inc.): BSD-3-Clause.
+- The HTTPS client of every request, picture and media stream (`http.rs`), in every build:
   - `ureq` (Copyright (c) 2019 Martin Algesten) and `ureq-proto` (Copyright 2022 Martin Algesten), `http` (Copyright
     (c) 2017 http-rs authors), `httparse` (Copyright (c) 2015-2025 Sean McArthur), `base64` (Copyright (c) 2025 Alice
     Maz, Marshall Pierce), `log` (Copyright (c) 2014 The Rust Project Developers), `percent-encoding` (Copyright (c)
@@ -229,7 +235,7 @@ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
-The BSD-3-Clause terms, for `subtle`:
+The BSD-3-Clause terms, for `subtle`, `brotli-decompressor`, `alloc-no-stdlib` and `alloc-stdlib`:
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
 following conditions are met:
