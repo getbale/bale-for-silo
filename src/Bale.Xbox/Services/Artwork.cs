@@ -176,7 +176,7 @@ internal static class Artwork
     {
         cached = false;
         if (!Store.Value) return Task.FromResult<string?>(null);
-        return LoggedAsync(BaleCorePictures.FileResultAsync(uri, ArtworkIdentity.Of(uri), out cached), uri);
+        return LoggedAsync(BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out cached), uri);
     }
 
     private static async Task<string?> LoggedAsync(Task<BaleCorePictures.PictureResult> file, Uri uri)

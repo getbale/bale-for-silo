@@ -22,26 +22,17 @@ public static class BaleCorePictures
         fixed (byte* pointer = bytes) return bale_core_pictures_open(pointer, (nuint)bytes.Length) == 0;
     }
 
-    /// <summary>
-    /// The picture's file, downloaded first if needed; null when it can't be had. <paramref name="cached"/>: it was there
-    /// already and the task is complete.
-    /// </summary>
-    /// <param name="uri">Where to get it.</param>
-    /// <param name="identity">Which picture it is, whatever signature its address carries (ArtworkIdentity.Of).</param>
-    /// <param name="cached">True for a file that was there already.</param>
-    public static Task<string?> FileAsync(Uri uri, string identity, out bool cached)
-        => PathAsync(FileResultAsync(uri, identity, out cached));
-
-    private static async Task<string?> PathAsync(Task<PictureResult> result) =>
-        (await result.ConfigureAwait(false)).Path;
-
+    /// <summary>The picture's file, or why there is none: the server's refusal, or 0 without an answer.</summary>
     public readonly record struct PictureResult(string? Path, int HttpStatus)
     {
         public string FailureReason => HttpStatus == 0 ? "no answer" : $"HTTP {HttpStatus}";
     }
 
-    /// <summary>Returns a path or the HTTP status when the server refused the picture.</summary>
-    public static unsafe Task<PictureResult> FileResultAsync(Uri uri, string identity, out bool cached)
+    /// <summary>The picture's file, downloaded first if needed.</summary>
+    /// <param name="uri">Where to get it.</param>
+    /// <param name="identity">Which picture it is, whatever signature its address carries (ArtworkIdentity.Of).</param>
+    /// <param name="cached">True for a file that was there already; the task is then complete.</param>
+    public static unsafe Task<PictureResult> FileAsync(Uri uri, string identity, out bool cached)
     {
         var urlBytes = Encoding.UTF8.GetBytes(NativeAddress.Of(uri));
         var identityBytes = Encoding.UTF8.GetBytes(identity);

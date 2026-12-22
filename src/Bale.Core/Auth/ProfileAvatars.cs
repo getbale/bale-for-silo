@@ -23,8 +23,4 @@ public static class ProfileAvatars
 
         return url;
     }
-
-    /// <summary>True when the picture is SVG and needs an SVG-capable image source.</summary>
-    public static bool IsSvg(Uri url) =>
-        url.AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) || url.AbsolutePath.EndsWith("/svg", StringComparison.Ordinal);
 }

@@ -37,16 +37,14 @@
     <Compile Include="../../src/Bale.Xbox/Services/PlaybackMenuState.cs" Link="PlaybackMenuState.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugHomeReturnTiming.cs" Link="DebugHomeReturnTiming.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugDetailOpenTiming.cs" Link="DebugDetailOpenTiming.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/UiResourceOwner.cs" Link="UiResourceOwner.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugReentrySwitches.cs" Link="DebugReentrySwitches.cs" />
     <!-- The shell-cache experiment's hand-over rules (no UWP); the pages' wiring is read from xbox-src. -->
     <Compile Include="../../src/Bale.Xbox/Services/DebugShellHandoff.cs" Link="DebugShellHandoff.cs" />
-    <!-- Exercise actual row/card reconciliation with lightweight artwork/XAML stand-ins. -->
+    <!-- Exercise actual row/card reconciliation with lightweight XAML stand-ins. -->
     <Compile Include="../../src/Bale.Xbox/Views/BrowseViews.cs" Link="BrowseViews.cs" />
     <Compile Include="../../src/Bale.Xbox/Views/BrowseTileViews.cs" Link="BrowseTileViews.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/ArtworkIdentity.cs" Link="ArtworkIdentity.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugUiMemory.cs" Link="DebugUiMemory.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/ArtworkDecodeSize.cs" Link="ArtworkDecodeSize.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/XboxAudioCapabilities.cs" Link="XboxAudioCapabilities.cs" />
     <!-- The DEBUG_SERVER fixture has no UWP, network, client or storage dependency. -->

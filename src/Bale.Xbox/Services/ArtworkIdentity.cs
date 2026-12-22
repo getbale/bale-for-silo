@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 namespace Bale.Xbox.Services;
 
 /// <summary>
@@ -29,12 +26,4 @@ internal static class ArtworkIdentity
 
     internal static bool SameSource(Uri? first, Uri? second) => Equals(first, second)
         || first is not null && second is not null && Of(first) == Of(second);
-
-    /// <summary>The disk cache's file name. Keep the extension, so a cached file can be identified by eye.</summary>
-    internal static string CacheKey(Uri uri)
-    {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(Of(uri)));
-        var extension = Path.GetExtension(uri.AbsolutePath);
-        return Convert.ToHexString(hash, 0, 16) + (extension.Length is > 1 and <= 5 ? extension.ToLowerInvariant() : ".img");
-    }
 }

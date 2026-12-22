@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Bale.Xbox.Services;
 
 namespace Bale.Core.Tests;
@@ -7,7 +5,7 @@ namespace Bale.Core.Tests;
 public class ArtworkIdentityTests
 {
     [Fact]
-    public void SignatureChangesKeepTheSameBitmapAndTheExistingDiskCacheKey()
+    public void SignatureChangesKeepTheSamePicture()
     {
         var before = new Uri("https://example.invalid/art/revision.png?expires=1");
         var after = new Uri("https://example.invalid/art/revision.png?expires=2");
@@ -15,10 +13,6 @@ public class ArtworkIdentityTests
         // The tint cache's key: one colour per image, however often its URL is re-signed.
         Assert.Equal("example.invalid/art/revision.png", ArtworkIdentity.Of(before));
         Assert.Equal(ArtworkIdentity.Of(before), ArtworkIdentity.Of(after));
-        // Pin compatibility with the pre-existing disk cache; no cache invalidation or download storm.
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(before.Host + before.AbsolutePath));
-        Assert.Equal(Convert.ToHexString(hash, 0, 16) + ".png", ArtworkIdentity.CacheKey(before));
-        Assert.Equal(ArtworkIdentity.CacheKey(before), ArtworkIdentity.CacheKey(after));
         Assert.False(ArtworkIdentity.SameSource(before, new Uri("https://example.invalid/art/new-revision.png?expires=2")));
         Assert.False(ArtworkIdentity.SameSource(before, new Uri("https://other.invalid/art/revision.png?expires=2")));
         Assert.False(ArtworkIdentity.SameSource(before, null));
@@ -35,6 +29,5 @@ public class ArtworkIdentityTests
         var second = new Uri("https://api.dicebear.com/9.x/bottts/png?seed=two");
         Assert.False(ArtworkIdentity.SameSource(first, second));
         Assert.NotEqual(ArtworkIdentity.Of(first), ArtworkIdentity.Of(second));
-        Assert.NotEqual(ArtworkIdentity.CacheKey(first), ArtworkIdentity.CacheKey(second));
     }
 }

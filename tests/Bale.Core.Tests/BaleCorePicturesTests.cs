@@ -20,9 +20,9 @@ public sealed class BaleCorePicturesTests
         var uri = new Uri(server.Url("A.WEBP?sig=1"));
         var first = BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out var cached);
         Assert.False(cached);
-        var path = await first.WaitAsync(TimeSpan.FromSeconds(10));
-        // Existing artwork caches use this file name.
-        Assert.Equal(Path.Combine(Folder, ArtworkIdentity.CacheKey(uri)), path);
+        var path = (await first.WaitAsync(TimeSpan.FromSeconds(10))).Path;
+        // Existing artwork caches use this file name: SHA-256 of "127.0.0.1/A.WEBP", 16 bytes.
+        Assert.Equal(Path.Combine(Folder, "24D57801C67166307F6D01FB4F90F046.webp"), path);
         Assert.Equal("picture", await File.ReadAllTextAsync(path!));
 
         // A new signature names the same picture.
@@ -30,7 +30,7 @@ public sealed class BaleCorePicturesTests
         var second = BaleCorePictures.FileAsync(uri, ArtworkIdentity.Of(uri), out cached);
         Assert.True(cached);
         Assert.True(second.IsCompletedSuccessfully);
-        Assert.Equal(path, await second);
+        Assert.Equal(path, (await second).Path);
         Assert.Equal(1, server.Requests);
     }
 
@@ -43,13 +43,13 @@ public sealed class BaleCorePicturesTests
         using var server = new PictureServer(response, "");
         var uri = new Uri(server.Url("b.webp"));
         var identity = $"missing/{status}.webp";
-        var missing = BaleCorePictures.FileResultAsync(uri, identity, out var cached);
+        var missing = BaleCorePictures.FileAsync(uri, identity, out var cached);
         Assert.False(cached);
         var result = await missing.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Null(result.Path);
         Assert.Equal($"HTTP {status}", result.FailureReason);
 
-        var remembered = BaleCorePictures.FileResultAsync(uri, identity, out cached);
+        var remembered = BaleCorePictures.FileAsync(uri, identity, out cached);
         Assert.False(cached);
         Assert.True(remembered.IsCompletedSuccessfully);
         Assert.Equal(result, await remembered);
@@ -60,7 +60,7 @@ public sealed class BaleCorePicturesTests
     public async Task AnUnusableRequestIsNullAtOnce()
     {
         Assert.True(Opened);
-        var refused = BaleCorePictures.FileResultAsync(new Uri("http://127.0.0.1/c.webp"), "", out var cached);
+        var refused = BaleCorePictures.FileAsync(new Uri("http://127.0.0.1/c.webp"), "", out var cached);
         Assert.False(cached);
         Assert.True(refused.IsCompletedSuccessfully);
         var result = await refused;
