@@ -769,6 +769,9 @@ the video, so the same address race, certificate check and connections.
   host including redirects. The store retries dropped connections, HTTP 429 and 5xx. It remembers 404 and 410 for
   ten minutes and reports the failure status to the app log. The app's `art` cache trims from 512 MiB to 400 MiB,
   oldest use first.
+- Home's live events socket (`events_socket.rs`, `RustHomeEventsConnection`) uses tungstenite with the shared Rust
+  address race and TLS certificate checks. Each socket dials directly through the connector, keeps the ticket in the
+  offered subprotocols, and delivers events through the existing Home subscription interface.
 
 Measured against .NET 11 on a simulated 130 ms line (medians): the first call 458 and 463 ms, twelve at once 404 and
 786 ms, twelve more 146 and 328 ms; the same order with 1 % of the packets lost.

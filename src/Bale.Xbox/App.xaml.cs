@@ -22,7 +22,6 @@ public sealed partial class App : Application
         Bale.Core.Settings.PlaybackSettingsFeed.DefaultMemory = new Services.LocalSettingsMemory();
 #if DEBUG_SERVER
         // Before any connection opens: pooled connections keep the receive buffer they were opened with.
-        Services.DebugNetworkTuning.ApplySaved();
 #endif
 
         // Controller-first: the cursor only appears if a page explicitly asks for it.

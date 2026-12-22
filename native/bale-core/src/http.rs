@@ -14,9 +14,14 @@ pub fn with_agent<T>(
     url: &str,
     call: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>,
 ) -> Result<T, ureq::Error> {
-    static AGENTS: LazyLock<AgentPair> =
-        LazyLock::new(|| AgentPair::new(RootCerts::WebPki, RootCerts::PlatformVerifier));
     AGENTS.with_agent(url, call)
+}
+
+static AGENTS: LazyLock<AgentPair> =
+    LazyLock::new(|| AgentPair::new(RootCerts::WebPki, RootCerts::PlatformVerifier));
+
+pub(crate) fn shared_resolver() -> CachingResolver {
+    AGENTS.resolver.clone()
 }
 
 struct AgentPair {
@@ -550,6 +555,19 @@ mod tls_tests {
             self.counts.stop.store(true, Ordering::Relaxed);
             self.thread.take().unwrap().join().unwrap();
         }
+    }
+
+    #[test]
+    fn events_upgrade_is_sent_once_after_unknown_issuer() {
+        let server = TlsServer::start("127.0.0.1", false);
+        let agents = AgentPair::new(RootCerts::WebPki, server.ca.clone());
+        let result = agents
+            .with_agent(&server.url, |agent| {
+                crate::events_socket::test_upgrade(agent, &server.url)
+            })
+            .unwrap();
+        assert_eq!(result, Err(200));
+        assert_eq!(server.counts(), (2, 1));
     }
 
     #[test]

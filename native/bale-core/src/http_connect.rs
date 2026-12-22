@@ -231,6 +231,63 @@ fn keep_error(best: &mut Option<Error>, error: Error) {
     }
 }
 
+pub(crate) fn dial(
+    agent: &ureq::Agent,
+    uri: &ureq::http::Uri,
+    deadline: Instant,
+    register_shutdown: impl Fn(std::sync::Weak<dyn ShutdownHandle>) -> Result<(), Error>
+    + Send
+    + Sync
+    + 'static,
+) -> Result<ureq::unversioned::transport::TransportAdapter, Error> {
+    use ureq::unversioned::resolver::Resolver;
+    use ureq::unversioned::transport::{NextTimeout, TransportAdapter, time};
+    let resolver = crate::http::shared_resolver();
+    let config = agent.config();
+    let timeout = || -> Result<NextTimeout, Error> {
+        Ok(NextTimeout {
+            after: time_left(Some(deadline))?.unwrap_or_default().into(),
+            reason: Timeout::Connect,
+            ..NextTimeout::default()
+        })
+    };
+    let addrs = if config
+        .proxy()
+        .is_none_or(|proxy| proxy.is_no_proxy(uri) || proxy.resolve_target())
+    {
+        resolver.resolve(uri, config, timeout()?)?
+    } else {
+        resolver.empty()
+    };
+    let chain = connector(resolver.clone());
+    let run_connector = Arc::new(move |details: &ConnectionDetails| {
+        chain
+            .connect(details, Some(()))?
+            .map(Transport::boxed)
+            .ok_or(Error::ConnectionFailed)
+    });
+    let current_time = Arc::new(time::Instant::now);
+    let details = ConnectionDetails {
+        uri,
+        addrs,
+        config,
+        request_level: false,
+        resolver: &resolver,
+        now: current_time(),
+        timeout: timeout()?,
+        current_time: current_time.clone(),
+        run_connector: run_connector.clone(),
+        register_shutdown: Arc::new(register_shutdown),
+    };
+    let transport = run_connector(&details)?;
+    if details.needs_tls() && !transport.is_tls() {
+        return Err(Error::TlsRequired);
+    }
+    let mut stream = TransportAdapter::new(transport, current_time);
+    stream.set_timeout(timeout()?);
+    Ok(stream)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
