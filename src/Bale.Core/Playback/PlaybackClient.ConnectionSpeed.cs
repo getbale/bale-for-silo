@@ -31,9 +31,8 @@ public sealed class ConnectionSpeedState
     /// <summary>Set by the platform: on a metered link no estimate is sent and no automatic test runs.</summary>
     public bool Metered { get; set; }
     /// <summary>
-    /// Whether starts declare buffering_quality_v1 and send the estimate. On by default since the console
-    /// measures through SocketsHttpHandler (188–249 Mbps on a remote route where HttpClientHandler read
-    /// 17 Mbps); a switch so a bad measurement can be kept off playback.
+    /// Whether starts declare buffering_quality_v1 and send the estimate. On by default because the
+    /// console measures accurately. This switch keeps a bad measurement off playback.
     /// </summary>
     public bool EstimatesEnabled { get; set; } = true;
     /// <summary>

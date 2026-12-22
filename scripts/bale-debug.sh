@@ -74,7 +74,6 @@
 #                                               committed and touched, or gpu = D3D11 textures on a Bale-owned device (the first gpu request is >= 128 MiB:
 #                                               its two timing textures); refused past AppMemoryUsageLimit - 200 MiB; release frees it all; no args = what is
 #                                               held; memory only (docs/ui-memory.md, "Memory pressure")
-#   scripts/bale-debug.sh net [rcvbuf=4m|default]  socket receive buffer for Bale connections (saved; next launch)
 #   scripts/bale-debug.sh speed [check|test]     connection speed test state; check = read + due quick test; test = Test speed (accurate, manual)
 #   scripts/bale-debug.sh buffering [stall [ms]]   buffering-quality state; stall = inject a network stall (default 8000 ms; >= 6000 lowers on Auto)
 #   scripts/bale-debug.sh rusthttp               Rust HTTP spike: download the speed probe with bale_core's Rust HTTP/TLS stack for 10 s (JSON report)
@@ -824,11 +823,6 @@ case "${1:-}" in
     else
       curl --fail-with-body -sS --max-time 5 "$BASE/mem"
     fi
-    ;;
-  net)
-    # Socket receive buffer for Bale's own connections; saved, applies at the next launch.
-    if [[ -n "${2-}" ]]; then curl --fail-with-body -sS --max-time 5 -G "$BASE/net" --data-urlencode "${2}"
-    else curl --fail-with-body -sS --max-time 5 "$BASE/net"; fi
     ;;
   speed)
     # Connection speed test (silo connection_speed_v1): no args = state; check = read + due quick test;
