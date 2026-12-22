@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+version=${1:-$(jq -er .version "$root/scripts/ffmpeginteropx-wrapper.json")}
+output=${2:-"$root/native/bale-core/src/ffmpeginteropx_bindings.rs"}
+winmd="${NUGET_PACKAGES:-$HOME/.nuget/packages}/ffmpeginteropx.uwp.lib/$version/lib/uap10/FFmpegInteropX.winmd"
+test -f "$winmd" || { printf 'Restore FFmpegInteropX.UWP.Lib %s first.\n' "$version" >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -r -- "$tmp"' EXIT
+
+# Version from the windows-rs revision that published windows 0.62.2.
+cat > "$tmp/Cargo.toml" <<'TOML'
+[package]
+name = "gen-ffmpeginteropx"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+windows-bindgen = "=0.65.0"
+TOML
+mkdir "$tmp/src"
+cat > "$tmp/src/main.rs" <<'RUST'
+fn main() {
+    // Unselected wrapper types leave unused vtable slots as opaque pointer-sized fields.
+    let _ = windows_bindgen::bindgen(std::env::args().skip(1));
+}
+RUST
+
+cargo run --quiet --manifest-path "$tmp/Cargo.toml" -- \
+    --in default "$winmd" --out "$tmp/bindings.rs" --flat --no-deps \
+    --reference windows,full,Windows \
+    --filter FFmpegInteropX.IFFmpegMediaSource FFmpegInteropX.IVideoStreamInfo \
+             FFmpegInteropX.IStreamInfo FFmpegInteropX.VideoStreamInfo FFmpegInteropX.DecoderEngine
+
+{
+    printf '// FFmpegInteropX.UWP.Lib version: %s\n' "$version"
+    cat "$tmp/bindings.rs"
+} > "$output"
