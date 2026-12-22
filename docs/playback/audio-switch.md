@@ -68,9 +68,11 @@ passthrough. An unknown endpoint answer also keeps Windows. The endpoint probe s
 on each open in the background. The open uses the last answer available when it starts.
 
 `bale_dolby_level_match=1` matches the Windows decoder's loudness when FFmpeg decodes Dolby.
-For streams with a `compr` word, `target_level=-20` and `heavy_compr=1` matched Windows within 0.2 dB
-across three films. For streams without it, `target_level=-31` matched within 0.1 dB at dialnorm values of
--31, -27, -20 and -12. Without matching, films would play 7–11 dB quieter.
+For frames with a `compr` word, `target_level=-20` and `heavy_compr=1` matched Windows within 0.2 dB
+across three films. For frames without it, `target_level=-31` matched within 0.1 dB at dialnorm values of
+-31, -27, -20 and -12. Windows decides at each frame, in both directions (a stream spliced from both kinds), so the
+wrapper sets the options per packet (bale.144): a film whose first second had no `compr` word played 11 dB too
+quiet with one choice per stream. Without matching, films would play 7–11 dB quieter.
 
 ### Picks into Dolby reopen at the position (2026-12-10)
 
