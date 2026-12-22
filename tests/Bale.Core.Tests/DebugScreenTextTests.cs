@@ -110,6 +110,7 @@ public class DebugScreenTextTests
         Assert.Contains("case (\"GET\", \"/where\"):", source);
         Assert.Contains("frame.Content as Page", source);
         Assert.Contains("VisualTreeHelper.GetOpenPopups(Window.Current)", source);
+        Assert.Contains("popup.IsOpen && popup.IsHitTestVisible", source); // the idle toast layer isn't an overlay
         Assert.Contains("if (element is PasswordBox) yield break;", source);
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
         Assert.Contains("where) curl -fsS --max-time 5 \"$BASE/where\" ;;", script);
