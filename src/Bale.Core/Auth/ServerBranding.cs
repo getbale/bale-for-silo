@@ -30,7 +30,7 @@ public sealed record ServerBranding(string? ServerName = null, Uri? MarkUrl = nu
     public static async Task<ServerBranding?> FetchAsync(Uri server, CancellationToken cancellationToken = default,
         HttpMessageHandler? transport = null)
     {
-        using var http = new HttpClient(transport ?? new HttpClientHandler()) { Timeout = TimeSpan.FromSeconds(6) };
+        using var http = new HttpClient(transport ?? new SameServerRedirectHandler(new RustHttpHandler())) { Timeout = TimeSpan.FromSeconds(6) };
         try
         {
             using var response = await http.GetAsync(ServerAddress.ToBaseUrl(server) + "/api/v2/theme/branding", cancellationToken).ConfigureAwait(false);

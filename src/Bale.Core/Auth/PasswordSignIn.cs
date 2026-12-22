@@ -53,7 +53,7 @@ public sealed class PasswordSignIn : IDisposable
     public PasswordSignIn(Uri server, ClientIdentity identity, HttpMessageHandler? transport = null)
     {
         // A 307 must not forward a password to a different origin, even on a trusted LAN.
-        _connection = new SiloConnection(server, identity, transport: transport ?? new HttpClientHandler { AllowAutoRedirect = false });
+        _connection = new SiloConnection(server, identity, transport: transport ?? new RustHttpHandler());
     }
 
     public async Task<SignInOptions> GetOptionsAsync(CancellationToken cancellationToken = default)

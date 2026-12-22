@@ -1,4 +1,3 @@
-using System.Net;
 using Bale.Core.Api;
 using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Authentication;
@@ -21,11 +20,8 @@ public sealed class SiloConnection : IDisposable
         HttpMessageHandler? transport = null, Func<string, CancellationToken, Task<RequestCredentials?>>? refreshRejected = null)
     {
         Server = server;
-        // The server compresses API responses (zstd, br, gzip); a bare handler sends no Accept-Encoding
-        // and gets plain JSON. .NET can't decode zstd, so offer the rest.
-        var siloHandler = new SiloRequestHandler(identity, credentials, transport ?? new SameServerRedirectHandler(
-            NetworkTuning.CreateHandler(DecompressionMethods.Brotli | DecompressionMethods.GZip | DecompressionMethods.Deflate)),
-            refreshRejected);
+        var siloHandler = new SiloRequestHandler(identity, credentials,
+            transport ?? new SameServerRedirectHandler(new RustHttpHandler()), refreshRejected);
         // Redirects belong to the transport alone. Kiota's handler would repeat a redirected request, body included
         // (a sign-in's password), at any host, and the Silo handler would add the login to it again.
         _http = KiotaClientFactory.Create(siloHandler, [new RedirectHandlerOption { MaxRedirect = 0 }]);

@@ -16,13 +16,17 @@ public sealed class ServerSetupProbe : IDisposable
     public const string JellyfinCompatEndpoint = "This address is for Jellyfin-compatible apps. Use your main Silo server address instead.";
     private const string JellyfinCompatProblem = "https://siloserver.org/docs/api/v2/problems/jellyfin_compat_endpoint";
     private const string JellyfinCompatDisclaimer = "Silo provides Jellyfin-compatible app support";
+    private const int MaxBodyBytes = 64 * 1024;
     private readonly HttpClient _http;
     private readonly Action<string>? _log;
 
     public ServerSetupProbe(HttpMessageHandler? transport = null, Action<string>? log = null)
     {
         // LanServerProbe: unsolicited addresses get no credentials/device headers, redirects, or unbounded bodies.
-        _http = new HttpClient(transport ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(6) };
+        _http = new HttpClient(transport ?? new RustHttpHandler { UseCookies = false, MaxBodyBytes = MaxBodyBytes + 1, TruncateBody = true })
+        {
+            Timeout = TimeSpan.FromSeconds(6),
+        };
         _http.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         _log = log;
@@ -140,13 +144,13 @@ public sealed class ServerSetupProbe : IDisposable
             using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
             using var bytes = new MemoryStream();
             var buffer = new byte[4096];
-            while (bytes.Length <= 64 * 1024)
+            while (bytes.Length <= MaxBodyBytes)
             {
-                var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, 64 * 1024 + 1 - bytes.Length)), timeout.Token).ConfigureAwait(false);
+                var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, MaxBodyBytes + 1 - bytes.Length)), timeout.Token).ConfigureAwait(false);
                 if (read == 0) break;
                 bytes.Write(buffer, 0, read);
             }
-            if (bytes.Length > 64 * 1024) return new((int)response.StatusCode, null, null);
+            if (bytes.Length > MaxBodyBytes) return new((int)response.StatusCode, null, null);
             var body = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
             var json = ReadObject(body);
             return new((int)response.StatusCode, body, response.IsSuccessStatusCode ? json : null,

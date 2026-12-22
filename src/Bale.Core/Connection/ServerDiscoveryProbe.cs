@@ -13,7 +13,7 @@ internal sealed class ServerDiscoveryProbe : IDisposable
     public ServerDiscoveryProbe(Uri server, HttpMessageHandler? transport = null)
     {
         _address = new Uri(ServerAddress.ToBaseUrl(server) + "/api/v2/system/info");
-        _http = new HttpClient(transport ?? new HttpClientHandler()) { Timeout = TimeSpan.FromSeconds(6) };
+        _http = new HttpClient(transport ?? new SameServerRedirectHandler(new RustHttpHandler())) { Timeout = TimeSpan.FromSeconds(6) };
         _http.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }

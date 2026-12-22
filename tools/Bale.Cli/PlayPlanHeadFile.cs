@@ -10,9 +10,9 @@ internal static class PlayPlanHeadFile
     {
         if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Head files require Unix permissions.");
         // The response carries auth-gated media; never print its URL, headers or failure text.
-        using var response = await media.SendAsync(media.Uri, offset, bytes, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (!response.IsSuccessStatusCode) throw new HttpRequestException("The media request failed.", null, response.StatusCode);
-        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+        // The player's own reader: an API answer is held in memory whole, and a range can be far larger.
+        await using var source = await media.OpenNativeStreamAsync(cancellationToken);
+        source.Position = Math.Min(offset, source.Length);
         await using var destination = new FileStream(Path.GetFullPath(path), new FileStreamOptions
         {
             Mode = FileMode.CreateNew,
@@ -21,7 +21,13 @@ internal static class PlayPlanHeadFile
             Options = FileOptions.Asynchronous,
             UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
         });
-        await source.CopyToAsync(destination, 1 << 20, cancellationToken);
+        var buffer = new byte[1 << 20];
+        while (destination.Length < bytes)
+        {
+            var read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, bytes - destination.Length)), cancellationToken);
+            if (read == 0) break;
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
         return destination.Length;
     }
 }
