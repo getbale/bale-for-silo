@@ -167,6 +167,24 @@ public sealed class RustRangeStreamTests
     }
 
     [Fact]
+    public async Task StoppingTheReadsWakesAStalledReadAndFailsLaterOnes()
+    {
+        using var server = new LoopbackMediaServer(Payload) { StallBlockRequests = true };
+        using var client = Client(server);
+        var rust = await client.Playback.OpenMedia(Plan()).OpenNativeStreamAsync(default);
+        var read = Task.Run(() => rust.Read(new byte[100], 0, 100));
+        await Task.Delay(300);
+        Assert.False(read.IsCompleted);
+        rust.StopReading();
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => read.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() =>
+            Task.Run(() => rust.Read(new byte[100], 0, 100)).WaitAsync(TimeSpan.FromSeconds(5)));
+        rust.StopReading();
+        rust.Dispose();
+        rust.StopReading();
+    }
+
+    [Fact]
     public async Task EveryRequestSendsTheClientsIdentityAndCredentialHeaders()
     {
         using var server = new LoopbackMediaServer(Payload);

@@ -522,6 +522,13 @@ public sealed partial class PlayerPage
                 using var packetSource = (media.Progressive as PacketSourceStream)?.Hold();
                 if (media.Progressive is PacketSourceStream packets) ApplyPacketSource(config, packets);
 #endif
+                // Back and the start budget cancel the mount, but only FFmpeg can end its open: fail the reads it waits for.
+                using var stopReading = media.Token.UnsafeRegister(static state =>
+                {
+                    var opening = (Mount)state!;
+                    opening.Stream?.StopReading();
+                    opening.Progressive?.StopReading();
+                }, media);
                 try
                 {
                     media.FfmpegSource = media.ForwardInput is { } forward
@@ -545,6 +552,10 @@ public sealed partial class PlayerPage
                     return;
                 }
 #endif
+                catch (Exception ex) when (media.Token.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException("The player left while FFmpeg opened the media.", ex, media.Token);
+                }
                 media.Token.ThrowIfCancellationRequested();
                 if (media.Route.DolbyVision7BaseLayer)
                 {

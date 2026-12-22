@@ -164,6 +164,27 @@ public sealed class RustProgressiveStreamTests
         Assert.Equal(0, stream.Read(buffer, 0, buffer.Length));
     }
 
+    [Fact]
+    public async Task StoppingTheReadsEndsABlockedReadBeforeTheStreamIsDisposed()
+    {
+        using var server = new LoopbackMediaServer(Payload) { StallUnrangedAfter = 1000 };
+        using var client = Client(server);
+        var stream = await Open(client);
+        var buffer = new byte[4096];
+        var first = 0;
+        while (first < 1000) first += stream.Read(buffer, first, 1000 - first);
+        var blocked = Task.Run(() => stream.Read(buffer, 0, buffer.Length));
+        await Task.Delay(300);
+        Assert.False(blocked.IsCompleted);
+        stream.StopReading();
+        Assert.Equal(0, await blocked.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, stream.Read(buffer, 0, buffer.Length));
+        Assert.True(stream.Faulted);
+        stream.Dispose();
+        stream.StopReading();
+        Assert.True(stream.Faulted);
+    }
+
     /// <summary>
     /// A seek drops the remux's connection; the warm-up done during the replan must leave one in the
     /// pool for the next open, or it pays TCP and TLS handshakes (~0.4 s on the console).

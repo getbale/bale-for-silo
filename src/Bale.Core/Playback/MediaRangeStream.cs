@@ -43,4 +43,10 @@ public abstract class MediaRangeStream : Stream
     /// the media as the end of the title.
     /// </summary>
     public abstract bool LastReadFailed { get; }
+
+    /// <summary>
+    /// Ends every waiting read now and lets later ones fail, from any thread, before the stream is disposed: a demuxer
+    /// still opening the media returns instead of waiting out the network's retries.
+    /// </summary>
+    public abstract void StopReading();
 }

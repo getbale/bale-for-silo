@@ -37,6 +37,11 @@ public class PlayerStartBudgetWiringTests
         Assert.Contains("await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token), media.Token)", media);
         Assert.Contains("await OpenStepAsync(transport.OpenNativeHlsAsync(playerStart, media.Token), media.Token)", media);
         Assert.Contains("await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token)", media);
+        // FFmpeg's own open cannot be cancelled: the mount's token fails the reads it waits for, for its duration.
+        var stop = media.IndexOf("using var stopReading = media.Token.UnsafeRegister(", StringComparison.Ordinal);
+        Assert.True(stop >= 0 && stop < media.IndexOf("await FFmpegMediaSource.CreateFromInputStreamAsync(", StringComparison.Ordinal));
+        Assert.Contains("opening.Stream?.StopReading();", media);
+        Assert.Contains("opening.Progressive?.StopReading();", media);
         var engine = media.IndexOf("if (await MountEngineAsync(attempt, media, transport.MimeType ?? \"video/mp4\")) return;", StringComparison.Ordinal);
         var fallback = media.IndexOf("Log.Info(\"player: engine could not open this stream; remounting on MediaPlayer\");", StringComparison.Ordinal);
         Assert.True(engine > 0 && fallback > engine);

@@ -179,6 +179,12 @@ public sealed class PacketSourceStream : MediaProgressiveStream
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     public override void Flush() { }
 
+    public override void StopReading()
+    {
+        lock (_gate)
+            if (!_disposed) CloseHandle();
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)

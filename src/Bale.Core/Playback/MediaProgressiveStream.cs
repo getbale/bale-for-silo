@@ -43,4 +43,10 @@ public abstract class MediaProgressiveStream : Stream
     /// owning one reference; 0 only outside Windows.
     /// </summary>
     public abstract nint CreateNativeInputStream();
+
+    /// <summary>
+    /// Ends every waiting read now and lets later ones fail, from any thread, before the stream is disposed: a demuxer
+    /// still opening the media returns instead of waiting for the server.
+    /// </summary>
+    public abstract void StopReading();
 }

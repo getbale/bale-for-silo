@@ -181,6 +181,12 @@ public sealed class RustRangeStream : MediaRangeStream
         return bale_core_range_winrt(_handle);
     }
 
+    public override void StopReading()
+    {
+        try { if (!_handle.IsClosed) bale_core_range_close(_handle); }
+        catch (ObjectDisposedException) { } // Disposed meanwhile, which closed it.
+    }
+
     public override void Flush() => ThrowIfDisposed();
     public override void SetLength(long value) => throw new NotSupportedException();
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();

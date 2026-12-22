@@ -93,6 +93,20 @@ public sealed class PacketSourceStreamTests
         Assert.Contains($"status {status}", stream.State, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task StoppingTheReadsClosesTheSourceOnceItIsOpenAndNeverAfterDispose()
+    {
+        using var fake = new Fake();
+        using var stream = await fake.Open();
+        Assert.DoesNotContain("cancel", fake.Events);
+        stream.StopReading();
+        Assert.Contains("cancel", fake.Events);
+        stream.Dispose();
+        var events = fake.Events.Count;
+        stream.StopReading();
+        Assert.Equal(events, fake.Events.Count);
+    }
+
     private sealed unsafe class Fake : IDisposable
     {
         private static Fake? _creating;

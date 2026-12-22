@@ -252,6 +252,12 @@ public sealed class RustProgressiveStream : MediaProgressiveStream
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     public override void Flush() { }
 
+    public override void StopReading()
+    {
+        try { if (!_handle.IsClosed) bale_core_progressive_close(_handle); }
+        catch (ObjectDisposedException) { } // Disposed meanwhile, which closed it.
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing && !_disposed)
