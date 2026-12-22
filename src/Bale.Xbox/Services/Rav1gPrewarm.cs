@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Bale.Core.Api.Models;
+using Bale.Core.Browse;
 using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
@@ -7,10 +8,11 @@ namespace Bale.Xbox.Services;
 /// <summary>
 /// Starts rav1g's process-wide D3D12 device and its ~99 pipeline compiles ahead of the first rav1g stream (wrapper
 /// 2.1.0-bale.48, the fork's bale/README.md "rav1g prewarm and threading notes": about 6.5 s and 77 MiB on a Series X,
-/// which the first open otherwise spends itself, with 2 compile threads instead of 6). Every build (owner, 2026-11-26):
-/// the Detail page asks when its selected or Auto version will play on rav1g (<see cref="Rav1gPolicy.PrewarmCandidate"/>),
-/// once per process and on the thread pool; never at app start or on Home, never with an unusable rav1g.dll, never while
-/// a playback runs. Debug builds' <c>av1-decoder rav1g</c> asks at once as well (docs/player-plan.md, "rav1g").
+/// which the first open otherwise spends itself, with 2 compile threads instead of 6). Every build: a resting Home asks
+/// when a title on it is AV1 (owner, 2026-12-22; <see cref="Rav1gPolicy.PrewarmHome"/>), else the Detail page when its
+/// selected or Auto version will play on rav1g (owner, 2026-11-26; <see cref="Rav1gPolicy.PrewarmCandidate"/>). Once per
+/// process and on the thread pool; never at app start, never with an unusable rav1g.dll, never while a playback runs.
+/// Debug builds' <c>av1-decoder rav1g</c> asks at once as well (docs/player-plan.md, "rav1g").
 /// </summary>
 internal static class Rav1gPrewarm
 {
@@ -24,12 +26,10 @@ internal static class Rav1gPrewarm
     [DllImport("FFmpegInteropX.dll", ExactSpelling = true)]
     private static extern int bale_rav1g_prewarm_prepare(uint prepare);
 
-    // Set once the fork was asked: later Detail pages cost one read (the fork's call is idempotent besides).
+    // Set once the fork was asked: later pages cost one read (the fork's call is idempotent besides).
     private static int _requested;
 
-#if DEBUG_SERVER
     internal static bool Requested => Volatile.Read(ref _requested) != 0;
-#endif
 
 #if DEBUG_SERVER
     // As a playback attempt captures them (PlayerPage.Attempt): the av1-decoder switch, and av1-claim 2160 (rav1g's entry).
@@ -64,6 +64,31 @@ internal static class Rav1gPrewarm
                 Request(display is { } facts
                     ? Rav1gPolicy.PrewarmPrepare(version, facts.Width, facts.Height, facts.SdrDisplay)
                     : null);
+            }
+            catch (Exception ex) { Log.Info($"player: rav1g prewarm failed ({ex.GetType().Name})"); }
+        });
+    }
+
+    /// <summary>
+    /// Home rests with <paramref name="rows"/> on screen (RustLandingPage; UI thread). Returns at once; on the thread pool,
+    /// a Home with an AV1 title asks the fork for every pipeline state, since which title will be played isn't known yet.
+    /// </summary>
+    internal static void ForHome(IReadOnlyList<MediaRow> rows)
+    {
+        if (Requested) return;
+        // The codec of each title's best file, which the server sends with the card (CardOverlayValues).
+        var codecs = rows.SelectMany(row => row.Cards)
+            .Select(card => card.OverlayValues.TryGetValue("video_codec", out var codec) ? codec.Label : null)
+            .Distinct().ToArray();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var library = await Rav1gLibrary.Status.ConfigureAwait(false);
+                if (!Rav1gPolicy.PrewarmHome(Decoder, library.Usable, DeviceIdentity.SoftwareVideoSupported, codecs)) return;
+                if (PlaybackResources.Lifetime.Active) return;
+                if (Interlocked.Exchange(ref _requested, 1) != 0) return;
+                Request(null);
             }
             catch (Exception ex) { Log.Info($"player: rav1g prewarm failed ({ex.GetType().Name})"); }
         });

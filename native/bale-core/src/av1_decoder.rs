@@ -7,7 +7,8 @@
 //!
 //! The decisions here: whether the packaged library is usable ([`library_status`]), which mounts take
 //! rav1g and what they set ([`route`]), whether the Detail page's version will play on rav1g so the
-//! page prewarms it ([`prewarm_candidate`]), which output the live guard accepts ([`output_verdict`]),
+//! page prewarms it ([`prewarm_candidate`]), whether a resting Home does so before any title is chosen
+//! ([`prewarm_home`]), which output the live guard accepts ([`output_verdict`]),
 //! whether a failed rav1g mount remounts once on dav1d ([`remount_on_dav1d`]), and how the fork's
 //! fixed log lines read ([`parse_log`], [`describe`]).
 
@@ -356,14 +357,42 @@ pub struct PrewarmArgs {
 /// ([`route`]: dav1d's 1080p entry admits a file, rav1g still decodes it). One they refuse (4K above
 /// the 40 Mbps soft ceiling, 8K, a profile other than Main) is transcoded and never reaches rav1g.
 pub fn prewarm_candidate(args: &PrewarmArgs) -> bool {
-    let rav1g = args.selected == "rav1g" && args.library_usable && args.software_video;
-    rav1g
+    takes_av1(&args.selected, args.library_usable, args.software_video)
         && args.version.as_ref().is_some_and(|version| {
             crate::formatting::decodes(
                 version,
                 &crate::evidence::software_av1_claims(args.rav1g_claim),
             )
         })
+}
+
+/// Whether an AV1 title played now would be rav1g's: it is the decoder, usable, on a measured console.
+fn takes_av1(selected: &str, library_usable: bool, software_video: bool) -> bool {
+    selected == "rav1g" && library_usable && software_video
+}
+
+#[derive(Deserialize)]
+pub struct HomePrewarmArgs {
+    /// As [`PrewarmArgs::selected`], [`PrewarmArgs::library_usable`] and [`PrewarmArgs::software_video`].
+    pub selected: String,
+    pub library_usable: bool,
+    pub software_video: bool,
+    /// The video codecs of the titles on Home, as the server names each title's best file for its card
+    /// ("AV1", "H.265"); `None` for a card without one.
+    pub codecs: Vec<Option<String>>,
+}
+
+/// Whether a resting Home starts rav1g's prewarm (owner, 2026-12-22), ahead of any Detail page: rav1g
+/// would play AV1 here, and at least one title on Home is AV1, so a library without AV1 pays nothing.
+/// Every pipeline state is prepared, since the title is not chosen yet. A title rav1g will not get after
+/// all (its bitrate and profile are not on the card) costs one build nobody needed, never a failure.
+pub fn prewarm_home(args: &HomePrewarmArgs) -> bool {
+    takes_av1(&args.selected, args.library_usable, args.software_video)
+        && args
+            .codecs
+            .iter()
+            .flatten()
+            .any(|codec| codec.trim().eq_ignore_ascii_case("av1"))
 }
 
 /// The delivered file's facts: the plan's source, joined to its catalog version (the file actually
@@ -907,6 +936,31 @@ mod tests {
         let mut no_tracks = detail_version("av1", 1080, Some(8_000), Some("Main"));
         no_tracks.video_tracks = None;
         assert!(!prewarm_candidate(&prewarm_args(no_tracks)));
+    }
+
+    #[test]
+    fn a_resting_home_prewarms_only_with_an_av1_title_that_rav1g_would_play() {
+        let home = |codecs: &[Option<&str>]| HomePrewarmArgs {
+            selected: "rav1g".into(),
+            library_usable: true,
+            software_video: true,
+            codecs: codecs.iter().map(|codec| codec.map(Into::into)).collect(),
+        };
+        assert!(prewarm_home(&home(&[Some("H.265"), None, Some("AV1")])));
+        assert!(prewarm_home(&home(&[Some(" av1 ")])));
+        // No AV1 on Home, or nothing known about its titles: nobody pays for programs they may never use.
+        for codecs in [&[][..], &[None], &[Some("H.264"), Some("VP9"), Some("")]] {
+            assert!(!prewarm_home(&home(codecs)), "{codecs:?}");
+        }
+        for change in [
+            |args: &mut HomePrewarmArgs| args.selected = "dav1d".into(),
+            |args: &mut HomePrewarmArgs| args.library_usable = false,
+            |args: &mut HomePrewarmArgs| args.software_video = false,
+        ] {
+            let mut args = home(&[Some("AV1")]);
+            change(&mut args);
+            assert!(!prewarm_home(&args));
+        }
     }
 
     #[test]

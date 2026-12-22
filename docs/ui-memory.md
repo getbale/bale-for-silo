@@ -84,8 +84,8 @@ the source header and one decode dimension to preserve aspect ratio (a failed lo
 text-title fallback). Card/photo/still/trailer bounds
 and MaskedArt's host-sized decodes were already present and remain.
 
-One separate bounded allocation is deliberate: an eligible AV1 Detail can request **process-wide
-rav1g prewarm**. It does not own the page, and this change preserves the owner's playback policy.
+One separate bounded allocation is deliberate: a resting Home with an AV1 title on it, or an eligible AV1 Detail,
+can request **process-wide rav1g prewarm**. It does not own the page, and this change preserves the owner's playback policy.
 Its historical estimate is about 77 MiB (`Rav1gPrewarm`), not a measurement of the current package.
 Use the new `rav1g-prewarm=requested|not-requested` diagnostic and native ledger to distinguish it
 from repeated-page growth; `requested` is not a completion or byte count.

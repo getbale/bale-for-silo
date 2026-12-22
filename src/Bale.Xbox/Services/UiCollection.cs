@@ -36,9 +36,13 @@ internal static class UiCollection
         _ = new FullCollectionWatch();
     }
 
+    /// <summary>When a button was last pressed (<see cref="Environment.TickCount64"/>); 0 before the first press.</summary>
+    internal static long LastInput { get; private set; }
+
     /// <summary>A button was pressed: the next collection waits until they stop.</summary>
     internal static void NoteInput()
     {
+        LastInput = Environment.TickCount64;
         Idle.Stop();
         Idle.Start();
     }

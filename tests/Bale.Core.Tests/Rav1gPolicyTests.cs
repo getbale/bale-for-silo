@@ -134,6 +134,18 @@ public sealed class Rav1gPolicyTests
     }
 
     [Fact]
+    public void ARestingHomePrewarmsOnlyWithAnAv1Title()
+    {
+        Assert.True(Rav1gPolicy.PrewarmHome("rav1g", libraryUsable: true, softwareVideo: true, ["H.265", null, "AV1"]));
+        Assert.False(Rav1gPolicy.PrewarmHome("rav1g", true, true, ["H.264", "H.265", null]));
+        Assert.False(Rav1gPolicy.PrewarmHome("rav1g", true, true, []));
+        // As the Detail page's: only where a playback would take rav1g.
+        Assert.False(Rav1gPolicy.PrewarmHome("dav1d", true, true, ["AV1"]));
+        Assert.False(Rav1gPolicy.PrewarmHome("rav1g", libraryUsable: false, true, ["AV1"]));
+        Assert.False(Rav1gPolicy.PrewarmHome("rav1g", true, softwareVideo: false, ["AV1"]));
+    }
+
+    [Fact]
     public void PrewarmPrepareBitsComeFromTheVersionAndTheDisplay()
     {
         static FileVersion Version(int? depth, string transfer, string primaries, int width, int height) => new()
