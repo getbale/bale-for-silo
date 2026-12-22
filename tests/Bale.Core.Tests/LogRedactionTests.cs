@@ -83,6 +83,6 @@ public sealed class LogRedactionTests
         // Artwork logs a URL the redaction recognises, never a bare host.
         var artwork = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Artwork.cs.txt"));
         Assert.DoesNotContain("uri.Host}", artwork);
-        Assert.Equal(2, artwork.Split("uri.GetLeftPart(UriPartial.Path)").Length - 1);
+        Assert.Single(artwork.Split("uri.GetLeftPart(UriPartial.Path)").Skip(1));
     }
 }
