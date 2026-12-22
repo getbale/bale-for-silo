@@ -9,13 +9,13 @@ namespace Bale.Core.Native;
 /// The pictures' downloads and their folder on disk (native/bale-core/src/pictures.rs): one download per picture however
 /// many ask for it, at most 16 per server, dropped connections retried, oldest files deleted above 512 MB.
 /// </summary>
-public static unsafe class BaleCorePictures
+public static class BaleCorePictures
 {
     /// <summary>Longer paths fail; the app's cache folder plus a 40-character file name is far below it.</summary>
     private const int PathCapacity = 1024;
 
     /// <summary>Once per process, before anything else. False when the folder can't be used.</summary>
-    public static bool Open(string folder)
+    public static unsafe bool Open(string folder)
     {
         BaleCoreNative.EnsureLoaded();
         var bytes = Encoding.UTF8.GetBytes(folder);
@@ -41,7 +41,7 @@ public static unsafe class BaleCorePictures
     }
 
     /// <summary>Returns a path or the HTTP status when the server refused the picture.</summary>
-    public static Task<PictureResult> FileResultAsync(Uri uri, string identity, out bool cached)
+    public static unsafe Task<PictureResult> FileResultAsync(Uri uri, string identity, out bool cached)
     {
         var urlBytes = Encoding.UTF8.GetBytes(NativeAddress.Of(uri));
         var identityBytes = Encoding.UTF8.GetBytes(identity);
@@ -68,7 +68,7 @@ public static unsafe class BaleCorePictures
     public static void Trim() => bale_core_pictures_trim();
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void Completed(nint context, byte* path, nuint length)
+    private static unsafe void Completed(nint context, byte* path, nuint length)
     {
         var handle = GCHandle.FromIntPtr(context);
         var completion = (TaskCompletionSource<PictureResult>)handle.Target!;
@@ -81,7 +81,7 @@ public static unsafe class BaleCorePictures
 
 #if DEBUG_SERVER
     // The native snapshot is bounded to 500 entries. A larger buffer is only needed if that format changes.
-    public static byte[]? Stats()
+    public static unsafe byte[]? Stats()
     {
         var bytes = new byte[64 * 1024];
         fixed (byte* output = bytes)
@@ -94,7 +94,7 @@ public static unsafe class BaleCorePictures
     public static void Clear() => bale_core_pictures_clear();
 
     [DllImport(Library, ExactSpelling = true)]
-    private static extern int bale_core_pictures_stats(byte* output, nuint capacity);
+    private static unsafe extern int bale_core_pictures_stats(byte* output, nuint capacity);
 
     [DllImport(Library, ExactSpelling = true)]
     private static extern void bale_core_pictures_clear();
@@ -103,10 +103,10 @@ public static unsafe class BaleCorePictures
     private const string Library = "bale_core";
 
     [DllImport(Library, ExactSpelling = true)]
-    private static extern int bale_core_pictures_open(byte* folder, nuint length);
+    private static unsafe extern int bale_core_pictures_open(byte* folder, nuint length);
 
     [DllImport(Library, ExactSpelling = true)]
-    private static extern int bale_core_pictures_get(byte* url, nuint urlLength, byte* identity, nuint identityLength,
+    private static unsafe extern int bale_core_pictures_get(byte* url, nuint urlLength, byte* identity, nuint identityLength,
         delegate* unmanaged[Cdecl]<nint, byte*, nuint, void> completed, nint context, byte* path, nuint pathCapacity, nuint* pathLength);
 
     [DllImport(Library, ExactSpelling = true)]
