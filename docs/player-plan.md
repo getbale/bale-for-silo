@@ -2099,10 +2099,10 @@ Bale runs silo-server's connection speed test (design: buffering-quality, "Conne
   send the highest current reading as a `probe` estimate. Replans never send an estimate, but repeat the
   start's `buffering_quality_v1` (`PlaybackProtocol.ReplanFeatures`), so the server keeps planning a track
   change or failure recovery under the connection's reading, as on the start.
-- **Debug:** `bale-debug.sh speed [check|test]`, `net [rcvbuf=…]`, and `bale-cli speed-test
-  [quick|accurate]`, which prints per-window rates.
+- **Debug:** `bale-debug.sh speed [check|test]` and `bale-cli speed-test [quick|accurate]`, which prints
+  per-window rates.
 
-Console measurement against the owner's remote server, one connection:
+Console measurement against the owner's remote server, one connection (2026-11-14):
 
 | HTTP stack | Accurate test |
 |---|---|
@@ -2111,8 +2111,8 @@ Console measurement against the owner's remote server, one connection:
 | `SocketsHttpHandler`, 4 MB receive buffer | 249 Mbps |
 | Desktop on the same path | 201–248 Mbps |
 
-On UWP, `HttpClientHandler` is a much slower stack for a single connection. Bale's main connection now
-uses `SocketsHttpHandler` (`NetworkTuning`) with the OS default buffer. The remote route ramps over
+On UWP, `HttpClientHandler` is a much slower stack for a single connection. Since 2026-12-22 the test runs in
+Rust (`speed_test.rs`, docs/rust-port.md), like all of Bale's requests. The remote route ramps over
 about 2.5 s (1 → 4 → 10 → 24 → 51 → 186 Mbps per 500 ms window), so a quick test can read low on a
 cold connection. It reports a lower bound when it reaches the target.
 
