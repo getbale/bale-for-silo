@@ -92,9 +92,15 @@ internal sealed class FfmpegVideoOutputGuard : IDisposable
     {
         lock (_gate)
         {
-            if (_handle == 0) return new Stats { GpuEngine = -1 };
-            DrainLog(_handle);
-            return bale_video_output_guard_stats(_handle);
+            return _handle == 0 ? new Stats { GpuEngine = -1 } : bale_video_output_guard_stats(_handle);
+        }
+    }
+
+    internal void FlushLog()
+    {
+        lock (_gate)
+        {
+            if (_handle != 0) DrainLog(_handle);
         }
     }
 
