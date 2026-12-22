@@ -184,6 +184,19 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    stalled read, and identical identity/credential headers. Deliberately breaking prefetch, the demand
    retry or the Content-Range check fails them.
 
+   Tried on 2026-12-22 on simulated lines and not kept (a film read at its own pace, 25 to 45 s per run):
+
+   - More look-ahead (up to 16 blocks, five rules for when to grow it), a second fetch for a slow block, closing slow
+     connections. With 0.1 % packet loss a 15 Mbit/s film no longer stopped (0.3 to 6 s before), nor did a film
+     whose round trip rose from 20 to 200 ms, but on a tight line (60 Mbit/s film, 100 Mbit/s, 130 ms) all of them
+     stopped for longer (up to 16 s) than the reader as it is (0 to 6 s).
+   - The opening request's answer as the first block, on its own: the first picture came 200 to 500 ms earlier, but
+     skips on a near line took 0.5 to 0.6 s instead of 0.33 s.
+
+   The cause of both is one request per block: every connection idles for a round trip per block, and the three
+   share a tight line evenly only by chance. One long request per read position had no stops on the tight line, but
+   stopped for longer than this reader with packet loss.
+
    Not yet matched (step 6): the C# client also sends Kiota's User-Agent, offers compressed encodings,
    and gets Kiota's automatic retries on 429/503 with Retry-After. (The 401 refresh is step 4, below.)
    Not used by playback yet.
