@@ -396,11 +396,11 @@ public sealed partial class PlayerPage
                 if (engineSource) config.FFmpegOptions["bale_fast_seek_without_session"] = "1";
                 // Open a direct play on its planned audio: a switch right after open hits a wrapper re-seek loop (12-08).
                 // A debug play-url has no catalog (OpenOrdinal is null) and keeps FFmpeg's best stream.
+                var audioFile = attempt.Plan?.Source?.MediaFileId ?? attempt.Plan?.EffectiveMediaFileId;
+                var catalogAudio = attempt.Request.Detail.Versions.FirstOrDefault(version => version.FileId == audioFile)?.AudioTracks;
                 {
-                    var audioFile = attempt.Plan?.Source?.MediaFileId ?? attempt.Plan?.EffectiveMediaFileId;
                     var planAudio = attempt.Plan?.SelectedTracks?.Audio?.Index;
-                    if (PlaybackOriginalAudioSelection.OpenOrdinal(attempt.Plan?.Delivery, planAudio, attempt.Request.Detail.Versions
-                            .FirstOrDefault(version => version.FileId == audioFile)?.AudioTracks?.Count) is { } audioOrdinal)
+                    if (PlaybackOriginalAudioSelection.OpenOrdinal(attempt.Plan?.Delivery, planAudio, catalogAudio?.Count) is { } audioOrdinal)
                     {
                         config.FFmpegOptions[PlaybackOriginalAudioSelection.OpenOrdinalKey] = audioOrdinal.ToString(CultureInfo.InvariantCulture);
                         Log.Info($"player: open with audio ordinal={audioOrdinal} (catalog ordinal; the wrapper logs its stream)");
@@ -413,7 +413,7 @@ public sealed partial class PlayerPage
                 // dolbysys=off decodes it in FFmpeg (below).
                 media.SystemDolby = true;
                 media.AudioSwitchInPlace = attempt.Plan?.Delivery == "original_http";
-                var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;
+                var dolbyUniformType = PlaybackDolbyUniformType.For(catalogAudio?.Select(track => (track.Codec, (long?)track.Channels)));
                 var pcmUniformType = true;
                 var trueHdDecoder = true;
                 var flacDecoder = true;
@@ -496,7 +496,8 @@ public sealed partial class PlayerPage
                 if (media.AudioSwitchInPlace)
                 {
                     config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
-                    // Every Dolby track declares one type and every decoded track one PCM type, so picks stay feed switches.
+                    // Dolby tracks share one type (E-AC-3, or AC-3 when all are the same AC-3) and every decoded track one PCM type,
+                    // so picks stay feed switches.
                     if (dolbyUniformType > 0)
                         config.FFmpegOptions[FfmpegAudioSwitch.DolbyUniformTypeKey] = dolbyUniformType.ToString(CultureInfo.InvariantCulture);
                     if (pcmUniformType) config.FFmpegOptions[FfmpegAudioSwitch.PcmUniformTypeKey] = "1";

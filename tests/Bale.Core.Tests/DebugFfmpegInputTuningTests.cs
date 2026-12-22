@@ -1147,12 +1147,11 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void DolbyTypeIsReleaseTwoWithTheFeedAndParsesOverrides()
+    public void DolbyTypeFollowsTheCatalogWithTheFeedAndParsesOverrides()
     {
-        // Wrapper bale.103: release sets bale_dolby_uniform_type=2 on direct plays of the original (owner, 2026-12-09).
+        // Wrapper bale.103: release sets PlaybackDolbyUniformType on direct plays of the original.
         try
         {
-            Assert.Contains("internal const int ReleaseDolbyUniformType = 2;", Read("FfmpegAudioSwitch.cs.txt"));
             foreach (var (value, level, text) in new[] { ("1", 1, "1"), ("2", 2, "2"), ("off", 0, "off") })
             {
                 Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = value }, out var set));
@@ -1173,7 +1172,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             var feed = player.IndexOf("if (media.AudioSwitchInPlace)\n", StringComparison.Ordinal);
             var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.DolbyUniformTypeKey]", StringComparison.Ordinal);
             Assert.True(feed > 0 && key > feed && key > player.IndexOf("if (dolbyUniformType > 0)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;", StringComparison.Ordinal)
+            Assert.True(player.IndexOf("var dolbyUniformType = PlaybackDolbyUniformType.For(", StringComparison.Ordinal)
                 < player.IndexOf("#if DEBUG_SERVER", player.IndexOf("var dolbyUniformType", StringComparison.Ordinal), StringComparison.Ordinal));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = "default" }, out _); }

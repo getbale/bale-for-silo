@@ -28,7 +28,7 @@ Verified on the console with E-AC-3, AC-3, DTS 5.1, DTS 7.1, TrueHD and FLAC tra
 
 ### Release defaults since 2026-12-09 (owner, after a listening check)
 
-On direct plays of the original the open also sets `bale_dolby_uniform_type=2` (every Dolby track declared as E-AC-3
+On direct plays of the original the open also sets `bale_dolby_uniform_type=2` (except as below; every Dolby track declared as E-AC-3
 at the file's largest Dolby channel count) and `bale_pcm_uniform_type=1` (decoded audio as float 48 kHz 7.1), so
 Dolby <-> Dolby and decoded <-> decoded picks are feed switches; only Dolby <-> decoded still does the MF switch. Every
 FFmpeg open sets `bale_truehd_decoder=1` (TrueHD decoded by bale_gpu's bale_truehd, wrapper bale.108). Constants in
@@ -41,6 +41,19 @@ TrueHD shadow buffer was empty, `buffered packets=0`). Wrapper bale.109 (Bale f5
 has a packet past the old track's last sample (log `reads=`; FLAC -> TrueHD logged `reads=205`/`512`, 13-14 ms):
 the owner then heard no pause; the new track starts about 1 s after the pick, which is the old track's audio already
 queued in Media Foundation playing out (expected, accepted).
+
+### Files with only one AC-3 format keep AC-3 (2026-12-21)
+
+Media Foundation reports canplay about 1,077 ms after the open for any track declared E-AC-3 and 65 ms for AC-3,
+AAC or decoded audio: for E-AC-3 its audio renderer first tries a spatial-object format, even when the console has no
+spatial format active. `PlaybackDolbyUniformType` therefore leaves the key unset when the catalog lists no E-AC-3
+track and all AC-3 tracks have the same channel count; those switches feed without it. Files with an E-AC-3 track still
+wait.
+
+Tried and dropped: an optional pass-through audio effect that refuses the spatial-object type (InsertAudioEffect). It
+cut the wait to 65 ms for E-AC-3 too, but any inserted effect, the debug tap included, made network films stall
+0.1-1.2 s in the first seconds (main: 0-27 ms). A larger prefetch, a MediaStreamSource BufferTime and splitting the
+decoder's 192 ms blocks did not help.
 
 ### Picks into Dolby reopen at the position (2026-12-10)
 
