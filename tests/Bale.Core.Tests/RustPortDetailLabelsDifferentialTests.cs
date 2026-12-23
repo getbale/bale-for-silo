@@ -228,16 +228,21 @@ public class RustPortDetailLabelsDifferentialTests
     public void EveryLanguageAndTitlePairMatches()
     {
         foreach (var language in Languages)
+        {
             foreach (var title in SubtitleTitles)
             {
                 var version = new FileVersion
                 {
                     SubtitleTracks = [new() { Language = language, Title = title, Codec = "subrip", Forced = title?.Length % 2 == 0 }],
-                    AudioTracks = [new() { Language = language, Title = title }],
                 };
                 Assert.Equal(Original.PlaybackFormatting.SubtitleValueLabel(version), PlaybackFormatting.SubtitleValueLabel(version));
+            }
+            foreach (var title in AudioTitles)
+            {
+                var version = new FileVersion { AudioTracks = [new() { Language = language, Title = title }] };
                 Assert.Equal(Original.PlaybackFormatting.AudioValueLabel(version), PlaybackFormatting.AudioValueLabel(version));
             }
+        }
     }
 
     private static string Show(IEnumerable<PlaybackSelectorOption> options) => string.Join('\n', options);
