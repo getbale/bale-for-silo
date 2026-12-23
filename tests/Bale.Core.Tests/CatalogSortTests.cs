@@ -15,12 +15,6 @@ public class CatalogSortTests
     private static readonly IReadOnlySet<string> AllRatings = new HashSet<string> { "imdb", "tmdb", "rt_critic", "rt_audience" };
     private static readonly IReadOnlySet<string> NoRt = new HashSet<string> { "imdb", "tmdb" };
 
-    private static SiloClient Create(HttpMessageHandler stub)
-    {
-        ServerAddress.TryParse("silo.example.com", out var server);
-        return new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
-    }
-
     private static IEnumerable<string> Labels(IEnumerable<LibrarySortOption> options) => options.Select(option => option.Label);
 
     [Fact]
@@ -195,13 +189,13 @@ public class CatalogSortTests
     [Fact]
     public async Task SourceSortOptionsReadTheProbedRatingSources()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"allowed":true,"state":"available","revision":"1","sources":[{"source":"imdb","name":"IMDb"},{"source":"rt_critic","name":"RT"}]}""");
-        using var client = Create(stub);
+        using var silo = new TestSilo(
+            """{"allowed":true,"state":"available","revision":"1","sources":[{"source":"imdb","name":"IMDb"},{"source":"rt_critic","name":"RT"}]}""");
+        var client = silo.Client;
         var source = new LibraryCatalogSource("Shows", new("7", "series", new()), client.LibraryBrowse);
         Assert.DoesNotContain("rating_rt_critic", source.SortOptions.Select(option => option.Field));
         var shown = await client.LibraryBrowse.RatingSources.RefreshAsync();
-        Assert.Equal("/api/v2/capabilities/ratings", stub.Requests[0].RequestUri!.AbsolutePath);
+        Assert.Equal("/api/v2/capabilities/ratings", silo.Requests[0].Target);
         Assert.Equal(["imdb", "rt_critic"], shown.Order(StringComparer.Ordinal));
         var fields = source.SortOptions.Select(option => option.Field).ToList();
         Assert.Contains("rating_rt_critic", fields);
@@ -217,51 +211,42 @@ public class CatalogSortTests
     [InlineData("unsupported")]
     public async Task UnavailableCapabilityShowsNoRatingSources(string state)
     {
-        var stub = new StubHandler().Enqueue($$"""{"allowed":true,"state":"{{state}}","revision":"1","sources":[{"source":"rt_critic"}]}""");
-        using var client = Create(stub);
-        Assert.Empty(await client.LibraryBrowse.RatingSources.RefreshAsync());
+        using var silo = new TestSilo($$"""{"allowed":true,"state":"{{state}}","revision":"1","sources":[{"source":"rt_critic"}]}""");
+        Assert.Empty(await silo.Client.LibraryBrowse.RatingSources.RefreshAsync());
     }
 
     [Fact]
     public async Task FailedProbeKeepsThePreviousAnswerAndProfileSwitchClearsIt()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"allowed":true,"state":"available","revision":"1","sources":[{"source":"rt_audience"}]}""")
-            .Enqueue(HttpStatusCode.ServiceUnavailable, """{"title":"Unavailable"}""");
-        using var client = Create(stub);
-        var ratings = client.LibraryBrowse.RatingSources;
+        using var silo = new TestSilo("""{"allowed":true,"state":"available","revision":"1","sources":[{"source":"rt_audience"}]}""")
+            .Enqueue("""{"title":"Broken"}""", HttpStatusCode.InternalServerError);
+        var ratings = silo.Client.LibraryBrowse.RatingSources;
         await ratings.RefreshAsync();
         await Assert.ThrowsAnyAsync<Exception>(() => ratings.RefreshAsync());
         Assert.Contains("rt_audience", ratings.Shown);
-        client.UseProfile("2");
+        silo.Client.UseProfile("2");
         Assert.Empty(ratings.Shown);
     }
 
     [Fact]
     public async Task AnswerArrivingAfterAResetIsDropped()
     {
-        var gate = new GateHandler();
-        using var client = Create(gate);
+        var (asked, answer) = (new TaskCompletionSource(), new TaskCompletionSource());
+        using var server = new LoopbackApiServer(_ => (200, """{"allowed":true,"state":"available","revision":"1","sources":[{"source":"rt_critic"}]}"""))
+        {
+            Wait = _ =>
+            {
+                asked.SetResult();
+                return answer.Task;
+            },
+        };
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
         var ratings = client.LibraryBrowse.RatingSources;
         var probe = ratings.RefreshAsync();
-        await gate.Started.Task;
+        await asked.Task;
         ratings.Reset();
-        gate.Release("""{"allowed":true,"state":"available","revision":"1","sources":[{"source":"rt_critic"}]}""");
+        answer.SetResult();
         await probe;
         Assert.Empty(ratings.Shown);
-    }
-
-    private sealed class GateHandler : HttpMessageHandler
-    {
-        private readonly TaskCompletionSource<string> _body = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public void Release(string json) => _body.SetResult(json);
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Started.TrySetResult();
-            var json = await _body.Task.ConfigureAwait(false);
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
-        }
     }
 }

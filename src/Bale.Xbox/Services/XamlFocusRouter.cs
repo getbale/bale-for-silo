@@ -1,6 +1,3 @@
-#if DEBUG_SERVER
-using System.Text;
-#endif
 using Bale.Core.Browse;
 using Bale.Xbox.Controls;
 using Windows.System;
@@ -15,21 +12,6 @@ namespace Bale.Xbox.Services;
 internal static class XamlFocusRouter
 {
     private static int _inputGeneration;
-
-#if DEBUG_SERVER
-    internal static string DescribeMemory(string page, FocusMemory memory, string? focusedZone = null)
-    {
-        var output = new StringBuilder();
-        var zoneId = focusedZone ?? memory.FocusedZone;
-        output.AppendLine($"{page} focused-zone={(zoneId is not null ? DebugNavigationHistory.Identity(zoneId) : "-")} input={(memory.HasInput ? "yes" : "no")}");
-        foreach (var (zone, item) in memory.Zones)
-        {
-            var itemId = item.ItemId == BrowseFocus.ExploreAllKey ? "<explore-all>" : DebugNavigationHistory.Identity(item.ItemId);
-            output.AppendLine($"  zone={DebugNavigationHistory.Identity(zone)} item={itemId} index={item.IndexHint} slot={item.SlotHint}");
-        }
-        return output.ToString();
-    }
-#endif
 
     internal static bool Applies(Frame frame) =>
         frame.Content is RustGridPage

@@ -491,8 +491,10 @@ rail control on it in Home rows.
   live in Rust now ("Page data" below), and `catalog/landing.rs` calls `resolve_return` itself.
 - **Removed 2026-12-23**: the focus store's rules for rows of cards (`FocusMemory.Remember`, `ObserveRows`, `ResolveZone`,
   `ResolveItem`, `ItemCount`, the progress key and `RowsArg`; `bale_core_rail_item_count` and
-  `bale_core_rail_memory_remember`/`observe_rows`/`resolve_zone`/`resolve_item`). Only Calendar still keeps a store, and
-  its rail hands over plain ids. `BrowseFocus.CardKey` is `Row::card_key` in `catalog/rows.rs`.
+  `bale_core_rail_memory_remember`/`observe_rows`/`resolve_zone`/`resolve_item`). `BrowseFocus.CardKey` is
+  `Row::card_key` in `catalog/rows.rs`. The rest of the store went the same day (`FocusMemory`, `CalendarFocus`, the other
+  `bale_core_rail_memory_*` exports, `offset_for_slot` and `bale-debug.sh focus-memory`): Calendar was its last user, and
+  its month finds the card to return to by itself ("Page data", `calendar_calls/month.rs`).
 
 #### Rail model (phase 2) (2026-12-03)
 
@@ -831,7 +833,7 @@ keeps the C# card until its own step.
 | 2 | API calls in Rust; Home, For You and a library's Recommended load through them; `RustLandingPage` shows a native page; the C# landing feed is deleted | done: the request layer (`api.rs`) and the three reads (`landing_calls.rs`, reached through `LandingFeed`) give the page its `LandingRows`, whose questions and edits also serve the card menu, the Home rows editor, the rav1g prewarm and the CLI; see below |
 | 3 | Grids (Explore all, Browse, History, Watchlist, Favorites, Collections), Search and Person | done: the reads (`grid_calls.rs`, reached through `GridFeed`) give the grid pages, Search and Person their `GridCards`, a list keeps its cards, pages and card-menu edits in `catalog/grid_list.rs`, and the C# loaders are deleted; see below |
 | 4 | Detail | under way; a title and what its answer means, its seasons and episodes, the viewer's flags and track choices go through Rust (`title_calls.rs`, reached through `DetailFeed`); the rows of similar titles and of collections are done and compared with today's C#, and so is the page itself: one object (`title_page.rs`) takes what happens and answers with what to read, write and draw, which `TitlePage` in C# carries out. The app does not use these yet |
-| 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | under way; the playback and subtitle settings, the profile's Home rows and what Add row offers are read and changed through Rust (`settings_calls.rs`, reached through `PlaybackSettingsFeed`, `SubtitleSettingsFeed` and `HomeSectionsFeed`) |
+| 5 | Calendar, Requests, Settings, profiles and sign-in; then the generated client goes | under way; the playback and subtitle settings, the profile's Home rows and what Add row offers are read and changed through Rust (`settings_calls.rs`, reached through `PlaybackSettingsFeed`, `SubtitleSettingsFeed` and `HomeSectionsFeed`); the Calendar's months with the art of their cards (`calendar_calls.rs`, reached through `CalendarFeed`), the rating sources and the ticket of Home's events come from Rust too |
 
 **Step 2, what stayed and what changed.** C# keeps the page's states, the card menu, the hero's details and
 `BrowseFeed.ToCard`, which makes Detail's poster cards until step 4. The C# loaders, rows, wide-card art, dismissals and

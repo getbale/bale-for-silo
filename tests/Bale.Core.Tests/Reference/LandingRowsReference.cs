@@ -4,7 +4,7 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Settings;
-using static Bale.Core.Browse.CalendarArtwork;
+using static Bale.Core.Tests.Reference.CalendarArtwork;
 
 namespace Bale.Core.Tests.Reference;
 

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Bale.Core.Browse;
+using Bale.Core.Detail;
+using Bale.Core.Native;
 
 namespace Bale.Core.Tests.Reference;
 
@@ -45,6 +47,23 @@ internal static partial class ReferenceCalendarLocale
         if (item.Badges.Contains("PHYSICAL")) return copy.Physical;
         return copy.Movie ?? Locales["en"].Movie!;
     }
+
+    /// <summary>The line under a release's title: an episode's code or a premiering season, with the time it airs; a movie's release kind.</summary>
+    public static string Caption(CalendarItem item, CultureInfo culture)
+    {
+        if (item.Type == "movie") return Movie(item, culture);
+        var release = item switch
+        {
+            { IsEpisode: true, EpisodeNumber: { } episode } => EpisodeCode.Format(item.SeasonNumber, episode),
+            { IsSeasonPremiere: true, SeasonNumber: { } season } => Season(season, culture),
+            _ => null,
+        };
+        return string.Join(" · ", new[] { release, item.AirTime }.Where(text => !string.IsNullOrEmpty(text)));
+    }
+
+    /// <summary>This label is younger than the table here.</summary>
+    private static string Season(long number, CultureInfo culture) => BaleCoreCalendarLocale.Label(CalendarLabel.Season, culture)
+        .Replace("{season}", number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     public static string Empty(CultureInfo culture) => Get(culture).Empty;
     public static string Day(DateOnly date, CultureInfo culture) => Format(date, Get(culture).Day, culture);

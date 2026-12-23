@@ -5,8 +5,8 @@ using Reference = Bale.Core.Tests.Reference;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// The rail model slice of the Rust port (docs/rust-port.md, "Rail model (phase 1)"): the Rust-backed slot layout,
-/// artwork windows and the focus-memory store against their C# originals in Reference/, fed the same random inputs.
+/// The rail model slice of the Rust port (docs/rust-port.md, "Rail model (phase 1)"): the Rust-backed slot layout and
+/// artwork windows against their C# originals in Reference/, fed the same random inputs.
 /// </summary>
 public class RustPortRailDifferentialTests
 {
@@ -79,61 +79,6 @@ public class RustPortRailDifferentialTests
             Assert.Equal(Reference.RailSlotLayout.RoundToHalf(value), RailSlotLayout.RoundToHalf(value));
         }
     }
-
-    [Fact]
-    public void FocusMemoryMatches()
-    {
-        var random = new Random(35);
-        for (var run = 0; run < Runs; run++)
-        {
-            var layout = Pick(random, [RailSlotLayout.HomePoster, RailSlotLayout.HomeLandscape, RailSlotLayout.Calendar,
-                RailSlotLayout.FromTokens(LayoutTokens.Xbox, LayoutTokens.Xbox.Poster)]);
-            var referenceLayout = Map(layout);
-            var expected = new Reference.FocusMemory();
-            var actual = new FocusMemory();
-            for (var step = 0; step < 60; step++)
-            {
-                var rails = RandomRails(random);
-                switch (random.Next(4))
-                {
-                    case 0:
-                        expected.NoteInput();
-                        actual.NoteInput();
-                        break;
-                    case 1:
-                        var rail = random.Next(rails.Count);
-                        if (rails[rail].Cards.Count == 0) break;
-                        var item = random.Next(rails[rail].Cards.Count);
-                        var slot = random.Next(-2, 12);
-                        expected.Remember(rails, rail, item, slot, referenceLayout);
-                        actual.RememberRail(rails[rail].Id, rails[rail].Cards[item].ContentId, item, slot, layout, focused: true);
-                        break;
-                    default:
-                        foreach (var row in rails)
-                        {
-                            var e = expected.ResolveItem(row, referenceLayout);
-                            // A rail without cards, or that nothing is remembered of, has no place.
-                            FocusMemoryPosition? place = expected.Zones.ContainsKey(row.Id) && row.Cards.Count > 0
-                                ? new(e.Index, e.Slot, e.Offset) : null;
-                            Assert.Equal(place, actual.ResolveRail(row.Id, row.Cards.Select(card => card.ContentId).ToArray(), layout));
-                        }
-                        break;
-                }
-                Assert.Equal(expected.FocusedZone, actual.FocusedZone);
-                Assert.Equal(expected.HasInput, actual.HasInput);
-                Assert.Equal(
-                    expected.Zones.OrderBy(z => z.Key, StringComparer.Ordinal).Select(z => (z.Key, z.Value.ItemId, z.Value.IndexHint, z.Value.SlotHint)),
-                    actual.Zones.OrderBy(z => z.Key, StringComparer.Ordinal).Select(z => (z.Key, z.Value.ItemId, z.Value.IndexHint, z.Value.SlotHint)));
-            }
-        }
-    }
-
-    /// <summary>The same rails, each with other cards every time; no card is in a rail twice.</summary>
-    private static List<Reference.MediaRow> RandomRails(Random random) => new[] { "recent", "cw", "next_up_1", "\0x", "" }.Select(id =>
-        new Reference.MediaRow(id, "Row", "genre", false, Reference.CardShape.Poster, Enumerable.Range(0, random.Next(0, 24))
-            .Select(_ => $"m{random.Next(0, 40)}").Distinct()
-            .Select(card => new MediaCard(card, "movie", card, null, null, null, null, null, null, null, null, null, null, [], null, null, null))
-            .ToList())).ToList();
 
     private static IEnumerable<RailSlotLayout> Layouts(Random random)
     {

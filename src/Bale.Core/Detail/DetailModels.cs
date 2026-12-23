@@ -256,21 +256,22 @@ public sealed record EpisodeCard(
         !string.IsNullOrEmpty(contentId) && (ContentId == contentId
             || SpannedEpisodes.Any(spanned => spanned.ContentId == contentId));
 
-    public CalendarArtwork.CardArt? RailArtwork(ItemDetail? series, bool showTitleArt, EpisodeImagePreference preference)
+    public CardArt? RailArtwork(ItemDetail? series, bool showTitleArt, EpisodeImagePreference preference)
     {
-        bool started = CalendarArtwork.Started(Played, IsInProgress, PositionSeconds ?? Progress) == true;
+        // Android EpisodeSpoilers.isUnwatched treats positive position or an explicit in-progress flag as started.
+        bool started = Played || IsInProgress || (PositionSeconds ?? Progress) > 0;
         if (StillUrl is { } still && (preference != EpisodeImagePreference.HideUnwatched || started))
-            return new(still, CalendarArtwork.ArtKind.Still);
+            return new(still, ArtKind.Still);
 
         if (showTitleArt)
         {
             return series?.LogoUrl is { } logo
-                ? new(logo, CalendarArtwork.ArtKind.Logo, series.SeriesPosterUrl, series.EpisodeRailBackdropUrl)
+                ? new(logo, ArtKind.Logo, series.SeriesPosterUrl, series.EpisodeRailBackdropUrl)
                 : null;
         }
         // Title art off (owner 12-12): step 2 without the logo, the wide art blurred and dimmed; none, the empty card.
         return series?.EpisodeRailBackdropUrl is { } wide
-            ? new(wide, CalendarArtwork.ArtKind.BlurredWide, null, wide)
+            ? new(wide, ArtKind.BlurredWide, null, wide)
             : null;
     }
 

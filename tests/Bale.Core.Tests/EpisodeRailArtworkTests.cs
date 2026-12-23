@@ -24,7 +24,7 @@ public class EpisodeRailArtworkTests
     {
         var art = Episode.RailArtwork(Series, false, EpisodeImagePreference.Show);
 
-        Assert.Equal(new CalendarArtwork.CardArt(Still, CalendarArtwork.ArtKind.Still), art);
+        Assert.Equal(new CardArt(Still, ArtKind.Still), art);
     }
 
     [Fact]
@@ -32,8 +32,8 @@ public class EpisodeRailArtworkTests
     {
         var art = Episode.RailArtwork(Series, true, EpisodeImagePreference.HideUnwatched);
 
-        Assert.Equal(new CalendarArtwork.CardArt(Logo, CalendarArtwork.ArtKind.Logo, Poster, Wide), art);
-        Assert.Equal(new CalendarArtwork.CardArt(Wide, CalendarArtwork.ArtKind.BlurredWide, null, Wide),
+        Assert.Equal(new CardArt(Logo, ArtKind.Logo, Poster, Wide), art);
+        Assert.Equal(new CardArt(Wide, ArtKind.BlurredWide, null, Wide),
             Episode.RailArtwork(Series, false, EpisodeImagePreference.HideUnwatched));
         Assert.Null(Episode.RailArtwork(Series with { EpisodeRailBackdropUrl = null }, false,
             EpisodeImagePreference.HideUnwatched));
@@ -44,7 +44,7 @@ public class EpisodeRailArtworkTests
     {
         var art = (Episode with { PositionSeconds = 1 }).RailArtwork(Series, true, EpisodeImagePreference.HideUnwatched);
 
-        Assert.Equal(new CalendarArtwork.CardArt(Still, CalendarArtwork.ArtKind.Still), art);
+        Assert.Equal(new CardArt(Still, ArtKind.Still), art);
     }
 
     [Fact]
@@ -53,9 +53,9 @@ public class EpisodeRailArtworkTests
         var episode = Episode with { StillUrl = null };
         var series = Series with { EpisodeRailBackdropUrl = null };
 
-        Assert.Equal(new CalendarArtwork.CardArt(Logo, CalendarArtwork.ArtKind.Logo, Poster),
+        Assert.Equal(new CardArt(Logo, ArtKind.Logo, Poster),
             episode.RailArtwork(series, true, EpisodeImagePreference.Show));
-        Assert.Equal(new CalendarArtwork.CardArt(Logo, CalendarArtwork.ArtKind.Logo),
+        Assert.Equal(new CardArt(Logo, ArtKind.Logo),
             episode.RailArtwork(series with { SeriesPosterUrl = null }, true, EpisodeImagePreference.Show));
         Assert.Null(episode.RailArtwork(series with { LogoUrl = null }, true, EpisodeImagePreference.Show));
         Assert.Null(episode.RailArtwork(series, false, EpisodeImagePreference.Show));

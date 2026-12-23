@@ -12,7 +12,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// Home follows watch state from other devices (silo-apple 0414ff74, silo-roku c1841ae, silo-server 165ab2b and f31842a).
-/// The decisions are Rust unit tests (home_events.rs); these pin the handle's wire, the ticket mint and the socket the
+/// The decisions are Rust unit tests (home_events.rs); these pin the handle's wire, the ticket and the socket the
 /// transport opens, and the driver end to end against a loopback events socket.
 /// </summary>
 public class HomeEventsTests
@@ -30,9 +30,9 @@ public class HomeEventsTests
     private static string Changed(string profile) =>
         $$$"""{"type":"event","channel":"user_state","event":"user_state.changed","event_id":"01J","timestamp":"2026-11-19T23:42:54Z","data":{"profile_id":"{{{profile}}}","content_id":"episode-1","series_id":"series-1","change":"progress","playback_stopped":true}}""";
 
-    private static SiloClient Client(Uri server, HttpMessageHandler transport)
+    private static SiloClient Client(Uri server)
     {
-        var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), transport);
+        var client = new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
         client.RestoreSession("refresh-token", "access-token", DateTimeOffset.UtcNow.AddHours(1), Profile, "pin-proof");
         return client;
     }
@@ -104,32 +104,17 @@ public class HomeEventsTests
     }
 
     [Fact]
-    public void RetryAfterIsReadInSecondsOrAsADate()
-    {
-        var now = new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
-        Dictionary<string, IEnumerable<string>> Header(string name, string value) => new() { [name] = [value] };
-        Assert.Equal(5_000, SiloHomeEventsTransport.RetryAfterMs(Header("Retry-After", "5"), now));
-        Assert.Equal(30_000, SiloHomeEventsTransport.RetryAfterMs(Header("retry-after", " 30 "), now));
-        Assert.Equal(90_000, SiloHomeEventsTransport.RetryAfterMs(Header("Retry-After", "Wed, 25 Nov 2026 12:01:30 GMT"), now));
-        Assert.Equal(0, SiloHomeEventsTransport.RetryAfterMs(Header("Retry-After", "Wed, 25 Nov 2026 11:00:00 GMT"), now));
-        Assert.Null(SiloHomeEventsTransport.RetryAfterMs(Header("Retry-After", "soon"), now));
-        Assert.Null(SiloHomeEventsTransport.RetryAfterMs(Header("Retry-After", "-5"), now));
-        Assert.Null(SiloHomeEventsTransport.RetryAfterMs(new Dictionary<string, IEnumerable<string>>(), now));
-        Assert.Null(SiloHomeEventsTransport.RetryAfterMs(null, now));
-    }
-
-    [Fact]
     public async Task TheTicketIsMintedAsTheProfileWithItsProof()
     {
-        var mints = new MintHandler();
-        using var client = Client(new Uri("https://silo.example.com"), mints);
+        using var server = new LoopbackApiServer(_ => (200, Ticket(1)));
+        using var client = Client(server.Uri);
         var answer = await new SiloHomeEventsTransport(client, Profile).MintAsync(CancellationToken.None);
         Assert.Equal("ticket-1", answer.Ticket!.Ticket);
         Assert.Equal(30, answer.Ticket.ExpiresIn);
         Assert.Equal(300, answer.Ticket.MaxConnectionSeconds);
         Assert.Equal("silo.events.v2", answer.Ticket.Protocol);
-        var request = Assert.Single(mints.Requests);
-        Assert.Equal("POST https://silo.example.com/api/v2/events/ws-ticket", request.Line);
+        var request = Assert.Single(server.Requests);
+        Assert.Equal(("POST", "/api/v2/events/ws-ticket"), (request.Method, request.Target));
         Assert.Equal("Bearer access-token", request.Headers["Authorization"]);
         Assert.Equal(Profile, request.Headers["X-Profile-Id"]);
         Assert.Equal("pin-proof", request.Headers["X-Profile-Token"]);
@@ -138,21 +123,25 @@ public class HomeEventsTests
     [Fact]
     public async Task AMintTheServerCouldNotCheckIsReportedOnceWithItsRetryAfter()
     {
-        // f31842a: "a ticket mint whose check fails answers 503 dependency_unavailable with Retry-After". Kiota's own retry
-        // handler would repeat it three times; the subscription backs off by itself.
-        var mints = new MintHandler { Answer = _ => Problem(HttpStatusCode.ServiceUnavailable, "5") };
-        using var client = Client(new Uri("https://silo.example.com"), mints);
+        // f31842a: "a ticket mint whose check fails answers 503 dependency_unavailable with Retry-After". Every other read
+        // would be repeated three times; the subscription backs off by itself.
+        var status = 503;
+        using var server = new LoopbackApiServer(_ => (status, """{"type":"https://silo.example/problems/x","title":"x"}"""))
+        {
+            Headers = _ => status == 503 ? ["Retry-After: 5"] : [],
+        };
+        using var client = Client(server.Uri);
         var answer = await new SiloHomeEventsTransport(client, Profile).MintAsync(CancellationToken.None);
         Assert.Null(answer.Ticket);
         Assert.Equal(503, answer.Status);
         Assert.Equal(5_000, answer.RetryAfterMs);
-        Assert.Single(mints.Requests);
+        Assert.Single(server.Requests);
 
-        mints.Answer = _ => Problem(HttpStatusCode.Forbidden, null);
+        status = 403;
         answer = await new SiloHomeEventsTransport(client, Profile).MintAsync(CancellationToken.None);
         Assert.Equal((403, (long?)null), (answer.Status!.Value, answer.RetryAfterMs));
 
-        mints.Answer = _ => throw new HttpRequestException("private network details");
+        server.Dispose();
         answer = await new SiloHomeEventsTransport(client, Profile).MintAsync(CancellationToken.None);
         Assert.Equal(new HomeEventsMint(null), answer);
     }
@@ -160,19 +149,18 @@ public class HomeEventsTests
     [Fact]
     public async Task NoTicketIsMintedForAProfileThatNoLongerActs()
     {
-        var mints = new MintHandler();
-        using var client = Client(new Uri("https://silo.example.com"), mints);
+        using var server = new LoopbackApiServer(_ => (200, Ticket(1)));
+        using var client = Client(server.Uri);
         client.UseProfile("profile-2");
         Assert.Equal(new HomeEventsMint(null), await new SiloHomeEventsTransport(client, Profile).MintAsync(CancellationToken.None));
-        Assert.Empty(mints.Requests);
+        Assert.Empty(server.Requests);
     }
 
     [Fact]
     public async Task HomeFollowsTheSocketAndTheCloseCodesSayWhetherItReconnects()
     {
         await using var events = new LoopbackEvents();
-        var mints = new MintHandler();
-        using var client = Client(events.Server, mints);
+        using var client = Client(events.Server);
         using var refreshes = new SemaphoreSlim(0);
         var notes = new ConcurrentQueue<string>();
         using var watch = new HomeWatchState(new SiloHomeEventsTransport(client, Profile), Profile, () => refreshes.Release(),
@@ -209,7 +197,7 @@ public class HomeEventsTests
         Assert.True(await refreshes.WaitAsync(Wait));
         Assert.False(await refreshes.WaitAsync(500));
         Assert.False(events.TryNext());
-        Assert.Equal(2, mints.Requests.Count);
+        Assert.Equal(2, events.Mints);
         Assert.Contains("closed (4003 lifetime_ended)", notes);
         Assert.Contains("stopped: credential invalid", notes);
         Assert.DoesNotContain(notes, note => note.Contains("ticket-", StringComparison.Ordinal) || note.Contains(Profile, StringComparison.Ordinal));
@@ -219,8 +207,7 @@ public class HomeEventsTests
     public async Task AnAccessChangeRereadsAndReconnectsAndOtherEndsBackOff()
     {
         await using var events = new LoopbackEvents();
-        var mints = new MintHandler();
-        using var client = Client(events.Server, mints);
+        using var client = Client(events.Server);
         using var refreshes = new SemaphoreSlim(0);
         using var watch = new HomeWatchState(new SiloHomeEventsTransport(client, Profile), Profile, () => refreshes.Release(), null,
             Fast, TimeProvider.System);
@@ -241,18 +228,18 @@ public class HomeEventsTests
         Assert.True(await refreshes.WaitAsync(Wait));
         await second.CloseAsync(4004, "authority_unavailable");
         using var third = await events.NextAsync();
-        Assert.Equal(3, mints.Requests.Count);
+        Assert.Equal(3, events.Mints);
         // A dropped connection, no close frame at all.
         third.Abort();
         using var fourth = await events.NextAsync();
-        Assert.Equal(4, mints.Requests.Count);
+        Assert.Equal(4, events.Mints);
     }
 
     [Fact]
     public async Task EndingTheWatchClosesTheSocketGoingAwayAndReadsNothingMore()
     {
         await using var events = new LoopbackEvents();
-        using var client = Client(events.Server, new MintHandler());
+        using var client = Client(events.Server);
         using var refreshes = new SemaphoreSlim(0);
         var watch = new HomeWatchState(new SiloHomeEventsTransport(client, Profile), Profile, () => refreshes.Release(), null, Fast,
             TimeProvider.System);
@@ -296,38 +283,8 @@ public class HomeEventsTests
         Assert.Equal(0, transport.Mints);
     }
 
-    private static HttpResponseMessage Problem(HttpStatusCode status, string? retryAfter)
-    {
-        var response = new HttpResponseMessage(status)
-        {
-            Content = new StringContent($$"""{"type":"https://silo.example/problems/x","title":"x","status":{{(int)status}}}""", Encoding.UTF8,
-                "application/problem+json"),
-        };
-        if (retryAfter is not null) response.Headers.TryAddWithoutValidation("Retry-After", retryAfter);
-        return response;
-    }
-
-    /// <summary>The ticket mint, answering ticket-1, ticket-2, ... unless told otherwise; records each request.</summary>
-    private sealed class MintHandler : HttpMessageHandler
-    {
-        public ConcurrentQueue<(string Line, IReadOnlyDictionary<string, string> Headers)> RequestsQueue { get; } = new();
-        public IReadOnlyList<(string Line, IReadOnlyDictionary<string, string> Headers)> Requests => RequestsQueue.ToArray();
-        public Func<int, HttpResponseMessage>? Answer { get; set; }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            RequestsQueue.Enqueue(($"{request.Method} {request.RequestUri}",
-                request.Headers.ToDictionary(header => header.Key, header => string.Join(", ", header.Value), StringComparer.OrdinalIgnoreCase)));
-            var number = RequestsQueue.Count;
-            var response = Answer?.Invoke(number) ?? new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent($$"""{"ticket":"ticket-{{number}}","expires_in":30,"max_connection_seconds":300,"protocol":"silo.events.v2"}""",
-                    Encoding.UTF8, "application/json"),
-            };
-            response.RequestMessage = request;
-            return Task.FromResult(response);
-        }
-    }
+    private static string Ticket(int number) =>
+        $$"""{"ticket":"ticket-{{number}}","expires_in":30,"max_connection_seconds":300,"protocol":"silo.events.v2"}""";
 
     private sealed class ScriptedTransport(Func<HomeEventsMint> mint) : IHomeEventsTransport
     {
@@ -344,13 +301,17 @@ public class HomeEventsTests
             throw new HomeEventsConnectException(null, new IOException());
     }
 
-    /// <summary>A loopback events socket: accepts each upgrade, records its request, and speaks frames as the server.</summary>
+    /// <summary>
+    /// A loopback events socket: mints ticket-1, ticket-2, ..., accepts each upgrade, records its request, and speaks frames as
+    /// the server.
+    /// </summary>
     private sealed class LoopbackEvents : IAsyncDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly Channel<Accepted> _accepted = Channel.CreateUnbounded<Accepted>();
         private readonly CancellationTokenSource _stop = new();
         private readonly Task _loop;
+        private int _mints;
 
         public LoopbackEvents()
         {
@@ -359,6 +320,9 @@ public class HomeEventsTests
         }
 
         public Uri Server => new($"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}");
+
+        /// <summary>How many tickets it handed out.</summary>
+        public int Mints => Volatile.Read(ref _mints);
 
         public async Task<Accepted> NextAsync()
         {
@@ -380,7 +344,7 @@ public class HomeEventsTests
                 while (true)
                 {
                     var tcp = await _listener.AcceptTcpClientAsync(_stop.Token);
-                    _ = UpgradeAsync(tcp);
+                    _ = ServeAsync(tcp);
                 }
             }
             catch (Exception) when (_stop.IsCancellationRequested)
@@ -388,7 +352,7 @@ public class HomeEventsTests
             }
         }
 
-        private async Task UpgradeAsync(TcpClient tcp)
+        private async Task ServeAsync(TcpClient tcp)
         {
             var stream = tcp.GetStream();
             var head = new StringBuilder();
@@ -400,6 +364,16 @@ public class HomeEventsTests
             }
             var lines = head.ToString().Split("\r\n");
             var target = lines[0].Split(' ')[1];
+            if (target == "/api/v2/events/ws-ticket")
+            {
+                using (tcp)
+                {
+                    var ticket = Ticket(Interlocked.Increment(ref _mints));
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\n"
+                        + $"Content-Length: {ticket.Length}\r\n\r\n{ticket}"));
+                }
+                return;
+            }
             var headers = lines.Skip(1).Where(line => line.Length > 0).Select(line => line.Split(':', 2))
                 .ToDictionary(parts => parts[0].Trim(), parts => parts[1].Trim(), StringComparer.OrdinalIgnoreCase);
             var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));

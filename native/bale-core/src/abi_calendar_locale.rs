@@ -1,14 +1,12 @@
-//! Text ABI for the Calendar's labels, dates and times (`calendar_locale.rs`). C# looks a culture's
-//! table index up once; each text is then one call that writes UTF-16 to the caller's buffer.
+//! Text ABI for the Calendar's labels and dates (`calendar_locale.rs`). C# looks a culture's table index
+//! up once; each text is then one call that writes UTF-16 to the caller's buffer.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::calendar_locale::{self as locale, CalendarCopy, DateText, Label};
 
-/// An unknown index or text number, or an invalid date or time.
+/// An unknown index or text number, or an invalid date.
 const NO_TEXT: i32 = -1;
-/// The region's clock differs from the language's: C# formats the time itself.
-const REGIONAL_CLOCK: i32 = -2;
 
 /// # Safety
 /// `units` valid for `len` reads unless null.
@@ -98,46 +96,6 @@ pub unsafe extern "C" fn bale_core_calendar_locale_date(
     match text {
         // SAFETY: the caller guarantees the buffer (# Safety).
         Ok(Some(text)) => unsafe { put(&text, out, capacity) },
-        _ => NO_TEXT,
-    }
-}
-
-/// # Safety
-/// `am` and `pm` valid for their lengths unless null; `out` valid for `capacity` writes unless null.
-#[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn bale_core_calendar_locale_time(
-    index: i32,
-    hour: u32,
-    minute: u32,
-    regional_twelve_hour: u8,
-    am: *const u16,
-    am_len: usize,
-    pm: *const u16,
-    pm_len: usize,
-    out: *mut u16,
-    capacity: usize,
-) -> i32 {
-    // SAFETY: the caller guarantees both designators (# Safety).
-    let (am, pm) = unsafe { (units(am, am_len), units(pm, pm_len)) };
-    let text = catch_unwind(AssertUnwindSafe(|| {
-        if hour > 23 || minute > 59 {
-            return None;
-        }
-        let copy = copy(index)?;
-        Some(locale::time(
-            copy,
-            hour,
-            minute,
-            regional_twelve_hour != 0,
-            am,
-            pm,
-        ))
-    }));
-    match text {
-        // SAFETY: the caller guarantees the buffer (# Safety).
-        Ok(Some(Some(text))) => unsafe { put(&text, out, capacity) },
-        Ok(Some(None)) => REGIONAL_CLOCK,
         _ => NO_TEXT,
     }
 }

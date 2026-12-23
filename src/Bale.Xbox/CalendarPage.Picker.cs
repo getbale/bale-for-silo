@@ -32,6 +32,7 @@ public sealed partial class CalendarPage
     private PickerZone _pickerZone;
     private int _pickerIndex;
     private UIElement? _pickerRoot;
+    /// <summary>The read of <see cref="_pickerRequest"/>: one of the page's months, or the picker's own (<see cref="LetPickerMonthGo"/>).</summary>
     private Task<CalendarMonth>? _pickerLoad;
     private CalendarMonth? _pickerMonth;
     private DateOnly? _pickerRequest;
@@ -141,10 +142,10 @@ public sealed partial class CalendarPage
         if (!PrepareMonths()) return;
         if (_pickerRequest != start || _pickerLoad is null || _pickerLoad.IsFaulted || _pickerLoad.IsCanceled)
         {
+            LetPickerMonthGo();
             _pickerRequest = start;
-            _monthLifetime ??= new CancellationTokenSource();
             _pickerLoad = _months.TryGetValue(start, out var shared) && !shared.IsFaulted && !shared.IsCanceled
-                ? shared : _feed!.LoadMonthAsync(start, _filter, TimeZoneInfo.Local, UiCulture, _monthLifetime.Token);
+                ? shared : LoadMonth(start);
         }
 
         var load = _pickerLoad;
@@ -163,8 +164,15 @@ public sealed partial class CalendarPage
         }
     }
 
+    /// <summary>Disposes of the picker's month, unless it is one of the page's own. Its days keep their marks (<see cref="_pickerMonth"/>).</summary>
+    private void LetPickerMonthGo()
+    {
+        if (_pickerLoad is { } load && !_months.ContainsValue(load)) LetGo(load);
+        _pickerLoad = null;
+    }
+
     private bool PickerHasRelease(DateOnly date) =>
-        HasRelease(date) || _pickerMonth?.Releases(date).Count > 0;
+        HasRelease(date) || _pickerMonth?.Releases(date) > 0;
 
     private void PagePicker(int direction)
     {
@@ -232,7 +240,7 @@ public sealed partial class CalendarPage
         _pickerRoot = null;
         _pickerRequest = null;
         _pickerMonth = null;
-        _pickerLoad = null;
+        LetPickerMonthGo();
         PickerOverlay.PreviewKeyDown -= OnPickerPreviewKeyDown;
         PickerOverlay.PreviewKeyUp -= OnPickerPreviewKeyUp;
         _pickerBackPressed = false;

@@ -40,6 +40,15 @@ internal sealed class LoopbackApiServer : IDisposable
 
     public Uri Uri { get; }
 
+    /// <summary>The header lines an answer has besides its own.</summary>
+    public Func<LoopbackApiRequest, string[]>? Headers { get; init; }
+
+    /// <summary>Whether the connection ends after a request instead of answering it.</summary>
+    public Func<LoopbackApiRequest, bool>? Drops { get; init; }
+
+    /// <summary>What the answer to a request waits for.</summary>
+    public Func<LoopbackApiRequest, Task>? Wait { get; init; }
+
     /// <summary>Every request so far, in the order they arrived.</summary>
     public LoopbackApiRequest[] Requests => _requests.ToArray();
 
@@ -75,6 +84,8 @@ internal sealed class LoopbackApiServer : IDisposable
                     var parts = line.Split(' ');
                     var request = new LoopbackApiRequest(parts[0], parts[1], headers, Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(body)));
                     _requests.Enqueue(request);
+                    if (Drops?.Invoke(request) == true) return;
+                    if (Wait is { } wait) await wait(request).WaitAsync(_stop.Token);
                     if (_answer(request) is not { } answer)
                     {
                         await Task.Delay(Timeout.Infinite, _stop.Token);
@@ -82,8 +93,9 @@ internal sealed class LoopbackApiServer : IDisposable
                     }
                     var json = Encoding.UTF8.GetBytes(answer.Json);
                     var type = answer.Status >= 400 ? "application/problem+json" : "application/json";
-                    await stream.WriteAsync(Encoding.ASCII.GetBytes(
-                        $"HTTP/1.1 {answer.Status} Test\r\nContent-Type: {type}\r\nContent-Length: {json.Length}\r\n\r\n"), _stop.Token);
+                    string[] head = [$"HTTP/1.1 {answer.Status} Test", $"Content-Type: {type}", $"Content-Length: {json.Length}",
+                        .. Headers?.Invoke(request) ?? []];
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(string.Join("\r\n", head) + "\r\n\r\n"), _stop.Token);
                     await stream.WriteAsync(json, _stop.Token);
                 }
             }

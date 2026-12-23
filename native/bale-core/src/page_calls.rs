@@ -15,8 +15,8 @@ use crate::dotnet::is_blank;
 #[derive(Hash, Deserialize)]
 pub struct Widths {
     poster: i32,
-    backdrop: i32,
-    logo: i32,
+    pub backdrop: i32,
+    pub logo: i32,
     still: i32,
 }
 

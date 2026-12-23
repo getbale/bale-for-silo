@@ -138,6 +138,18 @@ impl Api<'_> {
         self.ask("POST", path, query, body)
     }
 
+    /// Asks for something each request makes anew. It is sent once: a busy server's words are an answer like any other, and
+    /// only a refused login ends the call.
+    pub fn post_once(&self, path: &str) -> Result<Response, ApiError> {
+        let url = format!("{}{path}", self.server);
+        let deadline = Instant::now() + REQUEST_LIMIT;
+        let (response, same_server) = self.follow("POST", &url, b"", 0, deadline)?;
+        if response.status == 401 && same_server {
+            return Err(ApiError::Refused(refusal(&response, same_server)));
+        }
+        Ok(response)
+    }
+
     /// Writes `body`, which is JSON, or just that `path` is so.
     pub fn put(&self, path: &str, body: &[u8]) -> Result<(), ApiError> {
         self.put_bytes(path, body).map(drop)
@@ -184,13 +196,7 @@ impl Api<'_> {
             match delay.filter(|delay| Instant::now() + *delay < deadline) {
                 Some(delay) if self.stop.wait(delay) => {}
                 Some(_) => return Err(ApiError::Stopped),
-                None => {
-                    return Err(ApiError::Refused(Refusal {
-                        status,
-                        login_rejected: status == 401 && same_server,
-                        problem: Problem::read(&response.body),
-                    }));
-                }
+                None => return Err(ApiError::Refused(refusal(&response, same_server))),
             }
         }
     }
@@ -258,6 +264,14 @@ impl Api<'_> {
             url = target;
         }
         Err(ApiError::NoAnswer(Failure::Other))
+    }
+}
+
+fn refusal(response: &Response, same_server: bool) -> Refusal {
+    Refusal {
+        status: response.status,
+        login_rejected: response.status == 401 && same_server,
+        problem: Problem::read(&response.body),
     }
 }
 

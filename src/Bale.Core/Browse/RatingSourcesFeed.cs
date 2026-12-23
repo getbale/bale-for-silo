@@ -1,5 +1,4 @@
-using Bale.Core.Api;
-using Bale.Core.Api.Models;
+using Bale.Core.Native;
 
 namespace Bale.Core.Browse;
 
@@ -10,12 +9,15 @@ namespace Bale.Core.Browse;
 /// answer, so a rating the server may hide is never offered early; a failed probe keeps the previous
 /// answer; <see cref="Reset"/> clears it on a profile or session change and drops late answers.
 /// </summary>
-public sealed class RatingSourcesFeed(SiloApiClient api)
+public sealed class RatingSourcesFeed
 {
     private static readonly IReadOnlySet<string> None = new HashSet<string>();
+    private readonly BaleCoreApi _native;
     private readonly object _sync = new();
     private IReadOnlySet<string> _shown = None;
     private int _generation;
+
+    internal RatingSourcesFeed(BaleCoreApi native) => _native = native;
 
     public IReadOnlySet<string> Shown { get { lock (_sync) return _shown; } }
 
@@ -33,18 +35,12 @@ public sealed class RatingSourcesFeed(SiloApiClient api)
     {
         int generation;
         lock (_sync) generation = _generation;
-        var capability = await api.Api.V2.Capabilities.Ratings.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var shown = ShownSources(capability);
+        var answer = await _native.CallAsync("ratings.sources", BaleCoreApiJson.Default.ShownRatingSources, cancellationToken).ConfigureAwait(false);
+        var shown = answer.Sources.ToHashSet(StringComparer.Ordinal);
         lock (_sync)
         {
             if (generation == _generation) _shown = shown;
             return _shown;
         }
     }
-
-    /// <summary>RatingsCapabilityApi.kt: the sources only while the capability's state is available.</summary>
-    public static IReadOnlySet<string> ShownSources(RatingsCapability? capability) =>
-        capability?.State == RatingsCapability_state.Available
-            ? (capability.Sources ?? []).Select(source => source.Source).OfType<string>().Where(source => source.Length > 0).ToHashSet(StringComparer.Ordinal)
-            : None;
 }

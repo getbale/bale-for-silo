@@ -3,7 +3,11 @@
 
 use std::sync::Arc;
 
-use serde::{Serialize, Serializer};
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use super::wire::{Moment, Wire};
+use crate::dotnet::parse_long;
 
 /// An address a picture can be loaded from, and the picture it names. Cheap to copy.
 #[derive(Clone, Debug)]
@@ -13,6 +17,15 @@ pub struct Address {
 }
 
 impl Address {
+    /// None for an address nothing can load.
+    fn absolute(url: String) -> Option<Self> {
+        let key = Parts::of(&url)?.key();
+        Some(Self {
+            url: url.into(),
+            key: key.into(),
+        })
+    }
+
     pub fn url(&self) -> &str {
         &self.url
     }
@@ -21,6 +34,21 @@ impl Address {
     /// DiceBear avatars are generated from the query, so it stays in theirs.
     pub fn key(&self) -> &str {
         &self.key
+    }
+
+    /// Whether the server's signature has run out at `now` (Unix seconds): Silo's own artwork names the second it does
+    /// (`exp`), that of a storage service the time it was signed and for how many seconds (SigV4).
+    pub fn has_expired(&self, now: i64) -> bool {
+        let query = Query::of(&self.url);
+        let number = |name| parse_long(&query.value(name)?);
+        if let Some(end) = number("exp") {
+            return end <= now;
+        }
+        let signed = query.value("X-Amz-Date").and_then(|at| signed_at(&at));
+        let lasts = number("X-Amz-Expires");
+        signed
+            .zip(lasts)
+            .is_some_and(|(signed, lasts)| lasts <= now - signed)
     }
 }
 
@@ -35,6 +63,14 @@ impl PartialEq for Address {
 impl Serialize for Address {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.url)
+    }
+}
+
+/// Reads back what `Serialize` wrote.
+impl<'de> Deserialize<'de> for Address {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let url = String::deserialize(deserializer)?;
+        Self::absolute(url).ok_or_else(|| D::Error::custom("not an absolute address"))
     }
 }
 
@@ -59,11 +95,55 @@ impl Resolver {
             Some(_) => trimmed.to_owned(),
             None => format!("{}{}", self.root, trimmed.trim_start_matches('/')),
         };
-        let key = Parts::of(&url)?.key();
-        Some(Address {
-            url: url.into(),
-            key: key.into(),
-        })
+        Address::absolute(url)
+    }
+}
+
+/// The parameters of an address as they came, between `?` and `#`.
+struct Query<'a>(&'a str);
+
+impl<'a> Query<'a> {
+    fn of(url: &'a str) -> Self {
+        let before_fragment = url.split('#').next().unwrap_or_default();
+        let query = before_fragment.split_once('?');
+        Self(query.map_or("", |(_, query)| query))
+    }
+
+    /// `HttpUtility.ParseQueryString(..)[name]`: the name in any case; the values of a repeated one joined with commas.
+    fn value(&self, name: &str) -> Option<String> {
+        let parameters = self.0.split('&').filter_map(|part| part.split_once('='));
+        let of_name = parameters.filter(|(key, _)| unescaped(key).eq_ignore_ascii_case(name));
+        let values: Vec<_> = of_name.map(|(_, value)| unescaped(value)).collect();
+        (!values.is_empty()).then(|| values.join(","))
+    }
+}
+
+/// The text of a query's name or value, where `+` is a space.
+fn unescaped(text: &str) -> String {
+    let text = text.as_bytes();
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        let escaped = escaped_byte(&text[i..]);
+        bytes.push(escaped.unwrap_or(if text[i] == b'+' { b' ' } else { text[i] }));
+        i += if escaped.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// `20260102T030405Z` as Unix seconds.
+fn signed_at(text: &str) -> Option<i64> {
+    let digits = text.strip_suffix('Z').filter(|text| text.is_ascii())?;
+    let (date, time) = digits.split_once('T')?;
+    if (date.len(), time.len()) != (8, 6) {
+        return None;
+    }
+    let (year, month, day) = (&date[..4], &date[4..6], &date[6..]);
+    let (hour, minute, second) = (&time[..2], &time[2..4], &time[4..]);
+    let text = format!("{year}-{month}-{day}T{hour}:{minute}:{second}Z");
+    match Moment::text(text.into())? {
+        Moment::Instant(seconds) => Some(seconds),
+        Moment::Local { .. } => None,
     }
 }
 
@@ -299,5 +379,55 @@ mod tests {
         assert_ne!(resolve("https://h/a?x=1"), resolve("https://h/a?x=2"));
         assert_ne!(resolve("https://h/a"), resolve("https://h:8443/a"));
         assert_ne!(resolve("https://h/a"), resolve("http://h/a"));
+    }
+
+    #[test]
+    fn a_signature_runs_out_when_its_own_parameters_say_so() {
+        // 2026-10-01T20:15:30Z
+        const SIGNED: i64 = 1_790_885_730;
+        // The first second it no longer counts, or None.
+        let end_of = |query: &str| {
+            let address = resolve(&format!("https://h/a.jpg?{query}")).unwrap();
+            (SIGNED - 100..SIGNED + 100).find(|&now| address.has_expired(now))
+        };
+        let end = SIGNED + 60;
+        for query in [
+            format!("exp={end}"),
+            format!("sig=a%2Bb&EXP=%20{end}+#f"),
+            format!("e%78p={end}"),
+            "X-Amz-Expires=60&X-Amz-Date=20261001T201530Z&X-Amz-Signature=1".into(),
+            "x-amz-date=20261001T201530%5A&x-amz-expires=60".into(),
+            // Silo's own parameter goes first.
+            format!("X-Amz-Date=20261001T201530Z&X-Amz-Expires=1&exp={end}"),
+        ] {
+            assert_eq!(end_of(&query), Some(end), "{query}");
+        }
+        for query in [
+            "",
+            "sig=1",
+            "exp",
+            "exp=",
+            "exp=soon",
+            &format!("exp={end}&exp={end}"),
+            &format!("next=1#exp={end}"),
+            "X-Amz-Expires=60",
+            "X-Amz-Date=20261001T201530Z",
+            "X-Amz-Date=20261001T201530&X-Amz-Expires=60",
+            "X-Amz-Date=2026-10-01T20:15:30Z&X-Amz-Expires=60",
+            "X-Amz-Date=20261301T201530Z&X-Amz-Expires=60",
+            "X-Amz-Date=2026100éT20153Z&X-Amz-Expires=60",
+        ] {
+            assert_eq!(end_of(query), None, "{query}");
+        }
+        assert!(!resolve("https://h/a.jpg").unwrap().has_expired(i64::MAX));
+    }
+
+    #[test]
+    fn an_address_reads_back_as_it_was_written() {
+        let address = resolve("/art/x y.png?sig=1").unwrap();
+        let json = serde_json::to_string(&address).unwrap();
+        let read: Address = serde_json::from_str(&json).unwrap();
+        assert_eq!((read.url(), read.key()), (address.url(), address.key()));
+        assert!(serde_json::from_str::<Address>("\"/art/x.png\"").is_err());
     }
 }

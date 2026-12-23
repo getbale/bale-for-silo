@@ -1,8 +1,7 @@
-//! The §6.7 focus-memory store (`FocusMemory`) and Browse's return resolution (`resolve_return`). Ids are kept
-//! as UTF-16 code units, exactly as C# holds them, so every comparison is .NET's ordinal comparison.
+//! Which card a return to a page's rows lands on (`resolve_return`, behavior-spec RT-3). Ids are kept as UTF-16 code
+//! units, exactly as C# holds them, so every comparison is .NET's ordinal comparison.
 
 use super::clamp_i64;
-use super::layout::SlotLayout;
 
 /// A row or card identity in UTF-16 code units.
 pub type Id = Vec<u16>;
@@ -18,105 +17,6 @@ pub struct Row {
     pub id: Id,
     pub cards: Vec<Id>,
     pub explore_all: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FocusMemoryItem {
-    pub item_id: Id,
-    pub index_hint: i32,
-    pub slot_hint: i32,
-}
-
-/// Where a remembered rail puts its focus: the item, its slot and the row's offset.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct FocusPosition {
-    pub index: i32,
-    pub slot: i32,
-    pub offset: f64,
-}
-
-/// Focus for one page entry: identities and hints only, independent of any visual tree.
-#[derive(Clone, Debug, Default)]
-pub struct FocusMemory {
-    /// Insertion order, like the C# dictionary's enumeration while nothing is removed.
-    zones: Vec<(Id, FocusMemoryItem)>,
-    focused_zone: Option<Id>,
-    has_input: bool,
-}
-
-impl FocusMemory {
-    pub fn focused_zone(&self) -> Option<&Id> {
-        self.focused_zone.as_ref()
-    }
-
-    pub fn zones(&self) -> &[(Id, FocusMemoryItem)] {
-        &self.zones
-    }
-
-    pub fn zone(&self, id: &[u16]) -> Option<&FocusMemoryItem> {
-        self.zones
-            .iter()
-            .find(|(z, _)| z == id)
-            .map(|(_, item)| item)
-    }
-
-    pub fn has_input(&self) -> bool {
-        self.has_input
-    }
-
-    pub fn note_input(&mut self) {
-        self.has_input = true;
-    }
-
-    /// Remembers a card of a rail and the slot it is shown in, after a viewer move or an explicit restore takes focus.
-    /// Not `focused`: the rail's place alone, while focus is elsewhere (RT-1 through RT-3).
-    pub fn remember_card(
-        &mut self,
-        row: &[u16],
-        item: Id,
-        index: i32,
-        slot: i32,
-        layout: &SlotLayout,
-        focused: bool,
-    ) {
-        let slot = clamp_i64(i64::from(slot), 0, i64::from(layout.visible_slots) - 1) as i32;
-        let memory = FocusMemoryItem {
-            item_id: item,
-            index_hint: index,
-            slot_hint: slot,
-        };
-        if focused {
-            self.focused_zone = Some(row.to_vec());
-        }
-        match self.zones.iter_mut().find(|(z, _)| z == row) {
-            Some(entry) => entry.1 = memory,
-            None => self.zones.push((row.to_vec(), memory)),
-        }
-    }
-
-    /// The remembered card of `row` (by id, else index hint clamped), kept in its slot where the row allows. Default
-    /// for a row without memory or items.
-    pub fn resolve_item(&self, row: &[u16], items: &[Id], layout: &SlotLayout) -> FocusPosition {
-        let Some(memory) = self.zone(row) else {
-            return FocusPosition::default();
-        };
-        if items.is_empty() {
-            return FocusPosition::default();
-        }
-        let by_id = items.iter().position(|id| *id == memory.item_id);
-        let count = items.len() as i64;
-        let index = by_id.map_or_else(
-            || clamp_i64(i64::from(memory.index_hint), 0, count - 1),
-            |i| i as i64,
-        ) as i32;
-        let (slot, offset) = layout.offset_for_slot(index, memory.slot_hint, count as i32);
-        FocusPosition {
-            index,
-            slot,
-            offset,
-        }
-    }
 }
 
 /// `BrowseReturnTarget`: the section and card to go back to, with index fallbacks.
@@ -186,54 +86,6 @@ mod tests {
 
     fn ids(names: &[&str]) -> Vec<Id> {
         names.iter().map(|name| id(name)).collect()
-    }
-
-    #[test]
-    fn back_follows_the_card_by_identity_and_keeps_its_slot() {
-        let layout = SlotLayout::home_landscape();
-        let (recent, other) = (id("recent"), id("other"));
-        let mut memory = FocusMemory::default();
-        memory.remember_card(&other, id("a"), 1, 1, &layout, true);
-        memory.remember_card(&recent, id("c"), 2, 2, &layout, true);
-        assert_eq!(memory.focused_zone(), Some(&recent));
-
-        let reordered = ids(&["a", "b", "d", "e", "c", "f"]);
-        let position = memory.resolve_item(&recent, &reordered, &layout);
-        assert_eq!((position.index, position.slot), (4, 2));
-        assert_eq!(position.offset, 2.0 * layout.pitch());
-        let position = memory.resolve_item(&other, &ids(&["c", "a"]), &layout);
-        assert_eq!(
-            (position.index, position.slot, position.offset),
-            (1, 1, 0.0)
-        );
-
-        // Gone, so the card at its old place; a rail nothing is remembered of starts at its first card.
-        let position = memory.resolve_item(&recent, &ids(&["a", "b", "d"]), &layout);
-        assert_eq!((position.index, position.slot), (2, 2));
-        let position = memory.resolve_item(&id("new"), &ids(&["b"]), &layout);
-        assert_eq!(position, FocusPosition::default());
-    }
-
-    #[test]
-    fn the_last_card_keeps_its_slot_in_a_shorter_rail() {
-        let layout = SlotLayout::home_poster();
-        let recent = id("recent");
-        let mut cards: Vec<Id> = (0..=20).map(|i| id(&format!("m{i}"))).collect();
-        let mut memory = FocusMemory::default();
-        memory.remember_card(&recent, id("m20"), 20, 7, &layout, true);
-        let position = memory.resolve_item(&recent, &cards, &layout);
-        assert_eq!(
-            (position.index, position.slot, position.offset),
-            (20, 7, 1404.0)
-        );
-
-        // Three cards fewer on return: it is still found by its id, at the new end.
-        cards.drain(17..20);
-        let position = memory.resolve_item(&recent, &cards, &layout);
-        assert_eq!(
-            (position.index, position.slot, position.offset),
-            (17, 7, 1080.0)
-        );
     }
 
     #[test]

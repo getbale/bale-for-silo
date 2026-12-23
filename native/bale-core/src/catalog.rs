@@ -31,6 +31,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::calendar_calls::Month;
 use episodes::{Episode, Season};
 use landing::{Landing, Layout};
 use rows::Row;
@@ -46,6 +47,7 @@ pub enum Page {
     Seasons(Vec<Season>),
     Episodes(Vec<Arc<Episode>>),
     TitleState(Box<TitleState>),
+    Calendar(Month),
 }
 
 /// What a title's page takes from the server after something on it was marked watched (`DetailWatchedState`).
@@ -95,6 +97,7 @@ impl Page {
             Self::Landing(landing) => landing.answer(name, input),
             Self::Title(title) => title.answer(name).map(Ok),
             Self::Seasons(_) | Self::Episodes(_) | Self::TitleState(_) => None,
+            Self::Calendar(month) => month.answer(name, input),
         };
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
     }
@@ -102,16 +105,19 @@ impl Page {
     /// A new page with the edit `name` applied. `other` is a page the edit takes cards from.
     pub fn edit(&self, other: Option<&Self>, name: &str, input: &[u8]) -> Result<Self, String> {
         let edited = match (self, other) {
-            (Self::Landing(landing), None) => landing.edit(None, name, input),
-            (Self::Landing(landing), Some(Self::Landing(other))) => {
-                landing.edit(Some(other), name, input)
-            }
+            (Self::Landing(landing), None) => landing
+                .edit(None, name, input)
+                .map(|edited| edited.map(Self::Landing)),
+            (Self::Landing(landing), Some(Self::Landing(other))) => landing
+                .edit(Some(other), name, input)
+                .map(|edited| edited.map(Self::Landing)),
+            (Self::Calendar(month), None) => month
+                .edit(name, input)
+                .map(|edited| edited.map(Self::Calendar)),
             (Self::TitleState(state), None) => return state.own_page(name),
             _ => None,
         };
-        edited
-            .unwrap_or_else(|| Err(format!("unknown edit {name}")))
-            .map(Self::Landing)
+        edited.unwrap_or_else(|| Err(format!("unknown edit {name}")))
     }
 }
 

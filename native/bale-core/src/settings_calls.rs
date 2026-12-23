@@ -7,7 +7,7 @@ mod playback;
 mod row_choices;
 mod subtitles;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 mod writes;
 
 use serde::Serialize;

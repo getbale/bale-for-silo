@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json.Serialization.Metadata;
 using Bale.Core.Api;
 using Bale.Core.Api.Models;
 using Bale.Core.Auth;
@@ -48,8 +49,8 @@ public sealed partial class SiloClient : IDisposable
         };
         Landing = new LandingFeed(_native, Settings);
         Grids = new GridFeed(_native);
-        CalendarArtwork = CreateCalendarArtwork();
-        LibraryBrowse = new LibraryBrowseFeed(_connection.Api);
+        Calendar = new CalendarFeed(_native, Settings);
+        LibraryBrowse = new LibraryBrowseFeed(_native);
         HomeSections = new Settings.HomeSections.HomeSectionsFeed(_native);
         Detail = new DetailFeed(_native, _connection.Api, Browse, detailBackdropWidth);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
@@ -84,9 +85,7 @@ public sealed partial class SiloClient : IDisposable
     /// <summary>Settings › Appearance › Home sections: the profile's Home layout, saved on the server.</summary>
     public Settings.HomeSections.HomeSectionsFeed HomeSections { get; }
 
-    public CalendarArtwork CalendarArtwork { get; private set; }
-
-    private CalendarArtwork CreateCalendarArtwork() => new(Api, Browse, _time);
+    public CalendarFeed Calendar { get; }
 
     public DetailFeed Detail { get; }
 
@@ -139,7 +138,6 @@ public sealed partial class SiloClient : IDisposable
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
         SubtitleSettings.Reset();
-        CalendarArtwork = CreateCalendarArtwork();
         RefreshToken = refreshToken;
         AccessToken = accessToken;
         _accessTokenExpiresAt = accessTokenExpiresAt ?? _time.GetUtcNow();
@@ -158,7 +156,6 @@ public sealed partial class SiloClient : IDisposable
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
         SubtitleSettings.Reset();
-        CalendarArtwork = CreateCalendarArtwork();
         AccessToken = tokens.AccessToken;
         RefreshToken = tokens.RefreshToken;
         _accessTokenExpiresAt = ExpiresAt(tokens.ExpiresIn);
@@ -241,7 +238,6 @@ public sealed partial class SiloClient : IDisposable
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
         SubtitleSettings.Reset();
-        CalendarArtwork = CreateCalendarArtwork();
         ProfileId = profileId;
         ProfileToken = proof;
     }
@@ -357,7 +353,6 @@ public sealed partial class SiloClient : IDisposable
         LibraryBrowse.RatingSources.Reset();
         Settings.Reset();
         SubtitleSettings.Reset();
-        CalendarArtwork = CreateCalendarArtwork();
         AccessToken = null;
         RefreshToken = null;
         _accessTokenExpiresAt = null;
@@ -440,6 +435,10 @@ public sealed partial class SiloClient : IDisposable
     /// </summary>
     internal ProfileRequestOption? CaptureProfileScope(string profileId) =>
         IsSignedIn && !string.IsNullOrWhiteSpace(profileId) && ProfileId == profileId ? CapturePlaybackScope().Request : null;
+
+    /// <summary>Runs a call of bale-core as <paramref name="profile"/> (<see cref="CaptureProfileScope"/>), also after a renewed login.</summary>
+    internal Task<T> CallAsAsync<T>(ProfileRequestOption profile, string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken) =>
+        _native.CallAsync(name, resultType, cancellationToken, headers: (rejected, token) => CaptureHeadersAsync(Server, profile, rejected, token));
 
     private async Task<RequestCredentials?> CurrentCredentialsAsync(CancellationToken cancellationToken)
     {

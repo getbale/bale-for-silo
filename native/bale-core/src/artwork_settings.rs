@@ -23,11 +23,24 @@ pub enum EpisodeImages {
     HideUnwatched,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtworkSettings {
     /// None when it could not be read: the caller keeps what it knew.
     pub title_art: Option<bool>,
     pub episode_images: EpisodeImages,
+}
+
+impl ArtworkSettings {
+    /// These, and what is `known` in place of what could not be read.
+    pub fn or(self, known: Self) -> Self {
+        Self {
+            title_art: self.title_art.or(known.title_art),
+            episode_images: match self.episode_images {
+                EpisodeImages::Unknown => known.episode_images,
+                read => read,
+            },
+        }
+    }
 }
 
 /// What the server says about its settings. Remembered while it knows both of them: a server only gains settings.
