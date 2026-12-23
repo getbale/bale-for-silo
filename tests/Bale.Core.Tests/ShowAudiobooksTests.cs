@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
@@ -77,17 +76,19 @@ public class ShowAudiobooksTests
     [Fact]
     public async Task APersonsAudiobooksChipWaitsForTheSettingAndItsTypeIsNotProbed()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"type":"audiobooks"},{"type":"music"}]}""")
-            .Enqueue("""{"total":2}""")
-            .Enqueue("""{"total":0}""")
-            .Enqueue("""{"total":3}""");
-        using var client = new SiloClient(new Uri("https://silo.example.com"), new ClientIdentity("d", "Test", "xbox", "Bale"), stub);
+        // The libraries and the types are asked for at once.
+        using var server = new LoopbackApiServer(request => (200, request.Query.GetValueOrDefault("type") switch
+        {
+            null => """{"items":[{"type":"audiobooks"},{"type":"music"}]}""",
+            "movie" => """{"total":2}""",
+            "series" => """{"total":0}""",
+            _ => """{"total":3}""",
+        }));
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test", "xbox", "Bale"));
 
         Assert.Equal([PersonMediaFilter.All, PersonMediaFilter.Movies, PersonMediaFilter.Music],
-            await client.People.FiltersAsync("p", showAudiobooks: false));
-        Assert.Equal(["movie", "series", "music"], stub.Requests.Skip(1).Select(request =>
-            Regex.Match(request.RequestUri!.Query, "(?:^|[?&])type=([^&]*)").Groups[1].Value));
+            await client.Grids.PersonFiltersAsync("p", showAudiobooks: false));
+        Assert.Equal(["movie", "music", "series"], server.Requests.Select(request => request.Query.GetValueOrDefault("type")).OfType<string>().Order());
     }
 
     [Fact]

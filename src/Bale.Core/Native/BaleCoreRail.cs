@@ -72,16 +72,6 @@ internal unsafe struct NativeUtf16List
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeRows
-{
-    public NativeUtf16List Ids;
-    public int* CardCounts;
-    public byte* ExploreAll;
-    public NativeUtf16List ContentIds;
-    public NativeUtf16List Keys;
-}
-
-[StructLayout(LayoutKind.Sequential)]
 internal struct NativeFocusPosition
 {
     public int Index;
@@ -90,7 +80,7 @@ internal struct NativeFocusPosition
 }
 
 /// <summary>One remembered zone in the store's debug read-out (abi_rail.rs <c>ZoneJson</c>).</summary>
-internal sealed record RailZoneJson(string Zone, string ItemId, int IndexHint, int SlotHint, string? ProgressKey);
+internal sealed record RailZoneJson(string Zone, string ItemId, int IndexHint, int SlotHint);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
@@ -117,20 +107,6 @@ internal sealed unsafe class PinnedIds : IDisposable
     }
 
     public NativeUtf16 Text(string value) => new() { Chars = (char*)Pin(value), Length = value.Length };
-
-    /// <summary>Rows with their cards' content ids and <see cref="BrowseFocus.CardKey"/> keys.</summary>
-    public NativeRows Rows(IReadOnlyList<MediaRow> rows)
-    {
-        var cards = rows.SelectMany(row => row.Cards.Select(card => (Row: row, Card: card))).ToArray();
-        return new()
-        {
-            Ids = List(rows.Select(row => row.Id).ToArray()),
-            CardCounts = (int*)Pin(rows.Select(row => row.Cards.Count).ToArray()),
-            ExploreAll = (byte*)Pin(rows.Select(row => row.OffersExploreAll ? (byte)1 : (byte)0).ToArray()),
-            ContentIds = List(cards.Select(entry => entry.Card.ContentId).ToArray()),
-            Keys = List(cards.Select(entry => BrowseFocus.CardKey(entry.Row, entry.Card)).ToArray()),
-        };
-    }
 
     public void* Pin(object value)
     {
@@ -172,18 +148,12 @@ internal static unsafe class BaleCoreRail
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_layout_restore_offset(NativeSlotLayout* layout, double savedOffset, int itemIndex, int itemCount, double scrollableWidth, byte force, double* output);
     [DllImport(Library, ExactSpelling = true)] public static extern NativeWindow bale_core_rail_artwork_window(NativeSlotLayout* layout, int count, double offset, double viewportWidth);
 
-    [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_rail_item_count(NativeRows* rows);
-
     [DllImport(Library, ExactSpelling = true)] public static extern FocusMemoryHandle bale_core_rail_memory_create();
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_rail_memory_destroy(nint handle);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_rail_memory_note_input(FocusMemoryHandle handle);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_has_input(FocusMemoryHandle handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_rail_memory_remember(FocusMemoryHandle handle, NativeRows* rows, int rowIndex, int itemIndex, int slot, NativeSlotLayout* layout);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_remember_card(FocusMemoryHandle handle, NativeUtf16 zone, NativeUtf16 item, int index, int slot, NativeSlotLayout* layout, byte focused);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_resolve_cards(FocusMemoryHandle handle, NativeUtf16 zone, NativeUtf16List* items, NativeSlotLayout* layout, NativeFocusPosition* output);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_rail_memory_observe_rows(FocusMemoryHandle handle, NativeUtf16List* ids);
-    [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_rail_memory_resolve_zone(FocusMemoryHandle handle, NativeUtf16List* ids);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_resolve_item(FocusMemoryHandle handle, NativeRows* rows, NativeSlotLayout* layout, NativeFocusPosition* output);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_focused_zone(FocusMemoryHandle handle, byte** output, nuint* outputLength);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_memory_zones(FocusMemoryHandle handle, byte** output, nuint* outputLength);
 

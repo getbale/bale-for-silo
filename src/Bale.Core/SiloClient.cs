@@ -52,10 +52,9 @@ public sealed partial class SiloClient : IDisposable
         Landing = new LandingFeed(_native, Settings);
         Grids = new GridFeed(_native);
         CalendarArtwork = CreateCalendarArtwork();
-        LibraryBrowse = new LibraryBrowseFeed(_connection.Api, Browse);
-        HomeSections = new Settings.HomeSections.HomeSectionsFeed(_connection.Api, LibraryBrowse);
+        LibraryBrowse = new LibraryBrowseFeed(_connection.Api);
+        HomeSections = new Settings.HomeSections.HomeSectionsFeed(_connection.Api, Grids);
         Detail = new DetailFeed(_connection.Api, Browse, detailBackdropWidth);
-        People = new People.PersonFeed(_connection.Api, Browse);
         Requests = new Requests.RequestsFeed(_connection.Api, _time);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_connection.Api, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Playback = new Playback.PlaybackClient(_connection.Api, _connection.RequestAdapter, _connection.Http, server, CapturePlaybackScope,
@@ -93,8 +92,6 @@ public sealed partial class SiloClient : IDisposable
     private CalendarArtwork CreateCalendarArtwork() => new(Api, Browse, _time);
 
     public DetailFeed Detail { get; }
-
-    public People.PersonFeed People { get; }
 
     public Requests.RequestsFeed Requests { get; }
 

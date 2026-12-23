@@ -1,13 +1,13 @@
 using System.Globalization;
+using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.People;
 
 namespace Bale.Core.Browse;
 
 /// <summary>The Person page's header, its texts as they are drawn.</summary>
-/// <param name="Initials">In place of a photo.</param>
 /// <param name="Metadata">Born, died or age, and the birthplace.</param>
-public sealed record PersonFacts(string Id, string Name, string Initials, Uri? Photo, string? Bio, string[] Metadata);
+public sealed record PersonFacts(string Id, string Name, Uri? Photo, string? Bio, string[] Metadata);
 
 /// <summary>The values a Filter panel offers; a list the server doesn't send is empty.</summary>
 public sealed record LibraryFacetValues(string[] Genres, string[] ContentRatings, string[] Resolutions, string[] Studios, string[] Networks,
@@ -31,12 +31,16 @@ public sealed partial class GridFeed
         return people.Select(person => new SearchPerson(person.Id, person.Name, person.Photo)).ToArray();
     }
 
-    /// <summary>The id of the person a cast credit without one names, or null.</summary>
-    public async Task<string?> ResolvePersonAsync(string name, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// TvItemDetailViewModel.openPerson: the id of a cast credit's person. An older credit has none and finds it by the
+    /// name; null when that finds nobody, or fails for anything but a rejected login.
+    /// </summary>
+    public async Task<string?> ResolvePersonAsync(CastMember member, CancellationToken cancellationToken = default)
     {
+        if (!string.IsNullOrWhiteSpace(member.PersonId)) return member.PersonId;
         cancellationToken.ThrowIfCancellationRequested();
         return (await _native.CallAsync("people.resolve", BaleCoreApiJson.Default.ResolvedPerson, cancellationToken,
-            json => json.WriteString("name", name)).ConfigureAwait(false)).Id;
+            json => json.WriteString("name", member.Name)).ConfigureAwait(false)).Id;
     }
 
     /// <param name="today">For the age.</param>

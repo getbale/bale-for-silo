@@ -60,7 +60,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         if (key is null) return 0;
         if (key == BrowseFocus.ExploreAllKey) return row.OffersExploreAll ? row.Cards.Count : 0;
         for (var i = 0; i < row.Cards.Count; i++)
-            if (BrowseFocus.CardKey(row, row.Cards[i]) == key) return i;
+            if (Reference.BrowseFocus.CardKey(row, row.Cards[i]) == key) return i;
         return 0;
     }
 
@@ -224,7 +224,8 @@ public sealed partial class RustPortCatalogDifferentialTests
         foreach (var row in rows.Select(landing => landing.Row))
         {
             if (answers.Pick(true, false)) continue;
-            remembered[row.Id] = new(answers.Pick(null, "gone", BrowseFocus.ExploreAllKey, BrowseFocus.CardKey(row, answers.Pick(row.Cards.ToArray()))),
+            remembered[row.Id] = new(answers.Pick(null, "gone", BrowseFocus.ExploreAllKey,
+                    Reference.BrowseFocus.CardKey(row, answers.Pick(row.Cards.ToArray()))),
                 answers.Pick(0, 1, 6));
         }
         return remembered;

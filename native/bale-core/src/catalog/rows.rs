@@ -1,5 +1,5 @@
-//! A page's rows (`MediaRow`; `LandingRowsReference` in the tests is the C# they were ported from). Order and contents
-//! are the server's; a row without a card is left out.
+//! A page's rows (in C#: `MediaRow`, `LandingRowsReference`). Order and contents are the server's; a row without a card is
+//! left out.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -83,7 +83,7 @@ impl Row {
             && !self.shows_whole_list()
     }
 
-    /// A card's identity in this row (`BrowseFocus.CardKey`; TvMediaRow.kt): a progress row keys an episode by its
+    /// A card's identity in this row (in C#: `BrowseFocus.CardKey`; TvMediaRow.kt): a progress row keys an episode by its
     /// series, so that focus stays on the show when the row moves on to its next episode.
     pub fn card_key<'a>(&self, card: &'a Card) -> Cow<'a, str> {
         match card.show_id() {

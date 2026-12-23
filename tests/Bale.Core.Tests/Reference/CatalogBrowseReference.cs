@@ -136,6 +136,8 @@ internal sealed class CatalogSortFieldReference
             && (field.RatingSource is null || shownRatingSources.Contains(field.RatingSource)))).ToList();
 }
 
+internal sealed record CatalogGridRequestReference(int Generation, SearchContinuation? Continuation, bool Append);
+
 internal sealed class CatalogGridResultsReference
 {
     private readonly List<MediaCard> _items = [];
@@ -157,7 +159,7 @@ internal sealed class CatalogGridResultsReference
     public string? Error { get; private set; }
     public string? LoadMoreError { get; private set; }
 
-    public CatalogGridRequest Begin()
+    public CatalogGridRequestReference Begin()
     {
         _generation++;
         _items.Clear();
@@ -167,18 +169,18 @@ internal sealed class CatalogGridResultsReference
         HasLoaded = Unavailable = false;
         Error = LoadMoreError = null;
         IsLoading = true;
-        return new CatalogGridRequest(_generation, null, false);
+        return new CatalogGridRequestReference(_generation, null, false);
     }
 
-    public CatalogGridRequest? BeginMore(bool retry = false)
+    public CatalogGridRequestReference? BeginMore(bool retry = false)
     {
         if (IsLoading || !HasMore || (LoadMoreError is not null && !retry)) return null;
         IsLoading = true;
         LoadMoreError = null;
-        return new CatalogGridRequest(_generation, Continuation, true);
+        return new CatalogGridRequestReference(_generation, Continuation, true);
     }
 
-    public bool Apply(CatalogGridRequest request, SearchResultPage page)
+    public bool Apply(CatalogGridRequestReference request, SearchResultPage page)
     {
         if (request.Generation != _generation) return false;
         var before = _items.Count;
@@ -194,7 +196,7 @@ internal sealed class CatalogGridResultsReference
         return true;
     }
 
-    public bool Fail(CatalogGridRequest request, bool notFound = false, string? errorMessage = null)
+    public bool Fail(CatalogGridRequestReference request, bool notFound = false, string? errorMessage = null)
     {
         if (request.Generation != _generation) return false;
         IsLoading = false;
@@ -216,23 +218,6 @@ internal sealed class CatalogGridResultsReference
     {
         _generation++;
         IsLoading = false;
-    }
-}
-
-
-internal static class CatalogGridLayoutReference
-{
-    public static double RestingOffset(int index, int count, int columns, double pitch, double lead, double current,
-        double? destination = null)
-    {
-        var row = index / columns;
-        var lastRow = (count - 1) / columns;
-        var first = Math.Max(0, row - 1);
-        var last = Math.Min(row, Math.Max(0, lastRow - 1));
-        // An in-flight row move already owns its resting line. Sampling the animation can put a new
-        // focus move on a different line depending on which frame was on screen when it arrived.
-        var currentRow = Math.Round(((destination ?? current) - lead) / pitch, MidpointRounding.AwayFromZero);
-        return lead + Math.Clamp(currentRow, first, last) * pitch;
     }
 }
 

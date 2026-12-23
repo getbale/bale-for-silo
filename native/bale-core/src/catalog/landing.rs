@@ -95,7 +95,7 @@ pub enum Layout {
     Shelves,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Landing {
     pub rows: Vec<Row>,
     pub layout: Layout,
@@ -123,6 +123,13 @@ impl Landing {
             }),
             "grid" => answer(name, input, |options: GridOptions| {
                 grid_json(&self.rows, self.layout == Layout::Shelves, &options)
+            }),
+            "index" => answer(name, input, |content_id: String| {
+                self.cards().position(|card| card.content_id == content_id)
+            }),
+            "names" => answer(name, input, |from: usize| {
+                let names = self.cards().skip(from).map(|card| card.title.as_str());
+                names.collect::<Vec<_>>()
             }),
             "languages" => answer(name, input, |(): ()| self.languages()),
             "av1_title" => answer(name, input, |(): ()| self.av1_title()),
@@ -154,12 +161,6 @@ impl Landing {
                     argument(name, input).map(|edit| edits::restore(rows, &other.rows, &edit))
                 }
                 None => Err(format!("{name} needs a page to take cards from")),
-            },
-            "append" => match other {
-                Some(other) if self.layout == Layout::Grid && other.layout == Layout::Grid => {
-                    Ok(edits::append(rows, &other.rows))
-                }
-                _ => Err(format!("{name} needs two pages of a grid")),
             },
             "dismiss" => argument(name, input).map(|at| {
                 let pressed = other.map_or(rows, |other| &other.rows);
@@ -252,10 +253,7 @@ impl Landing {
                 cards: row
                     .cards
                     .iter()
-                    .map(|card| focus::Card {
-                        content_id: utf16(&card.content_id),
-                        key: utf16(&row.card_key(card)),
-                    })
+                    .map(|card| utf16(&row.card_key(card)))
                     .collect(),
                 explore_all: row.offers_explore_all(),
             })

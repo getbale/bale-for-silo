@@ -89,22 +89,20 @@ internal sealed class RustCardMenuHost
             e.Handled = true;
             return true;
         }
-        if (IsOpen || _focused() is null) return false;
-        if (e.OriginalKey is VirtualKey.GamepadMenu or VirtualKey.Application)
+        var menu = e.OriginalKey is VirtualKey.GamepadMenu or VirtualKey.Application;
+        var select = e.OriginalKey is VirtualKey.GamepadA or VirtualKey.Enter or VirtualKey.Space && !e.KeyStatus.WasKeyDown;
+        // The card comes last: a grid asks Rust for it.
+        if (!menu && !select || IsOpen || _focused() is null) return false;
+        e.Handled = true;
+        if (menu)
         {
-            e.Handled = true;
             if (!e.KeyStatus.WasKeyDown) _ = OpenAsync();
             return true;
         }
-        if (e.OriginalKey is VirtualKey.GamepadA or VirtualKey.Enter or VirtualKey.Space && !e.KeyStatus.WasKeyDown)
-        {
-            e.Handled = true;
-            _heldKey = e.OriginalKey;
-            _longPress = false;
-            _hold.Start();
-            return true;
-        }
-        return false;
+        _heldKey = e.OriginalKey;
+        _longPress = false;
+        _hold.Start();
+        return true;
     }
 
     /// <summary>Call before forwarding a key up to Rust: a short Select replays down+up to Rust; a hold stays swallowed.</summary>

@@ -45,8 +45,20 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     public BaleCoreBuffer Grid(PageGridOptions options) =>
         Ask("grid", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageGridOptions));
 
+    /// <summary>A title's place among all cards, counted through the rows; null when it isn't there.</summary>
+    public int? Index(string contentId) =>
+        Ask("index", JsonSerializer.SerializeToUtf8Bytes(contentId, BaleCoreJson.Default.String), BaleCoreJson.Default.NullableInt32);
+
+    /// <summary>What Narrator calls the cards from this place on.</summary>
+    public string[] Names(int from) =>
+        Ask("names", JsonSerializer.SerializeToUtf8Bytes(from, BaleCoreJson.Default.Int32), BaleCoreJson.Default.StringArray)!;
+
     /// <summary>The cards' original languages, whose names <see cref="PageLandingOptions.LanguageNames"/> takes.</summary>
     public string[] Languages() => Ask("languages", "null"u8, BaleCoreJson.Default.StringArray)!;
+
+    /// <summary>The names of <see cref="Languages"/> on screen.</summary>
+    public IReadOnlyDictionary<string, string> LanguageNames() =>
+        Languages().ToDictionary(code => code, code => CardOverlayValues.LanguageName(code) ?? code);
 
     /// <summary>The first AV1 title, from the top row on; null when there is none.</summary>
     public Av1Title? Av1Title() => Ask("av1_title", "null"u8, BaleCoreJson.Default.Av1Title);
@@ -84,9 +96,6 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     /// </summary>
     public BaleCorePage WithoutDismissed(BaleCorePage pressed, int row, int column) =>
         Edit("dismiss", pressed, JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition));
-
-    /// <summary>A new page with a grid's cards, then those of its next page that it doesn't have yet.</summary>
-    public BaleCorePage WithAppended(BaleCorePage next) => Edit("append", next, "null"u8);
 
     protected override bool ReleaseHandle()
     {

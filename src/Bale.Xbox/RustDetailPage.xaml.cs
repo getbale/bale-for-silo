@@ -910,7 +910,7 @@ public sealed partial class RustDetailPage : Page, IBackHandler, IRestoresFocus,
         _opening = true;
         try
         {
-            var personId = await client.People.ResolveAsync(member);
+            var personId = await client.Grids.ResolvePersonAsync(member);
             if (_rust is null || !ReferenceEquals(client, Session.Client) || string.IsNullOrWhiteSpace(personId)) return;
             Frame.Navigate(typeof(RustPersonPage), new PersonPageEntry(personId));
         }

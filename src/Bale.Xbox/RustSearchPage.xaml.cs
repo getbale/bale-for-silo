@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
@@ -34,8 +33,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private readonly DispatcherTimer _typing = new() { Interval = TypingPause };
     private readonly SearchResults _state = new();
     private readonly SearchFocus _focus = new();
-    // Picture keys (content ids, and the people's photo URLs) to their artwork.
-    private readonly Dictionary<string, Uri> _pictures = new(StringComparer.Ordinal);
+    // The people's photos by their picture keys, their addresses. A result's picture is the results' own.
+    private readonly Dictionary<string, Uri> _photos = new(StringComparer.Ordinal);
     private IReadOnlyList<SearchMediaFilter> _filters = (SearchMediaFilter[])[SearchMediaFilter.All, SearchMediaFilter.Movies, SearchMediaFilter.Series];
     private SearchMediaFilter _filter = SearchMediaFilter.All;
     private IReadOnlyList<SearchPerson> _people = [];
@@ -188,7 +187,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             else FocusField();
             return;
         }
-        if (_focus.ReturnsToResult && _focus.ResolveResult(_state.Items.Select(card => card.ContentId).ToArray()) is { } index)
+        if (_focus.ReturnsToResult && _focus.ResolveResult(_state.Cards) is { } index)
         {
             rust.FocusItem(index);
             FocusGrid();
@@ -308,8 +307,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         _typing.Stop();
         _life?.Cancel();
         CancelSearch();
-        _state.CancelPending();
-        _pictures.Clear();
+        _state.StopLoading();
         _life?.Dispose();
         _life = null;
         _fields.Detach();
@@ -404,14 +402,14 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         var showAudiobooks = ShowAudiobooks;
         Show(reset: true);
         // TvSearchViewModel.kt runs people independently: they cannot delay or fail the title grid.
-        _ = SearchPeopleAsync(client.Browse, request, showAudiobooks, cancellation);
+        _ = SearchPeopleAsync(client.Grids, request, showAudiobooks, cancellation);
         try
         {
 #if DEBUG_SERVER
             DebugServer.ThrowIfSearchFaulted();
 #endif
-            var page = await client.Browse.SearchPageAsync(request.Query, SearchArtwork, request.Type,
-                showAudiobooks: showAudiobooks, cancellationToken: cancellation);
+            using var page = await client.Grids.SearchAsync(request.Query, request.Type, showAudiobooks, SearchArtwork, request.Read.After,
+                request.Read.Shown, cancellation);
             if (life.IsCancellationRequested || cancellation.IsCancellationRequested) return;
             if (_state.ApplyPage(request, page)) Show(reset: true);
         }
@@ -436,12 +434,12 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         }
     }
 
-    private async Task SearchPeopleAsync(BrowseFeed feed, SearchRequest request, bool showAudiobooks, CancellationToken cancellation)
+    private async Task SearchPeopleAsync(GridFeed grids, SearchRequest request, bool showAudiobooks, CancellationToken cancellation)
     {
         try
         {
-            var people = await feed.SearchPeopleAsync(request.Query, request.Type, showAudiobooks, cancellation);
-            if (!cancellation.IsCancellationRequested && _state.ApplyPeople(request.Generation, people))
+            var people = await grids.SearchPeopleAsync(request.Query, request.Type, showAudiobooks, cancellation);
+            if (!cancellation.IsCancellationRequested && _state.ApplyPeople(request.Read.Generation, people))
             {
                 SetPeople(people);
                 Show(reset: false);
@@ -462,15 +460,11 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         SendPeople();
     }
 
-    private void IndexPeople()
-    {
-        foreach (var person in _people)
-            if (person.PhotoUrl is { } photo) _pictures[photo.ToString()] = photo;
-    }
-
     private void SendPeople()
     {
-        IndexPeople();
+        _photos.Clear();
+        foreach (var person in _people)
+            if (person.PhotoUrl is { } photo) _photos[photo.ToString()] = photo;
         _rust?.SetPeople(RustSearchItems.PeopleJson(_people));
     }
 
@@ -486,8 +480,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
 #if DEBUG_SERVER
             DebugServer.ThrowIfSearchFaulted();
 #endif
-            var page = await client.Browse.SearchPageAsync(request.Query, SearchArtwork, request.Type,
-                request.Continuation, ShowAudiobooks, cancellationToken: cancellation);
+            using var page = await client.Grids.SearchAsync(request.Query, request.Type, ShowAudiobooks, SearchArtwork, request.Read.After,
+                request.Read.Shown, cancellation);
             if (life.IsCancellationRequested || cancellation.IsCancellationRequested) return;
             if (_state.ApplyPage(request, page)) Show(reset: false);
         }
@@ -511,26 +505,12 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     {
         if (_rust is not { } rust) return;
         rust.SetHeader(RustSearchItems.HeaderJson(_filters, _filter, _state.Status, FieldWidth(QueryBox.Text.Length > 0)));
-        var items = _state.Items;
-        if (reset || _sent > items.Count)
+        var count = _state.Count;
+        if (reset || _sent > count) _sent = 0;
+        if (_sent == 0 || count > _sent)
         {
-            // People can arrive before the first title page. Keep their keys when replacing the cards.
-            _pictures.Clear();
-            IndexPeople();
-            _sent = 0;
-        }
-        if (_sent == 0 || items.Count > _sent)
-        {
-            var fresh = items.Skip(_sent).ToList();
-            foreach (var card in fresh)
-                if (card.ImageUrl is { } uri) _pictures[card.ContentId] = uri;
-            var prefs = MenuCardOverlays.Current;
-            var metrics = prefs is null ? (CardOverlayMetrics?)null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style,
-                LayoutV2.Tokens.Poster.Width, false, LayoutV2.Tokens.Poster.Width, XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p);
-            var rustItems = fresh.Select(card => RustGridItems.From(card, Badges(card, prefs, metrics))).ToList();
-            rust.SetItems(RustGridItems.Json(rustItems, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, null), _sent > 0);
-            Host.SetItems(rustItems.Select(item => item.Name), _sent > 0);
-            _sent = items.Count;
+            RustGridCards.Draw(rust, Host, _state.Cards, _sent, MenuCardOverlays.Current);
+            _sent = count;
         }
         if (_state.Feedback(_filters) is { } feedback)
         {
@@ -539,34 +519,21 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
             if (feedback.ActionLabel is not null) rust.SetState(RustUi.GridState.Error, feedback.Title);
             else rust.SetState(RustUi.GridState.Empty, feedback.Title, feedback.Body);
         }
-        else if (_state.IsSearching && items.Count == 0) rust.SetState(RustUi.GridState.Loading);
+        else if (_state.IsSearching && count == 0) rust.SetState(RustUi.GridState.Loading);
         else rust.SetState(RustUi.GridState.Content);
         rust.SetMore(_state.IsLoadingMore ? RustUi.GridMore.Loading
-            : items.Count > 0 && _state.Error is not null ? RustUi.GridMore.Failed : RustUi.GridMore.Idle);
-    }
-
-    private static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
-    {
-        if (prefs is null || metrics is not { } m) return Array.Empty<RustGridBadge>();
-        return prefs.Resolve(card.OverlayValues).Select(badge =>
-        {
-            var (fill, ink, edge) = CardOverlayColors.ColorsFor(prefs, badge);
-            return new RustGridBadge(badge.Position, RustGridItems.BadgeText(badge, prefs.Preset, m.Uppercase),
-                RustGridItems.Argb(fill), RustGridItems.Argb(ink), RustGridItems.Argb(edge));
-        }).ToList();
+            : count > 0 && _state.Error is not null ? RustUi.GridMore.Failed : RustUi.GridMore.Idle);
     }
 
     private void OnGridEvent(RustUi.GridEventKind kind, int first, int second, string text)
     {
         if (_rust is not { } rust || _life is not { } life) return;
-        var items = _state.Items;
         switch (kind)
         {
             case RustUi.GridEventKind.Activate:
-                if (first < 0 || first >= items.Count || items[first].ContentId != text) return;
+                if (_state.Cards?.Card(first) is not { } card || card.ContentId != text) return;
                 _focus.RememberResult(text, first);
                 _focus.NoteOpened(FocusMap.SearchResults);
-                var card = items[first];
                 ShellPage.Current?.OpenDetail(card.Type == "episode" && card.SeriesId is { } series ? series : card.ContentId);
                 break;
             case RustUi.GridEventKind.Control:
@@ -590,22 +557,21 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 Host.FocusChanged(-1, text);
                 break;
             case RustUi.GridEventKind.WantPictures:
-                using (var keys = JsonDocument.Parse(text))
-                foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
+                foreach (var (key, address) in RustGridCards.Pictures(text, _state.Cards, _photos))
                 {
-                    if (_pictures.TryGetValue(key, out var uri)) _ = DeliverPictureAsync(rust, key, uri, life.Token);
+                    if (address is not null) _ = DeliverPictureAsync(rust, key, address, life.Token);
                     else rust.Picture(key, null);
                 }
                 break;
             case RustUi.GridEventKind.Focus:
                 _focusedCard = first;
-                if (first >= 0 && first < items.Count) _focus.RememberResult(items[first].ContentId, first);
+                if (_state.Cards?.ContentId(first) is { } focused) _focus.RememberResult(focused, first);
                 else _focus.NoteZone(FocusMap.SearchRetry);
                 Host.FocusChanged(first, text);
                 // SearchPage's rule (TvCatalogGrid.kt): the next page within six cards of the last one on screen, and only
                 // while the viewer is in the results. Rust's own NearEnd (four rows) would load it at once, while focus
                 // is still in the field.
-                if (first >= 0 && Host.FocusState != FocusState.Unfocused && SearchResults.IsNearEnd(second, items.Count))
+                if (first >= 0 && Host.FocusState != FocusState.Unfocused && SearchResults.IsNearEnd(second, _state.Count))
                     _ = LoadMoreAsync(retry: false);
                 break;
             case RustUi.GridEventKind.Retry:
@@ -715,21 +681,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private readonly RustCardMenuHost _cardMenu;
     private int _focusedCard = -1;
 
-    private RustCardTarget? FocusedCardTarget()
-    {
-        var items = _state.Items;
-        if (_focusedCard < 0 || _focusedCard >= items.Count) return null;
-        var index = _focusedCard;
-        var before = items[index];
-        if (before.IsCollection) return null;
-        return new RustCardTarget(
-            before.ContentId,
-            before.Flags,
-            CardMenu.ForCard(before, false, string.Empty, landing: false),
-            (updated, action) => _state.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
-            () => _state.Replace(index, before),
-            _rust?.FocusedArt());
-    }
+    private RustCardTarget? FocusedCardTarget() =>
+        RustGridCards.MenuTarget(_state.Cards, _focusedCard, _state.SetFlags, _state.RestoreFlags, _rust?.FocusedArt());
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 

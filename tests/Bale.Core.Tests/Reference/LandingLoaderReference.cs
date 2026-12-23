@@ -41,11 +41,11 @@ internal sealed class LandingLoaderReference(SiloApiClient api, BrowseFeed feed,
         var showTitleArt = true;
         var episodeImages = EpisodeImagePreference.Unknown;
         var progress = sections.Where(section => !LandingRowsReference.IsCollectionRow(section) && section.Items is { Count: > 0 } items
-            && LandingRowsReference.IsProgressRow(section, items.Take(BrowseFeed.CardsPerRow).ToList())).ToList();
+            && LandingRowsReference.IsProgressRow(section, items.Take(MediaRow.CardsPerRow).ToList())).ToList();
         if (settings is not null && progress.Count > 0)
         {
             var titleArt = settings.RefreshTitleArtAsync();
-            var spoilers = progress.Any(section => section.Items!.Take(BrowseFeed.CardsPerRow).Any(item => item.Type == "episode"))
+            var spoilers = progress.Any(section => section.Items!.Take(MediaRow.CardsPerRow).Any(item => item.Type == "episode"))
                 ? settings.RefreshEpisodeImagesAsync() : Task.FromResult(episodeImages);
             await Task.WhenAll(titleArt, spoilers).WaitAsync(cancellationToken).ConfigureAwait(false);
             showTitleArt = await titleArt.ConfigureAwait(false);
@@ -124,7 +124,7 @@ internal sealed class LandingLoaderReference(SiloApiClient api, BrowseFeed feed,
         if (mediaScope is null || LandingRowsReference.IsCollectionRow(section)) return (section, false);
         var source = new SectionBrowseSource(section.Id ?? string.Empty, section.Title ?? string.Empty, libraryId, mediaScope);
         var items = section.Items ?? [];
-        var initial = items.Where(item => source.MatchesMediaScope(item.Type)).ToList();
+        var initial = items.Where(item => SectionBrowseSourceReference.MatchesMediaScope(source.MediaScope, item.Type)).ToList();
         // shared/catalog/LibraryMediaScope.kt: a full inline window cannot prove the source is exhausted.
         var target = (int)Math.Min(section.ItemLimit is > 0 ? section.ItemLimit.Value : Math.Max(items.Count, 20), 100);
         (Section, bool) Result(IEnumerable<CatalogItem> cards, bool incomplete = false) => (new Section
@@ -166,7 +166,7 @@ internal sealed class LandingLoaderReference(SiloApiClient api, BrowseFeed feed,
                 cancellationToken.ThrowIfCancellationRequested();
                 if (page is null) return Result(merged, true);
                 var pageItems = page.Items ?? [];
-                foreach (var item in pageItems.Where(item => source.MatchesMediaScope(item.Type)))
+                foreach (var item in pageItems.Where(item => SectionBrowseSourceReference.MatchesMediaScope(source.MediaScope, item.Type)))
                 {
                     // LibraryMediaScope.kt: inline items lead, deduplicate by ID, and keep their richer progress payload.
                     if (ids.Add(item.ContentId)) merged.Add(item);
@@ -199,6 +199,6 @@ internal sealed class LandingLoaderReference(SiloApiClient api, BrowseFeed feed,
         // Older servers reject an unknown item_limit parameter, so null must omit it entirely.
         _capabilities ??= await api.Api.V2.Home.Capabilities.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var maximum = _capabilities?.SectionItemLimitMax;
-        return maximum is > 0 ? (int)Math.Min(BrowseFeed.CardsPerRow, maximum.Value) : null;
+        return maximum is > 0 ? (int)Math.Min(MediaRow.CardsPerRow, maximum.Value) : null;
     }
 }

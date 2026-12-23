@@ -1,6 +1,4 @@
 using System.Globalization;
-using Bale.Core.Api.Models;
-using Microsoft.Kiota.Abstractions.Serialization;
 
 namespace Bale.Core.Browse;
 
@@ -77,7 +75,8 @@ public static class LibraryFacets
         _ => facet.ToString(),
     };
 
-    public static IReadOnlyList<LibraryFacetOption> Options(this LibraryFacet facet, CatalogFilters? options) => facet switch
+    /// <param name="options">What the server offers; without it only the fixed facets have values.</param>
+    public static IReadOnlyList<LibraryFacetOption> Options(this LibraryFacet facet, LibraryFacetValues? options) => facet switch
     {
         LibraryFacet.Decade => new[] { 2020, 2010, 2000, 1990, 1980, 1970, 1960 }
             .Select(year => new LibraryFacetOption(year.ToString(CultureInfo.InvariantCulture), $"{year}s")).ToList(),
@@ -87,12 +86,12 @@ public static class LibraryFacets
         {
             LibraryFacet.Genre => options?.Genres,
             LibraryFacet.ContentRating => options?.ContentRatings,
-            LibraryFacet.Resolution => options?.Technical?.Resolutions,
+            LibraryFacet.Resolution => options?.Resolutions,
             LibraryFacet.Studio => options?.Studios,
             LibraryFacet.Network => options?.Networks,
             LibraryFacet.Country => options?.Countries,
-            LibraryFacet.AudioLanguage => options?.Technical?.AudioLanguages,
-            LibraryFacet.SubtitleLanguage => options?.Technical?.SubtitleLanguages,
+            LibraryFacet.AudioLanguage => options?.AudioLanguages,
+            LibraryFacet.SubtitleLanguage => options?.SubtitleLanguages,
             LibraryFacet.OriginalLanguage => options?.OriginalLanguages,
             LibraryFacet.Author => options?.Authors,
             LibraryFacet.Narrator => options?.Narrators,
@@ -130,44 +129,6 @@ public sealed record LibraryFacetSelection
     {
         Values = Values.Where(pair => pair.Key != facet).ToDictionary(pair => pair.Key, pair => pair.Value),
     };
-
-    /// <summary>Canonical v2 groups use typed scalar/array values (CatalogQueryBuilder), never legacy comma lists.</summary>
-    public List<CatalogQueryGroup> ToQueryGroups()
-    {
-        var groups = new List<CatalogQueryGroup>();
-        foreach (var (facet, field, op) in new (LibraryFacet, string, string)[]
-        {
-            (LibraryFacet.Genre, "genre", "contains"), (LibraryFacet.Studio, "studio", "is"),
-            (LibraryFacet.Network, "network", "is"), (LibraryFacet.Country, "country", "is"),
-            (LibraryFacet.ContentRating, "content_rating", "is"), (LibraryFacet.Resolution, "resolution", "is"),
-            (LibraryFacet.AudioLanguage, "audio_language", "is"), (LibraryFacet.SubtitleLanguage, "subtitle_language", "is"),
-            (LibraryFacet.OriginalLanguage, "original_language", "is"), (LibraryFacet.Author, "author", "is"),
-            (LibraryFacet.Narrator, "narrator", "is"), (LibraryFacet.Series, "series", "is"),
-        })
-        {
-            Add(Selected(facet).Order(StringComparer.Ordinal).Select(value => Rule(field, op, new UntypedString(value))).ToList());
-        }
-
-        Add(Selected(LibraryFacet.Decade).Order(StringComparer.Ordinal).Select(value => int.TryParse(value, CultureInfo.InvariantCulture, out var year)
-            ? Rule("year", "between", new UntypedArray([new UntypedString(value), new UntypedString((year + 9).ToString(CultureInfo.InvariantCulture))]))
-            : null).OfType<CatalogQueryRule>().ToList());
-        Add(Selected(LibraryFacet.DynamicRange).Where(value => value is "hdr" or "dolby_vision")
-            .Order(StringComparer.Ordinal).Select(value => Rule(value, "is", new UntypedBoolean(true))).ToList());
-        if (Selected(LibraryFacet.WatchStatus).FirstOrDefault() is { } status)
-        {
-            var field = status switch { "in_progress" => "in_progress", "favorited" => "favorited", "watchlist" => "in_watchlist", _ => "watched" };
-            groups.Add(new CatalogQueryGroup { Match = CatalogQueryGroup_match.All, Rules = [Rule(field, "is", new UntypedBoolean(status != "unwatched"))] });
-        }
-
-        return groups;
-
-        void Add(List<CatalogQueryRule> rules)
-        {
-            if (rules.Count > 0) groups.Add(new CatalogQueryGroup { Match = CatalogQueryGroup_match.Any, Rules = rules });
-        }
-    }
-
-    private static CatalogQueryRule Rule(string field, string op, UntypedNode value) => new() { Field = field, Op = op, Value = value };
 }
 
 public sealed record LibraryBrowseFilter
@@ -177,7 +138,6 @@ public sealed record LibraryBrowseFilter
     public string? NamePrefix { get; init; }
     public LibraryFacetSelection Facets { get; init; } = new();
     public bool ShowsAlphabet => Sort.Field == "title";
-    public bool IsNarrowed => NamePrefix is not null || Facets.ActiveCount > 0;
 
     // Re-selecting the active sort flips direction, without losing an A–Z prefix.
     public LibraryBrowseFilter SelectSort(LibrarySortOption sort) => Sort == sort && sort.Field.Length == 0 ? this : this with
@@ -197,26 +157,6 @@ public sealed record LibraryBrowseFilter
 
 public sealed record LibraryBrowseQuery(string? LibraryId, string? MediaType, LibraryBrowseFilter Filter, string? CollectionId = null,
     bool UserCollection = false, string? PersonalList = null);
-
-/// <summary>A library cursor belongs to exactly the query and artwork widths that produced it.</summary>
-public sealed class LibraryBrowseContinuation
-{
-    internal LibraryBrowseContinuation(string cursor, string key, IEnumerable<string> seen)
-    {
-        Cursor = cursor;
-        Key = key;
-        Seen = new HashSet<string>(seen, StringComparer.Ordinal);
-    }
-
-    public string Cursor { get; }
-    internal string Key { get; }
-    internal IReadOnlyCollection<string> Seen { get; }
-}
-
-public sealed record LibraryBrowseResult(IReadOnlyList<MediaCard> Cards, LibraryBrowseContinuation? Continuation, bool? LibraryHasItems = null, long? Total = null)
-{
-    public bool HasMore => Continuation is not null;
-}
 
 /// <summary>Grid moves are column-preserving and never wrap a row, including a short final row.</summary>
 public static class LibraryGridNavigation

@@ -15,16 +15,9 @@ internal static class MenuCardOverlays
         ReferenceEquals(_client, Session.Client) && _profile == _client?.ProfileId ? _current : null;
 
     private static CardOverlayPreferences? _current;
-    internal static event Action? Changed;
 
     /// <summary>Counts the changes: cards drawn at another version have other badges.</summary>
     internal static int Version { get; private set; }
-
-    private static void NoteChange()
-    {
-        Version++;
-        Changed?.Invoke();
-    }
 
     internal static async Task RefreshAsync()
     {
@@ -37,7 +30,7 @@ internal static class MenuCardOverlays
             _current = null;
             _loading = false;
             _expires = default;
-            NoteChange();
+            Version++;
         }
         if (client is null || _loading || DateTimeOffset.UtcNow < _expires) return;
 
@@ -52,7 +45,7 @@ internal static class MenuCardOverlays
                 || _current.SourceDocument != preferences.SourceDocument
                 || !_current.Images.SequenceEqual(preferences.Images);
             _current = preferences;
-            if (changed) NoteChange();
+            if (changed) Version++;
         }
         catch (Exception ex)
         {
@@ -61,7 +54,7 @@ internal static class MenuCardOverlays
             if (_current is null)
             {
                 _current = CardOverlayPreferences.Default;
-                NoteChange();
+                Version++;
             }
         }
         finally

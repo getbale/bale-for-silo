@@ -63,12 +63,7 @@ public sealed class LandingFeed
         using var held = shown?.Hold();
         var (answer, page) = await _native.CallForPageAsync(call, BaleCoreApiJson.Default.LandingAnswer, cancellationToken, json =>
         {
-            json.WriteStartObject("widths");
-            json.WriteNumber("poster", widths.Poster);
-            json.WriteNumber("backdrop", widths.Backdrop);
-            json.WriteNumber("logo", widths.Logo);
-            json.WriteNumber("still", widths.Still);
-            json.WriteEndObject();
+            widths.Write(json);
             json.WriteString("shown", shown?.Digest);
             arguments?.Invoke(json);
         }).ConfigureAwait(false);

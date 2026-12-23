@@ -468,6 +468,33 @@ public class ProfileHomeLayoutTests
             new() { Type = type, AdminOnly = adminOnly, Presets = [new() { Key = key, DisplayName = key }] };
     }
 
+    [Fact]
+    public async Task ThePickerListsEachCollectionOfTheShownLibrariesOnce()
+    {
+        using var server = new LoopbackApiServer(request => request.Path["/api/v2/".Length..] switch
+        {
+            "user/libraries" => (200, """
+                {"items":[{"id":"1","name":"Films","type":"movies"},{"id":"2","name":"Shows","type":"series"},
+                 {"id":"3","name":"Books","type":"ebooks"},{"id":"4","name":"Broken","type":"movies"}]}
+                """),
+            "collections" => (200, """{"items":[{"id":"u1","name":"Mine","item_count":2}]}"""),
+            "library/1/collections" => (200, """
+                {"groups":[{"name":"Sagas","collections":[{"id":"c1","title":"Zebra"},{"id":"","title":"No id"}]},
+                 {"name":"Personal","kind":"user_collections","collections":[{"id":"u1","title":"Mine"},{"id":"u2","title":"Shared"}]}]}
+                """),
+            "library/2/collections" => (200, """{"collections":[{"id":"c1","title":"Zebra"},{"id":"c2","title":"alpha"}]}"""),
+            _ => (500, """{"title":"Down"}"""),
+        });
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
+
+        var catalog = await client.HomeSections.AddRowCatalogAsync();
+
+        Assert.Equal([new CollectionChoice("u1", "Mine", true, "2 titles")], catalog.Personal);
+        Assert.Equal([new("c2", "alpha", false, "Shows"), new("u2", "Shared", true, "Films"), new("c1", "Zebra", false, "Films")], catalog.Server);
+        Assert.Equal(HomeSectionsFeed.CuratedRecipes, catalog.Recipes);
+        Assert.DoesNotContain(server.Requests, request => request.Path.Contains("library/3", StringComparison.Ordinal));
+    }
+
     private static SiloClient Create(HttpMessageHandler handler)
     {
         ServerAddress.TryParse("silo.example.com", out var server);

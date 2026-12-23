@@ -261,31 +261,36 @@ public class CardMenuTests
     }
 
     [Fact]
-    public void SearchAndPersonSnapshotsKeepOrderAndPagingAfterCardActions()
+    public async Task SearchAndPersonSnapshotsKeepOrderAndPagingAfterCardActions()
     {
-        var first = Card("first");
-        var neighbor = Card("neighbor");
-        var continuation = new SearchContinuation("next", ["next"]);
-        var page = new SearchResultPage([first, neighbor], 100, false, continuation);
-        var search = new SearchResults();
+        using var pages = new TestGridPages();
+        using var page = await pages.PageAsync(["first", "neighbor"], "next", total: 100);
+        using var search = new SearchResults();
         var request = search.BeginSearch("title", SearchMediaFilter.Movies)!;
         Assert.True(search.ApplyPage(request, page));
-        var works = new PersonWorks();
-        Assert.True(works.Apply(works.Begin(PersonMediaFilter.All), page));
-        var updated = first with { Flags = new(true, true, true) };
-        search.UpdateCard(updated);
-        works.UpdateCard(updated);
-        search.UpdateCard(Card("absent"));
-        works.UpdateCard(Card("absent"));
-        Assert.Equal([updated, neighbor], search.Items);
-        Assert.Equal([updated, neighbor], works.Items);
-        Assert.Same(neighbor, search.Items[1]);
-        Assert.Same(neighbor, works.Items[1]);
-        Assert.Same(continuation, search.Continuation);
-        Assert.Same(continuation, works.Continuation);
-        Assert.Equal(request.Generation, search.Generation);
+        using var works = new PersonWorks();
+        Assert.True(works.Apply(works.Begin(PersonMediaFilter.All, showAudiobooks: true), page));
+        static ItemFlags Flags(GridList list, int index) => list.Cards!.Card(index) is { } card
+            ? new(card.InWatchlist, card.Favorite, card.Played) : throw new InvalidOperationException("no card");
+        foreach (var list in new GridList[] { search, works })
+        {
+            list.SetFlags(new("first", InWatchlist: true, Favorite: true, Played: true, ClearProgress: true));
+            list.SetFlags(new("absent", InWatchlist: true, Favorite: true, Played: true, ClearProgress: true));
+            Assert.Equal(["first", "neighbor"], list.Cards.Ids());
+            Assert.Equal(new(true, true, true), Flags(list, 0));
+            Assert.Equal(new(false, false, false), Flags(list, 1));
+
+            // The server refused it.
+            list.RestoreFlags("first");
+            list.RestoreFlags("absent");
+            Assert.Equal(["first", "neighbor"], list.Cards.Ids());
+            Assert.Equal(new(false, false, false), Flags(list, 0));
+        }
+        Assert.Equal(request.Read.Generation, search.Generation);
         Assert.Equal(100, search.Total);
         Assert.Equal(100, works.Total);
+        Assert.True(JsonElement.DeepEquals(page.Next!.Next, search.BeginMore()!.Read.After!.Next));
+        Assert.True(JsonElement.DeepEquals(page.Next.Next, works.BeginMore()!.Read.After!.Next));
     }
 
     private static (BrowseFeed Browse, DetailFeed Detail) Feeds(StubHandler handler)

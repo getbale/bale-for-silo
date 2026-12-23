@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
+using Bale.Core.Layout;
 
 namespace Bale.Core.Tests;
 
@@ -31,7 +32,7 @@ public class RustGridPagesTests
     public void ErrorTextsMatchTheXamlPage()
     {
         using var client = Client();
-        var results = new CatalogGridResults();
+        using var results = new CatalogGridResults();
         Assert.Equal("Couldn't load your watchlist.", RustGridPages.ErrorText(Personal(client, "watchlist"), results));
         Assert.Equal("Couldn't load your favorites.", RustGridPages.ErrorText(Personal(client, "favorites"), results));
         Assert.Equal("Couldn't load this row.", RustGridPages.ErrorText(new SectionBrowseSource("s", "Row"), results));
@@ -79,26 +80,34 @@ public class RustGridPagesTests
     }
 
     [Fact]
-    public void SectionsAreWrittenWithEachItemsShelf()
+    public async Task ShelvesSkipEmptySectionsAndLeaveTheUnnamedOneWithoutAName()
     {
-        var item = new RustGridItem("a", "A", "A", null, null, false, null, []) { Section = 1 };
-        using var doc = JsonDocument.Parse(RustGridItems.Json([item], null, CardOverlayPreset.Band, ["Shelf", null]));
-        Assert.Equal(1, doc.RootElement.GetProperty("items")[0].GetProperty("section").GetInt32());
-        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("sections")[1].ValueKind);
+        using var pages = new TestGridPages();
+        using var page = await pages.CollectionsAsync(("Sagas", ["a", "b"]), ("Empty", []), (null, ["c"]));
+        using var grid = page.Cards!.Grid(0, LayoutTokens.Xbox, null, 1);
+        using var doc = JsonDocument.Parse(grid.Span.ToArray());
+        // An item without a section is in the first.
+        Assert.Equal([0, 0, 1], doc.RootElement.GetProperty("items").EnumerateArray()
+            .Select(item => item.TryGetProperty("section", out var section) ? section.GetInt32() : 0));
+        Assert.Equal(["Sagas", null], doc.RootElement.GetProperty("sections").EnumerateArray().Select(name => name.GetString()));
+        Assert.Equal("c", page.Cards.Card(2)!.Collection!.Id);
     }
 
     [Fact]
-    public void ShelvesSkipEmptySectionsAndLeaveTheUnnamedOneWithoutAName()
+    public async Task ACollectionsListCountsItsCollectionsWhileItHasAny()
     {
-        LibraryCollection Collection(string id) => new(id, id, null, false);
-        var (shelf, names, collections) = RustGridPages.Shelves([
-            new LibraryCollectionSection("Sagas", [Collection("a"), Collection("b")]),
-            new LibraryCollectionSection("Empty", []),
-            new LibraryCollectionSection("", [Collection("c")]),
-        ]);
-        Assert.Equal([0, 0, 1], shelf);
-        Assert.Equal(["Sagas", null], names);
-        Assert.Equal("c", collections[2].Id);
+        using var client = Client();
+        using var pages = new TestGridPages();
+        using var results = new CatalogGridResults();
+        var source = new LibraryCollectionsSource("7", "Library", "movie", client.LibraryBrowse);
+        using var none = await pages.CollectionsAsync(("Empty", []));
+        using var one = await pages.CollectionsAsync(("Sagas", ["a"]));
+        using var many = await pages.CollectionsAsync(("Sagas", ["a", "b"]), (null, ["a"]));
+        foreach (var (page, label) in new[] { (none, null), (one, "1 collection"), (many, "3 collections") })
+        {
+            Assert.True(results.Apply(results.Begin(), page));
+            Assert.Equal(label, RustGridPages.Count(source, results));
+        }
     }
 
     [Fact]

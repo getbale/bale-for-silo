@@ -8,20 +8,18 @@ namespace Bale.Core.Tests;
 
 public sealed class RustPersonItemsTests
 {
-    private static readonly DateOnly Today = new(2026, 12, 11);
-
     [Fact]
     public void TheInfoBoxCarriesWhatPersonPageShows()
     {
-        var person = new PersonProfile("p", "Ann Marie Lee", new Uri("https://example.test/p.jpg"), "A bio.",
-            new DateOnly(1980, 1, 2), null, "Springfield");
+        var person = new PersonFacts("p", "Ann Marie Lee", new Uri("https://example.test/p.jpg"), "A bio.",
+            ["Born Jan 2, 1980", "46 years old", "Springfield"]);
         var counts = new Dictionary<PersonMediaFilter, long> { [PersonMediaFilter.All] = 12 };
-        using var json = JsonDocument.Parse(RustPersonItems.PersonJson(person, counts, Today, CultureInfo.InvariantCulture));
+        using var json = JsonDocument.Parse(RustPersonItems.PersonJson(person, counts, CultureInfo.InvariantCulture));
         var root = json.RootElement;
         Assert.Equal("Ann Marie Lee", root.GetProperty("name").GetString());
         Assert.Equal("AM", root.GetProperty("initials").GetString());
         Assert.Equal("https://example.test/p.jpg", root.GetProperty("photo").GetString());
-        Assert.Equal(string.Join(" · ", person.Metadata(Today)), root.GetProperty("birth").GetString());
+        Assert.Equal("Born Jan 2, 1980 · 46 years old · Springfield", root.GetProperty("birth").GetString());
         Assert.Equal("A bio.", root.GetProperty("bio").GetString());
         Assert.Equal("12 titles in your library", root.GetProperty("details").GetString());
     }
@@ -29,11 +27,11 @@ public sealed class RustPersonItemsTests
     [Fact]
     public void BeforeTheProfileEveryFieldIsEmptyAndUnknownCountsShowNothing()
     {
-        using var json = JsonDocument.Parse(RustPersonItems.PersonJson(null, new Dictionary<PersonMediaFilter, long>(), Today));
+        using var json = JsonDocument.Parse(RustPersonItems.PersonJson(null, new Dictionary<PersonMediaFilter, long>()));
         Assert.Equal(string.Empty, json.RootElement.GetProperty("name").GetString());
         Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("photo").ValueKind);
-        var person = new PersonProfile("p", "Cher", null, null, null, null, null);
-        using var noBio = JsonDocument.Parse(RustPersonItems.PersonJson(person, new Dictionary<PersonMediaFilter, long>(), Today));
+        var person = new PersonFacts("p", "Cher", null, null, []);
+        using var noBio = JsonDocument.Parse(RustPersonItems.PersonJson(person, new Dictionary<PersonMediaFilter, long>()));
         Assert.Equal(string.Empty, noBio.RootElement.GetProperty("bio").GetString());
         Assert.Equal(string.Empty, noBio.RootElement.GetProperty("details").GetString());
         Assert.Equal("C", noBio.RootElement.GetProperty("initials").GetString());

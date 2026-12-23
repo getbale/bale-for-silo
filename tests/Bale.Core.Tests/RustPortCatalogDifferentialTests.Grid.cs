@@ -8,21 +8,24 @@ using Bale.Xbox.Services;
 
 namespace Bale.Core.Tests;
 
-// A grid's cards and JSON. RustGridPage.xaml.cs, which this project can't reference, has the glue around RustGridItems.
+// A grid's cards and JSON. The glue around RustGridItemsReference (ExpectedGrid) was RustGridPage.xaml.cs's.
 public sealed partial class RustPortCatalogDifferentialTests
 {
     internal static readonly string[] Presets = ["minimal", "classic", "vibrant", "pill", "square", "plate", "band"];
 
-    /// <summary>What RustGridPage's Show hands to bale_ui, from card <paramref name="from"/> on.</summary>
+    /// <summary>What RustGridPage's Show handed to bale_ui, from card <paramref name="from"/> on.</summary>
     private static string ExpectedGrid(IReadOnlyList<MediaCard> cards, int from, CardOverlayPreferences? prefs, double raster)
     {
         var poster = LayoutTokens.Xbox.Poster.Width;
         CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, poster, false, poster, raster);
-        return RustGridItems.Json(cards.Skip(from).Select(card => RustGridItems.From(card, Badges(card, prefs, metrics)) with
-        {
-            Picture = card.ImageUrl is { } image ? ArtworkIdentity.Of(image) : null,
-        }), metrics, prefs?.Preset ?? CardOverlayPreset.Classic);
+        return RustGridItemsReference.Json(cards.Skip(from).Select(card => Item(card, Badges(card, prefs, metrics))).ToList(), metrics,
+            prefs?.Preset ?? CardOverlayPreset.Classic);
     }
+
+    private static RustGridItem Item(MediaCard card, IReadOnlyList<RustGridBadge> badges) => RustLandingItems.Item(card, badges) with
+    {
+        Picture = card.ImageUrl is { } image ? ArtworkIdentity.Of(image) : null,
+    };
 
     /// <summary>The same cards in one row, or no row without a card.</summary>
     internal static void AssertSameGridCards(IReadOnlyList<MediaCard> expected, BaleCorePage page)
@@ -47,10 +50,10 @@ public sealed partial class RustPortCatalogDifferentialTests
         AssertSamePictures(expected.Select(card => card.ImageUrl), page);
     }
 
-    /// <summary>A Collections list: the shelves of <see cref="RustGridPages.Shelves"/> as rows, and the JSON with their names.</summary>
-    internal static void AssertSameShelves(SearchResultPage expected, string libraryId, BaleCorePage page)
+    /// <summary>A Collections list: the shelves with their names as rows, and the JSON with the same.</summary>
+    internal static void AssertSameShelves(CollectionsPageReference expected, string libraryId, BaleCorePage page)
     {
-        var (shelf, names, collections) = RustGridPages.Shelves(expected.CollectionSections!);
+        var (shelf, names, collections) = expected.Shelves();
         var cards = expected.Cards.Select((card, index) => card with
         {
             Collection = new CollectionTarget(card.ContentId, collections[index].UserCollection, collections[index].UserCollection ? null : libraryId, null),
@@ -62,10 +65,8 @@ public sealed partial class RustPortCatalogDifferentialTests
         var overlays = Overlays.Parse("""{"version": 2, "preset": "band", "items": {"year": {"enabled": true}}}""");
         foreach (var from in new[] { 0, cards.Count / 2 })
         {
-            var json = RustGridItems.Json(cards.Select((card, index) => RustGridItems.From(card, []) with
-            {
-                Picture = card.ImageUrl is { } image ? ArtworkIdentity.Of(image) : null, Section = shelf[index],
-            }).Skip(from), null, CardOverlayPreset.Classic, names);
+            var json = RustGridItemsReference.Json(cards.Skip(from).Select(card => Item(card, [])).ToList(), null, CardOverlayPreset.Classic,
+                (names, shelf.Skip(from).ToList()));
             using var grid = page.Grid(new(from, overlays.Dto, LayoutTokens.Xbox.Poster.Width, 1.5, new Dictionary<string, string>()));
             using var expectedDocument = JsonDocument.Parse(json);
             using var actualDocument = JsonDocument.Parse(grid.Span.ToArray());

@@ -1,39 +1,32 @@
 using System.Net;
 using System.Text.Json;
 using Bale.Core.Browse;
-using Bale.Core.Connection;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Tests;
 
 public class LibraryBrowseTests
 {
-    private static SiloClient Create(StubHandler stub)
-    {
-        ServerAddress.TryParse("silo.example.com", out var server);
-        return new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
-    }
-
-    private static Dictionary<string, string> Query(HttpRequestMessage request) => request.RequestUri!.Query.TrimStart('?')
-        .Split('&').Select(pair => pair.Split('=', 2)).ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => Uri.UnescapeDataString(pair[1]));
-
     private static LibraryBrowseQuery Library(LibraryBrowseFilter? filter = null) => new("7", "movie", filter ?? new());
+
+    private static Task<GridPageResult> LoadAsync(TestSilo silo, LibraryBrowseQuery query, GridPageResult? before = null, ArtworkWidths? widths = null) =>
+        silo.Client.Grids.BrowseAsync(query, widths ?? ArtworkWidths.Tv1080, before?.Next);
+
     private const string LastPage = """{"items":[{"content_id":"m2","title":"Two","type":"movie"}],"page":{"has_more":false}}""";
     private const string MorePage = """{"items":[{"content_id":"m1","title":"One","type":"movie"}],"page":{"has_more":true,"next_cursor":"opaque +/=?&"}}""";
 
     [Fact]
     public async Task DefaultIsScopedNewestFirstWithHundredItemCursorPages()
     {
-        var stub = new StubHandler().Enqueue(MorePage).Enqueue(LastPage);
-        using var client = Create(stub);
-        var first = await client.LibraryBrowse.LoadAsync(Library(), ArtworkWidths.Tv1080);
-        var second = await client.LibraryBrowse.LoadAsync(Library(), ArtworkWidths.Tv1080, first.Continuation);
+        using var silo = new TestSilo(MorePage, LastPage);
+        using var first = await LoadAsync(silo, Library());
+        using var second = await LoadAsync(silo, Library(), first);
 
-        Assert.Equal("m1", Assert.Single(first.Cards).ContentId);
-        Assert.True(first.HasMore);
-        Assert.Equal("m2", Assert.Single(second.Cards).ContentId);
-        Assert.False(second.HasMore);
-        var query = Query(stub.Requests[0]);
+        Assert.Equal("m1", Assert.Single(first.Cards.Ids()));
+        Assert.NotNull(first.Next);
+        Assert.Equal("m2", Assert.Single(second.Cards.Ids()));
+        Assert.Null(second.Next);
+        var query = silo.Requests[0].Query;
         Assert.Equal("query", query["source"]);
         Assert.Equal("7", query["library_id"]);
         Assert.Equal("movie", query["type"]);
@@ -43,7 +36,7 @@ public class LibraryBrowseTests
         Assert.False(query.ContainsKey("cursor"));
         Assert.False(query.ContainsKey("seek"));
         Assert.False(query.ContainsKey("offset"));
-        Assert.Equal("opaque +/=?&", Query(stub.Requests[1])["cursor"]);
+        Assert.Equal("opaque +/=?&", silo.Requests[1].Query["cursor"]);
     }
 
     [Fact]
@@ -53,15 +46,14 @@ public class LibraryBrowseTests
             .Toggle(LibraryFacet.Decade, "2010").Toggle(LibraryFacet.WatchStatus, "unwatched")
             .Toggle(LibraryFacet.DynamicRange, "hdr");
         var filter = new LibraryBrowseFilter { Sort = LibrarySortOption.Title, Descending = false, Facets = facets, NamePrefix = "T" };
-        var stub = new StubHandler().Enqueue(MorePage).Enqueue(LastPage);
-        using var client = Create(stub);
-        var page = await client.LibraryBrowse.LoadAsync(Library(filter), ArtworkWidths.Tv1080);
-        await client.LibraryBrowse.LoadAsync(Library(filter), ArtworkWidths.Tv1080, page.Continuation);
+        using var silo = new TestSilo(MorePage, LastPage);
+        using var page = await LoadAsync(silo, Library(filter));
+        using var after = await LoadAsync(silo, Library(filter), page);
 
-        Assert.Equal(HttpMethod.Post, stub.Requests[0].Method);
-        Assert.EndsWith("/catalog/query", stub.Requests[0].RequestUri!.AbsolutePath);
-        Assert.Equal("208", Query(stub.Requests[0])["poster_width"]);
-        using var document = JsonDocument.Parse(stub.RequestBodies[0]!);
+        Assert.Equal("POST", silo.Requests[0].Method);
+        Assert.EndsWith("/catalog/query", silo.Requests[0].Path);
+        Assert.Equal("208", silo.Requests[0].Query["poster_width"]);
+        using var document = JsonDocument.Parse(silo.Requests[0].Body);
         var body = document.RootElement;
         Assert.Equal("query", body.GetProperty("source").GetString());
         Assert.Equal("7", body.GetProperty("library_id").GetString());
@@ -78,7 +70,7 @@ public class LibraryBrowseTests
         Assert.Equal(["2010", "2019"], years.EnumerateArray().Select(value => value.GetString()));
         Assert.False(rules.Single(rule => rule.GetProperty("field").GetString() == "watched").GetProperty("value").GetBoolean());
         Assert.True(rules.Single(rule => rule.GetProperty("field").GetString() == "hdr").GetProperty("value").GetBoolean());
-        using var next = JsonDocument.Parse(stub.RequestBodies[1]!);
+        using var next = JsonDocument.Parse(silo.Requests[1].Body);
         Assert.Equal("opaque +/=?&", next.RootElement.GetProperty("cursor").GetString());
     }
 
@@ -86,10 +78,9 @@ public class LibraryBrowseTests
     public async Task PrefixAndSortAreCompositeAndNumberBucketIsZeroThroughNine()
     {
         var filter = new LibraryBrowseFilter().SelectSort(LibrarySortOption.Title).SelectPrefix("#");
-        var stub = new StubHandler().Enqueue(LastPage);
-        using var client = Create(stub);
-        await client.LibraryBrowse.LoadAsync(Library(filter), ArtworkWidths.Tv1080);
-        var query = Query(stub.Requests[0]);
+        using var silo = new TestSilo(LastPage);
+        using var page = await LoadAsync(silo, Library(filter));
+        var query = silo.Requests[0].Query;
         Assert.Equal("title", query["sort"]);
         Assert.Equal("0-9", query["name_prefix"]);
         Assert.True(filter.ShowsAlphabet);
@@ -126,14 +117,15 @@ public class LibraryBrowseTests
         var facets = new LibraryFacetSelection { MatchAll = matchAll };
         if (selected) facets = facets.Toggle(LibraryFacet.Genre, "Drama");
         var filter = new LibraryBrowseFilter { Sort = LibrarySortOption.Title, Descending = true, NamePrefix = "T", Facets = facets };
-        using var client = Create(new StubHandler());
-        var source = new LibraryCatalogSource("Movies", Library(filter), client.LibraryBrowse);
+        using var silo = new TestSilo();
+        var library = silo.Client.LibraryBrowse;
+        var source = new LibraryCatalogSource("Movies", Library(filter), library);
         Assert.Equal(expected, source.CanClearErrorFilters);
 
-        var personal = LibraryCatalogSource.Personal("favorites", client.LibraryBrowse);
+        var personal = LibraryCatalogSource.Personal("favorites", library);
         personal.SetFilter(filter);
         Assert.False(personal.CanClearErrorFilters);
-        var collection = LibraryCatalogSource.Collection("7", "movie", new("12", "Twelve", null, false), client.LibraryBrowse);
+        var collection = LibraryCatalogSource.Collection("7", "movie", new("12", "Twelve", null, false), library);
         collection.SetFilter(filter);
         Assert.False(collection.CanClearErrorFilters);
     }
@@ -145,10 +137,9 @@ public class LibraryBrowseTests
     {
         var facets = new LibraryFacetSelection { MatchAll = false }.Toggle(LibraryFacet.Genre, "Drama");
         var filter = new LibraryBrowseFilter { Sort = LibrarySortOption.Title, Descending = true, NamePrefix = "T", Facets = facets };
-        var stub = new StubHandler().Enqueue(status, """{"title":"Rejected filter"}""").Enqueue(LastPage);
-        using var client = Create(stub);
-        var source = new LibraryCatalogSource("Movies", Library(filter), client.LibraryBrowse);
-        var error = await Assert.ThrowsAnyAsync<ApiException>(() => source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, null));
+        using var silo = new TestSilo().Enqueue("""{"title":"Rejected filter"}""", status).Enqueue(LastPage);
+        var source = new LibraryCatalogSource("Movies", Library(filter), silo.Client.LibraryBrowse);
+        var error = await Assert.ThrowsAnyAsync<ApiException>(() => source.LoadAsync(silo));
         Assert.Equal((int)status, error.ResponseStatusCode);
         Assert.Equal("Rejected filter", LibraryBrowseFeed.ErrorMessage(error));
         Assert.True(source.CanClearErrorFilters);
@@ -163,12 +154,10 @@ public class LibraryBrowseTests
         Assert.Null(source.Query.Filter.NamePrefix);
         Assert.Null(restored.NamePrefix);
 
-        var page = await source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, null);
-        Assert.Equal("m2", Assert.Single(page.Cards).ContentId);
-        Assert.Equal(HttpMethod.Post, stub.Requests[0].Method);
-        Assert.Equal(HttpMethod.Get, stub.Requests[1].Method);
-        Assert.Null(stub.RequestBodies[1]);
-        var query = Query(stub.Requests[1]);
+        using var page = await source.LoadAsync(silo);
+        Assert.Equal("m2", Assert.Single(page.Cards.Ids()));
+        Assert.Equal(("POST", "GET", ""), (silo.Requests[0].Method, silo.Requests[1].Method, silo.Requests[1].Body));
+        var query = silo.Requests[1].Query;
         Assert.Equal("query", query["source"]);
         Assert.Equal("7", query["library_id"]);
         Assert.Equal("movie", query["type"]);
@@ -180,33 +169,31 @@ public class LibraryBrowseTests
     [Fact]
     public async Task HiddenOnlyPageIsDrainedAndRepeatedCursorsAreRejected()
     {
-        var stub = new StubHandler().Enqueue("""{"items":[{"content_id":"b","type":"ebook"}],"page":{"has_more":true,"next_cursor":"a"}}""")
-            .Enqueue("""{"items":[{"content_id":"1","type":"movie"}],"page":{"has_more":true,"next_cursor":"b"}}""")
-            .Enqueue("""{"items":[{"content_id":"2","type":"movie"}],"page":{"has_more":true,"next_cursor":"a"}}""");
-        using var client = Create(stub);
-        var page = await client.LibraryBrowse.LoadAsync(Library(), ArtworkWidths.Tv1080);
-        Assert.Equal("1", Assert.Single(page.Cards).ContentId);
-        Assert.Equal(2, stub.Requests.Count);
-        Assert.Equal("a", Query(stub.Requests[1])["cursor"]);
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.LibraryBrowse.LoadAsync(Library(), ArtworkWidths.Tv1080, page.Continuation));
+        using var silo = new TestSilo("""{"items":[{"content_id":"b","type":"ebook"}],"page":{"has_more":true,"next_cursor":"a"}}""",
+            """{"items":[{"content_id":"1","type":"movie"}],"page":{"has_more":true,"next_cursor":"b"}}""",
+            """{"items":[{"content_id":"2","type":"movie"}],"page":{"has_more":true,"next_cursor":"a"}}""");
+        using var page = await LoadAsync(silo, Library());
+        Assert.Equal("1", Assert.Single(page.Cards.Ids()));
+        Assert.Equal(2, silo.Requests.Length);
+        Assert.Equal("a", silo.Requests[1].Query["cursor"]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => LoadAsync(silo, Library(), page));
     }
 
     [Fact]
     public async Task CursorCannotBeReusedAfterChangingScopePrefixSortOrArtwork()
     {
-        var stub = new StubHandler().Enqueue(MorePage);
-        using var client = Create(stub);
-        var first = await client.LibraryBrowse.LoadAsync(Library(), ArtworkWidths.Tv1080);
+        using var silo = new TestSilo(MorePage);
+        using var first = await LoadAsync(silo, Library());
         foreach (var query in new[]
         {
             Library() with { MediaType = "series" }, Library() with { LibraryId = "8" },
             Library(new LibraryBrowseFilter().SelectPrefix("T")), Library(new LibraryBrowseFilter().SelectSort(LibrarySortOption.Title)),
         })
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => client.LibraryBrowse.LoadAsync(query, ArtworkWidths.Tv1080, first.Continuation));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => LoadAsync(silo, query, first));
         }
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.LibraryBrowse.LoadAsync(Library(), ArtworkWidths.Tv1080 with { Poster = 300 }, first.Continuation));
-        Assert.Single(stub.Requests);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => LoadAsync(silo, Library(), first, ArtworkWidths.Tv1080 with { Poster = 300 }));
+        Assert.Single(silo.Requests);
     }
 
     [Theory]
@@ -216,19 +203,18 @@ public class LibraryBrowseTests
     public async Task MissingCursorCannotRepeatPageOne(string? cursor)
     {
         var json = JsonSerializer.Serialize(new { items = new[] { new { content_id = "1", type = "movie" } }, page = new { has_more = true, next_cursor = cursor } });
-        using var client = Create(new StubHandler().Enqueue(json));
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.LibraryBrowse.LoadAsync(Library(), ArtworkWidths.Tv1080));
+        using var silo = new TestSilo(json);
+        await Assert.ThrowsAsync<InvalidDataException>(() => LoadAsync(silo, Library()));
     }
 
     [Fact]
     public async Task EmptyFilteredResultProbesUnfilteredScopedLibrary()
     {
-        var stub = new StubHandler().Enqueue("""{"items":[],"page":{"has_more":false}}""").Enqueue(LastPage);
-        using var client = Create(stub);
-        var page = await client.LibraryBrowse.LoadAsync(Library(new LibraryBrowseFilter().SelectPrefix("Z")), ArtworkWidths.Tv1080);
+        using var silo = new TestSilo("""{"items":[],"page":{"has_more":false}}""", LastPage);
+        using var page = await LoadAsync(silo, Library(new LibraryBrowseFilter().SelectPrefix("Z")));
         Assert.True(page.LibraryHasItems);
-        Assert.Empty(page.Cards);
-        var probe = Query(stub.Requests[1]);
+        Assert.Empty(page.Cards.Ids());
+        var probe = silo.Requests[1].Query;
         Assert.Equal("movie", probe["type"]);
         Assert.Equal("7", probe["library_id"]);
         Assert.Equal("1", probe["limit"]);
@@ -238,13 +224,12 @@ public class LibraryBrowseTests
     [Fact]
     public async Task TechnicalFacetsAreRequestedAndUserCollectionsKeepTheirSource()
     {
-        var stub = new StubHandler().Enqueue("""{"genres":["Drama"],"technical":{"resolutions":["4K"],"audio_languages":["en"]}}""").Enqueue(LastPage);
-        using var client = Create(stub);
-        var facets = await client.LibraryBrowse.FiltersAsync("7");
-        Assert.Equal("false", Query(stub.Requests[0])["skip_technical"]);
+        using var silo = new TestSilo("""{"genres":["Drama"],"technical":{"resolutions":["4K"],"audio_languages":["en"]}}""", LastPage);
+        var facets = await silo.Client.Grids.FiltersAsync("7");
+        Assert.Equal("false", silo.Requests[0].Query["skip_technical"]);
         Assert.Equal("4K", Assert.Single(LibraryFacet.Resolution.Options(facets)).Label);
-        await client.LibraryBrowse.LoadAsync(Library() with { CollectionId = "12", UserCollection = true, Filter = new() { Sort = LibrarySortOption.CollectionOrder } }, ArtworkWidths.Tv1080);
-        var query = Query(stub.Requests[1]);
+        using var page = await LoadAsync(silo, Library() with { CollectionId = "12", UserCollection = true, Filter = new() { Sort = LibrarySortOption.CollectionOrder } });
+        var query = silo.Requests[1].Query;
         Assert.Equal("user_collection", query["source"]);
         Assert.Equal("12", query["collection_id"]);
         Assert.False(query.ContainsKey("sort"));
@@ -253,12 +238,11 @@ public class LibraryBrowseTests
     [Fact]
     public async Task CollectionGroupsAndUngroupedAreWovenWithoutLosingUserCollectionKind()
     {
-        var stub = new StubHandler().Enqueue("""{"groups":[{"name":"Last","kind":"regular","sort_order":3,"collections":[{"id":"3","title":"Three"}]},{"name":"Mine","kind":"user_collections","sort_order":1,"collections":[{"id":"1","title":"One","poster_url":"/poster.jpg"}]}],"ungrouped":{"sort_order":2,"collections":[{"id":"2","title":"Two"}]}}""");
-        using var client = Create(stub);
-        var sections = await client.LibraryBrowse.CollectionsAsync("7");
-        Assert.Equal(["Mine", "", "Last"], sections.Select(section => section.Name));
-        Assert.True(sections[0].Collections[0].UserCollection);
-        Assert.Equal("https://silo.example.com/poster.jpg", sections[0].Collections[0].Poster!.ToString());
+        using var silo = new TestSilo("""{"groups":[{"name":"Last","kind":"regular","sort_order":3,"collections":[{"id":"3","title":"Three"}]},{"name":"Mine","kind":"user_collections","sort_order":1,"collections":[{"id":"1","title":"One","poster_url":"/poster.jpg"}]}],"ungrouped":{"sort_order":2,"collections":[{"id":"2","title":"Two"}]}}""");
+        using var page = await silo.Client.Grids.CollectionsAsync("7");
+        Assert.Equal(["Mine", "", "Last"], page.Cards!.Rows.Select(row => row.Title));
+        Assert.True(page.Cards.Card(0)!.Collection!.UserCollection);
+        Assert.Equal(new Uri(silo.Client.Server, "/poster.jpg"), page.Cards.Card(0)!.ImageUrl);
     }
 
     [Theory]
@@ -276,18 +260,17 @@ public class LibraryBrowseTests
     [Fact]
     public async Task SharedGridAdapterKeepsLibraryQueryAndCursorFencing()
     {
-        var stub = new StubHandler().Enqueue(MorePage).Enqueue(LastPage);
-        using var client = Create(stub);
-        var source = new LibraryCatalogSource("Movies", Library(), client.LibraryBrowse);
-        var first = await source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, null);
-        var other = new LibraryCatalogSource("Other", Library(), client.LibraryBrowse);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => other.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, first.Continuation));
+        using var silo = new TestSilo(MorePage, LastPage);
+        var source = new LibraryCatalogSource("Movies", Library(), silo.Client.LibraryBrowse);
+        using var first = await source.LoadAsync(silo);
+        var other = new LibraryCatalogSource("Other", Library() with { LibraryId = "8" }, silo.Client.LibraryBrowse);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => other.LoadAsync(silo, before: first));
         source.SetFilter(new LibraryBrowseFilter().SelectSort(LibrarySortOption.Title));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, first.Continuation));
-        var reloaded = await source.LoadPageAsync(client.Browse, ArtworkWidths.Tv1080, null);
-        Assert.Equal("m2", Assert.Single(reloaded.Cards).ContentId);
-        Assert.Equal("title", Query(stub.Requests[1])["sort"]);
-        Assert.False(Query(stub.Requests[1]).ContainsKey("cursor"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.LoadAsync(silo, before: first));
+        using var reloaded = await source.LoadAsync(silo);
+        Assert.Equal("m2", Assert.Single(reloaded.Cards.Ids()));
+        Assert.Equal("title", silo.Requests[1].Query["sort"]);
+        Assert.False(silo.Requests[1].Query.ContainsKey("cursor"));
     }
 
     [Fact]

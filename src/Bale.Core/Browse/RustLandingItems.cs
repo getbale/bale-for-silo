@@ -38,9 +38,11 @@ public sealed record RustLandingRow(string Title, IReadOnlyList<RustLandingCard>
 /// </summary>
 public static class RustLandingItems
 {
-    /// <summary>A card's face: the grid's, with the card's own art as its picture key.</summary>
-    public static RustGridItem Item(MediaCard card, IReadOnlyList<RustGridBadge> badges) =>
-        RustGridItems.From(card, badges) with { Picture = card.ImageUrl?.ToString() };
+    /// <summary>A poster card's face as the XAML card showed it: progress when started, the watch-status corner.</summary>
+    public static RustGridItem Item(MediaCard card, IReadOnlyList<RustGridBadge> badges) => new(
+        card.ContentId, card.Title, card.Title, card.ImageUrl?.ToString(),
+        card.Progress is > 0 ? Math.Min(1, card.Progress.Value) : null, card.Flags.Played,
+        !card.Flags.Played && card.EpisodesLeft is > 0 ? card.EpisodesLeft : null, badges);
 
     /// <summary>
     /// The hero as CompactHeroLayer.ShowLanding shows it, before the title's detail has loaded: the card's own facts and

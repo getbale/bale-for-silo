@@ -58,7 +58,7 @@ internal static class LandingRowsReference
         EpisodeImagePreference episodeImages = EpisodeImagePreference.Unknown)
     {
         // Servers without section_item_limit_max send whole sections; long rows cost memory on a console.
-        var items = section.Items!.Take(BrowseFeed.CardsPerRow).ToList();
+        var items = section.Items!.Take(MediaRow.CardsPerRow).ToList();
         var shape = IsProgressRow(section, items) ? CardShape.Landscape : CardShape.Poster;
         return new(new MediaRow(section.Id ?? string.Empty, section.Title ?? string.Empty, section.SectionType ?? string.Empty,
             section.Featured == true, shape, [])

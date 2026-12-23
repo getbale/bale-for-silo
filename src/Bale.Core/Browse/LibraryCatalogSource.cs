@@ -1,15 +1,11 @@
-using System.Runtime.CompilerServices;
-using Bale.Core.Api.Models;
-
 namespace Bale.Core.Browse;
 
 /// <summary>
 /// TvLibraryDetailScreen.LibraryTab: the same catalog grid as section browsing, with a mutable
-/// sort/facet query. The adapter owns its cursor wrappers so unrelated sources cannot reuse them.
+/// sort/facet query.
 /// </summary>
 public sealed class LibraryCatalogSource(string title, LibraryBrowseQuery query, LibraryBrowseFeed library) : ICatalogGridSource
 {
-    private readonly ConditionalWeakTable<SearchContinuation, LibraryBrowseContinuation> _continuations = new();
     private LibraryBrowseQuery _query = query;
     private LibraryCatalogSource? _personalControls;
     private LibraryBrowseQuery? _resultQuery;
@@ -101,33 +97,21 @@ public sealed class LibraryCatalogSource(string title, LibraryBrowseQuery query,
         _resultQuery = null;
     }
 
-    public Task<CatalogFilters?> FiltersAsync(CancellationToken cancellationToken = default) =>
-        library.FiltersAsync(IsCollection ? null : Query.LibraryId, Query.CollectionId, Query.UserCollection, cancellationToken, Query.PersonalList);
+    /// <summary>The values the Filter panel offers for this source.</summary>
+    public Task<LibraryFacetValues> FiltersAsync(GridFeed grids, CancellationToken cancellationToken = default) =>
+        grids.FiltersAsync(IsCollection ? null : Query.LibraryId, Query.CollectionId, Query.UserCollection, Query.PersonalList, cancellationToken);
 
-    public async Task<SearchResultPage> LoadPageAsync(BrowseFeed feed, ArtworkWidths widths, SearchContinuation? continuation,
+    public async Task<GridPageResult> LoadPageAsync(GridFeed grids, ArtworkWidths widths, GridRequest request,
         CancellationToken cancellationToken = default)
     {
-        LibraryBrowseContinuation? cursor = null;
-        if (continuation is not null && !_continuations.TryGetValue(continuation, out cursor))
-        {
-            throw new InvalidOperationException("This continuation belongs to another catalog source.");
-        }
-
         var requestedQuery = Query;
-        var page = await library.LoadAsync(requestedQuery, widths, cursor, cancellationToken).ConfigureAwait(false);
-        SearchContinuation? next = null;
-        if (page.Continuation is { } more)
-        {
-            next = new SearchContinuation(more.Cursor, more.Seen);
-            _continuations.Add(next, more);
-        }
-
+        var page = await grids.BrowseAsync(requestedQuery, widths, request.After, request.Shown, cancellationToken).ConfigureAwait(false);
         if (Query == requestedQuery)
         {
             _resultQuery = requestedQuery;
-            if (continuation is null) _libraryHasItems = page.LibraryHasItems;
+            if (!request.Append) _libraryHasItems = page.LibraryHasItems;
             _total = page.Total;
         }
-        return new SearchResultPage(page.Cards, page.Total ?? page.Cards.Count, page.Total is not null, next);
+        return page;
     }
 }

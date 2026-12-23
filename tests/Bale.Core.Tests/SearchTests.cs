@@ -1,4 +1,4 @@
-using System.Net;
+using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
 using Bale.Core.Connection;
@@ -7,36 +7,38 @@ namespace Bale.Core.Tests;
 
 public class SearchFeedTests
 {
-    private static SiloClient Create(StubHandler stub)
-    {
-        ServerAddress.TryParse("silo.example.com", out var server);
-        return new SiloClient(server, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"), stub);
-    }
+    private static Task<GridPageResult> SearchAsync(TestSilo silo, string query = "x", string? type = null, bool showAudiobooks = false,
+        GridPageResult? before = null, CancellationToken cancellationToken = default) =>
+        silo.Client.Grids.SearchAsync(query, type, showAudiobooks, ArtworkWidths.Tv1080, before?.Next, cancellationToken: cancellationToken);
 
-    private static Dictionary<string, string> Query(HttpRequestMessage request) => request.RequestUri!.Query.TrimStart('?')
-        .Split('&').Select(pair => pair.Split('=', 2))
-        .ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => Uri.UnescapeDataString(pair[1]));
+    /// <summary>The people of a search in both scopes, which are asked for at once: <paramref name="scopes"/> answers each.</summary>
+    private static async Task<IReadOnlyList<SearchPerson>> PeopleOfBothScopesAsync(string query, Func<string, (int Status, string Json)> scopes)
+    {
+        using var server = new LoopbackApiServer(request => request.Path.EndsWith("/capabilities", StringComparison.Ordinal)
+            ? (200, """{"people_media_scope":true}""") : scopes(request.Query["media_scope"]));
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
+        return await client.Grids.SearchPeopleAsync(query, showAudiobooks: true);
+    }
 
     [Fact]
     public async Task SearchUsesFortyItemCursorPagesAndPreservesServerTotals()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"content_id":"m1","type":"movie","title":"One"}],"total":1200,"total_exact":false,"page":{"has_more":true,"next_cursor":"opaque +/=?&"}}""")
-            .Enqueue("""{"items":[{"content_id":"m2","type":"movie","title":"Two"}],"total":2,"total_exact":true,"page":{"has_more":false}}""");
-        using var client = Create(stub);
+        using var silo = new TestSilo(
+            """{"items":[{"content_id":"m1","type":"movie","title":"One"}],"total":1200,"total_exact":false,"page":{"has_more":true,"next_cursor":"opaque +/=?&"}}""",
+            """{"items":[{"content_id":"m2","type":"movie","title":"Two"}],"total":2,"total_exact":true,"page":{"has_more":false}}""");
 
-        var first = await client.Browse.SearchPageAsync(" x ", ArtworkWidths.Tv1080, "movie");
-        var last = await client.Browse.SearchPageAsync("x", ArtworkWidths.Tv1080, "movie", first.Continuation);
+        using var first = await SearchAsync(silo, " x ", "movie");
+        using var last = await SearchAsync(silo, "x", "movie", before: first);
 
-        Assert.Equal("m1", Assert.Single(first.Cards).ContentId);
+        Assert.Equal("m1", Assert.Single(first.Cards.Ids()));
         Assert.Equal(1200, first.Total);
         Assert.False(first.TotalExact);
-        Assert.True(first.HasMore);
-        Assert.Equal("m2", Assert.Single(last.Cards).ContentId);
+        Assert.NotNull(first.Next);
+        Assert.Equal("m2", Assert.Single(last.Cards.Ids()));
         Assert.Equal(2, last.Total);
         Assert.True(last.TotalExact);
-        Assert.False(last.HasMore);
-        var initialQuery = Query(stub.Requests[0]);
+        Assert.Null(last.Next);
+        var initialQuery = silo.Requests[0].Query;
         Assert.Equal("query", initialQuery["source"]);
         Assert.Equal("x", initialQuery["q"]);
         Assert.Equal("movie", initialQuery["type"]);
@@ -45,38 +47,40 @@ public class SearchFeedTests
         Assert.Equal("372", initialQuery["still_width"]);
         Assert.False(initialQuery.ContainsKey("cursor"));
         Assert.False(initialQuery.ContainsKey("seek"));
-        Assert.Equal("opaque +/=?&", Query(stub.Requests[1])["cursor"]);
+        Assert.Equal("opaque +/=?&", silo.Requests[1].Query["cursor"]);
     }
 
     [Fact]
     public async Task AllDrainsHiddenOnlyPagesWithoutUsingAnOffset()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"content_id":"b","type":"ebook"},{"content_id":"a","type":"audiobook"}],"page":{"has_more":true,"next_cursor":"next"}}""")
-            .Enqueue("""{"items":[{"content_id":"e","type":"episode","title":"Pilot","series_title":"Series","year":2025,"series_poster_url":"/art/series.jpg"}],"total":3,"total_exact":true,"page":{"has_more":false}}""");
-        using var client = Create(stub);
+        using var silo = new TestSilo(
+            """{"items":[{"content_id":"b","type":"ebook"},{"content_id":"a","type":"audiobook"}],"page":{"has_more":true,"next_cursor":"next"}}""",
+            """{"items":[{"content_id":"e","type":"episode","title":"Pilot","series_title":"Series","year":2025,"series_poster_url":"/art/series.jpg"}],"total":3,"total_exact":true,"page":{"has_more":false}}""");
 
-        var page = await client.Browse.SearchPageAsync("p", ArtworkWidths.Tv1080);
+        using var page = await SearchAsync(silo, "p");
 
-        var card = Assert.Single(page.Cards);
+        Assert.Equal("e", Assert.Single(page.Cards.Ids()));
+        var card = page.Cards!.Card(0)!;
         Assert.Equal("Pilot", card.Title);
-        Assert.Equal("2025", card.Subtitle);
-        Assert.Equal("https://silo.example.com/art/series.jpg", card.ImageUrl!.ToString());
-        Assert.False(page.HasMore);
-        Assert.Equal(2, stub.Requests.Count);
-        Assert.Equal("next", Query(stub.Requests[1])["cursor"]);
-        Assert.False(Query(stub.Requests[0]).ContainsKey("type"));
+        Assert.Equal(["2025"], card.Metadata!.Leading);
+        Assert.Equal(new Uri(silo.Client.Server, "/art/series.jpg"), card.ImageUrl);
+        Assert.Null(page.Next);
+        Assert.Equal(2, silo.Requests.Length);
+        Assert.Equal("next", silo.Requests[1].Query["cursor"]);
+        Assert.False(silo.Requests[0].Query.ContainsKey("type"));
     }
 
     [Fact]
     public async Task AudiobooksAreVisibleOnlyWhenEnabledAndReadingIsAlwaysHidden()
     {
         const string response = """{"items":[{"content_id":"a","type":"audiobook"},{"content_id":"b","type":"manga"},{"content_id":"c","type":"comic"}],"page":{"has_more":false}}""";
-        var stub = new StubHandler().Enqueue(response).Enqueue(response);
-        using var client = Create(stub);
+        using var silo = new TestSilo(response, response);
 
-        Assert.Empty((await client.Browse.SearchPageAsync("a", ArtworkWidths.Tv1080)).Cards);
-        Assert.Equal("a", Assert.Single((await client.Browse.SearchPageAsync("a", ArtworkWidths.Tv1080, showAudiobooks: true)).Cards).ContentId);
+        using var hidden = await SearchAsync(silo, "a");
+        using var shown = await SearchAsync(silo, "a", showAudiobooks: true);
+
+        Assert.Empty(hidden.Cards.Ids());
+        Assert.Equal("a", Assert.Single(shown.Cards.Ids()));
     }
 
     [Theory]
@@ -85,61 +89,57 @@ public class SearchFeedTests
     [InlineData(" ")]
     public async Task MissingCursorIsRejectedInsteadOfRepeatingTheFirstPage(string? cursor)
     {
-        var json = System.Text.Json.JsonSerializer.Serialize(new
+        using var silo = new TestSilo(JsonSerializer.Serialize(new
         {
             items = new[] { new { content_id = "m", type = "movie" } },
             page = new { has_more = true, next_cursor = cursor },
-        });
-        using var client = Create(new StubHandler().Enqueue(json));
+        }));
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.Browse.SearchPageAsync("x", ArtworkWidths.Tv1080));
+        await Assert.ThrowsAsync<InvalidDataException>(() => SearchAsync(silo));
     }
 
     [Fact]
     public async Task ContinuationRejectsNonconsecutiveCursorLoops()
     {
-        var stub = new StubHandler()
-            .Enqueue("""{"items":[{"content_id":"1","type":"movie"}],"page":{"has_more":true,"next_cursor":"a"}}""")
-            .Enqueue("""{"items":[{"content_id":"2","type":"movie"}],"page":{"has_more":true,"next_cursor":"b"}}""")
-            .Enqueue("""{"items":[{"content_id":"3","type":"movie"}],"page":{"has_more":true,"next_cursor":"a"}}""");
-        using var client = Create(stub);
+        using var silo = new TestSilo(
+            """{"items":[{"content_id":"1","type":"movie"}],"page":{"has_more":true,"next_cursor":"a"}}""",
+            """{"items":[{"content_id":"2","type":"movie"}],"page":{"has_more":true,"next_cursor":"b"}}""",
+            """{"items":[{"content_id":"3","type":"movie"}],"page":{"has_more":true,"next_cursor":"a"}}""");
 
-        var first = await client.Browse.SearchPageAsync("x", ArtworkWidths.Tv1080);
-        var second = await client.Browse.SearchPageAsync("x", ArtworkWidths.Tv1080, continuation: first.Continuation);
-        await Assert.ThrowsAsync<InvalidDataException>(() => client.Browse.SearchPageAsync("x", ArtworkWidths.Tv1080, continuation: second.Continuation));
+        using var first = await SearchAsync(silo);
+        using var second = await SearchAsync(silo, before: first);
+        await Assert.ThrowsAsync<InvalidDataException>(() => SearchAsync(silo, before: second));
     }
 
     [Fact]
     public async Task EmptyRawPageStopsPagingEvenIfServerClaimsMore()
     {
-        using var client = Create(new StubHandler().Enqueue("""{"items":[],"page":{"has_more":true}}"""));
+        using var silo = new TestSilo("""{"items":[],"page":{"has_more":true}}""");
 
-        var page = await client.Browse.SearchPageAsync("x", ArtworkWidths.Tv1080);
+        using var page = await SearchAsync(silo);
 
-        Assert.Empty(page.Cards);
-        Assert.False(page.HasMore);
+        Assert.Empty(page.Cards.Ids());
+        Assert.Null(page.Next);
     }
 
     [Fact]
     public async Task CanceledSearchDoesNotSendARequest()
     {
-        var stub = new StubHandler();
-        using var client = Create(stub);
+        using var silo = new TestSilo();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.Browse.SearchPageAsync("x", ArtworkWidths.Tv1080, cancellationToken: cancellation.Token));
-        Assert.Empty(stub.Requests);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SearchAsync(silo, cancellationToken: cancellation.Token));
+        Assert.Empty(silo.Requests);
     }
 
     [Fact]
     public async Task PeopleAreNeverRequestedWithoutAccessScopedSearchSupport()
     {
-        var stub = new StubHandler().Enqueue("""{"people_media_scope":false}""");
-        using var client = Create(stub);
+        using var silo = new TestSilo("""{"people_media_scope":false}""");
 
-        Assert.Empty(await client.Browse.SearchPeopleAsync("Nolan"));
-        Assert.EndsWith("/catalog/search/capabilities", Assert.Single(stub.Requests).RequestUri!.AbsolutePath);
+        Assert.Empty(await silo.Client.Grids.SearchPeopleAsync("Nolan"));
+        Assert.EndsWith("/catalog/search/capabilities", Assert.Single(silo.Requests).Path);
     }
 
     [Theory]
@@ -148,67 +148,64 @@ public class SearchFeedTests
     [InlineData("audiobook")]
     public async Task PeopleUseTheSelectedMediaScope(string type)
     {
-        var stub = new StubHandler().Enqueue("""{"people_media_scope":true}""")
-            .Enqueue("""{"items":[{"id":"7","name":"Nolan","photo_url":"/art/person.jpg"}]}""");
-        using var client = Create(stub);
+        using var silo = new TestSilo("""{"people_media_scope":true}""",
+            """{"items":[{"id":"7","name":"Nolan","photo_url":"/art/person.jpg"}]}""");
 
-        var person = Assert.Single(await client.Browse.SearchPeopleAsync(" Nolan ", type));
+        var person = Assert.Single(await silo.Client.Grids.SearchPeopleAsync(" Nolan ", type));
 
         Assert.Equal("Nolan", person.Name);
-        Assert.Equal("https://silo.example.com/art/person.jpg", person.PhotoUrl!.ToString());
-        Assert.Equal(type, Query(stub.Requests[1])["media_scope"]);
-        Assert.Equal("Nolan", Query(stub.Requests[1])["q"]);
-        Assert.Equal("20", Query(stub.Requests[1])["limit"]);
+        Assert.Equal(new Uri(silo.Client.Server, "/art/person.jpg"), person.PhotoUrl);
+        Assert.Equal(type, silo.Requests[1].Query["media_scope"]);
+        Assert.Equal("Nolan", silo.Requests[1].Query["q"]);
+        Assert.Equal("20", silo.Requests[1].Query["limit"]);
     }
 
     [Fact]
     public async Task AllPeopleMergeVideoAndAudiobooksAndRecheckCapabilitiesEachTime()
     {
-        var stub = new StubHandler().Enqueue("""{"people_media_scope":true}""")
-            .Enqueue("""{"items":[{"id":"1","name":"Other"},{"id":"2","name":"Nolan"}]}""")
-            .Enqueue("""{"items":[{"id":"2","name":"Nolan"},{"id":"3","name":"Another"}]}""")
-            .Enqueue("""{"people_media_scope":false}""");
-        using var client = Create(stub);
+        var supported = true;
+        using var server = new LoopbackApiServer(request => (200, request.Query.GetValueOrDefault("media_scope") switch
+        {
+            null => supported ? """{"people_media_scope":true}""" : """{"people_media_scope":false}""",
+            "video" => """{"items":[{"id":"1","name":"Other"},{"id":"2","name":"Nolan"}]}""",
+            _ => """{"items":[{"id":"2","name":"Nolan"},{"id":"3","name":"Another"}]}""",
+        }));
+        using var client = new SiloClient(server.Uri, new ClientIdentity("d", "Test Xbox", "xbox", "Bale"));
 
-        var people = await client.Browse.SearchPeopleAsync("nolan", showAudiobooks: true);
-        var afterAccessChange = await client.Browse.SearchPeopleAsync("nolan", showAudiobooks: true);
+        var people = await client.Grids.SearchPeopleAsync("nolan", showAudiobooks: true);
+        supported = false;
+        var afterAccessChange = await client.Grids.SearchPeopleAsync("nolan", showAudiobooks: true);
 
         Assert.Equal(["2", "3", "1"], people.Select(person => person.Id));
-        Assert.Equal(["video", "audiobook"], stub.Requests.Skip(1).Take(2).Select(request => Query(request)["media_scope"]));
+        Assert.Equal(["audiobook", "video"], server.Requests.Skip(1).Take(2).Select(request => request.Query["media_scope"]).Order());
         Assert.Empty(afterAccessChange);
-        Assert.Equal(4, stub.Requests.Count);
+        Assert.Equal(4, server.Requests.Length);
     }
 
     [Fact]
-    public async Task FailedPeopleScopeDoesNotDiscardTheOtherScopeOrReorderItsRanking()
-    {
-        var stub = new StubHandler().Enqueue("""{"people_media_scope":true}""")
-            .Enqueue(HttpStatusCode.Forbidden, """{"title":"Forbidden","status":403}""")
-            .Enqueue("""{"items":[{"id":"9","name":"Zed"},{"id":"2","name":"Alpha"}]}""");
-        using var client = Create(stub);
-
-        Assert.Equal(["9", "2"], (await client.Browse.SearchPeopleAsync("x", showAudiobooks: true)).Select(person => person.Id));
-    }
+    public async Task FailedPeopleScopeDoesNotDiscardTheOtherScopeOrReorderItsRanking() =>
+        Assert.Equal(["9", "2"], (await PeopleOfBothScopesAsync("x", scope => scope == "video" ? (403, """{"title":"Forbidden","status":403}""")
+            : (200, """{"items":[{"id":"9","name":"Zed"},{"id":"2","name":"Alpha"}]}"""))).Select(person => person.Id));
 
     [Fact]
     public async Task PartialPeopleEnvelopeIsNotPresentedAsACompleteRow()
     {
-        var stub = new StubHandler().Enqueue("""{"people_media_scope":true}""")
-            .Enqueue("""{"items":[{"id":"1","name":"Hidden"}],"page":{"has_more":true,"next_cursor":"next"}}""");
-        using var client = Create(stub);
+        using var silo = new TestSilo("""{"people_media_scope":true}""",
+            """{"items":[{"id":"1","name":"Hidden"}],"page":{"has_more":true,"next_cursor":"next"}}""");
 
-        Assert.Empty(await client.Browse.SearchPeopleAsync("x"));
+        Assert.Empty(await silo.Client.Grids.SearchPeopleAsync("x"));
     }
 
     [Fact]
-    public void MultiScopePeopleRankExactNamesAndNumericIdsBeforeLimiting()
+    public async Task MultiScopePeopleRankExactNamesAndNumericIdsBeforeLimiting()
     {
-        SearchPerson Person(string id, string name) => new(id, name, null);
-        var people = BrowseFeed.MergePeople(" nolan ",
-        [
-            [Person("10", "Nolan"), Person("2", "nolan"), Person("3", "Alpha")],
-            [Person("2", "nolan"), Person("1", " Nolan "), .. Enumerable.Range(20, 30).Select(id => Person(id.ToString(), "Zed"))],
-        ]);
+        static object Person(string id, string name) => new { id, name };
+        var people = await PeopleOfBothScopesAsync(" nolan ", scope => (200, JsonSerializer.Serialize(new
+        {
+            items = scope == "video" ? [Person("10", "Nolan"), Person("2", "nolan"), Person("3", "Alpha")]
+                : new[] { Person("2", "nolan"), Person("1", " Nolan ") }
+                    .Concat(Enumerable.Range(20, 30).Select(id => Person(id.ToString(), "Zed"))).ToArray(),
+        })));
 
         Assert.Equal(["1", "2", "10", "3"], people.Take(4).Select(person => person.Id));
         Assert.Equal(20, people.Count);
@@ -216,48 +213,59 @@ public class SearchFeedTests
     }
 }
 
-public class SearchResultsTests
+public sealed class SearchResultsTests : IDisposable
 {
-    private static MediaCard Card(string id) => new(id, "movie", id, null, null, null, null, null, null, null, null, null, null, [], null, null, null);
-    private static SearchResultPage Page(bool more, params MediaCard[] cards) =>
-        new(cards, 9999, false, more ? new SearchContinuation("next", ["next"]) : null);
+    private readonly TestGridPages _pages = new();
+
+    public void Dispose() => _pages.Dispose();
+
+    /// <summary>A page with these titles, out of many more than the list has.</summary>
+    private Task<GridPageResult> PageAsync(bool more, params string[] titles) => _pages.PageAsync(titles, more ? "next" : null, total: 9999);
+
+    private static void AssertGoesOnAfter(GridPageResult page, SearchRequest? request) =>
+        Assert.True(JsonElement.DeepEquals(page.Next!.Next, request!.Read.After!.Next));
 
     [Fact]
-    public void LeavingSearchInvalidatesPendingResultsWithoutLosingPagingOnReturn()
+    public async Task LeavingSearchInvalidatesPendingResultsWithoutLosingPagingOnReturn()
     {
-        var state = new SearchResults();
+        using var state = new SearchResults();
         var initial = state.BeginSearch("x", SearchMediaFilter.All)!;
-        state.CancelPending();
+        state.StopLoading();
         Assert.False(state.IsSearching);
-        Assert.False(state.ApplyPage(initial, Page(false, Card("late"))));
-        Assert.False(state.ApplyPeople(initial.Generation, []));
+        using var late = await PageAsync(false, "late");
+        Assert.False(state.ApplyPage(initial, late));
+        Assert.False(state.ApplyPeople(initial.Read.Generation, []));
 
         var current = state.BeginSearch("y", SearchMediaFilter.All)!;
-        state.ApplyPage(current, Page(true, Card("kept")));
+        using var kept = await PageAsync(true, "kept");
+        state.ApplyPage(current, kept);
         var pending = state.BeginMore()!;
-        state.CancelPending();
+        state.StopLoading();
         Assert.False(state.IsLoadingMore);
-        Assert.False(state.ApplyPage(pending, Page(false, Card("late"))));
+        Assert.False(state.ApplyPage(pending, late));
         Assert.False(state.Fail(pending, new OperationCanceledException()));
-        Assert.Equal("kept", Assert.Single(state.Items).ContentId);
-        Assert.Same(pending.Continuation, state.BeginMore()!.Continuation);
+        Assert.Equal(["kept"], state.Cards.Ids());
+        AssertGoesOnAfter(kept, state.BeginMore());
     }
 
     [Fact]
-    public void AppendingDeduplicatesWithoutReplacingExistingCardsAndCountsVisibleAllResults()
+    public async Task AppendingDeduplicatesWithoutReplacingExistingCardsAndCountsVisibleAllResults()
     {
-        var state = new SearchResults();
-        var firstCard = Card("1");
+        using var state = new SearchResults();
         var first = state.BeginSearch("x", SearchMediaFilter.All)!;
-        Assert.True(state.ApplyPage(first, Page(true, firstCard, Card("2"))));
+        using var one = await PageAsync(true, "1", "2");
+        Assert.True(state.ApplyPage(first, one));
         Assert.Equal("2+ results", state.Status);
+        // Marks the card, so that another one of the same title would show.
+        state.SetFlags(new("1", InWatchlist: true, Favorite: false, Played: false, ClearProgress: false));
         var more = state.BeginMore()!;
         Assert.Null(state.BeginMore());
 
-        Assert.True(state.ApplyPage(more, Page(false, Card("1"), Card("3"))));
+        using var two = await PageAsync(false, "1", "3");
+        Assert.True(state.ApplyPage(more, two));
 
-        Assert.Equal(["1", "2", "3"], state.Items.Select(card => card.ContentId));
-        Assert.Same(firstCard, state.Items[0]);
+        Assert.Equal(["1", "2", "3"], state.Cards.Ids());
+        Assert.True(state.Cards!.Card(0)!.InWatchlist);
         Assert.Equal(3, state.Total);
         Assert.True(state.TotalExact);
         Assert.Equal("3 results", state.Status);
@@ -266,18 +274,20 @@ public class SearchResultsTests
     }
 
     [Fact]
-    public void QueryEditInvalidatesOldPagesAndPeopleBeforeTheNextDebounceStarts()
+    public async Task QueryEditInvalidatesOldPagesAndPeopleBeforeTheNextDebounceStarts()
     {
-        var state = new SearchResults();
-        state.ApplyPage(state.BeginSearch("old", SearchMediaFilter.All)!, Page(true, Card("1")));
+        using var state = new SearchResults();
+        using var old = await PageAsync(true, "1");
+        state.ApplyPage(state.BeginSearch("old", SearchMediaFilter.All)!, old);
         var more = state.BeginMore()!;
 
         state.ChangeQuery("new", SearchMediaFilter.All);
 
-        Assert.False(state.ApplyPage(more, Page(false, Card("stale"))));
-        Assert.False(state.ApplyPeople(more.Generation, [new SearchPerson("7", "Stale", null)]));
+        using var stale = await PageAsync(false, "stale");
+        Assert.False(state.ApplyPage(more, stale));
+        Assert.False(state.ApplyPeople(more.Read.Generation, [new SearchPerson("7", "Stale", null)]));
         Assert.False(state.Fail(more, new HttpRequestException()));
-        Assert.Equal("1", Assert.Single(state.Items).ContentId);
+        Assert.Equal(["1"], state.Cards.Ids());
         Assert.Empty(state.People);
         Assert.Null(state.BeginMore());
         Assert.False(state.IsLoadingMore);
@@ -285,31 +295,56 @@ public class SearchResultsTests
     }
 
     [Fact]
-    public void FilterEditRejectsBothSuccessAndErrorFromThePreviousSearch()
+    public async Task ANewQueriesFirstPageReplacesTheTitlesThatStayedMeanwhile()
     {
-        var state = new SearchResults();
+        using var state = new SearchResults();
+        using var old = await PageAsync(true, "1", "2");
+        state.ApplyPage(state.BeginSearch("old", SearchMediaFilter.All)!, old);
+        var cards = state.Cards;
+
+        var request = state.BeginSearch("new", SearchMediaFilter.All)!;
+
+        Assert.False(request.Read.Append);
+        Assert.Null(request.Read.After);
+        Assert.True(state.IsSearching);
+        Assert.Same(cards, state.Cards);
+        Assert.False(state.HasMore);
+        using var found = await PageAsync(false, "3");
+        Assert.True(state.ApplyPage(request, found));
+        Assert.Equal(["3"], state.Cards.Ids());
+        Assert.Equal("1 result", state.Status);
+    }
+
+    [Fact]
+    public async Task FilterEditRejectsBothSuccessAndErrorFromThePreviousSearch()
+    {
+        using var state = new SearchResults();
         var old = state.BeginSearch("x", SearchMediaFilter.All)!;
         var current = state.BeginSearch("x", SearchMediaFilter.Movies)!;
 
-        Assert.False(state.ApplyPage(old, Page(false, Card("old"))));
+        using var stale = await PageAsync(false, "old");
+        Assert.False(state.ApplyPage(old, stale));
         Assert.False(state.Fail(old, new HttpRequestException()));
         Assert.True(state.IsSearching);
         Assert.Equal("Searching…", state.Status);
-        Assert.True(state.ApplyPage(current, new SearchResultPage([Card("new")], 1200, false, null)));
+        using var found = await _pages.PageAsync(["new"], total: 1200);
+        Assert.True(state.ApplyPage(current, found));
         Assert.Equal("About 1200 results", state.Status);
     }
 
     [Fact]
-    public void BlankQueryClearsEverySectionAndAnyNonblankQueryCanSearch()
+    public async Task BlankQueryClearsEverySectionAndAnyNonblankQueryCanSearch()
     {
-        var state = new SearchResults();
+        using var state = new SearchResults();
         var first = state.BeginSearch(" x ", SearchMediaFilter.All)!;
         Assert.Equal("x", first.Query);
-        state.ApplyPage(first, Page(true, Card("1")));
-        state.ApplyPeople(first.Generation, [new SearchPerson("7", "X", null)]);
+        using var found = await PageAsync(true, "1");
+        state.ApplyPage(first, found);
+        state.ApplyPeople(first.Read.Generation, [new SearchPerson("7", "X", null)]);
 
         Assert.Null(state.BeginSearch(" \t ", SearchMediaFilter.All));
-        Assert.Empty(state.Items);
+        Assert.Null(state.Cards);
+        Assert.Equal(0, state.Count);
         Assert.Empty(state.People);
         Assert.Null(state.Status);
         Assert.False(state.IsSearching);
@@ -320,9 +355,9 @@ public class SearchResultsTests
     }
 
     [Fact]
-    public void FailedSearchHasRecoverableFeedbackDistinctFromNoMatches()
+    public async Task FailedSearchHasRecoverableFeedbackDistinctFromNoMatches()
     {
-        var state = new SearchResults();
+        using var state = new SearchResults();
         var request = state.BeginSearch(" missing title ", SearchMediaFilter.Movies)!;
         Assert.Null(state.Feedback([SearchMediaFilter.All, SearchMediaFilter.Movies]));
 
@@ -336,16 +371,17 @@ public class SearchResultsTests
         var retry = state.BeginSearch(state.Query, state.Filter)!;
         Assert.Equal(request.Query, retry.Query);
         Assert.Equal(request.Type, retry.Type);
-        Assert.True(retry.Generation > request.Generation);
-        Assert.Null(retry.Continuation);
-        Assert.False(retry.Append);
+        Assert.True(retry.Read.Generation > request.Read.Generation);
+        Assert.Null(retry.Read.After);
+        Assert.False(retry.Read.Append);
         Assert.True(state.IsSearching);
         Assert.Null(state.Error);
         Assert.Null(state.Feedback([SearchMediaFilter.All, SearchMediaFilter.Movies]));
         Assert.False(state.Fail(request, new Exception()));
-        Assert.False(state.ApplyPeople(request.Generation, [new SearchPerson("stale", "Stale", null)]));
+        Assert.False(state.ApplyPeople(request.Read.Generation, [new SearchPerson("stale", "Stale", null)]));
 
-        Assert.True(state.ApplyPage(retry, new SearchResultPage([], 0, true, null)));
+        using var none = await _pages.PageAsync([], total: 0, totalExact: true);
+        Assert.True(state.ApplyPage(retry, none));
         Assert.Equal(new SearchFeedback("No matches for “missing title”", "Try a shorter title or a different filter."),
             state.Feedback([SearchMediaFilter.All, SearchMediaFilter.Movies]));
         Assert.Equal("No results", state.Status);
@@ -355,7 +391,7 @@ public class SearchResultsTests
     [Fact]
     public void BlankFeedbackKeepsTheOfficialTitleAndLibraryDerivedDescription()
     {
-        var state = new SearchResults();
+        using var state = new SearchResults();
         Assert.Equal(new SearchFeedback("Search your library", "Find your library in one place."),
             state.Feedback([SearchMediaFilter.All]));
         Assert.Equal(new SearchFeedback("Search your library", "Find movies and series in one place."),
@@ -365,33 +401,63 @@ public class SearchResultsTests
     }
 
     [Fact]
-    public void PeopleOnlyAnswersHideNoMatchesButNeverHideTitleSearchErrors()
+    public async Task PeopleOnlyAnswersHideNoMatchesButNeverHideTitleSearchErrors()
     {
-        var state = new SearchResults();
+        using var state = new SearchResults();
         var request = state.BeginSearch("Nolan", SearchMediaFilter.All)!;
-        state.ApplyPage(request, new SearchResultPage([], 0, true, null));
-        state.ApplyPeople(request.Generation, [new SearchPerson("7", "Nolan", null)]);
+        using var none = await _pages.PageAsync([], total: 0, totalExact: true);
+        state.ApplyPage(request, none);
+        state.ApplyPeople(request.Read.Generation, [new SearchPerson("7", "Nolan", null)]);
         Assert.Null(state.Feedback([SearchMediaFilter.All]));
         Assert.Equal("No matching titles", state.Status);
 
-        state.Fail(request, new Problem { Detail = "Try later." });
+        var again = state.BeginSearch("Nolan", SearchMediaFilter.All)!;
+        state.ApplyPeople(again.Read.Generation, [new SearchPerson("7", "Nolan", null)]);
+        state.Fail(again, new Problem { Detail = "Try later." });
         Assert.Equal(new SearchFeedback("Search is unavailable", "Try later.", "Try again"),
             state.Feedback([SearchMediaFilter.All]));
         Assert.Equal(SearchContentTarget.People, state.FirstContentTarget);
     }
 
-    [Fact]
-    public void ResetFailureKeepsExistingTitlesInsteadOfShowingEmptyFeedback()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PeopleAndTitlesOfAQueryArriveInAnyOrder(bool peopleFirst)
     {
-        var state = new SearchResults();
-        state.ApplyPage(state.BeginSearch("old", SearchMediaFilter.All)!, Page(true, Card("1")));
+        using var state = new SearchResults();
+        var request = state.BeginSearch("x", SearchMediaFilter.All)!;
+        using var found = await PageAsync(false, "1");
+        SearchPerson[] people = [new("7", "X", null)];
+
+        if (peopleFirst) Assert.True(state.ApplyPeople(request.Read.Generation, people));
+        Assert.True(state.ApplyPage(request, found));
+        if (!peopleFirst) Assert.True(state.ApplyPeople(request.Read.Generation, people));
+
+        Assert.Equal(people, state.People);
+        Assert.Equal(["1"], state.Cards.Ids());
+        // The titles failing does not take the people away either.
+        var retry = state.BeginSearch("x", SearchMediaFilter.All)!;
+        if (peopleFirst) Assert.True(state.ApplyPeople(retry.Read.Generation, people));
+        Assert.True(state.Fail(retry, new HttpRequestException()));
+        if (!peopleFirst) Assert.True(state.ApplyPeople(retry.Read.Generation, people));
+        Assert.Equal(people, state.People);
+    }
+
+    [Fact]
+    public async Task ResetFailureKeepsExistingTitlesInsteadOfShowingEmptyFeedback()
+    {
+        using var state = new SearchResults();
+        using var old = await PageAsync(true, "1");
+        state.ApplyPage(state.BeginSearch("old", SearchMediaFilter.All)!, old);
         var reset = state.BeginSearch("new", SearchMediaFilter.All)!;
         state.Fail(reset, new HttpRequestException());
 
-        Assert.Equal("1", Assert.Single(state.Items).ContentId);
+        Assert.Equal(["1"], state.Cards.Ids());
         Assert.Null(state.Feedback([SearchMediaFilter.All]));
         Assert.Equal("Couldn't update results", state.Status);
         Assert.Equal(SearchContentTarget.Titles, state.FirstContentTarget);
+        // Those titles are of another query: they don't go on.
+        Assert.Null(state.BeginMore(retry: true));
     }
 
     [Theory]
@@ -400,43 +466,48 @@ public class SearchResultsTests
     [InlineData(false, true, true, SearchContentTarget.Titles)]
     [InlineData(true, false, true, SearchContentTarget.People)]
     [InlineData(true, true, true, SearchContentTarget.People)]
-    public void FirstContentUsesOfficialFocusPrecedence(bool people, bool titles, bool error, SearchContentTarget expected)
+    public async Task FirstContentUsesOfficialFocusPrecedence(bool people, bool titles, bool error, SearchContentTarget expected)
     {
-        var state = new SearchResults();
-        var request = state.BeginSearch("x", SearchMediaFilter.All)!;
-        state.ApplyPage(request, Page(false, titles ? [Card("1")] : []));
-        if (people) state.ApplyPeople(request.Generation, [new SearchPerson("7", "X", null)]);
-        if (error) state.Fail(request, new HttpRequestException());
+        using var state = new SearchResults();
+        using var page = titles ? await PageAsync(false, "1") : await PageAsync(false);
+        state.ApplyPage(state.BeginSearch("x", SearchMediaFilter.All)!, page);
+        if (error) state.Fail(state.BeginSearch("x", SearchMediaFilter.All)!, new HttpRequestException());
+        if (people) state.ApplyPeople(state.Generation, [new SearchPerson("7", "X", null)]);
 
         Assert.Equal(expected, state.FirstContentTarget);
     }
 
     [Fact]
-    public void FailedPaginationKeepsCardsAndCursorAndRequiresExplicitRetry()
+    public async Task FailedPaginationKeepsCardsAndCursorAndRequiresExplicitRetry()
     {
-        var state = new SearchResults();
-        state.ApplyPage(state.BeginSearch("x", SearchMediaFilter.All)!, Page(true, Card("1")));
+        using var state = new SearchResults();
+        using var one = await PageAsync(true, "1");
+        state.ApplyPage(state.BeginSearch("x", SearchMediaFilter.All)!, one);
         var more = state.BeginMore()!;
 
         Assert.True(state.Fail(more, new HttpRequestException("https://secret.example/token")));
-        Assert.Equal("1", Assert.Single(state.Items).ContentId);
+        Assert.Equal(["1"], state.Cards.Ids());
         Assert.True(state.HasMore);
         Assert.False(state.IsLoadingMore);
         Assert.Equal("Couldn't update results", state.Status);
+        Assert.Equal("Unable to connect to the server.", state.Error);
         Assert.Null(state.BeginMore());
-        Assert.Same(more.Continuation, state.BeginMore(retry: true)!.Continuation);
+        AssertGoesOnAfter(one, state.BeginMore(retry: true));
+        Assert.Null(state.Error);
     }
 
     [Fact]
-    public void DuplicateOnlyPageCannotCauseAnAutomaticRetryStorm()
+    public async Task DuplicateOnlyPageCannotCauseAnAutomaticRetryStorm()
     {
-        var state = new SearchResults();
-        state.ApplyPage(state.BeginSearch("x", SearchMediaFilter.All)!, Page(true, Card("1")));
+        using var state = new SearchResults();
+        using var one = await PageAsync(true, "1");
+        state.ApplyPage(state.BeginSearch("x", SearchMediaFilter.All)!, one);
 
-        state.ApplyPage(state.BeginMore()!, Page(true, Card("1")));
+        using var same = await PageAsync(true, "1");
+        state.ApplyPage(state.BeginMore()!, same);
 
-        Assert.Single(state.Items);
-        Assert.NotNull(state.Error);
+        Assert.Equal(["1"], state.Cards.Ids());
+        Assert.Equal("Couldn't load more", state.Error);
         Assert.Null(state.BeginMore());
     }
 

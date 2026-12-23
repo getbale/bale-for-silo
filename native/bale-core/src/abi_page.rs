@@ -7,7 +7,10 @@ use crate::abi::{CALL_FAILED, CALL_INVALID_ARGUMENT, CALL_OK, bytes, error_body,
 use crate::catalog::Page;
 
 /// Runs `work`, turning a panic into an error so it never unwinds into C#. The message names only the call.
-fn guarded<T>(name: &str, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn guarded<T>(
+    name: &str,
+    work: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err(format!("{name} panicked")))
 }
 

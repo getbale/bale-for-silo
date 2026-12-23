@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.People;
@@ -29,8 +28,8 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
 
     private static readonly ArtworkWidths WorksArtwork = ArtworkWidths.Tv1080 with { Poster = 276 };
 
-    // Picture keys (content ids, and the photo's URL) to their artwork.
-    private readonly Dictionary<string, Uri> _pictures = new(StringComparer.Ordinal);
+    // The person's photo by its picture key, its address. A work's picture is the works' own.
+    private readonly Dictionary<string, Uri> _photos = new(StringComparer.Ordinal);
     private PersonPageEntry? _entry;
     private ContainerVisual? _container;
 
@@ -139,7 +138,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
             FocusReturnCard(rust, entry);
             return;
         }
-        await LoadWorksAsync(rust, entry.Works.Begin(entry.Works.Filter), life);
+        await LoadWorksAsync(rust, entry.Works.Begin(entry.Works.Filter, entry.ShowAudiobooks), life);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e) => Close();
@@ -158,7 +157,6 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         _rust = null;
         _container?.Dispose();
         _container = null;
-        _pictures.Clear();
         Host.Clear();
         _sent = 0;
     }
@@ -171,12 +169,12 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         rust.SetState(RustUi.GridState.Loading);
         try
         {
-            var person = await client.People.GetAsync(entry.PersonId, cancellation);
+            var person = await client.Grids.PersonProfileAsync(entry.PersonId, DateOnly.FromDateTime(DateTime.Today), cancellation);
             if (cancellation.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
             entry.Profile = person;
             Host.Title = person.Name;
             SendPerson();
-            await LoadWorksAsync(rust, entry.Works.Begin(entry.Works.Filter), cancellation);
+            await LoadWorksAsync(rust, entry.Works.Begin(entry.Works.Filter, entry.ShowAudiobooks), cancellation);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -194,7 +192,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         if (_entry is not { } entry) return;
         try
         {
-            var filters = await client.People.FiltersAsync(entry.PersonId, TopMenuSettings.ShowAudiobooks(client), cancellation);
+            var filters = await client.Grids.PersonFiltersAsync(entry.PersonId, TopMenuSettings.ShowAudiobooks(client), cancellation);
             if (cancellation.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
             entry.Filters = filters;
             entry.FiltersLoaded = true;
@@ -218,7 +216,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         if (filter == entry.Works.Filter && entry.Works.Error is null) return;
         entry.ReturnItemId = null;
         entry.ReturnItemIndex = 0;
-        var request = entry.Works.Begin(filter);
+        var request = entry.Works.Begin(filter, entry.ShowAudiobooks);
         SendHeader();
         _restoring = true;
         try
@@ -234,18 +232,17 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     private async Task LoadWorksAsync(RustUi rust, PersonWorksRequest request, CancellationToken cancellation)
     {
         if (_entry is not { } entry || Session.Client is not { } client) return;
-        if (request.Append) rust.SetMore(RustUi.GridMore.Loading);
+        if (request.Read.Append) rust.SetMore(RustUi.GridMore.Loading);
         else
         {
             _sent = 0;
-            rust.SetItems(RustGridItems.Json([], null, CardOverlayPreset.Classic, null), append: false);
-            Host.SetItems([], append: false);
+            RustGridCards.Draw(rust, Host, null, 0, null);
             rust.SetState(RustUi.GridState.Loading);
         }
         try
         {
-            var page = await client.People.WorksAsync(entry.PersonId, request.Filter, WorksArtwork, request.Continuation,
-                entry.ShowAudiobooks, cancellation);
+            using var page = await client.Grids.PersonAsync(entry.PersonId, request.Filter.Type, request.ShowAudiobooks, WorksArtwork,
+                request.Read.After, request.Read.Shown, cancellation);
             if (cancellation.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !entry.Works.Apply(request, page)) return;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -257,7 +254,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
             Log.Error("Rust person works", ex);
             if (cancellation.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !entry.Works.Fail(request)) return;
         }
-        Show(rust, entry, request.Append);
+        Show(rust, entry, request.Read.Append);
     }
 
     /// <summary>Gives Rust the cards it hasn't had, the counts, and the works' state.</summary>
@@ -267,29 +264,21 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         if (!append) _sent = 0;
         // A filter's count once known.
         if (works.HasLoaded && (works.Total > 0 || !works.HasMore))
-            entry.KnownWorkCounts[works.Filter] = works.Total > 0 ? works.Total : works.Items.Count;
+            entry.KnownWorkCounts[works.Filter] = works.Total > 0 ? works.Total : works.Count;
         SendPerson();
         SendHeader();
-        if (works.Items.Count == 0 && works.Error is { } error)
+        if (works.Count == 0 && works.Error is { } error)
         {
             rust.SetAction(null);
             rust.SetState(RustUi.GridState.Error, error);
             return;
         }
-        var fresh = works.Items.Skip(_sent).ToList();
-        if (fresh.Count > 0 || _sent == 0)
+        if (works.Count > _sent || _sent == 0)
         {
-            foreach (var card in fresh)
-                if (card.ImageUrl is { } uri) _pictures[card.ContentId] = uri;
-            var prefs = MenuCardOverlays.Current;
-            var metrics = prefs is null ? (CardOverlayMetrics?)null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style,
-                LayoutV2.Tokens.Poster.Width, false, LayoutV2.Tokens.Poster.Width, XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p);
-            var items = fresh.Select(card => RustGridItems.From(card, Badges(card, prefs, metrics))).ToList();
-            rust.SetItems(RustGridItems.Json(items, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, null), _sent > 0);
-            Host.SetItems(items.Select(item => item.Name), _sent > 0);
-            _sent = works.Items.Count;
+            RustGridCards.Draw(rust, Host, works.Cards, _sent, MenuCardOverlays.Current);
+            _sent = works.Count;
         }
-        if (works.Items.Count == 0 && works.HasLoaded)
+        if (works.Count == 0 && works.HasLoaded)
         {
             var empty = MediaGridEmptyState.Filmography;
             rust.SetAction(null);
@@ -303,22 +292,11 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
             : works.IsLoading ? RustUi.GridMore.Loading : RustUi.GridMore.Idle);
     }
 
-    private static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
-    {
-        if (prefs is null || metrics is not { } m) return Array.Empty<RustGridBadge>();
-        return prefs.Resolve(card.OverlayValues).Select(badge =>
-        {
-            var (fill, ink, edge) = CardOverlayColors.ColorsFor(prefs, badge);
-            return new RustGridBadge(badge.Position, RustGridItems.BadgeText(badge, prefs.Preset, m.Uppercase),
-                RustGridItems.Argb(fill), RustGridItems.Argb(ink), RustGridItems.Argb(edge));
-        }).ToList();
-    }
-
     private void SendPerson()
     {
         if (_rust is not { } rust || _entry is not { } entry) return;
-        if (entry.Profile?.PhotoUrl is { } photo) _pictures[photo.ToString()] = photo;
-        rust.SetPerson(RustPersonItems.PersonJson(entry.Profile, entry.KnownWorkCounts, DateOnly.FromDateTime(DateTime.Today)));
+        if (entry.Profile?.Photo is { } photo) _photos[photo.ToString()] = photo;
+        rust.SetPerson(RustPersonItems.PersonJson(entry.Profile, entry.KnownWorkCounts));
     }
 
     private void SendHeader()
@@ -329,12 +307,8 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
 
     private static void FocusReturnCard(RustUi rust, PersonPageEntry entry)
     {
-        var items = entry.Works.Items;
-        if (items.Count == 0 || entry.ReturnItemId is not { } id) return;
-        var index = -1;
-        for (var i = 0; i < items.Count; i++)
-            if (items[i].ContentId == id) { index = i; break; }
-        rust.FocusItem(index >= 0 ? index : Math.Clamp(entry.ReturnItemIndex, 0, items.Count - 1));
+        if (entry.ReturnItemId is { } id && entry.Works.Cards?.ReturnIndex(id, entry.ReturnItemIndex) is >= 0 and var index)
+            rust.FocusItem(index);
     }
 
     private void OnGridEvent(RustUi.GridEventKind kind, int first, int second, string text)
@@ -343,11 +317,11 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         switch (kind)
         {
             case RustUi.GridEventKind.Activate:
-                var items = entry.Works.Items;
-                if (first < 0 || first >= items.Count || items[first].ContentId != text) return;
+                if (entry.Works.Cards?.ContentId(first) != text) return;
                 entry.ReturnItemId = text;
                 entry.ReturnItemIndex = first;
-                OpenWork(items[first]);
+                // Detail for the title (DetailRoute picks the page).
+                DetailRoute.Navigate(Frame, text);
                 break;
             case RustUi.GridEventKind.Control:
                 if (first >= 0 && first < entry.Filters.Count) _ = ApplyFilterAsync(rust, entry.Filters[first], life.Token);
@@ -358,28 +332,26 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
             case RustUi.GridEventKind.Bio:
                 if (entry.Profile is { Bio: not null } person && !BiographyReader.IsOpen)
                 {
-                    var facts = person.Metadata(DateOnly.FromDateTime(DateTime.Today));
                     BiographyReader.ShowReader(new SynopsisReaderContent(person.Name,
-                        facts.Count == 0 ? null : string.Join(" · ", facts), Tagline: null, Synopsis: person.Bio));
+                        person.Metadata.Length == 0 ? null : string.Join(" · ", person.Metadata), Tagline: null, Synopsis: person.Bio));
                 }
                 break;
             case RustUi.GridEventKind.BioFocus:
                 Host.FocusChanged(-1, text);
                 break;
             case RustUi.GridEventKind.WantPictures:
-                using (var keys = JsonDocument.Parse(text))
-                foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
+                foreach (var (key, address) in RustGridCards.Pictures(text, entry.Works.Cards, _photos))
                 {
-                    if (_pictures.TryGetValue(key, out var uri)) _ = DeliverPictureAsync(rust, key, uri, life.Token);
+                    if (address is not null) _ = DeliverPictureAsync(rust, key, address, life.Token);
                     else rust.Picture(key, null);
                 }
                 break;
             case RustUi.GridEventKind.Focus:
                 _focusedCard = first;
-                if (!_restoring && first >= 0 && first < entry.Works.Items.Count)
+                if (!_restoring && entry.Works.Cards?.ContentId(first) is { } focused)
                 {
                     entry.ReturnItemIndex = first;
-                    entry.ReturnItemId = entry.Works.Items[first].ContentId;
+                    entry.ReturnItemId = focused;
                 }
                 Host.FocusChanged(first, text);
                 break;
@@ -388,18 +360,12 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
                 break;
             case RustUi.GridEventKind.Retry:
                 if (entry.Profile is null && Session.Client is { } client) _ = LoadProfileAsync(rust, client, life.Token);
-                else _ = LoadWorksAsync(rust, entry.Works.Begin(entry.Works.Filter), life.Token);
+                else _ = LoadWorksAsync(rust, entry.Works.Begin(entry.Works.Filter, entry.ShowAudiobooks), life.Token);
                 break;
             case RustUi.GridEventKind.RetryMore:
                 if (entry.Works.BeginMore(retry: true) is { } again) _ = LoadWorksAsync(rust, again, life.Token);
                 break;
         }
-    }
-
-    /// <summary>Detail for the title (DetailRoute picks the page).</summary>
-    private void OpenWork(MediaCard card)
-    {
-        DetailRoute.Navigate(Frame, card.ContentId);
     }
 
     private async Task DeliverPictureAsync(RustUi rust, string key, Uri uri, CancellationToken cancellation)
@@ -447,20 +413,8 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
     private readonly RustCardMenuHost _cardMenu;
     private int _focusedCard = -1;
 
-    private RustCardTarget? FocusedCardTarget()
-    {
-        if (_entry is not { } entry || _focusedCard < 0 || _focusedCard >= entry.Works.Items.Count) return null;
-        var index = _focusedCard;
-        var before = entry.Works.Items[index];
-        if (before.IsCollection) return null;
-        return new RustCardTarget(
-            before.ContentId,
-            before.Flags,
-            CardMenu.ForCard(before, false, string.Empty, landing: false),
-            (updated, action) => entry.Works.Replace(index, (action == CardAction.Watched ? before.WithPlayed(updated.Played) : before) with { Flags = updated }),
-            () => entry.Works.Replace(index, before),
-            _rust?.FocusedArt());
-    }
+    private RustCardTarget? FocusedCardTarget() => _entry is not { Works: var works } ? null
+        : RustGridCards.MenuTarget(works.Cards, _focusedCard, works.SetFlags, works.RestoreFlags, _rust?.FocusedArt());
 
     private void OnSuspending(object sender, SuspendingEventArgs e) => _rust?.Suspend();
 

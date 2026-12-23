@@ -173,22 +173,21 @@ public class CatalogSortTests
     [Fact]
     public async Task CatalogRequestsCarryTheNewWireFields()
     {
-        var page = """{"items":[{"content_id":"s1","type":"series"}],"page":{"has_more":false}}""";
-        var stub = new StubHandler().Enqueue(page).Enqueue(page).Enqueue(page);
-        using var client = Create(stub);
+        const string Titles = """{"items":[{"content_id":"s1","type":"series"}],"page":{"has_more":false}}""";
+        using var silo = new TestSilo(Titles, Titles, Titles);
+        async Task ReadAsync(LibraryBrowseFilter filter) =>
+            (await new LibraryCatalogSource("Shows", new("7", "series", filter), silo.Client.LibraryBrowse).LoadAsync(silo)).Dispose();
         var latest = LibrarySortOption.FromWire("latest_episode_added", "series")!;
         var filter = new LibraryBrowseFilter().SelectSort(latest);
-        await client.LibraryBrowse.LoadAsync(new("7", "series", filter), ArtworkWidths.Tv1080);
-        Assert.Contains("sort=-latest_episode_added", stub.Requests[0].RequestUri!.Query);
-        await client.LibraryBrowse.LoadAsync(new("7", "series", filter.SelectSort(latest)), ArtworkWidths.Tv1080);
-        Assert.Contains("sort=latest_episode_added", stub.Requests[1].RequestUri!.Query);
-        Assert.DoesNotContain("sort=-", stub.Requests[1].RequestUri!.Query);
+        await ReadAsync(filter);
+        Assert.Equal("-latest_episode_added", silo.Requests[0].Query["sort"]);
+        await ReadAsync(filter.SelectSort(latest));
+        Assert.Equal("latest_episode_added", silo.Requests[1].Query["sort"]);
 
         // Structured facets go through POST: field and order are separate body members.
-        var faceted = new LibraryBrowseFilter().SelectSort(LibrarySortOption.Of(CatalogSortField.RtAudienceRating))
-            .ApplyFacets(new LibraryFacetSelection().Toggle(LibraryFacet.Genre, "Drama"));
-        await client.LibraryBrowse.LoadAsync(new("7", "series", faceted), ArtworkWidths.Tv1080);
-        using var body = JsonDocument.Parse(stub.RequestBodies[2]!);
+        await ReadAsync(new LibraryBrowseFilter().SelectSort(LibrarySortOption.Of(CatalogSortField.RtAudienceRating))
+            .ApplyFacets(new LibraryFacetSelection().Toggle(LibraryFacet.Genre, "Drama")));
+        using var body = JsonDocument.Parse(silo.Requests[2].Body);
         Assert.Equal("rating_rt_audience", body.RootElement.GetProperty("sort").GetString());
         Assert.Equal("desc", body.RootElement.GetProperty("order").GetString());
     }

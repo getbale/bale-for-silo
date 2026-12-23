@@ -1,5 +1,5 @@
 //! People by name: Search's row of them, and the person behind an older cast credit without an id
-//! (`BrowseFeed.SearchPeopleAsync`, `PersonFeed.ResolveAsync`). A failed lookup finds nobody: it must fail neither the
+//! (in C#: `PeopleReference.SearchPeopleAsync`, `ResolveAsync`). A failed lookup finds nobody: it must fail neither the
 //! title search nor the detail page. Only a rejected login and the caller's stop end the call.
 
 use std::cmp::Ordering;

@@ -19,8 +19,7 @@ public static class RustPersonItems
     /// `{"name", "initials", "photo", "birth", "bio", "details"}`; no profile yet: empty fields (the skeleton). The photo
     /// key is its URL, so the host maps it straight back to what it downloads.
     /// </summary>
-    public static string PersonJson(PersonProfile? person, IReadOnlyDictionary<PersonMediaFilter, long> counts, DateOnly today,
-        CultureInfo? culture = null)
+    public static string PersonJson(PersonFacts? person, IReadOnlyDictionary<PersonMediaFilter, long> counts, CultureInfo? culture = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -28,9 +27,9 @@ public static class RustPersonItems
             json.WriteStartObject();
             json.WriteString("name", person?.Name ?? string.Empty);
             json.WriteString("initials", person is null ? string.Empty : Initials(person.Name, culture ?? CultureInfo.CurrentCulture));
-            if (person?.PhotoUrl is { } photo) json.WriteString("photo", photo.ToString());
+            if (person?.Photo is { } photo) json.WriteString("photo", photo.ToString());
             else json.WriteNull("photo");
-            json.WriteString("birth", person is null ? string.Empty : string.Join(" · ", person.Metadata(today)));
+            json.WriteString("birth", person is null ? string.Empty : string.Join(" · ", person.Metadata));
             json.WriteString("bio", person?.Bio ?? string.Empty);
             json.WriteString("details", person is null ? string.Empty : Details(counts));
             json.WriteEndObject();
