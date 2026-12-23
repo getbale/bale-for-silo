@@ -104,6 +104,62 @@ internal sealed partial class CatalogAnswerGenerator
         return Written(answer);
     }
 
+    /// <summary>The titles like another.</summary>
+    public string Similar()
+    {
+        var answer = new JsonObject();
+        Set(answer, "items", 97, () => Items());
+        return Written(answer);
+    }
+
+    /// <summary>
+    /// The collections that hold a title, often one, and titles of it. Neither list through Set: the generated client makes an
+    /// empty list of a value that is none, where Rust sees nothing.
+    /// </summary>
+    public string ItemCollections()
+    {
+        var answer = new JsonObject();
+        if (Chance(97)) answer["items"] = Chance(97) ? Entries(Pick(1, 2, 6), HoldingCollection) : null;
+        if (Chance(97)) answer["preview_items"] = Chance(97) ? Items() : null;
+        return Written(answer);
+
+        JsonObject HoldingCollection()
+        {
+            var collection = Collection();
+            // Another profile's, which few of the random ones are.
+            if (Chance(20)) (collection["source"], collection["creator_profile_id"]) = ("user", "other");
+            return collection;
+        }
+    }
+
+    /// <summary>The viewer's libraries, among them those of <see cref="Collection"/>.</summary>
+    public string Libraries()
+    {
+        var answer = new JsonObject();
+        Set(answer, "items", 97, () => Entries(8, () =>
+        {
+            var library = new JsonObject();
+            Set(library, "id", 95, () => Pick("1", "2", "7", "007", "9223372036854775807", "", " "));
+            Set(library, "type", 95, () => Pick("movies", "series", "mixed", " Shows ", "ebooks", " COMICS ", "audiobooks", ""));
+            return library;
+        }));
+        return Written(answer);
+    }
+
+    /// <summary>The household's profiles, among them those of <see cref="Collection"/>.</summary>
+    public string Profiles()
+    {
+        var answer = new JsonObject();
+        Set(answer, "items", 97, () => Entries(4, () =>
+        {
+            var profile = new JsonObject();
+            Set(profile, "id", 95, () => Pick("me", "other", "other", "third", "", " "));
+            Set(profile, "name", 95, () => Words());
+            return profile;
+        }));
+        return Written(answer);
+    }
+
     private JsonArray Entries(int most, Func<JsonObject> entry) => new(Enumerable.Range(0, rng.Next(0, most + 1)).Select(_ => (JsonNode)entry()).ToArray());
 
     private JsonObject Rating()

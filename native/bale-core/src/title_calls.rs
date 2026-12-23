@@ -1,6 +1,7 @@
 //! What a title's page reads and changes, as calls of `abi_api.rs` (`DetailFeed`).
 
 mod episodes;
+mod rows;
 mod writes;
 
 use serde::Deserialize;
@@ -9,12 +10,14 @@ use crate::api::{Api, ApiError, encoded};
 use crate::catalog::title::Title;
 
 pub use episodes::{episodes, seasons};
+pub use rows::{collections, similar};
 pub use writes::{choose_track, is_favorite, set_flag};
 
-// Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills.
+// Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills, 130 dp posters.
 const LOGO_WIDTH: &str = "650";
 const PHOTO_WIDTH: &str = "200";
 const STILL_WIDTH: &str = "360";
+const POSTER_WIDTH: &str = "260";
 
 #[derive(Deserialize)]
 pub struct TitleArguments {

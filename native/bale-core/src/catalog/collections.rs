@@ -2,7 +2,7 @@
 //! (`CollectionRows`; Android TV's SectionModels.kt, TvHomeSections.withTvShownCollections and TvCollectionRow.kt).
 //!
 //! The caption under a card ("by Name", "3 items") was only `MediaCard.Subtitle`, which no landing reads, so it is
-//! not here.
+//! not here; `title_calls/rows.rs` has it for a title's row.
 
 use std::collections::HashSet;
 
@@ -24,20 +24,29 @@ pub struct CollectionTarget {
     pub creator_profile_id: Option<String>,
 }
 
-/// The cards this client can open (a known source, and a library for a server collection), in the row's order, one per
-/// source and id. With `home`, a server collection stays only when its library is one TV shows the profile; libraries
-/// that aren't known yet hold every server collection back.
+/// The collections this client can open (a known source, and a library for a server collection), in the row's order,
+/// one per source and id.
+pub fn openable(
+    collections: Vec<SectionCollectionCard>,
+) -> Vec<(CollectionTarget, SectionCollectionCard)> {
+    let mut seen = HashSet::new();
+    collections
+        .into_iter()
+        .filter_map(|collection| Some((target(&collection)?, collection)))
+        .filter(|(target, _)| seen.insert((target.user_collection, target.id.clone())))
+        .collect()
+}
+
+/// The cards of the openable ones. With `home`, a server collection stays only when its library is one TV shows the
+/// profile; libraries that aren't known yet hold every server collection back.
 pub fn cards(
     collections: Vec<SectionCollectionCard>,
     home: bool,
     shown_library_ids: Option<&HashSet<String>>,
     resolver: &Resolver,
 ) -> Vec<Card> {
-    let mut seen = HashSet::new();
-    collections
+    openable(collections)
         .into_iter()
-        .filter_map(|collection| Some((target(&collection)?, collection)))
-        .filter(|(target, _)| seen.insert((target.user_collection, target.id.clone())))
         .filter(|(target, _)| {
             !home
                 || target.library_id.as_ref().is_none_or(|library| {
@@ -82,7 +91,11 @@ fn library_id(text: Option<&str>) -> Option<String> {
 
 /// The hero shows the collection's title and its backdrop, the poster when it has none; nothing else
 /// (SectionCollectionCard.tvMarqueeItem). Content ids never start with "collection:", so no title request can name one.
-fn card(target: CollectionTarget, collection: SectionCollectionCard, resolver: &Resolver) -> Card {
+pub fn card(
+    target: CollectionTarget,
+    collection: SectionCollectionCard,
+    resolver: &Resolver,
+) -> Card {
     let source = if target.user_collection {
         "user"
     } else {

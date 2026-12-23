@@ -100,7 +100,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         Assert.Null(page.Card(expected.Count, 0));
     }
 
-    private static void AssertSameCard(LandingCard landing, PageCard? actual)
+    internal static void AssertSameCard(LandingCard landing, PageCard? actual)
     {
         var expected = landing.Card;
         Assert.NotNull(actual);

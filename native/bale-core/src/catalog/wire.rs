@@ -492,11 +492,20 @@ wire_object! {
         title = "title": String,
         poster_url = "poster_url": String,
         backdrop_url = "backdrop_url": String,
+        item_count = "item_count": i64,
     }
 }
 
 wire_object! {
-    /// GET /catalog, POST /catalog/query (`CatalogBrowseCollection`) and GET /history.
+    /// GET /catalog/items/{id}/collections (`CatalogItemCollections`).
+    ItemCollections {
+        items = "items": Vec<SectionCollectionCard>,
+        preview_items = "preview_items": Vec<CatalogItem>,
+    }
+}
+
+wire_object! {
+    /// GET /catalog, POST /catalog/query (`CatalogBrowseCollection`), GET /history and GET /recommendations/similar/{id}.
     CatalogPage {
         items = "items": Vec<CatalogItem>,
         total = "total": i64,
@@ -543,6 +552,7 @@ wire_object! {
     /// GET /catalog/search/capabilities.
     SearchCapabilities {
         people_media_scope = "people_media_scope": bool,
+        item_collections = "item_collections": bool,
     }
 }
 
@@ -602,6 +612,20 @@ wire_object! {
     UserLibrary {
         id = "id": String,
         kind = "type": String,
+    }
+}
+
+wire_object! {
+    /// GET /profiles (`ProfileCollection`).
+    Profiles {
+        items = "items": Vec<Profile>,
+    }
+}
+
+wire_object! {
+    Profile {
+        id = "id": String,
+        name = "name": String,
     }
 }
 

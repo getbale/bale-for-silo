@@ -13,22 +13,22 @@ namespace Bale.Core.Tests;
 /// </summary>
 public class ItemCollectionsTests
 {
-    private const string Capable = """{"revision":"r","state":"available","provider":"postgres","item_collections":true}""";
-    private const string Libraries = """{"items":[{"id":"3","type":"movies"},{"id":"4","type":"shows"},{"id":"9","type":"ebooks"}]}""";
+    internal const string Capable = """{"revision":"r","state":"available","provider":"postgres","item_collections":true}""";
+    internal const string Libraries = """{"items":[{"id":"3","type":"movies"},{"id":"4","type":"shows"},{"id":"9","type":"ebooks"}]}""";
     private const string CollectionsPath = "/api/v2/catalog/items/movie:spirited-away/collections";
 
     private sealed record Seen(string Path, string Query);
 
-    private static string Card(string id, string title = "", string source = "library", string? library = "3", string? creator = null, long count = 3) =>
+    internal static string Card(string id, string title = "", string source = "library", string? library = "3", string? creator = null, long count = 3) =>
         $$"""{"id":"{{id}}","source":"{{source}}","title":"{{(title.Length > 0 ? title : "Collection " + id)}}","item_count":{{count}}"""
         + (library is null ? "" : $$""","library_id":"{{library}}" """.TrimEnd())
         + (creator is null ? "" : $$""","creator_profile_id":"{{creator}}" """.TrimEnd())
         + $$""","poster_url":"/p/{{id}}.jpg"}""";
 
-    private static string Title(string id, string type = "movie") =>
+    internal static string Title(string id, string type = "movie") =>
         $$"""{"content_id":"{{type}}:{{id}}","type":"{{type}}","title":"Title {{id}}","year":2001,"poster_url":"/p/{{id}}.jpg"}""";
 
-    private static string Body(IEnumerable<string> cards, IEnumerable<string>? preview = null) =>
+    internal static string Body(IEnumerable<string> cards, IEnumerable<string>? preview = null) =>
         $$"""{"items":[{{string.Join(",", cards)}}],"preview_items":[{{string.Join(",", preview ?? [])}}]}""";
 
     private static ItemDetail Detail(string type = "movie", string id = "movie:spirited-away") =>

@@ -6,7 +6,7 @@
 pub mod address;
 mod artwork;
 mod badges;
-mod card;
+pub mod card;
 pub mod collections;
 mod edits;
 pub mod grid;

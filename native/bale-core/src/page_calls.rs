@@ -1,12 +1,15 @@
-//! What the calls that read pages share (landing_calls.rs, grid_calls.rs).
+//! What the calls that read pages share (landing_calls.rs, grid_calls.rs, title_calls.rs).
 
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::resume_unwind;
 
 use serde::Deserialize;
 
 use crate::api::{Api, ApiError};
-use crate::catalog::wire::{self, Wire};
+use crate::catalog::rows::is_visible_type;
+use crate::catalog::wire::{self, UserLibraries, Wire};
+use crate::dotnet::is_blank;
 
 /// The widths pictures are asked for in (`ArtworkWidths`).
 #[derive(Hash, Deserialize)]
@@ -44,6 +47,27 @@ pub fn at_once<T: Sync, R: Send>(items: &[T], read: impl Fn(&T) -> R + Sync) -> 
             .map(|result| result.unwrap_or_else(|panic| resume_unwind(panic)))
             .collect()
     })
+}
+
+/// The libraries TV shows the profile, by id with their type (`BrowseFeed.ShownLibrariesAsync`; never one of books).
+/// None when the list can't be read.
+pub fn shown_libraries(api: Api) -> Result<Option<HashMap<String, String>>, ApiError> {
+    let libraries = api
+        .get_bytes("/api/v2/user/libraries", &[])
+        .and_then(|answer| read_answer::<UserLibraries>(&answer));
+    let libraries = match libraries {
+        Err(error) if ends_call(&error) => return Err(error),
+        Err(_) => return Ok(None),
+        Ok(libraries) => libraries.items.unwrap_or_default(),
+    };
+    let mut shown = HashMap::new();
+    for library in libraries {
+        let id = library.id.filter(|id| !is_blank(Some(id)));
+        if let Some(id) = id.filter(|_| is_visible_type(library.kind.as_deref())) {
+            shown.entry(id).or_insert(library.kind.unwrap_or_default());
+        }
+    }
+    Ok(Some(shown))
 }
 
 pub struct Query(pub Vec<(&'static str, String)>);

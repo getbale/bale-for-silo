@@ -12,7 +12,7 @@ use super::address::Resolver;
 use super::artwork::WideArtRules;
 use super::card::Card;
 use super::collections;
-use super::wire::{RecommendationRow, RecommendationRowCollection, Section};
+use super::wire::{CatalogItem, RecommendationRow, RecommendationRowCollection, Section};
 use crate::artwork_settings::EpisodeImages;
 use crate::catalog_browse::in_media_scope;
 use crate::dotnet::{contains_ignore_case, is_blank, trim_lower};
@@ -241,17 +241,22 @@ pub fn from_recommendations(
 }
 
 fn recommendation_row(row: RecommendationRow, resolver: &Resolver) -> Row {
-    let items = row.items.into_iter().flatten();
     Row {
         id: row.key.unwrap_or_default(),
         title: row.title.unwrap_or_default(),
         section_type: row.kind.unwrap_or_default(),
-        cards: items
-            .filter(|item| is_visible_type(item.kind.as_deref()))
-            .map(|item| Arc::new(Card::new(item, None, resolver)))
-            .collect(),
+        cards: posters(row.items.unwrap_or_default(), resolver),
         ..Row::default()
     }
+}
+
+/// The poster cards of the titles TV can open.
+pub fn posters(items: Vec<CatalogItem>, resolver: &Resolver) -> Vec<Arc<Card>> {
+    items
+        .into_iter()
+        .filter(|item| is_visible_type(item.kind.as_deref()))
+        .map(|item| Arc::new(Card::new(item, None, resolver)))
+        .collect()
 }
 
 /// `BrowseFeed.IsVisibleTvType`: audiobooks only with `show_audiobooks`.
