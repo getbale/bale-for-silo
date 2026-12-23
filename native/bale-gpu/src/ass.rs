@@ -552,7 +552,9 @@ pub(crate) struct RenderStats {
     /// Time spent in `ass_render_frame` (read by the debug probes only).
     #[cfg_attr(not(feature = "debug-probes"), allow(dead_code))]
     pub(crate) elapsed: Duration,
-    /// libass's `detect_change`: 0 when the images equal the previous render's.
+    /// libass's `detect_change`: 0 when the images equal the previous render's (read by the debug
+    /// probes only).
+    #[cfg_attr(not(feature = "debug-probes"), allow(dead_code))]
     pub(crate) changed: c_int,
     /// Non-empty images passed to the callback.
     pub(crate) images: u32,
