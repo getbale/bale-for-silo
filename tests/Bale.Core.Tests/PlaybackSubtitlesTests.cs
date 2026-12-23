@@ -1,9 +1,7 @@
-using System.Net;
 using System.Text;
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
-using static Bale.Core.Tests.PlaybackTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -11,7 +9,6 @@ public class PlaybackSubtitlesTests
 {
     private static readonly Uri Server = new("https://silo.example.com");
 
-    private static SiloClient Create(HttpMessageHandler transport) => CreateAt(Server, transport);
     private const string AssUrl = "/api/v2/stream/session/subtitles/3.ass?file_id=42";
     private const string FontsUrl = "/api/v2/stream/session/subtitles/3/fonts?file_id=42";
 
@@ -312,70 +309,18 @@ public class PlaybackSubtitlesTests
     }
 
     [Fact]
-    public async Task SubtitleAndFontsAreFetchedAsThePlansViewerWithoutStreamHeaders()
+    public void APgsTrackIsABitmapSourceWhoseWindowsReplaceTheOneInItsAddress()
     {
-        var fontJson = $$"""{"items":[{"name":"A.ttf","data":"{{Convert.ToBase64String([1, 2, 3])}}"}]}""";
-        var stub = new StubHandler().Enqueue("[Script Info]\n").Enqueue(fontJson);
-        using var client = Create(stub);
-        var plan = Plan();
-        plan.Stream!.Headers = new() { ["X-Stream-Grant"] = "grant" };
-        var media = client.Playback.OpenMedia(plan);
-        var source = client.Playback.ResolveSubtitles(plan)!;
-
-        var text = await media.GetSubtitleAsync(source, CancellationToken.None);
-        var fonts = await media.GetSubtitleFontsAsync(source, CancellationToken.None);
-
-        Assert.Equal("[Script Info]\n", Encoding.UTF8.GetString(text));
-        Assert.Equal(new byte[] { 1, 2, 3 }, Assert.Single(fonts).Data);
-        Assert.Equal(new[] { source.Uri, source.FontBundle }, stub.Requests.Select(request => request.RequestUri));
-        Assert.All(stub.Requests, request =>
-        {
-            Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Equal("Bearer test-access", request.Headers.Authorization!.ToString());
-            Assert.Equal("profile", Assert.Single(request.Headers.GetValues("X-Profile-Id")));
-            Assert.False(request.Headers.Contains("X-Stream-Grant"));
-        });
-    }
-
-    [Fact]
-    public async Task PgsWindowsAreBinaryAuthenticatedCappedAndReplaceExistingWindowQueries()
-    {
-        // UTF-16-looking bytes must remain binary. This used to be a text-only fetch path.
-        var bytes = new byte[] { 0xff, 0xfe, 0, 1, 0, 2 };
-        var stub = new PgsHandler(bytes);
-        using var client = Create(stub);
-        var plan = Plan(format: "sup", mime: "application/octet-stream",
-            url: "/api/v2/stream/session/subtitles/3.sup?file_id=42&windowed=1&position=0&duration=180");
-        plan.Stream!.Headers = new() { ["X-Stream-Grant"] = "grant" };
-        var media = client.Playback.OpenMedia(plan);
-        var source = client.Playback.ResolveSubtitles(plan)!;
+        var source = PlaybackSubtitleResolver.Resolve(Plan(format: "sup", mime: "application/octet-stream",
+            url: "/api/v2/stream/session/subtitles/3.sup?file_id=42&windowed=1&position=0&duration=180"), Server)!;
         Assert.True(source.IsBitmap);
         Assert.Equal("sup", source.FormatName);
         Assert.Null(source.FontBundle);
-        var range = PgsSubtitleRange.At(1500);
-        Assert.Equal(bytes, await media.GetPgsSubtitlesAsync(source, range, CancellationToken.None));
-        var request = Assert.Single(stub.Requests);
-        Assert.Equal("?file_id=42&windowed=1&position=1470&duration=180", request.RequestUri!.Query);
-        Assert.Equal("Bearer test-access", request.Headers.Authorization!.ToString());
-        Assert.Equal("profile", Assert.Single(request.Headers.GetValues("X-Profile-Id")));
-        Assert.False(request.Headers.Contains("X-Stream-Grant"));
-        Assert.Equal(request.RequestUri, PlaybackMediaUrl.ResolveSubtitle(request.RequestUri.PathAndQuery, Server));
-        await Assert.ThrowsAsync<ArgumentException>(() => media.GetSubtitleAsync(source, CancellationToken.None));
+        var window = PgsSubtitleRange.At(1500).RequestUri(source.Uri);
+        Assert.Equal("?file_id=42&windowed=1&position=1470&duration=180", window.Query);
+        Assert.Equal(window, PlaybackMediaUrl.ResolveSubtitle(window.PathAndQuery, Server));
     }
 
-    [Fact]
-    public async Task AFailedSubtitleFetchThrowsAndNoBundleMeansNoRequest()
-    {
-        var stub = new StubHandler().Enqueue(HttpStatusCode.NotFound, "{}");
-        using var client = Create(stub);
-        var plan = Plan(fonts: null);
-        var media = client.Playback.OpenMedia(plan);
-        var source = client.Playback.ResolveSubtitles(plan)!;
-
-        await Assert.ThrowsAsync<HttpRequestException>(() => media.GetSubtitleAsync(source, CancellationToken.None));
-        Assert.Empty(await media.GetSubtitleFontsAsync(source, CancellationToken.None));
-        Assert.Single(stub.Requests);
-    }
     [Fact]
     public void AutoKeepsRenderableEmbeddedPgsAndSelectsForcedPgsInTheAudioLanguage()
     {
@@ -390,60 +335,4 @@ public class PlaybackSubtitlesTests
         Assert.Null(PlaybackFormatting.AutoResolvedSubtitleOrdinal(tracks, new("en", "auto", false, "en")));
         Assert.Equal(2, PlaybackFormatting.AutoResolvedSubtitleOrdinal(tracks, new("en", "off", true, "en")));
     }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task PgsFetchCapsKnownLengthAndChunkedResponses(bool contentLength)
-    {
-        using var body = new CountingSubtitleStream(PgsSubtitleRange.MaxBytes + 1);
-        var stub = new PgsHandler([]) { Content = contentLength
-            ? new ByteArrayContent(new byte[PgsSubtitleRange.MaxBytes + 1]) : new StreamContent(body) };
-        using var client = Create(stub);
-        var plan = Plan(format: "sup", mime: "application/octet-stream");
-        var media = client.Playback.OpenMedia(plan);
-        await Assert.ThrowsAsync<InvalidDataException>(() => media.GetPgsSubtitlesAsync(
-            client.Playback.ResolveSubtitles(plan)!, PgsSubtitleRange.At(1500), CancellationToken.None));
-        Assert.True(body.BytesRead <= PgsSubtitleRange.MaxBytes + 81920);
-    }
-
-    private sealed class CountingSubtitleStream(int length) : Stream
-    {
-        public int BytesRead { get; private set; }
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => BytesRead; set => throw new NotSupportedException(); }
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            var read = Math.Min(count, length - BytesRead);
-            buffer.AsSpan(offset,read).Clear();
-            BytesRead += read;
-            return read;
-        }
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
-        {
-            ct.ThrowIfCancellationRequested();
-            var read = Math.Min(buffer.Length, length - BytesRead);
-            buffer.Span[..read].Clear(); BytesRead += read;
-            return ValueTask.FromResult(read);
-        }
-        public override void Flush() => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer,int offset,int count) => throw new NotSupportedException();
-    }
-
-    private sealed class PgsHandler(byte[] bytes) : HttpMessageHandler
-    {
-        public List<HttpRequestMessage> Requests { get; } = [];
-        public HttpContent? Content { get; init; }
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add(request);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = Content ?? new ByteArrayContent(bytes) });
-        }
-    }
-
 }

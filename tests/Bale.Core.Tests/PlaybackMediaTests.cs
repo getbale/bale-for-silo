@@ -1,9 +1,5 @@
 using System.Net;
-using System.Text;
-using Bale.Core.Api.Models;
-using Bale.Core.Connection;
 using Bale.Core.Playback;
-using Microsoft.Kiota.Http.HttpClientLibrary.Extensions;
 using TokenPair = Bale.Core.Auth.TokenPair;
 using static Bale.Core.Tests.PlaybackMediaTestSupport;
 using static Bale.Core.Tests.PlaybackTestSupport;
@@ -73,11 +69,15 @@ public class PlaybackMediaTests
         Assert.Throws<InvalidOperationException>(() => client.Playback.OpenMedia(Plan()));
     }
 
+    /// <summary>
+    /// The plan's own headers go with every request for the film as they were when it was opened, but never a bearer. A
+    /// plan that named a profile would come after the viewer's own, and the server reads a header's first value.
+    /// </summary>
     [Fact]
-    public async Task MediaRequestsUseACopyOfStringHeadersAndTheCapturedProfileOption()
+    public async Task MediaRequestsUseACopyOfThePlansHeadersAfterTheViewersOwn()
     {
-        var handler = new RangeHandler();
-        using var client = Create(handler);
+        using var server = new LoopbackMediaServer(Data);
+        using var client = RustRangeStreamTests.Client(server);
         var plan = Plan();
         plan.Stream!.Headers = new()
         {
@@ -88,45 +88,41 @@ public class PlaybackMediaTests
         };
         var media = client.Playback.OpenMedia(plan);
         plan.Stream.Headers["X-Plan-Header"] = "mutated";
-        using var response = await media.SendAsync(media.Uri, 10, 20, HttpCompletionOption.ResponseHeadersRead, default);
-        var request = Assert.Single(handler.Requests);
-        Assert.Equal(HttpMethod.Get, request.Method);
-        Assert.Equal("bytes=10-29", request.Headers.Range!.ToString());
-        Assert.Equal("original", Assert.Single(request.Headers.GetValues("X-Plan-Header")));
-        Assert.Equal("Bearer test-access", request.Headers.Authorization!.ToString());
-        Assert.Equal("profile", Assert.Single(request.Headers.GetValues("X-Profile-Id")));
-        Assert.Equal("test-profile-proof", Assert.Single(request.Headers.GetValues("X-Profile-Token")));
-        Assert.Equal("device", Assert.Single(request.Headers.GetValues("X-Silo-Device-Id")));
-        var option = Assert.IsType<ProfileRequestOption>(request.GetRequestOption<ProfileRequestOption>());
-        Assert.Equal("profile", option.ProfileId);
-    }
-
-    [Fact]
-    public async Task ChildRequestsCanUseServerMintedQueries()
-    {
-        var handler = new RangeHandler();
-        using var client = Create(handler);
-        var media = client.Playback.OpenMedia(Plan());
-        var child = new Uri("https://silo.example.com/api/v2/playback/transcode/session/segment.ts?sequence=2&grant=opaque");
-        using var response = await media.SendAsync(child, 0, null, HttpCompletionOption.ResponseHeadersRead, default);
-        var request = Assert.Single(handler.Requests);
-        Assert.Equal(child, request.RequestUri);
-        Assert.Equal("bytes=0-", request.Headers.Range!.ToString());
-        Assert.Equal("profile", Assert.Single(request.Headers.GetValues("X-Profile-Id")));
+        await using (var stream = await media.OpenNativeStreamAsync(default)) await stream.ReadExactlyAsync(new byte[1]);
+        // The open, and the block that was read.
+        Assert.True(server.Requests.Count >= 2);
+        Assert.All(server.Requests, request =>
+        {
+            string[] Values(string name) => request.Headers.Where(header => header.Key == name).Select(header => header.Value).ToArray();
+            Assert.Equal(["original"], Values("x-plan-header"));
+            Assert.Equal(["Bearer test-access"], Values("authorization"));
+            Assert.Equal("profile", Values("x-profile-id")[0]);
+            Assert.Equal("test-profile-proof", Values("x-profile-token")[0]);
+            Assert.Equal(["device"], Values("x-silo-device-id"));
+        });
     }
 
     [Theory]
-    [InlineData("https://elsewhere.example.com/api/v2/stream/session/file.mp4")]
-    [InlineData("https://silo.example.com/api/v2/account/me")]
-    public async Task DisallowedRequestsFailBeforeSending(string uri)
+    [InlineData("https://elsewhere.example.com/api/v2/stream/session/subtitles/3.ass")]
+    [InlineData("/api/v2/account/me")]
+    public async Task AddressesOutsideTheMediaRoutesFailBeforeSending(string address)
     {
-        var handler = new RangeHandler();
-        using var client = Create(handler);
+        using var server = new LoopbackApiServer(_ => (200, ""));
+        using var client = PlaybackTestSupport.Create(server);
         var media = client.Playback.OpenMedia(Plan());
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            media.SendAsync(new Uri(uri), null, null, HttpCompletionOption.ResponseHeadersRead, default));
-        Assert.DoesNotContain(uri, error.Message);
-        Assert.Empty(handler.Requests);
+        var outside = new Uri(server.Uri, address);
+        Func<Task>[] fetches =
+        [
+            () => media.StageSubtitleAsync(Script(outside), default),
+            () => media.StageSubtitleAsync(Script(SubtitleOn(server), outside), default),
+            () => media.StagePgsSubtitlesAsync(Images(outside), PgsSubtitleRange.At(0), default),
+        ];
+        foreach (var fetch in fetches)
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(fetch);
+            Assert.DoesNotContain(address, error.Message);
+        }
+        Assert.Empty(server.Requests);
     }
 
     [Theory]
@@ -134,70 +130,72 @@ public class PlaybackMediaTests
     [InlineData("profile")]
     public async Task CapturedMediaCannotAdoptALaterProfileSelection(string nextProfile)
     {
-        var handler = new RangeHandler();
-        using var client = Create(handler);
+        using var server = new LoopbackApiServer(_ => (200, ""));
+        using var client = PlaybackTestSupport.Create(server);
         var media = client.Playback.OpenMedia(Plan());
         client.UseProfile(nextProfile);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            media.SendAsync(media.Uri, null, null, HttpCompletionOption.ResponseHeadersRead, default));
-        Assert.Empty(handler.Requests);
+        await AssertNothingIsFetchedAsync(server, media);
     }
 
     [Fact]
     public async Task CapturedMediaCannotAdoptAnotherLogin()
     {
-        var handler = new RangeHandler();
-        using var client = Create(handler);
+        using var server = new LoopbackApiServer(_ => (200, ""));
+        using var client = PlaybackTestSupport.Create(server);
         var media = client.Playback.OpenMedia(Plan());
         client.SignIn(new TokenPair { AccessToken = "other-test-access", ExpiresIn = 3600 }, "profile");
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => media.GetBytesAsync(media.Uri, null, null, default));
-        Assert.Empty(handler.Requests);
+        await AssertNothingIsFetchedAsync(server, media);
+    }
+
+    /// <summary>The film and both kinds of subtitles belong to the viewer who opened them.</summary>
+    private static async Task AssertNothingIsFetchedAsync(LoopbackApiServer server, PlaybackMedia media)
+    {
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => media.OpenNativeStreamAsync(default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => media.StageSubtitleAsync(Script(SubtitleOn(server)), default));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            media.StagePgsSubtitlesAsync(Images(SubtitleOn(server)), PgsSubtitleRange.At(0), default));
+        Assert.Empty(server.Requests);
     }
 
     [Fact]
-    public async Task BytesIncludeTheContentTypeAndTheRequestedRange()
+    public async Task AFailedFetchGivesTheStatusButNothingTheServerSaid()
     {
-        var handler = new RangeHandler();
-        using var client = Create(handler);
+        using var server = new LoopbackApiServer(_ => (403, "https://silo.example.com/sensitive"));
+        using var client = PlaybackTestSupport.Create(server);
         var media = client.Playback.OpenMedia(Plan());
-        var (bytes, contentType) = await media.GetBytesAsync(media.Uri, 500, 1000, default);
-        Assert.Equal(Data[500..1500], bytes);
-        Assert.Equal("video/mp4", contentType);
-        Assert.True(Assert.Single(handler.Bodies).IsDisposed);
-    }
-
-    [Fact]
-    public async Task FailedByteRequestsExposeTheStatusButNoSensitiveResponseText()
-    {
-        var handler = new RangeHandler
+        Func<Task>[] fetches =
+        [
+            () => media.StageSubtitleAsync(Script(SubtitleOn(server)), default),
+            () => media.StagePgsSubtitlesAsync(Images(SubtitleOn(server)), PgsSubtitleRange.At(0), default),
+        ];
+        foreach (var fetch in fetches)
         {
-            ConfigureResponse = (response, _) =>
-            {
-                response.StatusCode = HttpStatusCode.Forbidden;
-                response.ReasonPhrase = "https://silo.example.com/sensitive";
-            },
-        };
-        using var client = Create(handler);
-        var media = client.Playback.OpenMedia(Plan());
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => media.GetBytesAsync(media.Uri, null, null, default));
-        Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
-        Assert.Equal("The media request failed.", error.Message);
-        Assert.True(Assert.Single(handler.Bodies).IsDisposed);
+            var error = await Assert.ThrowsAsync<HttpRequestException>(fetch);
+            Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
+            Assert.Equal("The media request failed.", error.Message);
+        }
+        Assert.Equal(fetches.Length, server.Requests.Length);
     }
 
     [Fact]
-    public async Task Media401UsesTheExistingBearerRefreshPathOnce()
+    public async Task A401RenewsTheLoginOnceAndKeepsTheViewer()
     {
         using var server = LoopbackApiServer.InOrder(new(401, """{"status":401}"""),
             """{"access_token":"rotated-test-access","refresh_token":"rotated-test-refresh","expires_in":3600}""", "media bytes");
         using var client = PlaybackTestSupport.Create(server);
         var media = client.Playback.OpenMedia(Plan());
-        var (bytes, _) = await media.GetBytesAsync(media.Uri, null, null, default);
-        Assert.Equal("media bytes", Encoding.UTF8.GetString(bytes));
-        Assert.Equal(3, server.Requests.Length);
+        using var script = await media.StageSubtitleAsync(Script(SubtitleOn(server)), default);
+        Assert.Equal("media bytes".Length, script.TextLength);
+        Assert.Equal(["GET", "POST", "GET"], server.Requests.Select(request => request.Method));
         Assert.EndsWith("/api/v2/auth/refresh", server.Requests[1].Path);
         Assert.Equal("Bearer rotated-test-access", server.Requests[2].Headers["Authorization"]);
         Assert.Equal("profile", server.Requests[2].Headers["X-Profile-Id"]);
         Assert.Equal("test-profile-proof", server.Requests[2].Headers["X-Profile-Token"]);
     }
+
+    private static Uri SubtitleOn(LoopbackApiServer server) => new(server.Uri, "/api/v2/stream/session/subtitles/3.ass?file_id=42");
+
+    private static PlaybackSubtitleSource Script(Uri uri, Uri? fonts = null) => new(uri, PlaybackSubtitleSource.Ass, "render", 0, fonts);
+
+    private static PlaybackSubtitleSource Images(Uri uri) => new(uri, PlaybackSubtitleSource.Pgs, "render", 0, null);
 }

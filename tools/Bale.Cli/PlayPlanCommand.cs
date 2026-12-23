@@ -62,7 +62,7 @@ internal static class PlayPlanCommand
                     $" delivery={row.Delivery} forced={row.Forced} default={row.Default}" +
                     $" sidecar={(row.Url is { Length: > 0 } ? "yes" : "no")} fonts={(row.FontBundleUrl is { Length: > 0 } ? "yes" : "no")}");
 
-            if (options.InspectHls) await InspectHlsAsync(client, plan, cancellationToken);
+            if (options.InspectHls) Console.WriteLine(await PlayPlanHls.DescribeAsync(client.Playback.OpenMedia(plan), client.Server, cancellationToken));
             var planAttemptId = Guid.NewGuid().ToString();
             foreach (var target in options.ReanchorSeconds ?? [])
             {
@@ -79,7 +79,7 @@ internal static class PlayPlanCommand
                 plan = decision.PlaybackPlan!;
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"reanchor target={target:0.###} same_route=yes attempt_count={replan.AttemptCount}"
                     + $" source={plan.Timeline?.SourceStartSeconds:0.###} player={plan.Timeline?.PlayerStartSeconds:0.###} offset={plan.Timeline?.TimelineOffsetSeconds:0.###}"));
-                if (options.InspectHls) await InspectHlsAsync(client, plan, cancellationToken);
+                if (options.InspectHls) Console.WriteLine(await PlayPlanHls.DescribeAsync(client.Playback.OpenMedia(plan), client.Server, cancellationToken));
             }
 
             if (options.UrlFile is { } path)
@@ -145,33 +145,6 @@ internal static class PlayPlanCommand
                 catch (Exception ex) { PrintFailure("stop", ex); }
             }
         }
-    }
-
-    private static async Task InspectHlsAsync(SiloClient client, PlaybackPlan plan, CancellationToken ct)
-    {
-        var media = client.Playback.OpenMedia(plan);
-        if (!media.IsHls) throw new InvalidOperationException("HLS inspection requires an HLS plan.");
-        var uri = media.Uri;
-        for (var depth = 0; depth < 2; depth++)
-        {
-            var (data, _) = await media.GetBytesAsync(uri, null, null, ct);
-            var lines = System.Text.Encoding.UTF8.GetString(data).Split('\n').Select(line => line.Trim()).ToArray();
-            if (lines.Any(line => line.StartsWith("#EXT-X-STREAM-INF:", StringComparison.Ordinal)))
-            {
-                uri = new Uri(uri, lines.First(line => line.Length > 0 && !line.StartsWith('#')));
-                continue;
-            }
-            // Shape and finite numbers only; manifests contain signed segment/key URIs.
-            var type = lines.Contains("#EXT-X-PLAYLIST-TYPE:EVENT") ? "EVENT" : lines.Contains("#EXT-X-PLAYLIST-TYPE:VOD") ? "VOD" : "unspecified";
-            var durations = lines.Where(line => line.StartsWith("#EXTINF:", StringComparison.Ordinal))
-                .Select(line => double.TryParse(line[8..].Split(',')[0], CultureInfo.InvariantCulture, out var seconds)
-                    && double.IsFinite(seconds) && seconds > 0 ? seconds : 0).ToArray();
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"hls type={type} endlist={lines.Contains("#EXT-X-ENDLIST")} start_tag={lines.Any(line => line.StartsWith("#EXT-X-START:", StringComparison.Ordinal))}"
-                + $" init_map={lines.Any(line => line.StartsWith("#EXT-X-MAP:", StringComparison.Ordinal))} segments={durations.Length} produced_seconds={durations.Sum():0.###}"));
-            return;
-        }
-        throw new InvalidDataException("HLS media playlist unavailable.");
     }
 
     internal static void PrintFailure(string step, Exception ex) => Console.Error.WriteLine(

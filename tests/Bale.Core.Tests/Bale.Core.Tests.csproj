@@ -159,6 +159,8 @@
     <None Include="../../src/Bale.Xbox/PlayerPage.Controls.cs" Link="PlayerPage.Controls.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.xaml" Link="PlayerPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/App.xaml.cs" Link="App.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../tools/Bale.Cli/PlayPlanHls.cs" Link="PlayPlanHls.cs" />
+    <Compile Include="../../tools/Bale.Cli/CliHttp.cs" Link="CliHttp.cs" />
     <Compile Include="../../tools/Bale.Cli/PlayPlanOptions.cs" Link="PlayPlanOptions.cs" />
     <Compile Include="../../tools/Bale.Cli/PlayPlanUrlFile.cs" Link="PlayPlanUrlFile.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Ffmpeg.cs" Link="DebugServer.Ffmpeg.cs.txt" CopyToOutputDirectory="PreserveNewest" />

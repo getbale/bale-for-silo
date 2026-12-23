@@ -252,6 +252,37 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
     }
 
     [Fact]
+    public async Task ATrackWithoutAFontBundleAsksForNoneAndAMissingScriptThrows()
+    {
+        var script = (Status: 200, Body: "[Script Info]\n"u8.ToArray());
+        using var server = new LoopbackSubtitleServer((_, _) => script);
+        using var client = CreateClient(server);
+        var plan = CreatePlan(fonts: null);
+        var media = client.Playback.OpenMedia(plan);
+        var source = client.Playback.ResolveSubtitles(plan)!;
+
+        using (var staged = await media.StageSubtitleAsync(source, CancellationToken.None)) Assert.Equal(0, staged.FontCount);
+        Assert.Equal(AssUrl, Assert.Single(server.Requests).Path);
+
+        script = (404, "{}"u8.ToArray());
+        var error = await Assert.ThrowsAsync<HttpRequestException>(() => media.StageSubtitleAsync(source, CancellationToken.None));
+        Assert.Equal(HttpStatusCode.NotFound, error.StatusCode);
+        Assert.Equal(2, server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task StageSubtitleRejectsABitmapSource()
+    {
+        using var server = new LoopbackSubtitleServer((_, _) => (200, []));
+        using var client = CreateClient(server);
+        var media = client.Playback.OpenMedia(CreatePlan());
+        var images = new PlaybackSubtitleSource(new Uri(server.Uri, "/api/v2/stream/session/subtitles/3.sup?file_id=42"),
+            PlaybackSubtitleSource.Pgs, "render", 0, null);
+        await Assert.ThrowsAsync<ArgumentException>(() => media.StageSubtitleAsync(images, CancellationToken.None));
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
     public async Task StageSubtitleKeepsScriptWhenFontBundleFails()
     {
         var textBytes = Encoding.UTF8.GetBytes("[Script Info]\n");
@@ -339,8 +370,8 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
     }
 
     /// <summary>
-    /// Opt-in 46 MiB font-bundle + 2 MiB ASS benchmark comparing C# GetSubtitleAsync+GetSubtitleFontsAsync
-    /// against Rust StageSubtitleAsync. Skipped by default to keep the normal test suite fast; run with
+    /// Opt-in 46 MiB font-bundle + 2 MiB ASS benchmark of StageSubtitleAsync. Skipped by default to keep
+    /// the normal test suite fast; run with
     /// <c>BALE_SUBTITLE_BENCH=1 dotnet test --filter SubtitleStagingMemoryBenchmark</c>.
     /// </summary>
     [Fact]
@@ -386,27 +417,6 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
             Assert.Equal(fontCount, warm.FontCount);
         }
 
-        // --- Before: C# GetSubtitleAsync + GetSubtitleFontsAsync ---
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var csAllocBefore = GC.GetTotalAllocatedBytes(precise: true);
-        var csMemBefore = GC.GetTotalMemory(forceFullCollection: true);
-        var csText = await media.GetSubtitleAsync(source, CancellationToken.None);
-        var csFonts = await media.GetSubtitleFontsAsync(source, CancellationToken.None);
-        var csAllocDelta = GC.GetTotalAllocatedBytes(precise: true) - csAllocBefore;
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var csRetained = GC.GetTotalMemory(forceFullCollection: true) - csMemBefore;
-        Assert.Equal(textBytes.Length, csText.Length);
-        Assert.Equal(fontCount, csFonts.Count);
-        GC.KeepAlive(csText);
-        GC.KeepAlive(csFonts);
-        csText = null!;
-        csFonts = null!;
-
-        // --- After: Rust StageSubtitleAsync ---
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -435,7 +445,6 @@ public sealed class RustPortSubtitleStagingDifferentialTests(ITestOutputHelper o
             Assert.Equal(fontCount, staged.FontCount);
 
             var line = $"BENCH wire_json={fontJson.Length / (1024.0 * 1024.0):F2}MiB text={textBytes.Length / (1024.0 * 1024.0):F2}MiB | "
-                + $"C# alloc={csAllocDelta / (1024.0 * 1024.0):F2}MiB retained={csRetained / (1024.0 * 1024.0):F2}MiB | "
                 + $"Rust managed_alloc={rsAllocDelta / (1024.0 * 1024.0):F3}MiB managed_retained={rsRetained / (1024.0 * 1024.0):F3}MiB "
                 + $"native_live={(nativeLive > nativeBefore ? nativeLive - nativeBefore : 0) / (1024.0 * 1024.0):F2}MiB "
                 + $"native_peak={(nativePeak > nativeBefore ? nativePeak - nativeBefore : 0) / (1024.0 * 1024.0):F2}MiB";
