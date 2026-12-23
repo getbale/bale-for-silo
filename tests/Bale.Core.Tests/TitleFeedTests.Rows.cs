@@ -29,7 +29,7 @@ public sealed partial class TitleFeedTests
     }
 
     /// <summary>What the call says besides its page.</summary>
-    private sealed record CollectionsAnswer(string Title, PageCard? Collection, string[] Captions, Dictionary<string, string> LibraryTypes);
+    private sealed record CollectionsAnswer(string Title, PageCard? Collection, Dictionary<string, string> LibraryTypes);
 
     private static readonly JsonSerializerOptions FromRust = new()
     {
@@ -48,7 +48,7 @@ public sealed partial class TitleFeedTests
         return (answer.Deserialize<CollectionsAnswer>(FromRust), page);
     }
 
-    /// <summary>The collections row from both, after the same reads in the same order.</summary>
+    /// <summary>The collections row from both, after the same reads in the same order. The clients are <see cref="WithoutProfile"/>.</summary>
     /// <returns>Today's row, which Rust's answer and page have too; null when there is none, or both failed the same way.</returns>
     private static async Task<ItemCollectionsRow?> SameCollectionsAsync(LoopbackApiServer server, SiloClient old, SiloClient client, string id = "m",
         string type = "movie")
@@ -68,13 +68,11 @@ public sealed partial class TitleFeedTests
                 // How every call in Rust says what its answer lacks.
                 throw new InvalidDataException(error.Message);
             }
-            // The second line of a preview's titles is no caption of the row.
-            return today is null ? null : Facts(today.Title, today.IsPreview,
-                today.IsPreview ? [] : today.Cards.Select(card => card.Subtitle), today.LibraryTypes);
+            return today is null ? null : Facts(today.Title, today.IsPreview, today.LibraryTypes);
         }, async c =>
         {
             (answer, page) = await CollectionsInRustAsync(c, id, type);
-            return answer is null ? null : Facts(answer.Title, answer.Collection is not null, answer.Captions, answer.LibraryTypes);
+            return answer is null ? null : Facts(answer.Title, answer.Collection is not null, answer.LibraryTypes);
         });
         var paths = server.Requests[before..].Select(request => request.Path).ToArray();
         Assert.Equal(paths[..(paths.Length / 2)], paths[(paths.Length / 2)..]);
@@ -86,20 +84,28 @@ public sealed partial class TitleFeedTests
         if (today.Collection is { } collection) RustPortCatalogDifferentialTests.AssertSameCard(new LandingCard(collection), answer!.Collection);
         return today;
 
-        static string[] Facts(string title, bool isPreview, IEnumerable<string?> captions, IEnumerable<KeyValuePair<string, string>> libraryTypes) =>
-            [title, isPreview.ToString(), string.Join('\n', captions), string.Join('\n', libraryTypes.OrderBy(library => library.Key, StringComparer.Ordinal))];
+        static string[] Facts(string title, bool isPreview, IEnumerable<KeyValuePair<string, string>> libraryTypes) =>
+            [title, isPreview.ToString(), string.Join('\n', libraryTypes.OrderBy(library => library.Key, StringComparer.Ordinal))];
     }
 
-    private static async Task<(ItemCollectionsRow? Row, string Reads)> SameCollectionsAsync(Answer answer, string id = "m", string type = "movie",
-        string? profile = "me")
+    private static async Task<(ItemCollectionsRow? Row, string Reads)> SameCollectionsAsync(Answer answer, string id = "m", string type = "movie")
     {
         using var server = new LoopbackApiServer(request => answer(request));
-        using var old = SignedIn(server);
-        using var client = SignedIn(server);
-        foreach (var c in new[] { old, client })
-            if (profile != "me") c.UseProfile(profile);
+        using var old = WithoutProfile(server);
+        using var client = WithoutProfile(server);
         var row = await SameCollectionsAsync(server, old, client, id, type);
         return (row, string.Join(' ', server.Requests.Select(request => request.Path.Split('/')[^1]).Distinct()));
+    }
+
+    /// <summary>
+    /// Only with a profile does today's row read the household's others, for the line under a collection of theirs ("by Alex"). No page
+    /// draws that line, and Rust doesn't make it.
+    /// </summary>
+    private static SiloClient WithoutProfile(LoopbackApiServer server)
+    {
+        var client = SignedIn(server);
+        client.UseProfile(null);
+        return client;
     }
 
     /// <summary>A server where these collections hold the title; everything else can be replaced by the end of its path.</summary>
@@ -110,7 +116,6 @@ public sealed partial class TitleFeedTests
             {
                 "/api/v2/catalog/search/capabilities" => Capable,
                 "/api/v2/user/libraries" => Libraries,
-                "/api/v2/profiles" => """{"items":[{"id":"me","name":"Me"},{"id":"other","name":"Alex"},{"id":"third","name":" "}]}""",
                 _ => collections,
             });
 
@@ -122,20 +127,19 @@ public sealed partial class TitleFeedTests
         var answers = new CatalogAnswerGenerator(new Random(70_000 + seed));
         Answer answer = _ => null;
         using var server = new LoopbackApiServer(request => answer(request));
-        using var old = SignedIn(server);
-        using var client = SignedIn(server);
+        using var old = WithoutProfile(server);
+        using var client = WithoutProfile(server);
         var kinds = new HashSet<string>();
         for (var i = 0; i < 300; i++)
         {
             var similar = answers.Similar();
             answer = _ => (200, similar);
             await SameSimilarAsync(server, old, client, answers.Pick("m", "c0", "c1", "s1", "a b/c?d=é&%41"));
-            answer = HeldBy(answers.ItemCollections(), ("/libraries", 200, answers.Libraries()), ("/profiles", 200, answers.Profiles()));
+            answer = HeldBy(answers.ItemCollections(), ("/libraries", 200, answers.Libraries()));
             var row = await SameCollectionsAsync(server, old, client, answers.Pick(Ids), answers.Pick("movie", "series", " Movie ", "SERIES"));
-            kinds.Add(row is null ? "none" : row.IsPreview ? "preview"
-                : row.Cards.Any(card => card.Subtitle!.StartsWith("by ", StringComparison.Ordinal)) ? "another's" : "also in");
+            kinds.Add(row is null ? "none" : row.IsPreview ? "preview" : "also in");
         }
-        Assert.Equal(["also in", "another's", "none", "preview"], kinds.Order(StringComparer.Ordinal));
+        Assert.Equal(["also in", "none", "preview"], kinds.Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -166,36 +170,36 @@ public sealed partial class TitleFeedTests
         Assert.Null(await SameSimilarAsync(server, old, client, "m"));
     }
 
-    private static string Personal(string id, string? creator = null, long count = 3) => Card(id, source: "user", library: null, creator: creator, count: count);
+    private static string Personal(string id, string? creator = null) => Card(id, source: "user", library: null, creator: creator);
 
     /// <summary>
-    /// The rows <see cref="ItemCollectionsTests"/> names: what the server says, the row as its title with a preview's titles or with
-    /// the line under each collection, and what was read for it.
+    /// The rows <see cref="ItemCollectionsTests"/> names: what the server says, the row as its title with its cards, and what was read
+    /// for it.
     /// </summary>
     public static TheoryData<string, string?, string> CollectionRowCases => new()
     {
-        { Body(Enumerable.Range(1, 15).Select(index => Card("c" + index))), "Also in: " + string.Join(", ", Enumerable.Repeat("3 items", 15)), "libraries" },
+        { Body(Enumerable.Range(1, 15).Select(index => Card("c" + index))),
+            "Also in: " + string.Join(", ", Enumerable.Range(1, 15).Select(index => "Collection c" + index)), "libraries" },
         { Body([Card("c", "Studio", library: "4")], Enumerable.Range(1, 8).Select(index => Title("t" + index))),
             "Studio: Title t1, Title t2, Title t3, Title t4, Title t5, Title t6", "libraries" },
         // The limit comes first; then go repeats and what TV can't open.
         { Body([Card("c")], [Title("1"), Title("1"), Title("2", "ebook"), Title("3"), Title("4"), Title("5"), Title("6")]),
             "Collection c: Title 1, Title 3, Title 4, Title 5", "libraries" },
-        { Body([Card("c", count: 1)]), "Also in: 1 item", "libraries" },
+        { Body([Card("c")]), "Also in: Collection c", "libraries" },
         { Body([]), null, "" },
         { Body([], [Title("t")]), null, "" },
-        { Body([Personal("mine", "me"), Personal("ours")]), "Also in: 3 items, 3 items", "" },
-        { Body([Card("c", count: 1), Personal("shared", "other", 1200)]), "Also in: 1 item, by Alex", "libraries profiles" },
-        { Body([Personal("unknown", "gone", 1200), Personal("nameless", "third", -1)]), "Also in: 1,200 items, 0 items", "profiles" },
+        { Body([Personal("mine", "me"), Personal("ours")]), "Also in: Collection mine, Collection ours", "" },
+        { Body([Card("c"), Personal("shared", "other")]), "Also in: Collection c, Collection shared", "libraries" },
         // A preview shows its collection only as a heading.
         { Body([Personal("shared", "other")], [Title("t")]), "Collection shared: Title t", "" },
         { Body([Card("c"), Card("", source: "user"), Card("no", library: null), Card("no", source: "elsewhere"), Card("c", "Repeat")],
             ["""{"content_id":" ","type":"movie"}""", Title("t")]), "Collection c: Title t", "libraries" },
         // The same id of the server's and of a profile's.
-        { Body([Card("1"), Personal("1"), Card("1", library: "4")]), "Also in: 3 items, 3 items", "libraries" },
+        { Body([Card("1"), Personal("1"), Card("1", library: "4")]), "Also in: Collection 1, Collection 1", "libraries" },
         // Two can be opened and one shows: no preview.
-        { Body([Card("books", library: "9"), Card("films", library: "03")], [Title("t")]), "Also in: 3 items", "libraries" },
+        { Body([Card("books", library: "9"), Card("films", library: "03")], [Title("t")]), "Also in: Collection films", "libraries" },
         { Body([Card("books", library: "9")], [Title("t")]), null, "libraries" },
-        { Body([Card("shelf")], [Title("b", "ebook")]), "Also in: 3 items", "libraries" },
+        { Body([Card("shelf")], [Title("b", "ebook")]), "Also in: Collection shelf", "libraries" },
     };
 
     [Theory]
@@ -203,18 +207,19 @@ public sealed partial class TitleFeedTests
     public async Task ACollectionsRowIsTheSame(string collections, string? expected, string read)
     {
         var (row, reads) = await SameCollectionsAsync(HeldBy(collections));
-        Assert.Equal(expected, row is null ? null : row.Title + ": " + string.Join(", ", row.Cards.Select(card => row.IsPreview ? card.Title : card.Subtitle)));
+        Assert.Equal(expected, row is null ? null : row.Title + ": " + string.Join(", ", row.Cards.Select(card => card.Title)));
         Assert.Equal(("capabilities collections " + read).TrimEnd(), reads);
     }
 
-    [Theory]
-    [InlineData("me", "3 items, by Alex", "capabilities collections profiles")]
-    [InlineData("other", "by Me, 3 items", "capabilities collections profiles")]
-    [InlineData(null, "3 items, 3 items", "capabilities collections")]
-    public async Task ACollectionNamesItsMakerToOtherProfiles(string? profile, string captions, string read)
+    [Fact]
+    public async Task TheRowInRustReadsNoProfiles()
     {
-        var (row, reads) = await SameCollectionsAsync(HeldBy(Body([Personal("1", "me"), Personal("2", "other")])), profile: profile);
-        Assert.Equal((captions, read), (string.Join(", ", row!.Cards.Select(card => card.Subtitle)), reads));
+        var answer = HeldBy(Body([Personal("1", "me"), Personal("2", "other")]));
+        using var server = new LoopbackApiServer(request => answer(request));
+        using var client = SignedIn(server);
+        var (_, page) = await CollectionsInRustAsync(client);
+        page!.Dispose();
+        Assert.DoesNotContain(server.Requests, request => request.Path.EndsWith("/profiles", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -256,21 +261,9 @@ public sealed partial class TitleFeedTests
     }
 
     [Theory]
-    [InlineData(500, """{"title":"Down"}""")]
-    [InlineData(200, "<html>")]
-    [InlineData(200, "{}")]
-    [InlineData(200, "")]
-    public async Task WithoutTheProfilesACollectionShowsItsCount(int status, string json)
-    {
-        var (row, _) = await SameCollectionsAsync(HeldBy(Body([Card("c", count: 1), Personal("shared", "other", 1200)]), ("/profiles", status, json)));
-        Assert.Equal(["1 item", "1,200 items"], row!.Cards.Select(card => card.Subtitle));
-    }
-
-    [Theory]
     [InlineData("/capabilities")]
     [InlineData("/collections")]
     [InlineData("/libraries")]
-    [InlineData("/profiles")]
     public async Task ARejectedLoginIsRenewedOnceAndThenEndsTheCollectionsRow(string path)
     {
         var held = HeldBy(Body([Card("c"), Personal("shared", "other")]));
@@ -282,7 +275,7 @@ public sealed partial class TitleFeedTests
         using var client = SignedIn(server);
         var (answer, page) = await CollectionsInRustAsync(client);
         page!.Dispose();
-        Assert.Equal(["3 items", "by Alex"], answer!.Captions);
+        Assert.Equal("Also in", answer!.Title);
 
         using var rejecting = new LoopbackApiServer(request => Rejecting(null)(request));
         using var ended = SignedIn(rejecting);

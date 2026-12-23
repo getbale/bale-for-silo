@@ -1,8 +1,7 @@
 //! Rows of collections (section type `collection_posters`): their cards come in `collections`, not `items`
 //! (`CollectionRows`; Android TV's SectionModels.kt, TvHomeSections.withTvShownCollections and TvCollectionRow.kt).
 //!
-//! The caption under a card ("by Name", "3 items") was only `MediaCard.Subtitle`, which no landing reads, so it is
-//! not here; `title_calls/rows.rs` has it for a title's row.
+//! The caption under a card ("by Name", "3 items") was only `MediaCard.Subtitle`, which no page draws, so it is not here.
 
 use std::collections::HashSet;
 

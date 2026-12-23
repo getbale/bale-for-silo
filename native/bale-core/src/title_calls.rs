@@ -2,6 +2,7 @@
 
 mod episodes;
 mod rows;
+mod state;
 mod writes;
 
 use serde::Deserialize;
@@ -9,8 +10,9 @@ use serde::Deserialize;
 use crate::api::{Api, ApiError, encoded};
 use crate::catalog::title::Title;
 
-pub use episodes::{episodes, seasons};
+pub use episodes::{EpisodesArguments, SeasonsArguments, episodes, seasons};
 pub use rows::{collections, similar};
+pub use state::{StateFacts, state};
 pub use writes::{choose_track, is_favorite, set_flag};
 
 // Device pixels on a 1080p TV: the 325-wide logo, 100 dp cast photos, 180 dp stills, 130 dp posters.
@@ -40,3 +42,6 @@ pub fn title(api: Api, arguments: &TitleArguments) -> Result<Title, ApiError> {
     }
     Title::read(&body, api.server).map_err(|_| ApiError::Unreadable)
 }
+
+#[cfg(test)]
+mod tests;

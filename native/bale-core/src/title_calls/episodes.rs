@@ -10,7 +10,10 @@ use crate::page_calls::read_answer;
 
 #[derive(Deserialize)]
 pub struct SeasonsArguments {
-    series_id: String,
+    pub series_id: String,
+    /// For the title page, which takes them as a page instead of as JSON.
+    #[serde(default)]
+    pub native: bool,
 }
 
 pub fn seasons(api: Api, arguments: &SeasonsArguments) -> Result<Vec<Season>, ApiError> {
@@ -22,8 +25,11 @@ pub fn seasons(api: Api, arguments: &SeasonsArguments) -> Result<Vec<Season>, Ap
 
 #[derive(Deserialize)]
 pub struct EpisodesArguments {
-    series_id: String,
-    season: i64,
+    pub series_id: String,
+    pub season: i64,
+    /// As in [`SeasonsArguments`].
+    #[serde(default)]
+    pub native: bool,
 }
 
 pub fn episodes(api: Api, arguments: &EpisodesArguments) -> Result<Vec<Episode>, ApiError> {

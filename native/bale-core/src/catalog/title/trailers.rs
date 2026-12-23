@@ -11,18 +11,18 @@ use crate::catalog::wire::{CatalogItemDetail, ItemExtra, ItemVideo};
 use crate::dotnet::{eq_ignore_case, is_blank, lower, non_empty, title_case};
 
 /// `TrailerCard`.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Trailer {
-    key: String,
-    title: String,
+    pub key: String,
+    pub title: String,
     /// An extra's length, or the site a video is on.
-    secondary: Option<String>,
-    thumbnail_url: Option<Address>,
+    pub secondary: Option<String>,
+    pub thumbnail_url: Option<Address>,
     source: Source,
 }
 
 /// Where the video lives (`TrailerSource`).
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Source {
     Local {

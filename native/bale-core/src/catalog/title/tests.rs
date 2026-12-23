@@ -1,11 +1,13 @@
 //! What the comparison with C# (TitleFeedTests.cs) does not see: the files' own text, and that every kind of page knows
 //! its own questions only.
 
+use std::sync::Arc;
+
 use crate::catalog::Page;
 use crate::catalog::title::Title;
 
 fn page(answer: &str) -> Page {
-    Page::Title(Box::new(
+    Page::Title(Arc::new(
         Title::read(answer.as_bytes(), "https://s").unwrap(),
     ))
 }

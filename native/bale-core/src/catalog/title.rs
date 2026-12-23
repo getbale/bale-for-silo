@@ -7,6 +7,7 @@ mod credits;
 mod trailers;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -23,8 +24,8 @@ use crate::dotnet::{contains_ignore_case, is_blank, non_empty};
 use credits::{CastMember, DetailFact};
 use trailers::Trailer;
 
-/// Serializes as C# reads it (`ItemDetail`).
-#[derive(Debug, Serialize)]
+/// Serializes as C# reads it (`ItemDetail`). A clone shares the files.
+#[derive(Clone, Debug, Serialize)]
 pub struct Title {
     pub content_id: String,
     #[serde(rename = "type")]
@@ -77,7 +78,7 @@ pub struct Title {
     pub trailers: Vec<Trailer>,
     pub details: Vec<DetailFact>,
     #[serde(skip)]
-    files: String,
+    files: Arc<str>,
 }
 
 /// The viewer's own flags.
@@ -94,7 +95,7 @@ impl Title {
         Ok(Self::new(&item, files(answer), &Resolver::new(server)))
     }
 
-    fn new(item: &CatalogItemDetail, files: String, resolver: &Resolver) -> Self {
+    fn new(item: &CatalogItemDetail, files: Arc<str>, resolver: &Resolver) -> Self {
         let kind = item.kind.as_deref();
         let is_episode = kind == Some("episode");
         let is_series = kind == Some("series");
@@ -214,7 +215,7 @@ impl Flags {
 }
 
 /// The lists of files in the server's own words, as an object C# reads with the generated client's types.
-fn files(answer: &[u8]) -> String {
+fn files(answer: &[u8]) -> Arc<str> {
     let fields: HashMap<String, &RawValue> = serde_json::from_slice(answer).unwrap_or_default();
     let list = |name| fields.get(name).map_or("null", |list| list.get());
     format!(
@@ -222,6 +223,7 @@ fn files(answer: &[u8]) -> String {
         list("versions"),
         list("playback_variants")
     )
+    .into()
 }
 
 /// The values that aren't blank, as they came.
