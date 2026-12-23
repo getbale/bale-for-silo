@@ -123,6 +123,20 @@ public sealed record ItemDetail(
     /// series' extras, never a movie's). The player's eyebrow names it (TvPlayerScreen.kt tvPlayerEyebrow).
     /// </summary>
     public string? SeriesTitle { get; init; }
+
+    /// <summary>
+    /// This title with the watched state of a later read: Resume, time left and Start Over follow it. Text, files and tracks
+    /// stay, and so do the other flags and playback choices, which may be newer than that read.
+    /// </summary>
+    /// <param name="keepPlayed">A write is on its way: its flag stays.</param>
+    public ItemDetail WithWatchedState(ItemDetail read, bool keepPlayed = false) => this with
+    {
+        Flags = keepPlayed ? Flags : Flags with { Played = read.Flags.Played },
+        ResumeSeconds = read.ResumeSeconds,
+        PlaybackPositionSeconds = read.PlaybackPositionSeconds,
+        LastFileId = read.LastFileId,
+        LastEditionKey = read.LastEditionKey,
+    };
 }
 
 /// <summary>One external rating: the source's mark ("TMDB", "IMDb") and its score as the source writes it ("8.3").</summary>
@@ -282,6 +296,14 @@ public static class DetailEpisodes
         }
         return folded;
     }
+
+    /// <summary>
+    /// An episode's detail with the range its season's list gives it ("E15–E16"): the detail itself lacks
+    /// episode_number_end, and the player names the episode by it.
+    /// </summary>
+    public static ItemDetail WithRange(ItemDetail detail, IEnumerable<EpisodeCard> episodes) =>
+        detail.Type == "episode" && episodes.FirstOrDefault(row => row.ContentId == detail.ContentId)?.EpisodeNumberEnd is { } end
+            ? detail with { EpisodeNumberEnd = end } : detail;
 }
 
 /// <summary>A later episode a multi-episode file plays (spanned_episodes).</summary>

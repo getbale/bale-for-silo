@@ -176,15 +176,14 @@ public static class RustDetailItems
     }
 
     /// <summary>
-    /// Where the button that had focus is now: found by its kind, since the buttons come and go (Start Over). One that is
-    /// gone gives way to the first, Play. Null when no button had focus.
+    /// Where the button that had focus is now: found by its kind, since the buttons come and go (Start Over). Null when it
+    /// isn't there (yet), or no button had focus.
     /// </summary>
     public static int? ActionOf(IReadOnlyList<RustDetailAction> actions, string? kind)
     {
-        if (kind is null || actions.Count == 0) return null;
         for (var i = 0; i < actions.Count; i++)
             if (actions[i].Kind == kind) return i;
-        return 0;
+        return null;
     }
 
     /// <summary>The Details facts (DetailPage's DetailsSection: "Details", label and value rows).</summary>

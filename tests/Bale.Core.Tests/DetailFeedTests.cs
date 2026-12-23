@@ -371,6 +371,42 @@ public class DetailFeedTests
         Assert.EndsWith("/api/v2/watched/series%3Ashow-S01", handler.Requests[1].RequestUri!.AbsoluteUri);
     }
 
+    [Theory]
+    [InlineData("watchlist", HttpStatusCode.NoContent)]
+    [InlineData("favorite", HttpStatusCode.NoContent)]
+    [InlineData("watched", HttpStatusCode.NoContent)]
+    // The server may have taken a write whose answer is an error.
+    [InlineData("watched", HttpStatusCode.InternalServerError)]
+    public async Task AWriteLeavesNoOldDetailOfTheTitleItsSeriesOrItsEpisodes(string flag, HttpStatusCode answer)
+    {
+        string[] show = ["show", "season", "episode"];
+        var handler = new StubHandler();
+        void EnqueueShow()
+        {
+            foreach (var id in show) handler.Enqueue($$"""{"content_id":"{{id}}","type":"{{id}}"}""");
+        }
+        EnqueueShow();
+        handler.Enqueue(answer, "{}");
+        EnqueueShow();
+        var feed = Feed(handler);
+        foreach (var id in show) await feed.GetAsync(id);
+        foreach (var id in show) await feed.GetAsync(id);
+        Assert.Equal(3, handler.Requests.Count);
+
+        var write = flag switch
+        {
+            "watchlist" => feed.SetWatchlistAsync("episode", true),
+            "favorite" => feed.SetFavoriteAsync("show", true),
+            _ => feed.SetPlayedAsync("season", true),
+        };
+        if (answer == HttpStatusCode.NoContent) await write;
+        else await Assert.ThrowsAnyAsync<Microsoft.Kiota.Abstractions.ApiException>(() => write);
+
+        foreach (var id in show) await feed.GetAsync(id);
+        Assert.Equal(show.Select(id => $"/api/v2/catalog/items/{id}"),
+            handler.Requests.Skip(4).Select(request => request.RequestUri!.AbsolutePath));
+    }
+
     [Fact]
     public async Task SpecialsAreListedFirstAsSeasonZero()
     {

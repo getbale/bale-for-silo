@@ -90,6 +90,18 @@ public static class PlaybackUpNext
         return null;
     }
 
+    /// <summary>
+    /// PM-Series-5: the episode a series page selects on a return: what the player recorded, or the next numbered one when
+    /// playback finished before the player knew it. With nothing after it the finished one stays.
+    /// </summary>
+    public static async Task<SeriesPlaybackReturn> LandingAsync(SeriesPlaybackReturn played, IReadOnlyList<SeasonChoice> seasons,
+        Func<long, Task<IReadOnlyList<EpisodeCard>>> episodes)
+    {
+        if (played is not { UnresolvedFinishedEpisodeNumber: { } episode, SeasonNumber: { } season }) return played;
+        var next = await NextForReturnAsync(season, episode, () => Task.FromResult(seasons), episodes, played.EpisodeId).ConfigureAwait(false);
+        return next is null ? played : new(played.SeriesId, next.ContentId, next.SeasonNumber);
+    }
+
     /// <summary>The first episode of a season's list.</summary>
     public static unsafe EpisodeCard? First(IReadOnlyList<EpisodeCard> season)
     {

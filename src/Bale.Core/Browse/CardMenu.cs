@@ -104,9 +104,23 @@ public static class CardMenu
             CardAction.Watchlist => feed.SetWatchlistAsync(contentId, after.InWatchlist, cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(action)),
         }).ConfigureAwait(false);
-        feed.Forget(contentId);
         return after;
     }
+
+    /// <summary>The card as <paramref name="action"/> leaves it, with the flags it made.</summary>
+    public static MediaCard Toggled(MediaCard card, ItemFlags flags, CardAction action) =>
+        (action == CardAction.Watched ? card.WithPlayed(flags.Played) : card) with { Flags = flags };
+
+    /// <summary>
+    /// The row with <paramref name="card"/> in its title's place: a toggled card, or the old one once the server refused the
+    /// toggle. By id: the row may have moved since the menu opened.
+    /// </summary>
+    public static IReadOnlyList<MediaCard> Put(IReadOnlyList<MediaCard> cards, MediaCard card) =>
+        cards.Select(shown => shown.ContentId == card.ContentId ? card : shown).ToList();
+
+    /// <inheritdoc cref="Put(IReadOnlyList{MediaCard}, MediaCard)"/>
+    public static IReadOnlyList<EpisodeCard> Put(IReadOnlyList<EpisodeCard> episodes, EpisodeCard episode) =>
+        episodes.Select(shown => shown.ContentId == episode.ContentId ? episode : shown).ToList();
 
     public static bool IsContinueWatching(string sectionType) =>
         sectionType.Contains("continue", StringComparison.OrdinalIgnoreCase)

@@ -1,5 +1,6 @@
 using Bale.Core.Detail;
 using Bale.Core.Playback;
+using Bale.Xbox.Services;
 
 namespace Bale.Core.Tests;
 
@@ -252,6 +253,49 @@ public class PlaybackUpNextTests
         Assert.Equal(new SeriesPlaybackReturn("show", "e1-4", 1), landing);
         state.NoteEnded();
         Assert.True(state.Finished);
+    }
+
+    [Fact]
+    public async Task PM_Series_5_TheSeriesPageLandsOnWhatPlayedOrOnTheNextNumberedEpisode()
+    {
+        SeasonChoice[] seasons = [Season(0), Season(1), Season(2)];
+        var read = new List<long>();
+        Task<IReadOnlyList<EpisodeCard>> Episodes(long number)
+        {
+            read.Add(number);
+            return Task.FromResult<IReadOnlyList<EpisodeCard>>(number == 1 ? [Episode(1, 1), Episode(1, 2)] : [Episode(number, 1)]);
+        }
+        async Task<(string, long?)> Land(long season, long episode, bool finished, EpisodeCard? next = null)
+        {
+            var played = SeriesPlaybackReturn.For("show", $"e{season}-{episode}", season, finished, next, episode)!;
+            var landing = await PlaybackUpNext.LandingAsync(played, seasons, Episodes);
+            return (landing.EpisodeId, landing.SeasonNumber);
+        }
+
+        // Partly watched, or finished with the next one known: the player's own answer, nothing to read.
+        Assert.Equal(("e1-1", 1), await Land(1, 1, finished: false, Episode(1, 2)));
+        Assert.Equal(("e2-1", 2), await Land(1, 2, finished: true, Episode(2, 1)));
+        Assert.Empty(read);
+        // Finished before the player knew the next one: in its season, else in the next numbered one.
+        Assert.Equal(("e1-2", 1), await Land(1, 1, finished: true));
+        Assert.Equal(("e2-1", 2), await Land(1, 2, finished: true));
+        Assert.Equal(("e1-1", 1), await Land(0, 1, finished: true));
+        // Nothing comes after the last one, Specials least of all: it stays selected.
+        Assert.Equal(("e2-1", 2), await Land(2, 1, finished: true));
+        Assert.DoesNotContain(0, read);
+    }
+
+    [Fact]
+    public void TheSeriesReturnIsTakenOnceAndOnlyByItsOwnSeries()
+    {
+        var played = new SeriesPlaybackReturn("show", "e1-2", 1);
+        SeriesReturn.Record(played);
+        Assert.Equal(played, SeriesReturn.Take("show"));
+        Assert.Null(SeriesReturn.Take("show"));
+        // Another title's page finds nothing, and the old return is gone for the right one too.
+        SeriesReturn.Record(played);
+        Assert.Null(SeriesReturn.Take("movie"));
+        Assert.Null(SeriesReturn.Take("show"));
     }
 
     private static EpisodeCard Episode(long season, long episode) =>

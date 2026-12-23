@@ -67,12 +67,24 @@ public sealed partial class DetailFeed
     /// <summary>Start loading a detail the user is likely to open; failures are left for the real open to retry.</summary>
     public void Preload(string contentId) => _ = GetAsync(contentId).ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
 
-    /// <summary>Drop a cached detail after the viewer changed it (watchlist, favorite, watched).</summary>
+    /// <summary>Drop a cached detail whose next read must be fresh (the player may have moved its position).</summary>
     public void Forget(string contentId)
     {
         lock (_cacheLock)
         {
             _cache.Remove(contentId);
+        }
+    }
+
+    /// <summary>
+    /// Drop every cached detail: a write to one title also changes what others answer (an episode's watched state counts in
+    /// its series, a series' in its episodes), and a read already on its way may still carry the old state.
+    /// </summary>
+    public void ForgetAll()
+    {
+        lock (_cacheLock)
+        {
+            _cache.Clear();
         }
     }
 
@@ -140,8 +152,8 @@ public sealed partial class DetailFeed
     }
 
     public Task SetWatchlistAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        on ? _api.Api.V2.Watchlist[contentId].PutAsync(cancellationToken: cancellationToken)
-           : _api.Api.V2.Watchlist[contentId].DeleteAsync(cancellationToken: cancellationToken);
+        WriteFlagAsync(on ? _api.Api.V2.Watchlist[contentId].PutAsync(cancellationToken: cancellationToken)
+           : _api.Api.V2.Watchlist[contentId].DeleteAsync(cancellationToken: cancellationToken));
 
     /// <summary>Episode lists have no membership flags; read the existing favorite endpoint before opening their menu.</summary>
     public async Task<bool> IsFavoriteAsync(string contentId, CancellationToken cancellationToken = default)
@@ -157,13 +169,26 @@ public sealed partial class DetailFeed
     }
 
     public Task SetFavoriteAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        on ? _api.Api.V2.Favorites[contentId].PutAsync(cancellationToken: cancellationToken)
-           : _api.Api.V2.Favorites[contentId].DeleteAsync(cancellationToken: cancellationToken);
+        WriteFlagAsync(on ? _api.Api.V2.Favorites[contentId].PutAsync(cancellationToken: cancellationToken)
+           : _api.Api.V2.Favorites[contentId].DeleteAsync(cancellationToken: cancellationToken));
 
     /// <summary>The generated watched/{id} endpoint expands season and series IDs to their episodes.</summary>
     public Task SetPlayedAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>
-        on ? _api.Api.V2.Watched[contentId].PostAsync(cancellationToken: cancellationToken)
-           : _api.Api.V2.Watched[contentId].DeleteAsync(cancellationToken: cancellationToken);
+        WriteFlagAsync(on ? _api.Api.V2.Watched[contentId].PostAsync(cancellationToken: cancellationToken)
+           : _api.Api.V2.Watched[contentId].DeleteAsync(cancellationToken: cancellationToken));
+
+    /// <summary>A flag's write; the server may have taken one that failed too, so the cache goes either way.</summary>
+    private async Task WriteFlagAsync(Task write)
+    {
+        try
+        {
+            await write.ConfigureAwait(false);
+        }
+        finally
+        {
+            ForgetAll();
+        }
+    }
 
     internal ItemDetail ToDetail(CatalogItemDetail item)
     {

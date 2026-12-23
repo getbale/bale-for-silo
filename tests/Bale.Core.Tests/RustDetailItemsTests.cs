@@ -231,8 +231,8 @@ public class RustDetailItemsTests
         var started = RustDetailItems.Actions(Movie(600), hasTrailer: true);
         // Start Over came: Watchlist is one further.
         Assert.Equal((2, 3), (RustDetailItems.ActionOf(fresh, "watchlist"), RustDetailItems.ActionOf(started, "watchlist")));
-        // It is gone: Play.
-        Assert.Equal((1, 0), (RustDetailItems.ActionOf(started, "restart"), RustDetailItems.ActionOf(fresh, "restart")));
+        // Start Over comes with the episode's detail: a return waits for it.
+        Assert.Equal((1, null), (RustDetailItems.ActionOf(started, "restart"), RustDetailItems.ActionOf(fresh, "restart")));
         Assert.Null(RustDetailItems.ActionOf(fresh, null));
         Assert.Null(RustDetailItems.ActionOf([], "play"));
     }
