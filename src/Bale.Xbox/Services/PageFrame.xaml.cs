@@ -283,9 +283,8 @@ public sealed partial class PageFrame : Frame
 #endif
             });
             await FocusRetry.WhenSettledAsync(page, cancellation);
-            if (restoreFocus && (page is RustGridPage or RustLandingPage
-                || page is ShellPage { ContentPage: RustLandingPage or RustGridPage })
-                && RustUi.Current is { } returning)
+            var drawn = page is ShellPage { ContentPage: var content } ? content : page;
+            if (restoreFocus && drawn is IRustSurface && RustUi.Current is { } returning)
             {
                 // Keep the incoming slot hidden during local decodes. WantPictures runs at normal priority and disk hits answer synchronously.
                 var pending = false;

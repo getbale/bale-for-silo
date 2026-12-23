@@ -83,6 +83,13 @@ public sealed class TitlePageWiringTests
         InOrder(Read("RustDetailPage.Open.cs"), "private void ReadAhead()", "is { Card: { Collection: null } title }", "client.Detail.PreloadPage(title.ContentId);");
     }
 
+    /// <summary>ST-5: a page that Back returns to fades in with the pictures it has on the disk.</summary>
+    [Fact]
+    public void BackWaitsForThePicturesOnTheDisk() =>
+        InOrder(Read("Services/PageFrame.xaml.cs"), "private async Task PrepareFadeAsync(", "await FocusRetry.WhenSettledAsync(page, cancellation);",
+            "var drawn = page is ShellPage { ContentPage: var content } ? content : page;",
+            "if (restoreFocus && drawn is IRustSurface && RustUi.Current is { } returning)", "pending = returning.ArtworkPending;", "StartFade();");
+
     /// <summary>What a pick of a track changes at the server is read after its write, and only for the newest pick.</summary>
     [Fact]
     public void ASavedTrackIsReadBackForItsOwnPickOnly() =>

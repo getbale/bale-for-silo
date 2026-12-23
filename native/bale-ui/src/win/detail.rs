@@ -1398,6 +1398,36 @@ impl DetailView {
         Ok(())
     }
 
+    /// Whether the page still waits for a picture from the disk that it shows as it stands: the hero's, or that of a card
+    /// on screen. Downloads never hold Back.
+    pub fn artwork_pending(&self) -> bool {
+        let from_disk = |key: &String| self.disk_hits.contains(key);
+        self.requests.values().any(|target| match target {
+            Target::Backdrop(key) | Target::Logo(key) => from_disk(key),
+            &Target::Card(section, column) => {
+                let mut art = self.page.sections[section].cards[column].art.keys();
+                art.all(from_disk)
+                    && self.model.rail(section).on_screen().contains(&column)
+                    && self.row_on_screen(section).is_some()
+            }
+        })
+    }
+
+    /// Where a section stands at rest, in epx, when some of it shows between the top and the safe bottom.
+    fn row_on_screen(&self, section: usize) -> Option<Rect> {
+        let Scene { layout, scale, .. } = self.scene.as_ref()?;
+        let (width, height) = (self.window.0 / scale, self.window.1 / scale);
+        let rest = self.model.rest(section);
+        let row = Rect::new(
+            0.0,
+            layout.first_row_line + rest.y - self.model.offset(),
+            width,
+            section_height(&self.gfx, layout, &self.page.sections[section]),
+        );
+        let shown = (0.0, 0.0, width, layout.safe_bottom.min(height));
+        (rest.opacity > 0.0 && row.meets(shown)).then_some(row)
+    }
+
     /// The focused card's art rect at rest, in view epx from the page's top left; `None` when no card has focus.
     pub fn focused_art(&self) -> Option<[f32; 4]> {
         let scene = self.scene.as_ref()?;
@@ -1479,16 +1509,10 @@ impl DetailView {
             let section = &self.page.sections[index];
             let slots = slots(layout, section.shape);
             // Rail mode: only the shown rail (B.1 rails swap in place); on a large block, it and the rail it follows.
-            let rest = self.model.rest(index);
-            if rest.opacity == 0.0 {
+            let Some(row_box) = self.row_on_screen(index) else {
                 continue;
-            }
-            let y = layout.first_row_line + rest.y - scroll;
-            let height = section_height(&self.gfx, layout, section);
-            let row_box = Rect::new(0.0, y, size.0, height);
-            if !row_box.meets(shown) {
-                continue;
-            }
+            };
+            let y = row_box.y;
             let id = format!("row{index}");
             let loading = if section.awaited { ", loading" } else { "" };
             screen.push(Item::new(
@@ -1555,7 +1579,7 @@ impl DetailView {
                     layout.content_left,
                     y + top,
                     layout.synopsis_width,
-                    height - top,
+                    row_box.h - top,
                 );
                 let mut item = Item::new(format!("{id}-facts"), "block", "details facts", block)
                     .with("in", id.as_str())

@@ -882,6 +882,7 @@ pub extern "C" fn bale_ui_artwork_pending(handle: u64) -> i32 {
         let pending = match open.kind {
             Kind::Landing => landing::with("return artwork", |v| Ok(v.artwork_pending())),
             Kind::Grid => grid::with("return artwork", |v| Ok(v.artwork_pending())),
+            Kind::Detail => detail::with("return artwork", |v| Ok(v.artwork_pending())),
             _ => None,
         };
         if pending == Some(true) {
