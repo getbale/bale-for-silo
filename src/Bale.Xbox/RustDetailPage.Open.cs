@@ -64,7 +64,8 @@ public sealed partial class RustDetailPage
                 break;
             // A list may name the page's own title.
             case { Card: { } title } when title.ContentId != page.Line()?.Title.ContentId:
-                DetailRoute.Navigate(Frame, title.ContentId, title.Type);
+                if (row == "related") DetailRoute.NavigateSimilar(Frame, _entry, title.ContentId, title.Type);
+                else DetailRoute.Navigate(Frame, title.ContentId, title.Type);
                 break;
         }
     }

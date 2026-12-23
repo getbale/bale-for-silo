@@ -22,6 +22,9 @@ internal sealed partial class RustDetailEntry(string contentId, string? kind = n
 
     public string ContentId => contentId;
 
+    /// <summary>The page was opened from the similar titles of the page below it.</summary>
+    public bool IsSimilar { get; init; }
+
     /// <summary>What the page shows; null before its title is here.</summary>
     public TitlePageLine? Line => _page?.Line();
 
@@ -39,6 +42,18 @@ internal sealed partial class RustDetailEntry(string contentId, string? kind = n
 
     /// <summary>What Auto goes by; null until it is known.</summary>
     public AutoTracks? Auto { get; set; }
+
+    /// <summary>
+    /// What a title chosen among this page's similar ones does to the back stack: however long a chain of them gets, it adds
+    /// one page (behavior-spec PM-Movie-4).
+    /// </summary>
+    /// <param name="below">The title page that Back returns to, if it is one.</param>
+    public SimilarTitle Choose(string similar, RustDetailEntry? below)
+    {
+        if (!IsSimilar) return SimilarTitle.OpensOnTop;
+        var start = below?.Line?.Title.ContentId ?? below?.ContentId;
+        return start == similar ? SimilarTitle.IsBelow : SimilarTitle.TakesThePlace;
+    }
 
     /// <summary>The page starts the player with this title.</summary>
     public void Starts(string id) => _started = id;
@@ -66,6 +81,15 @@ internal sealed partial class RustDetailEntry(string contentId, string? kind = n
     }
 
     public void Dispose() => _page?.Dispose();
+}
+
+/// <summary>Where the page of a title chosen among a page's similar ones goes.</summary>
+internal enum SimilarTitle
+{
+    OpensOnTop,
+    TakesThePlace,
+    /// <summary>The chain started with it: its page is the one Back returns to.</summary>
+    IsBelow,
 }
 
 /// <summary>What decides the tracks nobody picked: the viewer's settings, and what the console can play.</summary>

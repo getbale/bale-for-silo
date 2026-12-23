@@ -25,4 +25,17 @@ internal static class DetailRoute
         var (page, parameter) = Target(contentId, kind);
         return frame.Navigate(page, parameter);
     }
+
+    /// <summary>Opens a title chosen among the similar ones of the page on screen, <paramref name="from"/> (PM-Movie-4).</summary>
+    internal static void NavigateSimilar(Frame frame, RustDetailEntry from, string contentId, string? kind)
+    {
+        var way = from.Choose(contentId, frame.BackStack.LastOrDefault()?.Parameter as RustDetailEntry);
+        if (way == SimilarTitle.IsBelow)
+        {
+            frame.GoBack();
+            return;
+        }
+        var opened = frame.Navigate(typeof(RustDetailPage), new RustDetailEntry(contentId, kind) { IsSimilar = true });
+        if (opened && way == SimilarTitle.TakesThePlace) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
+    }
 }

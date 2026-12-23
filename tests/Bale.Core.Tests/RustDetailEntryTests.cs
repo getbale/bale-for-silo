@@ -103,6 +103,23 @@ public sealed class RustDetailEntryTests
     });
 
     [Fact]
+    public void AChainOfSimilarTitlesAddsOnePage() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        // An episode's page shows its series, which is the title the chain starts with then.
+        using var start = new RustDetailEntry("1-1");
+        await VisitAsync(start, silo);
+        using var film = new RustDetailEntry("film") { IsSimilar = true };
+        Assert.Equal(SimilarTitle.OpensOnTop, start.Choose("film", below: null));
+        Assert.Equal(SimilarTitle.OpensOnTop, start.Choose("film", below: film));
+        Assert.Equal(SimilarTitle.TakesThePlace, film.Choose("other", below: start));
+        Assert.Equal(SimilarTitle.IsBelow, film.Choose("show", below: start));
+        // The page below may have no title yet, or be no title's.
+        Assert.Equal(SimilarTitle.IsBelow, film.Choose("other", below: new RustDetailEntry("other")));
+        Assert.Equal(SimilarTitle.TakesThePlace, film.Choose("show", below: null));
+    });
+
+    [Fact]
     public void AnEntryThatIsEndedKeepsNoPage() => PageThread.Run(async () =>
     {
         using var silo = new Silo();

@@ -60,6 +60,19 @@ public sealed class TitlePageWiringTests
             "private void OnSeasonDwell(", "if (_dwell.Take(season, now) is not null)", "page.Tell(new TitlePageEvent.Rested(season));");
     }
 
+    /// <summary>PM-Movie-4: RustDetailEntryTests has the rule for the similar ones.</summary>
+    [Fact]
+    public void AnotherTitleOpensOnTopUnlessItBelongsToAChainOfSimilarOnes()
+    {
+        InOrder(Read("RustDetailPage.Open.cs"), "case { Card: { } title } when title.ContentId != page.Line()?.Title.ContentId:",
+            "if (row == \"related\") DetailRoute.NavigateSimilar(Frame, _entry, title.ContentId, title.Type);",
+            "else DetailRoute.Navigate(Frame, title.ContentId, title.Type);");
+        InOrder(Read("Services/DetailRoute.cs"), "internal static void NavigateSimilar(",
+            "from.Choose(contentId, frame.BackStack.LastOrDefault()?.Parameter as RustDetailEntry);",
+            "if (way == SimilarTitle.IsBelow)", "frame.GoBack();", "new RustDetailEntry(contentId, kind) { IsSimilar = true }",
+            "if (opened && way == SimilarTitle.TakesThePlace) frame.BackStack.RemoveAt(frame.BackStack.Count - 1);");
+    }
+
     /// <summary>What a pick of a track changes at the server is read after its write, and only for the newest pick.</summary>
     [Fact]
     public void ASavedTrackIsReadBackForItsOwnPickOnly() =>
