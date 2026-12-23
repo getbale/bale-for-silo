@@ -37,7 +37,8 @@ public sealed partial class ProfilesPage
         _views = views;
         _actions = PickerActions(canManage, managing);
         ShowHeading(managing);
-        var selectedId = IsProfilePreview ? null : Session.Client?.ProfileId ?? AppSettings.ProfileId;
+        // The profile that is or was open, as tvOS's defaultPickerFocus; a switch has already closed it.
+        var selectedId = IsProfilePreview ? null : Session.Client?.ProfileId ?? AppSettings.ProfileId ?? _household?.Opened;
         var back = restoreFocus ? _returnTo : null;
         _returnTo = null;
         var index = back is not null

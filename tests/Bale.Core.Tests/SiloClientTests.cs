@@ -24,6 +24,7 @@ public class SiloClientTests
         client.RestoreSession("rt", "at", DateTimeOffset.MaxValue, "viewer", proof);
 
         var closed = Assert.IsType<SiloClient.ClosedProfile>(client.CloseProfileForSwitch());
+        Assert.Equal("viewer", closed.ProfileId);
         Assert.Null(client.ProfileId);
         Assert.Null(client.ProfileToken);
         Assert.False(closed.TryReopen());

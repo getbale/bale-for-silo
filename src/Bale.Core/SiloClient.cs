@@ -274,6 +274,8 @@ public sealed partial class SiloClient : IDisposable
             _selection = selection;
         }
 
+        public string ProfileId => _id;
+
         private bool CanReopen() => _client.IsSignedIn && _client.ProfileId is null
             && _account == Interlocked.Read(ref _client._accountGeneration)
             && _selection == Interlocked.Read(ref _client._playbackProfileGeneration);

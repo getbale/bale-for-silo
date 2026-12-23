@@ -372,8 +372,8 @@ internal static class Session
         string? name = null, Uri? avatar = null, bool add = false)
     {
         ClearProfile();
-        if (!frame.Navigate(typeof(ProfilesPage), add && Client is { } current
-            ? new ProfileNavigation(current.Profiles, current.Browse.Resolve, StartAdd: true) : null)) return;
+        if (!frame.Navigate(typeof(ProfilesPage), (add || closed is not null) && Client is { } current
+            ? new ProfileNavigation(current.Profiles, current.Browse.Resolve, StartAdd: add, Opened: closed?.ProfileId) : null)) return;
         // Keep the picker a root. Only cancellation may put the old journal back, after the same viewer is open.
         if (closed is not null && frame.BackStack.Count > 0)
             _profileSwitchReturn = new(closed, frame.BackStack.ToArray(), name, avatar);

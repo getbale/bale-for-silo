@@ -35,6 +35,16 @@ public sealed class ProfilePickerLayoutTests
     }
 
     [Fact]
+    public void ASwitchStartsOnTheProfileThatWasOpen()
+    {
+        // The switch closes the profile first, so nothing saved names it any more (tvOS: defaultPickerFocus).
+        Assert.Contains("Session.Client?.ProfileId ?? AppSettings.ProfileId ?? _household?.Opened;",
+            Method(Source("ProfilesPage.Management.cs"), "private void RebuildProfiles("));
+        Assert.Contains("Opened: closed?.ProfileId)",
+            Method(Source(Path.Combine("Services", "Session.cs")), "private static void ShowProfilePicker("));
+    }
+
+    [Fact]
     public void BackAnswersAnOpenPromptThenFinishesManagingBeforeItLeaves()
     {
         var back = Method(Source("ProfilesPage.xaml.cs"), "public bool OnBack()");
