@@ -26,66 +26,66 @@ use trailers::Trailer;
 /// Serializes as C# reads it (`ItemDetail`).
 #[derive(Debug, Serialize)]
 pub struct Title {
-    content_id: String,
+    pub content_id: String,
     #[serde(rename = "type")]
-    kind: String,
+    pub kind: String,
     /// On an episode its series'.
-    title: String,
+    pub title: String,
     /// An episode's own title.
-    subtitle: Option<String>,
-    logo_url: Option<Address>,
-    backdrop_url: Option<Address>,
-    tagline: Option<String>,
-    overview: Option<String>,
+    pub subtitle: Option<String>,
+    pub logo_url: Option<Address>,
+    pub backdrop_url: Option<Address>,
+    pub tagline: Option<String>,
+    pub overview: Option<String>,
     /// "Movie", "Documentary"; "Season 1", "Episode 2", "Drama".
-    source_tokens: Vec<String>,
-    content_rating: Option<String>,
+    pub source_tokens: Vec<String>,
+    pub content_rating: Option<String>,
     /// "1997", "29 Seasons"; "2026", "1h 19m".
-    facts: Vec<String>,
+    pub facts: Vec<String>,
     /// "4K", "DOLBY VISION", "5.1".
-    quality_badges: Vec<&'static str>,
+    pub quality_badges: Vec<&'static str>,
     /// "Starring A, B, C" on a series, "Directed by X" on everything else.
-    credit_line: Option<String>,
-    cast: Vec<CastMember>,
-    series_id: Option<String>,
+    pub credit_line: Option<String>,
+    pub cast: Vec<CastMember>,
+    pub series_id: Option<String>,
     /// What Play starts: a series' next episode, everything else itself.
-    play_target_id: String,
-    play_season_number: Option<i64>,
+    pub play_target_id: String,
+    pub play_season_number: Option<i64>,
     /// Where Play resumes.
-    resume_seconds: Option<f64>,
-    flags: Flags,
-    ratings: Vec<DisplayRating>,
+    pub resume_seconds: Option<f64>,
+    pub flags: Flags,
+    pub ratings: Vec<DisplayRating>,
     /// An episode's air date and length.
-    compact_episode_facts: Option<Vec<String>>,
-    genres: Vec<String>,
-    series_poster_url: Option<Address>,
-    episode_rail_backdrop_url: Option<Address>,
-    series_title: Option<String>,
-    season_number: Option<i64>,
-    episode_number: Option<i64>,
-    year: Option<i64>,
-    last_file_id: Option<String>,
+    pub compact_episode_facts: Option<Vec<String>>,
+    pub genres: Vec<String>,
+    pub series_poster_url: Option<Address>,
+    pub episode_rail_backdrop_url: Option<Address>,
+    pub series_title: Option<String>,
+    pub season_number: Option<i64>,
+    pub episode_number: Option<i64>,
+    pub year: Option<i64>,
+    pub last_file_id: Option<String>,
     /// "" names the unnamed edition.
-    last_edition_key: Option<String>,
+    pub last_edition_key: Option<String>,
     /// The saved position as it is, where `resume_seconds` leaves out the start and the end.
-    playback_position_seconds: Option<f64>,
-    duration_seconds: Option<f64>,
-    effective_subtitle_language: Option<String>,
-    effective_subtitle_mode: Option<String>,
-    effective_show_forced_subtitles: Option<bool>,
-    effective_subtitle_track_signature: Option<SubtitleSignature>,
-    trailers: Vec<Trailer>,
-    details: Vec<DetailFact>,
+    pub playback_position_seconds: Option<f64>,
+    pub duration_seconds: Option<f64>,
+    pub effective_subtitle_language: Option<String>,
+    pub effective_subtitle_mode: Option<String>,
+    pub effective_show_forced_subtitles: Option<bool>,
+    pub effective_subtitle_track_signature: Option<SubtitleSignature>,
+    pub trailers: Vec<Trailer>,
+    pub details: Vec<DetailFact>,
     #[serde(skip)]
     files: String,
 }
 
 /// The viewer's own flags.
-#[derive(Debug, Serialize)]
-struct Flags {
-    in_watchlist: bool,
-    is_favorite: bool,
-    played: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Flags {
+    pub in_watchlist: bool,
+    pub is_favorite: bool,
+    pub played: bool,
 }
 
 impl Title {

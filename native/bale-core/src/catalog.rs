@@ -9,6 +9,7 @@ mod badges;
 pub mod card;
 pub mod collections;
 mod edits;
+pub mod episodes;
 pub mod grid;
 mod grid_json;
 pub mod grid_list;
