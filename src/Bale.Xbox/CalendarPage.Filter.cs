@@ -38,13 +38,14 @@ public sealed partial class CalendarPage
 
     private void ChooseFilter(CalendarFilter filter)
     {
-        CloseFilter();
         _filter = filter;
         AppSettings.CalendarFilter = CalendarFilters.Preference(filter);
         var previous = _months.Keys.ToArray();
         ResetMonths();
         UpdateFilterLabel();
         UpdateStrip();
+        // Once the button has its new name: that is what Narrator reads as focus returns to it.
+        CloseFilter();
         _ = LoadDayAsync(previous);
     }
 }

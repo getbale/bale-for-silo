@@ -27,5 +27,16 @@ public class CalendarGridWiringTests
         Assert.DoesNotContain("PreviewKeyDown", Source("CalendarPage.FocusRouter.cs"));
     }
 
+    /// <summary>Narrator reads the button's name as focus comes back to it: the new filter's, not the old one's.</summary>
+    [Fact]
+    public void TheFilterButtonHasItsNewNameBeforeFocusReturnsToIt()
+    {
+        var source = Source("CalendarPage.Filter.cs");
+        var choose = source[source.IndexOf("private void ChooseFilter", StringComparison.Ordinal)..];
+        var named = choose.IndexOf("UpdateStrip();", StringComparison.Ordinal);
+        var focused = choose.IndexOf("CloseFilter();", StringComparison.Ordinal);
+        Assert.InRange(named, 0, focused);
+    }
+
     private static string Source(string path) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", path));
 }
