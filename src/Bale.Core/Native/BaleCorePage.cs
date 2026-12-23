@@ -20,6 +20,9 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
 
     private BaleCorePage(nint page) : base(true) => SetHandle(page);
 
+    /// <summary>The page a call of <see cref="BaleCoreApi"/> handed out; null for none.</summary>
+    internal static BaleCorePage? Own(nint page) => page == 0 ? null : new BaleCorePage(page);
+
     /// <summary>The rows of Home or of a library's landing (GET /home/sections, /library/{id}/sections).</summary>
     public static BaleCorePage OpenSections(ReadOnlySpan<byte> answer, PageSectionsOptions options) =>
         Open("landing.sections", JsonSerializer.SerializeToUtf8Bytes(options, BaleCoreJson.Default.PageSectionsOptions), answer);
@@ -220,32 +223,40 @@ internal sealed record PageRowFocus(string? Key, int Slot);
 internal sealed record PagePictureKeys(string[] Keys);
 
 /// <param name="ClearProgress">The title was marked watched or unwatched: either clears its resume progress.</param>
-internal sealed record PageFlags(string ContentId, bool InWatchlist, bool Favorite, bool Played, bool ClearProgress);
+public sealed record PageFlags(string ContentId, bool InWatchlist, bool Favorite, bool Played, bool ClearProgress);
 
 internal sealed record PageRestore(string ContentId);
 
 /// <summary>A card's place; Explore all is the column after the last card.</summary>
 internal readonly record struct PagePosition(int Row, int Column);
 
-internal sealed record PageRow(string Id, string Title, string SectionType, bool Featured, bool Wide, int Cards,
+/// <summary>What C# needs to know about one row.</summary>
+/// <param name="Wide">16:9 cards: Continue Watching and Next Up.</param>
+/// <param name="Cards">How many cards it has.</param>
+/// <param name="ExploreAll">It ends in Explore all.</param>
+/// <param name="Collections">Its cards are collections.</param>
+public sealed record PageRow(string Id, string Title, string SectionType, bool Featured, bool Wide, int Cards,
     bool ExploreAll, bool Collections)
 {
     /// <summary>The library whose section Explore all opens; null for Home's.</summary>
     public string? LibraryId { get; init; }
+
+    /// <summary>"movie" or "series" when Explore all shows only those of its section.</summary>
+    public string? MediaScope { get; init; }
 }
 
 /// <summary>What C# needs to know about one card (<see cref="MediaCard"/>'s fields that are still read).</summary>
 /// <param name="ProgressUpdatedAt">The server's own text, to send back unchanged.</param>
 /// <param name="Metadata">Null on a collection's card.</param>
 /// <param name="Collection">What a collection's card opens; its content id names no title.</param>
-internal sealed record PageCard(string ContentId, string Type, string Title, string? EpisodeTitle, string? Overview,
+public sealed record PageCard(string ContentId, string Type, string Title, string? EpisodeTitle, string? Overview,
     Uri? ImageUrl, Uri? BackdropUrl, Uri? LogoUrl, PageArt? Art, double? Progress, double? PositionSeconds, int? EpisodesLeft,
     string? ProgressUpdatedAt, string? PlayContentId, string? SeriesId, bool InWatchlist, bool Favorite, bool Played,
     string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, CollectionTarget? Collection);
 
 /// <param name="Kind">"still", "wide", "logo" or "poster".</param>
 /// <param name="PosterUrl">The poster behind a logo.</param>
-internal sealed record PageArt(string Kind, Uri Url, Uri? PosterUrl);
+public sealed record PageArt(string Kind, Uri Url, Uri? PosterUrl);
 
 /// <param name="Trailing">The type, which no page shows and which is not a display text here, then up to two genres.</param>
-internal sealed record PageMetadata(string? ContentRating, string[] Leading, Detail.DisplayRating[] Ratings, string[] Trailing);
+public sealed record PageMetadata(string? ContentRating, string[] Leading, Detail.DisplayRating[] Ratings, string[] Trailing);

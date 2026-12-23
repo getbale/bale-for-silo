@@ -51,6 +51,7 @@ public sealed partial class SiloClient : IDisposable
             Settings = Settings,
             CalendarArtworkCache = () => CalendarArtwork,
         };
+        Landing = new LandingFeed(_native, Settings);
         CalendarArtwork = CreateCalendarArtwork();
         LibraryBrowse = new LibraryBrowseFeed(_connection.Api, Browse);
         HomeSections = new Settings.HomeSections.HomeSectionsFeed(_connection.Api, LibraryBrowse);
@@ -76,6 +77,9 @@ public sealed partial class SiloClient : IDisposable
     public DeviceLoginFlow DeviceLogin { get; }
 
     public BrowseFeed Browse { get; }
+
+    /// <summary>The landing pages' rows, read and held by Rust.</summary>
+    public LandingFeed Landing { get; }
 
     public LibraryBrowseFeed LibraryBrowse { get; }
 

@@ -467,10 +467,17 @@ pub fn options_call(args: &OptionsArgs) -> Vec<usize> {
 
 // ---- Paging state ----
 
-/// `SectionBrowseSource.MatchesMediaScope`, on UTF-16 text; null is `None`.
+/// [`in_media_scope`] on UTF-16 text; null is `None`.
 pub fn matches_media_scope(media_scope: Option<&[u16]>, kind: Option<&[u16]>) -> bool {
-    let lowered = kind.map(|k| dotnet::lower(String::from_utf16_lossy(k).trim()));
-    match media_scope.map(String::from_utf16_lossy).as_deref() {
+    let media_scope = media_scope.map(String::from_utf16_lossy);
+    let kind = kind.map(String::from_utf16_lossy);
+    in_media_scope(media_scope.as_deref(), kind.as_deref())
+}
+
+/// `SectionBrowseSource.MatchesMediaScope`: whether a title's type belongs on a Movies- or Series-scoped page.
+pub fn in_media_scope(media_scope: Option<&str>, kind: Option<&str>) -> bool {
+    let lowered = dotnet::trim_lower(kind);
+    match media_scope {
         Some("movie") => matches!(lowered.as_deref(), Some("movie" | "movies" | "film")),
         Some("series") => matches!(
             lowered.as_deref(),

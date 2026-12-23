@@ -55,6 +55,25 @@ public sealed partial class PlaybackSettingsFeed
         {
         }
 
+        return KeepArtwork(generation, read);
+    }
+
+    /// <summary>
+    /// The last known values, and the profile they are of, for a call that reads the settings itself: what it read goes
+    /// to <see cref="KeepArtwork"/> with the same generation. Title art is null while it was never read.
+    /// </summary>
+    internal (int Generation, bool? TitleArt, EpisodeImagePreference EpisodeImages) KnownArtwork()
+    {
+        lock (_sync)
+        {
+            RecallUnknownArtwork();
+            return (_generation, _titleArt, _episodeImages);
+        }
+    }
+
+    /// <summary>Remembers what was read for the profile of <paramref name="generation"/> and answers the values that count now.</summary>
+    internal (bool TitleArt, EpisodeImagePreference EpisodeImages) KeepArtwork(int generation, ArtworkSettings? read)
+    {
         lock (_sync)
         {
             // Another profile acts now: its own read answers for it.
@@ -64,10 +83,6 @@ public sealed partial class PlaybackSettingsFeed
             {
                 if (_titleArt != titleArt) RememberArtwork("title_art", titleArt.ToString());
                 _titleArt = titleArt;
-            }
-            else if (_titleArt is null && bool.TryParse(RecallArtwork("title_art"), out var remembered))
-            {
-                _titleArt = remembered;
             }
 
             var images = read?.EpisodeImages switch
@@ -88,18 +103,24 @@ public sealed partial class PlaybackSettingsFeed
                     });
                 _episodeImages = images;
             }
-            else if (_episodeImages == EpisodeImagePreference.Unknown)
-            {
-                _episodeImages = RecallArtwork("episode_images") switch
-                {
-                    "hide" => EpisodeImagePreference.HideUnwatched,
-                    "show" => EpisodeImagePreference.Show,
-                    "unsupported" => EpisodeImagePreference.Unsupported,
-                    _ => EpisodeImagePreference.Unknown,
-                };
-            }
-
+            RecallUnknownArtwork();
             return (_titleArt ?? true, _episodeImages);
+        }
+    }
+
+    /// <summary>Takes a value this session has not read from the device's memory. The caller holds the lock.</summary>
+    private void RecallUnknownArtwork()
+    {
+        if (_titleArt is null && bool.TryParse(RecallArtwork("title_art"), out var titleArt)) _titleArt = titleArt;
+        if (_episodeImages == EpisodeImagePreference.Unknown)
+        {
+            _episodeImages = RecallArtwork("episode_images") switch
+            {
+                "hide" => EpisodeImagePreference.HideUnwatched,
+                "show" => EpisodeImagePreference.Show,
+                "unsupported" => EpisodeImagePreference.Unsupported,
+                _ => EpisodeImagePreference.Unknown,
+            };
         }
     }
 

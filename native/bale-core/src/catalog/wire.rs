@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde::de::{Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 
 /// A type that can say what each kind of JSON value means to it; everything it doesn't take is absent.
-trait Wire: Sized {
+pub trait Wire: Sized {
     fn text(_: Cow<'_, str>) -> Option<Self> {
         None
     }
@@ -216,6 +216,8 @@ wire_object! {
         featured = "featured": bool,
         item_limit = "item_limit": i64,
         total_count = "total_count": i64,
+        customized = "customized": bool,
+        is_custom = "is_custom": bool,
         items = "items": Vec<CatalogItem>,
         collections = "collections": Vec<SectionCollectionCard>,
     }
@@ -319,6 +321,35 @@ wire_object! {
         title = "title": String,
         poster_url = "poster_url": String,
         backdrop_url = "backdrop_url": String,
+    }
+}
+
+wire_object! {
+    /// GET /catalog (`CatalogItemCollection`).
+    CatalogPage {
+        items = "items": Vec<CatalogItem>,
+        page = "page": PagePosition,
+    }
+}
+
+wire_object! {
+    PagePosition {
+        has_more = "has_more": bool,
+        next_cursor = "next_cursor": String,
+    }
+}
+
+wire_object! {
+    /// GET /user/libraries (`UserLibraryCollection`).
+    UserLibraries {
+        items = "items": Vec<UserLibrary>,
+    }
+}
+
+wire_object! {
+    UserLibrary {
+        id = "id": String,
+        kind = "type": String,
     }
 }
 
@@ -464,7 +495,6 @@ fn digits(text: &str, count: usize) -> Option<(i64, &str)> {
 
 /// Reads a whole answer. An empty body, null, or anything but an object is an answer without fields, as for the
 /// generated client; text that isn't JSON is an error.
-#[allow(private_bounds)]
 pub fn read<T: Wire + Default>(answer: &[u8]) -> Result<T, String> {
     if answer.is_empty() {
         return Ok(T::default());

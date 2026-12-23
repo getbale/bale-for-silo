@@ -37,7 +37,14 @@ internal sealed class BaleCoreApi : IDisposable
     /// <summary>Runs the call <paramref name="name"/> and reads its result.</summary>
     /// <param name="arguments">Writes the members of the call's argument object.</param>
     public async Task<T> CallAsync<T>(string name, JsonTypeInfo<T> resultType, CancellationToken cancellationToken = default,
-        Action<Utf8JsonWriter>? arguments = null)
+        Action<Utf8JsonWriter>? arguments = null) =>
+        (await CallForPageAsync(name, resultType, cancellationToken, arguments).ConfigureAwait(false)).Result;
+
+    /// <summary>Runs the call <paramref name="name"/> and reads its result and the page it made, which the caller disposes.</summary>
+    /// <param name="arguments">Writes the members of the call's argument object.</param>
+    /// <returns>Page: null when the call made none.</returns>
+    public async Task<(T Result, BaleCorePage? Page)> CallForPageAsync<T>(string name, JsonTypeInfo<T> resultType,
+        CancellationToken cancellationToken = default, Action<Utf8JsonWriter>? arguments = null)
     {
         var headers = await _headers(null, cancellationToken).ConfigureAwait(false);
         for (var renewed = false; ; renewed = true)
@@ -53,7 +60,7 @@ internal sealed class BaleCoreApi : IDisposable
                 throw;
             }
 
-            if (Read(call, resultType, out var result) is not { } failure) return result!;
+            if (Read(call, resultType, out var result) is not { } failure) return (result!, BaleCorePage.Own(bale_core_api_page(call)));
             if (failure.LoginRejected != true || renewed || NativeHeaderRefresh.BearerToken(headers) is not { } rejected)
                 throw Exception(failure, cancellationToken);
             headers = await _headers(rejected, cancellationToken).ConfigureAwait(false);
@@ -178,6 +185,9 @@ internal sealed class BaleCoreApi : IDisposable
     private static extern unsafe int bale_core_api_result(CallHandle call, out byte* json, out nuint length);
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint bale_core_api_page(CallHandle call);
+
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern void bale_core_api_free(nint call);
 }
 
@@ -190,9 +200,16 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true)]
 [JsonSerializable(typeof(BaleCoreApiFailure))]
 [JsonSerializable(typeof(ArtworkSettings))]
+[JsonSerializable(typeof(LandingAnswer))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
 /// <param name="TitleArt">Null when it could not be read.</param>
 /// <param name="EpisodeImages">"unknown" when it could not be read, else "unsupported", "show" or "hide_unwatched".</param>
 internal sealed record ArtworkSettings(bool? TitleArt, string EpisodeImages);
+
+/// <summary>The landing calls (landing_calls.rs). Their rows are in the page that comes with it.</summary>
+/// <param name="Digest">Of all the page was built from; sent back with the next read.</param>
+/// <param name="Unchanged">The page of the digest that was sent is still right, and there is no new one.</param>
+/// <param name="TitleArt">As in <see cref="ArtworkSettings"/>; only from Home, like <paramref name="EpisodeImages"/>.</param>
+internal sealed record LandingAnswer(string Digest, bool Unchanged, bool Incomplete, bool? TitleArt = null, string? EpisodeImages = null);

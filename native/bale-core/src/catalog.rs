@@ -7,20 +7,21 @@ mod address;
 mod artwork;
 mod badges;
 mod card;
-mod collections;
+pub mod collections;
 mod edits;
 mod hero;
 mod landing;
 mod landing_json;
 mod metadata;
 mod ratings;
-mod rows;
-mod wire;
+pub mod rows;
+pub mod wire;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use landing::Landing;
+use rows::Row;
 
 /// An opened page. Usable from several threads at once: nothing in it changes.
 #[derive(Debug)]
@@ -39,7 +40,8 @@ impl Page {
         let rows = match name {
             "landing.sections" => {
                 let options = argument(name, options)?;
-                rows::from_sections(wire::read(answer).map_err(in_page(name))?, &options)
+                let answer: wire::SectionCollection = wire::read(answer).map_err(in_page(name))?;
+                rows::from_sections(answer.sections.unwrap_or_default(), &options)
             }
             "landing.discover" => {
                 let options = argument(name, options)?;
@@ -47,7 +49,11 @@ impl Page {
             }
             _ => return Err(format!("unknown page {name}")),
         };
-        Ok(Self::Landing(Landing { rows }))
+        Ok(Self::of_rows(rows))
+    }
+
+    pub fn of_rows(rows: Vec<Row>) -> Self {
+        Self::Landing(Landing { rows })
     }
 
     /// Answers the question `name` with JSON.

@@ -3,10 +3,9 @@
 
 use std::collections::HashMap;
 
-use serde::Deserialize;
-
 use super::address::{Address, Resolver};
 use super::wire::CatalogItem;
+use crate::artwork_settings::EpisodeImages;
 use crate::dotnet::is_blank;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,17 +75,6 @@ impl SpoilerArtwork {
             backdrop
         }
     }
-}
-
-/// The profile's "episode images" setting, as far as it is known.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EpisodeImages {
-    #[default]
-    Unknown,
-    Unsupported,
-    Show,
-    HideUnwatched,
 }
 
 /// What a wide card's art depends on besides the item.
