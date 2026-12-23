@@ -27,15 +27,17 @@ public sealed class HomeFeedState
     private bool _restoringFocus;
     private bool _refreshPending;
 
-    // TvHomeScreen.kt keeps the populated server sections separate from their local projection.
-    // Hiding every row must not lose the rows the Settings editor needs to show again.
-    public IReadOnlyList<MediaRow> AvailableRows { get; private set; } = [];
-    public IReadOnlyList<MediaRow> Rows { get; private set; } = [];
+    /// <summary>The rows of the last read or edit, null before the first; replacing them disposes them.</summary>
+    public LandingRows? Rows { get; private set; }
+
+    /// <summary>How many rows there are to show.</summary>
+    public int RowCount => Rows?.Rows.Count ?? 0;
+
     public string? Error { get; private set; }
     public bool IsShown { get; private set; }
     public bool IsBusy => _request is not null;
-    public bool IsLoading => !_hasResult || (_request is { Quiet: false } && AvailableRows.Count == 0);
-    public HomeFeedStatus Status => HomeFeedback.Status(IsLoading, Rows.Count, Error);
+    public bool IsLoading => !_hasResult || (_request is { Quiet: false } && RowCount == 0);
+    public HomeFeedStatus Status => HomeFeedback.Status(IsLoading, RowCount, Error);
 
     /// <summary>The retry a transiently failed quiet read is waiting for; the page starts it with <see cref="StartRetry"/>.</summary>
     public HomeRetry? PendingRetry => _retry;
@@ -113,23 +115,12 @@ public sealed class HomeFeedState
 
     public bool IsCurrent(HomeLoadRequest request) => ReferenceEquals(request, _request);
 
-    public bool Apply(HomeLoadRequest request, IReadOnlyList<MediaRow> rows)
+    /// <summary>Takes the read's rows; false, and they stay the caller's to dispose, when the read was superseded.</summary>
+    public bool Apply(HomeLoadRequest request, LandingRows rows)
     {
         if (!IsCurrent(request)) return false;
         SetRows(rows);
         _request = null;
-        return true;
-    }
-
-    /// <summary>
-    /// Rows read in the background after playback (Bale's HomePrefetch), applied as Home returns: they stand in for the
-    /// return refresh. Not before Home's first result, nor beside a read in flight, which stays the source of truth.
-    /// </summary>
-    public bool ApplyPrefetched(IReadOnlyList<MediaRow> rows)
-    {
-        if (!_hasResult || IsBusy) return false;
-        SetRows(rows);
-        _refreshPending = false;
         return true;
     }
 
@@ -139,7 +130,7 @@ public sealed class HomeFeedState
         _hasResult = true;
         _request = null;
         // TvHomeScreen.kt leaves good prior sections visible, without a blocking error or spinner.
-        Error = AvailableRows.Count > 0 ? null : HomeFeedback.ErrorMessage(error);
+        Error = RowCount > 0 ? null : HomeFeedback.ErrorMessage(error);
         // HomeViewModel.kt refreshFromRealtime (1b4732d90): a quiet read that failed transiently is read again up to
         // three times, 1, 2 and 4 s later, while Home stays shown and no other read replaces it. The initial load and an
         // explicit Refresh or Retry are not retried, as there.
@@ -148,11 +139,15 @@ public sealed class HomeFeedState
         return true;
     }
 
-    /// <summary>HomeViewModel.kt's optimistic card removals also change whether Home is empty.</summary>
-    public void SetRows(IReadOnlyList<MediaRow> rows)
+    /// <summary>
+    /// Takes these rows, whose hold is now the state's. HomeViewModel.kt's optimistic card removals also change whether
+    /// Home is empty.
+    /// </summary>
+    public void SetRows(LandingRows rows)
     {
-        AvailableRows = rows.Where(row => row.Cards.Count > 0).ToList();
-        Rows = AvailableRows;
+        // An unchanged answer is the same object with a hold more.
+        Rows?.Dispose();
+        Rows = rows;
         _hasResult = true;
         Error = null;
     }

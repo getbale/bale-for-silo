@@ -6,13 +6,14 @@ using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Settings;
+using Bale.Core.Tests.Reference;
 using Microsoft.Kiota.Serialization.Json;
 
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// A landing's data built in Rust (native/bale-core/src/catalog.rs) against today's C# from the same JSON text: the
-/// generated client's reader, <see cref="BrowseFeed"/> and <see cref="RustLandingItems"/>.
+/// A landing's data built in Rust (native/bale-core/src/catalog.rs) against the C# it replaced from the same JSON text: the
+/// generated client's reader, <see cref="LandingRowsReference"/> and <see cref="RustLandingItemsReference"/>.
 /// </summary>
 public sealed partial class RustPortCatalogDifferentialTests
 {
@@ -20,27 +21,14 @@ public sealed partial class RustPortCatalogDifferentialTests
 
     /// <summary>One answer with the same inputs for both sides.</summary>
     private sealed record SectionsCase(string Json, string? LibraryId = null, bool ShowTitleArt = true,
-        EpisodeImagePreference EpisodeImages = EpisodeImagePreference.Unknown, IReadOnlyDictionary<string, string>? Logos = null,
-        IReadOnlySet<string>? ShownLibraries = null)
+        EpisodeImagePreference EpisodeImages = EpisodeImagePreference.Unknown, IReadOnlySet<string>? ShownLibraries = null)
     {
         public BaleCorePage Open() => BaleCorePage.OpenSections(Encoding.UTF8.GetBytes(Json), new(Server, LibraryId, ShowTitleArt,
-            PageSectionsOptions.EpisodeImagesName(EpisodeImages), Logos ?? new Dictionary<string, string>(), ShownLibraries));
+            PageSectionsOptions.EpisodeImagesName(EpisodeImages), ShownLibraries));
 
-        /// <summary>What <see cref="BrowseFeed"/>'s ToRowsAsync makes of the answer once its settings and lists have loaded.</summary>
-        public IReadOnlyList<MediaRow> Expected()
-        {
-            var feed = Feed(Logos);
-            var sections = Read(Json, SectionCollection.CreateFromDiscriminatorValue).Sections ?? [];
-            var owners = new CollectionOwners("me", new Dictionary<string, string> { ["other"] = "Sam" });
-            return sections.Select(section =>
-            {
-                if (!CollectionRows.IsCollectionRow(section))
-                    return section.Items is { Count: > 0 } ? feed.ToRow(section, LibraryId, ShowTitleArt, EpisodeImages) : null;
-                var cards = CollectionRows.OpenableCards(section);
-                if (LibraryId is null) cards = CollectionRows.ShownOnHome(cards, ShownLibraries);
-                return cards.Count == 0 ? null : CollectionRows.ToRow(section, cards, feed.Resolve, showCounts: true, owners);
-            }).OfType<MediaRow>().ToList();
-        }
+        /// <summary>What the C# made of the answer once its settings and lists have loaded.</summary>
+        public IReadOnlyList<LandingRow> Expected() => LandingRowsReference.ToRows(Feed(),
+            Read(Json, SectionCollection.CreateFromDiscriminatorValue).Sections ?? [], ShownLibraries, LibraryId, ShowTitleArt, EpisodeImages);
     }
 
     private static T Read<T>(string json, Microsoft.Kiota.Abstractions.Serialization.ParsableFactory<T> factory)
@@ -50,21 +38,10 @@ public sealed partial class RustPortCatalogDifferentialTests
         return new JsonParseNode(document.RootElement).GetObjectValue(factory)!;
     }
 
-    private static BrowseFeed Feed(IReadOnlyDictionary<string, string>? logos = null)
+    private static BrowseFeed Feed()
     {
-        var artwork = logos is null ? null : ArtworkWith(logos);
         var connection = new SiloConnection(new Uri(Server), new ClientIdentity("d", "x", "xbox", "Bale"), transport: new StubHandler());
-        return new BrowseFeed(connection.Api, new Uri(Server)) { CalendarArtworkCache = () => artwork };
-    }
-
-    /// <summary>Calendar's artwork cache with these logos already loaded.</summary>
-    private static CalendarArtwork ArtworkWith(IReadOnlyDictionary<string, string> logos)
-    {
-        var artwork = new CalendarArtwork(lookup => Task.FromResult(new CalendarArtwork.Result(null, Logo: new Uri(logos[lookup.Id]))), TimeProvider.System);
-        var items = logos.Keys.Select(id => new CalendarItem(id, "movie", id, null, null, null, null, null, null, false, [], null)).ToList();
-        artwork.LoadDayAsync(items, 100, Task.FromResult(EpisodeImagePreference.Show), () => true, (_, _) => { }).GetAwaiter().GetResult();
-        Assert.All(logos.Keys, id => Assert.NotNull(artwork.CachedLogo(id)));
-        return artwork;
+        return new BrowseFeed(connection.Api, new Uri(Server));
     }
 
     private static SectionsCase RandomCase(Random rng, CatalogAnswerGenerator answers) => new(answers.Sections(),
@@ -72,7 +49,6 @@ public sealed partial class RustPortCatalogDifferentialTests
         ShowTitleArt: rng.Next(3) != 0,
         EpisodeImages: answers.Pick(EpisodeImagePreference.Unknown, EpisodeImagePreference.Show, EpisodeImagePreference.HideUnwatched,
             EpisodeImagePreference.HideUnwatched),
-        Logos: rng.Next(2) == 0 ? null : new Dictionary<string, string> { ["s1"] = "https://logos.example/s1.png?a=1", ["c1"] = "https://logos.example/c1.png" },
         ShownLibraries: rng.Next(3) == 0 ? null : new HashSet<string> { "1", "7" });
 
     [Theory]
@@ -104,15 +80,16 @@ public sealed partial class RustPortCatalogDifferentialTests
         }
     }
 
-    private static IReadOnlyList<MediaRow> ExpectedDiscover(string json)
+    private static IReadOnlyList<LandingRow> ExpectedDiscover(string json)
     {
         var connection = new SiloConnection(new Uri(Server), new ClientIdentity("d", "x", "xbox", "Bale"), transport: new StubHandler().Enqueue(json));
-        return new BrowseFeed(connection.Api, new Uri(Server)).LoadForYouAsync(ArtworkWidths.Tv1080).GetAwaiter().GetResult();
+        return new LandingLoaderReference(connection.Api, new BrowseFeed(connection.Api, new Uri(Server)), settings: null)
+            .ForYouAsync(ArtworkWidths.Tv1080).GetAwaiter().GetResult();
     }
 
-    internal static void AssertSameRows(IReadOnlyList<MediaRow> expected, BaleCorePage page)
+    internal static void AssertSameRows(IReadOnlyList<LandingRow> expected, BaleCorePage page)
     {
-        Assert.Equal(expected.Select(row => new PageRow(row.Id, row.Title, row.SectionType, row.Featured, row.Shape == CardShape.Landscape,
+        Assert.Equal(expected.Select(landing => landing.Row).Select(row => new PageRow(row.Id, row.Title, row.SectionType, row.Featured, row.Shape == CardShape.Landscape,
             row.Cards.Count, row.OffersExploreAll, row.IsCollectionRow) { LibraryId = row.ExploreSource?.LibraryId, MediaScope = row.ExploreSource?.MediaScope }), page.Rows());
         for (var row = 0; row < expected.Count; row++)
         {
@@ -123,8 +100,9 @@ public sealed partial class RustPortCatalogDifferentialTests
         Assert.Null(page.Card(expected.Count, 0));
     }
 
-    private static void AssertSameCard(MediaCard expected, PageCard? actual)
+    private static void AssertSameCard(LandingCard landing, PageCard? actual)
     {
+        var expected = landing.Card;
         Assert.NotNull(actual);
         Assert.Equal(expected.ContentId, actual.ContentId);
         Assert.Equal(expected.Type, actual.Type);
@@ -134,7 +112,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         Assert.Equal(expected.ImageUrl, actual.ImageUrl);
         Assert.Equal(expected.BackdropUrl, actual.BackdropUrl);
         Assert.Equal(expected.LogoUrl, actual.LogoUrl);
-        Assert.Equal(expected.LandscapeArt is { } art ? new PageArt(art.Kind.ToString().ToLowerInvariant(), art.Url, art.PosterUrl) : null, actual.Art);
+        Assert.Equal(landing.Art is { } art ? new PageArt(art.Kind.ToString().ToLowerInvariant(), art.Url, art.PosterUrl) : null, actual.Art);
         Assert.Equal(expected.Progress, actual.Progress);
         Assert.Equal(expected.PositionSeconds, actual.PositionSeconds);
         Assert.Equal(expected.EpisodesLeft, actual.EpisodesLeft);
@@ -194,17 +172,15 @@ public sealed partial class RustPortCatalogDifferentialTests
     }
 
     [Fact]
-    public void AProgressCardWithoutWideArtUsesItsLogoThenAnAlreadyLoadedOneThenItsPoster()
+    public void AProgressCardWithoutWideArtUsesItsLogoThenItsPoster()
     {
         const string Movie = """{"content_id": "m", "type": "movie", "poster_url": "/poster.jpg" """;
         var plain = new SectionsCase(Section("continue_watching", Movie + "}"));
         Assert.Equal("poster", OnlyCard(plain).Art!.Kind);
-        var loaded = plain with { Logos = new Dictionary<string, string> { ["m"] = "https://logos.example/m.png" } };
-        Assert.Equal(new Uri("https://logos.example/m.png"), OnlyCard(loaded).Art!.Url);
-        Assert.EndsWith("/poster.jpg", OnlyCard(loaded).Art!.PosterUrl!.AbsolutePath);
-        Assert.Equal("poster", OnlyCard(loaded with { ShowTitleArt = false }).Art!.Kind);
-        var own = loaded with { Json = Section("continue_watching", Movie + """, "logo_url": "/own.png"}""") };
+        var own = plain with { Json = Section("continue_watching", Movie + """, "logo_url": "/own.png"}""") };
         Assert.EndsWith("/own.png", OnlyCard(own).Art!.Url.AbsolutePath);
+        Assert.EndsWith("/poster.jpg", OnlyCard(own).Art!.PosterUrl!.AbsolutePath);
+        Assert.Equal("poster", OnlyCard(own with { ShowTitleArt = false }).Art!.Kind);
     }
 
     [Fact]

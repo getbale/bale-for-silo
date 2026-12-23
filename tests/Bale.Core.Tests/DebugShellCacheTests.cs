@@ -13,9 +13,6 @@ public sealed class DebugShellCacheTests
 {
     private const StringComparison Ordinal = StringComparison.Ordinal;
 
-    private static MediaRow Row(string id, params string[] items) => new(id, id, "recently_added", false, CardShape.Poster,
-        items.Select(item => new MediaCard(item, "movie", item, null, null, null, null, null, null, null, null, null, null, [], null, null, null)).ToList());
-
     private static DebugShellHandoff Handoff(object client, string? profile, int selected = 0, bool search = false, bool settings = false) =>
         new(client, profile,
             [new("Home", null, null), new("Movies", new LibraryTab(LibraryTabType.Movies, []), null), new("For You", null, "foryou")],
@@ -88,21 +85,21 @@ public sealed class DebugShellCacheTests
     [Fact]
     public void ASeededHomeHoldsItsReturnReadBehindFocusAsTheCachedHomeDoes()
     {
-        IReadOnlyList<MediaRow> rows = [Row("continue", "m1", "m2"), Row("recent", "m3")];
+        static LandingRows Rows() => HomeFeedStateTests.LandingRowsOf(("continue", 2), ("recent", 1));
         // The cached page: its first read, shown, then hidden by the navigation to Detail.
         var cached = new HomeFeedState();
-        Assert.True(cached.Apply(cached.BeginLoad()!, rows));
+        Assert.True(cached.Apply(cached.BeginLoad()!, Rows()));
         Assert.Null(cached.OnShown());
         cached.OnHidden();
         // A Home seeded with the same rows without a read, then shown and hidden as the dropped page was.
         var seeded = new HomeFeedState();
-        seeded.SetRows(rows);
+        seeded.SetRows(Rows());
         Assert.Null(seeded.OnShown());
         seeded.OnHidden();
         foreach (var state in new[] { cached, seeded })
         {
             Assert.False(state.IsLoading);
-            Assert.Equal(2, state.Rows.Count);
+            Assert.Equal(2, state.RowCount);
             // Loaded with return focus pending: no read yet, and the events socket's signal waits too.
             Assert.Null(state.OnShown(deferUntilFocusRestored: true));
             Assert.Null(state.RequestRefresh());

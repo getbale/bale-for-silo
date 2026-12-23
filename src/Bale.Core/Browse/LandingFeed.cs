@@ -6,7 +6,8 @@ namespace Bale.Core.Browse;
 
 /// <summary>
 /// The rows of Home, a library's Recommended and For You, read and built by Rust (native/bale-core/src/landing_calls.rs).
-/// Row order and contents are the server's. Failures are the generated client's exceptions.
+/// Row order and contents are the server's. Failures are the generated client's exceptions. Whoever asked holds the
+/// result and disposes it, also when it is <c>shown</c> again.
 /// </summary>
 public sealed class LandingFeed
 {
@@ -58,6 +59,8 @@ public sealed class LandingFeed
     private async Task<(LandingAnswer Answer, LandingRows Rows)> ReadAsync(string call, ArtworkWidths widths, LandingRows? shown,
         Action<Utf8JsonWriter>? arguments, CancellationToken cancellationToken)
     {
+        // Other rows may come on screen while this reads.
+        using var held = shown?.Hold();
         var (answer, page) = await _native.CallForPageAsync(call, BaleCoreApiJson.Default.LandingAnswer, cancellationToken, json =>
         {
             json.WriteStartObject("widths");
@@ -69,7 +72,7 @@ public sealed class LandingFeed
             json.WriteString("shown", shown?.Digest);
             arguments?.Invoke(json);
         }).ConfigureAwait(false);
-        if (answer.Unchanged && shown is not null) return (answer, shown);
+        if (answer.Unchanged && shown is not null) return (answer, shown.Hold());
         return (answer, new LandingRows(page ?? throw new BaleCoreException($"{call} made no page."), answer.Incomplete, answer.Digest));
     }
 }

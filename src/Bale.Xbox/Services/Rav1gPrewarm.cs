@@ -73,13 +73,11 @@ internal static class Rav1gPrewarm
     /// Home rests with <paramref name="rows"/> on screen (RustLandingPage; UI thread). Returns at once; on the thread pool,
     /// a Home with an AV1 title asks the fork for every pipeline state, since which title will be played isn't known yet.
     /// </summary>
-    internal static void ForHome(IReadOnlyList<MediaRow> rows)
+    internal static void ForHome(LandingRows rows)
     {
         if (Requested) return;
         // The codec of each title's best file, which the server sends with the card (CardOverlayValues).
-        var codecs = rows.SelectMany(row => row.Cards)
-            .Select(card => card.OverlayValues.TryGetValue("video_codec", out var codec) ? codec.Label : null)
-            .Distinct().ToArray();
+        var codecs = rows.VideoCodecs();
         _ = Task.Run(async () =>
         {
             try

@@ -1,6 +1,7 @@
 using Bale.Core;
 using Bale.Core.Browse;
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Windows.Foundation;
@@ -30,7 +31,8 @@ public sealed partial class RustLandingPage
     private int _menuGeneration;
     private string? _libraryWarning;
 
-    private sealed record MenuTarget(MediaCard Card, MediaRow Row, IReadOnlyList<CardMenuEntry> Entries);
+    /// <summary>The card the menu is for and its place in the rows it was opened over, which the menu holds.</summary>
+    private sealed record MenuTarget(MediaCard Card, LandingRows Rows, int Row, int Column);
 
     private bool MenuIsOpen => _menu.IsOpen || _reader is not null;
 
@@ -66,7 +68,7 @@ public sealed partial class RustLandingPage
             e.Handled = true;
             return true;
         }
-        if (MenuCard() is null) return false;
+        if (!OnMenuCard) return false;
         if (e.OriginalKey is VirtualKey.GamepadMenu or VirtualKey.Application)
         {
             e.Handled = true;
@@ -97,19 +99,19 @@ public sealed partial class RustLandingPage
         return true;
     }
 
-    /// <summary>The focused title card, which has a menu (TvCollectionRow.kt: collection cards have none).</summary>
-    private MediaCard? MenuCard() =>
-        CardAt(_focusRow, _focusColumn) is { IsCollection: false } card && HasFocus ? card : null;
+    /// <summary>A title card has focus, which has a menu (TvCollectionRow.kt: collection cards have none).</summary>
+    private bool OnMenuCard => HasFocus && _focusRow >= 0 && _focusRow < RowCount && Rows!.Rows[_focusRow] is { Collections: false } row
+        && _focusColumn >= 0 && _focusColumn < row.Cards;
 
     private void OpenMenu()
     {
-        if (MenuIsOpen || Session.Client is not { } client || _rust is not { } rust || MenuCard() is not { } card
+        if (MenuIsOpen || Session.Client is not { } client || _rust is not { } rust || !OnMenuCard
+            || Rows is not { } rows || rows.MediaCard(_focusRow, _focusColumn) is not { } card
             || _menuPending.Contains(card.ContentId) || ShellPage.Current is not { } shell) return;
-        var row = _rows[_focusRow];
         var reader = shell.GetLandingReader(this);
-        var entries = CardMenu.ForCard(card, _feed == Feed.Home, row.SectionType, landing: reader is not null);
+        var entries = CardMenu.ForCard(card, _feed == Feed.Home, rows.Rows[_focusRow].SectionType, landing: reader is not null);
         _menuGeneration++;
-        _menuTarget = new MenuTarget(card, row, entries);
+        SetMenuTarget(new MenuTarget(card, rows.Hold(), _focusRow, _focusColumn));
         _shellPanel = shell.GetCardMenuOverlay(this);
         if (_shellPanel is { } panel)
         {
@@ -161,6 +163,8 @@ public sealed partial class RustLandingPage
             if (ShellPage.Current?.GetLandingReader(this) is { } reader) await ReadDetailsAsync(client, card, reader);
             return;
         }
+        // The rows the card was pressed in: an edit starts from its place in them, and a failed one goes back to them.
+        using var pressed = target.Rows.Hold();
         CloseMenu();
         if (action == CardAction.Play)
         {
@@ -176,13 +180,15 @@ public sealed partial class RustLandingPage
                 // HomeViewModel: the card stays on a failed dismissal and goes only once the server took it.
                 await client.Browse.DismissFromHomeAsync(card);
                 if (!ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
-                _home.SetRows(HomeCardDismissal.Remove(_home.AvailableRows, card));
-                if (_rust is { } rust) Apply(rust, _home.Rows, null);
+                if (_home.Rows is { } rows) _home.SetRows(rows.WithoutDismissed(pressed, target.Row, target.Column));
+                if (_rust is { } rust) Apply(rust, null);
             }
             else
             {
                 var flags = CardMenu.Toggle(card.Flags, action);
-                Replace(card, (action == CardAction.Watched ? card.WithPlayed(flags.Played) : card) with { Flags = flags });
+                // Watched and unwatched both clear the resume progress.
+                var edit = new PageFlags(card.ContentId, flags.InWatchlist, flags.IsFavorite, flags.Played, ClearProgress: action == CardAction.Watched);
+                Replace(rows => rows.WithFlags(edit));
                 await CardMenu.ToggleAsync(client.Detail, card.ContentId, card.Flags, action);
             }
         }
@@ -190,7 +196,7 @@ public sealed partial class RustLandingPage
         {
             Log.Error("Rust landing: card action", ex);
             if (!ReferenceEquals(client, Session.Client) || client.ProfileId != profile) return;
-            if (action != CardAction.RemoveFromHome) Replace(card, card);
+            if (action != CardAction.RemoveFromHome) Replace(rows => rows.WithCardsFrom(pressed, card.ContentId));
             _menu.ShowStatus(action == CardAction.RemoveFromHome ? "Couldn't remove that from Home. Try again." : "Couldn't update that. Try again.");
         }
         finally
@@ -199,15 +205,13 @@ public sealed partial class RustLandingPage
         }
     }
 
-    /// <summary>BrowsePage.OnCardChanged: every appearance of the title takes the changed card, and Rust redraws.</summary>
-    private void Replace(MediaCard before, MediaCard after)
+    /// <summary>BrowsePage.OnCardChanged: every appearance of the title takes the change, and Rust redraws.</summary>
+    private void Replace(Func<LandingRows, LandingRows> edit)
     {
-        IReadOnlyList<MediaRow> Swap(IReadOnlyList<MediaRow> rows) => rows.Select(row => row.Cards.Any(card => card.ContentId == before.ContentId)
-            ? row with { Cards = row.Cards.Select(card => card.ContentId == before.ContentId ? after : card).ToList() }
-            : row).ToList();
-        _rows = Swap(_rows);
-        if (_feed == Feed.Home) _home.SetRows(Swap(_home.AvailableRows));
-        if (_rust is { } rust && _rows.Count > 0) ShowRows(rust);
+        if (Rows is not { } rows) return;
+        if (IsHome) _home.SetRows(edit(rows));
+        else SetFeedRows(edit(rows));
+        if (_rust is { } rust && RowCount > 0) ShowRows(rust);
     }
 
     /// <summary>BrowsePage.OnCardPlayRequested: Continue Watching's Play/Resume starts the card's own target.</summary>
@@ -284,9 +288,15 @@ public sealed partial class RustLandingPage
             reader.Dismissed -= OnReaderDismissed;
             reader.Hide();
         }
-        _menuTarget = null;
+        SetMenuTarget(null);
         if (restore && _rust is not null) RestoreFocus();
         return true;
+    }
+
+    private void SetMenuTarget(MenuTarget? target)
+    {
+        _menuTarget?.Rows.Dispose();
+        _menuTarget = target;
     }
 
     private void HideMenu()
@@ -310,7 +320,7 @@ public sealed partial class RustLandingPage
     /// <summary>TvLibraryDetailScreen.kt.RecommendedTab: Down from the last row reaches the warning's Retry.</summary>
     private bool WarningKey(KeyRoutedEventArgs e)
     {
-        if (LibraryRefillWarning.Visibility != Visibility.Visible || _rows.Count == 0 || _focusRow != _rows.Count - 1
+        if (LibraryRefillWarning.Visibility != Visibility.Visible || RowCount == 0 || _focusRow != RowCount - 1
             || e.OriginalKey is not (VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown)) return false;
         e.Handled = true;
         LibraryRefillRetryButton.Focus(FocusState.Keyboard);

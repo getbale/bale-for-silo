@@ -126,34 +126,4 @@ public sealed record HomeCardDismissal(string Surface, string Label)
     public static HomeCardDismissal? For(MediaCard card) => card.ProgressUpdatedAt is not null
         ? new("continue_watching", "Remove from Continue Watching")
         : !string.IsNullOrWhiteSpace(card.SeriesId) ? new("next_up", "Remove from Next Up") : null;
-
-    public static IReadOnlyList<MediaRow> Remove(IReadOnlyList<MediaRow> rows, MediaCard dismissed)
-    {
-        // HomeViewModel only publishes a dismissal while the observed target/anchor is still current.
-        if (For(dismissed) is null || !rows.Where(row => CardMenu.IsProgressRow(row.SectionType)).SelectMany(row => row.Cards).Any(MatchesAnchor))
-        {
-            return rows;
-        }
-
-        var series = dismissed.Type.Trim().ToLowerInvariant() switch
-        {
-            "series" => dismissed.ContentId,
-            "episode" or "episodes" => dismissed.SeriesId,
-            _ => null,
-        };
-        return rows.Select(row =>
-        {
-            if (!CardMenu.IsProgressRow(row.SectionType)) return row;
-            var cards = row.Cards.Where(card => !Matches(card)).ToList();
-            // Android d1c36e7be: only a row that held its whole list lowers its count, so it gains no Explore all
-            // before the re-read, and a row cut at 20 does not turn whole at 19.
-            return row with { Cards = cards, TotalCount = row.ShowsWholeList ? cards.Count : row.TotalCount };
-        }).Where(row => row.Cards.Count > 0).ToList();
-
-        bool MatchesAnchor(MediaCard card) => card.ContentId == dismissed.ContentId && (dismissed.ProgressUpdatedAt is not null
-            ? card.ProgressUpdatedAt == dismissed.ProgressUpdatedAt : card.SeriesId == dismissed.SeriesId);
-
-        bool Matches(MediaCard card) => MatchesAnchor(card)
-            || (!string.IsNullOrWhiteSpace(series) && (card.ContentId == series || card.SeriesId == series));
-    }
 }

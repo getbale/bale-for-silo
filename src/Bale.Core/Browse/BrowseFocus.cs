@@ -1,11 +1,9 @@
-using Bale.Core.Native;
-
 namespace Bale.Core.Browse;
 
+/// <summary>The card focus was on: its row's id and its own identity, with their places as fallbacks.</summary>
 public sealed record BrowseReturnTarget(string SectionId, string ItemId, int SectionIndex, int ItemIndex);
-public readonly record struct BrowseReturnPosition(int SectionIndex, int ItemIndex);
 
-/// <summary>TvSkylineSectionFeed.kt: resolve against rendered rows, by identity before index.</summary>
+/// <summary>The identities focus remembers; Rust finds them again in other rows (<see cref="LandingRows.Focus"/>).</summary>
 public static class BrowseFocus
 {
     // TvMediaRow.kt includes Explore all as a focusable slot after the deduplicated media cards.
@@ -21,29 +19,4 @@ public static class BrowseFocus
             && !string.IsNullOrWhiteSpace(card.SeriesId)
             ? "\0series:" + card.SeriesId
             : card.ContentId;
-
-    /// <summary>Resolution itself lives in Rust (rail/focus.rs <c>resolve_return</c>); <see cref="CardKey"/> stays here.</summary>
-    public static unsafe BrowseReturnPosition? Resolve(IReadOnlyList<MediaRow> rows, BrowseReturnTarget? target)
-    {
-        using var pins = new PinnedIds();
-        var native = pins.Rows(rows);
-        NativeReturnPosition position;
-        byte found;
-        if (target is null)
-        {
-            found = BaleCoreRail.bale_core_rail_browse_resolve(&native, null, &position);
-        }
-        else
-        {
-            var nativeTarget = new NativeReturnTarget
-            {
-                SectionId = pins.Text(target.SectionId),
-                ItemId = pins.Text(target.ItemId),
-                SectionIndex = target.SectionIndex,
-                ItemIndex = target.ItemIndex,
-            };
-            found = BaleCoreRail.bale_core_rail_browse_resolve(&native, &nativeTarget, &position);
-        }
-        return found != 0 ? new(position.SectionIndex, position.ItemIndex) : null;
-    }
 }

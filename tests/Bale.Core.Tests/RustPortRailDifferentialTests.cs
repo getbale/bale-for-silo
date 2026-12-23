@@ -82,24 +82,6 @@ public class RustPortRailDifferentialTests
     }
 
     [Fact]
-    public void BrowseReturnMatches()
-    {
-        var random = new Random(34);
-        for (var run = 0; run < Runs * 5; run++)
-        {
-            var rows = RandomRows(random);
-            BrowseReturnTarget? target = random.Next(5) == 0 ? null : new(
-                PickId(random, ["recent", "cw", "gone", "next_up_1", "\0x", ""]),
-                PickId(random, ["m1", "m2", "m3", "m9", BrowseFocus.ExploreAllKey, "\0series:s1", "\0series:s2", ""]),
-                random.Next(-2, 8), random.Next(-2, 30));
-            var expected = Reference.BrowseFocus.Resolve(rows,
-                target is null ? null : new(target.SectionId, target.ItemId, target.SectionIndex, target.ItemIndex));
-            var actual = BrowseFocus.Resolve(rows, target);
-            Assert.Equal(expected is { } e ? (e.SectionIndex, e.ItemIndex) : null, actual is { } a ? (a.SectionIndex, a.ItemIndex) : ((int, int)?)null);
-        }
-    }
-
-    [Fact]
     public void FocusMemoryMatches()
     {
         var random = new Random(35);

@@ -82,22 +82,6 @@ internal unsafe struct NativeRows
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativeReturnTarget
-{
-    public NativeUtf16 SectionId;
-    public NativeUtf16 ItemId;
-    public int SectionIndex;
-    public int ItemIndex;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeReturnPosition
-{
-    public int SectionIndex;
-    public int ItemIndex;
-}
-
-[StructLayout(LayoutKind.Sequential)]
 internal struct NativeFocusPosition
 {
     public int Index;
@@ -188,7 +172,6 @@ internal static unsafe class BaleCoreRail
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_layout_restore_offset(NativeSlotLayout* layout, double savedOffset, int itemIndex, int itemCount, double scrollableWidth, byte force, double* output);
     [DllImport(Library, ExactSpelling = true)] public static extern NativeWindow bale_core_rail_artwork_window(NativeSlotLayout* layout, int count, double offset, double viewportWidth);
 
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_rail_browse_resolve(NativeRows* rows, NativeReturnTarget* target, NativeReturnPosition* output);
     [DllImport(Library, ExactSpelling = true)] public static extern int bale_core_rail_item_count(NativeRows* rows);
 
     [DllImport(Library, ExactSpelling = true)] public static extern FocusMemoryHandle bale_core_rail_memory_create();

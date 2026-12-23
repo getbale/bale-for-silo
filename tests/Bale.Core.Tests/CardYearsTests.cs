@@ -74,8 +74,8 @@ public class CardYearsTests
             ContentId = "series:years", Type = "series", Title = "Synthetic", Year = 2019, ShowStatus = "ended",
             LastAirDate = new Date(2023, 5, 28),
         };
-        Assert.Equal("2019 – 2023", feed.ToCard(series, CardShape.Poster).Subtitle);
+        Assert.Equal("2019 – 2023", feed.ToCard(series).Subtitle);
         var movie = new CatalogItem { ContentId = "movie:year", Type = "movie", Title = "Film", Year = 1995 };
-        Assert.Equal("1995", feed.ToCard(movie, CardShape.Poster).Subtitle);
+        Assert.Equal("1995", feed.ToCard(movie).Subtitle);
     }
 }

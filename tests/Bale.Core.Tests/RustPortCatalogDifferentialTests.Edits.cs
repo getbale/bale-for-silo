@@ -2,18 +2,21 @@ using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Settings;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
-// The card menu's edits: MediaCard.WithPlayed, HomeCardDismissal.Remove and the rule of RustLandingPage.Menu.cs's Replace.
+// The card menu's edits: LandingCard.WithPlayed, LandingRowsReference.Remove and the rule of the C# page's Replace.
 public sealed partial class RustPortCatalogDifferentialTests
 {
     /// <summary>
     /// Every card of the title takes the change. Unlike Replace, which puts the pressed card itself into every row, each
     /// card keeps the art of its own row.
     /// </summary>
-    private static List<MediaRow> Changed(IReadOnlyList<MediaRow> rows, string id, Func<MediaCard, MediaCard> change) =>
-        rows.Select(row => row with { Cards = row.Cards.Select(card => card.ContentId == id ? change(card) : card).ToList() }).ToList();
+    private static List<LandingRow> Changed(IReadOnlyList<LandingRow> rows, string id, Func<LandingCard, LandingCard> change) =>
+        rows.Select(row => row with { Cards = row.Cards.Select(card => card.Card.ContentId == id ? change(card) : card).ToList() }).ToList();
+
+    private static LandingCard With(LandingCard card, ItemFlags flags) => card with { Card = card.Card with { Flags = flags } };
 
     [Theory]
     [InlineData(1)]
@@ -31,17 +34,20 @@ public sealed partial class RustPortCatalogDifferentialTests
             for (var edits = 0; edits < 3; edits++)
             {
                 int row = rng.Next(before.Count), column = rng.Next(before[row].Cards.Count);
-                var pressed = before[row].Cards[column];
+                var pressed = before[row].Cards[column].Card;
                 var flags = new ItemFlags(rng.Next(2) == 0, rng.Next(2) == 0, rng.Next(2) == 0);
                 var clear = rng.Next(2) == 0;
 
                 using var edited = page.WithFlags(new(pressed.ContentId, flags.InWatchlist, flags.IsFavorite, flags.Played, clear));
-                var expected = Changed(before, pressed.ContentId, card => (clear ? card.WithPlayed(flags.Played) : card) with { Flags = flags });
+                var expected = Changed(before, pressed.ContentId, card => With(clear ? card.WithPlayed(flags.Played) : card, flags));
                 AssertSameRows(expected, edited);
                 AssertSameLanding(expected, edited, null);
 
-                using var dismissed = edited.WithoutDismissed(row, column);
-                AssertSameRows(HomeCardDismissal.Remove(expected, expected[row].Cards[column]), dismissed);
+                using var dismissed = edited.WithoutDismissed(edited, row, column);
+                AssertSameRows(LandingRowsReference.Remove(expected, expected[row].Cards[column].Card), dismissed);
+                // Pressed in one set of rows, dismissed from another.
+                using var later = edited.WithoutDismissed(page, row, column);
+                AssertSameRows(LandingRowsReference.Remove(expected, pressed), later);
             }
             AssertSameRows(before, page);
         }
@@ -64,7 +70,7 @@ public sealed partial class RustPortCatalogDifferentialTests
         using var both = watched.WithFlags(new("b", true, false, false, false));
         using var restored = both.WithCardsFrom(page, "a");
         // Each card of the title is its own row's again, and the other title keeps its change.
-        AssertSameRows(Changed(before, "b", card => card with { Flags = new(true, false, false) }), restored);
+        AssertSameRows(Changed(before, "b", card => With(card, new(true, false, false))), restored);
         // The page restored from may lack the row, or the title.
         using var other = new SectionsCase(Section("genre", """{"content_id": "a", "title": "Other"}""")).Open();
         using var moved = page.WithCardsFrom(other, "a");
@@ -89,9 +95,9 @@ public sealed partial class RustPortCatalogDifferentialTests
         using var page = sections.Open();
         void Leaves(int row, int column, params string[] cards)
         {
-            using var after = page.WithoutDismissed(row, column);
-            var pressed = row < before.Count && column < before[row].Cards.Count ? before[row].Cards[column] : null;
-            AssertSameRows(pressed is null ? before : HomeCardDismissal.Remove(before, pressed), after);
+            using var after = page.WithoutDismissed(page, row, column);
+            var pressed = row < before.Count && column < before[row].Cards.Count ? before[row].Cards[column].Card : null;
+            AssertSameRows(pressed is null ? before : LandingRowsReference.Remove(before, pressed), after);
             Assert.Equal(cards, after.Rows().Select((shown, index) =>
                 shown.Id + ":" + string.Join(",", Enumerable.Range(0, shown.Cards).Select(at => after.Card(index, at)!.ContentId))));
             Assert.False(after.Rows()[0].ExploreAll);

@@ -136,7 +136,7 @@ public sealed partial class DetailFeed
         return (response?.Items ?? [])
             .Where(item => !string.IsNullOrWhiteSpace(item.ContentId) && item.ContentId != contentId && BrowseFeed.IsVisibleTvType(item.Type, showAudiobooks: true))
             .DistinctBy(item => item.ContentId)
-            .Select(item => _browse.ToCard(item, CardShape.Poster)).ToList();
+            .Select(item => _browse.ToCard(item)).ToList();
     }
 
     public Task SetWatchlistAsync(string contentId, bool on, CancellationToken cancellationToken = default) =>

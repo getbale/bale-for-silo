@@ -109,51 +109,6 @@ public class CardMenuTests
     }
 
     [Theory]
-    [InlineData("episode")]
-    [InlineData("episodes")]
-    [InlineData("series")]
-    public void ShowDismissalRemovesItsWholeShowOnlyFromProgressRows(string type)
-    {
-        var dismissed = Card(type == "series" ? "show" : "e1", type, "show") with { ProgressUpdatedAt = Stamp };
-        var otherEpisode = Card("e2", "episode", "show");
-        var unrelated = Card("other");
-        var rows = new[]
-        {
-            new MediaRow("cw", "Continue Watching", "continue_watching", false, CardShape.Landscape, [dismissed, unrelated]),
-            new MediaRow("nu", "Next Up", "next_up", false, CardShape.Landscape, [otherEpisode]),
-            new MediaRow("catalog", "Shows", "recently_added", false, CardShape.Poster, [dismissed, otherEpisode]),
-        };
-        var result = HomeCardDismissal.Remove(rows, dismissed);
-        Assert.Equal(["cw", "catalog"], result.Select(row => row.Id));
-        Assert.Equal([unrelated], result[0].Cards);
-        Assert.Same(rows[2], result[1]);
-    }
-
-    [Fact]
-    public void MovieAndAudiobookDismissalsRespectTheObservedStampNotBookSeries()
-    {
-        var book = Card("book", "audiobook", "book-series") with { ProgressUpdatedAt = Stamp };
-        var resumed = book with { ProgressUpdatedAt = Stamp.AddMinutes(1) };
-        var sibling = Card("other-book", "audiobook", "book-series");
-        var row = new MediaRow("cw", "Continue Watching", "continue_watching", false, CardShape.Landscape, [book, resumed, sibling]);
-        Assert.Equal([resumed, sibling], HomeCardDismissal.Remove([row], book)[0].Cards);
-    }
-
-    [Fact]
-    public void ARefreshedProgressAnchorCannotDropTheShowFromNewerRows()
-    {
-        var dismissed = Card("e", "episode", "show") with { ProgressUpdatedAt = Stamp };
-        var resumed = dismissed with { ProgressUpdatedAt = Stamp.AddMinutes(1) };
-        var rows = new[]
-        {
-            new MediaRow("cw", "Continue Watching", "continue_watching", false, CardShape.Landscape, [resumed]),
-            new MediaRow("nu", "Next Up", "next_up", false, CardShape.Landscape, [Card("e2", "episode", "show")]),
-        };
-        Assert.Same(rows, HomeCardDismissal.Remove(rows, dismissed));
-        Assert.Same(rows, HomeCardDismissal.Remove(rows, Card()));
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void EitherWatchedDirectionClearsCardAndEpisodeResume(bool played)
@@ -265,7 +220,7 @@ public class CardMenuTests
             UserState = new Api.Models.CatalogItemUserState { Played = true, IsFavorite = true, InWatchlist = true },
             PositionSeconds = 80,
             ProgressUpdatedAt = Stamp,
-        }, CardShape.Landscape);
+        });
         Assert.Equal(new(true, true, true), card.Flags);
         Assert.Equal(80, card.PositionSeconds);
         Assert.Equal(Stamp, card.ProgressUpdatedAt);

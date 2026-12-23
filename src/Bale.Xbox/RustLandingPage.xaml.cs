@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
+using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Bale.Xbox.Services;
 using Bale.Xbox.Views;
@@ -37,13 +38,15 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
 
     private readonly HomeFeedState _home = new();
     // Each row's remembered card (BrowseFocus identities), so that every row comes back where it was (FR-*).
-    private readonly Dictionary<string, (string Key, int Slot)> _rowFocus = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Uri> _pictures = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PageRowFocus> _rowFocus = new(StringComparer.Ordinal);
     private Feed _feed;
     private string? _libraryId;
     private string? _libraryScope;
     private string? _libraryTitle;
-    private IReadOnlyList<MediaRow> _rows = Array.Empty<MediaRow>();
+    // A library's or For You's rows; Home's are HomeFeedState's.
+    private LandingRows? _feedRows;
+    // The rows Rust draws and the badges they were drawn with, so that an unchanged answer redraws nothing.
+    private (LandingRows Rows, int Overlays)? _drawn;
     private BrowseReturnTarget? _remembered;
     private bool _hasResult;
     private bool _loading;
@@ -87,6 +90,11 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
 
     internal bool IsHome => _feed == Feed.Home;
 
+    /// <summary>The feed's rows: those of the last read or edit, null before the first.</summary>
+    private LandingRows? Rows => IsHome ? _home.Rows : _feedRows;
+
+    private int RowCount => Rows?.Rows.Count ?? 0;
+
 #if DEBUG_SERVER
     /// <summary>The debug server's home command is done (ShellPage.DebugHomeReady): Home shown and read.</summary>
     internal bool DebugHomeLoaded => IsHome && _rust is not null && !_home.IsLoading;
@@ -118,7 +126,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         (_feed, _libraryId, _libraryScope, _libraryTitle) = e.Parameter is LibraryRecommendedEntry library
             ? (Feed.Library, library.LibraryId, library.MediaScope, library.Title)
             : (parameter == LandingPages.ForYouParameter ? Feed.ForYou : Feed.Home, null, null, null);
-        _rows = Array.Empty<MediaRow>();
+        SetFeedRows(null);
         _remembered = null;
         _rowFocus.Clear();
         _hasResult = false;
@@ -159,7 +167,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             if (!_hasResult) StartHomeLoad(_home.BeginLoad());
             return;
         }
-        if (_hasResult && _rows.Count > 0)
+        if (_hasResult && RowCount > 0)
         {
             // Back from Detail: the rows kept, focus on the card left.
             ShowRows(_rust);
@@ -180,7 +188,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
                 ShowError(rust, _home.Error!);
                 break;
             default:
-                Apply(rust, _home.Rows, null);
+                Apply(rust, null);
                 break;
         }
     }
@@ -205,8 +213,16 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _rust = null;
         _container?.Dispose();
         _container = null;
-        _pictures.Clear();
+        _drawn = null;
         Host.Clear();
+    }
+
+    /// <summary>Takes a library's or For You's rows, whose hold is now the page's.</summary>
+    private void SetFeedRows(LandingRows? rows)
+    {
+        // An unchanged answer is the same object with a hold more.
+        _feedRows?.Dispose();
+        _feedRows = rows;
     }
 
     private async Task LoadAsync(bool quiet)
@@ -220,25 +236,22 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         }
         if (_loading) return;
         _loading = true;
-        if (!quiet && _rows.Count == 0) rust.SetLandingState(RustUi.LandingState.Loading);
+        if (!quiet && RowCount == 0) rust.SetLandingState(RustUi.LandingState.Loading);
         try
         {
-            IReadOnlyList<MediaRow> rows;
-            string? error = null;
-            if (_feed == Feed.Library && _libraryId is { } libraryId)
+            var rows = _feed == Feed.Library && _libraryId is { } libraryId
+                ? await client.Landing.LibraryAsync(libraryId, _libraryScope, LayoutV2.LandingArtwork, _feedRows, token)
+                : await client.Landing.ForYouAsync(LayoutV2.LandingArtwork, _feedRows, token);
+            if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !ReferenceEquals(client, Session.Client))
             {
-                var result = await client.Browse.LoadLibraryRecommendedAsync(libraryId, LayoutV2.LandingArtwork, _libraryScope, token);
-                rows = result.Rows;
-                error = result.Error;
+                rows.Dispose();
+                return;
             }
-            else
-            {
-                rows = await client.Browse.LoadForYouAsync(LayoutV2.LandingArtwork);
-            }
-            if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust) || !ReferenceEquals(client, Session.Client)) return;
-            Apply(rust, rows, error);
+            var error = rows.Incomplete ? LandingRows.IncompleteWarning : null;
+            SetFeedRows(rows);
+            Apply(rust, error);
             // TvLibraryDetailScreen.kt keeps a partly filled feed usable, with a bottom warning and Retry.
-            if (_feed == Feed.Library) ShowLibraryWarning(_rows.Count > 0 ? error : null);
+            if (_feed == Feed.Library) ShowLibraryWarning(RowCount > 0 ? error : null);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -249,7 +262,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             if (token.IsCancellationRequested || !ReferenceEquals(rust, _rust)) return;
             // As BrowsePage did: a page with rows keeps them, a library's under its refill warning.
             var message = FailureText.For(ex, "Couldn't load this page.");
-            if (_rows.Count == 0) ShowError(rust, message);
+            if (RowCount == 0) ShowError(rust, message);
             else if (_feed == Feed.Library) ShowLibraryWarning(message);
         }
         finally
@@ -280,18 +293,18 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         try
         {
 #if DEBUG_SERVER
-            var rows = DebugServer.TakeHomeEmptyOrThrow() ? Array.Empty<MediaRow>() :
-                await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, load.Token);
+            var rows = DebugServer.TakeHomeEmptyOrThrow() ? LandingRows.Empty() :
+                await client.Landing.HomeAsync(LayoutV2.LandingArtwork, _home.Rows, load.Token);
 #else
-            var rows = await client.Browse.LoadHomeAsync(LayoutV2.LandingArtwork, load.Token);
+            var rows = await client.Landing.HomeAsync(LayoutV2.LandingArtwork, _home.Rows, load.Token);
 #endif
-            if (!Owns() || !_home.Apply(request, rows)) return;
-            if (_rust is { } rust) Apply(rust, _home.Rows, null);
-            else
+            if (!Owns() || !_home.Apply(request, rows))
             {
-                _hasResult = true;
-                _rows = _home.Rows.Where(row => row.Cards.Count > 0).ToList();
+                rows.Dispose();
+                return;
             }
+            if (_rust is { } rust) Apply(rust, null);
+            else _hasResult = true;
         }
         catch (OperationCanceledException) when (load.IsCancellationRequested)
         {
@@ -376,16 +389,17 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         _homeWatch = null;
     }
 
-    private void Apply(RustUi rust, IReadOnlyList<MediaRow> rows, string? error)
+    /// <summary>Shows the feed's rows, or that it has none.</summary>
+    private void Apply(RustUi rust, string? error)
     {
         _hasResult = true;
-        _rows = rows.Where(row => row.Cards.Count > 0).ToList();
-        if (_rows.Count > 0)
+        if (RowCount > 0)
         {
             ShowRows(rust);
             return;
         }
         _remembered = null;
+        _drawn = null;
         if (_feed == Feed.Library && error is not null)
         {
             // TvLibraryDetailScreen.kt.RecommendedTab: an incomplete empty scope is an error, not an empty library.
@@ -397,7 +411,7 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
             // TvRecommendationsScreen.kt: only a successful, empty feed chooses the inline Watchlist, after entry.
             _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
             {
-                if (ReferenceEquals(rust, _rust) && _rows.Count == 0) ShellPage.Current?.ShowForYouWatchlistFallback(this);
+                if (ReferenceEquals(rust, _rust) && RowCount == 0) ShellPage.Current?.ShowForYouWatchlistFallback(this);
             });
         }
         // BrowsePage.ShowEmpty's texts.
@@ -414,35 +428,27 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     private void ShowError(RustUi rust, string message)
     {
         _remembered = null;
+        _drawn = null;
         rust.SetLandingState(RustUi.LandingState.Error, message, null, HomeFeedback.RetryLabel);
         Host.Clear();
     }
 
-    /// <summary>The rows to Rust, each on its remembered card and focus on the remembered one (else the first).</summary>
+    /// <summary>
+    /// The rows to Rust, each on its remembered card and focus on the remembered one (else the first); nothing when it
+    /// draws them already.
+    /// </summary>
     private void ShowRows(RustUi rust)
     {
-        var prefs = MenuCardOverlays.Current;
-        var raster = XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p;
-        CardOverlayMetrics? metrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Poster.Width, false,
-            LayoutV2.Tokens.Poster.Width, raster);
-        // Wide cards measure their own badges (CardOverlayMetrics), as Continue Watching shows them.
-        CardOverlayMetrics? wideMetrics = prefs is null ? null : CardOverlayMetrics.Measure(prefs.Preset, prefs.Style, LayoutV2.Tokens.Wide.Width, true,
-            LayoutV2.Tokens.Poster.Width, raster);
-        var rows = _rows.Select(row => RustLandingItems.Row(row, card => card.IsCollection ? Array.Empty<RustGridBadge>()
-            : Badges(card, prefs, row.Shape == CardShape.Poster ? metrics : wideMetrics))).ToList();
-        _pictures.Clear();
-        var focus = RustLandingItems.Focus(_rows, _remembered);
+        if (Rows is not { } rows) return;
+        var badges = MenuCardOverlays.Version;
+        if (_drawn is { } drawn && ReferenceEquals(drawn.Rows, rows) && drawn.Overlays == badges) return;
         // SetRows settles the hero and posts picture requests immediately. Restore the rails as data,
         // without driving focus through the first card and every remembered row on the way.
-        for (var i = 0; i < _rows.Count; i++)
-        {
-            if (_rowFocus.TryGetValue(_rows[i].Id, out var saved))
-                rows[i] = rows[i] with { Column = ColumnOf(_rows[i], saved.Key), Slot = saved.Slot };
-        }
-        rust.SetRows(RustLandingItems.Json(rows, metrics, prefs?.Preset ?? CardOverlayPreset.Classic, wideMetrics,
-            url => RustUi.PictureKey(_pictures, url)),
-            focus?.Row ?? 0, focus?.Column ?? rows[0].Column);
+        var (row, column) = rows.Focus(_remembered) ?? (-1, -1);
+        using (var landing = rows.Landing(LayoutV2.Tokens, MenuCardOverlays.Current, XamlRoot?.RasterizationScale ?? RailSlotLayout.PixelScaleAt1080p, _rowFocus))
+            rust.SetRows(landing.Span, row, column);
         rust.SetLandingState(RustUi.LandingState.Content);
+        _drawn = (rows, badges);
         Host.SetItems(Array.Empty<string>(), append: false);
         if (IsHome && !Rav1gPrewarm.Requested)
         {
@@ -456,32 +462,8 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     {
         if (Environment.TickCount64 - Math.Max(_rowsShownAt, UiCollection.LastInput) < HomeRestMs) return;
         _rest.Stop();
-        Rav1gPrewarm.ForHome(_rows);
+        if (Rows is { } rows) Rav1gPrewarm.ForHome(rows);
     }
-
-    private static int ColumnOf(MediaRow row, string? key)
-    {
-        if (key is null) return 0;
-        if (key == BrowseFocus.ExploreAllKey) return row.OffersExploreAll ? row.Cards.Count : 0;
-        for (var i = 0; i < row.Cards.Count; i++)
-            if (BrowseFocus.CardKey(row, row.Cards[i]) == key) return i;
-        return 0;
-    }
-
-    private static IReadOnlyList<RustGridBadge> Badges(MediaCard card, CardOverlayPreferences? prefs, CardOverlayMetrics? metrics)
-    {
-        if (prefs is null || metrics is not { } m) return Array.Empty<RustGridBadge>();
-        var uppercase = m.Uppercase;
-        return prefs.Resolve(card.OverlayValues).Select(badge =>
-        {
-            var (fill, ink, edge) = CardOverlayColors.ColorsFor(prefs, badge);
-            return new RustGridBadge(badge.Position, RustGridItems.BadgeText(badge, prefs.Preset, uppercase),
-                RustGridItems.Argb(fill), RustGridItems.Argb(ink), RustGridItems.Argb(edge));
-        }).ToList();
-    }
-
-    private MediaCard? CardAt(int row, int column) =>
-        row >= 0 && row < _rows.Count && column >= 0 && column < _rows[row].Cards.Count ? _rows[row].Cards[column] : null;
 
     private void OnLandingEvent(RustUi.LandingEventKind kind, int first, int second, string text)
     {
@@ -492,24 +474,20 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
                 Open(first, second, text);
                 break;
             case RustUi.LandingEventKind.WantPictures:
-                using (var keys = JsonDocument.Parse(text))
-                foreach (var key in keys.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty))
-                {
-                    if (_pictures.TryGetValue(key, out var uri)) _ = DeliverPictureAsync(rust, key, uri, life.Token);
-                    else rust.LandingPicture(key, null);
-                }
+                DeliverPictures(rust, text, life.Token);
                 break;
             case RustUi.LandingEventKind.Focus:
                 (_focusRow, _focusColumn) = first >= 0 ? (first, second) : (-1, -1);
-                if (first >= 0 && RustLandingItems.Target(_rows, first, second) is { } target)
+                if (first >= 0 && Rows?.Target(first, second) is { } target)
                 {
                     _remembered = target;
-                    _rowFocus[target.SectionId] = (target.ItemId, rust.ReturnSlot);
+                    _rowFocus[target.SectionId] = new(target.ItemId, rust.ReturnSlot);
                 }
                 Host.FocusChanged(first < 0 ? -1 : 0, text);
                 break;
             case RustUi.LandingEventKind.Hero:
-                if (CardAt(first, second) is { ContentId: var id } card && id == text) _ = EnrichAsync(rust, first, second, card, life.Token);
+                if (Rows is { } shown && shown.MediaCard(first, second) is { } card && card.ContentId == text)
+                    _ = EnrichAsync(rust, card, shown.TitlesAround(first, second), life.Token);
                 break;
             case RustUi.LandingEventKind.Button:
                 _ = LoadAsync(quiet: false);
@@ -520,14 +498,15 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     /// <summary>BrowsePage.OpenCard: Explore all to its grid, a collection to its Collection grid, a title to Detail.</summary>
     private void Open(int row, int column, string id)
     {
-        if (Session.Client is not { } client || row < 0 || row >= _rows.Count || ShellPage.Current is not { } shell) return;
-        var section = _rows[row];
-        if (column == section.Cards.Count && section.OffersExploreAll && section.ExploreSource is { } explore)
+        if (Session.Client is not { } client || Rows is not { } rows || row < 0 || row >= rows.Rows.Count || ShellPage.Current is not { } shell) return;
+        var section = rows.Rows[row];
+        if (column == section.Cards && section.ExploreAll)
         {
+            var explore = new SectionBrowseSource(section.Id, section.Title, section.LibraryId, section.MediaScope);
             shell.Frame.Navigate(GridPages.For(explore), new CatalogGridEntry(explore, client));
             return;
         }
-        if (CardAt(row, column) is not { } card || card.ContentId != id) return;
+        if (rows.Card(row, column) is not { } card || card.ContentId != id) return;
         if (card.Collection is { } collection)
         {
             var source = _libraryId is { } libraryId
@@ -543,18 +522,11 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
     /// BrowsePage.ShowDetailLineAsync and PrefetchAround: the title's ratings and credit (an episode's from its series)
     /// once its detail has loaded, and the neighbours' details warmed for the next rests and the page a press opens.
     /// </summary>
-    private async Task EnrichAsync(RustUi rust, int row, int column, MediaCard card, CancellationToken token)
+    private async Task EnrichAsync(RustUi rust, MediaCard card, string[] around, CancellationToken token)
     {
         if (Session.Client is not { } client) return;
         var version = ++_heroVersion;
-        var cards = _rows[row].Cards;
-        for (var i = Math.Max(0, column - 2); i <= Math.Min(cards.Count - 1, column + 2); i++)
-        {
-            var neighbour = cards[i];
-            // A collection card's id names no title (TvSkylineSectionFeed.kt fetchDetail).
-            if (!neighbour.IsCollection) client.Detail.Preload(neighbour.ContentId);
-            if (neighbour.Type == "episode" && neighbour.SeriesId is { } series) client.Detail.Preload(series);
-        }
+        foreach (var title in around) client.Detail.Preload(title);
         if (card.IsCollection) return;
         try
         {
@@ -571,6 +543,20 @@ public sealed partial class RustLandingPage : Page, IBackHandler, IRestoresFocus
         catch (Exception)
         {
             // Keep what the card showed when its detail is unavailable, as BrowsePage did.
+        }
+    }
+
+    /// <summary>Fetches the pictures Rust asks for by their keys (a JSON array); one it doesn't have is answered at once.</summary>
+    private void DeliverPictures(RustUi rust, string wanted, CancellationToken cancellation)
+    {
+        string[] keys;
+        using (var parsed = JsonDocument.Parse(wanted))
+            keys = parsed.RootElement.EnumerateArray().Select(element => element.GetString() ?? string.Empty).ToArray();
+        var addresses = Rows?.Pictures(keys) ?? new Uri?[keys.Length];
+        for (var i = 0; i < keys.Length; i++)
+        {
+            if (addresses[i] is { } address) _ = DeliverPictureAsync(rust, keys[i], address, cancellation);
+            else rust.LandingPicture(keys[i], null);
         }
     }
 

@@ -18,40 +18,20 @@ public sealed record RustLandingHero(string Title, string? Logo, string? Backdro
     public string Alert { get; init; } = string.Empty;
 }
 
-/// <summary>One card of a Rust landing row: a title card, or the row's Explore all end card.</summary>
-public sealed record RustLandingCard(RustGridItem Item, bool Explore, RustLandingHero Hero)
-{
-    /// <summary>A wide card's logo or whole poster, when it has no covering picture.</summary>
-    public CalendarArtwork.CardArt? Art { get; init; }
-}
+/// <summary>One card of a landing row that C# fills (Requests).</summary>
+public sealed record RustLandingCard(RustGridItem Item, RustLandingHero Hero);
 
-public sealed record RustLandingRow(string Title, bool Wide, IReadOnlyList<RustLandingCard> Cards, int Column = 0, int Slot = 0);
+public sealed record RustLandingRow(string Title, IReadOnlyList<RustLandingCard> Cards, int Column = 0, int Slot = 0);
 
 /// <summary>
-/// The rows of bale_ui.dll's landing page (native/bale-ui-ffi, `bale_ui_landing_set_rows`; debug switch rust-landing):
-/// what BrowsePage's rails and CompactHeroLayer.ShowLanding show of the same <see cref="MediaRow"/>s. Picture keys are
-/// the artwork URLs themselves, so the host maps each key straight back to what it downloads.
+/// What C# still gives bale_ui.dll's landing page (native/bale-ui-ffi): the hero as CompactHeroLayer.ShowLanding shows it,
+/// and the poster rows of Requests (`bale_ui_landing_set_rows`). Home, For You and Recommended get their rows from Rust
+/// (<see cref="LandingRows"/>). Picture keys are the artwork URLs themselves, so the host maps each key straight back to
+/// what it downloads.
 /// </summary>
 public static class RustLandingItems
 {
-    /// <summary>A row as BrowsePage's rail draws it: its cards, then Explore all when the row offers it.</summary>
-    public static RustLandingRow Row(MediaRow row, Func<MediaCard, IReadOnlyList<RustGridBadge>> badges)
-    {
-        var wide = row.Shape == CardShape.Landscape;
-        var cards = row.Cards.Select(card => new RustLandingCard(Item(card, badges(card)), false, Hero(card))
-        {
-            Art = wide && card.ImageUrl is null ? card.LandscapeArt : null,
-        }).ToList();
-        if (row.OffersExploreAll && cards.Count > 0)
-        {
-            // The end card names no title; the hero keeps the row's last card.
-            cards.Add(new RustLandingCard(new RustGridItem(BrowseFocus.ExploreAllKey, "Explore all", "Explore all", null, null,
-                false, null, Array.Empty<RustGridBadge>()), true, cards[^1].Hero));
-        }
-        return new(row.Title, wide, cards);
-    }
-
-    /// <summary>A card's face: the grid's, with the row shape's art as its picture key.</summary>
+    /// <summary>A card's face: the grid's, with the card's own art as its picture key.</summary>
     public static RustGridItem Item(MediaCard card, IReadOnlyList<RustGridBadge> badges) =>
         RustGridItems.From(card, badges) with { Picture = card.ImageUrl?.ToString() };
 
@@ -108,31 +88,10 @@ public static class RustLandingItems
         (uint)Math.Round(Math.Clamp(opacity, 0, 1) * ((color >> 24) & 0xFF)) << 24 | (color & 0x00FF_FFFF);
 
     /// <summary>
-    /// Where focus goes in <paramref name="rows"/>: the remembered card by its row and identity, else the nearest
-    /// (BrowseFocus.Resolve), as (row, column) of the Rust rows; null for the first card.
-    /// </summary>
-    public static (int Row, int Column)? Focus(IReadOnlyList<MediaRow> rows, BrowseReturnTarget? remembered)
-    {
-        if (remembered is null || rows.Count == 0) return null;
-        return BrowseFocus.Resolve(rows, remembered) is { } position ? (position.SectionIndex, position.ItemIndex) : null;
-    }
-
-    /// <summary>The identity BrowseFocus keeps for card <paramref name="column"/> of <paramref name="row"/>.</summary>
-    public static BrowseReturnTarget? Target(IReadOnlyList<MediaRow> rows, int row, int column)
-    {
-        if (row < 0 || row >= rows.Count || column < 0) return null;
-        var section = rows[row];
-        var key = column < section.Cards.Count ? BrowseFocus.CardKey(section, section.Cards[column])
-            : section.OffersExploreAll && column == section.Cards.Count ? BrowseFocus.ExploreAllKey : null;
-        return key is null ? null : new BrowseReturnTarget(section.Id, key, row, column);
-    }
-
-    /// <summary>
-    /// `{"badge_style": ..., "rows": [...]}`, as `bale_ui_landing_set_rows` reads it; a wide row carries its own
-    /// `badge_style` when <paramref name="wideMetrics"/> is given (CardOverlayLayer measures wide cards apart).
+    /// `{"badge_style": ..., "rows": [...]}`, as `bale_ui_landing_set_rows` reads it: rows of posters.
     /// </summary>
     public static string Json(IEnumerable<RustLandingRow> rows, CardOverlayMetrics? metrics, CardOverlayPreset preset,
-        CardOverlayMetrics? wideMetrics = null, Func<string, string>? pictureKey = null)
+        Func<string, string>? pictureKey = null)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
@@ -146,15 +105,12 @@ public static class RustLandingItems
                 json.WriteString("title", row.Title);
                 json.WriteNumber("column", row.Column);
                 json.WriteNumber("slot", row.Slot);
-                json.WriteString("shape", row.Wide ? "wide" : "poster");
-                if (row.Wide && wideMetrics is not null) RustGridItems.WriteStyle(json, wideMetrics, preset);
+                json.WriteString("shape", "poster");
                 json.WriteStartArray("cards");
                 foreach (var card in row.Cards)
                 {
                     json.WriteStartObject();
                     RustGridItems.WriteItem(json, card.Item, pictureKey);
-                    WriteArt(json, card.Art, pictureKey);
-                    if (card.Explore) json.WriteBoolean("explore", true);
                     json.WritePropertyName("hero");
                     WriteHero(json, card.Hero, pictureKey);
                     json.WriteEndObject();
@@ -166,26 +122,6 @@ public static class RustLandingItems
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
-    }
-
-    /// <summary>`"art": {"kind": "title", "logo", "background"} | {"kind": "poster", "key"}`; nothing for other art.</summary>
-    private static void WriteArt(Utf8JsonWriter json, CalendarArtwork.CardArt? cardArt, Func<string, string>? pictureKey)
-    {
-        if (cardArt is not { Kind: CalendarArtwork.ArtKind.Logo or CalendarArtwork.ArtKind.Poster } art) return;
-        string Key(Uri url) => pictureKey?.Invoke(url.ToString()) ?? url.ToString();
-        json.WriteStartObject("art");
-        if (art.Kind == CalendarArtwork.ArtKind.Logo)
-        {
-            json.WriteString("kind", "title");
-            json.WriteString("logo", Key(art.Url));
-            if (art.PosterUrl is { } poster) json.WriteString("background", Key(poster));
-        }
-        else
-        {
-            json.WriteString("kind", "poster");
-            json.WriteString("key", Key(art.Url));
-        }
-        json.WriteEndObject();
     }
 
     /// <summary>`{"id", "metadata", "ratings", "details"}`, as `bale_ui_landing_set_hero` reads it.</summary>

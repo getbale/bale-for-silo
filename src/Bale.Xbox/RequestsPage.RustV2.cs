@@ -165,7 +165,7 @@ public sealed partial class RequestsPage
             rust.SetLandingState(RustUi.LandingState.Loading);
         else if (_rows.Count > 0)
         {
-            var rows = _rows.Select(row => new RustLandingRow(row.Title, false,
+            var rows = _rows.Select(row => new RustLandingRow(row.Title,
                 row.Cards.Select(card => RustRequestDetailItems.LandingCard(card.Item, _rustHeroes.GetValueOrDefault(card.Item.Key))).ToArray(),
                 RememberedColumn(row), _rustSlots.GetValueOrDefault(row.Key)));
             var json = RustLandingItems.Json(rows, null, CardOverlayPreset.Classic,

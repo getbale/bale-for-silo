@@ -275,14 +275,14 @@ public sealed class Rav1gReleaseTests
         var landing = Release("xbox-src/RustLandingPage.xaml.cs");
         Assert.Contains("private const long HomeRestMs = 2000;", landing);
         Assert.Contains("if (IsHome && !Rav1gPrewarm.Requested)\n        {\n            _rowsShownAt = Environment.TickCount64;\n            _rest.Start();", landing);
-        Assert.Contains("if (Environment.TickCount64 - Math.Max(_rowsShownAt, UiCollection.LastInput) < HomeRestMs) return;\n        _rest.Stop();\n        Rav1gPrewarm.ForHome(_rows);", landing);
+        Assert.Contains("if (Environment.TickCount64 - Math.Max(_rowsShownAt, UiCollection.LastInput) < HomeRestMs) return;\n        _rest.Stop();\n        if (Rows is { } rows) Rav1gPrewarm.ForHome(rows);", landing);
         // A Home that is left does not ask any more.
         var close = landing[landing.IndexOf("private void Close()", StringComparison.Ordinal)..];
         Assert.Contains("_rest.Stop();", close[..close.IndexOf("\n    }\n", StringComparison.Ordinal)]);
         // The app's key hook notes every press, the top bar's too.
         Assert.Contains("UiCollection.NoteInput();", Release("App.cs.txt"));
         var prewarm = Release("Rav1gPrewarm.cs.txt");
-        var forHome = prewarm[prewarm.IndexOf("internal static void ForHome(IReadOnlyList<MediaRow> rows)", StringComparison.Ordinal)..];
+        var forHome = prewarm[prewarm.IndexOf("internal static void ForHome(LandingRows rows)", StringComparison.Ordinal)..];
         forHome = forHome[..forHome.IndexOf("\n    }\n", StringComparison.Ordinal)];
         // As the Detail page's: the decision and everything after it on the pool, once, never beside a playback.
         var steps = new[]

@@ -41,7 +41,7 @@ public sealed partial class BrowseFeed
 
             var cards = (response?.Items ?? []).Where(item => IsVisibleTvType(item.Type, false)
                     && !string.IsNullOrWhiteSpace(item.ContentId) && contentIds.Add(item.ContentId))
-                .Select(item => ToCard(HistoryItem(item), CardShape.Poster)).ToList();
+                .Select(item => ToCard(HistoryItem(item))).ToList();
             if (cards.Count == 0 && next is not null)
             {
                 // History pages may be genuinely empty or contain only already-seen/hidden cards.

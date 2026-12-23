@@ -59,7 +59,7 @@ public static class RustRequestDetailItems
     }
 
     public static RustLandingCard LandingCard(RequestTitle item, RustLandingHero? hero = null) =>
-        new(Card(item), false, hero ?? LandingHero(item));
+        new(Card(item), hero ?? LandingHero(item));
 
     /// <summary>The action row's JSON kinds, from <see cref="RequestDetailState.Actions"/>.</summary>
     public static IReadOnlyList<RustDetailAction> Actions(RequestDetailState state) => state.Actions

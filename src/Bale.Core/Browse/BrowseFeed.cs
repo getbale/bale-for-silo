@@ -3,14 +3,13 @@ using Bale.Core.Api;
 using Bale.Core.Api.Api.V2.Catalog;
 using Bale.Core.Api.Api.V2.Catalog.People;
 using Bale.Core.Api.Models;
-using Bale.Core.Settings;
 using Microsoft.Kiota.Abstractions;
 
 namespace Bale.Core.Browse;
 
 /// <summary>
-/// Rows for Home and library landings, and search results. Row order and contents are the
-/// server's (and the profile's customizations); Bale never invents its own rows.
+/// Titles from the catalog: search results, a section's full grid and a person's works. The rows of Home, For You and a
+/// library's Recommended are read in Rust (<see cref="LandingFeed"/>).
 /// </summary>
 public sealed partial class BrowseFeed
 {
@@ -19,10 +18,6 @@ public sealed partial class BrowseFeed
 
     private readonly SiloApiClient _api;
     private readonly Uri _server;
-    private HomeCapabilities? _capabilities;
-
-    internal PlaybackSettingsFeed? Settings { get; init; }
-    internal Func<CalendarArtwork?> CalendarArtworkCache { get; init; } = () => null;
 
     public BrowseFeed(SiloApiClient api, Uri server)
     {
@@ -32,47 +27,6 @@ public sealed partial class BrowseFeed
 
     /// <summary>The viewer's profile: its own personal collections get no "by Name" line.</summary>
     public Func<string?> ActiveProfileId { get; init; } = () => null;
-
-    /// <summary>Home's rows.</summary>
-    public async Task<IReadOnlyList<MediaRow>> LoadHomeAsync(ArtworkWidths widths, CancellationToken cancellationToken = default)
-    {
-        var itemLimit = await SectionItemLimitAsync(cancellationToken).ConfigureAwait(false);
-        var response = await _api.Api.V2.Home.Sections.GetAsync(config =>
-        {
-            config.QueryParameters.PosterWidth = widths.Poster;
-            config.QueryParameters.BackdropWidth = widths.Backdrop;
-            config.QueryParameters.LogoWidth = widths.Logo;
-            config.QueryParameters.StillWidth = widths.Still;
-            config.QueryParameters.ItemLimit = itemLimit;
-        }, cancellationToken).ConfigureAwait(false);
-
-        var sections = response?.Sections ?? [];
-        var context = await CollectionContextAsync(sections, home: true, cancellationToken).ConfigureAwait(false);
-        return await ToRowsAsync(sections, context, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>What rows of collections need beyond their cards: the libraries Home may show, and makers' names.</summary>
-    private sealed record CollectionContext(IReadOnlySet<string>? ShownLibraryIds, CollectionOwners Owners);
-
-    private async Task<CollectionContext?> CollectionContextAsync(IReadOnlyList<Section> sections, bool home, CancellationToken cancellationToken)
-    {
-        var rows = sections.Where(CollectionRows.IsCollectionRow).ToList();
-        if (rows.Count == 0) return null;
-        var activeProfile = ActiveProfileId();
-        // TvMainShell.kt: Home shows a server collection only once the libraries TV shows are known.
-        var libraries = home && rows.SelectMany(CollectionRows.OpenableCards).Any(card => card.Source == SectionCollectionCard_source.Library)
-            ? ShownLibraryIdsAsync(cancellationToken) : Task.FromResult<IReadOnlySet<string>?>(null);
-        // rememberTvCollectionOwners reads the account's cached profile list; Bale keeps none, so it reads the
-        // list only when a row holds another profile's collection.
-        var owners = CollectionRows.NeedsOwners(rows, activeProfile)
-            ? OwnersAsync(activeProfile, cancellationToken) : Task.FromResult(new CollectionOwners(activeProfile, new Dictionary<string, string>()));
-        await Task.WhenAll(libraries, owners).ConfigureAwait(false);
-        return new CollectionContext(await libraries.ConfigureAwait(false), await owners.ConfigureAwait(false));
-    }
-
-    /// <summary>The ids of <see cref="ShownLibrariesAsync"/>.</summary>
-    private async Task<IReadOnlySet<string>?> ShownLibraryIdsAsync(CancellationToken cancellationToken) =>
-        (await ShownLibrariesAsync(cancellationToken).ConfigureAwait(false))?.Keys.ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The libraries TV shows the profile, by id with their type (TvMediaTypeFilters.kt UserLibrary.visibleOnTv: never an
@@ -164,66 +118,6 @@ public sealed partial class BrowseFeed
         }, cancellationToken: cancellationToken);
     }
 
-    /// <summary>A library's Browse landing: its server-defined rows.</summary>
-    public async Task<IReadOnlyList<MediaRow>> LoadLibraryAsync(string libraryId, ArtworkWidths widths, CancellationToken cancellationToken = default)
-    {
-        var sections = await LibrarySectionsAsync(libraryId, widths, cancellationToken).ConfigureAwait(false) ?? [];
-        var context = await CollectionContextAsync(sections, home: false, cancellationToken).ConfigureAwait(false);
-        return await ToRowsAsync(sections, context, cancellationToken, libraryId).ConfigureAwait(false);
-    }
-
-    private async Task<List<Section>?> LibrarySectionsAsync(string libraryId, ArtworkWidths widths, CancellationToken cancellationToken)
-    {
-        var itemLimit = await SectionItemLimitAsync(cancellationToken).ConfigureAwait(false);
-        var response = await _api.Api.V2.Library[libraryId].Sections.GetAsync(config =>
-        {
-            config.QueryParameters.PosterWidth = widths.Poster;
-            config.QueryParameters.BackdropWidth = widths.Backdrop;
-            config.QueryParameters.LogoWidth = widths.Logo;
-            config.QueryParameters.StillWidth = widths.Still;
-            config.QueryParameters.ItemLimit = itemLimit;
-        }, cancellationToken).ConfigureAwait(false);
-
-        return response?.Sections;
-    }
-
-    private async Task<int?> SectionItemLimitAsync(CancellationToken cancellationToken)
-    {
-        // SectionApi.kt / SectionRowLimits.kt: Home and library rows share the advertised cap.
-        // Older servers reject an unknown item_limit parameter, so null must omit it entirely.
-        _capabilities ??= await _api.Api.V2.Home.Capabilities.GetAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var maximum = _capabilities?.SectionItemLimitMax;
-        return maximum is > 0 ? (int)Math.Min(CardsPerRow, maximum.Value) : null;
-    }
-
-    /// <summary>For You: the server's recommendation rows (TvRecommendationsScreen, /recommendations/discover).</summary>
-    public async Task<IReadOnlyList<MediaRow>> LoadForYouAsync(ArtworkWidths widths, CancellationToken cancellationToken = default)
-    {
-        var response = await _api.Api.V2.Recommendations.Discover.GetAsync(config =>
-        {
-            config.QueryParameters.PosterWidth = widths.Poster;
-            config.QueryParameters.BackdropWidth = widths.Backdrop;
-            config.QueryParameters.LogoWidth = widths.Logo;
-            config.QueryParameters.StillWidth = widths.Still;
-        }, cancellationToken).ConfigureAwait(false);
-
-        return (response?.Items ?? [])
-            .Where(row => row.Items is { Count: > 0 })
-            .Select(row => new MediaRow(
-                row.Key ?? string.Empty,
-                row.Title ?? string.Empty,
-                row.Kind ?? string.Empty,
-                false,
-                CardShape.Poster,
-                // TvSkylineSectionFeed caps only section rows that can open their full grid.
-                row.Items!.Where(item => IsVisibleTvType(item.Type, showAudiobooks: true))
-                    .Select(item => ToCard(item, CardShape.Poster)).ToList()))
-            // TvRecommendationsScreen.kt / TvMediaTypeFilters.kt: the Watchlist fallback is based
-            // on VISIBLE sections, not raw server rows. Reading-only sections do not block it.
-            .Where(row => row.Cards.Count > 0)
-            .ToList();
-    }
-
     /// <summary>First-page convenience for the CLI; the TV uses <see cref="SearchPageAsync"/>.</summary>
     public async Task<IReadOnlyList<MediaCard>> SearchAsync(string query, ArtworkWidths widths, string? type = null, int limit = 40, CancellationToken cancellationToken = default) =>
         (await SearchPageAsync(query, widths, type, showAudiobooks: true, limit: limit, cancellationToken: cancellationToken).ConfigureAwait(false)).Cards;
@@ -303,7 +197,7 @@ public sealed partial class BrowseFeed
             }
 
             var cards = items.Where(item => IsVisibleTvType(item.Type, showAudiobooks) && (section?.MatchesMediaScope(item.Type) ?? true))
-                .Select(item => ToCard(item, CardShape.Poster) is var card && item.Type == "episode" && !string.IsNullOrWhiteSpace(item.Title)
+                .Select(item => ToCard(item) is var card && item.Type == "episode" && !string.IsNullOrWhiteSpace(item.Title)
                     ? card with { Title = item.Title!, Subtitle = item.Year is > 0 ? item.Year.Value.ToString(CultureInfo.InvariantCulture) : null }
                     : card)
                 .ToList();
@@ -423,128 +317,22 @@ public sealed partial class BrowseFeed
         return LibraryTabs.From(response?.Items ?? []);
     }
 
-    private async Task<IReadOnlyList<MediaRow>> ToRowsAsync(IReadOnlyList<Section> sections, CollectionContext? context,
-        CancellationToken cancellationToken, string? libraryId = null)
-    {
-        bool showTitleArt = true;
-        var episodeImages = EpisodeImagePreference.Unknown;
-        if (Settings is { } settings)
-        {
-            var progress = sections.Where(section => !CollectionRows.IsCollectionRow(section)
-                && section.Items is { Count: > 0 } items && IsProgressRow(section, items.Take(CardsPerRow).ToList())).ToList();
-            if (progress.Count > 0)
-            {
-                var titleArt = settings.RefreshTitleArtAsync();
-                var spoilers = progress.Any(section => section.Items!.Take(CardsPerRow).Any(item => item.Type == "episode"))
-                    ? settings.RefreshEpisodeImagesAsync() : Task.FromResult(episodeImages);
-                await Task.WhenAll(titleArt, spoilers).WaitAsync(cancellationToken).ConfigureAwait(false);
-                showTitleArt = await titleArt.ConfigureAwait(false);
-                episodeImages = await spoilers.ConfigureAwait(false);
-            }
-        }
-
-        return sections
-            .Select(section => CollectionRows.IsCollectionRow(section) ? ToCollectionRow(section, context, home: libraryId is null, showCounts: true)
-                : section.Items is { Count: > 0 } ? ToRow(section, libraryId, showTitleArt, episodeImages) : null)
-            .OfType<MediaRow>()
-            .ToList();
-    }
-
-    /// <summary>A row of collections, or null when it has no card to show (a row with none is left out).</summary>
-    private MediaRow? ToCollectionRow(Section section, CollectionContext? context, bool home, bool showCounts)
-    {
-        var cards = CollectionRows.OpenableCards(section);
-        if (home) cards = CollectionRows.ShownOnHome(cards, context?.ShownLibraryIds);
-        return cards.Count == 0 ? null : CollectionRows.ToRow(section, cards, Resolve, showCounts, context?.Owners ?? CollectionOwners.None);
-    }
-
-    internal MediaRow ToRow(Section section, string? libraryId = null, bool showTitleArt = true,
-        EpisodeImagePreference episodeImages = EpisodeImagePreference.Unknown)
-    {
-        // Servers without section_item_limit_max send whole sections; long rows cost memory on a console.
-        var items = section.Items!.Take(CardsPerRow).ToList();
-        var shape = IsProgressRow(section, items) ? CardShape.Landscape : CardShape.Poster;
-        return new MediaRow(
-            section.Id ?? string.Empty,
-            section.Title ?? string.Empty,
-            section.SectionType ?? string.Empty,
-            section.Featured == true,
-            shape,
-            items.Select(item => ToCard(item, shape, showTitleArt, episodeImages)).ToList())
-        {
-            ExploreSource = string.IsNullOrWhiteSpace(section.Id) ? null : new SectionBrowseSource(section.Id, section.Title ?? string.Empty, libraryId),
-            TotalCount = section.TotalCount ?? 0,
-            ItemLimit = section.ItemLimit ?? 0,
-        };
-    }
-
     /// <summary>CardWatchStatus.of: a count only for a started, unfinished series or season; never on a watched one.</summary>
     internal static int? EpisodesLeft(CatalogItemUserState? state) =>
         state is { Played: not true, WatchedCount: > 0, UnplayedCount: > 0 and var left } ? (int)Math.Min(left, 9999) : null;
 
-    /// <summary>Continue Watching / Next Up: the server marks their cards with item_source.</summary>
-    internal static bool IsProgressRow(Section section, IReadOnlyCollection<CatalogItem> items) =>
-        items.Any(item => !string.IsNullOrEmpty(item.ItemSource))
-        || CardMenu.IsProgressRow(section.SectionType ?? string.Empty);
-
-    private CalendarArtwork.CardArt? LandscapeArtwork(CatalogItem item, bool isEpisode, bool showTitleArt,
-        EpisodeImagePreference episodeImages, Uri? marqueeBackdrop, out WideCardArtwork.SpoilerArtwork? spoilerArtwork)
-    {
-        spoilerArtwork = null;
-        var backdrop = Resolve(item.BackdropUrl);
-        var seriesBackdrop = isEpisode ? Resolve(item.SeriesBackdropUrl) : null;
-        var isStill = isEpisode && item.BackdropIsEpisodeStill != false
-            && (item.BackdropIsEpisodeStill == true || backdrop != seriesBackdrop);
-        var still = isStill ? backdrop : null;
-        var wide = isStill ? seriesBackdrop : backdrop ?? seriesBackdrop;
-        if (still is not null && episodeImages != EpisodeImagePreference.HideUnwatched)
-            return WideCardArtwork.Title(still, wide, null, null, showTitleArt);
-        if (still == wide) wide = null;
-
-        var fallback = Fallback();
-        if (still is null) return fallback;
-
-        spoilerArtwork = new(still, fallback, BackdropUsesStill: marqueeBackdrop == still);
-        var started = CalendarArtwork.Started(item.UserState?.Played, item.ItemSource == "in_progress" ? true : null, item.PositionSeconds);
-        return spoilerArtwork.Select(started == true);
-
-        CalendarArtwork.CardArt? Fallback()
-        {
-            if (wide is not null) return WideCardArtwork.Title(null, wide, null, null, showTitleArt);
-
-            var poster = isEpisode ? Resolve(item.SeriesPosterUrl) : null;
-            if (!isEpisode || item.PosterIsEpisodeStill != true) poster ??= Resolve(item.PosterUrl);
-
-            // A progress card can reuse an already cached Calendar logo, but has no catalog lookup of its own.
-            var titleId = isEpisode ? item.SeriesId : item.ContentId;
-            var logo = showTitleArt ? Resolve(item.LogoUrl) ?? CalendarArtworkCache()?.CachedLogo(titleId) : null;
-            return WideCardArtwork.Title(null, null, logo, poster, showTitleArt);
-        }
-    }
-
-    internal MediaCard ToCard(CatalogItem item, CardShape shape, bool showTitleArt = true,
-        EpisodeImagePreference episodeImages = EpisodeImagePreference.Unknown)
+    /// <summary>A title as a poster card.</summary>
+    internal MediaCard ToCard(CatalogItem item)
     {
         var isEpisode = item.Type == "episode";
         var title = isEpisode && !string.IsNullOrEmpty(item.SeriesTitle) ? item.SeriesTitle! : item.Title ?? string.Empty;
-        var backdrop = Resolve(isEpisode ? item.SeriesBackdropUrl ?? item.BackdropUrl : item.BackdropUrl);
-
-        WideCardArtwork.SpoilerArtwork? spoilerArtwork = null;
-        var art = shape == CardShape.Landscape
-            ? LandscapeArtwork(item, isEpisode, showTitleArt, episodeImages, backdrop, out spoilerArtwork) : null;
-        var image = shape == CardShape.Landscape
-            ? WideCardArtwork.ImageUrl(art)
-            : Resolve(isEpisode ? item.SeriesPosterUrl ?? item.PosterUrl : item.PosterUrl);
-        if (spoilerArtwork is not null)
-            backdrop = spoilerArtwork.SelectBackdrop(backdrop, started: art?.Kind == CalendarArtwork.ArtKind.Still);
-
         return new MediaCard(
             item.ContentId ?? string.Empty,
             item.Type ?? string.Empty,
             title,
             Subtitle(item, isEpisode),
-            image,
-            backdrop,
+            Resolve(isEpisode ? item.SeriesPosterUrl ?? item.PosterUrl : item.PosterUrl),
+            Resolve(isEpisode ? item.SeriesBackdropUrl ?? item.BackdropUrl : item.BackdropUrl),
             Resolve(item.LogoUrl),
             item.Overview,
             Meta(item),
@@ -557,8 +345,6 @@ public sealed partial class BrowseFeed
             item.Type == "episode" ? item.Title : null,
             Runtime(item.Runtime))
         {
-            LandscapeArt = art,
-            LandscapeSpoilerArtwork = spoilerArtwork,
             Flags = new Detail.ItemFlags(item.UserState?.InWatchlist == true, item.UserState?.IsFavorite == true, item.UserState?.Played == true),
             PositionSeconds = item.PositionSeconds,
             EpisodesLeft = EpisodesLeft(item.UserState),

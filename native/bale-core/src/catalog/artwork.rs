@@ -1,12 +1,9 @@
-//! The art of a wide card (`WideCardArtwork`, `BrowseFeed.LandscapeArtwork`): a still, else wide art, else the title's
+//! The art of a wide card (`WideCardArtwork`): a still, else wide art, else the title's
 //! logo, else its poster; and the spoiler rule for an unwatched episode's still.
-
-use std::collections::HashMap;
 
 use super::address::{Address, Resolver};
 use super::wire::CatalogItem;
 use crate::artwork_settings::EpisodeImages;
-use crate::dotnet::is_blank;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArtKind {
@@ -78,11 +75,9 @@ impl SpoilerArtwork {
 }
 
 /// What a wide card's art depends on besides the item.
-pub struct WideArtRules<'a> {
+pub struct WideArtRules {
     pub show_title_art: bool,
     pub episode_images: EpisodeImages,
-    /// Logos other pages have already loaded, by content id.
-    pub logos: &'a HashMap<String, String>,
 }
 
 /// A wide card's art, and both choices when the still is protected. `hero_backdrop` is the card's own backdrop.
@@ -142,19 +137,9 @@ fn logo_or_poster(
         let is_still = is_episode && item.poster_is_episode_still == Some(true);
         resolver.resolve(item.poster_url.as_deref().filter(|_| !is_still))
     });
-    // A progress card can reuse a logo that is already known, but has no catalog lookup of its own.
-    let title_id = if is_episode {
-        &item.series_id
-    } else {
-        &item.content_id
-    };
-    let known = || {
-        let id = title_id.as_deref().filter(|id| !is_blank(Some(id)))?;
-        resolver.resolve(rules.logos.get(id).map(String::as_str))
-    };
     let logo = rules
         .show_title_art
-        .then(|| resolver.resolve(item.logo_url.as_deref()).or_else(known))
+        .then(|| resolver.resolve(item.logo_url.as_deref()))
         .flatten();
     match logo {
         Some(logo) => Some(Art {

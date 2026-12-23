@@ -49,22 +49,6 @@ public class CatalogGridTests
         Assert.Equal(expected, row.OffersExploreAll);
     }
 
-    [Fact]
-    public void DismissingFromAWholeRowLowersItsCountOnly()
-    {
-        MediaCard Progress(string id) => Card(id) with { ProgressUpdatedAt = DateTimeOffset.UnixEpoch };
-        var whole = new MediaRow("cw", "Continue Watching", "continue_watching", false, CardShape.Landscape, [Progress("a"), Progress("b")])
-        {
-            ExploreSource = new SectionBrowseSource("cw", "Continue Watching"), TotalCount = 2,
-        };
-        var cut = whole with { Cards = Enumerable.Range(1, 20).Select(id => Progress(id.ToString())).ToList(), TotalCount = 20 };
-
-        Assert.Equal(1, HomeCardDismissal.Remove([whole], Progress("a")).Single().TotalCount);
-        var after = HomeCardDismissal.Remove([cut], Progress("1")).Single();
-        Assert.Equal(20, after.TotalCount);
-        Assert.True(after.OffersExploreAll);
-    }
-
     [Theory]
     [InlineData("for_you", "Anything", true)]
     [InlineData("FORYOU", "Anything", true)]

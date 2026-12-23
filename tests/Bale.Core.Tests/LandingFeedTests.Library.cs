@@ -1,17 +1,18 @@
 using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Browse;
+using Bale.Core.Tests.Reference;
 
 namespace Bale.Core.Tests;
 
-/// <summary>A library's Recommended: every case of <see cref="LibraryRecommendedTests"/>, read by both.</summary>
+/// <summary>A library's Recommended (TvMixedLibraryScopeTest.kt, LibraryMediaScope.kt's bounded refill), read by both.</summary>
 public sealed partial class LandingFeedTests
 {
     private static Task<LandingRows> SameLibraryAsync(Answer answer, string? scope) => SameAsync(answer, LibraryToday(scope), LibraryNow(scope));
 
     private static Func<SiloClient, Task<Loaded>> LibraryToday(string? scope) => async client =>
     {
-        var result = await client.Browse.LoadLibraryRecommendedAsync("7", Widths, scope);
+        var result = await LandingLoaderReference.Of(client).LibraryRecommendedAsync("7", Widths, scope);
         return new(result.Rows, result.Incomplete);
     };
 
