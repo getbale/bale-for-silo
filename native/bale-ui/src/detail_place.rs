@@ -122,6 +122,7 @@ pub fn place_focus(model: &mut Detail, actions: &[ActionItem], place: FocusPlace
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::detail::Zone;
     use crate::detail_page::{ActionKind, focusable_kinds};
     use crate::detail_page::{SeasonTab, SectionCard, SectionShape, retained_sections};
     use crate::detail_rows::rail_height;
@@ -540,6 +541,29 @@ mod tests {
         for row in [at(fewer.clone(), 3, None), fewer] {
             let sections = [seasons(1..3), row];
             assert_eq!(drawn(&view, &sections), as_told(&view, &sections, None));
+        }
+    }
+
+    #[test]
+    fn focus_on_an_episode_goes_to_the_tab_of_a_season_that_has_none() {
+        let mut view = page();
+        draw(&mut view, &[seasons(1..3), cast()]);
+        press(&mut view, Action::Down, 2);
+        press(&mut view, Action::Right, 2);
+        // The picked season's cards are on their way: focus is in their row, and goes to the first when they come.
+        let mut row = seasons(0..0);
+        row.selected = 3;
+        let waits = drawn(&view, &[row.clone(), cast()]);
+        assert_eq!((waits.zone(), waits.tab()), (Zone::Sections, None));
+        let came = drawn(&waits, &[at(seasons(3..4), 0, 0), cast()]);
+        assert_eq!(focused(&came), Some(("episodes24", 0)));
+        // It has none, known at once or after a while.
+        row.empty = Some("No episodes available".to_owned());
+        for view in [&view, &waits] {
+            let mut empty = drawn(view, &[row.clone(), cast()]);
+            assert_eq!(empty.tab(), Some((0, 3)));
+            press(&mut empty, Action::Down, 1);
+            assert_eq!(empty.card(), Some((1, 0)));
         }
     }
 

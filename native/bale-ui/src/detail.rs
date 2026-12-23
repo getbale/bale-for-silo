@@ -20,6 +20,7 @@
 //!   press at either end of the episodes are told, and move nothing.
 //! - Episodes whose seasons aren't known yet are on the page and take no focus: Up and Down pass them. They are the page's
 //!   first rail, so Up from the rail after them brings them back under the info box.
+//! - PM-Series-9: a season without episodes has focus on its tab alone, also when focus was on an episode that goes.
 //! - Back is the host's (BK-1).
 
 use crate::input::Action;
@@ -78,6 +79,8 @@ pub struct Section {
     pub seasons: Vec<usize>,
     /// Shown without cards or tabs, which aren't known yet: it takes no focus.
     pub awaited: bool,
+    /// A season without episodes, which a text says: no cards will come, so its tabs alone take focus.
+    pub empty: bool,
 }
 
 /// What a key does while the page loads or shows an error, as on the other pages (TB-9, ST-1); Select on the error's
@@ -151,7 +154,8 @@ impl Detail {
     /// New sections. One of a kind that was there keeps its card and scroll wherever it stands now, as far as its cards
     /// go; one without a kind, in the same place with as many cards. One whose seasons changed keeps the slot its card
     /// was in (PM-Series-6: a neighbouring season arrives before or after it), for [`Self::remember`] and
-    /// [`Self::focus_card`]. Focus goes with its section; when that is gone, or has no cards now, back to the actions.
+    /// [`Self::focus_card`]. Focus goes with its section; when that is gone, or has no cards now, back to the actions; to
+    /// the season's tab when a text says it has no episodes.
     pub fn set_sections(&mut self, sections: &[Section]) {
         // Where each section stood: by its kind, else in the same place.
         let stood: Vec<Option<usize>> = sections
@@ -207,6 +211,10 @@ impl Detail {
             self.zone = Zone::Actions;
         }
         self.tab = self.tab.min(tabs.saturating_sub(1));
+        let empty = self.sections.get(self.row).is_some_and(|s| s.empty);
+        if self.zone == Zone::Sections && empty {
+            self.enter(self.row, true);
+        }
     }
 
     /// Rests section `section`'s rail on `column` (the host's remembered card) without moving focus there: in visible

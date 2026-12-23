@@ -195,7 +195,8 @@
 //! - ABI 61: a section with `"loading": true` and no tabs, cards or skeletons is the episodes before their seasons are
 //!   known: the "series" skeleton's pill and cards, in the same places, where the tabs and the cards then come. It has
 //!   no heading and takes no focus. A section with `"empty": text`, tabs and no cards says the text where its cards would
-//!   start (and shows no skeleton cards); the row keeps its height and only its tabs take focus.
+//!   start (and shows no skeleton cards); the row keeps its height and only its tabs take focus: focus on an episode that
+//!   goes with this drawing moves to the selected tab.
 //! - "remember" and "remember_slot" (ABI 9) are any section's, in the page's first drawing as in every other. A section
 //!   that differs in nothing else keeps its visuals and moves to the place (ABI 61: it was drawn again).
 //! - ABI 61: `"focus"` in the JSON puts focus somewhere in the same drawing: `{"section", "column"}` as the call's two

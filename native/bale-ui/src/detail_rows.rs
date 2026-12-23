@@ -65,6 +65,7 @@ pub fn model_section(layout: &Layout, section: &Section, height: f32) -> ModelSe
         selected: section.selected,
         seasons: section.cards.iter().map(season).collect(),
         awaited: section.awaited,
+        empty: section.empty.is_some(),
     }
 }
 
