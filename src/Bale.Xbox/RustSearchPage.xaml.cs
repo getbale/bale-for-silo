@@ -54,6 +54,8 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     private bool _filtersLoaded;
     // RT-3/RT-5: a return from Detail or a person's page waits for Rust to be open again.
     private bool _restorePending;
+    // The kept results are drawn anew and focus isn't back yet: Rust's focus, on its first card, isn't the one to remember.
+    private bool _returning;
 
     private bool ShowAudiobooks => _filters.Contains(SearchMediaFilter.Audiobooks);
 
@@ -177,6 +179,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
     {
         if (!_restorePending || _rust is not { } rust) return;
         _restorePending = false;
+        _returning = false;
         if (_focus.ReturnsToPerson)
         {
             if (_focus.ResolvePerson(_people.Select(person => person.Id).ToArray()) is { } person)
@@ -288,6 +291,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         _life = new CancellationTokenSource();
         var life = _life.Token;
         _sent = 0;
+        _returning = _focusedOnce;
         Show(reset: true);
         SendPeople();
         if (!_focusedOnce)
@@ -565,8 +569,11 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
                 break;
             case RustUi.GridEventKind.Focus:
                 _focusedCard = first;
-                if (_state.Cards?.ContentId(first) is { } focused) _focus.RememberResult(focused, first);
-                else _focus.NoteZone(FocusMap.SearchRetry);
+                if (!_returning)
+                {
+                    if (_state.Cards?.ContentId(first) is { } focused) _focus.RememberResult(focused, first);
+                    else _focus.NoteZone(FocusMap.SearchRetry);
+                }
                 Host.FocusChanged(first, text);
                 // SearchPage's rule (TvCatalogGrid.kt): the next page within six cards of the last one on screen, and only
                 // while the viewer is in the results. Rust's own NearEnd (four rows) would load it at once, while focus
