@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use super::direction::mark_ltr_authored;
 use super::style::Style;
 
 /// Zero-width WORD JOINER, written after every literal backslash so that libass cannot read the
@@ -37,6 +38,10 @@ pub struct ConvertOptions {
     pub margin_v: u32,
     pub scaled_border_and_shadow: bool,
     pub wrap_style: u32,
+    /// -1 = libass finds each line's direction from its first strong letter and lays the line out as
+    /// a whole; 1 = every line runs left to right, one stretch of one style after the other, as in
+    /// authored ASS.
+    pub encoding: i32,
 }
 
 impl Default for ConvertOptions {
@@ -59,6 +64,7 @@ impl Default for ConvertOptions {
             margin_v: 54,
             scaled_border_and_shadow: true,
             wrap_style: 0,
+            encoding: -1,
         }
     }
 }
@@ -182,9 +188,11 @@ fn finite(value: f32) -> f32 {
     }
 }
 
-/// The whole script: header, the `Default` style from `opts`, and `cues` in start order (cues
-/// with the same start keep their input order).
-pub(crate) fn write_script(opts: &ConvertOptions, cues: Vec<Cue>) -> String {
+/// The whole script of a converted file: header, the `Default` style from `opts`, and `cues` in
+/// start order (cues with the same start keep their input order). Lines written for left-to-right
+/// players are marked (`super::direction`).
+pub(crate) fn write_script(opts: &ConvertOptions, mut cues: Vec<Cue>) -> String {
+    mark_ltr_authored(&mut cues);
     write_script_styles(opts, &[], cues)
 }
 
@@ -248,7 +256,7 @@ fn style_line(out: &mut String, name: &str, opts: &ConvertOptions) {
     let _ = writeln!(
         out,
         "Style: {name},{font},{},&H{:08X},&H{:08X},&H{:08X},&H{:08X},{},0,0,0,100,100,0,0,\
-         {},{},{},{},{},{},{},1",
+         {},{},{},{},{},{},{},{}",
         opts.font_size.max(1),
         opts.primary_colour,
         opts.primary_colour,
@@ -269,6 +277,7 @@ fn style_line(out: &mut String, name: &str, opts: &ConvertOptions) {
         opts.margin_l,
         opts.margin_r,
         opts.margin_v,
+        opts.encoding,
     );
 }
 
@@ -406,7 +415,7 @@ mod tests {
         assert!(script.contains("YCbCr Matrix: None\n"));
         assert!(script.contains(
             "Style: Default,Arial,60,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,\
-             0,0,0,0,100,100,0,0,1,3,1,2,96,96,54,1\n"
+             0,0,0,0,100,100,0,0,1,3,1,2,96,96,54,-1\n"
         ));
         assert!(script.ends_with("MarginV, Effect, Text\n"));
     }
@@ -424,7 +433,7 @@ mod tests {
         };
         let script = write_script(&opts, Vec::new());
         assert!(script.contains("Style: Default,My Font,60,"));
-        assert!(script.contains(",-1,0,0,0,100,100,0,0,3,0,0.5,2,96,96,54,1\n"));
+        assert!(script.contains(",-1,0,0,0,100,100,0,0,3,0,0.5,2,96,96,54,-1\n"));
     }
 
     #[test]
@@ -447,7 +456,7 @@ mod tests {
         let script = write_script(&opts, Vec::new());
         assert!(script.contains(
             "Style: Default,Times New Roman,51,&H8015CCFA,&H8015CCFA,&H00000000,&H405F3A1E,\
-             0,0,0,0,100,100,0,0,4,0,6.375,2,96,96,194,1\n"
+             0,0,0,0,100,100,0,0,4,0,6.375,2,96,96,194,-1\n"
         ));
         let top = ConvertOptions::styled(
             &TextStyle {
@@ -461,7 +470,7 @@ mod tests {
             None,
         );
         assert!(
-            write_script(&top, Vec::new()).contains(",0,0,0,0,100,100,0,0,1,3,0,8,96,96,54,1\n")
+            write_script(&top, Vec::new()).contains(",0,0,0,0,100,100,0,0,1,3,0,8,96,96,54,-1\n")
         );
         assert_eq!(top.font_name, "Arial");
     }
@@ -551,6 +560,7 @@ mod tests {
             primary_colour: 0xFF00_0000,
             border_style: 4,
             shadow: 0.0,
+            encoding: 1,
             ..ConvertOptions::default()
         };
         let cue = |layer, text: &str| Cue {
@@ -570,6 +580,7 @@ mod tests {
             .collect();
         assert_eq!(styles.len(), 2);
         assert!(styles[0].starts_with("Style: Default,Arial,60,&H00FFFFFF,"));
+        assert!(styles[0].ends_with(",0,0,1,3,1,2,96,96,54,-1"));
         assert!(styles[1].starts_with("Style: Box,Arial,60,&HFF000000,&HFF000000,"));
         assert!(styles[1].ends_with(",0,0,4,3,0,2,96,96,54,1"));
         assert!(script.contains(

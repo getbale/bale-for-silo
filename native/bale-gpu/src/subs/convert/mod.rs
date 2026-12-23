@@ -10,6 +10,7 @@
 //!   block. Only SubRip's own `{\...}` blocks are passed through as overrides.
 
 pub(crate) mod ass_writer;
+mod direction;
 mod srt;
 pub(crate) mod style;
 mod vtt;

@@ -318,6 +318,27 @@ mod tests {
     }
 
     #[test]
+    fn right_to_left_lines_are_marked_only_in_files_for_left_to_right_players() {
+        // In reading order: libass finds the direction (`ConvertOptions::encoding` -1).
+        assert_eq!(
+            one("<i>שלום עולם</i>, מה שלומך?\n- טוב."),
+            "{\\i1}שלום עולם{\\i0}, מה שלומך?\\N- טוב."
+        );
+        // The closing punctuation typed in front, the dialogue dash behind.
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\n<i>?מה שלומך</i>\n\n\
+                   2\n00:00:03,000 --> 00:00:04,000\n{\\an8}...טוב\nאני -\n\n\
+                   3\n00:00:05,000 --> 00:00:06,000\nOK.\n";
+        assert_eq!(
+            texts(srt),
+            [
+                "{\\i1}\u{200E}?מה שלומך",
+                "{\\an8}\u{200E}...טוב\\N\u{200E}אני -",
+                "OK."
+            ]
+        );
+    }
+
+    #[test]
     fn basic_tags_become_overrides() {
         assert_eq!(one("<b>bold</b> plain"), "{\\b1}bold {\\b0}plain");
         assert_eq!(one("<I>it</I>"), "{\\i1}it");

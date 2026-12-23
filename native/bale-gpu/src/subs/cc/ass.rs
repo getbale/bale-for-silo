@@ -148,10 +148,12 @@ fn has_box(opts: &ConvertOptions) -> bool {
 
 /// The `Default` style: the appearance, but a box is drawn by box events, not by the text: border
 /// style 4 becomes 1 without a shadow (4's shadow is the box's padding), which draws the glyphs and
-/// their outline as 4 does. A row never wraps (WrapStyle 2): it is one line however wide.
+/// their outline as 4 does. A row never wraps (WrapStyle 2): it is one line however wide. Its cells
+/// run left to right, whatever they hold.
 fn text_options(opts: &ConvertOptions) -> ConvertOptions {
     let mut text = opts.clone();
     text.wrap_style = 2;
+    text.encoding = 1;
     if has_box(opts) {
         text.border_style = 1;
         text.shadow = 0.0;
@@ -168,6 +170,7 @@ fn box_options(opts: &ConvertOptions) -> Option<ConvertOptions> {
         outline: 0.0,
         shadow: 0.0,
         wrap_style: 2,
+        encoding: 1,
         ..opts.clone()
     })
 }
