@@ -98,10 +98,14 @@ fn a_return_after_a_change_reads_a_title_that_is_still_to_come_again() {
     let mut page = Driven::new(Server::series(&[2]));
     page.open("s", "series");
     page.leave_and_return(true, Value::Null);
+    assert_eq!(page.asked(), names(&["title s"]));
     // The first answer may be from before the change: it counts for nothing.
-    assert_eq!(page.asked(), names(&["title s", "title s"]));
-    page.answer_at(0);
+    assert_eq!(page.dropped.len(), 1);
+    let new = std::mem::take(&mut page.asked);
+    page.asked = std::mem::take(&mut page.dropped);
+    page.answer("title s");
     assert_eq!(page.ask("debug", json!({}))["state"], "loading");
+    page.asked = new;
     page.answer_all();
     assert_eq!(page.play(), "Play S01E02");
 }
