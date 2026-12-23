@@ -105,6 +105,12 @@ internal sealed unsafe class BaleCorePage : SafeHandleZeroOrMinusOneIsInvalid
     public BaleCorePage WithoutDismissed(BaleCorePage pressed, int row, int column) =>
         Edit("dismiss", pressed, JsonSerializer.SerializeToUtf8Bytes(new PagePosition(row, column), BaleCoreJson.Default.PagePosition));
 
+    /// <summary>The title in what the call title.state read, as a page of its own.</summary>
+    public BaleCorePage StateTitle() => Edit("title", null, "null"u8);
+
+    /// <summary>Likewise the episode it was asked to read with it.</summary>
+    public BaleCorePage StatePlaying() => Edit("playing", null, "null"u8);
+
     protected override bool ReleaseHandle()
     {
         bale_core_page_free(handle);

@@ -41,6 +41,7 @@ pub mod abi_start_budget;
 pub mod abi_stream;
 pub mod abi_subtitle_stage;
 pub mod abi_throughput;
+pub mod abi_title_page;
 mod api;
 mod artwork_settings;
 pub mod audio_selection;
@@ -123,8 +124,6 @@ pub mod subtitles;
 pub(crate) mod test_http;
 pub mod throughput;
 mod title_calls;
-// Its exports come next.
-#[allow(dead_code)]
 mod title_page;
 pub mod tone_map;
 pub mod track_preferences;

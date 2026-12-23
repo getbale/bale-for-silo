@@ -151,6 +151,18 @@ public sealed record ItemDetail(
         LastFileId = read.LastFileId,
         LastEditionKey = read.LastEditionKey,
     };
+
+    /// <summary>This title with the files and tracks of a later read, after the viewer chose other ones.</summary>
+    internal ItemDetail WithTracks(ItemDetail read) => this with
+    {
+        Files = read.Files,
+        LastFileId = read.LastFileId,
+        LastEditionKey = read.LastEditionKey,
+        EffectiveSubtitleLanguage = read.EffectiveSubtitleLanguage,
+        EffectiveSubtitleMode = read.EffectiveSubtitleMode,
+        EffectiveShowForcedSubtitles = read.EffectiveShowForcedSubtitles,
+        EffectiveSubtitleTrackSignature = read.EffectiveSubtitleTrackSignature,
+    };
 }
 
 /// <summary>
@@ -160,6 +172,9 @@ public sealed record ItemDetail(
 internal sealed class TitleFiles(BaleCorePage title)
 {
     private readonly Lazy<CatalogItemDetail?> _lists = new(title.Playback);
+
+    /// <summary>The title itself.</summary>
+    public BaleCorePage Title { get; } = title;
 
     public IReadOnlyList<FileVersion>? Versions => _lists.Value?.Versions;
 

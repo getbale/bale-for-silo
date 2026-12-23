@@ -220,6 +220,7 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(ItemDetail))]
 [JsonSerializable(typeof(SeasonChoice[]))]
 [JsonSerializable(typeof(EpisodeCard[]))]
+[JsonSerializable(typeof(TitleStateAnswer))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 
 /// <summary>The call <c>settings.artwork</c> (artwork_settings.rs).</summary>
@@ -239,6 +240,9 @@ internal sealed record LandingAnswer(string Digest, bool Unchanged, bool Incompl
 /// <param name="LibraryHasItems">Only for a library's empty first page: whether its filter hides titles.</param>
 /// <param name="Digest">As in <see cref="LandingAnswer"/>, like <paramref name="Unchanged"/>.</param>
 internal sealed record GridAnswer(JsonElement? Next, long? Total, bool TotalExact, bool? LibraryHasItems, string Digest, bool Unchanged);
+
+/// <summary>The call <c>title.state</c> (title_calls/state.rs). The seasons and episodes it read are in the page that comes with it.</summary>
+internal sealed record TitleStateAnswer(ItemDetail Title, ItemDetail? Playing);
 
 /// <summary>An entry of the call <c>search.people</c> (grid_calls/people.rs).</summary>
 internal sealed record FoundPerson(string Id, string Name, Uri? Photo);

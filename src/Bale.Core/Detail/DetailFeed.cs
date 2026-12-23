@@ -36,6 +36,8 @@ public sealed partial class DetailFeed
 
     private readonly Dictionary<string, (DateTime At, Task<ItemDetail> Detail)> _cache = new();
     private readonly object _cacheLock = new();
+    // How often something was dropped from the cache because it may be old.
+    private int _forgotten;
 
     /// <summary>
     /// A title's detail, from the cache when it was preloaded or opened in the last few minutes, as
@@ -51,16 +53,21 @@ public sealed partial class DetailFeed
                 return cached.Detail;
             }
 
-            if (_cache.Count >= CacheSize)
-            {
-                var oldest = _cache.OrderBy(entry => entry.Value.At).First().Key;
-                _cache.Remove(oldest);
-            }
-
             var load = LoadAsync(contentId);
-            _cache[contentId] = (DateTime.UtcNow, load);
+            Remember(contentId, load);
             return load;
         }
+    }
+
+    /// <summary>The caller holds the lock.</summary>
+    private void Remember(string contentId, Task<ItemDetail> detail)
+    {
+        if (_cache.Count >= CacheSize)
+        {
+            var oldest = _cache.OrderBy(entry => entry.Value.At).First().Key;
+            _cache.Remove(oldest);
+        }
+        _cache[contentId] = (DateTime.UtcNow, detail);
     }
 
     /// <summary>Start loading a detail the user is likely to open; failures are left for the real open to retry.</summary>
@@ -72,6 +79,7 @@ public sealed partial class DetailFeed
         lock (_cacheLock)
         {
             _cache.Remove(contentId);
+            _forgotten++;
         }
     }
 
@@ -84,6 +92,7 @@ public sealed partial class DetailFeed
         lock (_cacheLock)
         {
             _cache.Clear();
+            _forgotten++;
         }
     }
 
@@ -138,7 +147,8 @@ public sealed partial class DetailFeed
         WriteFlagAsync(contentId, "watched", on, cancellationToken);
 
     /// <summary>A flag's write; the server may have taken one that failed too, so the cache goes either way.</summary>
-    private async Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken)
+    /// <param name="flag">"watchlist", "favorite" or "watched".</param>
+    internal async Task WriteFlagAsync(string contentId, string flag, bool on, CancellationToken cancellationToken = default)
     {
         try
         {

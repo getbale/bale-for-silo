@@ -1,0 +1,316 @@
+using System.Text.Json;
+using Bale.Core.Browse;
+using Bale.Core.Layout;
+using Bale.Core.Native;
+using Bale.Core.Playback;
+using Bale.Core.Settings;
+using Microsoft.Kiota.Abstractions;
+
+namespace Bale.Core.Detail;
+
+/// <summary>A title's page on screen, as <see cref="TitlePage"/> uses it.</summary>
+public interface ITitlePageView
+{
+    /// <summary>Asked before each drawing.</summary>
+    TitlePageLook Look(TitlePageLine line);
+
+    /// <param name="drawing">What bale_ui_detail_set reads; it is gone once this returns.</param>
+    void DrawAll(ReadOnlySpan<byte> drawing);
+
+    /// <summary>The hero and the buttons alone.</summary>
+    /// <param name="drawing">What bale_ui_detail_set_top reads, likewise.</param>
+    void DrawTop(ReadOnlySpan<byte> drawing);
+
+    /// <param name="shape">"series", "movie" or, while nothing says what the title is, "none".</param>
+    void ShowLoading(string shape);
+
+    /// <summary>The title can't be shown. Retry is <see cref="TitlePage.Retry"/>.</summary>
+    void ShowError(string message);
+}
+
+/// <summary>Whose tracks the details line names.</summary>
+/// <param name="Play">The episode Play plays; null without one, and for a title that plays itself.</param>
+/// <param name="Playing">That episode's own title, once it is here.</param>
+/// <param name="Transitioning">What Play plays, or its own title, is still to come: the line before this one stays.</param>
+public sealed record TitlePageLine(ItemDetail Title, string? Play, ItemDetail? Playing, bool Transitioning);
+
+/// <summary>What a drawing says that the page doesn't know.</summary>
+/// <param name="Overlays">Null: no badges.</param>
+/// <param name="Playback">What would play, which the details line says after the credit (<see cref="DetailsLine.Format"/>).</param>
+/// <param name="SameClock">
+/// False when another edition or part is chosen than the saved position's: there is no Resume then
+/// (<see cref="PlayLabel.StartOverrideFor"/>).
+/// </param>
+public sealed record TitlePageLook(LayoutTokens Tokens, double RasterScale, CardOverlayPreferences? Overlays, string Playback, bool SameClock);
+
+/// <summary>
+/// Runs a title's page. Rust holds the page and decides what it reads, writes and shows
+/// (native/bale-core/src/title_page.rs); this tells it what happens, one event at a time, and carries out the steps it answers
+/// with, all on the thread that uses it. It lives as long as the page's entry in the back stack; the view comes and goes.
+/// </summary>
+public sealed class TitlePage : IDisposable
+{
+    private readonly DetailFeed _feed;
+    private readonly PlaybackSettingsFeed _settings;
+    private readonly string _id;
+    private readonly string? _kind;
+    private readonly Action<string, Exception> _log;
+    private readonly BaleCoreTitlePage _page = BaleCoreTitlePage.Open();
+    // Ends the reads. A write goes on after the page is gone.
+    private readonly CancellationTokenSource _closed = new();
+    private readonly Queue<Action> _turns = new();
+    private bool _isTakingTurns;
+    private ITitlePageView? _view;
+    private bool _wasOpened;
+    // What the player, the selectors and the details line still need of the page's titles.
+    private ItemDetail[] _records = [];
+    // The viewer may have chosen other tracks in the player since the records were read.
+    private bool _areTracksOld;
+
+    /// <param name="kind">The type of the card that opens the page; null when nothing says it.</param>
+    /// <param name="log">Is told what failed. An exception may name an address.</param>
+    public TitlePage(SiloClient client, string id, string? kind, Action<string, Exception> log)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        _feed = client.Detail;
+        _settings = client.Settings;
+        _id = id;
+        _kind = kind;
+        _log = log;
+    }
+
+    /// <summary>Whose tracks the details line names; null before the page has its title.</summary>
+    public TitlePageLine? Line() => _page.Line() is { } line && Record(line.Title) is { } title
+        ? new(title, line.Play, Record(line.Play), line.Transitioning) : null;
+
+    /// <summary>What Play plays; null while nothing can.</summary>
+    public TitlePagePlay? Play() => _page.Play();
+
+    /// <param name="row">The <c>kind</c> of the card's section in the drawing.</param>
+    /// <param name="item">The card's id there. Null comes back when the page no longer has it.</param>
+    public TitlePageCard? Card(string row, string item) => _page.Card(row, item);
+
+    /// <inheritdoc cref="BaleCoreTitlePage.Pictures"/>
+    public Uri?[] Pictures(string[] keys) => _page.Pictures(keys);
+
+    /// <summary>The rows this page adds to "…", without those for tracks and versions.</summary>
+    public IReadOnlyList<TitlePageMoreRow> More() => _page.More();
+
+    /// <inheritdoc cref="BaleCoreTitlePage.Reader"/>
+    public SynopsisReaderContent? Reader() => _page.Reader();
+
+    /// <inheritdoc cref="BaleCoreTitlePage.Trailer"/>
+    public TrailerCard? Trailer() => _page.Trailer();
+
+    public TitlePageProgress Progress() => _page.Progress();
+
+    /// <summary>The page is on screen: for the first time, or again, as it was left.</summary>
+    /// <param name="changed">Since then playback or a write elsewhere may have changed the title; the feed has forgotten it.</param>
+    /// <param name="played">What the player left (<see cref="SeriesPlaybackReturn"/>), when the viewer comes from there.</param>
+    /// <param name="started">The title this page started the player with.</param>
+    public void Attach(ITitlePageView view, bool changed = false, SeriesPlaybackReturn? played = null, string? started = null)
+    {
+        _view = view;
+        if (!_wasOpened)
+        {
+            _wasOpened = true;
+            Retry();
+            return;
+        }
+        _areTracksOld |= changed;
+        Tell(new TitlePageEvent.Back(changed, played is null ? null
+            : new(played.EpisodeId, played.SeasonNumber, played.UnresolvedFinishedEpisodeNumber, started)));
+    }
+
+    /// <summary>The page is no longer on screen. What it asked for still counts, and it asks for nothing more.</summary>
+    public void Detach()
+    {
+        _view = null;
+        Tell(new TitlePageEvent.Left());
+    }
+
+    /// <summary>Reads the title from the start.</summary>
+    public void Retry() => Tell(new TitlePageEvent.Open(_id, _kind));
+
+    public void Tell(TitlePageEvent happened) => InTurn(() => Carry(_page.Step(happened)));
+
+    /// <summary>Draws everything again: the badges look different now.</summary>
+    public void DrawAll() => InTurn(() => Draw(all: true));
+
+    /// <summary>Draws the hero and the buttons again: another track is chosen, or Auto resolves to another.</summary>
+    public void DrawTop() => InTurn(() => Draw(all: false));
+
+    /// <summary>The server took the viewer's choice of a track, and <paramref name="read"/> is that title read after it.</summary>
+    public void TakeTracks(ItemDetail read)
+    {
+        _records = _records.Select(record => record.ContentId == read.ContentId ? record.WithTracks(read) : record).ToArray();
+        _areTracksOld = false;
+        DrawTop();
+    }
+
+    /// <summary>The page won't be shown again.</summary>
+    public void Dispose()
+    {
+        _view = null;
+        _closed.Cancel();
+        _page.Dispose();
+    }
+
+    private ItemDetail? Record(string? id) => Array.Find(_records, record => record.ContentId == id);
+
+    /// <summary>What comes while steps are carried out waits its turn: an answer from the cache, or focus after a drawing.</summary>
+    private void InTurn(Action turn)
+    {
+        _turns.Enqueue(turn);
+        if (_isTakingTurns) return;
+        _isTakingTurns = true;
+        while (!_closed.IsCancellationRequested && _turns.TryDequeue(out var next))
+        {
+            try
+            {
+                next();
+            }
+            catch (Exception ex)
+            {
+                _log("Title page", ex);
+            }
+        }
+        _isTakingTurns = false;
+    }
+
+    /// <param name="read">The records that came with the answer these steps follow.</param>
+    private void Carry(TitlePageStep[] steps, ItemDetail[]? read = null, bool isState = false)
+    {
+        foreach (var step in steps)
+        {
+            if (_closed.IsCancellationRequested) return;
+            switch (step)
+            {
+                case TitlePageStep.Read part:
+                    _ = ReadAsync(part);
+                    break;
+                case TitlePageStep.Write write:
+                    _ = WriteAsync(write);
+                    break;
+                case TitlePageStep.Keep { Titles: var ids }:
+                    Keep(ids, read ?? [], isState);
+                    break;
+                case TitlePageStep.State { Loading: { } shape }:
+                    _view?.ShowLoading(shape);
+                    break;
+                case TitlePageStep.State { Error: { } message }:
+                    _view?.ShowError(message);
+                    break;
+                case TitlePageStep.Draw { What: var what }:
+                    Draw(all: what == "all");
+                    break;
+            }
+        }
+    }
+
+    private void Draw(bool all)
+    {
+        if (_view is not { } view || Line() is not { } line) return;
+        var look = view.Look(line);
+        // Only the cards have badges, which name a language.
+        var languages = all ? _page.Languages() : [];
+        var options = new TitlePageDrawOptions(look.Overlays?.Native, look.Tokens.Poster.Width, look.RasterScale,
+            languages.ToDictionary(code => code, code => CardOverlayValues.LanguageName(code) ?? code), look.Playback, look.SameClock);
+        using var drawing = all ? _page.Draw(options) : _page.DrawTop(options);
+        if (all) view.DrawAll(drawing.Span);
+        else view.DrawTop(drawing.Span);
+    }
+
+    /// <summary>
+    /// The page uses the titles <paramref name="ids"/> now, and no others. After a Watched write the shown ones take only the
+    /// watched state: tracks the viewer has chosen may be newer than what was read.
+    /// </summary>
+    private void Keep(string[] ids, ItemDetail[] read, bool isState)
+    {
+        ItemDetail Newest(string id)
+        {
+            var record = Record(id);
+            var now = Array.Find(read, title => title.ContentId == id);
+            if (now is null || !isState || record is null) return now ?? record!;
+            var renewed = record.WithWatchedState(now);
+            return _areTracksOld ? renewed.WithTracks(now) : renewed;
+        }
+        _records = ids.Select(Newest).ToArray();
+        if (isState) _areTracksOld = false;
+    }
+
+    /// <summary>Reads a part of the page and tells how that went.</summary>
+    private async Task ReadAsync(TitlePageStep.Read part)
+    {
+        var token = _closed.Token;
+        var id = part.Id ?? string.Empty;
+        try
+        {
+            switch (part.What)
+            {
+                case "title" or "episode":
+                    var title = await _feed.GetAsync(id).WaitAsync(token);
+                    // Its page stays with the record.
+                    InTurn(() => Carry(_page.Step(new TitlePageEvent.Answer(part.Ask), title.Files!.Title), [title]));
+                    break;
+                case "seasons":
+                    TakeAnswer(part, await _feed.SeasonsPageAsync(id, token));
+                    break;
+                case "episodes":
+                    TakeAnswer(part, await _feed.EpisodesPageAsync(id, part.Season!.Value, token));
+                    break;
+                case "similar":
+                    TakeAnswer(part, await _feed.SimilarPageAsync(id, token));
+                    break;
+                case "collections":
+                    var (row, cards) = await _feed.CollectionsPageAsync(id, part.Type!, token);
+                    TakeAnswer(part, cards, row);
+                    break;
+                case "art":
+                    var titleArt = _settings.RefreshTitleArtAsync();
+                    var images = _settings.RefreshEpisodeImagesAsync();
+                    var art = new TitlePageArt(await titleArt.WaitAsync(token),
+                        PageSectionsOptions.EpisodeImagesName(await images.WaitAsync(token)));
+                    TakeAnswer(part, null, JsonSerializer.SerializeToElement(art, TitlePageJson.Default.TitlePageArt));
+                    break;
+                case "state":
+                    // The player may still be saving a track: the titles are read after that.
+                    await _feed.WhenTrackChoicesSavedAsync(DetailFeed.TrackChoiceSettleTimeout).WaitAsync(token);
+                    var (titles, state) = await _feed.StateAsync(id, part.Series, part.Playing, part.Seasons ?? [], token);
+                    TakeAnswer(part, state, read: titles);
+                    break;
+                default:
+                    throw new InvalidOperationException($"A title's page has no part {part.What}.");
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _log($"Title page: read {part.What}", ex);
+            Tell(new TitlePageEvent.Failed(part.Ask, ex is ApiException { ResponseStatusCode: 404 },
+                FailureText.For(ex, "Couldn't load this title.")));
+        }
+    }
+
+    /// <param name="page">Is disposed once the title's page has taken it.</param>
+    private void TakeAnswer(TitlePageStep.Read part, BaleCorePage? page, JsonElement? facts = null, ItemDetail[]? read = null) => InTurn(() =>
+    {
+        using (page) Carry(_page.Step(new TitlePageEvent.Answer(part.Ask, facts), page), read, isState: read is not null);
+    });
+
+    private async Task WriteAsync(TitlePageStep.Write write)
+    {
+        try
+        {
+            await _feed.WriteFlagAsync(write.Id, write.Flag, write.On);
+            Tell(new TitlePageEvent.Answer(write.Ask));
+        }
+        catch (Exception ex)
+        {
+            _log($"Title page: write {write.Flag}", ex);
+            Tell(new TitlePageEvent.Failed(write.Ask, NotFound: false, Message: string.Empty));
+        }
+    }
+}

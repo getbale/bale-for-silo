@@ -101,7 +101,7 @@ public sealed partial class TitleFeedTests
     /// Only with a profile does today's row read the household's others, for the line under a collection of theirs ("by Alex"). No page
     /// draws that line, and Rust doesn't make it.
     /// </summary>
-    private static SiloClient WithoutProfile(LoopbackApiServer server)
+    internal static SiloClient WithoutProfile(LoopbackApiServer server)
     {
         var client = SignedIn(server);
         client.UseProfile(null);
