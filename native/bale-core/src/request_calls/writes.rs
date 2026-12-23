@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 use super::answers::{send, send_once};
 use super::memory::{RequestsMemory, State, TitleId, Viewer, Write};
 use super::own_requests::OwnRequest;
-use super::rules::media_state;
 use crate::api::{Api, ApiError, Problem, Rules, encoded};
 use crate::catalog::wire::requests::{MediaRequest, RequestState};
 use crate::http_request::Failure;
@@ -251,7 +250,7 @@ fn problem_code(problem: &Problem) -> Option<&str> {
 fn followed(answer: &[u8]) -> Result<MediaState, ApiError> {
     let state: RequestState = read_answer(answer)?;
     match state.following {
-        Some(_) => Ok(media_state(&state)),
+        Some(_) => Ok(MediaState::from(&state)),
         None => Err(ApiError::Invalid(
             "The server returned an incomplete follow response.",
         )),

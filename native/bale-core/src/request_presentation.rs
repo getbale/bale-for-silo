@@ -1,47 +1,21 @@
-//! Request presentation (`RequestPresentation.cs`): one status policy for cards, rows and Request Detail, and the reason
-//! and quality texts. C# keeps the public records, artwork URLs, dates and every number formatted with the current
-//! culture.
+//! How a request stands, in words: one policy for cards, rows and Request Detail, and the reason and quality texts.
 
 use serde::{Deserialize, Serialize};
 
-use crate::dotnet::{is_blank, trim_lower};
+use crate::catalog::wire::requests::RequestState;
+use crate::dotnet::{char_to_upper_invariant, is_blank, trim_lower};
 
 /// The separator between the parts of a status or details line.
 const DOT: &str = " · ";
 
-/// `RequestDisplay`, as its C# number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(into = "u8", try_from = "u8")]
-#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Display {
-    Pending = 0,
-    OnTheWay = 1,
-    InLibrary = 2,
-    Declined = 3,
-    Failed = 4,
-    Unavailable = 5,
-}
-
-impl From<Display> for u8 {
-    fn from(value: Display) -> u8 {
-        value as u8
-    }
-}
-
-impl TryFrom<u8> for Display {
-    type Error = &'static str;
-
-    fn try_from(value: u8) -> Result<Self, Self::Error> {
-        Ok(match value {
-            0 => Display::Pending,
-            1 => Display::OnTheWay,
-            2 => Display::InLibrary,
-            3 => Display::Declined,
-            4 => Display::Failed,
-            5 => Display::Unavailable,
-            _ => return Err("not a request display"),
-        })
-    }
+    Pending,
+    OnTheWay,
+    InLibrary,
+    Declined,
+    Failed,
+    Unavailable,
 }
 
 impl Display {
@@ -54,65 +28,43 @@ impl Display {
     }
 }
 
-/// Text whose UTF-16 units at `capitals` C# still has to upper-case, with the current culture (a server's own reason
-/// text starts with a capital).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct Copy {
-    pub text: String,
-    pub capitals: Vec<usize>,
-}
-
-impl From<&str> for Copy {
-    fn from(text: &str) -> Self {
-        text.to_owned().into()
-    }
-}
-
-impl From<String> for Copy {
-    fn from(text: String) -> Self {
-        Copy {
-            text,
-            capitals: Vec::new(),
-        }
-    }
-}
-
 /// The parts that aren't empty, joined by the details dot.
-pub fn join_dots<'a>(parts: impl IntoIterator<Item = &'a Copy>) -> Copy {
-    let mut line = Copy::default();
-    for part in parts.into_iter().filter(|part| !part.text.is_empty()) {
-        if !line.text.is_empty() {
-            line.text.push_str(DOT);
-        }
-        let offset = line.text.encode_utf16().count();
-        line.text.push_str(&part.text);
-        line.capitals
-            .extend(part.capitals.iter().map(|at| at + offset));
-    }
-    line
+pub fn join_dots<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
+    let parts = parts.into_iter().filter(|part| !part.is_empty());
+    parts.collect::<Vec<_>>().join(DOT)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Progress {
     pub display: Display,
-    pub completed_steps: i32,
-    pub current_step: Option<i32>,
-    pub short_label: &'static str,
-    pub long_label: Copy,
+    pub label: String,
+    /// The server's word for why it ended so.
     pub reason: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+impl Progress {
+    /// The status as Request Detail words it, an ended request with its reason.
+    pub fn detail_title(&self) -> String {
+        match (self.display, reason_copy(self.reason.as_deref())) {
+            (Display::Pending, _) => "Requested · Pending".to_owned(),
+            (Display::Declined | Display::Failed, Some(reason)) => {
+                format!("{}{DOT}{reason}", self.label)
+            }
+            _ => self.label.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct Target {
     pub quality: Option<String>,
     pub status: Option<String>,
 }
 
 /// The fields of the server's `MediaRequest` these rules read.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default)]
 pub struct Record {
     pub id: Option<String>,
-    pub media_type: Option<String>,
     pub state: Option<String>,
     pub status: Option<String>,
     pub outcome: Option<String>,
@@ -133,12 +85,18 @@ pub struct MediaState {
     pub following: Option<bool>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct MediaResult {
-    pub media_type: Option<String>,
-    pub tmdb_id: Option<i64>,
-    pub availability: Option<String>,
-    pub request: Option<MediaState>,
+impl From<&RequestState> for MediaState {
+    fn from(state: &RequestState) -> Self {
+        Self {
+            state: state.state.clone(),
+            status: state.status.clone(),
+            reason: state.reason.clone(),
+            requestable: state.requestable,
+            requested_by_viewer: state.requested_by_viewer,
+            request_id: state.request_id.clone(),
+            following: state.following,
+        }
+    }
 }
 
 /// TvRequestPresentation.kt: TV deliberately omits ebooks, but retains audiobook aliases.
@@ -171,13 +129,12 @@ pub fn is_removable_failure(record: &Record) -> bool {
             .any(|target| target.status.as_deref() == Some("completed"))
 }
 
-/// The words for a server reason: known tokens have their own, an unknown token has none, other text is shown.
-pub fn reason_copy(reason: Option<&str>) -> Option<Copy> {
+/// The words for a server reason: known tokens have their own, an unknown token has none, other text is shown with a
+/// capital.
+pub fn reason_copy(reason: Option<&str>) -> Option<String> {
     let value = reason?.trim();
-    if value.is_empty() {
-        return None;
-    }
-    Some(Copy::from(match value {
+    let words = match value {
+        "" => return None,
         "already_requested" => "Already requested",
         "already_available" => "Already in your library",
         "quota_exceeded" | "limit_reached" => "Request limit reached",
@@ -193,13 +150,16 @@ pub fn reason_copy(reason: Option<&str>) -> Option<Copy> {
         {
             return None;
         }
-        _ => {
-            return Some(Copy {
-                text: value.to_owned(),
-                capitals: vec![0],
-            });
-        }
-    }))
+        _ => return Some(with_capital(value)),
+    };
+    Some(words.to_owned())
+}
+
+/// The capital doesn't follow the console's language: nothing says which one the text is in.
+fn with_capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(char_to_upper_invariant);
+    first.into_iter().chain(letters).collect()
 }
 
 pub fn progress(
@@ -227,38 +187,30 @@ pub fn progress(
             },
         },
     };
-    let new = |completed_steps, current_step, short_label, long_label: &str| Progress {
+    let new = |label: &str| Progress {
         display,
-        completed_steps,
-        current_step,
-        short_label,
-        long_label: long_label.into(),
+        label: label.to_owned(),
         reason: None,
     };
-    let with_reason = |progress| Progress {
+    let with_reason = |label: &str| Progress {
         reason: reason.map(str::to_owned),
-        ..progress
+        ..new(label)
     };
     match display {
-        Display::Pending => new(1, Some(1), "Pending", "Waiting for approval"),
-        Display::InLibrary => new(4, None, "In library", "In your library"),
-        Display::Declined => with_reason(new(1, Some(1), "Declined", "Declined")),
-        Display::Failed => with_reason(new(2, Some(2), "Failed", "Request failed")),
-        Display::Unavailable => with_reason(Progress {
-            long_label: reason_copy(reason).unwrap_or_else(|| "Unavailable".into()),
-            ..new(0, None, "Unavailable", "")
+        Display::Pending => new("Waiting for approval"),
+        Display::InLibrary => new("In your library"),
+        Display::Declined => with_reason("Declined"),
+        Display::Failed => with_reason("Request failed"),
+        Display::Unavailable => {
+            with_reason(reason_copy(reason).as_deref().unwrap_or("Unavailable"))
+        }
+        Display::OnTheWay => new(match (state, status) {
+            (Some("partially_available"), _) => "Partly in your library",
+            (_, Some("completed")) => "Adding to your library",
+            (_, Some("downloading")) => "Downloading",
+            (_, Some("approved" | "queued")) => "Queued for download",
+            _ => "On the way",
         }),
-        Display::OnTheWay => match (state, status) {
-            (Some("partially_available"), _) => {
-                new(3, Some(3), "Partly in library", "Partly in your library")
-            }
-            (_, Some("completed")) => {
-                new(3, Some(3), "Adding to library", "Adding to your library")
-            }
-            (_, Some("downloading")) => new(2, Some(2), "Downloading", "Downloading"),
-            (_, Some("approved" | "queued")) => new(2, Some(2), "Queued", "Queued for download"),
-            _ => new(2, Some(2), "On the way", "On the way"),
-        },
     }
 }
 
@@ -317,24 +269,6 @@ pub fn title_progress(
     Some(progress(Some("cancelled"), None, None, reason))
 }
 
-/// `RequestProgress.DetailTitle`: the status as Request Detail words it, an ended request with its reason.
-pub fn detail_title(display: Display, long_label: &Copy, reason: Option<&str>) -> Copy {
-    match (display, reason_copy(reason)) {
-        (Display::Pending, _) => "Requested · Pending".into(),
-        (Display::Declined | Display::Failed, Some(reason)) => {
-            // Not join_dots: the dot stays even when the label is empty.
-            let mut title = Copy::from(format!("{}{DOT}", long_label.text));
-            let offset = title.text.encode_utf16().count();
-            title.text.push_str(&reason.text);
-            title
-                .capitals
-                .extend(reason.capitals.iter().map(|at| at + offset));
-            title
-        }
-        _ => long_label.clone(),
-    }
-}
-
 /// "1080p downloading · 4K queued" for several targets, else the qualities alone.
 pub fn quality_summary(targets: &[Target]) -> Option<String> {
     let named = || {
@@ -389,18 +323,27 @@ mod tests {
     }
 
     #[test]
-    fn capitals_count_utf16_units_through_joins() {
-        let title = detail_title(
-            Display::Failed,
-            &"Request failed".into(),
-            Some(" disk full "),
+    fn a_servers_own_reason_is_shown_with_a_capital() {
+        let failed = |reason: &str| {
+            let failed = progress(Some("failed"), None, None, Some(reason));
+            failed.detail_title()
+        };
+        assert_eq!(failed(" disk full "), "Request failed · Disk full");
+        assert_eq!(failed("élan (ı)"), "Request failed · Élan (ı)");
+        assert_eq!(failed("😀 again"), "Request failed · 😀 again");
+        assert_eq!(
+            failed("not_found"),
+            "Request failed · This title is no longer available"
         );
-        assert_eq!(title.text, "Request failed · disk full");
-        assert_eq!(title.capitals, [17]);
-        let line = join_dots([&"😀".into(), &Copy::default(), &title]);
-        assert_eq!(line.text, "😀 · Request failed · disk full");
-        assert_eq!(line.capitals, [22]);
-        assert_eq!(reason_copy(Some("new_token_2")), None);
-        assert_eq!(reason_copy(Some("New_token")).unwrap().capitals, [0]);
+        // A word for programs.
+        assert_eq!(failed("new_token_2"), "Request failed");
+        assert_eq!(failed("New_token"), "Request failed · New_token");
+        assert_eq!(failed(" "), "Request failed");
+    }
+
+    #[test]
+    fn an_empty_part_has_no_dot() {
+        assert_eq!(join_dots(["", "a", "", "b", ""]), "a · b");
+        assert_eq!(join_dots([""]), "");
     }
 }

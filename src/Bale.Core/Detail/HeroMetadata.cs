@@ -50,12 +50,6 @@ public sealed record HeroMetadata(
         Format(detail.ContentRating, episode?.HeroFacts ?? detail.CompactEpisodeFacts ?? detail.Facts, detail.Ratings,
             episode is null && detail.Type != "episode" ? detail.SourceTokens : SourceTokens("episode", detail.Genres));
 
-    /// <summary>Request Detail (ui-pages.md B.2 item 11): year, runtime or seasons, rating, type and genres, the TMDB score.</summary>
-    public static HeroMetadata FromRequest(Api.Models.RequestMediaDetail detail) =>
-        Format(detail.ContentRating, Facts(detail.MediaType, detail.Year, detail.Runtime, detail.NumberOfSeasons),
-            new[] { DetailFeed.OutOfTen("tmdb", "TMDB", detail.VoteAverage) }.OfType<DisplayRating>().ToList(),
-            SourceTokens(detail.MediaType, detail.Genres));
-
     public static HeroMetadata FromEpisode(ItemDetail episode, ItemDetail? series, bool useSeriesRatings = true) =>
         Format(series?.ContentRating ?? episode.ContentRating, episode.CompactEpisodeFacts ?? episode.Facts,
             useSeriesRatings && series is { Ratings.Count: > 0 } ? series.Ratings : episode.Ratings,

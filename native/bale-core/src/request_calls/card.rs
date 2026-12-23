@@ -8,7 +8,6 @@ use serde::Serialize;
 
 use super::memory::TitleId;
 use super::own_requests::OwnRequest;
-use super::rules::{media_state, text_of};
 use crate::catalog::address::Address;
 use crate::catalog::grid_json::Face;
 use crate::catalog::hero::Hero;
@@ -115,7 +114,7 @@ impl RequestCard {
             media_type: result.media_type.clone().unwrap_or_default(),
             tmdb_id: result.tmdb_id.unwrap_or_default(),
         };
-        let request = result.request.as_ref().map(media_state);
+        let request = result.request.as_ref().map(MediaState::from);
         Self {
             key: match result.tmdb_id {
                 Some(tmdb_id) => format!("tmdb:{}:{tmdb_id}", id.media_type),
@@ -219,6 +218,6 @@ impl RequestCard {
             record: self.own.as_ref().map(|own| own.record.clone()),
             ..DetailArgs::default()
         };
-        text_of(&snapshot(&known).landing_details_line)
+        snapshot(&known).landing_details_line
     }
 }

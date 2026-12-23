@@ -1,8 +1,9 @@
 use super::*;
-use crate::catalog::wire;
+use crate::catalog::wire::{self, requests::Discovery};
 use crate::request_calls::detail_page::tests::title;
 use crate::request_calls::memory::tests::request;
 use crate::request_calls::memory::{Features, RequestsMemory, Write};
+use crate::request_calls::rows::rows;
 use serde_json::{Value, json};
 
 /// The page of a viewer who may do everything, and the memory it asks.
@@ -20,7 +21,7 @@ pub fn page(own: Value, discovery: Value) -> (RequestsMemory, RequestsPage) {
     state.keep_list(own.clone(), 0, Instant::now());
     drop(state);
     let discovery: Discovery = wire::read(discovery.to_string().as_bytes()).unwrap();
-    let page = RequestsPage::of(viewer, &own, &discovery);
+    let page = RequestsPage::new(viewer, rows(&own, &discovery));
     (memory, page)
 }
 

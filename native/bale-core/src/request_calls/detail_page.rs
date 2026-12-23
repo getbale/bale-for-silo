@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use super::card::{LoadedTitle, RequestCard, Size, addresses, picture};
 use super::memory::{Standing, TitleId, Viewer};
 use super::own_requests::OwnRequest;
-use super::rules::{media_state, text_of};
 use super::writes::NewRequest;
 use crate::catalog::address::Address;
 use crate::catalog::grid_json::Face;
@@ -58,7 +57,7 @@ struct Drawn<'a> {
     library: Option<&'a str>,
     /// The request that Cancel takes back.
     cancel: Option<&'a str>,
-    actions: Vec<ActionFacts>,
+    actions: Vec<ActionFacts<'a>>,
     cards: Vec<CardFacts<'a>>,
 }
 
@@ -82,9 +81,9 @@ struct Rail<'a> {
 }
 
 #[derive(Serialize)]
-struct ActionFacts {
+struct ActionFacts<'a> {
     kind: &'static str,
-    label: String,
+    label: &'a str,
     icon: Option<&'static str>,
     /// The title is followed.
     on: bool,
@@ -116,7 +115,11 @@ impl RequestDetailPage {
         Self {
             viewer,
             id,
-            request: detail.request.as_ref().map(media_state).unwrap_or_default(),
+            request: detail
+                .request
+                .as_ref()
+                .map(MediaState::from)
+                .unwrap_or_default(),
             backdrop: picture(detail.backdrop_path.as_deref(), Size::Backdrop),
             recommendations: Arc::new(recommendations.collect()),
             detail: Arc::new(detail),
@@ -175,7 +178,7 @@ impl RequestDetailPage {
             request: Some(self.request.clone()),
             library_content_id: detail.library_content_id.clone(),
             director: detail.director.clone(),
-            creators: creators.take(2).cloned().map(Some).collect(),
+            creators: creators.cloned().collect(),
             record: own.map(|own| own.record.clone()),
             ..DetailArgs::default()
         }
@@ -259,7 +262,7 @@ impl RequestDetailPage {
             metadata: metadata.texts(),
             ratings: score_boxes(&metadata.ratings),
             synopsis: self.detail.overview.clone().unwrap_or_default(),
-            details: text_of(&shown.details_line),
+            details: shown.details_line.clone(),
             credit: shown.credit.as_deref().unwrap_or_default(),
             alert,
             ..Hero::titled(self.title())
@@ -319,7 +322,7 @@ impl RequestDetailPage {
         let now = snapshot(&self.now(&self.standing()));
         LoadedTitle {
             title: self.title().to_owned(),
-            details: text_of(&now.landing_details_line),
+            details: now.landing_details_line,
             credit: now.credit.unwrap_or_default(),
             vote_average: self.detail.vote_average,
             logo,
@@ -338,11 +341,11 @@ impl<'a> CardFacts<'a> {
     }
 }
 
-impl ActionFacts {
-    fn of(action: &request_detail::Action) -> Self {
+impl<'a> ActionFacts<'a> {
+    fn of(action: &'a request_detail::Action) -> Self {
         Self {
             kind: name_of(action.kind),
-            label: text_of(&action.label),
+            label: &action.label,
             icon: action.icon,
             on: action.on,
             focusable: action.kind != ActionKind::Status,
@@ -351,7 +354,7 @@ impl ActionFacts {
 }
 
 fn drawn_action(action: &request_detail::Action) -> Action {
-    let mut drawn = Action::new(name_of(action.kind), text_of(&action.label));
+    let mut drawn = Action::new(name_of(action.kind), action.label.clone());
     drawn.on = action.on;
     drawn.icon = action.icon;
     drawn

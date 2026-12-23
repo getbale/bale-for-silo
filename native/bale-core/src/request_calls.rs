@@ -7,7 +7,7 @@ mod detail_page;
 mod memory;
 mod own_requests;
 mod requests_page;
-mod rules;
+mod rows;
 #[cfg(feature = "debug-probes")]
 mod sample;
 mod writes;
@@ -24,6 +24,7 @@ use crate::dotnet::is_blank;
 use crate::page_calls::{ends_call, read_answer, unless_ended};
 use memory::{Features, TitleId};
 use own_requests::own_requests;
+use rows::rows;
 
 pub use detail_page::RequestDetailPage;
 pub use memory::RequestsMemory;
@@ -132,7 +133,7 @@ pub fn list(
     if !sections.0.iter().all(is_complete) {
         return Err(INCOMPLETE);
     }
-    Ok(RequestsPage::of(viewer, &own, &discovery))
+    Ok(RequestsPage::new(viewer, rows(&own, &discovery)))
 }
 
 /// A title that can be requested, and the viewer's own requests as they count or, with `force`, read anew.

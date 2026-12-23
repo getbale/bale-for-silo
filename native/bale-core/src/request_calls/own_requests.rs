@@ -39,7 +39,6 @@ impl OwnRequest {
         let media_type = known(request.media_type)?;
         let record = Record {
             id: Some(known(request.id)?),
-            media_type: Some(media_type.clone()),
             state: request.state,
             status: Some(request.status?),
             outcome: Some(request.outcome?),

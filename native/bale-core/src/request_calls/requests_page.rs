@@ -9,14 +9,10 @@ use serde::{Deserialize, Serialize};
 use super::card::{LoadedTitle, RequestCard, addresses};
 use super::detail_page::RequestDetailPage;
 use super::memory::Viewer;
-use super::own_requests::OwnRequest;
-use super::rules::{rows_arguments, text_of};
 use crate::catalog::address::Address;
 use crate::catalog::landing_json::{LandingJson, LandingRow};
-use crate::catalog::wire::requests::Discovery;
 use crate::catalog::{answer, argument};
 use crate::request_presentation::can_request;
-use crate::request_rows;
 
 /// It never changes: an edit makes a new one that shares the rows. What a request can have done to it is the memory's to
 /// say at the moment it is asked.
@@ -117,28 +113,6 @@ impl RequestsPage {
             rows: Arc::new(rows),
             loaded: HashMap::new(),
         }
-    }
-
-    /// `discovery`: every section has its results.
-    pub(super) fn of(viewer: Viewer, own: &[Arc<OwnRequest>], discovery: &Discovery) -> Self {
-        let sections = discovery.items.as_ref().map_or(&[][..], |items| &items.0);
-        let result = |section: usize, index: usize| {
-            let results = sections[section].results.as_ref()?;
-            Some(RequestCard::of_result(&results.0[index]))
-        };
-        let rows = request_rows::rows(&rows_arguments(own, discovery));
-        let rows = rows.into_iter().map(|row| {
-            let cards = row.items.iter().filter_map(|item| match item.section {
-                Some(section) => result(section, item.index),
-                None => Some(RequestCard::of_own(&own[item.index])),
-            });
-            RequestRow {
-                key: row.key,
-                title: row.title,
-                cards: cards.collect(),
-            }
-        });
-        Self::new(viewer, rows.collect())
     }
 
     pub fn answer(&self, name: &str, input: &[u8]) -> Option<Result<Vec<u8>, String>> {
@@ -271,7 +245,7 @@ impl RequestsPage {
         Some(Offer {
             action,
             id,
-            status: text_of(&own.progress.long_label),
+            status: own.progress.label.clone(),
         })
     }
 

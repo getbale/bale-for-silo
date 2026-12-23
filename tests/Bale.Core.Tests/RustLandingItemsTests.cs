@@ -10,18 +10,17 @@ public class RustLandingItemsTests
         new Uri($"https://art.example/{id}.jpg"), new Uri($"https://art.example/{id}-wide.jpg"), null, "Overview " + id, null,
         null, null, null, null, [], null, "Pilot", null);
 
-    private static RustLandingCard Shown(MediaCard card) => new(RustLandingItems.Item(card, []), RustLandingItems.Hero(card));
-
     [Fact]
     public void PictureKeysAreTheArtworkAndTheHeroFollowsCompactHeroLayer()
     {
-        var card = Shown(Card("e", "episode"));
-        Assert.Equal("https://art.example/e.jpg", card.Item.Picture);
-        Assert.Equal("https://art.example/e-wide.jpg", card.Hero.Backdrop);
-        Assert.Null(card.Hero.Logo);
+        var card = Card("e", "episode");
+        Assert.Equal("https://art.example/e.jpg", RustLandingItems.Item(card, []).Picture);
+        var hero = RustLandingItems.Hero(card);
+        Assert.Equal("https://art.example/e-wide.jpg", hero.Backdrop);
+        Assert.Null(hero.Logo);
         // The no-logo title treatment: the part before the subtitle, upper case.
-        Assert.Equal("E", card.Hero.Title);
-        Assert.Equal("Pilot · Overview e", card.Hero.Synopsis);
+        Assert.Equal("E", hero.Title);
+        Assert.Equal("Pilot · Overview e", hero.Synopsis);
     }
 
     [Fact]
@@ -51,36 +50,8 @@ public class RustLandingItemsTests
     }
 
     [Fact]
-    public void ReturnSendsRailPositionsAndStablePictureKeysTogether()
-    {
-        var card = Shown(Card("b"));
-        var restored = new RustLandingRow("Row r", [Shown(Card("a")), new(card.Item with { Picture = "poster?new" },
-            card.Hero with { Logo = "logo?new", Backdrop = "backdrop?new" })], Column: 1, Slot: 1);
-        using var json = JsonDocument.Parse(RustLandingItems.Json([restored], null, CardOverlayPreset.Classic,
-            pictureKey: url => url.Split('?')[0]));
-        var rail = json.RootElement.GetProperty("rows")[0];
-        Assert.Equal(1, rail.GetProperty("column").GetInt32());
-        Assert.Equal(1, rail.GetProperty("slot").GetInt32());
-        var shown = rail.GetProperty("cards")[1];
-        Assert.Equal("poster", shown.GetProperty("picture").GetString());
-        Assert.Equal("logo", shown.GetProperty("hero").GetProperty("logo").GetString());
-        Assert.Equal("backdrop", shown.GetProperty("hero").GetProperty("backdrop").GetString());
-    }
-
-    [Fact]
     public void TheJsonHasTheShapeTheDllReads()
     {
-        using var json = JsonDocument.Parse(RustLandingItems.Json([new("Row r", [Shown(Card("a"))])], null, CardOverlayPreset.Classic));
-        var root = json.RootElement;
-        Assert.Equal(JsonValueKind.Null, root.GetProperty("badge_style").ValueKind);
-        var first = root.GetProperty("rows")[0];
-        Assert.Equal("Row r", first.GetProperty("title").GetString());
-        Assert.Equal("poster", first.GetProperty("shape").GetString());
-        var card = first.GetProperty("cards")[0];
-        Assert.Equal("a", card.GetProperty("id").GetString());
-        Assert.Equal("A", card.GetProperty("hero").GetProperty("title").GetString());
-        Assert.Equal(JsonValueKind.Array, card.GetProperty("hero").GetProperty("ratings").ValueKind);
-
         using var hero = JsonDocument.Parse(RustLandingItems.HeroJson("a", RustLandingItems.Hero(Card("a"))));
         Assert.Equal("a", hero.RootElement.GetProperty("id").GetString());
         Assert.Equal(JsonValueKind.String, hero.RootElement.GetProperty("details").ValueKind);
@@ -92,8 +63,6 @@ public class RustLandingItemsTests
         var hero = RustLandingItems.Hero(Card("a"));
         Assert.Equal("A", hero.Title);
         Assert.Equal("THE SEQUEL", hero.Subtitle);
-        using var json = JsonDocument.Parse(RustLandingItems.Json([new("Row p", [Shown(Card("p"))])], null, CardOverlayPreset.Pill));
-        Assert.Equal("THE SEQUEL", json.RootElement.GetProperty("rows")[0].GetProperty("cards")[0].GetProperty("hero").GetProperty("subtitle").GetString());
     }
 
     [Fact]

@@ -10,12 +10,13 @@ use crate::settings_calls::tests::arguments;
 use crate::test_http::{Reply, Request, TestServer};
 use serde_json::{Value, json};
 
-const MOVIE: &str = "2026-01-01T00:00:00Z";
+/// When the request that waits last changed.
+const UPDATED: &str = "2026-01-01T00:00:00Z";
 
 /// The own requests: one that waits, one that failed.
 fn own() -> [Value; 2] {
     [
-        json!({ "id": "p/1", "media_type": "series", "tmdb_id": 8, "status": "pending", "outcome": "active", "updated_at": MOVIE }),
+        json!({ "id": "p/1", "media_type": "series", "tmdb_id": 8, "status": "pending", "outcome": "active", "updated_at": UPDATED }),
         json!({ "id": "f/1", "media_type": "movie", "tmdb_id": 9, "status": "failed", "outcome": "failed" }),
     ]
 }
