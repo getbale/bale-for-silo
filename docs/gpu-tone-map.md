@@ -564,7 +564,7 @@ Reset sets peak=current, preserving residency, history and underflow counters.
 | 19 | rav1g output images |
 | 20 | rav1g process device present (count 1, bytes 0) |
 | 21 | d3d11va copy pool / rav1g direct-copy textures |
-| 22 | rav1g decoder buffers (`device_size` per stream; count = streams) |
+| 22 | rav1g decoder buffers (`device_size` per stream; count = streams). As created: a stream that needs the larger pools takes 47.7 MiB more at 4K (rav1g 0.9.0-alpha.8) |
 | 23–31 | Reserved for FFmpegInteropX |
 | 32 | Bale real-player swap chain **(estimate)** |
 | 33–63 | Reserved |
