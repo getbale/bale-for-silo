@@ -160,7 +160,7 @@ public class SkipMarkersWiringTests
             "if (!_holdScan.Held && _skipMarkers.Pill is { TakesFocus: true } && SelectSkipPill()) break;",
             "goto case PlaybackKeyAction.RevealControls;");
         // Back: a scrub preview first, then the intro pill, then the buffering pill, then the controls.
-        InOrder(Section(controls, "private bool BackClosesControls()", "private float _subtitleLift"),
+        InOrder(Section(controls, "private bool BackClosesControls()", "private bool _subtitlesCovered"),
             "if (_controls.Visible && _scrub.Active)", "if (BackDismissesSkipPill()) return true;",
             "if (BackClosesBufferingPill()) return true;", "HideControls();");
         // Up from the bar reaches the pill; a focused pill keeps its focus when the controls hide.
