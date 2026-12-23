@@ -85,16 +85,16 @@ fn a_toggle_while_another_write_runs_does_nothing() {
 fn a_writes_answer_counts_after_the_viewer_has_left() {
     let mut page = movie();
     page.toggle("watchlist");
-    page.event(json!({ "event": "left" }));
+    page.leave();
     page.end_write(false);
-    page.event(json!({ "event": "back", "changed": false, "played": null }));
+    page.come_back(false, Value::Null);
     assert!(!is_on_watchlist(&page));
     page.toggle("watched");
-    page.event(json!({ "event": "left" }));
+    page.leave();
     page.end_write(true);
     // Read when the viewer is back, though nothing has changed elsewhere.
     assert!(!page.asked().contains(&"state".to_owned()));
-    page.event(json!({ "event": "back", "changed": false, "played": null }));
+    page.come_back(false, Value::Null);
     assert!(page.asked().contains(&"state".to_owned()));
 }
 

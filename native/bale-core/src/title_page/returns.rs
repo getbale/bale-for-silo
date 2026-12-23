@@ -115,9 +115,10 @@ impl TitlePage {
 
     /// Follows the return from the player as soon as its episode is here: that is the remembered one then, and the hero's.
     /// The page stays as it was left when it is the one the player was started with, and when the viewer has moved on in
-    /// the episodes meanwhile.
+    /// the episodes meanwhile. While the viewer is away it waits: they may come back from the player with a newer record.
     pub(super) fn land(&mut self) {
-        let Some(player_return) = &self.player_return else {
+        let player_return = self.player_return.as_ref().filter(|_| !self.is_away);
+        let Some(player_return) = player_return else {
             return;
         };
         let landing = self.seasons.landing(&player_return.played);
