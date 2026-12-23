@@ -56,6 +56,7 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         Host.SizeChanged += (_, e) => _rust?.Resize((float)e.NewSize.Width, (float)e.NewSize.Height, PixelScale);
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
+        _ahead = new TitleReadAhead(ReadAhead);
         Host.GotFocus += (_, _) =>
         {
             _rust?.SetFocused(true);
@@ -63,7 +64,6 @@ public sealed partial class RustPersonPage : Page, IBackHandler, IRestoresFocus,
         };
         Host.LostFocus += (_, _) => _rust?.SetFocused(false);
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
-        _ahead = new TitleReadAhead(ReadAhead);
         BiographyReader.Dismissed += RestoreFocus;
     }
 

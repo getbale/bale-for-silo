@@ -87,6 +87,7 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         Host.SizeChanged += OnHostSizeChanged;
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
+        _ahead = new TitleReadAhead(ReadAhead);
         Host.GotFocus += (_, _) =>
         {
             _rust?.SetFocused(true);
@@ -101,7 +102,6 @@ public sealed partial class RustGridPage : Page, IBackHandler, IRestoresFocus, I
         };
 #endif
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
-        _ahead = new TitleReadAhead(ReadAhead);
     }
 
 

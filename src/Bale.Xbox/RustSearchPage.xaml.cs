@@ -77,6 +77,7 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         };
         Host.KeyDown += OnHostKey;
         Host.KeyUp += OnHostKeyUp;
+        _ahead = new TitleReadAhead(ReadAhead);
         // Rust draws the grid's focus only while Host has focus and the field doesn't.
         Host.GotFocus += (_, _) =>
         {
@@ -108,7 +109,6 @@ public sealed partial class RustSearchPage : Page, IBackHandler, IRestoresFocus,
         };
         QueryBox.SizeChanged += (_, _) => _fields.Sync();
         _cardMenu = new RustCardMenuHost(this, Root, Host, () => _rust, FocusedCardTarget);
-        _ahead = new TitleReadAhead(ReadAhead);
         QueryBox.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
         ClearButton.GotFocus += (_, _) => _focus.NoteZone(FocusMap.SearchField);
         _typing.Tick += async (_, _) =>
