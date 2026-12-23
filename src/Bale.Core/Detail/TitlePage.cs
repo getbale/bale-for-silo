@@ -52,8 +52,7 @@ public sealed class TitlePage : IDisposable
 {
     private readonly DetailFeed _feed;
     private readonly PlaybackSettingsFeed _settings;
-    private readonly string _id;
-    private readonly string? _kind;
+    private readonly TitlePageEvent _open;
     private readonly Action<string, Exception> _log;
     private readonly BaleCoreTitlePage _page = BaleCoreTitlePage.Open();
     // Ends the reads. A write goes on after the page is gone.
@@ -73,13 +72,14 @@ public sealed class TitlePage : IDisposable
 
     /// <param name="kind">The type of the card that opens the page; null when nothing says it.</param>
     /// <param name="log">Is told what failed. An exception may name an address.</param>
-    public TitlePage(SiloClient client, string id, string? kind, Action<string, Exception> log)
+    /// <param name="season">The season a series opens on; null for the one of its play target.</param>
+    /// <param name="episode">The episode of that season; null for the one the season suggests.</param>
+    public TitlePage(SiloClient client, string id, string? kind, Action<string, Exception> log, long? season = null, string? episode = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         _feed = client.Detail;
         _settings = client.Settings;
-        _id = id;
-        _kind = kind;
+        _open = new TitlePageEvent.Open(id, kind, season, episode);
         _log = log;
     }
 
@@ -153,7 +153,7 @@ public sealed class TitlePage : IDisposable
     }
 
     /// <summary>Reads the title from the start.</summary>
-    public void Retry() => Tell(new TitlePageEvent.Open(_id, _kind));
+    public void Retry() => Tell(_open);
 
     public void Tell(TitlePageEvent happened) => InTurn(() => Carry(_page.Step(happened)));
 

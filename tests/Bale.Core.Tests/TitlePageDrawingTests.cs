@@ -113,7 +113,7 @@ public sealed class TitlePageDrawingTests
 
         public async Task OpenAsync(string id)
         {
-            Tell(new TitlePageEvent.Open(id, null));
+            Tell(new TitlePageEvent.Open(id, null, null, null));
             await AnswerAsync();
         }
 

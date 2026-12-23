@@ -19,6 +19,10 @@ pub enum Event {
         id: String,
         /// The type of the card that opened it.
         kind: Option<String>,
+        /// The season a series opens on, whichever its play target is in.
+        season: Option<i64>,
+        /// The episode of that season.
+        episode: Option<String>,
     },
     /// A read has its answer. What it brings besides its page is in `facts`.
     Answer {

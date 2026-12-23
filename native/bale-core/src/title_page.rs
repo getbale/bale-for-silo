@@ -46,7 +46,7 @@ pub struct TitlePage {
     /// The own title of the episode Play plays, None while there is no such episode.
     own: Option<OwnTitle>,
     seasons: Seasons,
-    /// The season an episode or a season opened the page with.
+    /// The season the page was opened on: its own, or that of the episode or season that gave way to it.
     route_season: Option<i64>,
     /// The hero shows the remembered episode and not the series (PM-Series-10).
     episode_in_hero: bool,
@@ -85,13 +85,24 @@ impl TitlePage {
     pub fn step(&mut self, event: &[u8], answer: Option<&Page>) -> Result<Vec<u8>, String> {
         let mut steps = Vec::new();
         match argument("title page event", event)? {
-            Event::Open { id, kind } => {
+            Event::Open {
+                id,
+                kind,
+                season,
+                episode,
+            } => {
                 *self = Self {
                     id,
+                    route_season: season,
+                    episode_in_hero: season.is_some(),
                     loading: Loading::of(kind.as_deref()),
                     reads: self.reads.forgotten(),
                     ..Self::default()
                 };
+                if let Some(episode) = episode {
+                    self.focus
+                        .rest(SectionKind::Episodes, &episode, middle_slot());
+                }
                 steps.push(Step::State {
                     loading: Some(self.loading),
                     error: None,

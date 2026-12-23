@@ -115,6 +115,49 @@ fn a_season_becomes_its_series_and_opens_on_itself() {
     assert!(page.rail().starts_with("S3:"));
 }
 
+/// A release in the Calendar names its series, the season and the episode; "Go to Season 2" has no episode.
+#[test]
+fn a_series_opens_on_the_season_and_the_episode_it_was_opened_with() {
+    let open = |season: i64, episode: Option<&str>| {
+        let mut page = Driven::new(Server::series(ALL));
+        page.event(
+            json!({ "event": "open", "id": "s", "kind": "series", "season": season,
+            "episode": episode }),
+        );
+        assert_eq!(state_of(&page)["loading"], "series");
+        page.answer("title s");
+        assert_eq!(page.synopsis(), "About the show");
+        page.answer("seasons");
+        page.answer("art");
+        page
+    };
+    let mut page = open(2, Some("2.3"));
+    page.answer("episodes 2");
+    assert_eq!(page.rail(), "S2: +3 2.1 2.2 [2.3]@1 2.4 +3");
+    assert_eq!(page.synopsis(), "Episode 2.3");
+    assert_eq!(page.play(), "Play S02E03");
+
+    // The season suggests one when it has none of that id.
+    for episode in [Some("gone"), None] {
+        let mut page = open(3, episode);
+        page.answer("episodes 3");
+        assert_eq!(page.rail(), "S3: +3 [3.1]@1 3.2 3.3 3.4");
+        assert_eq!(page.synopsis(), "Episode 3.1");
+    }
+
+    // A season the series doesn't have is none it can open on.
+    let mut page = open(9, None);
+    page.answer("episodes 1");
+    assert!(page.rail().starts_with("S1:"));
+
+    // "Show Series Info" goes back to the season of the play target.
+    let mut page = open(2, Some("2.3"));
+    page.answer_all();
+    page.event(json!({ "event": "info" }));
+    assert_eq!(page.synopsis(), "About the show");
+    assert_eq!(page.play(), "Play S01E02");
+}
+
 /// The series can't be read, or what it names is none.
 #[test]
 fn an_episode_without_its_series_stays_as_the_page() {

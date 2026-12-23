@@ -267,6 +267,23 @@ public sealed partial class TitlePageTests
         Assert.Equal("loading series", view.Shown[2]);
     });
 
+    /// <summary>A release in the Calendar opens its series there, also when that is only read the second time.</summary>
+    [Fact]
+    public void ASeriesOpensOnTheEpisodeItWasOpenedWith() => PageThread.Run(async () =>
+    {
+        using var silo = new Silo();
+        using var page = silo.Page(season: 4, episode: "4-2");
+        silo.Refuse("catalog/items/show");
+        var view = new View();
+        page.Attach(view);
+        await view.Until(() => view.Shown.Count > 1);
+        silo.Refuse("catalog/items/show", status: 200);
+        page.Retry();
+        await view.UntilComplete(page);
+        Assert.Equal(("4-2", 3), (page.Play()!.Id, view.Row("episodes")!["selected"]!.GetValue<int>()));
+        Assert.Equal(EpisodesOf(2, 6), view.Cards("episodes"));
+    });
+
     [Fact]
     public void AViewThatFailsMissesOneDrawing() => PageThread.Run(async () =>
     {
@@ -443,7 +460,8 @@ public sealed partial class TitlePageTests
 
         public string[] Asked => _server.Requests.Select(request => $"{request.Method} {Path(request)}").ToArray();
 
-        public TitlePage Page() => new(Client, Series, "series", (what, _) => _failures.Enqueue(what));
+        public TitlePage Page(long? season = null, string? episode = null) =>
+            new(Client, Series, "series", (what, _) => _failures.Enqueue(what), season, episode);
 
         /// <summary>The page on a view, with all its parts.</summary>
         public async Task<View> ShowAsync(TitlePage page)
