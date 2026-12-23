@@ -437,7 +437,7 @@ public sealed partial class GridFeedTests
             [LibraryFacet.Genre] = ["Sci-Fi & Fantasy", "Drama", "é\"<"], [LibraryFacet.Decade] = ["2010", "1990"],
             [LibraryFacet.DynamicRange] = ["hdr", "dolby_vision"], [LibraryFacet.WatchStatus] = ["unwatched"], [LibraryFacet.Series] = ["S"],
         };
-        var filter = new LibraryBrowseFilter { Sort = LibrarySortOption.Title, Descending = false, NamePrefix = "0-9", Facets = new() { MatchAll = false, Values = values } };
+        var filter = new LibraryBrowseFilter { Sort = LibrarySortOption.Title, Descending = false, NamePrefix = "#", Facets = new() { MatchAll = false, Values = values } };
         using var read = await SameAsync(Paged(PageJson(Item("a"), "p1"), PageJson(Item("b"))), Grid.Browse(Library(filter)));
         Assert.All(read.Requests, request => Assert.Equal("POST /api/v2/catalog/query", request.Method + " " + request.Path));
         Assert.All(read.Requests, request => Assert.Equal(4, request.Query.Count));
@@ -479,7 +479,7 @@ public sealed partial class GridFeedTests
         var filter = new LibraryBrowseFilter
         {
             Sort = answers.Pick(LibrarySortOption.CollectionOrder, LibrarySortOption.Title, LibrarySortOption.DateAdded),
-            Descending = answers.Pick(true, false), NamePrefix = answers.Pick(null, null, "A", "0-9", "Ä", ""),
+            Descending = answers.Pick(true, false), NamePrefix = answers.Pick(null, null, "A", "#", "Ä", ""),
             Facets = new() { MatchAll = answers.Pick(true, false), Values = values },
         };
         return new(answers.Pick(null, "7", "", "a b"), answers.Pick(null, "movie", "series", "audiobook", ""), filter,

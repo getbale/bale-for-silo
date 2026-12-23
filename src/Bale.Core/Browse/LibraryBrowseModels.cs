@@ -146,9 +146,10 @@ public sealed record LibraryBrowseFilter
         Descending = sort.Field.Length > 0 && (Sort == sort ? !Descending : sort.DescendingByDefault),
     };
 
+    /// <param name="prefix">A letter, or # for the titles that start with anything else (the server's own word for them).</param>
     public LibraryBrowseFilter SelectPrefix(string? prefix) => this with
     {
-        NamePrefix = prefix is null or "All" or "" ? null : prefix == "#" ? "0-9" : prefix.ToUpperInvariant(),
+        NamePrefix = prefix is null or "All" or "" ? null : prefix.ToUpperInvariant(),
     };
 
     // Applying the facet panel clears the per-visit prefix, as on Android TV.

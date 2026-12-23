@@ -75,20 +75,20 @@ public class LibraryBrowseTests
     }
 
     [Fact]
-    public async Task PrefixAndSortAreCompositeAndNumberBucketIsZeroThroughNine()
+    public async Task PrefixAndSortAreCompositeAndNumberBucketIsTheServersOwn()
     {
         var filter = new LibraryBrowseFilter().SelectSort(LibrarySortOption.Title).SelectPrefix("#");
         using var silo = new TestSilo(LastPage);
         using var page = await LoadAsync(silo, Library(filter));
         var query = silo.Requests[0].Query;
         Assert.Equal("title", query["sort"]);
-        Assert.Equal("0-9", query["name_prefix"]);
+        Assert.Equal("#", query["name_prefix"]);
         Assert.True(filter.ShowsAlphabet);
         Assert.False(filter.Descending);
-        Assert.Equal("0-9", filter.SelectSort(LibrarySortOption.Title).NamePrefix);
+        Assert.Equal("#", filter.SelectSort(LibrarySortOption.Title).NamePrefix);
         Assert.True(filter.SelectSort(LibrarySortOption.Title).Descending);
         Assert.Equal("Z–A", LibrarySortOption.Title.DirectionLabel(true));
-        Assert.Equal("0-9", filter.SelectSort(LibrarySortOption.DateAdded).NamePrefix);
+        Assert.Equal("#", filter.SelectSort(LibrarySortOption.DateAdded).NamePrefix);
         Assert.Null(filter.SelectPrefix("All").NamePrefix);
         Assert.Null(filter.ApplyFacets(new()).NamePrefix);
     }

@@ -34,11 +34,11 @@ public static class RustGridPages
     public static IReadOnlyList<string> Letters { get; } =
         ["All", "#", .. Enumerable.Range('A', 26).Select(letter => ((char)letter).ToString())];
 
-    /// <summary>The entry a filter's name prefix is: All without one, # for digits.</summary>
+    /// <summary>The entry a filter's name prefix is: All without one.</summary>
     public static int LetterOf(LibraryBrowseFilter filter) => filter.NamePrefix switch
     {
         null => 0,
-        "0-9" => 1,
+        "#" => 1,
         [var letter] when letter is >= 'A' and <= 'Z' => 2 + (letter - 'A'),
         _ => 0,
     };

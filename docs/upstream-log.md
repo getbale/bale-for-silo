@@ -341,7 +341,7 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   bundled 40; a saved preset outside the list stays (server `b05789f7a`; Android `f5223876a`, Apple `ad286a23`, Roku
   `737770b`).
 
-- **Library "#" jump (2026-12-12):** `name_prefix=#` now selects the titles the letter index files under # (digits,
+- ~~**Library "#" jump (2026-12-12):**~~ Done 2026-12-23: Bale sends `#`, as Android TV does. `name_prefix=#` now selects the titles the letter index files under # (digits,
   symbols, non-Latin initials; server `c988df0e0`). Bale sends `0-9` (`LibraryBrowseFilter.SelectPrefix`,
   `LibraryBrowseModels.cs`), which the server matches only as a literal prefix, so the jump lists nothing. tvOS now
   leaves # out of its letter rail and clears a # prefix (Apple `3799c3d5`, `TVLibraryGridViewModel.swift`).
