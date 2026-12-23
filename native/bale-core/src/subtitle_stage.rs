@@ -1395,6 +1395,7 @@ mod tests {
     fn fetch_binary_preserves_bom_like_bytes_and_enforces_cap() {
         use crate::test_http::{Reply, TestServer};
 
+        let _faults = crate::media_fault::tests::exclusive();
         let bom_like = vec![0xFF, 0xFE, 0x00, 0x01, 0xEF, 0xBB, 0xBF, 0x50, 0x47];
         let payload = bom_like.clone();
         let server = TestServer::start(move |req| match req.path() {

@@ -301,7 +301,8 @@ public sealed class RustRangeStreamTests
         Assert.True(buffer.AsSpan().SequenceEqual(Payload.AsSpan(9 << 20, 100)));
         var requests = RequestsFor(server, $"bytes={9 << 20}-{Payload.Length - 1}");
         Assert.Equal([null, "1", "2"], requests.Select(r => r.Attempt));
-        Assert.InRange(requests[1].Ms - requests[0].Ms, 900, 2500);
+        // At least the second it asks for. How much later depends on the machine's load; http.rs's own test has the wait itself.
+        Assert.True(requests[1].Ms - requests[0].Ms >= 900);
     }
 
     /// <summary>After three retries the read fails, without the stream's own demand retry.</summary>
